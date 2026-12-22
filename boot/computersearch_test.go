@@ -103,7 +103,7 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	if s.root.chat != nil || len(s.root.tasks) != 0 || len(s.root.turns) != 0 {
 		t.Fatal("search fabricated Chat/Task")
 	}
-	s.root.guard.deactivate()
+	s.root.rootState().Withdraw()
 	raw, _ := json.Marshal(body)
 	result, err = method.Handle(context.Background(), desktop.Request{RequestID: "withdrawn", Body: raw})
 	if (err == nil && (result == nil || result.Status == "ok")) || native.calls != 1 {

@@ -44,9 +44,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 	if c.promoted != nil {
 		return nil, readAccountRefusal("read_intent_already_promoted")
 	}
-	s.guard.mu.Lock()
-	current := s.guard.active && !s.guard.exhausted && s.guard.revision == c.fence
-	s.guard.mu.Unlock()
+	current := s.active(c.fence)
 	if !current {
 		return nil, readAccountRefusal("read_intent_authority_withdrawn")
 	}
@@ -77,9 +75,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 	c.modelInput = inputDigest
 	c.modelCapture = &out
 	// Lost/late publication cannot be upgraded by a fresh resolver attempt.
-	s.guard.mu.Lock()
-	current = s.guard.active && !s.guard.exhausted && s.guard.revision == c.fence
-	s.guard.mu.Unlock()
+	current = s.active(c.fence)
 	if ctx.Err() != nil || !current {
 		s.poison()
 		return nil, errors.New("read_intent_selection_unconfirmed")

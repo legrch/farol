@@ -27,11 +27,11 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			access.clock.now = access.approval.ExpiresAt.Add(72*time.Hour + time.Millisecond)
 			switch mode {
 			case "withdrawn":
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			case "policy-changed":
 				store.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			case "already-unknown":
-				s.root.unknown = true
+				s.root.rootState().SetUnknown(true)
 			case "renewal-lost-ack":
 				store.commitFailure = &accessrepo.CommitFailure{Unknown: true}
 			}
@@ -49,7 +49,7 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			}
 			if mode == "renewal-lost-ack" {
 				expectedUpdates = 1
-				if !s.root.unknown {
+				if !s.root.rootState().Unknown() {
 					t.Fatal("uncertain renewal became known")
 				}
 				// Observation can neither repair nor repeat an uncertain renewal.

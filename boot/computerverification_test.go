@@ -72,8 +72,8 @@ func TestComputerConnectorVerificationPreservesInspectionRefusalWithoutPoisoning
 			if err != nil || out == nil || out.Status != "unknown" || out.Code != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
 				t.Fatalf("incomplete proof misclassified: %+v %v", out, err)
 			}
-			if native.calls != 1 || journal.revision != before || s.root.unknown {
-				t.Fatal("read failure replayed List, changed journal or poisoned root", native.calls, journal.revision, before, s.root.unknown)
+			if native.calls != 1 || journal.revision != before || s.root.rootState().Unknown() {
+				t.Fatal("read failure replayed List, changed journal or poisoned root", native.calls, journal.revision, before, s.root.rootState().Unknown())
 			}
 		})
 	}
@@ -164,7 +164,7 @@ func TestComputerConnectorVerificationRejectsWrongOrLateState(t *testing.T) {
 				input.WorkspaceId = "foreign"
 			}
 			if mode == "late-host" {
-				native.after = func() { _, _ = s.root.guard.deactivate() }
+				native.after = func() { _, _ = s.root.rootState().Withdraw() }
 			}
 			if mode == "late-participant" {
 				native.after = func() { journal.RevokeParticipant(opened.Execution.ParticipantId) }

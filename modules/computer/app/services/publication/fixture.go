@@ -1,0 +1,58 @@
+package publication
+
+import "context"
+
+// Fixture is a test seam over one Service for the boot tests that predate
+// this package and read or set the root state directly. It takes no gate,
+// exactly like the field reads and writes it replaces, and production code
+// never constructs it. It is removed when those tests move next to the
+// operations they exercise.
+type Fixture struct{ s *Service }
+
+// FixtureOf returns the test seam of s.
+func FixtureOf(s *Service) Fixture { return Fixture{s: s} }
+
+// Revision is the fence revision.
+func (f Fixture) Revision() uint64 { return f.s.revision }
+
+// SetRevision sets the fence revision.
+func (f Fixture) SetRevision(revision uint64) { f.s.revision = revision }
+
+// Active reports the fence's active bit.
+func (f Fixture) Active() bool { return f.s.active }
+
+// SetActive sets the fence's active bit.
+func (f Fixture) SetActive(active bool) { f.s.active = active }
+
+// Exhausted reports whether the fence is exhausted.
+func (f Fixture) Exhausted() bool { return f.s.exhausted }
+
+// SetExhausted sets whether the fence is exhausted.
+func (f Fixture) SetExhausted(exhausted bool) { f.s.exhausted = exhausted }
+
+// Unknown reports the root's uncertainty.
+func (f Fixture) Unknown() bool { return f.s.unknown }
+
+// SetUnknown sets the root's uncertainty.
+func (f Fixture) SetUnknown(unknown bool) { f.s.unknown = unknown }
+
+// Retiring reports the root's retirement.
+func (f Fixture) Retiring() bool { return f.s.retiring }
+
+// Withdraw withdraws the fence, taking the fence gate, as Withdraw does.
+func (f Fixture) Withdraw() (uint64, error) { return f.s.withdraw() }
+
+// Activate activates the fence, as Activate does.
+func (f Fixture) Activate(fence uint64) error {
+	_, err := f.s.Activate(context.Background(), ActivateCommand{Fence: fence})
+	return err
+}
+
+// Inactive reports, as Inactive does, whether fence may start an effect.
+func (f Fixture) Inactive(fence uint64) bool {
+	out, _ := f.s.Inactive(context.Background(), InactiveQuery{Fence: fence})
+	return out.Inactive
+}
+
+// Revoked reports the root's revocation as the claim set reads it.
+func (f Fixture) Revoked() bool { return f.s.revoked() }

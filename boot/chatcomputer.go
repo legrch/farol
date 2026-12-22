@@ -59,20 +59,20 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	}
 	s.effects.Lock()
 	defer s.effects.Unlock()
-	if s.retiring {
+	if s.retiring() {
 		return nil, workspacect.StoreUnavailable()
 	}
 	if err := currentConversation(ctx, current, binding); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	publication, unknown := s.publication, s.unknown
+	publication, unknown := s.publication, s.unknown()
 	s.mu.Unlock()
 	if unknown || publication == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	fence, e := strconv.ParseUint(publication.receipt.Fence, 10, 64)
-	if e != nil || !s.guard.inactive(fence) {
+	if e != nil || !s.inactive(fence) {
 		return nil, workspacect.StoreUnavailable()
 	}
 	revision, e := strconv.ParseUint(publication.receipt.StoreRevision, 10, 64)
@@ -108,7 +108,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	if e = currentConversation(ctx, current, binding); e != nil {
 		return nil, e
 	}
-	if !s.guard.inactive(fence) {
+	if !s.inactive(fence) {
 		return nil, workspacect.StoreUnavailable()
 	}
 	if e = s.claim(operation); e != nil {
@@ -138,11 +138,11 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 	if e != nil {
 		return fail()
 	}
-	route, e := computerRoute(s.store, &activatedAdmission{guard: &s.guard, fence: fence, current: peer}, execution.Ceiling{Participant: *participant, Approval: publication.approval}, s.native, clock)
+	route, e := computerRoute(s.store, s.admission(fence, peer), execution.Ceiling{Participant: *participant, Approval: publication.approval}, s.native, clock)
 	if e != nil {
 		return fail()
 	}
-	if e = s.guard.activate(fence); e != nil || ctx.Err() != nil {
+	if e = s.activate(fence); e != nil || ctx.Err() != nil {
 		return fail()
 	}
 	return route, nil

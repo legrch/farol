@@ -231,12 +231,12 @@ func TestReadIntentAccountWireKeepsLateGrantOutcomeUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	computer.accountClock = readAccountHookClock{hook: func() { _, _ = computer.guard.deactivate() }}
+	computer.accountClock = readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }}
 	result := peer.call("chat.readintent.account.approve", "late-withdrawal", chatComputerWireJSON(t, readAccountInput(a)))
 	if result.Result == nil || result.Result.Status != "unknown" || (result.Result.Code == nil || *result.Result.Code != "owner_outcome_unknown") || (result.Result.OperationId == nil || *result.Result.OperationId != "late-withdrawal") || result.Result.Context != computer.peer {
 		t.Fatal("late grant outcome upgraded", result)
 	}
-	if c.account == nil || c.accountReceipt != nil || !computer.unknown || f.physical.sends != 0 {
+	if c.account == nil || c.accountReceipt != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
 		t.Fatal("late grant was not fenced")
 	}
 	if _, err = computer.approveReadAccount(context.Background(), "replacement", readAccountInput(a)); err == nil {

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -28,7 +31,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", wire.ComputerAuthorityPublishRequest{
 		Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "2", Approval: p.approval, TaskCurrentSettings: p.sourceFacts(t, &p.metadata, nil),
 	})
-	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.guard.active {
+	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.rootState().Active() {
 		t.Fatal("retired owner accepted publication or changed persisted approval", result, err)
 	}
 	if _, err := p.read(); err == nil {
@@ -80,7 +83,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	if err := <-retired; err != nil {
 		t.Fatal(err)
 	}
-	if p.store.updates != 1 || p.ingress.guard.active {
+	if p.store.updates != 1 || p.ingress.rootState().Active() {
 		t.Fatal("original effect or negative closure lost")
 	}
 	latest, err := p.ingress.Deactivate(context.Background(), "late-negative")
@@ -109,7 +112,7 @@ func TestRetirementPublicationNeverCleansUnknownOrCancelledOwner(t *testing.T) {
 			if p.ingress.freezeForRetirement(ctx) == nil {
 				t.Fatal("uncertain retirement accepted")
 			}
-			if !p.ingress.retiring || p.ingress.guard.active {
+			if !p.ingress.rootState().Retiring() || p.ingress.rootState().Active() {
 				t.Fatal("failure reopened owner")
 			}
 		})
@@ -133,7 +136,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	}
 	prepare := runtime.retirementMethods()["core.retirement.prepare"].Handle
 	outcome, err := prepare(context.Background(), desktop.Request{OperationID: "original-prepare", Body: body})
-	if err != nil || outcome == nil || outcome.Status == "ok" || !p.ingress.retiring || p.ingress.guard.active {
+	if err != nil || outcome == nil || outcome.Status == "ok" || !p.ingress.rootState().Retiring() || p.ingress.rootState().Active() {
 		t.Fatal("failed prepare did not permanently close publication", outcome, err)
 	}
 	if !runtime.settingsDelivery.frozen || !runtime.retirement.attempted {
@@ -151,5 +154,58 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	outcome, err = prepare(context.Background(), desktop.Request{OperationID: "later-prepare", Body: body})
 	if err != nil || outcome == nil || outcome.Status != "refused" {
 		t.Fatal("failed original prepare became retryable", outcome, err)
+	}
+}
+
+// P10b pin. After retirement every root entry that publishes, admits, renews,
+// binds a conversation or withdraws for continuity refuses before its claim
+// and any Store effect. Deactivate still withdraws, a repeated freeze
+// withdraws again and succeeds, and connector publication IO still holds the
+// effects gate without consulting retirement.
+func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
+	ctx := context.Background()
+	p := newTaskPublicationFixture(t)
+	receipt := p.publish(t, nil)
+	if err := p.ingress.freezeForRetirement(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.ingress.Deactivate(ctx, "withdraw-retired")
+	if err != nil {
+		t.Fatal("negative withdrawal after retirement", err)
+	}
+	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
+	if _, err := p.ingress.Publish(ctx, "publish-retired", wire.ComputerAuthorityPublishRequest{Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "9", Approval: p.approval}); err == nil {
+		t.Fatal("retired Publish")
+	}
+	if _, err := p.ingress.Admit(ctx, "admit-retired", wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}}); err == nil {
+		t.Fatal("retired Admit")
+	}
+	if err := p.ingress.refreshCurrentApproval(ctx); err == nil {
+		t.Fatal("retired renewal")
+	}
+	binding := conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
+	if _, err := p.ingress.bindConversation(ctx, "bind-retired", binding, nil, nil); err == nil {
+		t.Fatal("retired conversation binding")
+	}
+	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
+		t.Fatal("a retired entry claimed or reached the Store")
+	}
+	revision := p.ingress.rootState().Revision()
+	if err := p.ingress.freezeForRetirement(ctx); err != nil || p.ingress.rootState().Revision() != revision+1 || !p.ingress.rootState().Retiring() {
+		t.Fatal("repeated freeze", err, p.ingress.rootState().Revision())
+	}
+	held := false
+	if err := (&computerConnector{root: p.ingress}).HoldPublication(func() error { held = true; return nil }); err != nil || !held {
+		t.Fatal("connector publication IO after retirement", err)
+	}
+	original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	planned := journal.Receipt{EffectID: "withdraw-effect", Digest: strings.Repeat("a", 64)}
+	access := &continuityReadFixture{original: original, planned: planned}
+	root := withClaims(&ComputerIngress{store: access})
+	if err := root.freezeForRetirement(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 0 || operationClaims(root) != 0 {
+		t.Fatal("retired continuity withdrawal read the Store or claimed", err)
 	}
 }

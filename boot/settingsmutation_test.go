@@ -15,6 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -61,7 +62,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	}
 	store.approval.Capabilities = nil
 	store.approval.Generation++
-	_, _ = s.computer.guard.deactivate()
+	_, _ = s.computer.rootState().Withdraw()
 	for _, same := range []bool{true, false} {
 		reader := s
 		if !same {
@@ -130,7 +131,7 @@ func TestSettingsMutationRevocationAndKnownResultRemainDistinct(t *testing.T) {
 	for _, stage := range []string{"before", "after admission", "after effect"} {
 		t.Run(stage, func(t *testing.T) {
 			s, _, j, n, in := settingsEditFixture(t)
-			withdraw := func() { _, _ = s.computer.guard.deactivate() }
+			withdraw := func() { _, _ = s.computer.rootState().Withdraw() }
 			switch stage {
 			case "before":
 				withdraw()
@@ -333,9 +334,9 @@ func TestSettingsMutationRetirementRequiresKnownDurableSettlement(t *testing.T) 
 			known := fault == "empty" || fault == "completed" || fault == "before authority" || fault == "after effect observed"
 			switch fault {
 			case "before authority":
-				_, _ = s.computer.guard.deactivate()
+				_, _ = s.computer.rootState().Withdraw()
 			case "after effect observed", "after effect unobserved":
-				n.after = func() { _, _ = s.computer.guard.deactivate() }
+				n.after = func() { _, _ = s.computer.rootState().Withdraw() }
 			case "admit before":
 				j.admitFault = "before"
 			case "admit after":
@@ -408,15 +409,23 @@ func (s *SettingsMutationIngress) fixture() operationsvc.LedgerFixture[*settings
 // claims reads the root's claim set without its lock.
 func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
 
-// withClaims gives a literal root its claim set, as its constructor does.
+// withClaims gives a literal root its publication service and claim set, as
+// its constructor does.
 func withClaims(root *ComputerIngress) *ComputerIngress {
-	claims, err := computerClaims(root)
+	service, err := computerRoot(root)
 	if err != nil {
 		panic(err)
 	}
-	root.operations = claims
+	root.root = service
 	return root
 }
+
+// rootState reads and sets the root publication state without its locks, as
+// tests read its fields before it moved to the publication service.
+func (s *ComputerIngress) rootState() publication.Fixture { return publication.FixtureOf(s.root) }
+
+// revoked reads the root's revocation as its claim set does.
+func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
 
 // withLedger gives a literal ledger owner its ledger, as its constructor does,
 // holding records. Without a root it claims through a root of its own.

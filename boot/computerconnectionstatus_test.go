@@ -253,7 +253,7 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 			case "revoked":
 				journal.RevokeParticipant(opened.Execution.ParticipantId)
 			case "host-withdrawn":
-				_, _ = s.root.guard.deactivate()
+				_, _ = s.root.rootState().Withdraw()
 			case "expired":
 				journal.clock.now = journal.clock.now.Add(24 * time.Hour)
 			case "startup-unknown":

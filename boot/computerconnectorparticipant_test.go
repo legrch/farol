@@ -73,7 +73,7 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 	root := withClaims(&ComputerIngress{store: f.store, native: &settingsNativeFixture{}, clock: f.clock, ownerID: "owner", computerID: "computer",
 		peer:        wire.Context{ProfileId: "profile", BackendGeneration: backend},
 		publication: &knownComputerPublication{receipt: f.receipt, approval: f.approval.Clone()}})
-	if _, err := root.guard.deactivate(); err != nil {
+	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
 	journal, err := accessrepo.NewConnectorJournal(f.store)
@@ -507,7 +507,7 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 	}
 	// An actually active guard is live authority: its Deactivate still works.
 	s.root.guard.mu.Lock()
-	s.root.guard.active = true
+	s.root.rootState().SetActive(true)
 	s.root.guard.mu.Unlock()
 	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
 		t.Fatal("withdrawal of an active guard refused", got, err)

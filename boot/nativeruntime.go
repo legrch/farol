@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
@@ -315,7 +316,7 @@ func (r *NativeRuntime) closeResources() error {
 	}
 	failures = append(failures, r.closeCodexRead())
 	if r.ingress != nil {
-		_, err := r.ingress.guard.deactivate()
+		_, err := r.ingress.root.Withdraw(context.Background(), publication.WithdrawCommand{})
 		failures = append(failures, err)
 	}
 	if r.connector != nil {
