@@ -194,6 +194,23 @@ func TestDiagnosticBindingChangesWithGrantAndTarget(t *testing.T) {
 		t.Fatal("root replacement did not change binding")
 	}
 }
+// An unbound diagnostic is a refusal with no binding, never an empty success.
+func TestAuthorizeReadDiagnosticRefusesWhenBindingFails(t *testing.T) {
+	s, _, _, n, _, r := fixture(t)
+	s.workspace = unbound{n}
+	binding, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+	if binding != "" {
+		t.Fatal("binding disclosed despite failure", binding)
+	}
+	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
+}
+
+type unbound struct{ *native }
+
+func (unbound) BindReadDiagnostic(port.ReadRequest, []byte) (string, error) {
+	return "not-a-digest", nil
+}
+
 func listRequest(r ReadRequest) ListRequest {
 	return ListRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: "."}
 }
