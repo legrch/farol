@@ -24,12 +24,19 @@ import {
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
 import { createTurnLifecycle } from "./turns";
+import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { localOwner, scriptedStore } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
   type TaskCommandError,
   type TaskCommandsPorts,
 } from "./command";
+
+// Only the cases over the real route need it; no window is opened.
+vi.mock("electron", () => ({
+  BrowserWindow: class {},
+  session: { fromPartition: vi.fn() },
+}));
 
 // The `task.*` command switch over the local task owner and a real registry, a
 // real private Agent store in a temporary root and the real command schema. Main's owners are
@@ -212,6 +219,9 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
+// The hold of a scripted route, which has no Send to hold back.
+const holdSend = () => () => undefined;
+
 // Every answer already given has been taken.
 const answered = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -274,6 +284,7 @@ async function build(
   const log = (event: string) => events.push(event);
   const fakeRoute = (id: string): Route => ({
     setTitle: (title) => log(`title:${id}:${title}`),
+    holdSend,
     cancelActiveTask: vi.fn(async () => "cancelled" as const),
   });
   // The route's page-turn epoch: its admission of a thread's turn advances it.
@@ -450,6 +461,50 @@ async function build(
   };
 }
 
+// The real route over a scripted page, so that what a Cancel holds back is the
+// real Send loop. `sends` counts the Send scripts that reached the page, and the
+// answer to one cannot be read, which ends the turn right there.
+function sendingRoute() {
+  const route = new ChatGptRoute({
+    homeUrl: "https://chatgpt.com/",
+    initialUrl: "https://chatgpt.com/",
+    e2eOrigin: null,
+    parent: () => null,
+  });
+  vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
+  const page = { sends: 0 };
+  let prepared = false;
+  Reflect.set(route, "load", "loaded");
+  Reflect.set(route, "routeWindow", {
+    isDestroyed: () => false,
+    webContents: {
+      getURL: () => "https://chatgpt.com/",
+      executeJavaScript: async (script: string) => {
+        if (script.includes("return { composerVisible: composer,"))
+          return { composerVisible: true, signInVisible: false };
+        if (script.includes("const running = [")) return { running: false };
+        if (
+          script.includes("farol.cancel.turn") &&
+          !script.includes("navigated")
+        )
+          return true;
+        if (!prepared) {
+          prepared = true;
+          return {
+            ready: true,
+            baselineAssistantCount: 0,
+            baselineUserCount: 0,
+            baselineMessageIds: [],
+          };
+        }
+        page.sends += 1;
+        return "unreadable";
+      },
+    },
+  });
+  return { route, page };
+}
+
 describe("the refusal guards at the top", () => {
   it("refuses an invalid command before it reads anything else", async () => {
     const h = await build();
@@ -619,6 +674,7 @@ describe("task.rename and task.pin", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: (title) => h.events.push(`title:${title}`),
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(
@@ -652,6 +708,7 @@ describe("task.rename and task.pin", () => {
     h.state.persistFails = true;
     h.routes.set(only.taskId, {
       setTitle: () => h.events.push("title"),
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(
@@ -1000,6 +1057,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "not_running",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1014,6 +1072,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "page_changed",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1029,6 +1088,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "not_yet_bound",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1044,7 +1104,11 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     const stopping = deferred<"cancelled">();
     const cancelActiveTask = vi.fn(() => stopping.promise);
-    h.routes.set(only.taskId, { setTitle: () => undefined, cancelActiveTask });
+    h.routes.set(only.taskId, {
+      setTitle: () => undefined,
+      holdSend,
+      cancelActiveTask,
+    });
     const first = h.run({ kind: "task.cancel", taskId: only.taskId });
     // The route is reached as soon as the owner's ticket answers, before
     // anything else can happen.
@@ -1067,6 +1131,107 @@ describe("task.cancel", () => {
     expect(cancelActiveTask).toHaveBeenCalledTimes(1);
   });
 
+  describe("of a turn that is not sent yet", () => {
+    // A turn admitted on the real route and waiting for its dispatch intent to
+    // be written, its last step before Send.
+    async function unsent() {
+      const only = task(1, { lifecycle: "running" });
+      const { route, page } = sendingRoute();
+      const h = await build({
+        tasks: [only],
+        overrides: { turnEpoch: () => route.pageTurnEpoch() },
+      });
+      h.routes.set(only.taskId, route);
+      route.admitRouteBTurn();
+      const intent = deferred();
+      const reached = deferred();
+      const turn = route.runReadonlyTask("hello", [], {
+        onDispatchIntent: () => {
+          reached.resolve();
+          return intent.promise;
+        },
+      });
+      await reached.promise;
+      const cancel = () => h.run({ kind: "task.cancel", taskId: only.taskId });
+      return { h, only, page, turn, intent, cancel };
+    }
+
+    const sent = { state: "outcome_unknown", code: "CHATGPT_TASK_ERROR" };
+    const stoppedUnsent = {
+      state: "failed_before_submit",
+      code: "CHATGPT_TASK_CANCELLED",
+    };
+
+    it("sends nothing when the turn's last step is already queued", async () => {
+      const { h, only, page, turn, intent, cancel } = await unsent();
+      intent.resolve();
+      expect(await cancel()).toEqual({
+        ok: true,
+        selectedTaskId: only.taskId,
+      });
+      expect(await turn).toMatchObject(stoppedUnsent);
+      expect(page.sends).toBe(0);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
+    });
+
+    it("sends nothing while the owner's ticket takes a round trip", async () => {
+      const { h, only, page, turn, intent, cancel } = await unsent();
+      const ticket = h.owner.cancel;
+      vi.spyOn(h.owner, "cancel").mockImplementation(async (ref, epoch) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return ticket(ref, epoch);
+      });
+      intent.resolve();
+      expect(await cancel()).toEqual({
+        ok: true,
+        selectedTaskId: only.taskId,
+      });
+      expect(await turn).toMatchObject(stoppedUnsent);
+      expect(page.sends).toBe(0);
+    });
+
+    it.each([
+      [{ status: "refused", code: "TASK_NOT_RUNNING" }, "TASK_NOT_RUNNING"],
+      [{ status: "unavailable" }, "TASK_STATE_UNAVAILABLE"],
+      [{ status: "unknown", seen: null }, "TASK_CANCEL_FAILED"],
+    ] as const)(
+      "sends once, after the answer, on a ticket answered %o",
+      async (answer, error) => {
+        const { h, page, turn, intent, cancel } = await unsent();
+        const answering = deferred();
+        vi.spyOn(h.owner, "cancel").mockImplementation(async () => {
+          await answering.promise;
+          return answer as never;
+        });
+        intent.resolve();
+        const cancelling = cancel();
+        await answered();
+        expect(page.sends).toBe(0);
+        answering.resolve();
+        expect(await cancelling).toEqual(h.failure(error));
+        expect(await turn).toMatchObject(sent);
+        expect(page.sends).toBe(1);
+      },
+    );
+
+    it("lets the Send go when the ticket throws", async () => {
+      const { h, page, turn, intent, cancel } = await unsent();
+      const answering = deferred();
+      vi.spyOn(h.owner, "cancel").mockImplementation(async () => {
+        await answering.promise;
+        throw new Error("TICKET_LOST");
+      });
+      intent.resolve();
+      const cancelling = cancel();
+      await answered();
+      expect(page.sends).toBe(0);
+      answering.resolve();
+      await expect(cancelling).rejects.toThrow("TICKET_LOST");
+      expect(await turn).toMatchObject(sent);
+      expect(page.sends).toBe(1);
+    });
+  });
+
   describe("against a Codex thread's own turn settling", () => {
     // A thread's turn is admitted, cancelled and settled through the real turn
     // lifecycle. What differs per case is only the order the route reports in.
@@ -1079,6 +1244,7 @@ describe("task.cancel", () => {
       const h = await build({ tasks: [only] });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: () => cancelActiveTask(h),
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1271,6 +1437,7 @@ describe("task.cancel", () => {
         const cancelActiveTask = vi.fn(async () => "cancelled" as const);
         h.routes.set(only.taskId, {
           setTitle: () => undefined,
+          holdSend,
           cancelActiveTask,
         });
         expect(
@@ -1285,6 +1452,7 @@ describe("task.cancel", () => {
         const cancelActiveTask = vi.fn(async () => "cancelled" as const);
         h.routes.set(only.taskId, {
           setTitle: () => undefined,
+          holdSend,
           cancelActiveTask,
         });
         await h.run({ kind: "task.cancel", taskId: only.taskId });
@@ -1297,6 +1465,7 @@ describe("task.cancel", () => {
       const h = await build({ tasks: [only] });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () => {
           // The Codex host starts a turn while the Cancel runs.
           await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1318,6 +1487,7 @@ describe("task.cancel", () => {
       // page of its own, so nothing is clicked.
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () =>
           h.admitting.has(only.taskId) ? "page_changed" : "cancelled",
       });
@@ -1347,6 +1517,7 @@ describe("task.cancel", () => {
       );
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask,
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1429,6 +1600,7 @@ describe("task.cancel", () => {
       });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask,
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1468,6 +1640,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual({
@@ -1483,6 +1656,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "outcome_unknown",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1502,6 +1676,7 @@ describe("task.cancel", () => {
       h.state.persistFails = true;
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () => answer,
       });
       const result = await h.run({ kind: "task.cancel", taskId: only.taskId });

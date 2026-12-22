@@ -158,6 +158,9 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     endRouteBAdmission() {
       world.log(`route end-admission ${this.name}`);
     }
+    holdSend() {
+      return () => undefined;
+    }
     setTitle(title: string) {
       world.log(`route title ${title}`);
     }

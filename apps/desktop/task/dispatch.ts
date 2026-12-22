@@ -45,7 +45,10 @@ export type DispatchAssemblyPorts = Pick<
     desktopAdmission: () => CommandPorts["desktopAdmission"];
     liveTaskRoutes: Map<
       string,
-      Pick<ChatGptRoute, "setTitle" | "cancelActiveTask" | "pageTurnEpoch">
+      Pick<
+        ChatGptRoute,
+        "setTitle" | "cancelActiveTask" | "holdSend" | "pageTurnEpoch"
+      >
     >;
     agent: ReturnType<typeof agentCells>;
     buildIdentity: Readonly<{ buildId: string }>;

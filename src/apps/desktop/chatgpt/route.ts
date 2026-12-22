@@ -508,6 +508,8 @@ export class ChatGptRoute {
   // page, and stamps the value into the page; a Cancel captures it, and every
   // effect of that Cancel requires it unchanged. "No turn" is not a value.
   private turnEpoch = 0;
+  // The Sends held back (see `holdSend`): each release, by the epoch it is for.
+  private readonly heldSends = new Map<Promise<void>, number>();
   // An admission advanced the epoch and its turn has not begun running yet:
   // a Cancel in this window has no turn to bind and is refused.
   private admittedEpochUnused = false;
@@ -2195,6 +2197,22 @@ export class ChatGptRoute {
             };
           }
         }
+        // A Cancel waiting for its owner holds the Send back (see `holdSend`).
+        // Nothing is awaited from here to the dispatch, so no hold is missed,
+        // and every check below is made after the wait, the window's included.
+        while (monotonicNow() < submitDeadline) {
+          const held = [...this.heldSends].filter(
+            ([, epoch]) => epoch === activeTurn.epoch,
+          );
+          if (held.length === 0) break;
+          await raceDeadline(
+            Promise.all(held.map(([released]) => released)),
+            submitDeadline,
+            monotonicClock,
+            () => null,
+          );
+          throwIfCancelled();
+        }
         // App verification above awaits the browser. Recheck cancellation and
         // identity after that final await, immediately before dispatching Send.
         timing("send_requested");
@@ -2800,6 +2818,23 @@ export class ChatGptRoute {
   /** The page-turn epoch of this route (0 until a turn was admitted or run). */
   pageTurnEpoch(): number {
     return this.turnEpoch;
+  }
+
+  /**
+   * Holds back the Send of the turn of `epoch` until the release this returns.
+   * A Cancel that has to ask its owner takes it in the tick it reads the epoch,
+   * so that the turn is not sent while the answer is out. Only a Send not yet
+   * dispatched waits, and an epoch that is not the current one holds nothing.
+   */
+  holdSend(epoch: number): () => void {
+    if (epoch !== this.turnEpoch) return () => undefined;
+    let open: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (open = resolve));
+    this.heldSends.set(released, epoch);
+    return () => {
+      this.heldSends.delete(released);
+      open();
+    };
   }
 
   // The epoch a turn that begins now runs as: the one its admission advanced,

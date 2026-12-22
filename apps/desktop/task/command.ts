@@ -73,7 +73,10 @@ export type TaskCommandParse =
   Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
 
 // What a command does to a route: retitle it and cancel its active turn.
-type TaskRoute = Pick<ChatGptRoute, "setTitle" | "cancelActiveTask">;
+type TaskRoute = Pick<
+  ChatGptRoute,
+  "setTitle" | "cancelActiveTask" | "holdSend"
+>;
 
 export type TaskCommandsPorts<Result> = Readonly<{
   parseCommand: (value: unknown) => TaskCommandParse;
@@ -232,9 +235,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   // gate from its admission to its persisted result, included) `run` therefore
   // refuses at once with `TASK_OPERATION_IN_PROGRESS`: nothing is clicked,
   // nothing is recorded, the task stays as it was, and the owner can ask again
-  // when the first attempt has settled. A Cancel reads the turn's epoch in the
-  // tick it is admitted and takes its ticket at once; the route, which captures
-  // the page when called, refuses to click for any later epoch.
+  // when the first attempt has settled. A Cancel reads the turn's epoch and
+  // holds its unsent Send in the tick it is admitted, then takes its ticket;
+  // the route, which captures the page when called, refuses to click for any
+  // later epoch.
   async function run(value: unknown): Promise<Result> {
     const command = parseCommand(value);
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
@@ -457,51 +461,59 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         // The turn this Cancel is for is taken now, before anything is awaited
         // between the admission of this command and here.
         const epoch = turnEpoch(command.data.taskId);
-        const admitted = await owner.cancel(ref, epoch ?? 0);
-        if (admitted.status !== "done") {
-          // Nothing was clicked, whatever became of the ticket.
-          if (admitted.status === "unknown") {
-            return taskFailure("TASK_CANCEL_FAILED");
+        // Held in that same tick: a turn not sent yet must not be sent while
+        // the owner answers. A ticket stops it below, still unsent; without one
+        // the release lets it go on.
+        const release = route.holdSend(epoch ?? -1);
+        try {
+          const admitted = await owner.cancel(ref, epoch ?? 0);
+          if (admitted.status !== "done") {
+            // Nothing was clicked, whatever became of the ticket.
+            if (admitted.status === "unknown") {
+              return taskFailure("TASK_CANCEL_FAILED");
+            }
+            if (admitted.status === "unavailable") {
+              return taskFailure("TASK_STATE_UNAVAILABLE");
+            }
+            return taskFailure(
+              admitted.code === "TASK_NOT_FOUND" ||
+                admitted.code === "AGENT_ALREADY_RUNNING"
+                ? admitted.code
+                : "TASK_NOT_RUNNING",
+            );
           }
-          if (admitted.status === "unavailable") {
-            return taskFailure("TASK_STATE_UNAVAILABLE");
+          // The route checks the epoch again before it clicks. Only a missing
+          // route has none, and that was refused above.
+          const result = await route.cancelActiveTask(epoch ?? -1);
+          if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
+          // The page is not the one this Cancel is bound to: nothing was
+          // clicked, so the task and its record stay exactly as they were.
+          if (result === "page_changed") {
+            return taskFailure("TASK_CANCEL_PAGE_CHANGED");
           }
-          return taskFailure(
-            admitted.code === "TASK_NOT_FOUND" ||
-              admitted.code === "AGENT_ALREADY_RUNNING"
-              ? admitted.code
-              : "TASK_NOT_RUNNING",
-          );
+          // The turn's own message has not been seen on its conversation yet:
+          // nothing was clicked, the task and its record stay as they were, and
+          // the owner can ask again.
+          if (result === "not_yet_bound") {
+            return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
+          }
+          const now = turnEpoch(command.data.taskId);
+          // A route that is gone leaves no turn to write to. The receipt below is
+          // the click's own, never a refusal: the page was touched. So the
+          // owner's answer, a failed save it surfaces included, changes nothing.
+          if (now !== null) {
+            await owner.cancelled(
+              admitted.value.ticket,
+              now,
+              result === "cancelled" ? "cancelled" : "outcome_unknown",
+            );
+          }
+          return result === "cancelled"
+            ? taskSuccess(command.data.taskId)
+            : taskFailure("TASK_CANCEL_FAILED");
+        } finally {
+          release();
         }
-        // The route checks the epoch again before it clicks. Only a missing
-        // route has none, and that was refused above.
-        const result = await route.cancelActiveTask(epoch ?? -1);
-        if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
-        // The page is not the one this Cancel is bound to: nothing was
-        // clicked, so the task and its record stay exactly as they were.
-        if (result === "page_changed") {
-          return taskFailure("TASK_CANCEL_PAGE_CHANGED");
-        }
-        // The turn's own message has not been seen on its conversation yet:
-        // nothing was clicked, the task and its record stay as they were, and
-        // the owner can ask again.
-        if (result === "not_yet_bound") {
-          return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
-        }
-        const now = turnEpoch(command.data.taskId);
-        // A route that is gone leaves no turn to write to. The receipt below is
-        // the click's own, never a refusal: the page was touched. So the
-        // owner's answer, a failed save it surfaces included, changes nothing.
-        if (now !== null) {
-          await owner.cancelled(
-            admitted.value.ticket,
-            now,
-            result === "cancelled" ? "cancelled" : "outcome_unknown",
-          );
-        }
-        return result === "cancelled"
-          ? taskSuccess(command.data.taskId)
-          : taskFailure("TASK_CANCEL_FAILED");
       }
       if (!chatGptTaskAdmissionReady()) {
         return taskFailure("CHATGPT_CONNECTION_NOT_VERIFIED");

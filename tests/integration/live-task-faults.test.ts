@@ -248,6 +248,7 @@ async function build(seed: ProductTask[]) {
   );
   const route = {
     setTitle: () => undefined,
+    holdSend: () => () => undefined,
     cancelActiveTask: async () => "cancelled" as const,
   };
   const commandRoutes = new Map(seed.map((value) => [value.taskId, route]));

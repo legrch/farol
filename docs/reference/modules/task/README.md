@@ -97,7 +97,9 @@ that did not end, and a last save that failed, are recorded as unconfirmed,
 `live-task-saves`. When the desktop switches, `task.registry.drain` takes the
 saves' part of that wait. A Cancel
 names the page-turn epoch its ticket was taken for, and the route clicks nothing
-at another one.
+at another one. While the ticket is out, the route holds that turn's Send if it
+has not left yet: a ticket stops the turn unsent, and a refused or unanswered
+one lets it go on.
 
 `app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
 explicit absolute directory. It reads and writes the store's `live-tasks.json`:
