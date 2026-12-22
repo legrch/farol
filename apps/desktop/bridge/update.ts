@@ -1387,25 +1387,11 @@ export class UpdateDriver {
   private forget(): void {
     const open = new Set<Kind>([...this.held.values(), ...this.unshown]);
     const any = (...kinds: Kind[]) => kinds.some((kind) => open.has(kind));
-    const phase = this.view.phase;
-    const failed = (code: string, recoveryRequired: boolean) => {
-      this.view = { phase: "failed", code, recoveryRequired };
-    };
-    if (
-      any("restart", "applyOnQuit", "restore") ||
-      (phase === "applying" && !this.handedOff)
-    ) {
-      // A Quit handoff the helper accepted stays as it was answered.
-      if (!this.handedOff) failed("UPDATE_HANDOFF_UNKNOWN", true);
-    } else if (any("download", "retain") || phase === "downloading")
-      failed("UPDATE_STAGING_OUTCOME_UNKNOWN", true);
-    else if (any("prepareLocal")) failed("UPDATE_LOCAL_IMPORT_UNKNOWN", true);
-    else if (any("skip")) failed("UPDATE_SKIP_OUTCOME_UNKNOWN", true);
-    else if (any("defer")) failed("UPDATE_LATER_OUTCOME_UNKNOWN", true);
-    else if (any("recover") || !this.initialized)
-      failed("UPDATE_RECOVERY_UNAVAILABLE", true);
-    else if (any("discover") || phase === "checking")
-      failed("UPDATE_CHECK_FAILED", false);
+    // A handoff Go took stays applying: there is nothing unknown about it.
+    const failure = this.handedOff
+      ? null
+      : unfinished(any, this.view.phase, this.initialized);
+    if (failure) this.view = { phase: "failed", ...failure };
 
     const view = this.view;
     if (
@@ -1452,6 +1438,33 @@ export class UpdateDriver {
       "UPDATE_QUIT_PREFERENCE_UNREADABLE",
     ) as InstallOnQuitPreference;
   }
+}
+
+// What is left unknown of an operation. The outstanding effect tells which one,
+// because Go announces several operations with one phase; the phase tells only
+// when no effect does.
+function unfinished(
+  any: (...kinds: Kind[]) => boolean,
+  phase: UpdateView["phase"],
+  initialized: boolean,
+): Readonly<{ code: string; recoveryRequired: boolean }> | null {
+  const unknown = (code: string) => ({ code, recoveryRequired: true });
+  const handoffUnknown = unknown("UPDATE_HANDOFF_UNKNOWN");
+  const stagingUnknown = unknown("UPDATE_STAGING_OUTCOME_UNKNOWN");
+  const recovery = unknown("UPDATE_RECOVERY_UNAVAILABLE");
+  const check = { code: "UPDATE_CHECK_FAILED", recoveryRequired: false };
+  if (any("restart", "applyOnQuit", "restore")) return handoffUnknown;
+  // An import keeps its name through the retention that follows it.
+  if (any("prepareLocal")) return unknown("UPDATE_LOCAL_IMPORT_UNKNOWN");
+  if (any("download", "retain")) return stagingUnknown;
+  if (any("skip")) return unknown("UPDATE_SKIP_OUTCOME_UNKNOWN");
+  if (any("defer")) return unknown("UPDATE_LATER_OUTCOME_UNKNOWN");
+  if (any("recover")) return recovery;
+  if (any("discover")) return check;
+  if (phase === "applying") return handoffUnknown;
+  if (phase === "downloading") return stagingUnknown;
+  if (!initialized) return recovery;
+  return phase === "checking" ? check : null;
 }
 
 // Effects during which Go's owner is busy.

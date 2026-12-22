@@ -805,6 +805,19 @@ describe("release update driver over a pipe", () => {
     ],
   ];
 
+  // What Go publishes before it asks for an effect.
+  const announcements: Record<string, Fields> = {
+    discover: { phase: "checking" },
+    download: { phase: "downloading" },
+    prepareLocal: { phase: "downloading" },
+    retain: { phase: "downloading" },
+    restart: { phase: "applying", version: "2.0.0" },
+    restore: { phase: "applying", version: "2.0.0" },
+    notice: offered,
+    noticeSeen: offered,
+    noticeFailureResolved: offered,
+  };
+
   it.each(lostAt)(
     "leaves a channel lost during %s unknown and sends nothing again",
     async (kind, port, fields, expected) => {
@@ -824,9 +837,10 @@ describe("release update driver over a pipe", () => {
       // The driver learns the package Go later names.
       await wire.effect({ effect: "1", kind: "recover" });
       await wire.answered("1");
-      if (kind.startsWith("notice")) {
-        wire.state = atRest({ ...choices, view: offered });
-        await wire.effect({ effect: "2", kind: "publish", view: offered });
+      const announced = announcements[kind];
+      if (announced) {
+        wire.state = atRest({ ...choices, view: announced });
+        await wire.effect({ effect: "2", kind: "publish", view: announced });
         await wire.answered("2");
       }
       await wire.effect({ effect: "3", kind, ...fields });
@@ -869,6 +883,37 @@ describe("release update driver over a pipe", () => {
     await wire.publish("2", retained);
     return wire;
   }
+
+  it.each(["the ready package stays", "the ready package is replaced"])(
+    "names a lost local import as its own after its announcement, when %s",
+    async (how) => {
+      const wire = how.endsWith("replaced") ? await holding() : pipe();
+      if (!how.endsWith("replaced")) await wire.ready(choices);
+      await wire.publish("3", { phase: "downloading" });
+      await wire.effect({ effect: "4", kind: "prepareLocal" });
+      await wire.lose();
+      expect(wire.driver.snapshot()).toMatchObject(
+        failed("UPDATE_LOCAL_IMPORT_UNKNOWN"),
+      );
+    },
+  );
+
+  it("names a lost retention of an import as the import", async () => {
+    const wire = pipe({
+      prepareLocal: vi.fn(async () => ({ ok: true, update: ready })),
+    });
+    await wire.ready(choices);
+    // The command that asked for the import is still out.
+    void wire.driver.prepareLocal();
+    await wire.publish("1", { phase: "downloading" });
+    await wire.effect({ effect: "2", kind: "prepareLocal" });
+    await wire.answered("2");
+    await wire.effect({ effect: "3", kind: "retain", package: named });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(
+      failed("UPDATE_LOCAL_IMPORT_UNKNOWN"),
+    );
+  });
 
   it("performs nothing handed out in the turn the channel was lost", async () => {
     const wire = await holding();
