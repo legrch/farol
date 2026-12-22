@@ -20,7 +20,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 	ctx := context.Background()
 	for _, kind := range []selftestsvc.ShellKind{selftestsvc.ShellQuick, selftestsvc.ShellCancel} {
 		op := fmt.Sprintf("self-%d-%d", generation, kind)
-		check, err := newSelfTestShell(r.connector, connectorSlotHandle(t, r.connector), workspace, op, op+"-call", op+"-cancel", kind)
+		check, err := newSelfTestShell(viewConnector(r), connectorSlotHandle(t, viewConnector(r)), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,14 +64,14 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		select {
-		case <-processCollectionDone(r.connector, op):
+		case <-processCollectionDone(viewConnector(r), op):
 		case <-time.After(2 * time.Second):
 			t.Fatal("self-test publication unconfirmed")
 		}
 	}
 	for _, kind := range []selftestsvc.ShellKind{selftestsvc.ShellQuick, selftestsvc.ShellCancel} {
 		op := fmt.Sprintf("self-check-%d-%d", generation, kind)
-		check, err := newSelfTestShell(r.connector, connectorSlotHandle(t, r.connector), workspace, op, op+"-call", op+"-cancel", kind)
+		check, err := newSelfTestShell(viewConnector(r), connectorSlotHandle(t, viewConnector(r)), workspace, op, op+"-call", op+"-cancel", kind)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
 			t.Fatal("composed self-test failed", result)
 		}
 		select {
-		case <-processCollectionDone(r.connector, op):
+		case <-processCollectionDone(viewConnector(r), op):
 		case <-time.After(2 * time.Second):
 			t.Fatal("composed self-test publication unconfirmed")
 		}

@@ -49,6 +49,11 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal port.C
 	return &computerConnector{Connector: connector, root: root}, nil
 }
 
+// viewConnector is that view of the connector a runtime composed.
+func viewConnector(r *NativeRuntime) *computerConnector {
+	return &computerConnector{Connector: r.connector, root: r.ingress}
+}
+
 // Methods are the host-pipe methods the runtime registers for this connector.
 func (s *computerConnector) Methods() map[string]desktop.Method {
 	if s == nil {

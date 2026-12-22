@@ -266,7 +266,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if result.ExitCode == nil || *result.ExitCode != 0 || result.GroupCleanup != "confirmed" || result.DescendantCleanup != "unverified" {
 		t.Fatal("native Shell closure facts unavailable", result)
 	}
-	done := processCollectionDone(r.connector, op)
+	done := processCollectionDone(viewConnector(r), op)
 	select {
 	case <-done:
 	case <-time.After(time.Second):
