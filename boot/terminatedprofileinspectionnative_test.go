@@ -102,7 +102,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 				t.Error(err)
 			}
 		})
-		runtime.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 		prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: fmt.Sprintf("fixture-handoff-%d", n)})
 		var publication wire.CoreRetirementPrepared
 		if prepared.Status != "ok" || json.Unmarshal(prepared.Data, &publication) != nil {

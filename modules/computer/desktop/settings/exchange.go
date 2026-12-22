@@ -1,5 +1,6 @@
-// Package settings is the desktop adapter of Computer settings: the reciprocal
-// storage exchange the delivery service writes through, and its wire mapping.
+// Package settings is the desktop adapter of Computer settings: the delivery and
+// mutation routes, the reciprocal storage exchange the delivery service writes
+// through, and their wire mapping.
 package settings
 
 import (

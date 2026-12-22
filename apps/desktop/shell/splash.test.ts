@@ -126,13 +126,35 @@ describe("owner startup splash", () => {
     expect(log).toEqual(["e2e", "icon", "owner:null"]);
   });
 
-  it("clears the owner after it was set when the quit hook cannot register", () => {
+  it("closes the splash and clears the owner when the quit hook cannot register", () => {
     const { ports, log } = fixture({
       closeOnBeforeQuit: () => {
         throw new Error("app");
       },
     });
     openOwnerStartupSplash(ports);
-    expect(log).toEqual(["e2e", "icon", "open", "owner:set", "owner:null"]);
+    expect(log).toEqual([
+      "e2e",
+      "icon",
+      "open",
+      "owner:set",
+      "close",
+      "owner:null",
+    ]);
+  });
+
+  it("clears the owner even when that close throws", () => {
+    const { ports, log } = fixture({
+      open: () => ({
+        close: () => {
+          throw new Error("window");
+        },
+      }),
+      closeOnBeforeQuit: () => {
+        throw new Error("app");
+      },
+    });
+    expect(() => openOwnerStartupSplash(ports)).not.toThrow();
+    expect(log).toEqual(["e2e", "icon", "owner:set", "owner:null"]);
   });
 });

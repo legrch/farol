@@ -32,8 +32,6 @@ type Root[A any] interface {
 	Resumable() bool
 	// WithdrawConnector revokes one durable participant.
 	WithdrawConnector(ctx context.Context, participantID string) error
-	// RecoveryDisposition classifies the recovery of one closed slot.
-	RecoveryDisposition(ctx context.Context, closed Closed[A]) string
 }
 
 // Dependencies are the Service's ports. Lifetime is the backend lifetime and
@@ -54,7 +52,6 @@ type Dependencies[A any] struct {
 
 	Settings port.ConnectorSettings
 	Gate     port.PublicationGate
-	Recovery port.ConnectorRecovery
 	Home     port.ConnectorHome
 	IDs      port.IDs
 	Codec    port.ConnectorCodec
@@ -81,7 +78,6 @@ type Service[A any] struct {
 	unavailable  func() error
 	settings     port.ConnectorSettings
 	gate         port.PublicationGate
-	recovery     port.ConnectorRecovery
 	home         port.ConnectorHome
 	ids          port.IDs
 	codec        port.ConnectorCodec
@@ -109,12 +105,12 @@ var ErrDependencies = errors.New("session: missing dependency")
 // New returns the Service over its ports.
 func New[A any](d Dependencies[A]) (*Service[A], error) {
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
-		d.Settings == nil || d.Gate == nil || d.Recovery == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
+		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, ErrDependencies
 	}
 	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
-		recovery: d.Recovery, home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
+		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
 		checks: d.Checks, verifier: d.Verifier}, nil
 }
 

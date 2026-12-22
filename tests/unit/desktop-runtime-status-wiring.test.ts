@@ -100,7 +100,6 @@ describe("runtime status wiring in main", () => {
       "function runtimeBase(): string | null { return runtimeStatus().runtimeBase(); }",
       "function bootstrap() { return runtimeStatus().bootstrap(); }",
       "function publishRuntimeStatus(): void { runtimeStatus().publishRuntimeStatus(); }",
-      "function desktopBrandImage() { return runtimeStatus().desktopBrandImage(); }",
       'function runtimeJson( pathname: string, method = "GET", body?: unknown, ): Promise<unknown> { return runtimeStatus().runtimeJson(pathname, method, body); }',
     ])
       expect(flat).toContain(wrapper);
@@ -133,10 +132,23 @@ describe("runtime status wiring in main", () => {
     expect(flat).toContain(" publishRuntimeStatus,");
     // The IPC table takes the payload and the runtime call.
     expect(flat).toContain(" bootstrap, runtimeJson, configureProduct,");
-    // The About panel, the Dock and the splash take the mark.
-    expect(flat).toContain("icon: () => desktopBrandImage().toDataURL(),");
-    expect(flat).toContain("app.dock?.setIcon(desktopBrandImage());");
+    // The About panel, the Dock and the splash take the mark, the first and
+    // last through the window chrome, which main lends the one status.
     expect(flat).toContain(
+      "brandImage: () => runtimeStatus().desktopBrandImage(),",
+    );
+    expect(flat).toContain("app.dock?.setIcon(desktopBrandImage());");
+    const chrome = (
+      await readFile(
+        path.resolve(import.meta.dirname, "../../apps/desktop/shell/chrome.ts"),
+        "utf8",
+      )
+    ).replace(/\s+/g, " ");
+    expect(chrome).toContain(
+      "function desktopBrandImage() { return ports.brandImage(); }",
+    );
+    expect(chrome).toContain("icon: () => desktopBrandImage().toDataURL(),");
+    expect(chrome).toContain(
       "iconDataUrl: () => desktopBrandImage().toDataURL(),",
     );
   });

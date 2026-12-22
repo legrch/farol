@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
@@ -122,14 +124,14 @@ func TestRetirementPublicationNeverCleansUnknownOrCancelledOwner(t *testing.T) {
 func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	p.publish(t, &p.metadata)
-	runtime := &NativeRuntime{
-		ingress:    p.ingress,
-		retirement: &nativeRetirement{},
-		settingsDelivery: &SettingsDeliveryIngress{
-			initialAttempted: true,
-			initialErr:       errors.New("controlled unsettled Settings snapshot"),
-		},
+	// The one storage read fails, so the original freeze keeps that answer.
+	store := deliveryLoadFault{&deliveryStoreFixture{}, errors.New("controlled unsettled Settings snapshot")}
+	owner, err := delivery.NewDelivery(delivery.DeliveryDependencies{Gate: new(sync.Mutex), ServiceGate: new(sync.Mutex), Store: store,
+		Outcomes: settingsOutcomes{}, Clock: p.ingress.publicationClock(), NewID: desktop.NewID})
+	if err != nil {
+		t.Fatal(err)
 	}
+	runtime := &NativeRuntime{ingress: p.ingress, retirement: &nativeRetirement{}, settingsDelivery: owner}
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +141,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	if err != nil || outcome == nil || outcome.Status == "ok" || !p.ingress.rootState().Retiring() || p.ingress.rootState().Active() {
 		t.Fatal("failed prepare did not permanently close publication", outcome, err)
 	}
-	if !runtime.settingsDelivery.frozen || !runtime.retirement.attempted {
+	if _, err := owner.Observe(context.Background(), delivery.ObserveCommand{}); !errors.Is(err, delivery.ErrEffectUnsettled) || !runtime.retirement.attempted {
 		t.Fatal("original snapshot failure was not retained")
 	}
 	d, err := p.ingress.Deactivate(context.Background(), "pump-stop-after-failed-prepare")

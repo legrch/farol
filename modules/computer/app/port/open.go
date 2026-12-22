@@ -11,12 +11,13 @@ import (
 // SettingsCurrent refuses unless the publication is the current Settings
 // publication; it reads no Store. RefreshApproval renews the current
 // approval before a new admission and serializes itself on the
-// PublicationGate, so its caller must not hold that gate. CurrentApproval
-// rechecks the publication and returns a copy of the approval behind it.
+// PublicationGate, so its caller must not hold that gate. WithApproval
+// rechecks the publication and runs inspect under the hold of its current
+// approval, nil when that was withdrawn (see CurrentOwnerApproval).
 type ConnectorSettings interface {
 	SettingsCurrent(context.Context, connector.Publication) error
 	RefreshApproval(context.Context) error
-	CurrentApproval(context.Context, connector.Publication) (authority.Approval, error)
+	WithApproval(context.Context, connector.Publication, func(*authority.Approval) error) error
 }
 
 // PublicationGate serializes connector publication IO with the root's other
@@ -38,15 +39,6 @@ type ConnectorRecoveryOrigin struct {
 	Ledger      ConnectorLedger
 }
 
-// ConnectorRecovery qualifies one recovery Open against current consent and
-// the ledger. ReserveRecovery reserves the ledger when its disposition is
-// settled; the Open releases it through the origin's Ledger on every return.
-// CheckRecovery rechecks the reserved ledger is still settled.
-type ConnectorRecovery interface {
-	ReserveRecovery(context.Context, ConnectorRecoveryOrigin) error
-	CheckRecovery(context.Context, ConnectorRecoveryOrigin) error
-}
-
 // ConnectorIdentity is the exact identity of this backend lifetime as an Open
 // reads it: build, profile, backend generation, owner and computer.
 type ConnectorIdentity struct {
@@ -61,11 +53,13 @@ type ConnectorComposition struct {
 	Write, Shell, Foreign bool
 }
 
-// ConnectorHome reports this backend lifetime's identity and composition as
-// they are when called.
+// ConnectorHome reports this backend lifetime's identity, composition and
+// mutation ledger as they are when called. Ledger is the composed ledger of
+// this backend's root, nil when none or when it belongs to another root.
 type ConnectorHome interface {
 	Identity() ConnectorIdentity
 	Composition() ConnectorComposition
+	Ledger() ConnectorLedger
 }
 
 // IDs mints fresh opaque identifiers.
