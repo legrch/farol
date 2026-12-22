@@ -30,10 +30,11 @@ type LeaseQuery struct{ Publication connector.Publication }
 type LeaseResult struct{ Lease *Lease }
 
 // Lease takes the lease of the record whose receipt is exactly the queried
-// one. An unknown root, no record and any other receipt refuse.
+// one. An unknown root, no record and any other receipt refuse. Taking a lease
+// claims and writes nothing, so its refusals of a known root are Refusals.
 func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, s.unavailable()
+		return nil, s.unclaimed(s.unavailable())
 	}
 	snapshot, err := s.Snapshot(ctx, SnapshotQuery{})
 	if err != nil {
@@ -41,7 +42,7 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 	}
 	p := snapshot.Known
 	if snapshot.Unknown || p == nil || p.Publication != q.Publication {
-		return nil, s.unavailable()
+		return nil, s.unclaimed(s.unavailable())
 	}
 	return &LeaseResult{Lease: &Lease{root: s, known: Known{Publication: p.Publication, Approval: p.Approval}}}, nil
 }

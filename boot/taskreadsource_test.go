@@ -93,7 +93,7 @@ func (f *taskReadSourceFixture) noAdmission(t *testing.T) {
 	if p.f.chat.journal.revision != f.chatRevision || len(p.f.chat.journal.entries) != f.chatEntries {
 		t.Fatal("read wrote the Chat journal")
 	}
-	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || len(p.ingress.tasks) != 0 || len(p.ingress.turns) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
+	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || p.ingress.consumed() != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 {
 		t.Fatal("read adopted Task ownership, admission, journal or provider effects")
 	}
 }

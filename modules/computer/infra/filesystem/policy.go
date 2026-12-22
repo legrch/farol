@@ -30,6 +30,7 @@ var (
 	_ port.ScratchBoundList      = (*Policies)(nil)
 	_ port.ScratchBoundSearch    = (*Policies)(nil)
 	_ port.ReadDiagnosticPolicy  = (*Policies)(nil)
+	_ stagedWorkspace            = (*Mutable)(nil)
 )
 
 // NewPolicyReaders is the read producers of both file policies, without

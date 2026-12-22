@@ -47,7 +47,7 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 	p.f.task.pipe.mu.Lock()
 	requests := len(p.f.task.pipe.requests)
 	p.f.task.pipe.mu.Unlock()
-	if requests != 0 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.retained().Clients) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || len(p.ingress.tasks) != 0 || len(p.ingress.turns) != 0 {
+	if requests != 0 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil || len(p.f.task.store.ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.retained().Clients) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || p.ingress.consumed() != 0 {
 		t.Fatal("metadata join performed provider, process or admission effects")
 	}
 }
@@ -274,7 +274,9 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nil effect ports and a held effects lock must not affect guarded metadata.
-	p.ingress.store, p.ingress.clock, p.ingress.chat, p.ingress.native = nil, nil, nil, nil
+	p.ingress.store, p.ingress.clock, p.ingress.native = nil, nil, nil
+	intents := p.ingress.intents
+	p.ingress.intents = nil
 	p.ingress.effects.Lock()
 	defer p.ingress.effects.Unlock()
 	done := make(chan error, 1)
@@ -293,5 +295,6 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("metadata read waited on effects lock")
 	}
+	p.ingress.intents = intents
 	assertTaskReadMetadataHasNoEffects(t, p)
 }

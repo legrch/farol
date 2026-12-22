@@ -202,3 +202,79 @@ func TestApprovalFilePolicyIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// Only the declared name of a field at its own level and a real JSON number are
+// accepted. Go's decoder otherwise matches a key in any letter case, so an alias
+// can replace the field beside it, and reads a quoted number into json.Number.
+func TestDesktopApprovalAcceptsOnlyExactNamesAndNumbers(t *testing.T) {
+	full := strings.Replace(approvalFixture, `"commands":"workspace"`, `"commands":"workspace","filePolicy":"approved-roots-v1"`, 1)
+	var document map[string]any
+	decoder := json.NewDecoder(strings.NewReader(full))
+	decoder.UseNumber()
+	if err := decoder.Decode(&document); err != nil {
+		t.Fatal(err)
+	}
+	encoded := func() string {
+		raw, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	cases := map[string]string{}
+	// aliases renames, then doubles, every key of every object in the document.
+	var aliases func(level string, value any)
+	aliases = func(level string, value any) {
+		switch v := value.(type) {
+		case []any:
+			for _, x := range v {
+				aliases(level, x)
+			}
+		case map[string]any:
+			names := make([]string, 0, len(v))
+			for name := range v {
+				names = append(names, name)
+			}
+			for _, name := range names {
+				x, alias := v[name], strings.ToUpper(name[:1])+name[1:]
+				v[alias] = x
+				cases[level+"."+name+" doubled"] = encoded()
+				delete(v, name)
+				cases[level+"."+name+" aliased"] = encoded()
+				delete(v, alias)
+				v[name] = x
+				aliases(level+"."+name, x)
+			}
+		}
+	}
+	aliases("approval", document)
+	// The top level has eleven names; the four nested objects have twelve.
+	if len(cases) != 2*(11+6+2+2+2) {
+		t.Fatal("fixture lost a level", len(cases))
+	}
+	if _, err := ParseApproval(json.RawMessage(encoded()), "owner", "computer"); err != nil {
+		t.Fatal("undoubled document refused", err)
+	}
+	for name, pair := range map[string][2]string{
+		"later alias replaces root":      {`"root":"/selected/work"`, `"root":"/selected/work","Root":"/"`},
+		"later alias replaces owner":     {`"ownerId":"owner"`, `"ownerId":"other","OwnerID":"owner"`},
+		"later alias widens commands":    {`"commands":"workspace"`, `"commands":"none","COMMANDS":"workspace"`},
+		"folded letter":                  {`"network":"none"`, `"networ` + "\u212a" + `":"none"`},
+		"quoted generation":              {`"generation":7`, `"generation":"7"`},
+		"quoted expiry":                  {`"expiresAt":1791050000000`, `"expiresAt":"1791050000000"`},
+		"boolean generation":             {`"generation":7`, `"generation":true`},
+		"object expiry":                  {`"expiresAt":1791050000000`, `"expiresAt":{}`},
+		"name declared at another level": {`"access":"write"`, `"access":"write","path":"/selected/work"`},
+	} {
+		if !strings.Contains(full, pair[0]) {
+			t.Fatal("fixture lost", pair[0])
+		}
+		cases[name] = strings.Replace(full, pair[0], pair[1], 1)
+	}
+	for name, body := range cases {
+		approval, err := ParseApproval(json.RawMessage(body), "owner", "computer")
+		if err == nil || err.Error() != "COMPUTER_APPROVAL_INPUT_INVALID" || approval.OwnerID != "" || approval.Workspaces != nil {
+			t.Error(name, "accepted or changed its refusal", err)
+		}
+	}
+}

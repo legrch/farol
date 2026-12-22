@@ -1,0 +1,157 @@
+// Package intent owns the read intents of one root lifetime: the previews Chat
+// admitted, the Task and Turn IDs they consumed, each preview's one-shot
+// account approval, model selection, promotion and withdrawal, and the guard of
+// every Send of a promoted preview. It is their only writer.
+//
+// Locks. The Service adds no lock of its own. Every operation holds the root's
+// effects gate from entry to return, so publication, admission, approval,
+// resolution, promotion, withdrawal and revocation cannot replace each other's
+// captured preview. The root state gate is held only to look a preview up or to
+// record consumed IDs, never across a claim, a root operation, Chat or an
+// account owner. The check of a Send takes neither gate.
+package intent
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+)
+
+// Gate is one non-recursive lock.
+type Gate interface {
+	Lock()
+	Unlock()
+}
+
+// Dependencies are the Service's ports. Effects and State are the root's own
+// gates, Root its publication state and Claim its one claim set. Identity is
+// read when used. Clock times the derived grant and Approvals the account
+// approvals. Issue builds the authority of one Send. Route selects the route of
+// one admission; it is called once, before the admission commits.
+type Dependencies struct {
+	Effects, State Gate
+	Root           port.IntentRoot
+	Claim          func(string) error
+	Store          port.IntentStore
+	Identity       func() port.PublicationIdentity
+	Clock          port.Clock
+	Approvals      port.IntentClock
+	NewID          func() (string, error)
+	ValidID        func(string) bool
+	Unavailable    func() error
+	Issue          func(port.AccessRepository, port.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (port.IntentIssuer, error)
+	Route          func(port.CurrentTaskAdmission, authority.Participant, authority.Approval) (port.IntentRoute, error)
+}
+
+// Service is the read intent owner.
+type Service struct {
+	deps Dependencies
+	// Guarded by Effects. chat admits previews of a Chat composition; shared is
+	// the Chat owner that also promotes them and serves their follow-ups, and
+	// admits once installed.
+	chat      port.IntentChat
+	shared    port.IntentChat
+	approvals port.IntentClock
+	// captured is written under Effects and read under Effects and State.
+	captured map[string]*preview
+	// Guarded by State.
+	tasks, turns map[string]bool
+}
+
+// preview is one admitted owner, retained before Computer IO. Body IDs only
+// select it after exact receipt comparison; they never create it.
+type preview struct {
+	owner   port.IntentOwner
+	binding port.IntentBinding
+	fence   uint64
+
+	// Installed together inside the admission's commit.
+	admission  *port.IntentReceipt
+	issuer     port.IntentIssuer
+	clock      port.Clock
+	access     port.AccessRepository
+	activation port.IntentRoot
+	seal       seal
+	issue      func(port.AccessRepository, port.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (port.IntentIssuer, error)
+
+	account        port.IntentAccount
+	accountInput   *Approval
+	accountReceipt *Approved
+	accountRevoked bool
+	modelInput     [32]byte
+	modelCapture   *port.IntentCapture
+	promoteInput   *port.IntentPromotion
+	promoted       *port.IntentHandle
+	withdrawn      bool
+}
+
+// seal is the ceiling of the original admission.
+type seal struct {
+	participant authority.Participant
+	approval    authority.Approval
+}
+
+// ErrDependencies reports a Service constructed without a required port.
+var ErrDependencies = errors.New("intent: missing dependency")
+
+// New returns an owner without previews and without a Chat owner: it refuses
+// every operation until Attach.
+func New(d Dependencies) (*Service, error) {
+	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.Store == nil || d.Identity == nil ||
+		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
+		return nil, ErrDependencies
+	}
+	return &Service{deps: d, approvals: d.Approvals, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+}
+
+// AttachCommand names the Chat owner that admits previews.
+type AttachCommand struct{ Chat port.IntentChat }
+
+// AttachResult reports the attachment.
+type AttachResult struct{}
+
+// Attach gives the Service its Chat owner at composition, before it serves.
+func (s *Service) Attach(_ context.Context, cmd AttachCommand) (*AttachResult, error) {
+	s.deps.Effects.Lock()
+	defer s.deps.Effects.Unlock()
+	if cmd.Chat == nil {
+		return nil, s.deps.Unavailable()
+	}
+	s.chat = cmd.Chat
+	return &AttachResult{}, nil
+}
+
+// ShareCommand names the Chat owner shared with the rest of Chat.
+type ShareCommand struct{ Chat port.IntentChat }
+
+// ShareResult reports the installation.
+type ShareResult struct{}
+
+// Share installs the shared Chat owner once, before the first admission:
+// promotion and every later follow-up must reach the facade that admitted.
+func (s *Service) Share(_ context.Context, cmd ShareCommand) (*ShareResult, error) {
+	s.deps.Effects.Lock()
+	defer s.deps.Effects.Unlock()
+	if cmd.Chat == nil || len(s.captured) != 0 || s.shared != nil {
+		return nil, s.deps.Unavailable()
+	}
+	s.shared = cmd.Chat
+	return &ShareResult{}, nil
+}
+
+// lookup selects the preview of one exact receipt. The caller holds Effects, or
+// is a test.
+func (s *Service) lookup(receipt port.IntentReceipt) (*preview, error) {
+	s.deps.State.Lock()
+	defer s.deps.State.Unlock()
+	if s.deps.Root.Unknown() || s.shared == nil {
+		return nil, errors.New("read_intent_unavailable")
+	}
+	c := s.captured[receipt.OperationID]
+	if c == nil || c.owner == nil || c.admission == nil || *c.admission != receipt {
+		return nil, errors.New("read_intent_not_owned")
+	}
+	return c, nil
+}

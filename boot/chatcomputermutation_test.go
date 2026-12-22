@@ -385,7 +385,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	// Attach Chat before Open advances the store revision. Both routes must
 	// remain usable on one real root, with no reset of the claim set.
 	s, access, _, _, in := newConnectorFixture(t)
-	s.root.chat = f.service
+	s.root.attachChat(t, f.service)
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)

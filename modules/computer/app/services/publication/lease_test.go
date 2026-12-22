@@ -65,7 +65,9 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 			h := newLeasing(t)
 			ctx, publication := take(h)
 			out, err := h.svc.Lease(ctx, LeaseQuery{Publication: publication})
-			if out != nil || err != errUnavailable || h.ownerReads != 0 {
+			// Only an unknown root keeps its refusal untyped.
+			var refusal *Refusal
+			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}
 		})

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -76,6 +78,40 @@ func jsonHasNull(value any) bool {
 	return false
 }
 
+// declared reports whether every object key of value is exactly a JSON name
+// that t declares at that level, and every json.Number field holds a number.
+// The decoder alone matches a key in any letter case, so an alias could replace
+// the field beside it, and reads a quoted number into a json.Number.
+func declared(value any, t reflect.Type) bool {
+	if t == reflect.TypeFor[json.Number]() {
+		_, number := value.(json.Number)
+		return number
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
+		return declared(value, t.Elem())
+	case reflect.Slice:
+		list, ok := value.([]any)
+		for _, x := range list {
+			ok = ok && declared(x, t.Elem())
+		}
+		return ok
+	case reflect.Struct:
+		object, ok := value.(map[string]any)
+		names := 0
+		for i := range t.NumField() {
+			field := t.Field(i)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if x, present := object[name]; present {
+				names++
+				ok = ok && declared(x, field.Type)
+			}
+		}
+		return ok && names == len(object)
+	}
+	return true
+}
+
 func safePositiveInteger(number json.Number) (uint64, error) {
 	value, ok := new(big.Rat).SetString(string(number))
 	if !ok || !value.IsInt() || value.Sign() <= 0 || value.Num().BitLen() > 53 {
@@ -97,7 +133,7 @@ func ParseApproval(raw json.RawMessage, ownerID, computerID string) (authority.A
 	var shape any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	if decoder.Decode(&shape) != nil || jsonHasNull(shape) {
+	if decoder.Decode(&shape) != nil || jsonHasNull(shape) || !declared(shape, reflect.TypeFor[approvalInput]()) {
 		return invalid()
 	}
 	decoder = json.NewDecoder(bytes.NewReader(raw))

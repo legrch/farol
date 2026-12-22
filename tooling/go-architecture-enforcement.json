@@ -25,11 +25,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chataccountsend.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatcomputer.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -136,21 +131,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/profile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/readintent.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/readintentaccount.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/readintentselection.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -306,18 +286,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chataccountsend.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/chataccountsend.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/chatcomputer.go",
       "detail": "conditions other than err != nil",
       "amount": 27
@@ -368,7 +336,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/chatcomputerrelay.go",
       "detail": "conditions other than err != nil",
-      "amount": 17
+      "amount": 16
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -410,13 +378,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringress.go",
-      "detail": "for statements",
-      "amount": 4
+      "amount": 14
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -428,13 +390,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringressmethods.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringressmethods.go",
       "detail": "for statements",
-      "amount": 5
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -531,24 +493,6 @@
       "file": "boot/profile.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintent.go",
-      "detail": "conditions other than err != nil",
-      "amount": 25
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintentaccount.go",
-      "detail": "conditions other than err != nil",
-      "amount": 19
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/readintentselection.go",
-      "detail": "conditions other than err != nil",
-      "amount": 10
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1532,11 +1476,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chataccountsend.go",
-      "detail": "File name outside the admitted vocabulary: chataccountsend"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatcomputer.go",
       "detail": "File name outside the admitted vocabulary: chatcomputer"
     },
@@ -1629,21 +1568,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/nativeruntime.go",
       "detail": "File name outside the admitted vocabulary: nativeruntime"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/readintent.go",
-      "detail": "File name outside the admitted vocabulary: readintent"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/readintentaccount.go",
-      "detail": "File name outside the admitted vocabulary: readintentaccount"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/readintentselection.go",
-      "detail": "File name outside the admitted vocabulary: readintentselection"
     },
     {
       "code": "GO_FILE_WORD",
