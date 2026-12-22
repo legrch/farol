@@ -28,6 +28,7 @@ const turnsEnded = vi.hoisted(() => ({
 vi.mock("./turns", async (original) => {
   const real = await original<typeof import("./turns")>();
   return {
+    ...real,
     createTurnLifecycle: (
       ...args: Parameters<typeof real.createTurnLifecycle>
     ) => {
@@ -93,12 +94,18 @@ describe("task assembly", () => {
     expect(tasks.contextBinding("task").hostThreadId).toBe("task");
   });
 
-  it("publishes a rollback of its registry through one surface, built once", () => {
+  it("publishes a rollback of its registry through one surface, built once", async () => {
     const { ports, later, sent } = fixture();
+    const hold = { release: async () => undefined };
     const tasks = assembleTasks(ports);
-    const before = tasks.liveTaskRegistry.snapshot();
-    tasks.liveTaskRegistry.rollback(before, before);
-    tasks.liveTaskRegistry.rollback(before, before);
+    // No store is open, so each admission's save is lost and rolled back.
+    for (let index = 0; index < 2; index += 1) {
+      admission.acquire.mockResolvedValueOnce(hold as never);
+      await expect(
+        tasks.taskOwner.admit({ origin: "owner" }),
+      ).resolves.toMatchObject({ status: "unavailable" });
+    }
+    expect(tasks.taskOwner.state?.tasks).toEqual([]);
     expect(later.filter((name) => name === "taskSurfaceFailures")).toHaveLength(
       1,
     );
@@ -118,27 +125,13 @@ describe("task assembly", () => {
     await expect(
       tasks.promotionFence.withPromotionLease(work),
     ).resolves.toEqual({ ok: false });
-    await expect(
-      tasks.liveTaskRegistry.admitDurable(
-        {
-          taskId: "task",
-          sessionId: "task",
-          turnId: "turn",
-          label: "Task",
-          provider: "chatgpt",
-          requestedModel: null,
-          observedModel: null,
-          requestedMode: null,
-          observedMode: null,
-          hasComputer: false,
-          pinned: false,
-          lifecycle: "idle",
-        },
-        work,
-      ),
-    ).resolves.toEqual({ status: "promotion_pending" });
+    await expect(tasks.taskOwner.admit({ origin: "owner" })).resolves.toEqual({
+      status: "refused",
+      code: "TASK_ROUTE_UNAVAILABLE",
+    });
     expect(admission.acquire).toHaveBeenCalledTimes(2);
     expect(work).not.toHaveBeenCalled();
+    expect(tasks.taskOwner.state?.tasks).toEqual([]);
   });
 
   it("stops the turns' admission for Quit and closes the saves behind their end", async () => {

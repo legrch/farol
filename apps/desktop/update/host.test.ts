@@ -1,4 +1,6 @@
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopAdmission } from "../host/admission";
 import { AuthorityTransitionReservation } from "../host/transition";
@@ -18,11 +20,16 @@ import {
 } from "./host";
 
 // Composition with scripted runtime/browser ports. No helper, installed image,
-// promotion lease, real provider or production profile is exercised here.
+// real provider or production profile is exercised here; the cases about the
+// save wait take a real promotion lease in a temporary directory.
 const hosts: ReturnType<typeof createInstalledUpdateHost>[] = [];
-afterEach(() => {
+const roots: string[] = [];
+afterEach(async () => {
   for (const host of hosts.splice(0)) host.stopTimer();
   vi.useRealTimers();
+  for (const root of roots.splice(0)) {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
 function fixture(
   view: InstalledUpdateView = {
@@ -92,7 +99,10 @@ function fixture(
     taskMutations: () => tasks,
     connector: () => null,
     routes: () => [],
-    persistence: () => Promise.resolve(),
+    drain: async () => ({
+      status: "done" as const,
+      value: { revision: 0, running: [] },
+    }),
     launchRoot: () => "/scripted/launch",
     stopConnector: vi.fn(async () => {}),
     startConnector: vi.fn(async () => {
@@ -337,6 +347,76 @@ describe("installed update host", () => {
         });
         expect(browser).toHaveBeenCalledOnce();
       }
+    },
+  );
+
+  // Admission up to the wait for the task owner's saves; what follows it is
+  // stopped at its first port.
+  async function atTheSaveWait(drain: InstalledUpdateHostPorts["drain"]) {
+    const root = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
+    );
+    roots.push(root);
+    const f = fixture();
+    // The lease takes real time; the fixture installs a fake clock.
+    vi.useRealTimers();
+    const reached = vi.fn(() => {
+      throw new Error("STOP_AFTER_THE_SAVES");
+    });
+    const host = createInstalledUpdateHost({
+      ...f.ports,
+      userData: () => root,
+      drain,
+      launchRoot: reached,
+    });
+    hosts.push(host);
+    await host.initialize();
+    return {
+      reached,
+      admit: () => f.runtime().acquireAdmission(async () => true),
+    };
+  }
+
+  it("waits for the task owner's saves before it goes on", async () => {
+    let finish!: () => void;
+    const saved = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const drain = vi.fn(async () => {
+      await saved;
+      return { status: "done" as const, value: { revision: 0, running: [] } };
+    });
+    const h = await atTheSaveWait(drain);
+    const admitting = h.admit();
+    await vi.waitFor(() => expect(drain).toHaveBeenCalled());
+    expect(h.reached).not.toHaveBeenCalled();
+    finish();
+    await admitting;
+    expect(h.reached).toHaveBeenCalled();
+  });
+
+  it("goes on when a save cannot be shown to be kept", async () => {
+    const h = await atTheSaveWait(async () => ({
+      status: "unknown",
+      code: "TASK_STATE_UNCONFIRMED",
+      seen: null,
+    }));
+    await h.admit();
+    expect(h.reached).toHaveBeenCalled();
+  });
+
+  it.each(["refused", "unavailable"] as const)(
+    "holds the update when the task owner answers %s to the wait",
+    async (status) => {
+      const h = await atTheSaveWait(async () => ({
+        status,
+        code: "TASK_STATE_UNAVAILABLE",
+      }));
+      await expect(h.admit()).resolves.toEqual({
+        ok: false,
+        code: "UPDATE_WORK_PENDING",
+      });
+      expect(h.reached).not.toHaveBeenCalled();
     },
   );
 });

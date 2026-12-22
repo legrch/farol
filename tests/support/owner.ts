@@ -15,7 +15,7 @@ function generator(seed: number): () => number {
   };
 }
 
-type Method = Exclude<keyof RouteTurnOwner, "held">;
+type Method = Exclude<keyof RouteTurnOwner, "held" | "watch">;
 type Loose = (...args: readonly unknown[]) => Promise<unknown>;
 
 const METHODS: readonly Method[] = [
@@ -30,6 +30,7 @@ const METHODS: readonly Method[] = [
   "deliver",
   "broken",
   "settle",
+  "finish",
   "end",
   "close",
   "summarize",
@@ -46,8 +47,12 @@ export function wrapped(
       (...args: unknown[]) =>
         around(method, inner[method] as unknown as Loose, args),
     ]),
-  ) as unknown as Omit<RouteTurnOwner, "held">;
-  return { ...answers, held: (thread) => inner.held(thread) };
+  ) as unknown as Omit<RouteTurnOwner, "held" | "watch">;
+  return {
+    ...answers,
+    held: (thread) => inner.held(thread),
+    watch: (ended) => inner.watch(ended),
+  };
 }
 
 // Where the Go rules allow a transition of a turn, by what the turn has taken

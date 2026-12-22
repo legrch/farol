@@ -1,13 +1,15 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import type { PrivateLiveTaskStore } from "./store";
+import { taskOf, tasksOf, type TaskOwner, type TaskRef } from "./owner";
+import type {
+  ProductTask,
+  ProductTaskAgent,
+} from "../../../src/modules/chat/contract/product-task";
 import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";
 import { productAgentContext, type ProductAgentContext } from "./background";
 import { resolveProductAgentScope } from "./scope";
 import type { PrivateProductAgentStore, ProductAgentInput } from "./inputs";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { RouteBTaskLifecycle } from "../runtime/lifecycle";
-import type { TurnLifecycle } from "./turns";
 import type {
   ShellOverlay,
   SurfaceSection,
@@ -17,14 +19,12 @@ import type {
 // close, cancel and the Product Agent start and rejoin. Main keeps every owner,
 // the Agent session, the surface and the layout; each `let` there is a late
 // getter or a setter here, so a change made while a command awaits is seen at
-// the next read. The registry, the two maps, the gate and the lifecycle are the
-// owners' own objects, shared by reference. The command is parsed by the
-// caller's schema and the result is the caller's type: nothing here knows
+// the next read. The task owner, the route map, the gate and the lifecycle are
+// the owners' own objects, shared by reference. A task is changed only through
+// its owner, which answers what became of the change. The command is parsed by
+// the caller's schema and the result is the caller's type: nothing here knows
 // either contract. A refusal returns at once and nothing here retries.
 
-type ProductTask = Parameters<LiveTaskRegistry["admitDurable"]>[0];
-type LiveTaskAdmission = Awaited<ReturnType<LiveTaskRegistry["admitDurable"]>>;
-type ProductTaskAgent = NonNullable<ProductTask["agent"]>;
 type ProductAgentScopeSelection = Parameters<
   typeof resolveProductAgentScope
 >[2];
@@ -73,7 +73,10 @@ export type TaskCommandParse =
   Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
 
 // What a command does to a route: retitle it and cancel its active turn.
-type TaskRoute = Pick<ChatGptRoute, "setTitle" | "cancelActiveTask">;
+type TaskRoute = Pick<
+  ChatGptRoute,
+  "setTitle" | "cancelActiveTask" | "holdSend"
+>;
 
 export type TaskCommandsPorts<Result> = Readonly<{
   parseCommand: (value: unknown) => TaskCommandParse;
@@ -85,26 +88,20 @@ export type TaskCommandsPorts<Result> = Readonly<{
     inFlight: () => boolean;
     tryEnter: () => Readonly<{ release: () => void }> | null;
   }>;
-  liveTaskRegistry: Pick<
-    LiveTaskRegistry,
-    | "get"
-    | "snapshot"
-    | "rename"
-    | "setPinned"
-    | "rollback"
-    | "setLifecycle"
-    | "startAgentDurable"
-    | "admitDurable"
+  owner: Pick<
+    TaskOwner,
+    "state" | "ref" | "admit" | "cancel" | "cancelled" | "observe" | "edit"
   >;
+  // The owner can save a change.
+  writable: () => boolean;
+  // The task route's page-turn epoch, read now; null when it has no route.
+  turnEpoch: (taskId: string) => number | null;
   liveTaskRoutes: Map<string, TaskRoute>;
-  liveTaskConversationUrls: Map<string, string | null>;
   selectedTaskId: () => string;
   setSelectedTaskId: (value: string) => void;
   setSection: (value: SurfaceSection) => void;
   setShellOverlay: (value: ShellOverlay) => void;
   setSetupOpen: (value: boolean) => void;
-  liveTaskStore: () => PrivateLiveTaskStore | null;
-  setLiveTaskStore: (value: PrivateLiveTaskStore | null) => void;
   productAgentEnabled: boolean;
   activeProductAgentSession: () => Readonly<{ taskId: string }> | null;
   persistedProductAgentExpiry: () => Readonly<{
@@ -116,7 +113,6 @@ export type TaskCommandsPorts<Result> = Readonly<{
   productAgentStore: () => PrivateProductAgentStore | null;
   chatGptRoute: () => unknown;
   routeBTaskLifecycle: Pick<RouteBTaskLifecycle, "close">;
-  turnLifecycle: Pick<TurnLifecycle, "startCancel" | "finishCancel">;
   buildId: string;
   randomUUID: () => string;
   now: () => number;
@@ -124,8 +120,6 @@ export type TaskCommandsPorts<Result> = Readonly<{
   publishLayout: () => void;
   publishTasksState: () => void;
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
-  persistLiveTaskState: () => Promise<void>;
-  surfaceLiveTaskPersistenceFailure: (taskId: string) => void;
   chatGptTaskAdmissionReady: () => boolean;
   createLiveChatGptRoute: (taskId: string, label: string) => TaskRoute;
   pendingProductAgentTaskId: () => string | null;
@@ -138,7 +132,7 @@ export type TaskCommandsPorts<Result> = Readonly<{
     agent: ProductTaskAgent,
   ) => ProductTaskAgent;
   persistProductAgentSummary: (
-    taskId: string,
+    task: TaskRef,
     summary: ProductTaskAgent,
   ) => Promise<boolean>;
   executeProductAgent: (
@@ -158,16 +152,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     desktopAdmission,
     demoMode,
     taskMutations,
-    liveTaskRegistry,
+    owner,
+    writable,
+    turnEpoch,
     liveTaskRoutes,
-    liveTaskConversationUrls,
     selectedTaskId,
     setSelectedTaskId,
     setSection,
     setShellOverlay,
     setSetupOpen,
-    liveTaskStore,
-    setLiveTaskStore,
     productAgentEnabled,
     activeProductAgentSession,
     persistedProductAgentExpiry,
@@ -176,7 +169,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     productAgentStore,
     chatGptRoute,
     routeBTaskLifecycle,
-    turnLifecycle,
     buildId,
     randomUUID,
     now,
@@ -184,8 +176,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     publishLayout,
     publishTasksState,
     openLiveTaskSurface,
-    persistLiveTaskState,
-    surfaceLiveTaskPersistenceFailure,
     chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
     pendingProductAgentTaskId,
@@ -231,6 +221,12 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     };
   }
 
+  // What a rename or a pin that was not kept answers.
+  const editFailure = (code: string): Result =>
+    taskFailure(
+      code === "TASK_NOT_FOUND" ? "TASK_NOT_FOUND" : "TASK_STATE_UNAVAILABLE",
+    );
+
   // A Cancel is never queued behind another and never takes another's result.
   // Whatever a Cancel authorizes (the turn, the document, the page) is captured
   // when it is admitted and is only valid for the attempt that captured it, so
@@ -239,9 +235,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   // gate from its admission to its persisted result, included) `run` therefore
   // refuses at once with `TASK_OPERATION_IN_PROGRESS`: nothing is clicked,
   // nothing is recorded, the task stays as it was, and the owner can ask again
-  // when the first attempt has settled. A Cancel's first effect, taking its
-  // ticket and calling the route (which captures the page in the same tick),
-  // follows its admission with no await between them.
+  // when the first attempt has settled. A Cancel reads the turn's epoch and
+  // holds its unsent Send in the tick it is admitted, then takes its ticket;
+  // the route, which captures the page when called, refuses to click for any
+  // later epoch.
   async function run(value: unknown): Promise<Result> {
     const command = parseCommand(value);
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
@@ -257,7 +254,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       const mutation = taskMutations.tryEnter();
       if (!mutation) return taskFailure("TASK_OPERATION_IN_PROGRESS");
       try {
-        if (!liveTaskRegistry.get(command.data.taskId)) {
+        if (!owner.ref(command.data.taskId)) {
           return taskFailure("TASK_NOT_FOUND");
         }
         setSelectedTaskId(command.data.taskId);
@@ -272,7 +269,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         mutation.release();
       }
     }
-    if (!liveTaskStore()) return taskFailure("TASK_STATE_UNAVAILABLE");
+    if (!writable()) return taskFailure("TASK_STATE_UNAVAILABLE");
     const mutation = taskMutations.tryEnter();
     if (!mutation) return taskFailure("TASK_OPERATION_IN_PROGRESS");
     try {
@@ -283,10 +280,11 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         if (!productAgentEnabled) {
           return taskFailure("AGENT_NOT_READY");
         }
-        const task = liveTaskRegistry.get(command.data.taskId);
+        const task = taskOf(owner, command.data.taskId);
         if (!task || task.provider !== "chatgpt") {
           return taskFailure("TASK_NOT_FOUND");
         }
+        const ref = { taskId: task.taskId, turnId: task.turnId };
         const activeSession = activeProductAgentSession();
         if (activeSession && activeSession.taskId !== task.taskId) {
           return taskFailure("AGENT_ALREADY_RUNNING");
@@ -332,17 +330,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           } catch {
             return taskFailure("AGENT_INPUT_STATE_UNAVAILABLE");
           }
-          // S35-03/4: starting a native Agent turns this task into the SAME
-          // `AGENT_RUNNING` obligation a promotion's drain check refuses on,
-          // so it takes the same cross-process lease `admitDurable` does for
-          // a brand new task — not only new admission is guarded.
-          //
-          // S35-TA-1: the leased body is `startAgentDurable`, so a
-          // stolen-lease test drives the function this call site calls
-          // rather than a copy of it.
-          const agentStart = await liveTaskRegistry.startAgentDurable(
-            task.taskId,
-            {
+          // S35-03/4: the owner takes the lease a promotion holds for this
+          // mark, and removes the saved input itself when the mark is not kept.
+          const started = await owner.observe(ref, {
+            agentStart: {
               assignmentBindingSha256: productAgentAssignmentBinding(input),
               phase: "running",
               workspaceId: input.workspaceId,
@@ -350,21 +341,22 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
               workspaceEnforcement: "not_applicable",
               resultAvailable: false,
             },
-            () => persistLiveTaskState(),
-            () =>
-              productAgentStore()!
-                .remove(task.taskId)
-                .catch(() => undefined),
-          );
-          if (!agentStart.ok) {
+          });
+          if (started.status !== "done") {
+            const { code } = started;
+            const refusal =
+              started.status === "refused" &&
+              (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
+                ? code
+                : "TASK_STATE_UNAVAILABLE";
             // A lease a live promotion holds is the one refusal that leaves
             // the Agent input saved: the other two have already compensated.
-            if (agentStart.code === "TASK_ROUTE_UNAVAILABLE") {
+            if (refusal === "TASK_ROUTE_UNAVAILABLE") {
               await productAgentStore()!
                 .remove(task.taskId)
                 .catch(() => undefined);
             }
-            return taskFailure(agentStart.code);
+            return taskFailure(refusal);
           }
           publishTasksState();
         } else {
@@ -388,7 +380,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           if (!admitted.ok) {
             if (admitted.recordUnknownSummary) {
               await persistProductAgentSummary(
-                task.taskId,
+                ref,
                 productAgentUnknownSummaryFromTask(task.agent!),
               ).catch(() => undefined);
             }
@@ -405,19 +397,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         );
       }
       if (command.data.kind === "task.rename") {
-        // The save below may fail while other writers run: a failed rename
-        // reverts only the label this call wrote, from snapshots taken around it.
-        const before = liveTaskRegistry.snapshot();
-        if (!liveTaskRegistry.rename(command.data.taskId, command.data.label)) {
-          return taskFailure("TASK_NOT_FOUND");
-        }
-        const mutated = liveTaskRegistry.snapshot();
-        try {
-          await persistLiveTaskState();
-        } catch {
-          liveTaskRegistry.rollback(before, mutated);
-          return taskFailure("TASK_STATE_UNAVAILABLE");
-        }
+        const ref = owner.ref(command.data.taskId);
+        if (!ref) return taskFailure("TASK_NOT_FOUND");
+        const renamed = await owner.edit(ref, { label: command.data.label });
+        if (renamed.status !== "done") return editFailure(renamed.code);
         liveTaskRoutes
           .get(command.data.taskId)
           ?.setTitle(`${command.data.label.trim()} · Farol`);
@@ -425,24 +408,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         return taskSuccess(command.data.taskId);
       }
       if (command.data.kind === "task.pin") {
-        const before = liveTaskRegistry.snapshot();
-        if (
-          !liveTaskRegistry.setPinned(command.data.taskId, command.data.pinned)
-        ) {
-          return taskFailure("TASK_NOT_FOUND");
-        }
-        const mutated = liveTaskRegistry.snapshot();
-        try {
-          await persistLiveTaskState();
-        } catch {
-          liveTaskRegistry.rollback(before, mutated);
-          return taskFailure("TASK_STATE_UNAVAILABLE");
-        }
+        const ref = owner.ref(command.data.taskId);
+        if (!ref) return taskFailure("TASK_NOT_FOUND");
+        const pinned = await owner.edit(ref, { pinned: command.data.pinned });
+        if (pinned.status !== "done") return editFailure(pinned.code);
         publishTasksState();
         return taskSuccess(command.data.taskId);
       }
       if (command.data.kind === "task.close") {
-        const task = liveTaskRegistry.get(command.data.taskId);
+        const task = taskOf(owner, command.data.taskId);
         if (
           task?.agent?.phase === "running" ||
           (task?.agent?.phase === "completed" &&
@@ -457,7 +431,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         }
         const closed = await routeBTaskLifecycle.close(command.data.taskId);
         if (!closed.ok) return taskFailure(closed.code);
-        const tasks = liveTaskRegistry.snapshot().tasks;
+        const tasks = tasksOf(owner).tasks;
         setSelectedTaskId(
           selectedTaskId() === command.data.taskId
             ? (tasks[0]?.taskId ?? "")
@@ -470,8 +444,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         return taskSuccess(selectedTaskId() || null);
       }
       if (command.data.kind === "task.cancel") {
-        const task = liveTaskRegistry.get(command.data.taskId);
-        if (!task) return taskFailure("TASK_NOT_FOUND");
+        const task = taskOf(owner, command.data.taskId);
+        const ref = owner.ref(command.data.taskId);
+        if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
         if (task.agent?.phase === "running") {
           return cancelProductAgentTask(task);
         }
@@ -483,100 +458,81 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         }
         const route = liveTaskRoutes.get(command.data.taskId);
         if (!route) return taskFailure("TASK_NOT_FOUND");
-        // The turn this Cancel is for is taken now, in the tick the route
-        // starts its own capture. Nothing is awaited between the admission of
-        // this command and here.
-        const ticket = turnLifecycle.startCancel(command.data.taskId);
-        // Only work that is running is cancelled: a task that is idle or has
-        // ended keeps its lifecycle, and a turn Farol runs on its route for
-        // another purpose, a summary say, is not the task's to cancel. A task
-        // left unknown by an earlier Cancel whose turn is still in flight is
-        // still running, and the owner may ask again.
-        if (
-          task.lifecycle !== "running" &&
-          task.lifecycle !== "event_driven" &&
-          !(task.lifecycle === "outcome_unknown" && ticket.inFlight)
-        )
-          return taskFailure("TASK_NOT_RUNNING");
-        // The route checks the ticket's epoch again before it clicks. Only a
-        // missing route has none, and that was refused above.
-        const result = await route.cancelActiveTask(ticket.epoch ?? -1);
-        if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
-        // The page is not the one this Cancel is bound to: nothing was
-        // clicked, so the task and its record stay exactly as they were.
-        if (result === "page_changed") {
-          return taskFailure("TASK_CANCEL_PAGE_CHANGED");
-        }
-        // The turn's own message has not been seen on its conversation yet:
-        // nothing was clicked, the task and its record stay as they were, and
-        // the owner can ask again.
-        if (result === "not_yet_bound") {
-          return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
-        }
-        const lifecycle =
-          result === "cancelled" ? "cancelled" : "outcome_unknown";
-        // A turn that has settled on its own, or been replaced, keeps what it
-        // has: this Cancel's result is reported but not written over it.
-        if (turnLifecycle.finishCancel(ticket, lifecycle)) {
-          liveTaskRegistry.setLifecycle(command.data.taskId, lifecycle);
-          publishTasksState();
-          try {
-            await persistLiveTaskState();
-          } catch {
-            // The click has been answered, so the receipt below says what it
-            // did, whether the save worked or not: a refusal would claim the
-            // page was not touched. The failed save is surfaced on its own.
-            setLiveTaskStore(null);
-            surfaceLiveTaskPersistenceFailure(command.data.taskId);
+        // The turn this Cancel is for is taken now, before anything is awaited
+        // between the admission of this command and here.
+        const epoch = turnEpoch(command.data.taskId);
+        // Held in that same tick: a turn not sent yet must not be sent while
+        // the owner answers. A ticket stops it below, still unsent; without one
+        // the release lets it go on.
+        const release = route.holdSend(epoch ?? -1);
+        try {
+          const admitted = await owner.cancel(ref, epoch ?? 0);
+          if (admitted.status !== "done") {
+            // Nothing was clicked, whatever became of the ticket.
+            if (admitted.status === "unknown") {
+              return taskFailure("TASK_CANCEL_FAILED");
+            }
+            if (admitted.status === "unavailable") {
+              return taskFailure("TASK_STATE_UNAVAILABLE");
+            }
+            return taskFailure(
+              admitted.code === "TASK_NOT_FOUND" ||
+                admitted.code === "AGENT_ALREADY_RUNNING"
+                ? admitted.code
+                : "TASK_NOT_RUNNING",
+            );
           }
+          // The route checks the epoch again before it clicks. Only a missing
+          // route has none, and that was refused above.
+          const result = await route.cancelActiveTask(epoch ?? -1);
+          if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
+          // The page is not the one this Cancel is bound to: nothing was
+          // clicked, so the task and its record stay exactly as they were.
+          if (result === "page_changed") {
+            return taskFailure("TASK_CANCEL_PAGE_CHANGED");
+          }
+          // The turn's own message has not been seen on its conversation yet:
+          // nothing was clicked, the task and its record stay as they were, and
+          // the owner can ask again.
+          if (result === "not_yet_bound") {
+            return taskFailure("TASK_CANCEL_NOT_YET_BOUND");
+          }
+          const now = turnEpoch(command.data.taskId);
+          // A route that is gone leaves no turn to write to. The receipt below is
+          // the click's own, never a refusal: the page was touched. So the
+          // owner's answer, a failed save it surfaces included, changes nothing.
+          if (now !== null) {
+            await owner.cancelled(
+              admitted.value.ticket,
+              now,
+              result === "cancelled" ? "cancelled" : "outcome_unknown",
+            );
+          }
+          return result === "cancelled"
+            ? taskSuccess(command.data.taskId)
+            : taskFailure("TASK_CANCEL_FAILED");
+        } finally {
+          release();
         }
-        return result === "cancelled"
-          ? taskSuccess(command.data.taskId)
-          : taskFailure("TASK_CANCEL_FAILED");
       }
       if (!chatGptTaskAdmissionReady()) {
         return taskFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
       }
       if (!chatGptRoute()) return taskFailure("TASK_ROUTE_UNAVAILABLE");
 
-      const labels = new Set(
-        liveTaskRegistry.snapshot().tasks.map((candidate) => candidate.label),
-      );
-      let ordinal = 1;
-      while (labels.has(`ChatGPT task ${ordinal}`)) ordinal += 1;
-      const task: ProductTask = {
-        taskId: randomUUID(),
-        sessionId: randomUUID(),
-        turnId: randomUUID(),
-        label: `ChatGPT task ${ordinal}`,
-        provider: "chatgpt",
-        requestedModel: "Account default",
-        observedModel: null,
-        requestedMode: "Account default",
-        observedMode: null,
-        hasComputer: false,
-        pinned: false,
-        lifecycle: "idle",
-      };
-      // S35-03/2: see `admitRouteBTask` above — admits and persists under the
-      // same cross-process lease a promotion holds through placement.
-      let admitted: LiveTaskAdmission;
-      try {
-        admitted = await liveTaskRegistry.admitDurable(
-          task,
-          persistLiveTaskState,
+      const admitted = await owner.admit({ origin: "owner" });
+      if (admitted.status !== "done") {
+        const { code } = admitted;
+        return taskFailure(
+          admitted.status === "refused" &&
+            (code === "TASK_CAPACITY_REACHED" ||
+              code === "TASK_ROUTE_UNAVAILABLE")
+            ? code
+            : "TASK_STATE_UNAVAILABLE",
         );
-      } catch {
-        return taskFailure("TASK_STATE_UNAVAILABLE");
       }
-      if (admitted.status === "capacity") {
-        return taskFailure("TASK_CAPACITY_REACHED");
-      }
-      if (admitted.status !== "admitted") {
-        return taskFailure("TASK_ROUTE_UNAVAILABLE");
-      }
+      const task = admitted.value;
       const route = createLiveChatGptRoute(task.taskId, task.label);
-      liveTaskConversationUrls.set(task.taskId, null);
       liveTaskRoutes.set(task.taskId, route);
       setSelectedTaskId(task.taskId);
       setSection("browser");

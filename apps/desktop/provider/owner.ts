@@ -1,8 +1,9 @@
 // The one owner of the decisions of a Route B turn: thread holds, one turn or
 // summary per thread, the limit, tool calls and how a turn settles. It follows
 // the transitions of the Go rules (modules/chat/domain/turn, `Route`), so that
-// their owner can replace today's one here and nowhere else. The Send grant and
-// Cancel come with the wire.
+// their owner can replace today's one here and nowhere else. What only an owner
+// elsewhere has is optional: the number of a response, the epoch and admission
+// of a claimed turn and the grant of each Send.
 //
 // It holds IDs, digests and facts. Prompts, items, arguments, canonical JSON,
 // stream numbering, text comparison and the response events stay in the
@@ -13,8 +14,13 @@
 // an answer is still true after it. A rejected or missing answer is lost, never
 // a refusal.
 
+import type { SendGrant } from "../chat/conversation.ts";
+
 // Go: `ID`. It names one admission and is never reused.
 export type TurnRef = number;
+
+// Go: the number of one response of a turn, when the owner counts them.
+export type RoundRef = number;
 
 export type TurnMention = Readonly<{
   id: string;
@@ -34,7 +40,7 @@ export type TurnRequest = Readonly<{
 }>;
 
 export type Receipt =
-  | Readonly<{ kind: "new"; turn: TurnRef }>
+  | Readonly<{ kind: "new"; turn: TurnRef; round?: RoundRef }>
   | Readonly<{ kind: "continuation"; turn: TurnRef }>
   | Readonly<{
       kind: "refused";
@@ -59,19 +65,26 @@ export type Admitted =
   | Readonly<{ kind: "admitted" }>
   | Readonly<{ kind: "refused"; code: AdmissionRefusal }>;
 
+// A refused step carries a turn code, or the code of the task's admission when
+// the owner takes that too.
 export type Claimed =
-  | Readonly<{ kind: "claimed" }>
   | Readonly<{
-      kind: "refused";
-      code:
-        | "ROUTE_B_THREAD_BUSY"
-        | "FAROL_PROVIDER_CLOSED"
-        | "FAROL_TURN_STATE_INVALID";
-    }>;
+      kind: "claimed";
+      // The owner's number of the turn, which a Cancel of its page names, and
+      // the task admission it took.
+      epoch?: number;
+      admission?: string;
+    }>
+  | Readonly<{ kind: "refused"; code: string }>;
 
 export type Started =
-  | Readonly<{ kind: "started" }>
-  | Readonly<{ kind: "refused"; code: "FAROL_TURN_STATE_INVALID" }>;
+  | Readonly<{
+      kind: "started";
+      epoch?: number;
+      // The page asks here before every press of Send.
+      sends?: SendGrant;
+    }>
+  | Readonly<{ kind: "refused"; code: string }>;
 
 export type Issued =
   | Readonly<{ kind: "issued"; callId: string }>
@@ -107,7 +120,13 @@ export type OutputRefusal =
 
 export type Reply =
   // `verdict` is set when the page had already ended: the host now hears how.
-  | Readonly<{ kind: "accepted"; callId: string; verdict: Verdict | null }>
+  | Readonly<{
+      kind: "accepted";
+      callId: string;
+      // The response the output opened.
+      round?: RoundRef;
+      verdict: Verdict | null;
+    }>
   | Readonly<{ kind: "refused"; reason: OutputRefusal }>;
 
 export type PageEnd = Readonly<{
@@ -160,9 +179,15 @@ export type RouteTurnOwner = Readonly<{
   // Go `Settle`: the page run ended. The record is released, when nothing was
   // submitted, before the answer.
   settle(turn: TurnRef, page: PageEnd): Promise<Settlement>;
-  // Go `End` and `Expire`: the host side ended. `unstarted` is a host that left
+  // Go `Finish`: the response of a round is written.
+  finish(turn: TurnRef, round?: RoundRef): Promise<void>;
+  // Go `Lost` and `Expire`: the host side ended. `unstarted` is a host that left
   // before the run was started, so the record is released.
-  end(turn: TurnRef, cause: "unstarted" | "lost" | "expired"): Promise<void>;
+  end(
+    turn: TurnRef,
+    cause: "unstarted" | "lost" | "expired",
+    round?: RoundRef,
+  ): Promise<void>;
   // Go `Close`.
   close(): Promise<void>;
   // Go `Summarize` and `Summarized`.
@@ -172,6 +197,9 @@ export type RouteTurnOwner = Readonly<{
   // it between its own synchronous steps, so it answers at once: a remote
   // owner needs a mirror here, or the close has to wait for it.
   held(thread: string): boolean;
+  // Hears the turns whose host side the owner ended on its own: the response of
+  // the round fails under the code.
+  watch(ended: (turn: TurnRef, round: RoundRef, code: string) => void): void;
 }>;
 
 // The adapter's own refusal of a step: the host side ended, under its code, or

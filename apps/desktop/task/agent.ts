@@ -14,6 +14,7 @@ import { productAgentOpenRefusal } from "../../../src/apps/desktop/product-agent
 import { ProductAgentSessionReservation } from "./reservation";
 import { productAgentSessionKey } from "./key";
 import type { ProductAgentInput } from "./inputs";
+import { taskOf, tasksOf, type TaskRef } from "./owner";
 import {
   acknowledgementCommand,
   cancelReceiptFailure,
@@ -53,7 +54,7 @@ export type {
 // summary the task carries, the two expiry timers, cancellation and the run
 // itself. Main keeps every owner, each `let` there is a late getter or a setter
 // here, so a change made while an await is pending is seen at the next read.
-// The registry, the gate and the reservation are the owners' own objects,
+// The task owner, the gate and the reservation are the owners' own objects,
 // shared by reference. Process, store and assignment classes are injected, and
 // every type is derived from what the injected values already declare; nothing
 // here imports a neighbor module. A refusal returns at once and nothing here
@@ -74,14 +75,13 @@ export function createProductAgentHost<Result>(
     buildIdentity,
     configuration,
     productAgentStore,
-    liveTaskRegistry,
+    owner,
     taskMutations,
     authorityTransitions,
     activeProductAgentSession,
     setActiveProductAgentSession,
     persistedProductAgentExpiry,
     setPersistedProductAgentExpiry,
-    persistLiveTaskState,
     publishTasksState,
     statePaths,
     nativeWorkspace,
@@ -263,15 +263,24 @@ export function createProductAgentHost<Result>(
     return closed;
   }
 
+  // `false`: the task is gone. A save that failed, or cannot be shown to have
+  // happened, throws; the summary is then held but not published.
   async function persistProductAgentSummary(
-    taskId: string,
+    task: TaskRef | null,
     summary: ProductTaskAgent,
   ): Promise<boolean> {
-    if (!liveTaskRegistry.setAgent(taskId, summary)) return false;
-    await persistLiveTaskState();
+    if (!task) return false;
+    const written = await owner.observe(task, { agent: summary });
+    if (written.status === "refused") return false;
+    if (written.status !== "done") throw new Error(written.code);
     publishTasksState();
     return true;
   }
+
+  const refOf = ({ taskId, turnId }: ProductTask): TaskRef => ({
+    taskId,
+    turnId,
+  });
 
   function armProductAgentExpiry(
     session: ActiveProductAgentSession,
@@ -289,7 +298,7 @@ export function createProductAgentHost<Result>(
         const now = clock();
         const verdict = productAgentSessionExpiryVerdict({
           sessionIsActive: activeProductAgentSession() === session,
-          taskPhase: liveTaskRegistry.get(session.taskId)?.agent?.phase,
+          taskPhase: taskOf(owner, session.taskId)?.agent?.phase,
           mutationInFlight: taskMutations.inFlight(),
           now,
         });
@@ -325,7 +334,7 @@ export function createProductAgentHost<Result>(
     const timer = setTimer(
       () => {
         setPersistedProductAgentExpiry(null);
-        const task = liveTaskRegistry.get(taskId);
+        const task = taskOf(owner, taskId);
         const now = clock();
         const verdict = persistedProductAgentExpiryVerdict({
           taskPhase: task?.agent?.phase,
@@ -361,9 +370,9 @@ export function createProductAgentHost<Result>(
   }
 
   async function recoverProductAgentExpiry(): Promise<void> {
-    const task = liveTaskRegistry
-      .snapshot()
-      .tasks.find((candidate) => candidate.agent?.phase === "running");
+    const task = tasksOf(owner).tasks.find(
+      (candidate) => candidate.agent?.phase === "running",
+    );
     let input: ProductAgentInput | null = null;
     const store = productAgentStore();
     if (task && store) {
@@ -392,7 +401,7 @@ export function createProductAgentHost<Result>(
     if (!task) return;
     if (verdict.action === "unknown") {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentUnknownSummaryFromTask(task.agent!),
       ).catch(() => undefined);
       return;
@@ -407,6 +416,7 @@ export function createProductAgentHost<Result>(
   async function performProductAgentCancellation(
     session: ActiveProductAgentSession,
   ): Promise<Result> {
+    const task = owner.ref(session.taskId);
     const cancelled = await new CancelAgentAssignment(
       session.host,
       session.assignments,
@@ -414,7 +424,7 @@ export function createProductAgentHost<Result>(
     const closed = await closeProductAgentSession(session);
     if (!cancelled.ok || !closed) {
       await persistProductAgentSummary(
-        session.taskId,
+        task,
         productAgentUnknownSummary(session.input),
       ).catch(() => undefined);
       return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
@@ -426,11 +436,11 @@ export function createProductAgentHost<Result>(
         : productAgentUnknownSummary(session.input);
     try {
       // A task that is gone has nothing left to record.
-      await persistProductAgentSummary(session.taskId, summary);
+      await persistProductAgentSummary(task, summary);
     } catch {
       // The stop has been answered, so the receipt below says what it did,
       // whether the save worked or not: a refusal would claim the child was
-      // not touched. The summary is already in the registry; show it.
+      // not touched. The owner already holds the summary; show it.
       publishTasksState();
     }
     const failure = cancelReceiptFailure(receipt);
@@ -463,6 +473,7 @@ export function createProductAgentHost<Result>(
   };
 
   async function tombstoneUnavailableProductAgent(
+    task: TaskRef,
     input: ProductAgentInput,
     assignments: Assignments,
   ): Promise<Result> {
@@ -471,7 +482,7 @@ export function createProductAgentHost<Result>(
       assignments,
     ).execute(productAgentIdentity(input));
     await persistProductAgentSummary(
-      input.taskId,
+      task,
       productAgentUnknownSummary(input),
     ).catch(() => undefined);
     return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
@@ -493,7 +504,7 @@ export function createProductAgentHost<Result>(
     if (activeSession) {
       if (!productAgentAssignmentMatches(runningAgent, activeSession.input)) {
         await persistProductAgentSummary(
-          task.taskId,
+          refOf(task),
           productAgentUnknownSummaryFromTask(runningAgent),
         ).catch(() => undefined);
         await closeProductAgentSession(activeProductAgentSession()!);
@@ -507,14 +518,14 @@ export function createProductAgentHost<Result>(
       input = (await productAgentStore()?.load(task.taskId)) ?? null;
     } catch {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentUnknownSummaryFromTask(runningAgent),
       ).catch(() => undefined);
       return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
     }
     if (!input || !productAgentAssignmentMatches(runningAgent, input)) {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentUnknownSummaryFromTask(runningAgent),
       ).catch(() => undefined);
       return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
@@ -531,7 +542,8 @@ export function createProductAgentHost<Result>(
         : null,
       buildIdentity.buildId,
     );
-    if (!context) return tombstoneUnavailableProductAgent(input, assignments);
+    if (!context)
+      return tombstoneUnavailableProductAgent(refOf(task), input, assignments);
     let session: ActiveProductAgentSession;
     try {
       // Existing Astra-backed assignments may only use this route for bounded
@@ -544,7 +556,7 @@ export function createProductAgentHost<Result>(
         false,
       );
     } catch {
-      return tombstoneUnavailableProductAgent(input, assignments);
+      return tombstoneUnavailableProductAgent(refOf(task), input, assignments);
     }
     return cancelProductAgentSession(session);
   }
@@ -563,7 +575,7 @@ export function createProductAgentHost<Result>(
       // A new start is already `running`; nothing opened, so it did not run.
       if (admission === "new") {
         await persistProductAgentSummary(
-          task.taskId,
+          refOf(task),
           productAgentRecordSummary(input, "failed"),
         ).catch(() => undefined);
       }
@@ -576,7 +588,7 @@ export function createProductAgentHost<Result>(
       const refusal = productAgentOpenRefusal(admission, error);
       if (refusal.record !== "none") {
         await persistProductAgentSummary(
-          task.taskId,
+          refOf(task),
           productAgentRecordSummary(input, refusal.record),
         ).catch(() => undefined);
       }
@@ -598,7 +610,7 @@ export function createProductAgentHost<Result>(
       );
     } catch {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentUnknownSummary(input),
       ).catch(() => undefined);
       await closeProductAgentSession(session);
@@ -612,7 +624,7 @@ export function createProductAgentHost<Result>(
       !runRefusedBeforeSpawn(result.error.code)
     ) {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentUnknownSummary(input),
       ).catch(() => undefined);
       await closeProductAgentSession(session);
@@ -621,7 +633,7 @@ export function createProductAgentHost<Result>(
     if (!result.ok) {
       const rejoinUnavailable = admission === "rejoin";
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentRecordSummary(
           input,
           rejoinUnavailable ? "outcome_unknown" : "failed",
@@ -633,7 +645,7 @@ export function createProductAgentHost<Result>(
     const receipt = result.value;
     const summary = productAgentSummary(input, receipt);
     try {
-      if (!(await persistProductAgentSummary(task.taskId, summary))) {
+      if (!(await persistProductAgentSummary(refOf(task), summary))) {
         // Nothing tracks the child any more: close its session, and say that
         // what became of it is not known rather than that nothing happened.
         await closeProductAgentSession(session);
@@ -642,7 +654,7 @@ export function createProductAgentHost<Result>(
     } catch {
       // The run has been answered, so the receipt below says what it did,
       // whether the save worked or not: a refusal would claim no child was
-      // spawned. The summary is already in the registry; show it.
+      // spawned. The owner already holds the summary; show it.
       publishTasksState();
     }
     if (receipt.assignment.phase === "running") {
@@ -657,7 +669,7 @@ export function createProductAgentHost<Result>(
     if (!acknowledged.ok) return taskFailure("AGENT_DELIVERY_FAILED");
     try {
       await persistProductAgentSummary(
-        task.taskId,
+        refOf(task),
         productAgentSummary(input, {
           ...receipt,
           parentDelivery: acknowledged.value.parentDelivery,

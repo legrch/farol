@@ -80,6 +80,18 @@ the two owners of the file must never both run.
 `tests/contract/task-registry.test.ts` holds the client to the real service
 through `tests/fixtures/task-registry`, on macOS and Linux.
 
+In the shipping app every change of a task goes through one interface,
+`TaskOwner` (`apps/desktop/task/owner.ts`), which that client satisfies and
+`apps/desktop/task/local.ts` implements over the TypeScript registry, its save
+queue, the lease and the turn table. A caller names a task by the `taskId` and
+`turnId` it took before its first await and handles all four answers. The local
+owner answers `unknown` where a save may have happened: it takes back a lost
+admission, edit, close or Agent start, and shows a task whose reported lifecycle
+was not saved as `outcome_unknown`. An update waits for `drain` before it goes
+on. Beyond the interface the desktop asks the local owner whether the file is
+open and whether it was read, and Quit seals the saves through it: whatever
+takes its place has to answer these three too.
+
 In the shipping app, Quit admits no further Route B turn, then waits, within
 one deadline, for each admitted turn to report its end and for the store's
 queued saves before the core closes, and saves nothing after. A turn or a save
@@ -87,7 +99,9 @@ that did not end, and a last save that failed, are recorded as unconfirmed,
 `live-task-saves`. When the desktop switches, `task.registry.drain` takes the
 saves' part of that wait. A Cancel
 names the page-turn epoch its ticket was taken for, and the route clicks nothing
-at another one.
+at another one. While the ticket is out, the route holds that turn's Send if it
+has not left yet: a ticket stops the turn unsent, and a refused or unanswered
+one lets it go on.
 
 `app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
 explicit absolute directory. It reads and writes the store's `live-tasks.json`:

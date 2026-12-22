@@ -51,7 +51,6 @@ describe("task commands wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { owner, body, lent, passed } = await factoryBody();
     for (const [port, member] of Object.entries({
-      liveTaskStore: "taskState.store.get",
       activeProductAgentSession: "agent.session.get",
       persistedProductAgentExpiry: "agent.expiry.get",
       productAgentStore: "agent.store.get",
@@ -94,7 +93,6 @@ describe("task commands wiring in main", () => {
       expect(passed).toContain(` ${setter}: ports.${setter},`);
       expect(lent).toContain(` ${setter}: cells.surface.${cellName}.set,`);
     }
-    expect(body).toContain(" setLiveTaskStore: taskState.store.set,");
     expect(body).toContain(
       " setPersistedProductAgentExpiry: agent.expiry.set,",
     );
@@ -107,18 +105,25 @@ describe("task commands wiring in main", () => {
       "taskSuccess",
       "demoMode",
       "taskMutations",
-      "liveTaskRegistry",
+      "owner",
+      "writable",
       "liveTaskRoutes",
-      "liveTaskConversationUrls",
       "publishTasksState",
       "openLiveTaskSurface",
-      "persistLiveTaskState",
-      "surfaceLiveTaskPersistenceFailure",
       "createLiveChatGptRoute",
     ]) {
       expect(body).toContain(` ${name}: ports.${name},`);
-      expect(passed).toContain(` ${name},`);
+      if (name !== "owner" && name !== "writable")
+        expect(passed).toContain(` ${name},`);
     }
+    // The one task owner and its answer about the open file.
+    expect(passed).toContain(
+      " owner: taskOwner, writable: taskOwner.writable,",
+    );
+    // A Cancel names the epoch of the task's route at the call.
+    expect(body).toContain(
+      "turnEpoch: (taskId) => ports.liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? null,",
+    );
     for (const name of [
       "applyLayout",
       "publishLayout",
@@ -144,7 +149,7 @@ describe("task commands wiring in main", () => {
     );
     expect(body).toContain("routeBTaskLifecycle: ports.routeBTaskLifecycle,");
     expect(passed).toContain(
-      "routeBTaskLifecycle: thread.routeBTaskLifecycle, turnLifecycle: thread.routeBTurns,",
+      "routeBTaskLifecycle: thread.routeBTaskLifecycle,",
     );
     for (const name of [
       "pendingProductAgentTaskId",

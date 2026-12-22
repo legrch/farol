@@ -1,6 +1,8 @@
 package update
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
@@ -26,9 +28,31 @@ func given(node any, codes map[string]bool) {
 	}
 }
 
-// The closed list is the table's, no wider and no narrower. Its two malformed
-// codes are there to be refused.
-func TestTheClosedCodesAreTheOnesTheScenarioPortsGive(t *testing.T) {
+// The closed list is the shared fixture's, which the desktop's own test holds
+// against the port files, and it admits every code the scenario ports give. The
+// table's two malformed codes are there to be refused.
+func TestTheClosedCodesAreTheSharedList(t *testing.T) {
+	raw, err := os.ReadFile("../../../../tests/fixtures/release-update-codes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Schema, Note              string
+		Ports, Desktop, Go, Table []string
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	listed := slices.Concat(shared.Ports, shared.Desktop, shared.Go, shared.Table)
+	slices.Sort(listed)
+	got := slices.Sorted(slices.Values(codes))
+	if !slices.Equal(got, listed) || len(slices.Compact(listed)) != len(got) {
+		t.Errorf("closed codes\n got %v\nwant %v", got, listed)
+	}
+	if slices.ContainsFunc(codes, rules.Recheckable) {
+		t.Error("a recheckable code has two owners")
+	}
+
 	loaded := loadTable(t)
 	found := map[string]bool{}
 	for _, row := range loaded.Cases {
@@ -42,12 +66,9 @@ func TestTheClosedCodesAreTheOnesTheScenarioPortsGive(t *testing.T) {
 			t.Errorf("%q accepted %v", code, accepted(code))
 		}
 	}
-	for _, code := range codes {
+	for _, code := range shared.Table {
 		if !found[code] {
 			t.Errorf("%s is in no port of the table", code)
-		}
-		if rules.Recheckable(code) {
-			t.Errorf("%s has two owners", code)
 		}
 	}
 	if len(loaded.Codes) != 4 {

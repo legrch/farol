@@ -8,6 +8,8 @@ import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
+import { taskOf, tasksOf } from "../../apps/desktop/task/owner";
+import { localOwner } from "../support/tasks";
 import { TaskSurfaceStatusSchema } from "../../src/pkg/ipc/surface";
 import type {
   ProductTask,
@@ -15,12 +17,11 @@ import type {
   ProductTasksState,
 } from "../../src/modules/chat/contract/product-task";
 
-// Actual helper, lifecycle/persistence callbacks and activity owner with the
-// real registry/schema. Route settlements, persistence and host presentation
-// ports are controlled: no provider, native disposal or durable acceptance.
-// The activity owner moved with the route builders into the task route
-// factory; the surface helpers, the lifecycle and persistence callbacks moved
-// into the task surface factory.
+// Actual surface helpers and activity report over the local task owner and the
+// real registry/schema. Route settlements, the owner's save and host
+// presentation ports are controlled: no provider, native disposal or durable
+// acceptance. The activity report is in the task route factory and the surface
+// helpers in the task surface factory; what they write is the owner's.
 const routeSource = fs.readFileSync(
   new URL("../../apps/desktop/task/route.ts", import.meta.url),
   "utf8",
@@ -75,12 +76,9 @@ function bytes(
     throw new Error("LIVE_SURFACE_SOURCE_RANGE_MISSING");
   return text.slice(node.start, node.end);
 }
-const functions = [
-  "openLiveTaskSurface",
-  "setLiveTaskLifecycle",
-  "surfaceLiveTaskPersistenceFailure",
-  "publishTasksState",
-].map((name) => bytes(surfaceFunctionNode(name), surfaceSource));
+const functions = ["openLiveTaskSurface", "publishTasksState"].map((name) =>
+  bytes(surfaceFunctionNode(name), surfaceSource),
+);
 const activity = routeFunctionNode("createLiveChatGptRoute")
   .body.body.filter((node) => node.type === "VariableDeclaration")
   .flatMap((node) => node.declarations)
@@ -150,9 +148,24 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
   const presentation: string[] = [];
   const streamController = new AbortController();
   const pendingCall = { callId: "CONTROLLED_EXISTING_COMPUTER_OBLIGATION" };
+  let publish: () => void = () => undefined;
+  let saveFails = false;
+  const { owner } = localOwner({
+    registry,
+    save: async () => {
+      if (saveFails) {
+        saveFails = false;
+        throw new Error("CONTROLLED_SAVE_FAILURE");
+      }
+      persisted.push(registry.snapshot());
+    },
+    ports: { publishTasksState: () => publish() },
+  });
   const context = {
     taskId,
-    liveTaskRegistry: registry,
+    owner,
+    taskOf,
+    tasksOf,
     liveTaskRoutes: new Map<string, Route>([[taskId, route]]),
     taskSurfaceFailures: new Map([[taskId, "CONTROLLED_SURFACE_FAILURE"]]),
     streamControllers: new Map([[taskId, streamController]]),
@@ -173,10 +186,6 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
       tasksState: "controlled-tasks",
       taskSurfaceState: runtimeChannels.taskSurfaceState,
     },
-    persistLiveTaskState: () => {
-      persisted.push(registry.snapshot());
-      return Promise.resolve();
-    },
     applyLayout: () => presentation.push("layout"),
     focusForLayoutAfterRendererCommit: () => presentation.push("focus-port"),
   };
@@ -193,14 +202,22 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
         functions.join("\n") +
         "\nconst recordTaskActivity = " +
         activitySource +
-        ";\n({open:openLiveTaskSurface, activity:recordTaskActivity, persistenceFailure:surfaceLiveTaskPersistenceFailure});",
+        ";\n({open:openLiveTaskSurface, activity:recordTaskActivity, publish:publishTasksState});",
     ),
     admissionFixture(context),
   ) as {
     open(id: string): Promise<boolean>;
     activity(state: "idle" | "running" | "outcome_unknown"): void;
-    persistenceFailure(id: string): void;
+    publish(): void;
   };
+  publish = () => api.publish();
+  // A write of the task whose save fails: the owner surfaces it as unknown.
+  function persistenceFailure(id: string) {
+    saveFails = true;
+    void owner.observe(owner.ref(id)!, {
+      conversation: "https://chatgpt.com/c/controlled",
+    });
+  }
   function settle(outcome: Outcome) {
     if (outcome === "rejected") pending.reject(originalError);
     else pending.resolve({ status: outcome });
@@ -212,6 +229,7 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
   }
   return {
     api,
+    persistenceFailure,
     context,
     registry,
     route,
@@ -276,7 +294,7 @@ it.each(
   async ({ origin, outcome }) => {
     const h = host();
     const opening = h.api.open(taskId);
-    if (origin === "persistence-failure") h.api.persistenceFailure(taskId);
+    if (origin === "persistence-failure") h.persistenceFailure(taskId);
     else
       h.api.activity(
         origin === "running-activity" ? "running" : "outcome_unknown",
