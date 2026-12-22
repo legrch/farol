@@ -13,6 +13,7 @@ import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(import.meta.url);
@@ -125,6 +126,69 @@ const closed = (child) =>
     child.once("close", (code) => resolve(code));
   });
 
+// Killing what is left and filtering the network are safe only inside the lane's
+// own namespaces, where this process is number 1 of its own /proc.
+export async function requireIsolation(readlink = fs.readlink) {
+  if ((await readlink("/proc/self")) !== "1")
+    throw Error("LINUX_ELECTRON_NOT_ISOLATED");
+}
+
+// Every process of the namespace that still runs, apart from this one. A zombie
+// has ended and only waits to be reaped.
+export async function livingProcesses(proc = "/proc", self = process.pid) {
+  const living = [];
+  for (const name of await fs.readdir(proc)) {
+    if (!/^\d+$/u.test(name) || Number(name) === self) continue;
+    const read = (file) => fs.readFile(path.join(proc, name, file), "utf8");
+    try {
+      const stat = await read("stat");
+      // The command name before the state may itself contain parentheses.
+      const end = stat.lastIndexOf(")");
+      if (["Z", "X"].includes(stat[end + 2])) continue;
+      const command = (await read("cmdline")).replaceAll("\0", " ").trim();
+      living.push({
+        pid: Number(name),
+        command: (command || stat.slice(0, end + 1)).slice(0, 300),
+      });
+    } catch (error) {
+      // It ended while being read.
+      if (!["ENOENT", "ESRCH"].includes(error.code)) throw error;
+    }
+  }
+  return living;
+}
+
+// Chromium's helpers end a moment after the process the lane waited for, so
+// they get this long. One that stays is left behind: it is ended and fails the
+// lane. The counters are read only when nothing that could still send runs.
+export const SETTLE_MS = 5_000;
+export async function finishLane(ports) {
+  const settle = async (living) => {
+    const deadline = ports.now() + SETTLE_MS;
+    while (living.length && ports.now() < deadline) {
+      await ports.delay(50);
+      living = await ports.living();
+    }
+    return living;
+  };
+  const lingered = await ports.living();
+  const left = await settle(lingered);
+  if (left.length) {
+    for (const { pid } of left) ports.end(pid);
+    await settle(left);
+  }
+  const listings = ports.listings();
+  return { lingered, left, listings, seen: refusedPackets(listings) };
+}
+
+function endProcess(pid) {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
 // One address and one name must be refused and counted before a zero count
 // after the lane can mean that the lane stayed home.
 async function proveFilter() {
@@ -146,6 +210,7 @@ async function proveFilter() {
 // Root inside the namespaces: build the network, then run the lane as the
 // caller. The caller closes stdin to cancel, also by dying.
 async function inside(id, directory) {
+  await requireIsolation();
   const lane = LANES.find((entry) => entry.id === id);
   const { SUDO_UID: uid, SUDO_GID: gid } = process.env;
   if (!lane || !Number(uid) || !Number(gid))
@@ -179,14 +244,24 @@ async function inside(id, directory) {
   process.on("SIGINT", stop).on("SIGTERM", stop);
   process.stdin.once("end", stop).resume();
   const code = await closed(child);
-  const after = listings();
-  const seen = refusedPackets(after);
-  const left = seen.names + seen.outward > 0;
-  if (left)
-    process.stdout.write(
-      `LINUX_ELECTRON_NETWORK_ATTEMPT ${JSON.stringify(seen)}\n${after.join("")}`,
-    );
-  process.exit(code === 0 && !left && !cancelled ? 0 : 1);
+  const after = await finishLane({
+    living: livingProcesses,
+    end: endProcess,
+    delay,
+    now: () => performance.now(),
+    listings,
+  });
+  const report = (word, value) =>
+    process.stdout.write(`LINUX_ELECTRON_${word} ${JSON.stringify(value)}\n`);
+  if (after.left.length) report("PROCESS_LEFT", after.left);
+  else if (after.lingered.length) report("SETTLED", after.lingered);
+  const attempted = after.seen.names + after.seen.outward > 0;
+  if (attempted) {
+    report("NETWORK_ATTEMPT", after.seen);
+    process.stdout.write(after.listings.join(""));
+  }
+  const failed = code !== 0 || cancelled || attempted || after.left.length > 0;
+  process.exit(failed ? 1 : 0);
 }
 
 async function lanes() {
@@ -225,11 +300,17 @@ async function lanes() {
         await output.close();
       }
       process.stdout.write(`${code === 0 ? "PASS" : "FAIL"} ${lane.id}\n`);
-      // Only the logs of failed lanes are kept.
-      if (code === 0) await fs.rm(log);
-      else {
+      // Only the logs of failed lanes are kept. A passing lane still shows the
+      // runner's own lines, such as what was slow to end.
+      const text = await fs.readFile(log, "utf8");
+      if (code === 0) {
+        process.stdout.write(
+          text.replace(/^(?!LINUX_ELECTRON_).*(?:\n|$)/gmu, ""),
+        );
+        await fs.rm(log);
+      } else {
         failed++;
-        process.stdout.write(await fs.readFile(log, "utf8"));
+        process.stdout.write(text);
       }
     }
   } finally {

@@ -1,9 +1,15 @@
 import fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   filterCommands,
+  finishLane,
   laneEnvironment,
   LANES,
+  livingProcesses,
+  requireIsolation,
+  SETTLE_MS,
   namespaceArguments,
   NETWORK,
   REFUSED,
@@ -21,6 +27,104 @@ const listing = (counts) =>
         `       ${count}      ${count * 60} REJECT     6    --  *      !lo     0.0.0.0/0            0.0.0.0/0`,
     ),
   ].join("\n") + "\n";
+
+const owned = [];
+afterEach(() => {
+  for (const root of owned.splice(0)) fs.rmSync(root, { recursive: true });
+});
+function temporary() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "farol-lanes-test-"));
+  owned.push(root);
+  return root;
+}
+
+// A namespace whose processes end at the given times of a clock that only the
+// waiting moves. Each sends its packet as it ends.
+function namespace(processes) {
+  let time = 0;
+  const killed = [];
+  const alive = () =>
+    processes.filter(
+      (entry) => !killed.includes(entry.pid) && entry.until > time,
+    );
+  return {
+    killed,
+    ports: {
+      living: async () => alive(),
+      end: (pid) => killed.push(pid),
+      delay: async (ms) => {
+        time += ms;
+      },
+      now: () => time,
+      listings: () => [
+        listing([
+          0,
+          0,
+          processes.filter((entry) => entry.sends && !alive().includes(entry))
+            .length,
+          0,
+        ]),
+        listing([0, 0, 0, 0]),
+      ],
+    },
+  };
+}
+
+describe("the end of a Linux Electron lane", () => {
+  it("counts what a helper sends after the lane has exited", async () => {
+    const { ports, killed } = namespace([{ pid: 7, until: 200, sends: true }]);
+    const after = await finishLane(ports);
+    expect(after.seen).toEqual({ names: 0, outward: 1 });
+    expect(after.lingered.map(({ pid }) => pid)).toEqual([7]);
+    expect(after.left).toEqual([]);
+    expect(killed).toEqual([]);
+  });
+
+  it("ends a process that stays, then counts, and reports it", async () => {
+    const { ports, killed } = namespace([
+      { pid: 7, until: 100 },
+      { pid: 9, until: SETTLE_MS * 10, sends: true },
+    ]);
+    const after = await finishLane(ports);
+    expect(after.left.map(({ pid }) => pid)).toEqual([9]);
+    expect(killed).toEqual([9]);
+    expect(after.seen).toEqual({ names: 0, outward: 1 });
+  });
+
+  it("finds nothing to report in an empty namespace", async () => {
+    const after = await finishLane(namespace([]).ports);
+    expect([after.lingered, after.left]).toEqual([[], []]);
+    expect(after.seen).toEqual({ names: 0, outward: 0 });
+  });
+
+  it("lists what still runs, without itself and the zombies", async () => {
+    const proc = temporary();
+    const add = (name, stat, cmdline) => {
+      fs.mkdirSync(path.join(proc, name));
+      fs.writeFileSync(path.join(proc, name, "stat"), stat);
+      fs.writeFileSync(path.join(proc, name, "cmdline"), cmdline);
+    };
+    add("1", "1 (node) R 0 0", "node\0runner\0");
+    add("7", "7 (electron) S 1 1", "/e\0--type=zygote\0");
+    add("8", "8 (odd ) name) Z 1 1", "");
+    add("9", "9 (odd ) name) S 1 1", "");
+    fs.mkdirSync(path.join(proc, "10"));
+    add("self", "", "");
+    expect(await livingProcesses(proc, 1)).toEqual([
+      { pid: 7, command: "/e --type=zygote" },
+      { pid: 9, command: "9 (odd ) name)" },
+    ]);
+  });
+
+  it("refuses to kill or filter outside its own namespaces", async () => {
+    await expect(requireIsolation(async () => "4242")).rejects.toThrow(
+      "LINUX_ELECTRON_NOT_ISOLATED",
+    );
+    const readlink = vi.fn(async () => "1");
+    await requireIsolation(readlink);
+    expect(readlink).toHaveBeenCalledWith("/proc/self");
+  });
+});
 
 describe("Linux Electron lanes", () => {
   it("runs exactly the hidden Electron commands of the Mac job", () => {
