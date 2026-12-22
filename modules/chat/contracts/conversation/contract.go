@@ -227,6 +227,20 @@ func fromSelection(s port.Selection) Selection {
 	return Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
 
+// BusyCode is the Failure code with which StageReadIntent, Confirm and Retract
+// say that work in flight holds them off. They answer it before they write or
+// change anything.
+const BusyCode = string(lifecycle.Busy)
+
+// Retract withdraws a confirmed read intent that was never dispatched. It does
+// not overtake other work: it answers BusyCode and changes nothing.
+func (h *Handle) Retract(ctx context.Context) error {
+	if h == nil || h.current == nil {
+		return failure(lifecycle.Invalid)
+	}
+	return failure(h.current.Retract(ctx))
+}
+
 // Confirm queues a staged turn. An error leaves its outcome to the caller as
 // unknown; it is never repeated.
 func (h *Handle) Confirm(ctx context.Context) error {

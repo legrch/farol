@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -835,6 +836,243 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	})
 }
 
+// sharedReadIntent is a resolved read intent over the composed Chat facade and
+// turn registry, as shareChat builds them, with a seam after the turn is
+// registered and one after it is confirmed.
+func sharedReadIntent(t *testing.T, registered func(string), confirmed func()) (*chatComputerFixture, *ComputerIngress, wire.ChatReadIntentPromote) {
+	t.Helper()
+	ctx := context.Background()
+	f := newChatComputerFixture(t)
+	f.physical.distinctViews = true
+	computer, _, _, _ := f.computer(t)
+	computer.known().Publication.SettingsRevision = "1"
+	computer.known().Publication.PublishOperationID = "publication"
+	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
+	shared := intentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+		h := f.ingress.Retain(id, binding, live, beforeSend)
+		if registered != nil {
+			registered(h.ID)
+		}
+		return h.ID, h.Binding
+	})
+	var installed computerport.IntentChat = shared
+	if confirmed != nil {
+		installed = confirmedChat{shared, confirmed}
+	}
+	if _, err := computer.intents.Share(ctx, intentsvc.ShareCommand{Chat: installed}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := computer.Admit(ctx, "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approveReadAccountFixture(t, computer, *a)
+	resolveReadSelectionFixture(t, computer, *a)
+	f.physical.account = accountSendSnapshot()
+	return f, computer, readIntentPromotion(*a)
+}
+
+// confirmedChat runs then between the real Confirm and the service's next step.
+type confirmedChat struct {
+	computerport.IntentChat
+	then func()
+}
+type confirmedOwner struct {
+	computerport.IntentOwner
+	then func()
+}
+type confirmedTurn struct {
+	computerport.IntentTurn
+	then func()
+}
+
+func (c confirmedChat) Admit(ctx context.Context, binding computerport.IntentBinding, digest string) (computerport.IntentOwner, error) {
+	owner, err := c.IntentChat.Admit(ctx, binding, digest)
+	return confirmedOwner{owner, c.then}, err
+}
+func (o confirmedOwner) Promote(ctx context.Context, in computerport.IntentPromotion, authorize func(context.Context, computerport.IntentSend) error) (computerport.IntentTurn, error) {
+	turn, err := o.IntentOwner.Promote(ctx, in, authorize)
+	if turn == nil {
+		return nil, err
+	}
+	return confirmedTurn{turn, o.then}, err
+}
+func (t confirmedTurn) Confirm(ctx context.Context) error {
+	err := t.IntentTurn.Confirm(ctx)
+	t.then()
+	return err
+}
+
+func readIntentPrepare(f *chatComputerFixture, operation string) (*desktop.Outcome, error) {
+	deadline := desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
+	body := []byte(`{"deadlineMillis":"` + string(deadline) + `"}`)
+	return f.ingress.Methods()["chat.conversation.prepare"].Handle(context.Background(), desktop.Request{RequestID: operation, OperationID: operation, Body: body})
+}
+
+// readIntentPrepared is the turn that the next preparation went to.
+func readIntentPrepared(t *testing.T, f *chatComputerFixture, operation string) wire.ChatHandle {
+	t.Helper()
+	out, err := readIntentPrepare(f, operation)
+	if err != nil || out == nil || out.Status != "ok" {
+		t.Fatal("prepare", out, err)
+	}
+	var prepared wire.ChatPrepared
+	if err := json.Unmarshal(out.Data, &prepared); err != nil {
+		t.Fatal(err)
+	}
+	return prepared.Handle
+}
+
+func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
+	t.Helper()
+	var failure *conversation.Failure
+	if out, err := readIntentPrepare(f, "prepare-none"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
+		t.Fatal("a turn was still queued", out, err)
+	}
+}
+
+// holdChatWrite admits another conversation and keeps its journal write, and so
+// Chat's one writer, in flight until open. joined opens it too and returns that
+// conversation, which must not have been spoiled.
+func holdChatWrite(t *testing.T, f *chatComputerFixture) (open func(), joined func() wire.ChatHandle) {
+	blocked, free, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	f.journal.hook = func() { close(blocked); <-free }
+	var handle *wire.ChatHandle
+	var failed error
+	go func() {
+		defer close(done)
+		handle, failed = turndesktop.FixtureOf(f.ingress.Ingress).Create(context.Background(), "other", chatComputerInput(false))
+	}()
+	<-blocked
+	var once sync.Once
+	open = func() { once.Do(func() { close(free) }) }
+	t.Cleanup(open)
+	return open, func() wire.ChatHandle {
+		t.Helper()
+		open()
+		<-done
+		if failed != nil || handle == nil {
+			t.Fatal("the other conversation was spoiled", failed)
+		}
+		return *handle
+	}
+}
+
+// Another conversation's journal write holds Chat's one writer. Every step of a
+// promotion waits it out, so it neither spoils the promotion nor lets the
+// cleanup fence Chat.
+func TestReadIntentPromotionWaitsOutAnotherConversationsWrite(t *testing.T) {
+	for _, step := range []string{"stage", "confirm", "cleanup"} {
+		t.Run(step, func(t *testing.T) {
+			var f *chatComputerFixture
+			var joined func() wire.ChatHandle
+			call, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			contend := func() {
+				var open func()
+				open, joined = holdChatWrite(t, f)
+				time.AfterFunc(50*time.Millisecond, open)
+			}
+			var registered func(string)
+			var confirmed func()
+			switch step {
+			case "confirm":
+				registered = func(string) { contend() }
+			case "cleanup":
+				confirmed = func() { cancel(); contend() }
+			}
+			f, computer, in := sharedReadIntent(t, registered, confirmed)
+			if step == "stage" {
+				contend()
+			}
+			h, err := computer.promoteRead(call, "promote", in)
+			other := joined()
+			if f.count("promote-conversation") != 1 {
+				t.Fatal("promotion writes", f.count("promote-conversation"), err)
+			}
+			first := readIntentPrepared(t, f, "prepare-0")
+			if first != other {
+				t.Fatal("the earlier conversation lost its preparation", first, other)
+			}
+			if step == "cleanup" {
+				if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || f.count("cancel") != 1 {
+					t.Fatal("cleanup", h, err, f.count("cancel"))
+				}
+				readIntentNothingQueued(t, f)
+			} else if err != nil || h == nil || computer.rootState().Unknown() || readIntentPrepared(t, f, "prepare-1") != *h {
+				t.Fatal("promotion spoiled", h, err)
+			}
+			if f.physical.sends != 0 {
+				t.Fatal("sent", f.physical.sends)
+			}
+		})
+	}
+}
+
+// A write that never finishes ends the wait at its bound, unconfirmed. The
+// promotion has fenced nothing: the held write completes and Chat goes on.
+func TestReadIntentPromotionGivesUpOnAWriteThatNeverFinishes(t *testing.T) {
+	for _, step := range []string{"confirm", "cleanup"} {
+		t.Run(step, func(t *testing.T) {
+			var f *chatComputerFixture
+			var joined func() wire.ChatHandle
+			call, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			registered := ""
+			hold := func() { _, joined = holdChatWrite(t, f) }
+			confirmed := func() {}
+			if step == "cleanup" {
+				confirmed = func() { cancel(); hold() }
+			}
+			f, computer, in := sharedReadIntent(t, func(id string) {
+				registered = id
+				if step == "confirm" {
+					hold()
+				}
+			}, confirmed)
+			type reply struct {
+				handle *wire.ChatHandle
+				err    error
+			}
+			done, began := make(chan reply, 1), time.Now()
+			go func() {
+				h, err := computer.promoteRead(call, "promote", in)
+				done <- reply{h, err}
+			}()
+			select {
+			case r := <-done:
+				if waited := time.Since(began); waited < 2*time.Second {
+					t.Fatal("did not wait for the write", waited)
+				}
+				if r.handle != nil || readIntentClass(r.handle, r.err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
+					t.Fatal("outcome", r.handle, r.err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("unbounded wait")
+			}
+			other := joined()
+			if f.count("cancel") != 0 {
+				t.Fatal("cancelled past a held write")
+			}
+			if step == "cleanup" {
+				// The confirmed turn stays queued, ahead of the later one.
+				if got := readIntentPrepared(t, f, "prepare-0"); got.HandleId != registered {
+					t.Fatal("queued turn", got, registered)
+				}
+			} else if f.count("promote-conversation") != 0 {
+				t.Fatal("confirmed past a held write")
+			}
+			if got := readIntentPrepared(t, f, "prepare-other"); got != other {
+				t.Fatal("preparation", got, other)
+			}
+			readIntentNothingQueued(t, f)
+			if f.physical.sends != 0 {
+				t.Fatal("sent", f.physical.sends)
+			}
+		})
+	}
+}
+
 // A caller that left, or an authority withdrawn, while the turn was being
 // registered or while its queueing was committed gets no handle, and that turn
 // takes no preparation: every prepare that follows returns the handle of the
@@ -844,35 +1082,17 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 		for _, interrupt := range []string{"cancel", "deactivate"} {
 			t.Run(wait+" "+interrupt, func(t *testing.T) {
 				ctx := context.Background()
-				f := newChatComputerFixture(t)
-				f.physical.distinctViews = true
-				computer, _, _, _ := f.computer(t)
-				computer.known().Publication.SettingsRevision = "1"
-				computer.known().Publication.PublishOperationID = "publication"
-				computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
+				var f *chatComputerFixture
 				registered, during := "", func() {}
-				// The same composition as shareChat, with a wait in the registry.
-				shared := intentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-					h := f.ingress.Retain(id, binding, live, beforeSend)
-					registered = h.ID
+				f, computer, in := sharedReadIntent(t, func(id string) {
+					registered = id
 					if wait == "registry" {
 						during()
 					} else {
 						// The next write is the queueing of this turn.
 						f.journal.hook = during
 					}
-					return h.ID, h.Binding
-				})
-				if _, err := computer.intents.Share(ctx, intentsvc.ShareCommand{Chat: shared}); err != nil {
-					t.Fatal(err)
-				}
-				a, err := computer.Admit(ctx, "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				approveReadAccountFixture(t, computer, *a)
-				resolveReadSelectionFixture(t, computer, *a)
-				f.physical.account = accountSendSnapshot()
+				}, nil)
 				conversations := turndesktop.FixtureOf(f.ingress.Ingress)
 				earlier, err := conversations.Create(ctx, "earlier", chatComputerInput(false))
 				if err != nil {
@@ -887,7 +1107,6 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 						t.Error(err)
 					}
 				}
-				in := readIntentPromotion(*a)
 				h, err := computer.promoteRead(call, "promote", in)
 				if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() || registered == "" {
 					t.Fatal("interrupted promotion", h, err)
@@ -908,10 +1127,6 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if f.count("promote-conversation") != queued || f.count("cancel") != withdrawn {
 					t.Fatal("queue writes", f.count("promote-conversation"), f.count("cancel"))
 				}
-				prepare := func(operation string) (*desktop.Outcome, error) {
-					deadline := desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
-					return f.ingress.Methods()["chat.conversation.prepare"].Handle(ctx, desktop.Request{RequestID: operation, OperationID: operation, Body: []byte(chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: deadline}))})
-				}
 				actual, err := f.ingress.Get(registered)
 				if err != nil {
 					t.Fatal(err)
@@ -919,7 +1134,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if wait == "journal" && interrupt == "cancel" {
 					// A caller that left during the write leaves Chat fenced.
 					var failure *conversation.Failure
-					if out, err := prepare("prepare"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_UNSETTLED" || f.physical.prepares+f.physical.sends != 0 {
+					if out, err := readIntentPrepare(f, "prepare"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_UNSETTLED" || f.physical.prepares+f.physical.sends != 0 {
 						t.Fatal("unknown queueing", out, err)
 					}
 					return
@@ -929,19 +1144,12 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 					t.Fatal(err)
 				}
 				for n, own := range []*wire.ChatHandle{earlier, later} {
-					out, err := prepare("prepare-" + strconv.Itoa(n))
-					if err != nil || out == nil || out.Status != "ok" {
-						t.Fatal("prepare", out, err)
-					}
-					var prepared wire.ChatPrepared
-					if err := json.Unmarshal(out.Data, &prepared); err != nil || prepared.Handle != *own {
-						t.Fatal("preparation taken by another turn", n, prepared.Handle, *own)
+					if got := readIntentPrepared(t, f, "prepare-"+strconv.Itoa(n)); got != *own {
+						t.Fatal("preparation taken by another turn", n, got, *own)
 					}
 				}
+				readIntentNothingQueued(t, f)
 				var failure *conversation.Failure
-				if out, err := prepare("prepare-none"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
-					t.Fatal("the unconfirmed turn was still queued", out, err)
-				}
 				if wait == "registry" {
 					if err := actual.Conversation.Send(ctx, 10000); !errors.As(err, &failure) || failure.Code != "CHAT_TRANSITION" {
 						t.Fatal("staged turn sent", err)

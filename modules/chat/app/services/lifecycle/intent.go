@@ -163,6 +163,34 @@ func (c *Conversation) Confirm(ctx context.Context) error {
 	return s.commit(ctx, m, true)
 }
 
+// Retract is the cleanup of a confirmed read-intent promotion that was never
+// dispatched: it writes the ordinary cancel entry and closes the handle. Unlike
+// Cancel it never overtakes. With another write pending or the turn observed it
+// returns Busy and changes nothing, where Cancel would fence the owner. A turn
+// already reserved is cancelled too, and its slot waits for disposal evidence.
+// A dispatched or finished turn is refused.
+func (c *Conversation) Retract(ctx context.Context) error {
+	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
+		return Invalid
+	}
+	s, h := c.owner, c.handle
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+		if h.conversation != c || !h.readPromoted || before.SendIntent || before.HasResult {
+			return port.JournalEntry{}, turn.Transition
+		}
+		after, err := q.Cancel(identity(h.fixed), h.fixed.OperationID)
+		if err != nil {
+			return port.JournalEntry{}, err
+		}
+		h.closed = true
+		return port.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, nil
+	})
+	if err != nil {
+		return err
+	}
+	return s.commit(ctx, m, true)
+}
+
 // bare reads an admission that nothing has moved yet. The caller holds Gate.
 func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
 	view, err := s.queue.Snapshot(identity(h.fixed))

@@ -2,6 +2,7 @@ package intent
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -40,17 +41,23 @@ func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
 }
 
 // Promote stages this exact admission and handle; authorize guards every Send,
-// including those that bypass the registry.
+// including those that bypass the registry. It waits out another Chat write.
 func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize func(context.Context, port.IntentSend) error) (port.IntentTurn, error) {
-	h, err := o.chat.facade.StageReadIntent(ctx, o.actual, conversation.Input{
+	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
-	}, func(ctx context.Context, current *conversation.SendCurrent) error {
+	}
+	guarded := func(ctx context.Context, current *conversation.SendCurrent) error {
 		guard, err := admission.NewChatSend(current)
 		if err != nil {
 			return err
 		}
 		return authorize(ctx, &send{ChatSend: guard, current: current})
+	}
+	var h *conversation.Handle
+	err := unbusy(ctx, func() (err error) {
+		h, err = o.chat.facade.StageReadIntent(ctx, o.actual, input, guarded)
+		return err
 	})
 	if err != nil || h == nil {
 		return nil, err
@@ -63,13 +70,43 @@ func (o *owner) Withdraw(ctx context.Context) error {
 	return o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 }
 
-// cleanupBound bounds the Cancel of an unshown turn, which outlives its caller.
-const cleanupBound = 5 * time.Second
+const (
+	// cleanupBound bounds the Cancel of an unshown turn, which outlives its caller.
+	cleanupBound = 5 * time.Second
+	// busyPause and busyBound pace and bound the wait for another Chat write.
+	busyPause = 10 * time.Millisecond
+	busyBound = 2 * time.Second
+)
+
+// unbusy repeats a Chat call for as long as Chat answers that another write holds
+// it off. That answer precedes any write or change, so nothing happened; every
+// other one is final. Only the waiting is bounded: the call keeps the caller's
+// context, because a deadline passing during its own write would fence Chat.
+func unbusy(ctx context.Context, call func() error) error {
+	bound := time.NewTimer(busyBound)
+	defer bound.Stop()
+	pause := time.NewTicker(busyPause)
+	defer pause.Stop()
+	for {
+		err := call()
+		var failure *conversation.Failure
+		if !errors.As(err, &failure) || failure.Code != conversation.BusyCode {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-bound.C:
+			return err
+		case <-pause.C:
+		}
+	}
+}
 
 // queued is what a staged handle does to the Chat queue.
 type queued interface {
 	Confirm(context.Context) error
-	Cancel(context.Context) error
+	Retract(context.Context) error
 }
 
 // turn is a staged conversation handle. live is registered, queue is the same
@@ -80,14 +117,16 @@ type turn struct {
 	queue queued
 }
 
-// Confirm queues the staged turn.
-func (t *turn) Confirm(ctx context.Context) error { return t.queue.Confirm(ctx) }
+// Confirm queues the staged turn once no other Chat write holds it off.
+func (t *turn) Confirm(ctx context.Context) error {
+	return unbusy(ctx, func() error { return t.queue.Confirm(ctx) })
+}
 
-// Cancel withdraws the queued turn within the cleanup bound.
+// Cancel retracts the queued turn within the cleanup bound.
 func (t *turn) Cancel(ctx context.Context) error {
 	bounded, stop := context.WithTimeout(ctx, cleanupBound)
 	defer stop()
-	return t.queue.Cancel(bounded)
+	return unbusy(bounded, func() error { return t.queue.Retract(bounded) })
 }
 
 // Retain registers the handle with the check that precedes every Send.

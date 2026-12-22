@@ -129,8 +129,9 @@ type IntentTurn interface {
 	Retain(string, func(context.Context) error) IntentHandle
 	// Confirm queues the staged turn. An error leaves the outcome unknown.
 	Confirm(context.Context) error
-	// Cancel takes a confirmed turn that was never dispatched out of the queue.
-	// It is cleanup: the caller passes a context that did not end with its own.
+	// Cancel takes a confirmed turn that was never dispatched out of the queue,
+	// and otherwise changes nothing. It is cleanup: the caller passes a context
+	// that did not end with its own.
 	Cancel(context.Context) error
 }
 

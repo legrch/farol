@@ -151,15 +151,25 @@ The consumer finishes its checks before `Confirm` and never runs them under the
 Chat gate: the lock order is Computer, then Chat. Computer's read intent stages,
 registers the handle, checks its caller and authority, then confirms. A failed
 check leaves the turn staged. It checks both once more after `Confirm`; if either
-was lost while the write waited, it poisons its root and cancels the queued,
-never dispatched turn through the ordinary `Cancel` on a context detached from
-the caller and bounded in time. Each of these outcomes is reported as
-`read_intent_promotion_unconfirmed`.
+was lost while the write waited, it poisons its root and retracts the queued,
+never dispatched turn on a context detached from the caller and bounded in time.
+Each of these outcomes is reported as `read_intent_promotion_unconfirmed`.
 
-That cleanup is an ordinary `Cancel`. A preparation can reserve the turn between
-`Confirm` and the cleanup: a settled reservation keeps its slot until the usual
-disposal evidence, and a `Cancel` that overtakes a preparation still in flight
-fences the owner, as for any other turn.
+Another conversation's write holds Chat's one writer. `StageConversation`,
+`Confirm` and `Conversation.Retract` then answer `CHAT_LIFECYCLE_BUSY` before
+writing or changing anything. Computer's peer adapter repeats exactly that answer
+every 10 ms until the caller's context ends or two seconds pass, holding
+Computer's effects gate and no Chat gate. Every other answer is final. The writer
+is held for a whole browser Prepare or Send, not only for a journal write, so the
+bound can expire first; the outcome is then the one above.
+
+`Retract` is the cleanup's own operation, not `Cancel`, which fences Chat when it
+overtakes a pending write. It writes the ordinary `cancel` entry for a confirmed
+promotion that was never dispatched and closes the handle. A turn that another
+preparation has already reserved is cancelled too, and its slot waits for the
+usual disposal evidence. A dispatched or finished turn is refused with
+`CHAT_TRANSITION`. If Chat stays busy past the bound, the turn stays queued: a
+later preparation can reserve it, and the poisoned root refuses its Send.
 
 ## Candidate publication and failure windows
 

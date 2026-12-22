@@ -778,3 +778,119 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 		}
 	}
 }
+
+// confirmed is a promoted read intent that has been queued and not yet sent.
+func confirmed(t *testing.T, s *Service) (*Handle, *Conversation) {
+	t.Helper()
+	h := admit(t, s, "1")
+	c, err := promoteAuthorized(context.Background(), s, h, input("1"), sendPermitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, c
+}
+
+// Retract is cleanup beside other conversations' work: while their write or this
+// turn's observation is in flight it changes nothing, where Cancel fences Chat.
+func TestReadIntentRetractNeverOvertakesOtherWork(t *testing.T) {
+	s, _, j, _ := conversationOwner(t)
+	ctx := context.Background()
+	h, c := confirmed(t, s)
+	blocked, release := make(chan struct{}), make(chan struct{})
+	j.hook = func(w port.JournalWrite) {
+		if w.Entry.Binding.OperationID == route("2").OperationID && w.Entry.Kind == "admit" {
+			close(blocked)
+			<-release
+		}
+	}
+	type created struct {
+		c   *Conversation
+		err error
+	}
+	other := make(chan created, 1)
+	go func() {
+		c, err := s.CreateConversation(ctx, input("2"))
+		other <- created{c, err}
+	}()
+	<-blocked
+	writes := j.count()
+	if err := c.Retract(ctx); !errors.Is(err, Busy) || h.closed || s.unknown || j.count() != writes {
+		t.Fatal("retract overtook a write", err, h.closed, s.unknown)
+	}
+	close(release)
+	later := <-other
+	if later.err != nil {
+		t.Fatal("the other conversation was spoiled", later.err)
+	}
+	h.observing = true
+	writes = j.count()
+	if err := c.Retract(ctx); !errors.Is(err, Busy) || h.closed || s.unknown || j.count() != writes {
+		t.Fatal("retract overtook an observation", err, h.closed, s.unknown)
+	}
+	h.observing = false
+	if err := c.Retract(ctx); err != nil || !h.closed || j.count() != writes+1 {
+		t.Fatal(err)
+	}
+	if entry := j.writes[writes].Entry; entry.Kind != "cancel" || !entry.Closed || entry.After.Result.Code != "NOT_DISPATCHED" || entry.Binding != h.fixed {
+		t.Fatalf("%+v", entry)
+	}
+	prepared, err := s.PrepareNext(ctx, 100)
+	if err != nil || prepared.Lease.Identity.OperationID != later.c.handle.fixed.OperationID {
+		t.Fatal(prepared, err)
+	}
+	if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+		t.Fatal("retracted turn still queued", err)
+	}
+	writes = j.count()
+	if err := c.Retract(ctx); !errors.Is(err, turn.Transition) || s.unknown || j.count() != writes {
+		t.Fatal("repeated retract", err)
+	}
+}
+
+// The queue rules let a reserved, undispatched turn be cancelled; its slot then
+// waits for the usual disposal evidence.
+func TestReadIntentRetractCancelsAReservedTurnAndRefusesEveryOther(t *testing.T) {
+	ctx := context.Background()
+	s, b, _, _ := conversationOwner(t)
+	h, c := confirmed(t, s)
+	if _, err := s.PrepareNext(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Retract(ctx); err != nil || s.unknown {
+		t.Fatal(err)
+	}
+	view, err := s.queue.Snapshot(identity(h.fixed))
+	if err != nil || view.Phase != turn.Cancelled || !view.Reserved || view.LifecycleSettled || len(b.sent) != 0 {
+		t.Fatal(view, err)
+	}
+
+	refused := func(name string, s *Service, j *journalFixture, h *Handle, c *Conversation) {
+		t.Helper()
+		writes := j.count()
+		if err := c.Retract(ctx); !errors.Is(err, turn.Transition) || h.closed || s.unknown || j.count() != writes {
+			t.Fatal(name, err, h.closed, s.unknown)
+		}
+	}
+	s, b, j, _ := conversationOwner(t)
+	h, c = confirmed(t, s)
+	if _, err := s.PrepareNext(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(ctx, 100); err != nil || len(b.sent) != 1 {
+		t.Fatal(err)
+	}
+	refused("dispatched", s, j, h, c)
+
+	s, _, j, _ = conversationOwner(t)
+	h = admit(t, s, "1")
+	staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("unconfirmed", s, j, h, staged)
+	ordinary, err := s.CreateConversation(ctx, input("2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("not a promotion", s, j, ordinary.handle, ordinary)
+}
