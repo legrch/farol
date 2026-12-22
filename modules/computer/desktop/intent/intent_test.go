@@ -129,9 +129,11 @@ func methodBodies() map[string]any {
 
 func TestMethodsAreTheSixReadIntentOperations(t *testing.T) {
 	got := make([]string, 0, 6)
-	// Every method leaves the reader: the pipe carries the browser replies too.
+	// chat.turn and withdraw write Chat's journal, so no browser reply may be
+	// read while they do; the other methods leave the reader.
+	reader := []string{"chat.turn", "chat.readintent.withdraw"}
 	for name, method := range newFixture().adapter.Methods() {
-		if method.Handle == nil || !method.Concurrent || method.AfterReply != nil {
+		if method.Handle == nil || method.Concurrent == slices.Contains(reader, name) || method.AfterReply != nil {
 			t.Fatal("method shape", name)
 		}
 		got = append(got, name)
@@ -185,14 +187,6 @@ type blockedOwner struct {
 	held <-chan struct{}
 }
 
-func (o blockedOwner) Admit(ctx context.Context, c intentsvc.AdmitCommand) (*intentsvc.AdmitResult, error) {
-	<-o.held
-	return o.ownerDouble.Admit(ctx, c)
-}
-func (o blockedOwner) Withdraw(ctx context.Context, c intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error) {
-	<-o.held
-	return o.ownerDouble.Withdraw(ctx, c)
-}
 func (o blockedOwner) Approve(ctx context.Context, c intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error) {
 	<-o.held
 	return o.ownerDouble.Approve(ctx, c)
@@ -207,9 +201,9 @@ func (o blockedOwner) Resolve(ctx context.Context, c intentsvc.ResolveCommand) (
 }
 
 // The pipe carries the browser replies too, so a call that waits for the
-// effects gate or writes Chat's journal must not stop the frame that follows it.
-func TestMethodsHeldByTheirOwnerLeaveTheReaderFree(t *testing.T) {
-	for _, method := range []string{"chat.turn", "chat.readintent.account.approve", "chat.readintent.account.revoke", "chat.readintent.resolve", "chat.readintent.withdraw"} {
+// effects gate must not stop the frame that follows it.
+func TestMethodsWaitingForTheGateLeaveTheReaderFree(t *testing.T) {
+	for _, method := range []string{"chat.readintent.account.approve", "chat.readintent.account.revoke", "chat.readintent.resolve"} {
 		t.Run(method, func(t *testing.T) {
 			held := make(chan struct{})
 			var once sync.Once

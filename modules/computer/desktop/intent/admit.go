@@ -12,12 +12,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// Concurrent, like withdrawal: it writes Chat's journal, and the browser replies
-// arrive on the same pipe. A reply read during that write fences nothing: an
-// observation is answered Busy, and a Prepare or Send holds the journal until
-// its own reply is settled.
+// Like withdrawal, admission writes Chat's journal and stays on the reader: a
+// browser reply read during that write can resume an observation against a
+// pending Chat writer, which fences Chat.
 func (a *Adapter) admission() desktop.Method {
-	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatComputerAdmissionRequest
 		if r.OperationID == "" || desktop.DecodeBody(r, "ChatComputerAdmissionRequest", &in) != nil {
 			return desktop.InvalidRequest()
