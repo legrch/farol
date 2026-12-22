@@ -13,7 +13,8 @@ if (
   !schema.methods ||
   Array.isArray(schema.methods) ||
   Object.keys(schema.methods).length === 0 ||
-  Object.keys(schema.methods).length > 128 ||
+  // The bound of one handshake's method[] list in both validator templates.
+  Object.keys(schema.methods).length > 256 ||
   Object.entries(schema.methods).some(
     ([name, kind]) =>
       !/^[a-z]+(?:\.[a-z]+)+$/u.test(name) ||

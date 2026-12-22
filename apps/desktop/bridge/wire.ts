@@ -6794,7 +6794,7 @@ export function validate(name: string, value: unknown, depth = 0): boolean {
   if (name === "method[]")
     return (
       Array.isArray(value) &&
-      value.length <= 128 &&
+      value.length <= 256 &&
       value.every((item) => typeof item === "string" && knownMethod(item)) &&
       new Set(value).size === value.length
     );
