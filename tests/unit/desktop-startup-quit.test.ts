@@ -23,6 +23,7 @@ const host = vi.hoisted(() => {
     userData: "",
     core: null as null | Promise<unknown>,
     menuQuit: null as null | (() => void),
+    cleanup: Promise.resolve() as Promise<void>,
   };
   const app = {
     on: (event: string, listener: (value: QuitEvent) => void) => {
@@ -88,6 +89,16 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     },
   }),
 }));
+vi.mock(
+  "../../src/apps/desktop/chatgpt-attachment-staging",
+  async (original) => ({
+    ...(await original<object>()),
+    cleanupChatGptAttachmentStaging: () => {
+      host.state.log.push("staging-cleanup");
+      return host.state.cleanup;
+    },
+  }),
+);
 vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: () => {
     host.state.log.push("core-starting");
@@ -133,6 +144,7 @@ beforeEach(async () => {
   host.state.log = [];
   host.state.userData = root;
   host.state.menuQuit = null;
+  host.state.cleanup = Promise.resolve();
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -341,6 +353,7 @@ function fixture(
       () => false,
     );
   return {
+    cells,
     core,
     coreClose,
     signals,
@@ -486,5 +499,40 @@ describe("Quit during startup", () => {
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(host.state.log).toContain("dispose-menu-bar");
+  });
+
+  it("waits out a startup cleanup that rejects during Quit, then keeps the marker", async () => {
+    const cleanup = deferred();
+    host.state.cleanup = cleanup.promise;
+    const f = fixture();
+    const started = f.start();
+    await until(logged("staging-cleanup"));
+    host.app.quit();
+    await idle();
+    cleanup.reject(new Error("ATTACHMENT_STAGING_UNSAFE"));
+    await started;
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["attachment-staging"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
+    expect(host.state.log).not.toContain("configuration");
+  });
+
+  it("starts without attachments after a rejecting cleanup and no Quit", async () => {
+    host.state.cleanup = Promise.reject(new Error("ATTACHMENT_STAGING_UNSAFE"));
+    host.state.cleanup.catch(() => {});
+    const f = fixture();
+    await f.start();
+    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
+    expect(f.signals.ready).toHaveBeenCalledOnce();
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["attachment-staging"],
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
 import { createCell } from "./cell";
 import { createSequence } from "./sequence";
 import { assembleQuit, type QuitPorts } from "./quit";
+import { createCleanups } from "./cleanups";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
 
@@ -108,6 +109,7 @@ async function fixture(
     drainedExit: mark("drained-exit"),
     disposeMenuBar: mark("dispose-menu"),
     startup,
+    stagingCleanups: createCleanups(),
     desktopAdmission: {
       beginQuit: () => {
         quitting = true;
@@ -309,4 +311,32 @@ describe("quit assembly", () => {
       expect.arrayContaining(["close:route-b", "close:relay"]),
     );
   });
+
+  it.each(["succeeds", "fails"])(
+    "waits for a discard whose slot is already cleared and %s",
+    async (outcome) => {
+      const f = await fixture();
+      let settle!: () => void;
+      void f.ports.stagingCleanups
+        .track(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              settle =
+                outcome === "fails" ? () => reject(new Error("gone")) : resolve;
+            }),
+        )
+        .catch(() => undefined);
+      assembleQuit(f.ports);
+      f.quit();
+      await vi.waitFor(() => expect(f.log).toContain("close:relay"));
+      expect(f.log).not.toContain("announce");
+      settle();
+      await ended(f.log);
+      expect(await f.receipt()).toMatchObject({
+        drained: outcome === "succeeds",
+        unconfirmed: outcome === "fails" ? ["attachment-staging"] : [],
+      });
+      expect(await f.marked()).toBe(outcome === "fails");
+    },
+  );
 });

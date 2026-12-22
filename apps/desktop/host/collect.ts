@@ -4,6 +4,7 @@ import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt-att
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../go-core-host";
 import type { Cell } from "./cell";
+import type { Cleanups } from "./cleanups";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
 import type { SavedChatBridgeRuntime } from "../runtime/bridge";
@@ -26,6 +27,8 @@ export type CollectPorts = Readonly<{
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
   statePaths: () => Readonly<{ attachmentStaging: string }>;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
+  /** Every discard of staged attachments this process started. */
+  stagingCleanups: Cleanups;
   takeAgentCheck: () => Readonly<{
     host: { dispose(): void };
     client: Closeable;
@@ -97,16 +100,22 @@ export function quitCollect(
     };
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
-      const discarded = (async () =>
-        discardChatGptAttachments(
-          ports.statePaths().attachmentStaging,
-          attachmentTask.operationId,
-        ))();
-      // Observed here too, so a later step that loses the closer list cannot
-      // leave the rejection unhandled.
-      void discarded.catch(() => undefined);
-      closers.push({ name: "attachment-staging", close: () => discarded });
+      // Tracked like every other discard; the closer below reports a failure.
+      void ports.stagingCleanups
+        .track(async () =>
+          discardChatGptAttachments(
+            ports.statePaths().attachmentStaging,
+            attachmentTask.operationId,
+          ),
+        )
+        .catch(() => undefined);
     }
+    // Also covers a discard whose slot was already cleared, and one that failed
+    // earlier in this process.
+    closers.push({
+      name: "attachment-staging",
+      close: () => ports.stagingCleanups.settled(),
+    });
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {
       step("agent-check-host", () => {

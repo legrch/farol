@@ -248,6 +248,7 @@ export function assembleQuit(ports: QuitPorts): void {
       installedUpdates: ports.installedUpdates,
       statePaths,
       takeAttachmentTask: ports.takeAttachmentTask,
+      stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
       takeProductAgent: ports.takeProductAgent,
       takePersistedProductAgentExpiry: ports.takePersistedProductAgentExpiry,

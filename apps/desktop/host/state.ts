@@ -54,6 +54,7 @@ import type {
 } from "../operations/process-audit-collector";
 import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
+import { createCleanups } from "./cleanups";
 
 // Mutable host state, one factory per group of values that change together,
 // never one bag for all of them. The composition creates a group, hands `set` only to the
@@ -179,6 +180,7 @@ export function chatTaskCells() {
     readonlyTask: createCell<PendingChatGptReadonlyTask | null>(null),
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
     stagingReady: createCell(true),
+    stagingCleanups: createCleanups(),
     journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }

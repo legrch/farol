@@ -126,7 +126,10 @@ export async function startDesktop(
     // The startup lease has been released before configuration and ordinary
     // admission take the same lease. No nested owner or second lock is used.
     await settleAttachmentStaging(
-      () => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
+      () =>
+        cells.chatTask.stagingCleanups.track(() =>
+          cleanupChatGptAttachmentStaging(statePaths().attachmentStaging),
+        ),
       () => cells.chatTask.stagingReady.set(false),
     );
     proceed();
