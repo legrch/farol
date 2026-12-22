@@ -1300,7 +1300,15 @@ export class UpdateDriver {
     const named = effect.package;
     const update =
       named && this.packages.get(`${named.handle} ${named.buildId}`);
-    if (!update) throw new Error("update package unknown");
+    if (
+      !update ||
+      named.handle !== update.handle ||
+      named.version !== update.manifest.version ||
+      named.buildId !== update.manifest.buildId ||
+      named.archiveSha256 !== update.manifest.archiveSha256 ||
+      named.artifactSha256 !== update.manifest.artifactSha256
+    )
+      throw new Error("update package unknown");
     return update;
   }
 

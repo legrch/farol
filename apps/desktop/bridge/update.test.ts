@@ -997,6 +997,21 @@ describe("release update driver over a pipe", () => {
     expect(wire.driver.snapshot()).toMatchObject(unknownHandoff);
   });
 
+  it.each(Object.keys(named))(
+    "answers lost, without asking the port, a package of another %s",
+    async (field) => {
+      const wire = await holding();
+      const other = field === "version" ? "3.0.0" : hex("d");
+      await wire.effect({
+        effect: "3",
+        kind: "restart",
+        package: { ...named, [field]: other },
+      });
+      expect(await wire.answered("3")).toStrictEqual({ result: "lost" });
+      expect(wire.ports.restart).not.toHaveBeenCalled();
+    },
+  );
+
   it("leaves what was published when the publication's answer is lost", async () => {
     const wire = pipe();
     await wire.ready(choices);
