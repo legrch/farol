@@ -7,6 +7,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -22,7 +23,7 @@ type capturedReadIntent struct {
 	fence          uint64
 	admission      *wire.ChatComputerAdmissionResponse
 	promoteInput   *wire.ChatReadIntentPromote
-	promoted       *chatHandle
+	promoted       *turndesktop.Handle
 	route          *ComputerRoute
 	withdrawn      bool
 	access         computerport.AccessRepository
@@ -66,7 +67,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		if c.promoteInput == nil || *c.promoteInput != in {
 			return nil, errors.New("read_intent_conflict")
 		}
-		out := chatWireHandle(*c.promoted)
+		out := c.promoted.Wire()
 		return &out, nil
 	}
 	if c.withdrawn {
@@ -89,7 +90,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		return nil, err
 	}
 	h, err := s.readFacade.PromoteReadIntentAuthorized(ctx, c.owner, conversation.Input{
-		Binding: c.binding, Prompt: in.Prompt, Selection: chatSelection(in.Selection), Resolution: chatResolution(in.Resolution),
+		Binding: c.binding, Prompt: in.Prompt, Selection: turndesktop.Selection(in.Selection), Resolution: turndesktop.Resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
 	}, c.Authorize)
 	if err != nil || h == nil || ctx.Err() != nil {
@@ -98,12 +99,9 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		s.poison()
 		return nil, errors.New("read_intent_promotion_unconfirmed")
 	}
-	owned := chatHandle{id: id, binding: c.binding, handle: h, beforeSend: c.checkDisclosure}
-	s.conversations.mu.Lock()
-	s.conversations.handles[id] = owned
-	s.conversations.mu.Unlock()
+	owned := s.conversations.Retain(id, c.binding, h, c.checkDisclosure)
 	c.promoteInput, c.promoted = &in, &owned
-	out := chatWireHandle(owned)
+	out := owned.Wire()
 	return &out, nil
 }
 

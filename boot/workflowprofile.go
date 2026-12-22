@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	workflow "github.com/legrch/farol/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
@@ -32,7 +33,7 @@ type WorkflowProfile struct {
 	store   *taskrepo.Filesystem
 	runtime *workflowrt.Runtime
 	parent  controlct.Parent
-	handle  chatHandle
+	handle  turndesktop.Handle
 	turns   map[string]workflowProfileTask
 	order   []string
 }
@@ -55,8 +56,8 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 	if !taskProfileIdentity(p.peer, p.owner, p.chat) || len(in.Scope) == 0 || len(in.Scope) > wf.MaxSteps || in.Capacity < 1 || in.Capacity > 1024 || taskRuntimeMissing(in.Composer) || !task.ID(in.Parent.ThreadID) || !task.ID(in.Parent.TurnID) {
 		return nil, port.ErrWorkflowInvalid
 	}
-	handle, err := p.chat.get(in.ChatHandle)
-	if err != nil || handle.handle == nil {
+	handle, err := p.chat.Get(in.ChatHandle)
+	if err != nil || handle.Conversation == nil {
 		return nil, port.ErrWorkflowIdentity
 	}
 	w := &WorkflowProfile{profile: p, parent: in.Parent, handle: handle, turns: make(map[string]workflowProfileTask, len(in.Scope))}
@@ -116,8 +117,8 @@ func (w *WorkflowProfile) ready(ctx context.Context) error {
 	if err := w.profile.available(ctx); err != nil {
 		return err
 	}
-	h, err := w.profile.chat.get(w.handle.id)
-	if err != nil || h.handle != w.handle.handle || h.binding != w.handle.binding {
+	h, err := w.profile.chat.Get(w.handle.ID)
+	if err != nil || h.Conversation != w.handle.Conversation || h.Binding != w.handle.Binding {
 		return port.ErrWorkflowIdentity
 	}
 	p := w.profile
@@ -131,7 +132,7 @@ func (w *WorkflowProfile) ready(ctx context.Context) error {
 			break
 		}
 		turn, ok := record.turns[captured.scope]
-		if !ok || turn.control != captured.selected.control || turn.route != captured.selected.route || turn.authority.parent != captured.selected.authority.parent || turn.chatHandle != w.handle.id {
+		if !ok || turn.control != captured.selected.control || turn.route != captured.selected.route || turn.authority.parent != captured.selected.authority.parent || turn.chatHandle != w.handle.ID {
 			valid = false
 			break
 		}

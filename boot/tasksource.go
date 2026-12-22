@@ -64,15 +64,15 @@ func (a *codexTaskSourceAuthority) selectParent(ctx context.Context, handle stri
 	if err := a.profile.available(ctx); err != nil {
 		return nil, err
 	}
-	h, err := a.profile.chat.get(handle)
-	if err != nil || (a.parent != nil && !taskSelectorSameChatTask(a.chat, h.binding)) {
+	h, err := a.profile.chat.Get(handle)
+	if err != nil || (a.parent != nil && !taskSelectorSameChatTask(a.chat, h.Binding)) {
 		return nil, task.ErrIdentity
 	}
-	current, err := h.handle.Admission()
+	current, err := h.Conversation.Admission()
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
-	cb := h.binding
+	cb := h.Binding
 	peer, err := parentpeer.New(current, parentpeer.Selection{
 		Parent: task.Parent{ThreadID: a.original.ThreadID, TurnID: a.original.TurnID},
 		Binding: parentpeer.Binding{OwnerID: cb.OwnerID, SessionID: cb.SessionID,

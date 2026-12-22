@@ -263,7 +263,7 @@ func (p *chatNativePeer) observe(handle, kind string) {
 	id := p.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
 	p.exchange(func(c wire.BrowserCommand) any {
 		r := decodeChat[wire.BrowserObserve](p.t, c.Body)
-		e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(wireUint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
+		e := wire.BrowserObservation{Binding: r.Binding, Sequence: desktop.Decimal(desktop.Uint(r.AfterSequence) + 1), ObservedAtMillis: desktop.Decimal(uint64(time.Now().UnixMilli())), Kind: kind, UserTurnId: "user-" + r.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + r.Binding.Lease.Identity.TurnId}
 		if kind == "accepted" && r.Binding.ProviderState == "home" {
 			e.ProviderConversationId = "controlled-provider-conversation"
 		}

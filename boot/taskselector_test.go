@@ -35,7 +35,7 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 	s, f, h, g := taskSelectorSetup(t, false)
 	ctx := context.Background()
 	first := s.records[h.HandleId].input.Scope
-	chat := f.parent.binding
+	chat := f.parent.Binding
 	if first.OwnerID != f.profile.owner || first.TaskEpoch != 1 || first.SessionID == chat.SessionID || first.TaskID == chat.TaskID || first.ParticipantID == chat.ParticipantID || first.TurnID == chat.TurnID || f.task.store.snapshot != nil || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("coding scope reused Chat authority or selected provider", first)
 	}
@@ -101,7 +101,7 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 			case "foreign-handle":
 				prior.HandleId = "other"
 			case "parent-cancelled":
-				if err := f.parent.handle.Cancel(ctx); err != nil {
+				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 			case "host-changed":

@@ -18,7 +18,7 @@ import (
 func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "delivery-original", chatComputerInput(true))
-	before, err := h.handle.Events(context.Background(), 0)
+	before, err := h.Conversation.Events(context.Background(), 0)
 	if err != nil || len(before) == 0 {
 		t.Fatal("missing useful prefix", err)
 	}
@@ -33,7 +33,7 @@ func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T
 	taskWireTestData[wire.Empty](t, p.call("chat.caller.check", "", body), "Empty")
 	count := len(f.journal.entries)
 	issued := taskWireTestData[wire.ChatCallerDelivery](t, p.call("chat.caller.issue", "issue", body), "ChatCallerDelivery")
-	frames, err := h.handle.Events(context.Background(), cursor)
+	frames, err := h.Conversation.Events(context.Background(), cursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestChatDeliveryWireCheckThenWithdrawalDoesNotIssue(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "cancel":
-				_ = h.handle.Cancel(context.Background())
+				_ = h.Conversation.Cancel(context.Background())
 			case "crossed-ticket":
 				token.TicketId = "other"
 			case "crossed-call":

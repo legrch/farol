@@ -32,7 +32,7 @@ func TestTaskSurfaceSelectionWaitAllowsReadAndClosePreventsPublication(t *testin
 	if out, err := methods["task.create"].Handle(ctx, create); err != nil || out == nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
-	current, err := f.parent.handle.Admission()
+	current, err := f.parent.Conversation.Admission()
 	if err != nil {
 		t.Fatal(err)
 	}

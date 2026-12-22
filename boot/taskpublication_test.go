@@ -169,9 +169,9 @@ func TestTaskPublicationRetainsOriginalClientAcrossIdenticalPublicationAndFollow
 	}
 	p.f.chat.finish(t, p.f.parent)
 	nextChat := chatComputerInput(true)
-	nextChat.PreviousHandle = &p.f.parent.id
+	nextChat.PreviousHandle = &p.f.parent.ID
 	parent := p.f.chat.start(t, "follow-parent", nextChat)
-	next, err := p.selector.ContinueCodex(ctx, *h, "create", parent.id)
+	next, err := p.selector.ContinueCodex(ctx, *h, "create", parent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

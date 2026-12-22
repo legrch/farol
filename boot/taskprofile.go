@@ -78,7 +78,7 @@ func OpenTaskProfile(profile *QualifiedProfile, peer wire.Context, owner string,
 }
 
 func taskProfileIdentity(peer wire.Context, owner string, chat *ChatIngress) bool {
-	return desktop.ValidateValue("Context", peer) == nil && desktop.ValidID(owner) && chat != nil && chat.peer == peer && chat.owner == owner
+	return desktop.ValidateValue("Context", peer) == nil && desktop.ValidID(owner) && chat != nil && chat.Peer() == peer && chat.Owner() == owner
 }
 
 // Private seam only for labelled CPU journal boundaries. The public constructor
@@ -114,15 +114,15 @@ func (p *TaskProfile) SelectCodex(ctx context.Context, input CodexTaskTurn) (*de
 	if b.OwnerID != p.owner || input.Selection.Binding.ProfileID != p.peer.ProfileId || !taskProfileIdentity(p.peer, p.owner, p.chat) {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_IDENTITY_MISMATCH")
 	}
-	h, err := p.chat.get(input.ChatHandle)
+	h, err := p.chat.Get(input.ChatHandle)
 	if err != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_IDENTITY_MISMATCH")
 	}
-	current, err := h.handle.Admission()
+	current, err := h.Conversation.Admission()
 	if err != nil {
 		return nil, taskRuntimeUnavailable("TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
 	}
-	cb := h.binding
+	cb := h.Binding
 	parent, err := parentpeer.New(current, parentpeer.Selection{Parent: task.Parent{ThreadID: input.Parent.ThreadID, TurnID: input.Parent.TurnID}, Binding: parentpeer.Binding{OwnerID: cb.OwnerID, SessionID: cb.SessionID, TaskID: cb.TaskID, TaskEpoch: cb.TaskEpoch, ParticipantID: cb.ParticipantID, TurnID: cb.TurnID}})
 	if err != nil {
 		return nil, taskRuntimeError(err)

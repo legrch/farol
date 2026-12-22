@@ -8,6 +8,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -26,12 +27,12 @@ type chatCallerRecord struct {
 // caller tool or selects a Computer executor. Body IDs supply correlation only.
 type chatCallerIngress struct {
 	mu      sync.Mutex
-	chat    *ChatIngress
+	chat    *turndesktop.Ingress
 	records map[string]*chatCallerRecord
 	handles map[string]bool
 }
 
-func newChatCallerIngress(chat *ChatIngress) *chatCallerIngress {
+func newChatCallerIngress(chat *turndesktop.Ingress) *chatCallerIngress {
 	return &chatCallerIngress{chat: chat, records: make(map[string]*chatCallerRecord), handles: make(map[string]bool)}
 }
 func callerScope(s wire.ChatCallerScope) conversation.CallerScope {
@@ -41,11 +42,11 @@ func callerFunction(c wire.ChatCallerFunction) conversation.CallerFunctionCall {
 	return conversation.CallerFunctionCall{ItemID: c.ItemId, CallID: c.CallId, Name: c.Name, Arguments: c.Arguments, Namespace: c.Namespace}
 }
 func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegin) (*wire.ChatCallerHandle, error) {
-	h, err := s.chat.get(input.HandleId)
+	h, err := s.chat.Get(input.HandleId)
 	if err != nil {
 		return nil, err
 	}
-	correlation, err := h.handle.ComputerContext(ctx)
+	correlation, err := h.Conversation.ComputerContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,7 @@ func (s *chatCallerIngress) begin(ctx context.Context, input wire.ChatCallerBegi
 	s.handles[input.HandleId] = true
 	s.records[id] = record
 	s.mu.Unlock()
-	call, err := h.handle.BeginCallerTool(ctx, conversation.BeginCallerToolRequest{Context: *correlation, Scope: callerScope(input.Scope), ProducerOperationID: input.ProducerOperationId, Call: callerFunction(input.Call)})
+	call, err := h.Conversation.BeginCallerTool(ctx, conversation.BeginCallerToolRequest{Context: *correlation, Scope: callerScope(input.Scope), ProducerOperationID: input.ProducerOperationId, Call: callerFunction(input.Call)})
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +168,7 @@ func (s *chatCallerIngress) returned(ctx context.Context, receipt wire.ChatCalle
 	}
 	record.returnAttempted = true
 	s.mu.Unlock()
-	return record.call.AcknowledgeReturn(ctx, &conversation.CallerReturn{Context: record.correlation, ProducerOperationID: record.token.ProducerOperationId, CallID: record.token.CallId, OutputSHA256: receipt.OutputSHA256, OutputBytes: wireUint(receipt.OutputBytes), Returned: true})
+	return record.call.AcknowledgeReturn(ctx, &conversation.CallerReturn{Context: record.correlation, ProducerOperationID: record.token.ProducerOperationId, CallID: record.token.CallId, OutputSHA256: receipt.OutputSHA256, OutputBytes: desktop.Uint(receipt.OutputBytes), Returned: true})
 }
 func (s *chatCallerIngress) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
@@ -210,7 +211,7 @@ func (s *chatCallerIngress) Methods() map[string]desktop.Method {
 			// Normalized output plus JSON escaping and common framing must fit before
 			// transport publication; a failed bound never acknowledges its recipient.
 			operation := r.OperationID
-			raw, e := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.peer, OperationId: &operation, Data: out.Data}})
+			raw, e := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &r.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: r.RequestID, Context: s.chat.Peer(), OperationId: &operation, Data: out.Data}})
 			if e != nil || len(raw) > ipc.MaxFrameBytes {
 				return nil, errors.New("chat_caller_frame_bound")
 			}
