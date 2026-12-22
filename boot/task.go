@@ -14,7 +14,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/modules/task/app/port"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
@@ -66,6 +68,39 @@ func taskMethods() (map[string]desktop.Method, error) {
 func newTaskCurrentSource() *sourcect.Contract {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, taskpublication.Models(policy)))
+}
+
+// selectedRead is the launcher's read of one host over a published reader.
+func selectedRead(hostID string, reader selectedthread.Reader) *delegation.HostRead {
+	return &delegation.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
+}
+
+// codexMethods is the selected Codex read of one connector slot, sealed to the
+// current publication under the slot owner's gate; each socket operation takes
+// its own read lease of the slot.
+func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+	parts := slot.Attachment()
+	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
+		carried := taskpublication.Carried[codexclient.AuthoritySnapshot](s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
+		ref, err := taskpublication.Reference(carried.Read)
+		return carried.Codex, ref, err
+	}), parts.ReadLease)
+	return methods, connectordesktop.SelectedRead(selected)
+}
+
+// publishedSelection is the Task selection one publication carries: the current
+// source joined with the grant of the same approval. The value spans Task and
+// Computer, so it is mapped here.
+func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
+	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
+	if err != nil {
+		return nil, err
+	}
+	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
+	if err != nil {
+		return nil, err
+	}
+	return &taskpublication.Selection[codexclient.AuthoritySnapshot]{Codex: codexclient.Published(joined), Read: currentTaskRead}, nil
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -122,9 +157,9 @@ func publishedGrant(approval authority.Approval) port.TaskGrant {
 func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
 	return taskpublication.Current(ctx, s != nil, hostID, scratch, func(inspect func(taskpublication.Found[codexclient.AuthoritySnapshot]) error) error {
 		return s.withCurrent(func(held publication.Current) error {
-			selected := selectionOf(held.Known)
+			selected := taskpublication.Carried[codexclient.AuthoritySnapshot](held.Known.Carried())
 			fence, published := held.Known.Fence()
-			return inspect(taskpublication.Found[codexclient.AuthoritySnapshot]{Snapshot: selected.codex, Read: selected.read,
+			return inspect(taskpublication.Found[codexclient.AuthoritySnapshot]{Snapshot: selected.Codex, Read: selected.Read,
 				Visit: taskpublication.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Published: published, Fence: fence, Revision: held.Revision}})
 		})
 	})

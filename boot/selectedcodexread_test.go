@@ -18,9 +18,13 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// selectedCodexReadMethod is the wire name of the one selected read.
+const selectedCodexReadMethod = "task.codex.selected.read"
 
 type readConnectorJournal struct{ *taskPublicationStore }
 
@@ -58,7 +62,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 				return out, err
 			})
 		}
-		s.codexRead = &connectorCodexRead{hostID: "codex", reader: reader}
+		s.root.codexRead = selectedRead("codex", reader)
 	})
 }
 
@@ -185,10 +189,10 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 	for _, withdraw := range []bool{false, true} {
 		t.Run(map[bool]string{false: "original-reader", true: "withdrawn"}[withdraw], func(t *testing.T) {
 			s, f, endpoint, _ := selectedReadConnectorFixture(t, true)
-			s.codexRead.reader = selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+			s.root.codexRead.Reader = codexclient.SelectedPort(selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
 				t.Fatal("registered route replaced original reader")
 				return nil, task.ErrUnknown
-			})
+			}))
 			if withdraw {
 				_, _ = s.root.rootState().Withdraw()
 			}
@@ -216,11 +220,11 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 					_, _ = s.root.rootState().Withdraw()
 				case "reference":
 					s.root.mu.Lock()
-					s.root.task().read.TurnId = "other"
+					s.root.task().Read.TurnId = "other"
 					s.root.mu.Unlock()
 				case "authority":
 					s.root.mu.Lock()
-					s.root.task().codex.HostGeneration++
+					s.root.task().Codex.HostGeneration++
 					s.root.mu.Unlock()
 				case "crossed":
 					out.Selection.Reference.TurnID = "other"
@@ -267,13 +271,13 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 			asked := 0
 			s, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 				original := f.selectReader(t)
-				s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+				s.root.codexRead = selectedRead("codex", selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
 					asked++
 					if _, bounded := ctx.Deadline(); !bounded {
 						t.Error("read outlives its lease")
 					}
 					return original.Read(ctx, in)
-				})}
+				}))
 			})
 			read := func() (string, string) {
 				out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
@@ -288,11 +292,11 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 			switch mode {
 			case "authority":
 				s.root.mu.Lock()
-				s.root.task().codex.ComputerGeneration++
+				s.root.task().Codex.ComputerGeneration++
 				s.root.mu.Unlock()
 			case "reference":
 				s.root.mu.Lock()
-				s.root.task().read.ThreadId = "other"
+				s.root.task().Read.ThreadId = "other"
 				s.root.mu.Unlock()
 			case "withdraw":
 				_, _ = s.root.rootState().Withdraw()
@@ -308,9 +312,9 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 func TestSelectedCodexReadWireAbsentAnswerStaysUnknown(t *testing.T) {
 	_, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		f.selectReader(t)
-		s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		s.root.codexRead = selectedRead("codex", selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
 			return nil, nil
-		})}
+		}))
 	})
 	out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
 	if err != nil || out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || len(out.Data) != 0 {
@@ -322,15 +326,15 @@ func TestSelectedCodexReadWireOnlyTheCodexSlotAdvertisesARead(t *testing.T) {
 	for _, mode := range []string{"other-host", "no-reader", "unpublished"} {
 		t.Run(mode, func(t *testing.T) {
 			_, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
-				s.codexRead = &connectorCodexRead{hostID: "codex", reader: f.selectReader(t)}
+				s.root.codexRead = selectedRead("codex", f.selectReader(t))
 				switch mode {
 				case "other-host":
-					s.codexRead.hostID = "other"
+					s.root.codexRead.HostID = "other"
 				case "no-reader":
-					s.codexRead.reader = nil
+					s.root.codexRead.Reader = nil
 				case "unpublished":
 					s.root.mu.Lock()
-					s.root.task().read = nil
+					s.root.task().Read = nil
 					s.root.mu.Unlock()
 				}
 			})
@@ -359,7 +363,7 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.codexRead = &connectorCodexRead{hostID: "codex", reader: f.selectReader(t)}
+	s.root.codexRead = selectedRead("codex", f.selectReader(t))
 	var readers *connectorUnadmittedReaders
 	endpoint.afterPublish = func(published []byte) {
 		readers = startConnectorUnadmittedReaders(published, func([]byte) {

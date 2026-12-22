@@ -69,6 +69,12 @@ func CodexReadToWire(r domain.CodexRead) wire.TaskSelectedCodexReadSelection {
 	}
 }
 
+// SelectedRead is what an Open reports of a slot's selected read, none without
+// one.
+func SelectedRead(selected *wire.TaskSelectedCodexReadSelection) *domain.CodexRead {
+	return pointer(selected, CodexReadFromWire)
+}
+
 // pointer maps an optional value, giving the result its own storage so
 // no wire or domain value shares an optional field with the other.
 func pointer[From, To any](p *From, convert func(From) To) *To {

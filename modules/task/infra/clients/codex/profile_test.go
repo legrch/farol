@@ -252,3 +252,42 @@ func TestProfileReadOverCarriesTheScratchIdentity(t *testing.T) {
 		t.Fatal("selection rewrote the composed read")
 	}
 }
+
+// The owner reads what is carried only inside its gate, and a refusal of the
+// gate, of the carried pair or of the read publishes nothing.
+func TestPublishedOwnerReadsUnderItsGate(t *testing.T) {
+	granted := &AuthoritySnapshot{Selection: testSelection()}
+	held, current, reads := false, true, 0
+	var gated, refused error
+	gate := func(_ context.Context, inspect func(bool) error) error {
+		if gated != nil {
+			return gated
+		}
+		held = true
+		defer func() { held = false }()
+		return inspect(current)
+	}
+	owner := PublishedOwner(gate, func() (*AuthoritySnapshot, control.Reference, error) {
+		if !held {
+			t.Fatal("read outside the gate")
+		}
+		reads++
+		return granted, control.Reference{ThreadID: "thread", TurnID: "turn"}, refused
+	})
+	out, err := owner(context.Background())
+	if err != nil || reads != 1 || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
+		t.Fatal(out, err, reads)
+	}
+	current = false
+	if out, err = owner(context.Background()); err != task.ErrUnavailable || out != (port.SelectedPublication{}) {
+		t.Fatal("a slot without a binding published", out, err)
+	}
+	current, refused = true, task.ErrState
+	if out, err = owner(context.Background()); err != task.ErrState || out != (port.SelectedPublication{}) {
+		t.Fatal("carried refusal", out, err)
+	}
+	gated = task.ErrUnknown
+	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (port.SelectedPublication{}) || reads != 3 {
+		t.Fatal("gate refusal", out, err, reads)
+	}
+}

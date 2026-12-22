@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/port"
@@ -24,6 +25,42 @@ func Current[H any](runtime *H, state func(*H) (closed bool, read *selection.Ser
 		}
 	}
 	return selectedthread.New(read)
+}
+
+// SelectedReadMethod is the one socket method of a selected Codex read.
+const SelectedReadMethod = "task.codex.selected.read"
+
+// HostRead is the trusted launcher's optional selected read of one host. It
+// reuses one original Task reader and owns no client, admission, journal or
+// native qualification. Normal startup leaves none.
+type HostRead struct {
+	HostID string
+	Reader port.SelectedReader
+}
+
+// SocketLease admits one read of a socket: the deadline of its lease and a
+// check that the lease still holds.
+type SocketLease = func(context.Context) (time.Time, func(context.Context) error, error)
+
+// Methods seals this read to what owner publishes now and serves it over one
+// host slot, naming what was sealed. An absent or unsealable read registers no
+// method and publishes no selection.
+func (h *HostRead) Methods(ctx context.Context, owner port.SelectedOwner, lease SocketLease) (map[string]desktop.Method, *wire.TaskSelectedCodexReadSelection) {
+	if h == nil {
+		return nil, nil
+	}
+	read, err := SealRead(ctx, h.HostID, h.Reader, owner)
+	if err != nil {
+		return nil, nil
+	}
+	selected := read.Selection()
+	return map[string]desktop.Method{SelectedReadMethod: read.Method(func(ctx context.Context) (port.SelectedLease, error) {
+		deadline, current, err := lease(ctx)
+		if err != nil {
+			return port.SelectedLease{}, err
+		}
+		return port.SelectedLease{Deadline: deadline, Current: current}, nil
+	})}, &selected
 }
 
 // SealedRead is one selected Codex read sealed to the publication it was taken

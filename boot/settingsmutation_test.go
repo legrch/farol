@@ -13,6 +13,8 @@ import (
 	"time"
 
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -39,6 +41,9 @@ import (
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
 type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+
+// taskSelection is the Task selection a publication record carries.
+type taskSelection = taskpublication.Selection[codexclient.AuthoritySnapshot]
 
 // SettingsMutationIngress is these composition tests' view of one mutation
 // owner beside its root. dependencies and selftest are the owner's own.

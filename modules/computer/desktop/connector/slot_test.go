@@ -58,3 +58,17 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		t.Fatal("start", err, bound)
 	}
 }
+
+// A slot lends another module its gate and one lease per call: without a live
+// owner the gate runs nothing, and a refused admission lends no lease.
+func TestPartsLendTheirGateAndLeaseOnlyWhenLive(t *testing.T) {
+	ran := false
+	if err := (&Parts{}).WithPublication(context.Background(), func(bool) error { ran = true; return nil }); err == nil || ran {
+		t.Fatal("a slot without an owner ran under its gate", err)
+	}
+	refusal := errors.New("refresh refused")
+	parts := &Parts{Route: &Route{BeforeAdmission: func(context.Context) error { return refusal }}}
+	if deadline, current, err := parts.ReadLease(context.Background()); err != refusal || current != nil || !deadline.IsZero() {
+		t.Fatal("refused admission lent a lease", deadline, err)
+	}
+}

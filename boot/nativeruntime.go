@@ -247,7 +247,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 	}
 	if launch.CodexRead != nil {
 		runtime.selectNativeCodexRead(lifetime, *launch.CodexRead)
-		runtime.connector.codexRead = &connectorCodexRead{hostID: launch.CodexRead.HostID, reader: selectedthread.ReaderFunc(runtime.ReadSelectedCodex)}
+		runtime.ingress.codexRead = selectedRead(launch.CodexRead.HostID, selectedthread.ReaderFunc(runtime.ReadSelectedCodex))
 	}
 	if runtime.fresh != nil {
 		if err := runtime.fresh.Verify(); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"sync"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -27,6 +28,24 @@ type Parts struct {
 	Methods map[string]desktop.Method
 	Built   *publication.Renewal
 	Renewal *publication.Renewal
+}
+
+// WithPublication runs inspect under the slot owner's current-publication gate;
+// bound reports a slot with a task binding. inspect copies values only.
+func (p *Parts) WithPublication(ctx context.Context, inspect func(bound bool) error) error {
+	return p.Owner.WithCurrent(ctx, func(binding *port.TaskBinding) error { return inspect(binding != nil) })
+}
+
+// ReadLease admits one read lease of the slot's route for one socket operation
+// of another module: its deadline, and a check that it still holds.
+func (p *Parts) ReadLease(ctx context.Context) (time.Time, func(context.Context) error, error) {
+	lease, err := p.Route.Admit(ctx, authority.Read)
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	return lease.Deadline(), func(ctx context.Context) error {
+		return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
+	}, nil
 }
 
 // Slot is one connector incarnation. Its pointer is its identity.

@@ -280,3 +280,13 @@ func TestIDsAreFreshHostIdentifiers(t *testing.T) {
 		t.Fatal(first, second, err, again)
 	}
 }
+
+func TestSelectedReadIsReportedOnlyForASelection(t *testing.T) {
+	if SelectedRead(nil) != nil {
+		t.Fatal("a read without a selection")
+	}
+	selected := wire.TaskSelectedCodexReadSelection{Binding: wire.TaskBinding{Provider: "codex", HostId: "codex"}, Reference: wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}}
+	if got := SelectedRead(&selected); got == nil || *got != CodexReadFromWire(selected) {
+		t.Fatal("selection", got)
+	}
+}

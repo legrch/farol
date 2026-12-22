@@ -42,8 +42,8 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -85,6 +85,7 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *settingsdesktop.Owner
 	processes computerport.ShellSelection
+	codexRead *delegation.HostRead
 }
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -253,21 +254,6 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	return s.publisher().Deactivate(ctx, operation)
-}
-
-// publishedSelection is the Task selection one publication carries: the current
-// source joined with the grant of the same approval. The value spans Task and
-// Computer, so it is mapped here.
-func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
-	if err != nil {
-		return nil, err
-	}
-	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
-	if err != nil {
-		return nil, err
-	}
-	return &taskSelection{codex: codexclient.Published(joined), read: currentTaskRead}, nil
 }
 
 // computerIntents builds the root's read intent owner over the root's own

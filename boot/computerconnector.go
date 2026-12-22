@@ -1,68 +1,27 @@
 package boot
 
 import (
-	"cmp"
 	"context"
 	"maps"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	"github.com/legrch/farol/modules/computer/app/services/execution"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // This file holds the Computer types that cannot share computer.go's one
 // namespace type, with the connector and shell wiring over them.
 
-// taskSelection is the Task selection a publication carries: the Codex
-// authority and the optional read pair. The publication service keeps it
-// opaque (until the Task peer replaces it, P10e); the Computer active bit
-// and the journal and publication revisions are not its identity.
-type taskSelection struct {
-	codex *codexclient.AuthoritySnapshot
-	read  *wire.TaskCodexReadSelection
-}
-
-// selectionOf is the Task selection a publication record carries, empty
-// without a record. The selection is never mutated after Publish.
-func selectionOf(known *publication.Known) taskSelection {
-	selection, _ := known.Carried().(*taskSelection)
-	return *cmp.Or(selection, &taskSelection{})
-}
-
-// computerConnector is the module connector beside the Codex read it reads
-// late: trusted composition assigns it after the connector exists.
+// computerConnector is the module connector beside its root.
 type computerConnector struct {
 	*connectordesktop.Connector
-	root      *ComputerIngress
-	lifetime  context.Context
-	codexRead *connectorCodexRead
-}
-
-// connectorSlot and connectorParts are one slot as the selected Codex read uses
-// it: the slot's owner and route. The slot's identity is the module's.
-type connectorSlot struct{ parts connectorParts }
-
-func (s *connectorSlot) Attachment() *connectorParts { return &s.parts }
-
-type connectorParts struct {
-	owner *connectorsvc.Service
-	route codexRoute
-}
-
-type codexRoute struct{ *connectordesktop.Route }
-
-func (r codexRoute) admit(ctx context.Context, kind authority.Capability) (*execution.Lease, error) {
-	return r.Admit(ctx, kind)
+	root     *ComputerIngress
+	lifetime context.Context
 }
 
 // The one connector admission is constructed here, once per backend lifetime.
@@ -86,7 +45,10 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 		Authority: func(ctx context.Context, publication connectordomain.Publication) (port.CurrentOwnerApproval, error) {
 			return root.settingsAuthority(ctx, connectordesktop.PublicationToWire(publication))
 		},
-		Writer: s.writer, Shell: func() port.ShellSelection { return root.processes }, Reads: s.codexMethods,
+		Writer: s.writer, Shell: func() port.ShellSelection { return root.processes },
+		Reads: func(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
+			return root.codexMethods(s.lifetime, slot)
+		},
 		Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: nativeProcessObservation, ValidRoot: validProfilePath,
 	})
@@ -101,19 +63,6 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 func (s *computerConnector) writer() connectordesktop.Writer {
 	records, joined, writes := s.root.mutations.Writer(s.root)
 	return connectordesktop.Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
-}
-
-// codexMethods is the selected Codex read of one slot, sealed under the slot
-// owner's current publication.
-func (s *computerConnector) codexMethods(slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
-	parts := slot.Attachment()
-	selected := &connectorSlot{connectorParts{owner: parts.Owner, route: codexRoute{parts.Route}}}
-	seal := s.codexReadSeal(selected)
-	if seal == nil {
-		return nil, nil
-	}
-	value := connectordesktop.CodexReadFromWire(seal.selection)
-	return map[string]desktop.Method{selectedCodexReadMethod: s.selectedCodexReadRoute(selected, seal)}, &value
 }
 
 func nativeProcessObservation(seal port.Seal) (port.ObservationWorkspace, error) {
