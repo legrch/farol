@@ -609,3 +609,136 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 		t.Fatal("nil runtime fabricated a facade")
 	}
 }
+
+// pinnedRuntimeAuthority is the one construction the authority pins below use.
+func pinnedRuntimeAuthority(selected task.Binding, delegate port.Authority) port.Authority {
+	return taskRuntimeAuthority{selected: selected, delegate: delegate}
+}
+
+type pinnedAuthority struct {
+	binding         task.Binding
+	err             error
+	rechecks        int
+	parent          task.Parent
+	resolveRequests int
+}
+
+func (a *pinnedAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+	a.resolveRequests++
+	return a.binding, a.err
+}
+func (a *pinnedAuthority) Recheck(context.Context, task.Binding) error { a.rechecks++; return a.err }
+func (a *pinnedAuthority) RecheckParent(_ context.Context, p task.Parent) error {
+	a.parent = p
+	return a.err
+}
+
+func TestTaskRuntimeAuthorityPinsTheSelectedBinding(t *testing.T) {
+	selected := taskRuntimeTestNewFixture(t, task.Codex).taskRuntimeTestAuthority.binding
+	other := selected
+	other.Model = "other-model"
+	delegate := &pinnedAuthority{binding: selected}
+	a := pinnedRuntimeAuthority(selected, delegate)
+	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); err != nil || got != selected {
+		t.Fatal(got, err)
+	}
+	delegate.binding = other
+	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); !errors.Is(err, task.ErrIdentity) || got != (task.Binding{}) {
+		t.Fatal("changed resolver substituted a model", got, err)
+	}
+	if err := a.Recheck(taskRuntimeTestCtx, other); !errors.Is(err, task.ErrIdentity) || delegate.rechecks != 0 {
+		t.Fatal("foreign binding reached the delegate", err)
+	}
+	if err := a.Recheck(taskRuntimeTestCtx, selected); err != nil || delegate.rechecks != 1 {
+		t.Fatal(err)
+	}
+	parent := task.Parent{ThreadID: "parent", TurnID: "turn"}
+	if err := a.RecheckParent(taskRuntimeTestCtx, parent); err != nil || delegate.parent != parent {
+		t.Fatal(err)
+	}
+	delegate.err = task.ErrUnknown
+	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); !errors.Is(err, task.ErrUnknown) || got != (task.Binding{}) {
+		t.Fatal("delegate failure replaced", got, err)
+	}
+	if err := a.Recheck(taskRuntimeTestCtx, selected); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+	if err := a.RecheckParent(taskRuntimeTestCtx, parent); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+}
+
+func TestTaskRuntimeRefusalCodesStayExact(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code string
+	}{
+		{task.ErrInvalid, "TASK_RUNTIME_INPUT_INVALID"},
+		{task.ErrIdentity, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+		{task.ErrUnsupported, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		{task.ErrState, "TASK_RUNTIME_UNAVAILABLE"},
+		{errors.New("private"), "TASK_RUNTIME_UNAVAILABLE"},
+		{errors.Join(errors.New("private"), task.ErrUnknown), "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+	} {
+		runtimeFailure(t, taskRuntimeError(c.err), c.code)
+	}
+	var typedNil *taskRuntimeTestAuthority
+	var nilMap map[string]int
+	var nilFunc func()
+	for _, v := range []any{nil, typedNil, nilMap, nilFunc, []int(nil), (chan int)(nil)} {
+		if !taskRuntimeMissing(v) {
+			t.Fatalf("missing value %#v admitted", v)
+		}
+	}
+	if taskRuntimeMissing(0) || taskRuntimeMissing(&taskRuntimeTestAuthority{}) {
+		t.Fatal("present value refused")
+	}
+}
+
+func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
+	f := taskRuntimeTestNewFixture(t, task.Claude)
+	b := f.route.Selection()
+	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+	in := TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority,
+		Claude: &ClaudeTaskInputs{OperationID: "create-1", Computer: new(computerprocess.Contract), Selection: claudeclient.Selection{Binding: f.taskRuntimeTestAuthority.binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}}
+	for _, c := range []struct {
+		edit func(*ClaudeTaskInputs)
+		code string
+	}{
+		{func(q *ClaudeTaskInputs) { q.Selection.Binding.Model = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *ClaudeTaskInputs) { q.Selection.Scope.ParticipantID = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *ClaudeTaskInputs) { q.Selection.SessionID = "not-a-session" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *ClaudeTaskInputs) { q.Selection.Efforts = nil }, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		{func(q *ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+	} {
+		edited, selected := in, *in.Claude
+		c.edit(&selected)
+		edited.Claude = &selected
+		r, err := NewTaskRuntime(edited)
+		if r != nil {
+			t.Fatal("refused selection composed a runtime")
+		}
+		runtimeFailure(t, err, c.code)
+	}
+	var absent *taskRuntimeTestBoundary
+	r, err := taskRuntime(in, absent)
+	if r != nil {
+		t.Fatal("typed-nil provider composed")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_PROVIDER_UNAVAILABLE")
+	var delivery *taskRuntimeTestDeliveryBoundary
+	f = taskRuntimeTestNewFixture(t, task.Codex)
+	f.runtime, err = taskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Delivery: delivery}, f.provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.provider.admission, f.facade = f.runtime.Admission(), f.runtime.Control()
+	created := f.create()
+	if _, err = f.facade.Status(taskRuntimeTestCtx, control.TaskRequest{TaskID: "task"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.facade.DeliverExact(taskRuntimeTestCtx, control.DeliverExactRequest{OperationID: "deliver-1", TaskID: "task", ExpectedDispatchID: "create-1", ExpectedReference: created.Receipt.Reference})
+	taskRuntimeTestRequireFailure(t, err, "TASK_UNAVAILABLE")
+}
