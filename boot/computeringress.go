@@ -22,11 +22,13 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -60,7 +62,7 @@ type ComputerIngress struct {
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
 	route               *ComputerRoute
-	taskCurrentSource   taskCurrentSourceResolver
+	taskCurrentSource   taskpublication.Resolver
 }
 
 // taskSelection is the Task selection a publication carries: the Codex
@@ -182,23 +184,19 @@ func (s *ComputerIngress) preparePublication(ctx context.Context, in wire.Comput
 	if desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	approval, e := parseDesktopApproval(in.Approval, s.ownerID, s.computerID)
+	approval, e := settingsdesktop.ParseApproval(in.Approval, s.ownerID, s.computerID)
 	if e != nil {
 		return nil, e
 	}
-	source, read, e := s.deriveTaskCurrentSource(ctx, in.TaskCurrentSettings)
+	source, read, e := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
 	if e != nil {
 		return nil, e
 	}
-	currentTask, e := s.parsePublishedCodex(source, approval)
+	joined, currentTaskRead, e := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
 	if e != nil {
 		return nil, e
 	}
-	currentTaskRead, e := s.parsePublishedCodexRead(read, currentTask)
-	if e != nil {
-		return nil, e
-	}
-	return &publication.Prepared{Approval: approval, Task: &taskSelection{codex: currentTask, read: currentTaskRead}, Fence: in.Fence,
+	return &publication.Prepared{Approval: approval, Task: &taskSelection{codex: codexclient.Published(joined), read: currentTaskRead}, Fence: in.Fence,
 		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
 		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
 }

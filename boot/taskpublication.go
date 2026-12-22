@@ -2,9 +2,7 @@ package boot
 
 import (
 	"context"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -12,98 +10,26 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/transport/desktop"
 )
 
-// parsePublishedCodex joins the Task owner's derived source-witness projection.
-// It issues no Task admission or physical qualification. The selected metadata is
-// tied to this SAME Computer publication; restricted native scopes which the
-// existing Codex Selection cannot enforce stay unavailable instead of widening.
-func (s *ComputerIngress) parsePublishedCodex(in *wire.TaskCodexSource, approval authority.Approval) (*codexclient.AuthoritySnapshot, error) {
-	if in == nil {
-		return nil, nil
-	}
-	invalid := func() (*codexclient.AuthoritySnapshot, error) { return nil, task.ErrUnavailable }
-	if desktop.ValidateValue("TaskCodexSource", *in) != nil || !in.ProjectBoundCreateStatus || in.BaseSchemaSha256 == in.HandoffSchemaSha256 {
-		return invalid()
-	}
-	var generations [5]uint64
-	for i, v := range []string{in.HostGeneration, in.ComputerGeneration, in.GrantHostGeneration, in.GrantComputerGeneration, in.VerifiedComputerGeneration} {
-		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil || n == 0 || n > 9007199254740991 {
-			return invalid()
-		}
-		generations[i] = n
-	}
-	if generations[0] != generations[2] || generations[1] != generations[3] || generations[1] != generations[4] || generations[1] != approval.Generation || in.WorkspaceId != in.VerifiedWorkspaceId || in.Project.GitCommonDirectory != in.Writer.GitCommonDirectory {
-		return invalid()
-	}
-	for _, p := range []string{in.Project.Path, in.Writer.Path, in.Project.GitCommonDirectory, in.Writer.GitCommonDirectory, in.ExecutablePath, in.SocketPath, in.ExpectedCodexHome} {
-		if !task.Text(p, 4096) || !filepath.IsAbs(p) || p == string(filepath.Separator) || filepath.Clean(p) != p {
-			return invalid()
-		}
-	}
-	granted, e1 := time.Parse(time.RFC3339Nano, in.GrantedAt)
-	expires, e2 := time.Parse(time.RFC3339Nano, in.ExpiresAt)
-	if e1 != nil || e2 != nil || granted.Nanosecond()%1000000 != 0 || expires.Nanosecond()%1000000 != 0 || !expires.After(granted) || expires.Sub(granted) > 12*time.Hour || expires.After(approval.ExpiresAt) {
-		return invalid()
-	}
-	matched := 0
+// publishedGrant copies what a Task source is joined with out of the approval
+// of the same publication.
+func publishedGrant(approval authority.Approval) port.TaskGrant {
+	grant := port.TaskGrant{Generation: approval.Generation, ExpiresAt: approval.ExpiresAt}
 	for _, w := range approval.Workspaces {
-		if w.WorkspaceID != in.WorkspaceId {
-			continue
+		git := ""
+		if w.GitMetadata != nil {
+			git = w.GitMetadata.CommonDirectory
 		}
-		matched++
-		// Path-bound approval: join by workspace ID, path, access and Git
-		// metadata. The published writer tuple is the live witness frozen at
-		// route setup; native dispatch verifies it, not the saved pair.
-		if w.Root != in.Writer.Path || !task.Text(in.Writer.Device, 20) || !task.Text(in.Writer.Inode, 20) || w.GitMetadata == nil || w.GitMetadata.CommonDirectory != in.Writer.GitCommonDirectory || !w.GitHistoryApproved || string(w.Access) != in.Access || (in.Sandbox == "workspace-write" && w.Access != authority.WriteAccess) {
-			return invalid()
-		}
-	}
-	if matched != 1 {
-		return invalid()
+		grant.Workspaces = append(grant.Workspaces, port.TaskGrantWorkspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: string(w.Access), GitCommonDirectory: git, HistoryApproved: w.GitHistoryApproved})
 	}
 	for _, x := range approval.ExcludedPaths {
-		if x.WorkspaceID == in.WorkspaceId {
-			return invalid()
-		}
+		grant.Excluded = append(grant.Excluded, x.WorkspaceID)
 	}
-	root := func(r wire.TaskSourceRoot) task.Root {
-		return task.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
-	}
-	x := codexclient.Selection{
-		Binding: task.Binding{Provider: task.Codex, ProfileID: s.peer.ProfileId,
-			ProjectID: in.ProjectId, WorkspaceID: in.WorkspaceId, Project: root(in.Project), Writer: root(in.Writer),
-			ModelAlias: in.ModelAlias, Model: in.Model, ConfigDigest: in.ConfigDigest},
-		ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSha256,
-		SocketPath: in.SocketPath, ExpectedCodexHome: in.ExpectedCodexHome,
-		Protocol: in.Protocol, SchemaSHA256: in.HandoffSchemaSha256,
-		Sandbox: in.Sandbox, ApprovalPolicy: in.ApprovalPolicy, GrantedAt: granted.UTC(), ExpiresAt: expires.UTC(),
-	}
-	if in.Effort != nil {
-		x.Binding.Effort = *in.Effort
-	}
-	a := codexclient.AuthoritySnapshot{
-		State: codexclient.AuthorityReady, Selection: x,
-		HostGeneration: generations[0], ComputerGeneration: generations[1],
-		GrantHostGeneration: generations[2], GrantComputerGeneration: generations[3],
-		Approved: true, Access: codexclient.WorkspaceAccess(in.Access),
-		VerifiedWorkspaceID: in.VerifiedWorkspaceId, VerifiedComputerGeneration: generations[4],
-		Handoff: codexclient.HandoffQualification{ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSha256,
-			Protocol: in.Protocol, SchemaSHA256: in.HandoffSchemaSha256, HostGeneration: generations[0], ProjectBoundCreateStatus: true},
-	}
-	if q := in.Followup; q != nil {
-		if q.Protocol != x.Protocol || q.BaseSchemaSha256 != x.SchemaSHA256 || q.SchemaSha256 == x.SchemaSHA256 || q.SchemaSha256 == in.BaseSchemaSha256 {
-			return invalid()
-		}
-		a.Followup = codexclient.FollowupQualification{Selection: x, Witness: codexclient.FollowupSchemaWitness{
-			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256,
-		}}
-	}
-	return &a, nil
+	return grant
 }
 
 // Current reads take only the existing negative fence and publication mutexes,
@@ -116,10 +42,11 @@ func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scr
 	return a, err
 }
 
-// currentCodexPublication copies both projections under the same negative fence.
-// No caller retains the publication's selection pointer after the locks release.
+// currentCodexPublication copies both projections in ONE visit under the same
+// negative fence, then binds them to this read's host and scratch. No caller
+// retains the publication's selection pointer after the locks release.
 func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
-	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(hostID) || !task.Text(scratch, 4096) || strings.TrimSpace(scratch) != scratch || !filepath.IsAbs(scratch) || scratch == string(filepath.Separator) || filepath.Clean(scratch) != scratch {
+	if s == nil || ctx == nil || ctx.Err() != nil || !taskpublication.ValidRoute(hostID, scratch) {
 		return codexclient.AuthoritySnapshot{}, nil, task.ErrUnavailable
 	}
 	var a codexclient.AuthoritySnapshot
@@ -133,10 +60,6 @@ func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, s
 			return task.ErrUnavailable
 		}
 		a = *t.codex
-		a.Selection.Binding.HostID, a.Selection.ScratchRoot = hostID, scratch
-		if a.Followup != (codexclient.FollowupQualification{}) {
-			a.Followup.Selection = a.Selection
-		}
 		if t.read != nil {
 			copy := *t.read
 			read = &copy
@@ -146,7 +69,7 @@ func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, s
 	if err != nil {
 		return codexclient.AuthoritySnapshot{}, nil, err
 	}
-	return a, read, nil
+	return a.WithRoute(hostID, scratch), read, nil
 }
 
 // PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire

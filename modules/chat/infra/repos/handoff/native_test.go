@@ -710,11 +710,11 @@ func TestNativeHandoffScanRefusesAStepBeyondTheLimit(t *testing.T) {
 	roots := nativeRoots(t)
 	d := openRepo(t, roots).owner.disk.(*disk)
 	writeNamed(t, roots.Chat.Path, stepName(maxSteps, "attempt"), "x", 0600)
-	if err := d.inventory(maxSteps + 2); err != nil {
+	if err := d.inventory(context.Background(), maxSteps+2); err != nil {
 		t.Fatal("the last step of the chain was refused", err)
 	}
 	writeNamed(t, roots.Chat.Path, stepName(maxSteps+1, "attempt"), "x", 0600)
-	if err := d.inventory(maxSteps + 2); !errors.Is(err, Unknown) {
+	if err := d.inventory(context.Background(), maxSteps+2); !errors.Is(err, Unknown) {
 		t.Fatal("a step beyond the limit was accepted", err)
 	}
 }
@@ -804,6 +804,55 @@ func brokenScan() func(*os.File, int) ([]string, error) {
 	}
 }
 
+// A cancelled scan stops at the next batch and proves nothing.
+func TestNativeHandoffScanStopsWhenCancelled(t *testing.T) {
+	roots := nativeRoots(t)
+	d := openRepo(t, roots).owner.disk.(*disk)
+	fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	d.batch = func(f *os.File, n int) ([]string, error) {
+		calls++
+		cancel()
+		return f.Readdirnames(n)
+	}
+	if err := d.inventory(ctx, 1); !errors.Is(err, Unknown) || calls != 1 {
+		t.Fatal("a cancelled scan went on", calls, err)
+	}
+	calls = 0
+	if err := closedInspectionNoStaging(ctx, d); !errors.Is(err, Unavailable) || calls != 0 {
+		t.Fatal("a cancelled inspection scan went on", calls, err)
+	}
+}
+
+// expiring is a context that ends after a number of checks.
+type expiring struct {
+	context.Context
+	checks int
+}
+
+func (e *expiring) Err() error {
+	if e.checks--; e.checks < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// Wherever the first open is cancelled up to its scan, it leaves no claim.
+func TestNativeHandoffCancelledOpenCreatesNoClaim(t *testing.T) {
+	for checks := range 3 {
+		roots := nativeRoots(t)
+		fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
+		if _, err := openDisk(&expiring{context.Background(), checks}, roots); !errors.Is(err, Cancelled) {
+			t.Fatal("a cancelled open was not reported as cancelled", checks, err)
+		}
+		if _, err := os.Lstat(filepath.Join(roots.Chat.Path, claimName)); !os.IsNotExist(err) {
+			t.Fatal("a cancelled open created the claim", checks, err)
+		}
+	}
+}
+
 func TestNativeHandoffScanReadsEveryBatch(t *testing.T) {
 	// Load reads step one as missing and scans for anything that contradicts it.
 	for _, name := range []string{stepName(9, "attempt"), stepName(9, "commit"), "chat-handoff-unrecognized.tmp", "chat-handoff-1.attempt", stepName(maxSteps+1, "attempt")} {
@@ -830,7 +879,7 @@ func TestNativeHandoffScanReadsEveryBatch(t *testing.T) {
 			fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
 			d.batch = lastBatch(name)
 			writeNamed(t, roots.Chat.Path, name, "UNKNOWN", 0600)
-			if err := d.inventory(maxSteps + 2); !errors.Is(err, Unknown) {
+			if err := d.inventory(context.Background(), maxSteps+2); !errors.Is(err, Unknown) {
 				t.Fatal("a name of a later batch was missed", err)
 			}
 		})

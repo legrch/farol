@@ -7,10 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"errors"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskport "github.com/legrch/farol/modules/task/app/port"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
 	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
 	contract "github.com/legrch/farol/modules/task/contracts/currentsettings"
@@ -19,32 +16,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// policyIdentity is this test's copy of boot's taskSettingsIdentity: the adapter
-// cannot import boot. boot pins the original for every kind, so the copy
-// cannot drift silently.
-type policyIdentity struct{ policy *modelapp.Service }
-
-func (a policyIdentity) IdentifyTaskPolicy(raw []byte) (taskport.TaskSettingsPolicyIdentity, error) {
-	identity := a.policy.Identity(raw)
-	var kind taskport.TaskSettingsPolicyKind
-	switch identity.Status {
-	case modelapp.Ready:
-		kind = taskport.TaskSettingsPolicyValid
-	case modelapp.ConfigMissing:
-		kind = taskport.TaskSettingsPolicyMissing
-	case modelapp.ConfigInvalid:
-		kind = taskport.TaskSettingsPolicyInvalid
-	default:
-		return taskport.TaskSettingsPolicyIdentity{}, errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
-	}
-	return taskport.TaskSettingsPolicyIdentity{Kind: kind, SHA256: identity.ConfigSHA256}, nil
-}
-
 // compose builds the real decoder, model-policy service and comparison service
 // exactly as boot does.
 func compose() map[string]desktop.Method {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return Methods(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, policyIdentity{policy})))
+	return Methods(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, Policy(policy))))
 }
 
 func TestTaskCurrentSettingsComparisonWithoutTaskActivation(t *testing.T) {

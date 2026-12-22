@@ -13,10 +13,10 @@ strings. No clock, settings store or native authority is owned by this service.
 The desktop adapter `modules/task/desktop/settings` serves `task.settings.compare`
 and maps its closed outcomes; `boot` only composes the services and registers it.
 
-Task policy identity comes through a consumer-owned port. Boot maps the existing
-model-policy owner's full configured-policy identity, including supported and
-unsupported harnesses. Missing and invalid policy retain their distinct existing
-classes; selecting only a successful Codex model would miss changes elsewhere.
+Task policy identity comes through a consumer-owned port. The same desktop
+adapter maps the existing model-policy owner's full configured-policy identity,
+including supported and unsupported harnesses. Missing and invalid policy retain
+their distinct existing classes; selecting only a successful Codex model would miss changes elsewhere.
 
 Facts contain parsed/invalid status, full saved route and Codex host provenance,
 Computer identity/generation/workspace evidence, and Computer setup verification,

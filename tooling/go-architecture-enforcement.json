@@ -55,17 +55,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/computerapproval.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/computerconnector.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computerfilepolicy.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -86,11 +76,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/computersettings.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computersettingssearch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -245,11 +230,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskcurrentsource.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -384,30 +364,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerapproval.go",
-      "detail": "conditions other than err != nil",
-      "amount": 22
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerapproval.go",
-      "detail": "for statements",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerapproval.go",
-      "detail": "switch statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerapproval.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
       "amount": 9
@@ -420,15 +376,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerfilepolicy.go",
-      "detail": "conditions other than err != nil",
-      "amount": 27
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 15
+      "amount": 14
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -452,36 +402,12 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerrenewal.go",
-      "detail": "top-level types beyond one namespace type",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computersettings.go",
       "detail": "conditions other than err != nil",
-      "amount": 26
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computersettings.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computersettingssearch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computersettingssearch.go",
-      "detail": "for statements",
       "amount": 1
     },
     {
@@ -678,42 +604,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskclaude.go",
-      "detail": "conditions other than err != nil",
-      "amount": 20
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskclaude.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "conditions other than err != nil",
       "amount": 30
@@ -740,25 +630,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "conditions other than err != nil",
-      "amount": 19
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadpublication.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadpublication.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -774,33 +652,21 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreservation.go",
+      "file": "boot/taskruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 3
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreservation.go",
+      "file": "boot/taskruntime.go",
       "detail": "switch statements",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskruntime.go",
-      "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
-      "detail": "switch statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -967,16 +833,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/computerfilepolicy_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/computerimagenative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/computernative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1013,11 +869,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/computersettingssnapshot_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/computerstateprotection_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -1482,11 +1333,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/taskcurrentsettings_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/taskcurrentsource_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1702,18 +1548,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/computerapproval.go",
-      "detail": "File name outside the admitted vocabulary: computerapproval"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/computerconnector.go",
       "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computerfilepolicy.go",
-      "detail": "File name outside the admitted vocabulary: computerfilepolicy"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1734,11 +1570,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computersettings.go",
       "detail": "File name outside the admitted vocabulary: computersettings"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computersettingssearch.go",
-      "detail": "File name outside the admitted vocabulary: computersettingssearch"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1874,11 +1705,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskclaude.go",
       "detail": "File name outside the admitted vocabulary: taskclaude"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "File name outside the admitted vocabulary: taskcurrentsettings"
     },
     {
       "code": "GO_FILE_WORD",

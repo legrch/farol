@@ -646,7 +646,8 @@ selection is one-shot; subsequent observation reuses the same Host and original
 lease. Missing qualification stays unavailable, and an unknown selection, process
 start or cleanup cannot select a replacement process. When trusted composition
 omits a reservation port, Root maps the exact Computer process intent into the
-same selected Task route's durable reservation contract. The original operation,
+Task process peer of the same selected route, which publishes it through the
+durable reservation contract. The original operation,
 full admission binding, prepared command seal and representable absolute deadline
 must match. A known fresh publication returns `Reserved`; retained state or a
 repeat returns `Existing`, which never permits another spawn. Lost publication
@@ -1112,7 +1113,8 @@ The next round has distinct response/message IDs and only the new text suffix;
 the retained conversation result still contains the full answer.
 
 Output acceptance does not settle the tool. Only the original private relay
-parser receipt can return the captured Root receipt through `chat.caller.return`.
+parser receipt can return the receipt the Chat turn adapter minted and kept,
+through `chat.caller.return`.
 That receipt binds a fresh receipt ID, original ticket/relay/call correlation and
 normalized UTF-8 output digest/length. Unknown publication, dispatch or settlement
 cannot mint another ticket or retry through another method. Cancellation keeps

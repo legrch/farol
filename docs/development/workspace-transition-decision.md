@@ -45,8 +45,9 @@ The access Store restores protected current bytes; its current state does not
 identify a cross-owner transition or historical RPC delivery.
 `authority-transition.ts` is an in-memory reservation, `run-marker.ts` replaces
 its marker, and the generic Settings commit has a disk-read fallback.
-`boot/computersettings.go` admits by publication correlation, not merely Chat's
-active Boolean. Preserve exact fence-revision and desktop pending exclusion.
+The Settings lease in `modules/computer/app/services/publication/lease.go` admits
+by publication correlation, not merely Chat's active Boolean. Preserve exact
+fence-revision and desktop pending exclusion.
 
 Assume the trusted running OS, declared filesystem sync/rename guarantees and
 protected Farol state. Privileged startup-volume/state rollback, lying storage,

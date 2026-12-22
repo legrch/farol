@@ -189,19 +189,29 @@ describe("connector supervisor wiring in main", () => {
       expect(source).not.toMatch(new RegExp(`\\n(?:let|const) ${name}\\b`));
     }
     // Quit's claim steps close the watch, both timers and the connection the
-    // supervisor holds: main lends them to the claim factory, which owns the
-    // closing.
-    const claim = source.slice(
-      source.indexOf("onClaim: quitClaim({"),
-      source.indexOf("preparationMs:"),
+    // supervisor holds: main lends them to the Quit assembly, which hands them
+    // to the claim factory, which owns the closing.
+    const lent = source.slice(
+      source.indexOf("\n  assembleQuit({"),
+      source.indexOf("\n  });\n", source.indexOf("\n  assembleQuit({")),
+    );
+    const quitSource = await readFile(
+      path.resolve(import.meta.dirname, "../../apps/desktop/host/quit.ts"),
+      "utf8",
+    );
+    const claim = quitSource.slice(
+      quitSource.indexOf("onClaim: quitClaim({"),
+      quitSource.indexOf("preparationMs:"),
     );
     for (const name of [
       "connectorTransportWatch",
       "connectorTransportTimer",
       "connectorConnection",
       "connectorStatusTimer",
-    ])
-      expect(claim).toMatch(new RegExp(`\\n\\s+${name},\\n`));
+    ]) {
+      expect(lent).toMatch(new RegExp(`\\n\\s+${name},\\n`));
+      expect(claim).toMatch(new RegExp(`\\n\\s+${name}: ports\\.${name},\\n`));
+    }
     const claimSource = await readFile(
       path.resolve(import.meta.dirname, "../../apps/desktop/host/claim.ts"),
       "utf8",

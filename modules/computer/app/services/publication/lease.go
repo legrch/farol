@@ -1,0 +1,97 @@
+package publication
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+// Lease is the fixed Settings lease over one current publication. One Settings
+// call captures the publication and the Store revision at its first authority
+// check. Chat participant admission can precede this call, but cannot change
+// that revision while the native result is being prepared. No Task or Turn is
+// created for a Settings action, and no request path becomes an approval.
+type Lease struct {
+	root     *Service
+	known    Known
+	revision uint64
+	observed bool
+}
+
+var _ port.CurrentOwnerApproval = (*Lease)(nil)
+
+// LeaseQuery names the receipt one Settings call reads under.
+type LeaseQuery struct{ Publication connector.Publication }
+
+// LeaseResult is the lease of the current publication.
+type LeaseResult struct{ Lease *Lease }
+
+// Lease takes the lease of the record whose receipt is exactly the queried
+// one. An unknown root, no record and any other receipt refuse.
+func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return nil, s.unavailable()
+	}
+	snapshot, err := s.Snapshot(ctx, SnapshotQuery{})
+	if err != nil {
+		return nil, err
+	}
+	p := snapshot.Known
+	if snapshot.Unknown || p == nil || p.Publication != q.Publication {
+		return nil, s.unavailable()
+	}
+	return &LeaseResult{Lease: &Lease{root: s, known: Known{Publication: p.Publication, Approval: p.Approval}}}, nil
+}
+
+// WithCurrent runs inspect over an independent copy of the owner approval
+// while the publication is still the leased one, holding the approval
+// projection for reading, then the Store's owner read, F and R.
+func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
+	s := l.root
+	if ctx == nil || ctx.Err() != nil || inspect == nil {
+		return s.unavailable()
+	}
+	// A renewal publishes to the same Store, then acknowledges its current
+	// projection under this barrier. Never expose an unacknowledged new expiry.
+	s.projection.RLock()
+	defer s.projection.RUnlock()
+	fence, err := strconv.ParseUint(l.known.Publication.Fence, 10, 64)
+	if err != nil || fence == 0 {
+		return s.unavailable()
+	}
+	published, err := strconv.ParseUint(l.known.Publication.StoreRevision, 10, 64)
+	if err != nil || published == 0 {
+		return s.unavailable()
+	}
+	return s.store.WithOwnerApproval(ctx, func(status port.ApprovalStatus, current *authority.Approval) error {
+		// Access owner -> activation -> root state, matching the existing join.
+		_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
+			identity := s.identity()
+			if held.Unknown || held.Exhausted || held.Revision != fence ||
+				held.Known == nil || held.Known.Publication != l.known.Publication ||
+				!status.ApprovalPresent || status.Revision < published || current == nil ||
+				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
+				status.Generation != l.known.Approval.Generation ||
+				!authority.SameApprovalPolicy(*current, l.known.Approval) ||
+				!current.ExpiresAt.Equal(held.Known.CurrentApproval().ExpiresAt) || ctx.Err() != nil {
+				return s.unavailable()
+			}
+			if status.Revision < held.Known.RefreshCount {
+				return s.unavailable()
+			}
+			// Only acknowledged expiry-only commits are transparent to a fixed
+			// Settings lease. Every other Store revision still invalidates it.
+			revision := status.Revision - held.Known.RefreshCount
+			if l.observed && l.revision != revision {
+				return s.unavailable()
+			}
+			l.revision, l.observed = revision, true
+			copy := current.Clone()
+			return inspect(&copy)
+		}})
+		return err
+	})
+}

@@ -335,8 +335,8 @@ describe("shell action provenance", () => {
     // ...and read back, then cleared, when ITS close is recorded, so a
     // delayed close from an older window reports the older number rather
     // than whatever is current.
-    expect(source).toContain("const closing = chatGptSignInOpenGeneration");
-    expect(source).toContain("chatGptSignInOpenGeneration = null");
+    // `take` reads and clears in one step (apps/desktop/host/state.test.ts).
+    expect(source).toContain("const closing = signIn.openGeneration.take();");
     expect(source).toContain(
       "void recordChatGptSignInOutcome(closing, status)",
     );

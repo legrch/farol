@@ -232,7 +232,7 @@ func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desk
 // Store, identity and clock are read from the root when used.
 func computerRoot(root *ComputerIngress) (*publication.Service, error) {
 	return publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: &root.guard.mu, State: &root.mu,
-		Claims: root.claimSet, Store: rootStore{root: root}, Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
+		Claims: root.claimSet, Store: accessrepo.NewPublication(func() accessrepo.Held { return root.store }, workspacect.StoreUnavailable), Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
 		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: publicationUnknown})
 }

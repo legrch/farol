@@ -1,3 +1,4 @@
+import { signInCells } from "../../apps/desktop/host/state";
 import { admissionFixture } from "../support/desktop-admission";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import fs from "node:fs";
@@ -334,9 +335,6 @@ function continuityHarness(width = 1180, height = 760) {
     chatGptTaskAdmission: false,
     connectorTaskAdmission: false,
     chatGptSignInBlocked: { beginAttempt: vi.fn() },
-    chatGptSignInOutcome: null,
-    chatGptSignInGeneration: 0,
-    chatGptSignInOpenGeneration: null,
     configuration: {
       snapshot: () => snapshot,
       markSetupVisited: vi.fn(async () => ({ ok: true, snapshot })),
@@ -348,6 +346,20 @@ function continuityHarness(width = 1180, height = 760) {
     publishShellAction: vi.fn(),
     recordChatGptSignInOutcome: vi.fn(async () => undefined),
   };
+  // The extracted outcome callback writes main's real sign-in cells; the
+  // fields below are views of the same values.
+  const signIn = signInCells();
+  context.signIn = signIn;
+  for (const [field, cell] of [
+    ["chatGptSignInOutcome", signIn.outcome],
+    ["chatGptSignInGeneration", signIn.generation],
+    ["chatGptSignInOpenGeneration", signIn.openGeneration],
+  ])
+    Object.defineProperty(context, field, {
+      get: cell.get,
+      set: cell.set,
+      enumerable: true,
+    });
   // The extracted host code calls the navigation module's layout functions
   // under the names main.ts binds, over this same fixture state.
   Object.assign(context, surfaceLayout(navigationHost(context)));

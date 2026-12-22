@@ -11,10 +11,22 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
+
+// publishedPair joins a source and its read pair as publication does.
+func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
+	if err != nil {
+		return nil, nil, err
+	}
+	return taskpublication.Join(context.Background(), source, read, p.ingress.peer.ProfileId, publishedGrant(approval))
+}
 
 func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) error {
 	t.Helper()
@@ -43,7 +55,7 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 func TestTaskReadPublicationLegacyAbsence(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	for _, source := range []*wire.TaskCodexSource{nil, &p.metadata} {
-		if read, err := p.ingress.parsePublishedCodexRead(nil, nil); err != nil || read != nil {
+		if _, read, err := publishedPair(p, nil, nil); err != nil || read != nil {
 			t.Fatal("legacy absence rejected", read, err)
 		}
 		if err := publishTaskReadMetadata(t, p, source, nil); err != nil {
@@ -65,7 +77,7 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	selected := wire.TaskCodexReadSelection{ThreadId: "019a106c-42a2-7a82-9540-58482fa9618b", TurnId: "Turn_09-Az"}
 	want := controlct.Reference{ThreadID: selected.ThreadId, TurnID: selected.TurnId}
-	parsed, err := p.ingress.parsePublishedCodexRead(&selected, &codexclient.AuthoritySnapshot{})
+	_, parsed, err := publishedPair(p, &p.metadata, &selected)
 	if err != nil || parsed == &selected || *parsed != selected {
 		t.Fatal("parser did not value-copy exact metadata", parsed, err)
 	}
@@ -160,7 +172,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 				} else {
 					selected.TurnId = id
 				}
-				if parsed, err := p.ingress.parsePublishedCodexRead(&selected, selectionOf(old).codex); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
+				if joined, parsed, err := publishedPair(p, &p.metadata, &selected); !errors.Is(err, task.ErrUnavailable) || joined != nil || parsed != nil {
 					t.Fatal("pure parser accepted malformed or partial pair", parsed, err)
 				}
 				if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err == nil {
@@ -176,7 +188,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 	t.Run("nil-source", func(t *testing.T) {
 		p := newTaskPublicationFixture(t)
 		selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
-		if parsed, err := p.ingress.parsePublishedCodexRead(&selected, nil); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
+		if _, parsed, err := publishedPair(p, nil, &selected); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
 			t.Fatal("pure parser accepted read without parsed source", parsed, err)
 		}
 		if err := publishTaskReadMetadata(t, p, nil, &selected); err == nil || p.store.updates != 0 || p.store.revision != 1 || p.ingress.known() != nil || p.ingress.claims().Len() != 1 {

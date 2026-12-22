@@ -1,0 +1,251 @@
+package settings
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
+	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+var browseNow = time.UnixMilli(1900000000000)
+
+// browseOwner answers the real browsing service: owner approval, clock and a
+// native workspace with a scripted size.
+type browseOwner struct {
+	matches, size int
+	calls         []string
+}
+
+func (o *browseOwner) Now() time.Time { return browseNow }
+func (o *browseOwner) WithCurrent(_ context.Context, inspect func(*authority.Approval) error) error {
+	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: browseNow.Add(time.Hour)})
+}
+func (o *browseOwner) binding(w port.Descriptor, relative string) *port.DirectoryBinding {
+	return &port.DirectoryBinding{Root: w.Root, ApprovedRoot: w.ApprovedRoot, RelativePath: relative, WritableByOthers: true}
+}
+func (o *browseOwner) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+	o.calls = append(o.calls, "list")
+	return &port.ListResponse{Binding: o.binding(r.Workspace, r.RelativePath), Truncated: true}, nil
+}
+func (o *browseOwner) Inspect(_ context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+	o.calls = append(o.calls, "inspect")
+	return o.binding(r.Workspace, r.RelativePath), nil
+}
+func (o *browseOwner) Search(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+	o.calls = append(o.calls, "search")
+	out := &port.SearchResponse{Binding: o.binding(r.Workspace, r.RelativePath), ResultLimited: true}
+	for range o.matches {
+		out.Matches = append(out.Matches, port.SearchMatch{Path: "note.md", Line: 12, Text: "match"})
+	}
+	return out, nil
+}
+func (o *browseOwner) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+	o.calls = append(o.calls, "read")
+	text := strings.Repeat("a", o.size)
+	digest := sha256.Sum256([]byte(text))
+	return &port.ReadResponse{Text: text, Bytes: uint64(o.size), SHA256: hex.EncodeToString(digest[:])}, nil
+}
+
+var browseReceipt = wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+	ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
+
+// browsing is the route over owner; order records refresh and selection.
+func browsing(owner *browseOwner, order *[]string) Browse {
+	return Browse{Ready: true,
+		Refresh: func(context.Context) error { *order = append(*order, "refresh"); return nil },
+		Select: func(_ context.Context, p wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
+			*order = append(*order, "select "+p.PublishOperationId)
+			return browsect.New(browsesvc.New(owner, owner, owner)), nil
+		}}
+}
+
+func browseBody(t *testing.T, read string) json.RawMessage {
+	t.Helper()
+	var in any = wire.ComputerSettingsListRequest{Publication: browseReceipt, WorkspaceId: "work", RelativePath: "."}
+	switch read {
+	case "search":
+		in = wire.ComputerSettingsSearchRequest{Publication: browseReceipt, WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
+	case "snapshot":
+		in = wire.ComputerSettingsSnapshotRequest{Publication: browseReceipt, WorkspaceId: "work", RelativePath: "note.md"}
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+var browseReads = []string{"list", "inspect", "search", "snapshot"}
+
+func browseCall(t *testing.T, a Browse, ctx context.Context, read, operation string, body json.RawMessage) (*desktop.Outcome, error) {
+	t.Helper()
+	method := a.Methods()["computer.settings."+read]
+	if !method.Concurrent {
+		t.Fatal(read, "would block a withdrawal")
+	}
+	return method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: operation, Body: body})
+}
+
+func TestBrowseAnswersEachReadAfterRefreshAndSelection(t *testing.T) {
+	const head = `{"publication":{"fence":"1","storeRevision":"4","settingsRevision":"8","generation":"3","approvalDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishOperationId":"publication"},"workspaceId":"work",`
+	const root = `"root":{"path":"/disposable","device":"1","inode":"2"}`
+	for read, want := range map[string]string{
+		"list":     `"relativePath":".",` + root + `,"entries":[],"truncated":true}`,
+		"inspect":  `"relativePath":".",` + root + `,"writableByOthers":true}`,
+		"search":   `"relativePath":".","pattern":"match",` + root + `,"matches":[],"resultLimited":true,"scanLimited":false}`,
+		"snapshot": `"relativePath":"note.md",` + root + `,"bytes":3,"sha256":"9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0"}`,
+	} {
+		t.Run(read, func(t *testing.T) {
+			owner, order := &browseOwner{size: 3}, []string{}
+			out, err := browseCall(t, browsing(owner, &order), context.Background(), read, "", browseBody(t, read))
+			if err != nil || out == nil || out.Status != "ok" || string(out.Data) != head+want {
+				t.Fatalf("%+v %v %s", out, err, out.Data)
+			}
+			if strings.Join(order, ",") != "refresh,select publication" || len(owner.calls) != 1 {
+				t.Fatal("order", order, owner.calls)
+			}
+		})
+	}
+}
+
+func TestBrowseRefusesAnInvalidCallBeforeRefresh(t *testing.T) {
+	for _, read := range browseReads {
+		for name, call := range map[string]struct {
+			operation string
+			body      json.RawMessage
+		}{
+			"effect key":    {"operation", browseBody(t, read)},
+			"empty":         {"", json.RawMessage(`{}`)},
+			"unknown field": {"", json.RawMessage(strings.Replace(string(browseBody(t, read)), `{`, `{"text":"x",`, 1))},
+			"duplicate key": {"", json.RawMessage(strings.Replace(string(browseBody(t, read)), `{`, `{"workspaceId":"other",`, 1))},
+		} {
+			order := []string{}
+			out, err := browseCall(t, browsing(&browseOwner{}, &order), context.Background(), read, call.operation, call.body)
+			if err != nil || out == nil || out.Status != "refused" || out.Data != nil || len(order) != 0 {
+				t.Fatal(read, name, out, err, order)
+			}
+		}
+	}
+}
+
+// List, inspect and search check the context, the request and the native
+// workspace before they refresh; snapshot checks only the request.
+func TestBrowseChecksBeforeRefresh(t *testing.T) {
+	ctx := context.Background()
+	dead, cancel := context.WithCancel(ctx)
+	cancel()
+	refused := func(err error) bool {
+		var failure *workspacect.Failure
+		return errors.As(err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+	}
+	for _, read := range browseReads {
+		order := []string{}
+		a := browsing(&browseOwner{size: 3}, &order)
+		a.Ready = false
+		_, ready := browseCall(t, a, ctx, read, "", browseBody(t, read))
+		a.Ready = true
+		a.Refresh = func(context.Context) error { order = append(order, "refresh"); return workspacect.StoreUnavailable() }
+		_, ended := browseCall(t, a, dead, read, "", browseBody(t, read))
+		if read == "snapshot" {
+			// Its native check belongs to the selection; the refresh runs.
+			if !refused(ended) || strings.Join(order, ",") != "refresh,select publication,refresh" {
+				t.Fatal(read, ready, ended, order)
+			}
+			continue
+		}
+		if !refused(ready) || !refused(ended) || len(order) != 0 {
+			t.Fatal(read, ready, ended, order)
+		}
+	}
+	order := []string{}
+	a := browsing(&browseOwner{}, &order)
+	for _, err := range []error{
+		second(a.List(ctx, wire.ComputerSettingsListRequest{})), second(a.Inspect(ctx, wire.ComputerSettingsInspectRequest{})),
+		second(a.Search(ctx, wire.ComputerSettingsSearchRequest{})), second(a.Snapshot(ctx, wire.ComputerSettingsSnapshotRequest{})),
+		second(a.List(nil, wire.ComputerSettingsListRequest{Publication: browseReceipt, WorkspaceId: "work", RelativePath: "."})),
+	} {
+		if !refused(err) || len(order) != 0 {
+			t.Fatal("invalid value refreshed", err, order)
+		}
+	}
+}
+
+func second[T any](_ T, err error) error { return err }
+
+func TestBrowseStopsAtARefusedRefreshOrSelection(t *testing.T) {
+	failed := errors.New("failed")
+	for _, read := range browseReads {
+		order := []string{}
+		a := browsing(&browseOwner{}, &order)
+		a.Refresh = func(context.Context) error { return failed }
+		if out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read)); out != nil || err != failed || len(order) != 0 {
+			t.Fatal(read, "refresh", out, err, order)
+		}
+		a = browsing(&browseOwner{}, &order)
+		a.Select = func(context.Context, wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
+			return nil, failed
+		}
+		if out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read)); out != nil || err != failed {
+			t.Fatal(read, "selection", out, err)
+		}
+	}
+}
+
+func TestBrowseKeepsTheReadsRefusalCode(t *testing.T) {
+	for _, read := range browseReads {
+		order := []string{}
+		a := browsing(&browseOwner{}, &order)
+		a.Select = func(context.Context, wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
+			return browsect.New(nil), nil
+		}
+		out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read))
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
+			t.Fatal(read, out, err)
+		}
+	}
+}
+
+// The route holds its own bounds, whatever the contract returned.
+func TestBrowseBoundsSnapshotAndSearch(t *testing.T) {
+	for size, accepted := range map[uint64]bool{262144: true, 262145: false} {
+		out, err := snapshotResponse(browseReceipt, &browsect.SnapshotResponse{Bytes: size})
+		if (err == nil) != accepted || (out != nil) != accepted || accepted && uint64(out.Bytes) != size {
+			t.Fatal("snapshot", size, out, err)
+		}
+	}
+	for count, accepted := range map[int]bool{100: true, 101: false} {
+		out, err := searchResponse(browseReceipt, &browsect.SearchResponse{Matches: make([]browsect.SearchMatch, count)})
+		if (err == nil) != accepted || (out != nil) != accepted {
+			t.Fatal("search", count, out, err)
+		}
+	}
+	if _, err := snapshotResponse(browseReceipt, nil); err == nil {
+		t.Fatal("missing snapshot accepted")
+	}
+	if _, err := searchResponse(browseReceipt, nil); err == nil {
+		t.Fatal("missing search accepted")
+	}
+}
+
+func TestBrowseMapsMatchLinesAsDecimalText(t *testing.T) {
+	owner, order := &browseOwner{matches: 1}, []string{}
+	out, err := browsing(owner, &order).Search(context.Background(), wire.ComputerSettingsSearchRequest{Publication: browseReceipt, WorkspaceId: "work", RelativePath: ".", Pattern: "match"})
+	if err != nil || string(out.Matches) != `[{"path":"note.md","line":"12","text":"match","truncated":false}]` {
+		t.Fatal(out, err)
+	}
+}

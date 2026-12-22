@@ -13,6 +13,10 @@ const collectSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/collect.ts",
 );
+const quitSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/quit.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -223,8 +227,9 @@ describe("Route B and context host wiring in main", () => {
 
   it("takes the runtime once at Quit, clears it, and closes it before the relay", async () => {
     const { flat } = await read();
-    expect(flat).toContain(
-      "takeRouteB: () => { const routeB = contextHost.routeB.get(); contextHost.routeB.set(null); return routeB; },",
+    expect(flat).toContain(" routeB: contextHost.routeB, relay: bridge.relay,");
+    expect((await readFile(quitSource, "utf8")).replace(/\s+/g, " ")).toContain(
+      "takeRouteB: () => { const routeB = ports.routeB.get(); ports.routeB.set(null); return routeB; },",
     );
     const collect = (await readFile(collectSource, "utf8")).replace(
       /\s+/g,
