@@ -7,8 +7,12 @@ export function goCoreQuitClosers(
   closeCore: (() => Promise<void>) | null,
   canCloseCore: () => boolean = () => true,
   dependentDeadlineAt?: number,
+  // The live tasks' saves. They wait for the dependent, whose drain may still
+  // report a turn's end, and the core closes only after them.
+  saves: OwnedCloser | null = null,
 ): readonly OwnedCloser[] {
   let dependentClose: Promise<void> | undefined;
+  let savesClose: Promise<void> | undefined;
   let coreClose: Promise<void> | undefined;
   const closeDependent = () =>
     (dependentClose ??= withinQuitDeadline(
@@ -16,8 +20,15 @@ export function goCoreQuitClosers(
       dependentDeadlineAt,
       "CONNECTOR_STOP_UNCONFIRMED",
     ));
+  const closeSaves = () =>
+    (savesClose ??= (async () => {
+      if (dependent) await closeDependent().catch(() => undefined);
+      await saves!.close();
+    })());
+  const beforeCore = saves ? closeSaves : dependent ? closeDependent : null;
   return [
     ...(dependent ? [{ name: dependent.name, close: closeDependent }] : []),
+    ...(saves ? [{ name: saves.name, close: closeSaves }] : []),
     ...(closeCore
       ? [
           {
@@ -25,8 +36,8 @@ export function goCoreQuitClosers(
             close: () =>
               (coreClose ??= (async () => {
                 // Failure still requires exact host cleanup, but never upgrades
-                // the separately named dependent's outcome to confirmed drain.
-                if (dependent) await closeDependent().catch(() => undefined);
+                // a separately named outcome to confirmed drain.
+                if (beforeCore) await beforeCore().catch(() => undefined);
                 if (!canCloseCore())
                   throw new Error("GO_CORE_QUIT_DEADLINE_EXPIRED");
                 await closeCore();

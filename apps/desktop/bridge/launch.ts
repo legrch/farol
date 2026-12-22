@@ -60,6 +60,9 @@ export interface NativeCoreLaunch {
   readonly hostLifetimeId?: string;
   readonly childLaunchId?: string;
   readonly codexRead?: NativeCodexReadSelection;
+  // The directory of the live tasks and the promotion lease. Given, the Go
+  // task registry can be opened; the product does not give it.
+  readonly stateDirectory?: string;
   // Produced by the independently verified packaged host. The private Go
   // decoder binds these bytes to this exact profile/build/host/child launch.
   readonly shellMetadata?: Uint8Array;
@@ -153,6 +156,8 @@ export function startupArguments(
   if (native?.previousHostDrainConfirmed === true)
     args.push("--previous-host-drain-confirmed");
   if (native?.settingsMutations === true) args.push("--settings-mutations");
+  if (native?.stateDirectory !== undefined)
+    args.push("--state-directory", native.stateDirectory);
   if (codexRead)
     args.push(
       "--codex-read-host",

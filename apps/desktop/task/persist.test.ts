@@ -284,6 +284,157 @@ describe("task persist", () => {
     });
   });
 
+  describe("close", () => {
+    // A store whose saves wait at their commit until the test lets them.
+    async function held() {
+      const h = await build();
+      const commits: { pass: () => void; fail: () => void }[] = [];
+      h.state.store = new PrivateLiveTaskStore(
+        { root: h.root },
+        {
+          beforeCommit: () =>
+            new Promise<void>((resolve, reject) => {
+              commits.push({
+                pass: resolve,
+                fail: () => reject(new Error("disk")),
+              });
+            }),
+        },
+      );
+      h.registry.admit(task(1));
+      const commit = async (index: number) => {
+        await vi.waitFor(() => expect(commits.length).toBeGreaterThan(index));
+        return commits[index]!;
+      };
+      const written = () =>
+        fs.readFile(path.join(h.root, "live-tasks.json"), "utf8");
+      const closing = (deadlineAt = Date.now() + 5_000) => {
+        const ended = vi.fn();
+        const done = h.subject.close(deadlineAt).then(
+          () => ended("saved"),
+          (error: Error) => ended(error.message),
+        );
+        return { ended, done };
+      };
+      return { h, commits, commit, written, closing };
+    }
+
+    it("waits for the queued saves, one that joins while it waits included, then takes no more", async () => {
+      const { h, commit, written, closing } = await held();
+      const first = h.subject.persist();
+      const close = closing();
+      const head = await commit(0);
+      const second = h.subject.persist();
+      head.pass();
+      await first;
+      const last = await commit(1);
+      expect(close.ended).not.toHaveBeenCalled();
+      last.pass();
+      await second;
+      await close.done;
+      expect(close.ended).toHaveBeenCalledExactlyOnceWith("saved");
+
+      const before = await written();
+      h.registry.admit(task(2));
+      await expect(h.subject.persist()).rejects.toThrow(
+        "LIVE_TASK_STATE_UNAVAILABLE",
+      );
+      await h.state.persistence;
+      expect(await written()).toBe(before);
+    });
+
+    it("has nothing to wait for when nothing was saved", async () => {
+      const h = await build();
+      await expect(
+        h.subject.close(Date.now() + 1_000),
+      ).resolves.toBeUndefined();
+    });
+
+    it("rejects when the last save failed, before or during the wait", async () => {
+      const before = await held();
+      const failed = expect(before.h.subject.persist()).rejects.toThrow("disk");
+      (await before.commit(0)).fail();
+      await failed;
+      const early = before.closing();
+      await early.done;
+      expect(early.ended).toHaveBeenCalledWith("LIVE_TASK_SAVE_FAILED");
+
+      const during = await held();
+      const lost = expect(during.h.subject.persist()).rejects.toThrow("disk");
+      const close = during.closing();
+      (await during.commit(0)).fail();
+      await lost;
+      await close.done;
+      expect(close.ended).toHaveBeenCalledWith("LIVE_TASK_SAVE_FAILED");
+    });
+
+    it("counts a failed save as covered by a later one that wrote the whole state", async () => {
+      const { h, commit, closing } = await held();
+      const lost = expect(h.subject.persist()).rejects.toThrow("disk");
+      (await commit(0)).fail();
+      await lost;
+      const saved = h.subject.persist();
+      (await commit(1)).pass();
+      await saved;
+      const close = closing();
+      await close.done;
+      expect(close.ended).toHaveBeenCalledWith("saved");
+    });
+
+    it("gives a save that does not end up at the deadline and takes no other behind it", async () => {
+      const { h, commits, commit, closing } = await held();
+      const hung = h.subject.persist();
+      const close = closing(Date.now() + 30);
+      await close.done;
+      expect(close.ended).toHaveBeenCalledExactlyOnceWith(
+        "LIVE_TASK_SAVE_UNCONFIRMED",
+      );
+      await expect(h.subject.persist()).rejects.toThrow(
+        "LIVE_TASK_STATE_UNAVAILABLE",
+      );
+      (await commit(0)).pass();
+      await hung;
+      await h.state.persistence;
+      expect(commits).toHaveLength(1);
+    });
+  });
+
+  describe("a save still queued when close gives up", () => {
+    it("is never started, while the one under way still ends", async () => {
+      const h = await build();
+      const commits: (() => void)[] = [];
+      h.state.store = new PrivateLiveTaskStore(
+        { root: h.root },
+        {
+          beforeCommit: () =>
+            new Promise<void>((resolve) => {
+              commits.push(resolve);
+            }),
+        },
+      );
+      h.registry.admit(task(1));
+      const underWay = h.subject.persist();
+      h.registry.admit(task(2));
+      const queued = expect(h.subject.persist()).rejects.toThrow(
+        "LIVE_TASK_STATE_UNAVAILABLE",
+      );
+      await vi.waitFor(() => expect(commits).toHaveLength(1));
+      await expect(h.subject.close(Date.now() + 30)).rejects.toThrow(
+        "LIVE_TASK_SAVE_UNCONFIRMED",
+      );
+      commits[0]!();
+      await underWay;
+      await queued;
+      await h.state.persistence;
+      expect(commits).toHaveLength(1);
+      const file = await fs.readFile(
+        path.join(h.root, "live-tasks.json"),
+        "utf8",
+      );
+      expect((JSON.parse(file) as { tasks: unknown[] }).tasks).toHaveLength(1);
+    });
+  });
+
   describe("markRunningDurable", () => {
     it("publishes the running mark and saves it", async () => {
       const h = await build({ withStore: true });

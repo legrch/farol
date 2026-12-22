@@ -553,6 +553,46 @@ describe("cancelling a task", () => {
     expect(harness.state.clicks).toBe(1);
   });
 
+  it("clicks nothing and ends nothing when another turn replaced the epoch the caller named", async () => {
+    // An owner task, a Route B turn in flight, and one not yet sent, which a
+    // Cancel would otherwise end without the page.
+    const sent = { epoch: 1, dispatchIdentityUrl: `${ORIGIN}${A}` };
+    for (const input of [
+      { doc: newDoc(A, { stop: true }) },
+      {
+        doc: newDoc(A, { stop: true }),
+        routeB: true,
+        turn: { ...sent, pinnedConversationUrl: `${ORIGIN}${A}` },
+      },
+      {
+        routeB: true,
+        turn: { ...sent, pinnedConversationUrl: null, dispatched: false },
+      },
+    ] satisfies CancelInput[]) {
+      const harness = cancelHarness(input);
+      // The caller reads the epoch for its ticket; a turn is admitted before
+      // it reaches the route.
+      const ticket = harness.state.epoch;
+      harness.state.epoch += 1;
+      if (harness.state.turn) harness.state.turn.epoch += 1;
+      expect(await harness.cancel(ticket)).toBe("page_changed");
+      expect(harness.scripts).toEqual([]);
+      expect(harness.state.clicks).toBe(0);
+      expect(harness.state.generation).toBe(0);
+      expect(harness.state.stopped).toBe(0);
+    }
+  });
+
+  it("cancels as ever at the epoch the caller named, and keeps a stale call away from a running one", async () => {
+    const { doc, onDelay } = stopping(A);
+    doc.stop = true;
+    const harness = cancelHarness({ doc, onDelay });
+    const running = harness.cancel(harness.state.epoch);
+    expect(await harness.cancel(harness.state.epoch + 1)).toBe("page_changed");
+    expect(await running).toBe("cancelled");
+    expect(harness.state.clicks).toBe(1);
+  });
+
   it("stays outcome-unknown when the page keeps running after the stop", async () => {
     const harness = cancelHarness({ doc: newDoc(A, { stop: true }) });
     expect(await harness.cancel()).toBe("outcome_unknown");

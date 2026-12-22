@@ -25,6 +25,9 @@ export const LIVE_TASK_FILE_NAME = "live-tasks.json";
 // nothing running.
 export const MAX_LIVE_TASK_BYTES = 128 * 1_024;
 export const LIVE_TASK_CAPACITY = 5;
+// The conversation address a live task may hold, by the browser's URL parser.
+// Go's rule is looser, so whatever sends an address to it asks this first.
+export const conversationAddressSchema = z.url().max(2_048);
 
 const canonicalTimestampSchema = z.string().refine((value) => {
   const parsed = new Date(value);
@@ -41,7 +44,7 @@ export function liveTaskRecordSchemas(taskSchema: typeof ProductTaskSchema) {
     .omit({ turnInFlight: true })
     .extend({
       provider: z.literal("chatgpt"),
-      conversationUrl: z.url().max(2_048).nullable(),
+      conversationUrl: conversationAddressSchema.nullable(),
     })
     .refine((task) => task.lifecycle !== "event_driven");
   const record = z.strictObject({

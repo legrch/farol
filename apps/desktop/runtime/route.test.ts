@@ -898,6 +898,44 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(task.prompts).toHaveLength(2);
   });
 
+  it("ends a turn whose task admission fails as a failed conversation, keeps its record and frees its thread", async () => {
+    const task = new TaskConversation();
+    let broken = true;
+    const { runtime: route } = await compose(
+      {
+        surfaceFor: async () => {
+          if (broken) throw new Error("TASK_STORE_FAILED");
+          return { ok: true as const, surface: task };
+        },
+      },
+      task,
+    );
+
+    const first = await post(
+      route,
+      "/responses",
+      initialRequest("turn-broken", "Hello"),
+    );
+    expect(await first.text()).toContain("FAROL_CONVERSATION_FAILED");
+    expect(route.owns(threadId)).toBe(false);
+    broken = false;
+    const repeat = await post(
+      route,
+      "/responses",
+      initialRequest("turn-broken", "Hello"),
+    );
+    await expect(repeat.json()).resolves.toEqual({
+      error: { code: "FAROL_TURN_ALREADY_SUBMITTED" },
+    });
+    const next = await post(
+      route,
+      "/responses",
+      initialRequest("turn-next", "Hello"),
+    );
+    expect(await next.text()).toContain("response.completed");
+    expect(task.prompts).toHaveLength(1);
+  });
+
   it("refuses an unknown caller and a thread that cannot get a task", async () => {
     const task = new TaskConversation();
     const { runtime: route } = await compose(

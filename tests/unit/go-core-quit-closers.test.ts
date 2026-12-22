@@ -739,7 +739,8 @@ describe("actual desktop Quit collection", () => {
     await vi.advanceTimersByTimeAsync(58_000);
     await expect(receipt).resolves.toEqual({
       drained: false,
-      unconfirmed: ["saved-chat-bridge", "go-core"],
+      // The saves wait behind the dependent, so they are not confirmed either.
+      unconfirmed: ["saved-chat-bridge", "live-task-saves", "go-core"],
     });
     h.saved.resolve();
     await vi.advanceTimersByTimeAsync(0);

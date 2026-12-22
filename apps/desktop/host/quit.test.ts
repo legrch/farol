@@ -53,6 +53,7 @@ async function fixture(
     /** False for a previous run that left its marker behind. */
     previousRunClean?: boolean;
     compiledGoCore?: unknown;
+    closeTaskSaves?: (deadlineAt: number) => Promise<void>;
   }> = {},
 ) {
   const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-"));
@@ -167,6 +168,8 @@ async function fixture(
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
     savedBridge: { get: () => null, set: () => {} },
+    stopTaskAdmission: () => {},
+    closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     stopAndConfirmComputerMcp: async () => {},
@@ -441,4 +444,28 @@ describe("quit assembly", () => {
       expect(await f.marked()).toBe(outcome === "fails");
     },
   );
+
+  it("holds a Quit for the task saves, within their budget, through a second Quit", async () => {
+    let finish!: () => void;
+    const closeTaskSaves = vi.fn(
+      (_deadlineAt: number) =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const f = await fixture({ closeTaskSaves });
+    assembleQuit(f.ports);
+    const startedAt = Date.now();
+    f.quit();
+    await vi.waitFor(() => expect(f.log).toContain("close:relay"));
+    expect(f.quit()).toBe(true);
+    expect(f.log).not.toContain("announce");
+    expect(closeTaskSaves).toHaveBeenCalledOnce();
+    const deadlineAt = closeTaskSaves.mock.calls[0]![0];
+    expect(deadlineAt).toBeGreaterThanOrEqual(startedAt + 8_000);
+    expect(deadlineAt).toBeLessThanOrEqual(Date.now() + 8_000);
+    finish();
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+  });
 });

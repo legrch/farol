@@ -3062,11 +3062,13 @@ export class ChatGptRoute {
     return this.conversationUrls.retained();
   }
 
-  cancelActiveTask(): Promise<TaskCancelOutcome> {
+  // `expectedEpoch` is the page-turn epoch the caller's ticket was taken for;
+  // without it the Cancel is for the turn of this very tick.
+  cancelActiveTask(expectedEpoch?: number): Promise<TaskCancelOutcome> {
     // Counted from the call, before the Cancel captures anything, so a turn
     // that begins while its page scripts are pending marks the page.
     this.cancelsInFlight += 1;
-    return this.cancelTask().finally(() => {
+    return this.cancelTask(expectedEpoch).finally(() => {
       this.cancelsInFlight -= 1;
     });
   }

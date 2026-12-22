@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,7 @@ func TestCheckAdmitsEveryRoute(t *testing.T) {
 		"drain": func(l *testLaunch) { l.PreviousHostDrainConfirmed = true },
 		"fresh": func(l *testLaunch) { l.StartupMode, l.HostLifetimeID, l.ChildLaunchID = "fresh", "host", "child" },
 		"read":  func(l *testLaunch) { l.CodexRead = &readSelection{valid: true} },
+		"state": func(l *testLaunch) { l.StateDirectory = "/state" },
 	} {
 		l := checkedLaunch()
 		edit(&l)
@@ -68,6 +70,7 @@ func TestCheckRefusesWithTheProfileBindingRefusal(t *testing.T) {
 		"computer":            {edit: func(l *testLaunch) { l.ComputerID = "" }},
 		"generation":          {generation: "bad generation", edit: func(*testLaunch) {}},
 		"home":                {edit: func(l *testLaunch) { l.Home = "home" }},
+		"state directory":     {edit: func(l *testLaunch) { l.StateDirectory = "state" }},
 		"store mode":          {edit: func(l *testLaunch) { l.StoreMode = "" }},
 		"host only":           {edit: func(l *testLaunch) { l.HostLifetimeID = "host" }},
 		"child only":          {edit: func(l *testLaunch) { l.ChildLaunchID = "child" }},
@@ -106,6 +109,31 @@ func TestSettingsComposesOnlyForAMutableProfile(t *testing.T) {
 	}
 	l.SettingsMutations = true
 	if err := l.Settings(compose); err != failed || composed != 1 {
+		t.Fatal("composition answer lost", err, composed)
+	}
+}
+
+func TestALaunchWithoutAStateDirectoryIsEncodedAsBefore(t *testing.T) {
+	without, err := json.Marshal(checkedLaunch())
+	if err != nil || bytes.Contains(without, []byte("StateDirectory")) {
+		t.Fatal(string(without), err)
+	}
+	with := checkedLaunch()
+	with.StateDirectory = "/state"
+	if raw, err := json.Marshal(with); err != nil || !bytes.Contains(raw, []byte(`"StateDirectory":"/state"`)) {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestStateComposesOnlyWithADirectory(t *testing.T) {
+	composed, failed := []string{}, errors.New("composition failed")
+	compose := func(directory string) error { composed = append(composed, directory); return failed }
+	l := checkedLaunch()
+	if err := l.State(compose); err != nil || len(composed) != 0 {
+		t.Fatal("composed without a directory", err)
+	}
+	l.StateDirectory = "/state"
+	if err := l.State(compose); err != failed || len(composed) != 1 || composed[0] != "/state" {
 		t.Fatal("composition answer lost", err, composed)
 	}
 }

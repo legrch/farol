@@ -27,7 +27,9 @@ const store = new PrivateContextStore(
           : path.basename(path.dirname(target)) === "epochs";
       if (!selected) return;
       process.stdout.write(`${JSON.stringify({ target })}\n`);
-      await new Promise<never>(() => undefined);
+      // The timer keeps this process alive until the test kills it. A pending
+      // promise alone does not: Node would exit by itself.
+      await new Promise<never>(() => setTimeout(() => undefined, 60_000));
     },
   },
 );

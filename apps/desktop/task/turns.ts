@@ -83,10 +83,22 @@ export type TurnLifecycle = Readonly<{
   ) => boolean;
   // The task is gone.
   forget: (taskId: string) => void;
+  // Quit. No turn is admitted from this call on; resolves once every turn
+  // admitted, or being admitted, before it has reported its end to the task.
+  close: () => Promise<void>;
 }>;
 
 export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
   const turns = new Map<string, Turn>();
+  // The threads whose turn, admitted or being admitted, has not reported its
+  // end. A thread has one at a time: the Route B runtime refuses a second.
+  const unended = new Set<string>();
+  let closing: Promise<void> | null = null;
+  let allEnded = (): void => {};
+  const end = (threadId: string): void => {
+    unended.delete(threadId);
+    if (unended.size === 0) allEnded();
+  };
   // The turn of the route's current epoch, if a turn has advanced it: opened
   // the first time its epoch is seen, which is never later than the first
   // Cancel or settlement that can concern it.
@@ -104,30 +116,63 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
     turns.set(taskId, opened);
     return opened;
   };
+  const settle: NonNullable<RouteBTaskSurfaces["settled"]> = (
+    threadId,
+    state,
+  ) => {
+    ports.endAdmission(threadId);
+    ports.inFlight(threadId, false);
+    // A route Quit disposed has no epoch left to read: what is known of the
+    // task's last turn stands.
+    const turn = turnOf(threadId) ?? turns.get(threadId);
+    if (turn) {
+      turn.settled = true;
+      if (turn.cancelled) return;
+    }
+    ports.apply(
+      threadId,
+      state === "outcome_unknown" || turn?.cancelUnknown === true
+        ? "outcome_unknown"
+        : "idle",
+    );
+  };
+  const atQuit: RouteBSurfaceAdmission = {
+    ok: false,
+    code: "TASK_ROUTE_UNAVAILABLE",
+  };
   return {
     surfaces: {
       surfaceFor: async (threadId) => {
-        const admitted = await ports.surfaceFor(threadId);
-        if (admitted.ok) {
-          turnOf(threadId);
-          ports.inFlight(threadId, true);
-        } else ports.endAdmission(threadId);
-        return admitted;
+        if (closing) return atQuit;
+        unended.add(threadId);
+        let admitted: RouteBSurfaceAdmission | undefined;
+        try {
+          admitted = await ports.surfaceFor(threadId);
+          if (admitted.ok) {
+            turnOf(threadId);
+            ports.inFlight(threadId, true);
+          } else ports.endAdmission(threadId);
+          // Quit began during this admission, so the turn is never submitted
+          // and its task is written so now. A first turn whose surface Quit
+          // would not open was saved as running as well.
+          if (
+            closing &&
+            (admitted.ok || admitted.code === "TASK_SURFACE_UNREACHABLE")
+          ) {
+            settle(threadId, "failed_before_submit");
+            admitted = atQuit;
+          }
+          return admitted;
+        } finally {
+          if (!admitted?.ok) end(threadId);
+        }
       },
       settled: (threadId, state) => {
-        ports.endAdmission(threadId);
-        ports.inFlight(threadId, false);
-        const turn = turnOf(threadId);
-        if (turn) {
-          turn.settled = true;
-          if (turn.cancelled) return;
+        try {
+          return settle(threadId, state);
+        } finally {
+          end(threadId);
         }
-        ports.apply(
-          threadId,
-          state === "outcome_unknown" || turn?.cancelUnknown === true
-            ? "outcome_unknown"
-            : "idle",
-        );
       },
     },
     startCancel: (taskId) => {
@@ -161,5 +206,10 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
     forget: (taskId) => {
       turns.delete(taskId);
     },
+    close: () =>
+      (closing ??= new Promise<void>((resolve) => {
+        allEnded = resolve;
+        if (unended.size === 0) resolve();
+      })),
   };
 }
