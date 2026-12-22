@@ -4,6 +4,9 @@ package task
 // journal. They qualify neither native persistence nor actual parent delivery.
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -137,5 +140,30 @@ func TestDeliverRefusesMalformedCommandsBeforeAnyEffect(t *testing.T) {
 	}
 	if d.calls != 0 || len(j.ops) != 0 {
 		t.Fatalf("refused delivery had effects: sends=%d ops=%d", d.calls, len(j.ops))
+	}
+}
+
+// A delivery's identity covers the retained result it sends, so a replay cannot
+// pass for a delivery of other text.
+func TestDeliveryIdentityCoversTheDeliveredResult(t *testing.T) {
+	s, j, _, _, _ := setup(task.Codex)
+	create(t, s, task.Codex)
+	complete(t, s)
+	if _, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"}); err != nil {
+		t.Fatal(err)
+	}
+	op, err := j.Lookup(ctx, "delivery")
+	if err != nil || op == nil {
+		t.Fatal(err)
+	}
+	identified := op.Intent
+	identified.Digest = ""
+	canonical, err := json.Marshal(struct {
+		Intent  task.Intent
+		Message string
+	}{identified, "final"})
+	digest := sha256.Sum256(canonical)
+	if err != nil || op.Intent.Digest != hex.EncodeToString(digest[:]) {
+		t.Fatal("delivery identity changed", err)
 	}
 }
