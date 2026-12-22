@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
@@ -14,11 +15,11 @@ import (
 // same real operation owner must supply both independently. No default reader
 // or weakened JournalAdmission is manufactured for a pre-ACK call.
 type ObservationConfig struct {
-	Request       port.HelperRequest
+	Request       release.HelperRequest
 	Files         route.Files
 	Journal       port.HelperJournalObservationReader
 	Until         time.Time
-	Reverify      func(context.Context, port.HelperRequest) error
+	Reverify      func(context.Context, release.HelperRequest) error
 	Unknown       func() error
 	RetainUnknown func(error)
 }
@@ -42,7 +43,7 @@ func withObservation(ctx context.Context, c ObservationConfig, routes func(conte
 		}
 		// Only a direct, non-nil classified failure owns its classification.
 		// Opaque/joined causes remain private provenance, never nested admission.
-		if failure, ok := err.(*port.HelperRecoveryFailure); ok && failure != nil {
+		if failure, ok := err.(*release.HelperRecoveryFailure); ok && failure != nil {
 			return failure
 		}
 		return fail("internal", true, false, err)
@@ -53,7 +54,7 @@ type observation struct{ owner *runtime }
 
 var _ port.HelperInstallationObservation = observation{}
 
-func (o observation) ReadJournal(ctx context.Context) (*port.JournalView, error) {
+func (o observation) ReadJournal(ctx context.Context) (*release.JournalView, error) {
 	return o.owner.ReadJournal(ctx)
 }
 func (o observation) ReadPhase(ctx context.Context) (string, error) {
@@ -71,17 +72,17 @@ func (o observation) ReadPhase(ctx context.Context) (string, error) {
 func (o observation) Entries(ctx context.Context) (port.HelperRecoveryEntries, error) {
 	return o.owner.Entries(ctx)
 }
-func (o observation) MatchesTree(ctx context.Context, e port.HelperRecoveryEntry, b port.HelperBuild) (bool, error) {
+func (o observation) MatchesTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
 	return o.owner.MatchesTree(ctx, e, b)
 }
-func (o observation) VerifyTree(ctx context.Context, e port.HelperRecoveryEntry, b port.HelperBuild) error {
+func (o observation) VerifyTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) error {
 	return o.owner.VerifyTree(ctx, e, b)
 }
 
 // ReadJournal observes absence/presence without setting the runtime's writer
 // revision. Prepare and ReadPhase retain their original admitted CAS chains.
-func (r *runtime) ReadJournal(ctx context.Context) (*port.JournalView, error) {
-	var copied *port.JournalView
+func (r *runtime) ReadJournal(ctx context.Context) (*release.JournalView, error) {
+	var copied *release.JournalView
 	err := r.invoke(ctx, "", func(c context.Context) error {
 		if err := r.fence(c); err != nil {
 			return err

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // AdmittedRuntime is the existing installation runtime plus its read-only
@@ -18,12 +19,12 @@ type AdmittedRuntime interface {
 // create a journal admission, or turn a terminal value into startup proof.
 // Copies share the single consumed execution attempt across all three actions.
 type Milestone struct {
-	request  port.HelperRequest
+	request  release.HelperRequest
 	attempt  chan struct{}
 	recovery port.HelperRecoveryPolicies
 }
 
-func NewMilestone(ctx context.Context, r port.HelperRequest, recovery ...port.HelperRecoveryPolicies) (*Milestone, error) {
+func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...port.HelperRecoveryPolicies) (*Milestone, error) {
 	if ctx == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -186,7 +187,7 @@ func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
 	if err := o.write("launch_requested"); err != nil {
 		return err
 	}
-	var self port.HelperSelfIdentity
+	var self release.HelperSelfIdentity
 	if err := o.call(false, func() error { var err error; self, err = launch.SelfIdentity(o.ctx); return err }); err != nil {
 		return err
 	}
@@ -201,7 +202,7 @@ func (o *operation) completeLaunch(launch port.HelperRelaunchEffects) error {
 		// Only a direct, actual returned nonzero launch with confirmed native
 		// cleanup may settle the original launch_failed result. Opaque/late/
 		// unknown outcomes retain uncertainty and never take this path.
-		if f, ok := nativeErr.(*port.HelperRecoveryFailure); ok && f != nil && f.Code == "launch_failed" && f.Phase == "refused" && !f.Internal && !f.Uncertain && !uncertainCause(f.Cause) && o.ctx.Err() == nil {
+		if f, ok := nativeErr.(*release.HelperRecoveryFailure); ok && f != nil && f.Code == "launch_failed" && f.Phase == "refused" && !f.Internal && !f.Uncertain && !uncertainCause(f.Cause) && o.ctx.Err() == nil {
 			return &Failure{Code: "launch_failed", Phase: o.phase, Cause: nativeErr}
 		}
 		return err
@@ -216,7 +217,7 @@ type Milestones struct{}
 
 var _ port.UpdaterMilestones = Milestones{}
 
-func (Milestones) New(ctx context.Context, r port.HelperRequest, recovery ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+func (Milestones) New(ctx context.Context, r release.HelperRequest, recovery ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
 	m, err := NewMilestone(ctx, r, recovery...)
 	if m == nil {
 		return nil, err

@@ -19,14 +19,14 @@ import (
 func TestClosedHelperJournalAdmissionRefusals(t *testing.T) {
 	ctx := context.Background()
 	op := release.Operation{ID: closedHelperExecID}
-	binding := port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
+	binding := release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
 	build := func(f *closedHelperFixture, held bool) (*journalAdmission, *state) {
 		state := testState(state{request: closedHelperRequestFixtureParsed(t), original: ctx, until: f.until, admission: closedHelperFixtureAdmission{f}, updateHeld: held})
 		return &journalAdmission{helper: helper{state}, gate: &fakeGate{}, operation: op, binding: binding}, state
 	}
 	t.Run("nil-and-zero", func(t *testing.T) {
 		for _, a := range []*journalAdmission{nil, {}, {operation: op, binding: binding}} {
-			if a.JournalGate() != nil || !a.JournalUnknown(op) || !errors.Is(a.ReverifyJournal(ctx, op, binding), port.JournalUnproven) {
+			if a.JournalGate() != nil || !a.JournalUnknown(op) || !errors.Is(a.ReverifyJournal(ctx, op, binding), release.JournalUnproven) {
 				t.Fatal("unbound writer admission accepted")
 			}
 			a.RetainJournalUnknown(op) // Must not panic.
@@ -35,7 +35,7 @@ func TestClosedHelperJournalAdmissionRefusals(t *testing.T) {
 	t.Run("before-acquire-update", func(t *testing.T) {
 		f := newClosedHelperFixture(t)
 		a, state := build(f, false)
-		if a.JournalGate() != nil || !a.JournalUnknown(op) || !errors.Is(a.ReverifyJournal(ctx, op, binding), port.JournalUnproven) {
+		if a.JournalGate() != nil || !a.JournalUnknown(op) || !errors.Is(a.ReverifyJournal(ctx, op, binding), release.JournalUnproven) {
 			t.Fatal("a scope without the acquired update lock was admitted")
 		}
 		if f.checks != 0 || state.unknown() != nil {
@@ -63,7 +63,7 @@ func TestClosedHelperJournalAdmissionRefusals(t *testing.T) {
 		other.ID = strings.Repeat("9", 32)
 		moved := binding
 		moved.Inode = "5"
-		if !errors.Is(a.ReverifyJournal(ctx, other, binding), port.JournalUnproven) || !errors.Is(a.ReverifyJournal(ctx, op, moved), port.JournalUnproven) || !errors.Is(a.ReverifyJournal(nil, op, binding), port.JournalUnproven) || !a.JournalUnknown(other) || f.checks != 0 {
+		if !errors.Is(a.ReverifyJournal(ctx, other, binding), release.JournalUnproven) || !errors.Is(a.ReverifyJournal(ctx, op, moved), release.JournalUnproven) || !errors.Is(a.ReverifyJournal(nil, op, binding), release.JournalUnproven) || !a.JournalUnknown(other) || f.checks != 0 {
 			t.Fatal("mismatched operation, binding or context accepted")
 		}
 	})
@@ -177,7 +177,7 @@ func TestClosedHelperExecuteFailureClassification(t *testing.T) {
 	clean := &executionapp.Failure{Code: "readiness_required", Phase: "refused"}
 	// Exactly the application's output for a clean native refusal: operation.call
 	// always joins the native cause, with Internal and Uncertain both false.
-	digest := &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&port.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}
+	digest := &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&release.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}
 	cases := []struct {
 		name      string
 		fn        func(*closedHelperFixture, context.Context, execution) (*port.UpdaterResult, error)
@@ -318,7 +318,7 @@ func (a quitNoteAdmission) QuitNote() string { return a.note }
 // The runtime receives the live admission's Quit note and nothing from the
 // closed one, and every custody capability of the scope.
 func TestClosedHelperNativeConfigCarriesTheLiveQuitNoteOnly(t *testing.T) {
-	request := port.HelperRequest{OperationID: closedHelperExecID}
+	request := release.HelperRequest{OperationID: closedHelperExecID}
 	until := time.Now().Add(time.Minute)
 	for _, tc := range []struct {
 		name      string
@@ -349,10 +349,10 @@ func TestClosedHelperNativeConfigCarriesTheLiveQuitNoteOnly(t *testing.T) {
 // The runtime configuration carries the launch capabilities exactly when the
 // execution does: a live relaunch execution wires both, anything else neither.
 func TestClosedHelperNativeConfigWiresRelaunchCapabilitiesOnlyWhenCarried(t *testing.T) {
-	measure := func(context.Context, time.Time) (port.HelperSelfIdentity, error) {
-		return port.HelperSelfIdentity{}, nil
+	measure := func(context.Context, time.Time) (release.HelperSelfIdentity, error) {
+		return release.HelperSelfIdentity{}, nil
 	}
-	arguments := func(context.Context, port.HelperSelfIdentity) ([]string, error) { return nil, nil }
+	arguments := func(context.Context, release.HelperSelfIdentity) ([]string, error) { return nil, nil }
 	carried := nativeConfig(execution{relaunch: &relaunch{arguments: arguments, measure: measure}}, nil, nil)
 	if carried.RelaunchArguments == nil || carried.MeasureSelf == nil {
 		t.Fatal("a relaunch execution lost a launch capability", carried.RelaunchArguments != nil, carried.MeasureSelf != nil)
@@ -398,7 +398,7 @@ func TestReleaseHelperLogExecutionOrder(t *testing.T) {
 		files := &recordFiles{bound: true}
 		request.Home = t.TempDir()
 		in := execution{files: files, request: request, milestone: milestone, readiness: &executionapp.Readiness{}}
-		if result, err := testService(updaternative.Installation{}).execute(context.Background(), in); result != nil || !errors.Is(err, port.JournalInvalid) {
+		if result, err := testService(updaternative.Installation{}).execute(context.Background(), in); result != nil || !errors.Is(err, release.JournalInvalid) {
 			t.Fatal("journal without update custody accepted", result, err)
 		}
 		requireRecords(t, files, "execution_started:", "execution_failed:helper_failed")
@@ -442,7 +442,7 @@ func (i scriptInstallation) OpenJournal(_ context.Context, _ string, _ release.O
 	return scriptOwner{name: "journal", events: i.events, err: i.journalClose}, nil
 }
 
-func (i scriptInstallation) OpenRejection(_ context.Context, _ port.UpdaterFiles, _ port.JournalDirectory, _ release.Operation, a port.JournalAdmission, _ time.Time) (port.UpdaterRejection, error) {
+func (i scriptInstallation) OpenRejection(_ context.Context, _ port.UpdaterFiles, _ release.JournalDirectory, _ release.Operation, a port.JournalAdmission, _ time.Time) (port.UpdaterRejection, error) {
 	*i.events = append(*i.events, "rejection")
 	if a != *i.admission {
 		panic("a second admission")
@@ -514,7 +514,7 @@ func TestExecuteOpensOneAdmissionAndClosesEveryOwner(t *testing.T) {
 			var config port.UpdaterConfig
 			script := tc.script
 			script.events, script.admission, script.config = &events, &admission, &config
-			files := &recordFiles{bound: true, binding: port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}}
+			files := &recordFiles{bound: true, binding: release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}}
 			executes := 0
 			in := execution{files: files, request: request, milestone: resultMilestone{result: tc.result, err: tc.executeErr, calls: &executes}, readiness: "ready"}
 			result, err := testService(script).execute(context.Background(), in)

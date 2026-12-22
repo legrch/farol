@@ -3,15 +3,13 @@ package journal
 import (
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 func TestInvalidAndCancelledWritesHaveNoMetadataEffect(t *testing.T) {
@@ -67,7 +65,7 @@ func TestInvalidAndCancelledWritesHaveNoMetadataEffect(t *testing.T) {
 			if kind == "guard-refused" {
 				calls := f.admission.verified
 				_, err := r.CompareAndSwap(context.Background(), token, f.value("prepared"))
-				requireError(t, err, port.JournalUnknown)
+				requireError(t, err, release.JournalUnknown)
 				if f.admission.verified != calls {
 					t.Fatal("refused guard repeated")
 				}
@@ -91,7 +89,7 @@ func TestPersistenceCrashWindowsRetainUnknown(t *testing.T) {
 			if value != nil {
 				t.Fatal("crash returned success")
 			}
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			r.step = nil
 			after := mustRead(t, r)
 			published := point == "rename-after" || point == "parent-sync-before" || point == "parent-sync-after" || point == "ack-before"
@@ -100,7 +98,7 @@ func TestPersistenceCrashWindowsRetainUnknown(t *testing.T) {
 			}
 			calls := f.admission.verified
 			_, err = r.CompareAndSwap(context.Background(), after.Revision, f.value("prepared"))
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			if f.admission.verified != calls || !f.admission.unknown {
 				t.Fatal("unknown replayed guard or publication")
 			}
@@ -142,7 +140,7 @@ func TestPartialWriteAndNativeDescriptorSyncFailure(t *testing.T) {
 			if value != nil {
 				t.Fatal("partial persistence accepted")
 			}
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			if mustRead(t, r).Value != nil || !f.admission.unknown {
 				t.Fatal("temporary became accepted journal")
 			}
@@ -252,10 +250,10 @@ func TestCASRacesAndPublicationIdentity(t *testing.T) {
 			}
 			pre := kind == "before-create" || kind == "same-bytes-new-inode" || kind == "in-place-same-bytes"
 			if pre {
-				requireError(t, err, port.JournalConflict)
+				requireError(t, err, release.JournalConflict)
 				noTemporary(t, f)
 			} else {
-				requireError(t, err, port.JournalUnknown)
+				requireError(t, err, release.JournalUnknown)
 			}
 			r.step = nil
 			after := mustRead(t, r)
@@ -288,7 +286,7 @@ func TestCancellationAfterCreateDrainsButLosesACK(t *testing.T) {
 	if view != nil {
 		t.Fatal("cancelled ACK accepted")
 	}
-	requireError(t, err, port.JournalUnknown)
+	requireError(t, err, release.JournalUnknown)
 	after := mustRead(t, r)
 	if after.Value == nil || after.Value.Phase != "launch_requested" || !f.admission.unknown {
 		t.Fatal("native drain or retention lost")
@@ -318,9 +316,9 @@ func TestDirectorySwapBeforeAndAfterPossibleCreation(t *testing.T) {
 				t.Fatal("replaced root acknowledged")
 			}
 			if point == "create-before" {
-				requireError(t, err, port.JournalChanged)
+				requireError(t, err, release.JournalChanged)
 			} else {
-				requireError(t, err, port.JournalUnknown)
+				requireError(t, err, release.JournalUnknown)
 			}
 			entries, err := os.ReadDir(f.path)
 			if err != nil || len(entries) != 0 {
@@ -347,7 +345,7 @@ func TestNativePermissionFailureCannotRearm(t *testing.T) {
 	if view != nil {
 		t.Fatal("permission failure accepted")
 	}
-	requireError(t, err, port.JournalUnknown)
+	requireError(t, err, release.JournalUnknown)
 	if mustRead(t, r).Value != nil || !f.admission.unknown {
 		t.Fatal("permission failure invented replay grant")
 	}
@@ -373,5 +371,5 @@ func TestAbsenceRevisionBindsFullOperation(t *testing.T) {
 	if value != nil {
 		t.Fatal("crossed witness accepted")
 	}
-	requireError(t, err, port.JournalConflict)
+	requireError(t, err, release.JournalConflict)
 }

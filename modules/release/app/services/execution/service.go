@@ -8,6 +8,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 type Failure struct {
@@ -25,11 +27,11 @@ func (f *Failure) Unwrap() error {
 }
 
 // UpdaterUnknown classifies the failure for the release updater: nil,
-// internal and uncertain failures are unknown (port.UpdaterClassified).
+// internal and uncertain failures are unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
 
 // UpdaterRefusal is a direct clean refusal: neither internal nor uncertain
-// (port.UpdaterRefusal). It never unwraps; the flags are authoritative.
+// (updaterdomain.ClassifiedRefusal). It never unwraps; the flags are authoritative.
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Internal || f.Uncertain {
 		return "", "", false
@@ -37,7 +39,7 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return f.Phase, f.Code, true
 }
 
-// UpdaterOutcome is the execution's own refusal (port.UpdaterOutcome).
+// UpdaterOutcome is the execution's own refusal (updaterdomain.ClassifiedOutcome).
 func (f *Failure) UpdaterOutcome() (phase, code string, ok bool) { return f.UpdaterRefusal() }
 
 // UpdaterLogCode is the code a helper log record carries for any non-nil
@@ -55,7 +57,7 @@ func (f *Failure) UpdaterLogCode() (string, bool) {
 type Result struct{ Phase, Code string }
 
 type Service struct {
-	request port.HelperRequest
+	request release.HelperRequest
 	runtime port.HelperInstallationRuntime
 	attempt chan struct{}
 }
@@ -81,7 +83,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 	if err != nil {
 		// Direct assertion: a wrapped or joined parser failure stays internal.
 		var parsed string
-		if refusal, ok := err.(port.UpdaterRefusal); ok {
+		if refusal, ok := err.(updaterdomain.ClassifiedRefusal); ok {
 			if phase, known, valid := refusal.UpdaterRefusal(); valid && phase == "refused" {
 				parsed = known
 			}
@@ -103,7 +105,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 // protocol owner. It copies all pointer fields and performs no parsing, native
 // work or admission. Only trusted composition of that same captured request and
 // an independently admitted runtime may use it; values grant no authority.
-func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperInstallationRuntime) (*Service, error) {
+func NewCaptured(ctx context.Context, r release.HelperRequest, runtime port.HelperInstallationRuntime) (*Service, error) {
 	if ctx == nil || runtime == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -116,7 +118,7 @@ func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperI
 	return &Service{request: captureRequest(r), runtime: runtime, attempt: make(chan struct{}, 1)}, nil
 }
 
-func captureRequest(r port.HelperRequest) port.HelperRequest {
+func captureRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -138,7 +140,7 @@ func captureRequest(r port.HelperRequest) port.HelperRequest {
 
 type operation struct {
 	ctx         context.Context
-	request     port.HelperRequest
+	request     release.HelperRequest
 	runtime     port.HelperInstallationRuntime
 	observation port.HelperRecoveryObservation
 	phase       string
@@ -195,7 +197,7 @@ func uncertainCause(err error) bool {
 		if e == nil {
 			continue
 		}
-		if f, ok := e.(*port.HelperRecoveryFailure); ok && (f == nil || f.Uncertain) {
+		if f, ok := e.(*release.HelperRecoveryFailure); ok && (f == nil || f.Uncertain) {
 			return true
 		}
 		if f, ok := e.(*Failure); ok && (f == nil || f.Uncertain) {
@@ -221,7 +223,7 @@ func (o *operation) call(effect bool, fn func() error) error {
 	late := o.ctx.Err()
 	if err != nil {
 		f := &Failure{Code: "internal", Phase: o.phase, Internal: true, Uncertain: o.effected || effect || uncertainCause(err), Cause: errors.Join(err, late)}
-		if known, ok := err.(*port.HelperRecoveryFailure); ok && known != nil && boundedCode(known.Code) && known.Phase == "refused" {
+		if known, ok := err.(*release.HelperRecoveryFailure); ok && known != nil && boundedCode(known.Code) && known.Phase == "refused" {
 			f.Code, f.Internal = known.Code, known.Internal
 			f.Uncertain = o.effected || known.Uncertain || uncertainCause(known.Cause)
 		}
@@ -243,7 +245,7 @@ func (o *operation) entries() (port.HelperRecoveryEntries, error) {
 	}
 	return v, nil
 }
-func (o *operation) verify(entry port.HelperRecoveryEntry, build port.HelperBuild) error {
+func (o *operation) verify(entry port.HelperRecoveryEntry, build release.HelperBuild) error {
 	return o.call(false, func() error { return o.observation.VerifyTree(o.ctx, entry, build) })
 }
 func (o *operation) fence() error {
@@ -256,10 +258,10 @@ func (o *operation) write(phase string) error {
 	o.phase = phase
 	return nil
 }
-func (o *operation) rename(from, to port.HelperRecoveryEntry, id port.HelperIdentity) error {
+func (o *operation) rename(from, to port.HelperRecoveryEntry, id release.HelperIdentity) error {
 	return o.call(true, func() error { return o.runtime.Rename(o.ctx, from, to, id) })
 }
-func (o *operation) exchange(left, right port.HelperRecoveryEntry, leftID, rightID port.HelperIdentity) error {
+func (o *operation) exchange(left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return o.call(true, func() error { return o.runtime.Exchange(o.ctx, left, right, leftID, rightID) })
 }
 func owned(v port.HelperRecoveryEntrySnapshot) bool {

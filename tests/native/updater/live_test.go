@@ -20,6 +20,7 @@ import (
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
@@ -458,7 +459,7 @@ func TestLiveHelperNativeMeasuresThisProcess(t *testing.T) {
 	}
 	expired, cancel := context.WithCancel(context.Background())
 	cancel()
-	if again, err := measureSelf(expired, until); err == nil || again != (releaseport.HelperSelfIdentity{}) {
+	if again, err := measureSelf(expired, until); err == nil || again != (release.HelperSelfIdentity{}) {
 		t.Fatal("a canceled measurement produced an identity", again, err)
 	}
 }

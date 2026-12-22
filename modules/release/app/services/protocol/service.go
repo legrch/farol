@@ -7,6 +7,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 const (
@@ -27,11 +29,11 @@ type Failure struct {
 func (f *Failure) Error() string { return f.Code }
 
 // UpdaterUnknown classifies the failure for the release updater: only a nil
-// failure is unknown; Internal stays certain (port.UpdaterClassified).
+// failure is unknown; Internal stays certain (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil }
 
 // UpdaterRefusal is a protocol refusal that is not internal
-// (port.UpdaterRefusal).
+// (updaterdomain.ClassifiedRefusal).
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Internal {
 		return "", "", false
@@ -51,7 +53,7 @@ type Codecs struct {
 }
 
 type Service struct {
-	request  port.HelperRequest
+	request  release.HelperRequest
 	codec    port.HelperProtocolCodec
 	slot     port.HelperSlotBindingCodec
 	relaunch port.HelperRelaunchCodec
@@ -78,7 +80,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, co
 		// The assertion is direct: a wrapped or joined parser failure may
 		// conceal another cause and stays internal.
 		var code string
-		if refusal, ok := err.(port.UpdaterRefusal); ok {
+		if refusal, ok := err.(updaterdomain.ClassifiedRefusal); ok {
 			if phase, known, valid := refusal.UpdaterRefusal(); valid && phase == "refused" {
 				code = known
 			}
@@ -99,7 +101,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, co
 	return bound, nil
 }
 
-func copyRequest(r port.HelperRequest) port.HelperRequest {
+func copyRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -131,7 +133,7 @@ func (s *Service) ready(ctx context.Context) error {
 
 type RequestQuery struct{}
 
-type RequestResult struct{ Request port.HelperRequest }
+type RequestResult struct{ Request release.HelperRequest }
 
 // Request returns a value copy, not native custody or an effect capability.
 func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, error) {
@@ -141,7 +143,7 @@ func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, 
 	return &RequestResult{Request: copyRequest(s.request)}, nil
 }
 
-func correlation(request port.HelperRequest) port.HelperCorrelation {
+func correlation(request release.HelperRequest) port.HelperCorrelation {
 	r := copyRequest(request)
 	return port.HelperCorrelation{OperationID: r.OperationID, Action: r.Action, Source: r.Source, Target: r.Target, PID: r.PID, ProcessStart: r.ProcessStart, Predecessor: r.Predecessor, LeaseIdentity: r.LeaseIdentity, RelaunchPresentation: r.RelaunchPresentation}
 }
@@ -304,10 +306,10 @@ func (b Binder) Bind(ctx context.Context, input []byte) (port.UpdaterProtocol, e
 // bound is port.UpdaterProtocol over one original service.
 type bound struct{ service *Service }
 
-func (b bound) Request(ctx context.Context) (port.HelperRequest, error) {
+func (b bound) Request(ctx context.Context) (release.HelperRequest, error) {
 	result, err := b.service.Request(ctx, RequestQuery{})
 	if err != nil {
-		return port.HelperRequest{}, err
+		return release.HelperRequest{}, err
 	}
 	return result.Request, nil
 }
@@ -333,7 +335,7 @@ func (b bound) ValidateContinuation(ctx context.Context, input []byte) error {
 	return err
 }
 
-func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, self port.HelperSelfIdentity) ([]string, error) {
+func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, self release.HelperSelfIdentity) ([]string, error) {
 	result, err := b.service.BuildRelaunchArguments(ctx, BuildRelaunchArgumentsQuery{Completion: completion, Helper: self})
 	if err != nil {
 		return nil, err

@@ -11,7 +11,7 @@ import (
 // Service owns one updater lifetime. Ports own effects; snapshots do not grant
 // filesystem, provider, browser, or install authority. No background timer runs.
 type Service struct {
-	mu        port.StateGate
+	mu        release.StateGate
 	state     release.State
 	runtime   port.Runtime
 	clock     port.Clock
@@ -19,7 +19,7 @@ type Service struct {
 	cancelled chan struct{}
 }
 
-func New(runtime port.Runtime, clock port.Clock, gate port.StateGate) *Service {
+func New(runtime port.Runtime, clock port.Clock, gate release.StateGate) *Service {
 	drained := make(chan struct{})
 	close(drained)
 	return &Service{mu: gate, runtime: runtime, clock: clock, drained: drained, cancelled: make(chan struct{})}
@@ -62,7 +62,7 @@ func (s *Service) finish(change func()) {
 }
 
 func classified(err error, code string, uncertain bool) release.Failure {
-	var known *port.Failure
+	var known *release.Refusal
 	if errors.As(err, &known) && known != nil && validCode(known.Code) {
 		required := uncertain
 		if known.RecoveryRequired != nil {

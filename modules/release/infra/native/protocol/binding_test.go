@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/modules/release/domain"
 	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
 	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"github.com/legrch/farol/modules/release/infra/native/slot"
@@ -27,8 +28,8 @@ import (
 func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
 	value := port.HelperSlotBinding{
 		OperationID: strings.Repeat("1", 32), InstallLocation: "shared",
-		Source: port.HelperBuild{Digest: strings.Repeat("2", 64), BuildID: strings.Repeat("3", 64), Version: "<>&\x7f\u00e9\U0001f600\n"},
-		Target: port.HelperBuild{Digest: strings.Repeat("4", 64), BuildID: strings.Repeat("5", 64), Version: "1.1"},
+		Source: release.HelperBuild{Digest: strings.Repeat("2", 64), BuildID: strings.Repeat("3", 64), Version: "<>&\x7f\u00e9\U0001f600\n"},
+		Target: release.HelperBuild{Digest: strings.Repeat("4", 64), BuildID: strings.Repeat("5", 64), Version: "1.1"},
 	}
 	build := func(id, digest, version string) string {
 		return `{"buildId":"` + id + `","digest":"` + digest + `","version":"` + version + `"}`

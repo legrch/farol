@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 // journalAdmission is the ONE JournalAdmission of the updater. Unlike
@@ -18,9 +19,9 @@ import (
 // a new repository cannot clear.
 type journalAdmission struct {
 	helper    helper
-	gate      port.StateGate
+	gate      release.StateGate
 	operation release.Operation
-	binding   port.JournalDirectory
+	binding   release.JournalDirectory
 }
 
 var _ port.JournalAdmission = (*journalAdmission)(nil)
@@ -33,16 +34,16 @@ func (a *journalAdmission) held() bool {
 	return a != nil && a.helper.state != nil && a.helper.state.updateHeld
 }
 
-func (a *journalAdmission) JournalGate() port.StateGate {
+func (a *journalAdmission) JournalGate() release.StateGate {
 	if !a.held() {
 		return nil
 	}
 	return a.gate
 }
 
-func (a *journalAdmission) ReverifyJournal(ctx context.Context, op release.Operation, binding port.JournalDirectory) error {
+func (a *journalAdmission) ReverifyJournal(ctx context.Context, op release.Operation, binding release.JournalDirectory) error {
 	if !a.held() || ctx == nil || op != a.operation || binding != a.binding {
-		return port.JournalUnproven
+		return release.JournalUnproven
 	}
 	return a.helper.reverify(ctx, a.helper.state.request)
 }
@@ -61,7 +62,7 @@ func (a *journalAdmission) RetainJournalUnknown(release.Operation) {
 // scope's captured copy; the helper is the same custody owner.
 type execution struct {
 	files     port.UpdaterFiles
-	request   port.HelperRequest
+	request   release.HelperRequest
 	until     time.Time
 	helper    helper
 	milestone port.UpdaterMilestone
@@ -76,8 +77,8 @@ type execution struct {
 // value is request-supplied authority: arguments are built by the protocol
 // owner for the already bound request, and measure observes this very process.
 type relaunch struct {
-	arguments func(context.Context, port.HelperSelfIdentity) ([]string, error)
-	measure   func(context.Context, time.Time) (port.HelperSelfIdentity, error)
+	arguments func(context.Context, release.HelperSelfIdentity) ([]string, error)
+	measure   func(context.Context, time.Time) (release.HelperSelfIdentity, error)
 }
 
 // executor is the seam behind helper.execute.
@@ -103,7 +104,7 @@ func (s *Service) execute(ctx context.Context, in execution) (result *port.Updat
 			panic(p)
 		}
 		if err != nil {
-			logTo(in.files, "execution_failed", port.UpdaterLogCode(err))
+			logTo(in.files, "execution_failed", logCode(err))
 		}
 	}()
 	operation, directory := operationOf(in.request)
@@ -167,7 +168,7 @@ func nativeConfig(in execution, repository port.HelperJournalRepository, rejecte
 // recover surfaces its Inspect, Recheck and Reconcile errors unchanged). Each
 // owner's OWN Internal/Uncertain flags are authoritative; nothing unwraps.
 func outcomeOf(err error) (phase, code string, ok bool) {
-	if f, is := err.(port.UpdaterOutcome); is {
+	if f, is := err.(updaterdomain.ClassifiedOutcome); is {
 		return f.UpdaterOutcome()
 	}
 	return "", "", false
@@ -207,7 +208,7 @@ func (h helper) execute(ctx context.Context) (result *port.UpdaterResult, err er
 	}
 	logTo(o.files, "execution_recheck_started", "")
 	if err = h.reverify(ctx, o.request); err != nil {
-		logTo(o.files, "execution_recheck_failed", port.UpdaterLogCode(err))
+		logTo(o.files, "execution_recheck_failed", logCode(err))
 		return nil, err
 	}
 	logTo(o.files, "execution_recheck_completed", "")

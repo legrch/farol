@@ -54,7 +54,7 @@ func refusalOf(err error) (phase, code string, ok bool) {
 		if f != nil {
 			phase, code, ok = f.phase, f.code, true
 		}
-	case port.UpdaterRefusal:
+	case updaterdomain.ClassifiedRefusal:
 		phase, code, ok = f.UpdaterRefusal()
 	}
 	if !ok || !updaterdomain.Phase(phase) || !updaterdomain.Code(code) {

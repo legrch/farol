@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type relaunchCodecFunc func(port.HelperRelaunchHint) ([]byte, error)
@@ -20,7 +21,7 @@ func TestSidecarRelaunchAddsOnlyClosedExistingPresentationArguments(t *testing.T
 	r.RelaunchPresentation = &mode
 	s := bindFixture(t, r, codecFixture{})
 	mode = "primary"
-	args, err := relaunch(s, context.Background(), "completed", port.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil }))
+	args, err := relaunch(s, context.Background(), "completed", release.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil }))
 	if err != nil || len(args) != 7 || args[2] != "/Applications/Farol.app" || args[4] != "--farol-installed-update-relaunch={}" || args[5] != "--preview-window-mode=secondary-visible" || args[6] != "--sidecar-display-only" {
 		t.Fatalf("presentation binding changed: %v %v", args, err)
 	}
@@ -33,7 +34,7 @@ func TestSidecarRelaunchAddsOnlyClosedExistingPresentationArguments(t *testing.T
 func TestRelaunchBindsTargetAndOwnHelperWithoutDispatch(t *testing.T) {
 	r := requestFixture()
 	s := bindFixture(t, r, codecFixture{})
-	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}
+	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "original helper"}
 	encoded := []byte(`{"synthetic":"hint"}`)
 	var seen port.HelperRelaunchHint
 	codec := relaunchCodecFunc(func(h port.HelperRelaunchHint) ([]byte, error) {
@@ -60,13 +61,13 @@ func TestRelaunchBindsTargetAndOwnHelperWithoutDispatch(t *testing.T) {
 func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	r := requestFixture()
 	s := bindFixture(t, r, codecFixture{})
-	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
+	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
 	codec := relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
 	for _, completion := range []string{"", "verified", "launch_requested", "rolled_back", "cancel_completed", "rollback_completed"} {
 		_, err := relaunch(s, context.Background(), completion, helper, codec)
 		requireFailure(t, err, "launch_phase", false)
 	}
-	for _, identity := range []port.HelperSelfIdentity{{}, {PID: 1, ProcessStart: "helper"}, {PID: 2147483648, ProcessStart: "helper"}, {PID: 2}, {PID: 2, ProcessStart: string([]byte{0xff})}} {
+	for _, identity := range []release.HelperSelfIdentity{{}, {PID: 1, ProcessStart: "helper"}, {PID: 2147483648, ProcessStart: "helper"}, {PID: 2}, {PID: 2, ProcessStart: string([]byte{0xff})}} {
 		_, err := relaunch(s, context.Background(), "completed", identity, codec)
 		requireFailure(t, err, "launch_helper_identity", false)
 	}
@@ -102,7 +103,7 @@ func TestRelaunchLegacyHasNoPrivatePathAndKeepsOriginalHome(t *testing.T) {
 	r := requestFixture()
 	r.InstallLocation = nil
 	s := bindFixture(t, r, codecFixture{})
-	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
+	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
 	codec := relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return []byte(`{}`), nil })
 	arguments, err := relaunch(s, context.Background(), "completed", helper, codec)
 	if err != nil || arguments[2] != r.Home+"/Applications/Farol.app" {
@@ -112,7 +113,7 @@ func TestRelaunchLegacyHasNoPrivatePathAndKeepsOriginalHome(t *testing.T) {
 
 func TestRelaunchClassifiesTheCodecFailure(t *testing.T) {
 	s := bindFixture(t, requestFixture(), codecFixture{})
-	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
+	helper := release.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
 	for _, row := range codecRows(map[string]string{"helper_protocol_size": "launch_hint_bound"}) {
 		for _, canceled := range []bool{false, true} {
 			ctx, cancel := context.WithCancel(context.Background())

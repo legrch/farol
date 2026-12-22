@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	release "github.com/legrch/farol/modules/release/domain"
+)
 
 // SlotBindingDecision classifies only this immutable publication. Confirmation
 // grants no update admission, helper readiness or installation acceptance.
@@ -32,7 +36,7 @@ type SlotBindingFactory[D any, P SlotBindingPublisher] func(D) (P, error)
 // value. Encoding it observes no directory and grants no publication authority.
 type HelperSlotBinding struct {
 	OperationID, InstallLocation string
-	Source, Target               HelperBuild
+	Source, Target               release.HelperBuild
 }
 
 // HelperSlotBindingCodec preserves the existing sorted compact ASCII JSON and

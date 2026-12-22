@@ -1,13 +1,17 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	release "github.com/legrch/farol/modules/release/domain"
+)
 
 // HelperRecoveryPolicies is consumed by installation composition. Boot adapts
 // the ORIGINAL recovery application owner, keeping service-to-service imports
 // out of pure application packages. Neither factory supplies native admission.
 type HelperRecoveryPolicies interface {
-	Observe(context.Context, HelperRequest, HelperRecoveryObservation) (HelperRecoveryInspection, error)
-	Bind(context.Context, HelperRequest, HelperRecoveryRuntime) (HelperRecoveryReconciliation, error)
+	Observe(context.Context, release.HelperRequest, HelperRecoveryObservation) (HelperRecoveryInspection, error)
+	Bind(context.Context, release.HelperRequest, HelperRecoveryRuntime) (HelperRecoveryReconciliation, error)
 }
 type HelperRecoveryInspection interface{ Inspect(context.Context) error }
 type HelperRecoveryReconciliation interface {
@@ -25,7 +29,7 @@ type HelperInstallationRuntime interface {
 	Prepare(context.Context) error
 	// RejectTarget durably binds the fixed failed.app directory's measured
 	// identity to this operation. Rejected bytes cannot attest as a target tree.
-	RejectTarget(context.Context, HelperIdentity) error
+	RejectTarget(context.Context, release.HelperIdentity) error
 }
 
 // HelperTargetRejectionRepository writes the existing rejected-target.json for
@@ -39,7 +43,7 @@ type HelperInstallationRuntime interface {
 // Persistence/cleanup uncertainty remains in that same owner's retained state
 // across Close/readback/new consumers. Borrowed handles remain caller-owned.
 type HelperTargetRejectionRepository interface {
-	Record(context.Context, HelperIdentity) error
+	Record(context.Context, release.HelperIdentity) error
 }
 
 // HelperRecoveryObservation is the read-only part of the existing recovery
@@ -48,15 +52,15 @@ type HelperTargetRejectionRepository interface {
 type HelperRecoveryObservation interface {
 	ReadPhase(context.Context) (string, error)
 	Entries(context.Context) (HelperRecoveryEntries, error)
-	MatchesTree(context.Context, HelperRecoveryEntry, HelperBuild) (bool, error)
-	VerifyTree(context.Context, HelperRecoveryEntry, HelperBuild) error
+	MatchesTree(context.Context, HelperRecoveryEntry, release.HelperBuild) (bool, error)
+	VerifyTree(context.Context, HelperRecoveryEntry, release.HelperBuild) error
 }
 
 // HelperJournalObservationReader is only the existing bounded physical reader.
 // Composition must obtain it without weakening the original JournalAdmission.
 // In particular a pre-ACK observation cannot manufacture a writer admission.
 type HelperJournalObservationReader interface {
-	ReadHelper(context.Context) (*JournalView, error)
+	ReadHelper(context.Context) (*release.JournalView, error)
 }
 
 // HelperInstallationObservation exposes no effect-capable repository. ReadJournal
@@ -64,7 +68,7 @@ type HelperJournalObservationReader interface {
 // witness. The witness is observational and never authorizes a write or retry.
 type HelperInstallationObservation interface {
 	HelperRecoveryObservation
-	ReadJournal(context.Context) (*JournalView, error)
+	ReadJournal(context.Context) (*release.JournalView, error)
 }
 
 // HelperRelaunchEffects belongs to the SAME admitted native operation owner.
@@ -74,8 +78,8 @@ type HelperInstallationObservation interface {
 // Native composition retains the original deadline, routes and lease throughout.
 // These ports declare required effects; they do not supply a launch capability.
 type HelperRelaunchEffects interface {
-	SelfIdentity(context.Context) (HelperSelfIdentity, error)
-	LaunchTarget(context.Context, HelperSelfIdentity) error
+	SelfIdentity(context.Context) (release.HelperSelfIdentity, error)
+	LaunchTarget(context.Context, release.HelperSelfIdentity) error
 }
 
 // HelperRollbackRelaunchEffects launches the verified source restored into the

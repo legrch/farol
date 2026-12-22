@@ -9,11 +9,12 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
-type parserFunc func(context.Context, []byte) (port.HelperRequest, error)
+type parserFunc func(context.Context, []byte) (release.HelperRequest, error)
 
-func (f parserFunc) Parse(ctx context.Context, b []byte) (port.HelperRequest, error) {
+func (f parserFunc) Parse(ctx context.Context, b []byte) (release.HelperRequest, error) {
 	return f(ctx, b)
 }
 
@@ -25,19 +26,19 @@ type codecFixture struct {
 func (c codecFixture) Handoff(f port.HelperHandoffFrame) ([]byte, error)   { return c.handoff(f) }
 func (c codecFixture) Continue(b []byte) (port.HelperContinueFrame, error) { return c.continuation(b) }
 
-func requestFixture() port.HelperRequest {
+func requestFixture() release.HelperRequest {
 	location := "shared"
-	return port.HelperRequest{Schema: "farol.installed-update/1", Action: "apply", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
-		Source: port.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.2.7", BuildID: strings.Repeat("c", 64)},
-		Target: port.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.2.8", BuildID: strings.Repeat("e", 64)},
+	return release.HelperRequest{Schema: "farol.installed-update/1", Action: "apply", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
+		Source: release.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.2.7", BuildID: strings.Repeat("c", 64)},
+		Target: release.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.2.8", BuildID: strings.Repeat("e", 64)},
 		PID:    2345, ProcessStart: "Thu Oct 15 12:34:56 2026", WaitSeconds: 30, Relaunch: true, InstallLocation: &location,
-		Predecessor:   &port.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: port.HelperIdentity{Device: "1", Inode: "2"}},
-		LeaseIdentity: &port.HelperIdentity{Device: "1", Inode: "3"}}
+		Predecessor:   &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}},
+		LeaseIdentity: &release.HelperIdentity{Device: "1", Inode: "3"}}
 }
 
-func bindFixture(t *testing.T, r port.HelperRequest, c port.HelperProtocolCodec) *Service {
+func bindFixture(t *testing.T, r release.HelperRequest, c port.HelperProtocolCodec) *Service {
 	t.Helper()
-	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil }), Codecs{Protocol: c})
+	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codecs{Protocol: c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func requireFailure(t *testing.T, err error, code string, isInternal bool) {
 func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	r := requestFixture()
 	input := []byte("original request")
-	parser := parserFunc(func(_ context.Context, b []byte) (port.HelperRequest, error) {
+	parser := parserFunc(func(_ context.Context, b []byte) (release.HelperRequest, error) {
 		if string(b) != "original request" {
 			t.Fatal("wrong captured request")
 		}
@@ -203,8 +204,8 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 
 func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private adapter detail"} {
-		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
-			return port.HelperRequest{}, &inputapp.Failure{Code: code}
+		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
+			return release.HelperRequest{}, &inputapp.Failure{Code: code}
 		}), Codecs{Protocol: codecFixture{}})
 		if code == "input" || code == "acceptance" || code == "canceled" {
 			requireFailure(t, err, code, false)
@@ -213,12 +214,12 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { cancel(); return requestFixture(), nil }), Codecs{Protocol: codecFixture{}})
+	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { cancel(); return requestFixture(), nil }), Codecs{Protocol: codecFixture{}})
 	requireFailure(t, err, "canceled", false)
 	for _, size := range []int{0, 8193} {
-		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 			t.Fatal("out of bounds parsed")
-			return port.HelperRequest{}, nil
+			return release.HelperRequest{}, nil
 		}), Codecs{Protocol: codecFixture{}})
 		requireFailure(t, err, "input", false)
 	}
@@ -309,7 +310,7 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	ctx := context.Background()
 	r := requestFixture()
 	r.Predecessor, r.LeaseIdentity = nil, nil
-	parser := parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil })
+	parser := parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil })
 	codec := &binderCodec{codecFixture: codecFixture{
 		handoff: func(f port.HelperHandoffFrame) ([]byte, error) { return []byte(f.Phase + "\n"), nil },
 		continuation: func([]byte) (port.HelperContinueFrame, error) {
@@ -340,7 +341,7 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	if string(slot) != string(wantSlot) || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
 		t.Fatalf("slot %q %v used %v", slot, err, codec.used)
 	}
-	self := port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
+	self := release.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
 	codec.used = nil
 	arguments, err := bound.BuildRelaunchArguments(ctx, "completed", self)
 	wantArguments, wantErr := relaunch(service, ctx, "completed", self, codec)
@@ -357,13 +358,13 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	requireFailure(t, err, "input", false)
 }
 
-func boundRequest(s *Service, ctx context.Context) (port.HelperRequest, error) {
+func boundRequest(s *Service, ctx context.Context) (release.HelperRequest, error) {
 	result, err := s.Request(ctx, RequestQuery{})
 	if (result == nil) == (err == nil) {
 		panic("request result and error disagree")
 	}
 	if err != nil {
-		return port.HelperRequest{}, err
+		return release.HelperRequest{}, err
 	}
 	return result.Request, nil
 }
@@ -401,7 +402,7 @@ func slotBinding(s *Service, ctx context.Context, codec port.HelperSlotBindingCo
 	return result.Bytes, nil
 }
 
-func relaunch(s *Service, ctx context.Context, completion string, helper port.HelperSelfIdentity, codec port.HelperRelaunchCodec) ([]string, error) {
+func relaunch(s *Service, ctx context.Context, completion string, helper release.HelperSelfIdentity, codec port.HelperRelaunchCodec) ([]string, error) {
 	with := *s
 	with.relaunch = codec
 	result, err := with.BuildRelaunchArguments(ctx, BuildRelaunchArgumentsQuery{Completion: completion, Helper: helper})
@@ -440,7 +441,7 @@ func TestBindClassifiesTheParserFailure(t *testing.T) {
 	} {
 		for _, canceled := range []bool{false, true} {
 			ctx, cancel := context.WithCancel(context.Background())
-			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 				if canceled {
 					cancel()
 				}

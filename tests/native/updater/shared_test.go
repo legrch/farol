@@ -40,7 +40,7 @@ type sharedProbeJournal struct {
 	allowPrepared bool
 }
 
-func (j *sharedProbeJournal) CompareAndSwap(ctx context.Context, revision string, value release.Journal) (*releaseport.JournalView, error) {
+func (j *sharedProbeJournal) CompareAndSwap(ctx context.Context, revision string, value release.Journal) (*release.JournalView, error) {
 	j.calls++
 	j.value = value
 	if j.allowPrepared && j.calls == 1 && value.Phase == "prepared" {
@@ -64,25 +64,25 @@ func (r *sharedProbeRuntime) WritePhase(context.Context, string) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) Exchange(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, releaseport.HelperIdentity, releaseport.HelperIdentity) error {
+func (r *sharedProbeRuntime) Exchange(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
 	r.exchanges++
 	return errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) Rename(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, releaseport.HelperIdentity) error {
+func (r *sharedProbeRuntime) Rename(context.Context, releaseport.HelperRecoveryEntry, releaseport.HelperRecoveryEntry, release.HelperIdentity) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) RejectTarget(context.Context, releaseport.HelperIdentity) error {
+func (r *sharedProbeRuntime) RejectTarget(context.Context, release.HelperIdentity) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }
 
 // The probe supplies no launch: any measurement or launch is a barrier effect.
-func (r *sharedProbeRuntime) SelfIdentity(context.Context) (releaseport.HelperSelfIdentity, error) {
+func (r *sharedProbeRuntime) SelfIdentity(context.Context) (release.HelperSelfIdentity, error) {
 	r.otherEffects++
-	return releaseport.HelperSelfIdentity{}, errSharedProbeWriteBarrier
+	return release.HelperSelfIdentity{}, errSharedProbeWriteBarrier
 }
-func (r *sharedProbeRuntime) LaunchTarget(context.Context, releaseport.HelperSelfIdentity) error {
+func (r *sharedProbeRuntime) LaunchTarget(context.Context, release.HelperSelfIdentity) error {
 	r.otherEffects++
 	return errSharedProbeWriteBarrier
 }

@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // HelperRecoveryEntry names only existing fixed entries, never caller paths.
@@ -19,45 +19,13 @@ const (
 
 type HelperRecoveryEntrySnapshot struct {
 	Present, Directory, OwnedByEffectiveUser bool
-	Identity                                 HelperIdentity
+	Identity                                 release.HelperIdentity
 }
 
 // HelperRecoveryEntries is one complete coherent nofollow observation of all
 // five fixed names. Present=false proves absence, never an unreadable entry.
 type HelperRecoveryEntries struct {
 	App, Staged, Previous, Failed, RejectedTarget HelperRecoveryEntrySnapshot
-}
-
-// HelperRecoveryFailure classifies an original helper refusal or a retained
-// native/internal outcome. Cause preserves dependency provenance without putting
-// private paths, bytes or syscall messages into Error's safe closed text.
-type HelperRecoveryFailure struct {
-	Code, Phase         string
-	Internal, Uncertain bool
-	Cause               error
-}
-
-func (*HelperRecoveryFailure) Error() string { return "helper_recovery_failure" }
-func (f *HelperRecoveryFailure) Unwrap() error {
-	if f == nil {
-		return nil
-	}
-	return f.Cause
-}
-
-// Kind classifies the failure for the kernel walk with the existing flags:
-// nil or Uncertain is Unknown, Internal is Failed (a certain native or internal
-// outcome that is no clean refusal) and anything else is an original refusal.
-// Phase records where the failure happened; it does not change the kind.
-func (f *HelperRecoveryFailure) Kind() failure.Kind {
-	switch {
-	case f == nil || f.Uncertain:
-		return failure.Unknown
-	case f.Internal:
-		return failure.Failed
-	default:
-		return failure.Refused
-	}
 }
 
 // HelperRecoveryRuntime borrows real serialized route/lease/slot/admission
@@ -73,12 +41,12 @@ type HelperRecoveryRuntime interface {
 	Entries(context.Context) (HelperRecoveryEntries, error)
 	// MatchesTree returns false only for an original verification Refusal.
 	// Internal, syscall, cleanup and cancellation failures remain errors.
-	MatchesTree(context.Context, HelperRecoveryEntry, HelperBuild) (bool, error)
+	MatchesTree(context.Context, HelperRecoveryEntry, release.HelperBuild) (bool, error)
 	// VerifyTree performs complete digest plus plist/build verification.
-	VerifyTree(context.Context, HelperRecoveryEntry, HelperBuild) error
+	VerifyTree(context.Context, HelperRecoveryEntry, release.HelperBuild) error
 	Fence(context.Context) error
-	Rename(context.Context, HelperRecoveryEntry, HelperRecoveryEntry, HelperIdentity) error
-	Exchange(context.Context, HelperRecoveryEntry, HelperRecoveryEntry, HelperIdentity, HelperIdentity) error
+	Rename(context.Context, HelperRecoveryEntry, HelperRecoveryEntry, release.HelperIdentity) error
+	Exchange(context.Context, HelperRecoveryEntry, HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error
 	// WritePhase durably writes the same journal through its existing owner.
 	WritePhase(context.Context, string) error
 }

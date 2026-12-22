@@ -2,10 +2,12 @@ package updater
 
 import (
 	"errors"
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
+	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // join is nil without a cause and passes a single sent refusal unchanged;
@@ -20,7 +22,7 @@ func TestJoinPassesOnlyALoneSentRefusal(t *testing.T) {
 	}
 	cleanup := errors.New("private cleanup")
 	got := join(false, sent, cleanup)
-	var f *port.UpdaterFailure
+	var f *outcome.Failure
 	if !errors.As(got, &f) || !f.Uncertain() || !errors.Is(got, cleanup) {
 		t.Fatalf("a refusal beside a cleanup failure was not unknown: %#v", got)
 	}
@@ -39,7 +41,7 @@ func TestJoinPassesOnlyALoneSentRefusal(t *testing.T) {
 func TestCallContainsPanics(t *testing.T) {
 	cause := errors.New("private-panic /never-in-public-text")
 	err := call(func() error { panic(cause) })
-	var f *port.UpdaterFailure
+	var f *outcome.Failure
 	if !errors.As(err, &f) || !f.Uncertain() || !errors.Is(err, cause) || strings.Contains(err.Error(), "private") {
 		t.Fatalf("panic not contained: %#v", err)
 	}
@@ -54,5 +56,30 @@ func TestCallContainsPanics(t *testing.T) {
 	}
 	if fail(false).Error() != "release_closed_helper_refused_or_unknown" {
 		t.Fatal("outer text")
+	}
+}
+
+func TestUpdaterLogCodePrefersTheExecutionOwner(t *testing.T) {
+	execution := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	native := &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
+	var typedNil *executionapp.Failure
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{nil, "helper_failed"},
+		{errors.New("private"), "helper_failed"},
+		{typedNil, "helper_failed"},
+		{execution, "operation_exists"},
+		{native, "digest"},
+		{outcome.Fail(true, execution), "operation_exists"},
+		{outcome.Fail(true, errors.New("private"), native), "digest"},
+		{errors.Join(native, execution), "operation_exists"},
+		{&recovery.Failure{Phase: "refused", Code: "recovery_pair"}, "helper_failed"},
+		{&executionapp.Failure{Phase: "refused", Code: "", Cause: native}, ""},
+	} {
+		if got := logCode(tc.err); got != tc.want {
+			t.Fatalf("logCode(%v) = %q, want %q", tc.err, got, tc.want)
+		}
 	}
 }

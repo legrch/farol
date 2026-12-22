@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type ApplyCommand struct{}
@@ -110,7 +111,7 @@ func (s *Service) apply(ctx context.Context) (result *ApplyResult, failure error
 	return &ApplyResult{Result: Result{Phase: o.phase}}, nil
 }
 
-func (o *operation) reject(target, source port.HelperIdentity) (*ApplyResult, error) {
+func (o *operation) reject(target, source release.HelperIdentity) (*ApplyResult, error) {
 	e, err := o.entries()
 	if err != nil {
 		return nil, err

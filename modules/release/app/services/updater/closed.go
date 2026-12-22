@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
@@ -14,8 +15,8 @@ import (
 type closedDependencies struct {
 	take      func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error)
 	borrow    func(port.UpdaterLease, func() error) error
-	open      func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error)
-	admission func(port.UpdaterFiles, port.UpdaterLease, port.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error)
+	open      func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error)
+	admission func(port.UpdaterFiles, port.UpdaterLease, release.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error)
 	// ready completes pre-ACK application readiness inside the borrowed routes.
 	// The updater wraps ONLY the preflight scope (observation-only); it ends
 	// before the ready frame and is never the post-continuation callback scope.
@@ -29,7 +30,7 @@ type closedDependencies struct {
 // shared are the protocol, Milestone, clock and gate owners of both updaters.
 type shared struct {
 	bind      func(context.Context, []byte) (port.UpdaterProtocol, error)
-	milestone func(context.Context, port.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error)
+	milestone func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error)
 	clock     port.UpdaterClock
 	gates     port.UpdaterGates
 }
@@ -43,7 +44,7 @@ func (d shared) state(s state) *state { return newState(d.gates, d.clock, s) }
 // deliberately unsupported. Relaunch is deliberately unselected: its gate is
 // CLOSED. Everything else is refused before any IO or frame, so no later step
 // can reach a launch effect.
-func closedValid(r port.HelperRequest) bool {
+func closedValid(r release.HelperRequest) bool {
 	return r.Predecessor != nil && r.LeaseIdentity != nil && r.InstallLocation != nil && r.Predecessor.Kind == "confirmed_closed" && (r.Action == "apply" || r.Action == "rollback") && !r.Relaunch
 }
 

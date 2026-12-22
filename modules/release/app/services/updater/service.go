@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
@@ -94,10 +95,10 @@ func (s *Service) live() liveDependencies {
 }
 
 // measure observes this very process for a relaunch hint.
-func (s *Service) measure(ctx context.Context, until time.Time) (port.HelperSelfIdentity, error) {
+func (s *Service) measure(ctx context.Context, until time.Time) (release.HelperSelfIdentity, error) {
 	pid, probe, err := s.dependencies.Custody.Self()
 	if err != nil {
-		return port.HelperSelfIdentity{}, err
+		return release.HelperSelfIdentity{}, err
 	}
 	return s.dependencies.Waits.Measure(ctx, until, pid, probe, s.dependencies.Clock)
 }

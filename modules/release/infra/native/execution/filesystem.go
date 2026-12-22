@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
 	"github.com/legrch/farol/modules/release/infra/native/move"
 	treenative "github.com/legrch/farol/modules/release/infra/native/tree"
@@ -85,7 +86,7 @@ func snapshot(s entryState) port.HelperRecoveryEntrySnapshot {
 	}
 	return port.HelperRecoveryEntrySnapshot{Present: true, Directory: s.stat.Mode&unix.S_IFMT == unix.S_IFDIR,
 		OwnedByEffectiveUser: s.stat.Uid == uint32(os.Geteuid()),
-		Identity:             port.HelperIdentity{Device: strconv.FormatUint(uint64(s.stat.Dev), 10), Inode: strconv.FormatUint(s.stat.Ino, 10)}}
+		Identity:             release.HelperIdentity{Device: strconv.FormatUint(uint64(s.stat.Dev), 10), Inode: strconv.FormatUint(s.stat.Ino, 10)}}
 }
 
 func (r *runtime) Entries(ctx context.Context) (port.HelperRecoveryEntries, error) {
@@ -145,7 +146,7 @@ func pureIdentityRefusal(err error) bool {
 // tree opens only the chosen fixed directory under its borrowed pinned parent.
 // It owns and closes that newly opened handle; cancellation cannot abandon it.
 // A negative match is returned only after all owned cleanup and final fencing.
-func (r *runtime) tree(ctx context.Context, entry port.HelperRecoveryEntry, build port.HelperBuild, code ...*string) (negative bool, result error) {
+func (r *runtime) tree(ctx context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild, code ...*string) (negative bool, result error) {
 	if entry == port.RejectedTarget {
 		return false, fail("input", false, false, nil)
 	}
@@ -159,7 +160,7 @@ func (r *runtime) tree(ctx context.Context, entry port.HelperRecoveryEntry, buil
 // image retains the original before/held/named tree and identity checks for a
 // fixed app role or internally generated private capture. No path comes from
 // request data. An optional callback borrows the verified opened image.
-func (r *runtime) image(ctx context.Context, location move.Location, build port.HelperBuild, fn func(*os.File, port.HelperIdentity) error, code ...*string) (negative bool, result error) {
+func (r *runtime) image(ctx context.Context, location move.Location, build release.HelperBuild, fn func(*os.File, release.HelperIdentity) error, code ...*string) (negative bool, result error) {
 	setCode := func(value string) {
 		if len(code) == 1 && code[0] != nil {
 			*code[0] = value
@@ -268,12 +269,12 @@ func inspectedTreeCode(err error) string {
 	return "tree_mismatch"
 }
 
-func (r *runtime) MatchesTree(ctx context.Context, entry port.HelperRecoveryEntry, build port.HelperBuild) (bool, error) {
+func (r *runtime) MatchesTree(ctx context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
 	negative := false
 	err := r.invoke(ctx, "", func(c context.Context) error { var err error; negative, err = r.tree(c, entry, build); return err })
 	return err == nil && !negative, err
 }
-func (r *runtime) VerifyTree(ctx context.Context, entry port.HelperRecoveryEntry, build port.HelperBuild) error {
+func (r *runtime) VerifyTree(ctx context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) error {
 	return r.invoke(ctx, "", func(c context.Context) error {
 		code := "tree_mismatch"
 		negative, err := r.tree(c, entry, build, &code)
@@ -287,13 +288,13 @@ func (r *runtime) VerifyTree(ctx context.Context, entry port.HelperRecoveryEntry
 	})
 }
 
-func (r *runtime) Rename(ctx context.Context, from, to port.HelperRecoveryEntry, expected port.HelperIdentity) error {
-	return r.move(ctx, from, to, expected, port.HelperIdentity{}, false)
+func (r *runtime) Rename(ctx context.Context, from, to port.HelperRecoveryEntry, expected release.HelperIdentity) error {
+	return r.move(ctx, from, to, expected, release.HelperIdentity{}, false)
 }
-func (r *runtime) Exchange(ctx context.Context, left, right port.HelperRecoveryEntry, leftID, rightID port.HelperIdentity) error {
+func (r *runtime) Exchange(ctx context.Context, left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return r.move(ctx, left, right, leftID, rightID, true)
 }
-func (r *runtime) move(ctx context.Context, left, right port.HelperRecoveryEntry, leftID, rightID port.HelperIdentity, exchange bool) error {
+func (r *runtime) move(ctx context.Context, left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity, exchange bool) error {
 	kind := "rename:"
 	if exchange {
 		kind = "exchange:"
@@ -311,7 +312,7 @@ func (r *runtime) move(ctx context.Context, left, right port.HelperRecoveryEntry
 		if err != nil {
 			return err
 		}
-		identity := func(i port.HelperIdentity) move.Identity {
+		identity := func(i release.HelperIdentity) move.Identity {
 			return move.Identity{Device: i.Device, Inode: i.Inode}
 		}
 		var op *move.Operation

@@ -44,7 +44,7 @@ func (Installation) OpenJournal(ctx context.Context, directory string, operation
 
 // OpenRejection opens the target rejection record over the borrowed operation
 // directory with the same admission.
-func (Installation) OpenRejection(ctx context.Context, f port.UpdaterFiles, binding port.JournalDirectory, operation release.Operation, admission port.JournalAdmission, until time.Time) (port.UpdaterRejection, error) {
+func (Installation) OpenRejection(ctx context.Context, f port.UpdaterFiles, binding release.JournalDirectory, operation release.Operation, admission port.JournalAdmission, until time.Time) (port.UpdaterRejection, error) {
 	borrowed, err := files(f)
 	if err != nil {
 		return nil, err

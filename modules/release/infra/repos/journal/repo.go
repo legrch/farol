@@ -46,7 +46,7 @@ type Repo struct {
 	operation       release.Operation
 	admission       port.JournalAdmission
 	observation     port.HelperJournalObservationAdmission
-	gate            port.StateGate
+	gate            release.StateGate
 	closed, unknown bool
 	closeErr        error
 	// Deterministic test-only fault/race checkpoints. Production leaves nil.
@@ -64,7 +64,7 @@ var _ port.JournalRepository = (*Repo)(nil)
 // Admission must not recursively acquire that gate during its callbacks.
 func New(ctx context.Context, directory string, operation release.Operation, admission port.JournalAdmission) (*Repo, error) {
 	if admission == nil {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
 	return openRepository(ctx, directory, operation, admission, nil)
 }
@@ -73,16 +73,16 @@ func New(ctx context.Context, directory string, operation release.Operation, adm
 // physical parsing/opening code, never a weakened writer or an exported Repo.
 func openRepository(ctx context.Context, directory string, operation release.Operation, admission port.JournalAdmission, observation port.HelperJournalObservationAdmission) (repo *Repo, result error) {
 	if ctx == nil || (admission == nil) == (observation == nil) {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
-	var gate port.StateGate
+	var gate release.StateGate
 	if admission != nil {
 		gate = admission.JournalGate()
 	} else {
 		gate = observation.JournalGate()
 	}
 	if gate == nil {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
 	if _, err := codec.EncodeJournal(record(release.Journal{Operation: operation, Phase: "prepared"})); err != nil {
 		return nil, err
@@ -90,44 +90,44 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 	gate.Lock()
 	defer gate.Unlock()
 	if ctx.Err() != nil {
-		return nil, port.JournalCancelled
+		return nil, release.JournalCancelled
 	}
 	if admission != nil && admission.JournalUnknown(operation) || observation != nil && observation.JournalUnknown(operation) {
-		return nil, port.JournalUnknown
+		return nil, release.JournalUnknown
 	}
 	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory || filepath.Base(directory) != operation.ID {
-		return nil, port.JournalPathInvalid
+		return nil, release.JournalPathInvalid
 	}
 	canonical, err := filepath.EvalSymlinks(directory)
 	if err != nil || canonical != directory {
-		return nil, port.JournalPathInvalid
+		return nil, release.JournalPathInvalid
 	}
 	named, err := os.Lstat(directory)
 	if err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	before, ok := metadata(named)
 	if !ok || !privateDirectory(named, before) {
-		return nil, port.JournalPathInvalid
+		return nil, release.JournalPathInvalid
 	}
 	anchorPath := filepath.Dir(directory)
 	anchorInfo, err := os.Lstat(anchorPath)
 	if err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	anchorState, ok := metadata(anchorInfo)
 	if !ok || !privateDirectory(anchorInfo, anchorState) {
-		return nil, port.JournalPathInvalid
+		return nil, release.JournalPathInvalid
 	}
 	ancestor, err := os.OpenFile(anchorPath, directoryFlags(), 0)
 	if err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	owned := false
 	defer func() {
 		if !owned {
 			if err := ancestor.Close(); err != nil {
-				result = journalFailure(port.JournalUnavailable, result, err)
+				result = journalFailure(release.JournalUnavailable, result, err)
 				if admission != nil {
 					admission.RetainJournalUnknown(operation)
 				} else {
@@ -138,7 +138,7 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 	}()
 	root, err := os.OpenRoot(directory)
 	if err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	parent, err := root.OpenFile(".", directoryFlags(), 0)
 	if err != nil {
@@ -150,7 +150,7 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 				observation.RetainJournalUnknown(operation)
 			}
 		}
-		return nil, journalFailure(port.JournalUnavailable, err, cleanup)
+		return nil, journalFailure(release.JournalUnavailable, err, cleanup)
 	}
 	r := &Repo{root: root, parent: parent, path: directory, directory: before.directoryObject(), operation: operation, admission: admission, observation: observation, gate: gate, ancestor: ancestor, ancestorPath: anchorPath, ancestorState: anchorState.directoryObject()}
 	if err := r.checkDirectory(); err != nil {
@@ -158,7 +158,7 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 		if a != nil || b != nil {
 			r.retainUnknown()
 		}
-		return nil, journalFailure(port.JournalChanged, err, a, b)
+		return nil, journalFailure(release.JournalChanged, err, a, b)
 	}
 	verify := func() error {
 		if admission != nil {
@@ -168,21 +168,21 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 	}
 	if err := verify(); err != nil {
 		r.retainUnknown()
-		return nil, journalFailure(port.JournalUnproven, err, parent.Close(), root.Close())
+		return nil, journalFailure(release.JournalUnproven, err, parent.Close(), root.Close())
 	}
 	if ctx.Err() != nil {
 		a, b := parent.Close(), root.Close()
 		if a != nil || b != nil {
 			r.retainUnknown()
 		}
-		return nil, journalFailure(port.JournalCancelled, a, b)
+		return nil, journalFailure(release.JournalCancelled, a, b)
 	}
 	owned = true
 	return r, nil
 }
 
-func (r *Repo) identity() port.JournalDirectory {
-	return port.JournalDirectory{Device: strconv.FormatUint(r.directory.Device, 10), Inode: strconv.FormatUint(r.directory.Inode, 10), ParentDevice: strconv.FormatUint(r.ancestorState.Device, 10), ParentInode: strconv.FormatUint(r.ancestorState.Inode, 10)}
+func (r *Repo) identity() release.JournalDirectory {
+	return release.JournalDirectory{Device: strconv.FormatUint(r.directory.Device, 10), Inode: strconv.FormatUint(r.directory.Inode, 10), ParentDevice: strconv.FormatUint(r.ancestorState.Device, 10), ParentInode: strconv.FormatUint(r.ancestorState.Inode, 10)}
 }
 
 func privateDirectory(info os.FileInfo, state fileState) bool {
@@ -199,38 +199,38 @@ func privateFile(info os.FileInfo, state fileState) bool {
 func (r *Repo) checkDirectory() error {
 	canonical, err := filepath.EvalSymlinks(r.path)
 	if err != nil || canonical != r.path {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	anchorNamed, err := os.Lstat(r.ancestorPath)
 	if err != nil {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	anchorHeld, err := r.ancestor.Stat()
 	if err != nil {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	for _, info := range []os.FileInfo{anchorNamed, anchorHeld} {
 		state, ok := metadata(info)
 		if !ok || !privateDirectory(info, state) || state.directoryObject() != r.ancestorState {
-			return port.JournalChanged
+			return release.JournalChanged
 		}
 	}
 	named, err := os.Lstat(r.path)
 	if err != nil {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	held, err := r.parent.Stat()
 	if err != nil {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	rootInfo, err := r.root.Lstat(".")
 	if err != nil {
-		return port.JournalChanged
+		return release.JournalChanged
 	}
 	for _, info := range []os.FileInfo{named, held, rootInfo} {
 		state, ok := metadata(info)
 		if !ok || !privateDirectory(info, state) || state.directoryObject() != r.directory {
-			return port.JournalChanged
+			return release.JournalChanged
 		}
 	}
 	return nil
@@ -250,7 +250,7 @@ func (r *Repo) retainUnknown() error {
 	} else {
 		r.observation.RetainJournalUnknown(r.operation)
 	}
-	return port.JournalUnknown
+	return release.JournalUnknown
 }
 
 func (r *Repo) Close() error {
@@ -269,7 +269,7 @@ func (r *Repo) closeLocked() error {
 	a, b, c := r.parent.Close(), r.root.Close(), r.ancestor.Close()
 	if a != nil || b != nil || c != nil {
 		r.retainUnknown()
-		r.closeErr = journalFailure(port.JournalUnavailable, a, b, c)
+		r.closeErr = journalFailure(release.JournalUnavailable, a, b, c)
 	}
 	return r.closeErr
 }

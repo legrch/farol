@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type JSONDecoder struct{}
@@ -18,8 +19,8 @@ type JSONDecoder struct{}
 var _ port.HelperInputDecoder = JSONDecoder{}
 var errInput = errors.New("input")
 
-func (JSONDecoder) Decode(input []byte) (port.HelperRequest, error) {
-	var r port.HelperRequest
+func (JSONDecoder) Decode(input []byte) (release.HelperRequest, error) {
+	var r release.HelperRequest
 	if len(input) < 1 || len(input) > 8192 || !utf8.Valid(input) || !safeEscapes(input) {
 		return r, errInput
 	}
@@ -28,50 +29,50 @@ func (JSONDecoder) Decode(input []byte) (port.HelperRequest, error) {
 		[]string{"installLocation", "predecessor", "leaseIdentity", "relaunchPresentation"})
 	if !ok || !texts(m, map[string]*string{"schema": &r.Schema, "action": &r.Action, "home": &r.Home, "operationId": &r.OperationID, "processStart": &r.ProcessStart}) ||
 		!build(m["source"], &r.Source) || !build(m["target"], &r.Target) || !drain(m["drain"], &r.Drain) {
-		return port.HelperRequest{}, errInput
+		return release.HelperRequest{}, errInput
 	}
 	var err error
 	r.PID, err = strconv.ParseInt(string(bytes.TrimSpace(m["pid"])), 10, 64)
 	if err != nil {
-		return port.HelperRequest{}, errInput
+		return release.HelperRequest{}, errInput
 	}
 	r.WaitSeconds, err = strconv.Atoi(string(bytes.TrimSpace(m["waitSeconds"])))
 	if err != nil {
-		return port.HelperRequest{}, errInput
+		return release.HelperRequest{}, errInput
 	}
 	switch string(bytes.TrimSpace(m["relaunch"])) {
 	case "true":
 		r.Relaunch = true
 	case "false":
 	default:
-		return port.HelperRequest{}, errInput
+		return release.HelperRequest{}, errInput
 	}
 	if raw, present := m["installLocation"]; present {
 		var v string
 		if !text(raw, &v) {
-			return port.HelperRequest{}, errInput
+			return release.HelperRequest{}, errInput
 		}
 		r.InstallLocation = &v
 	}
 	if raw, present := m["relaunchPresentation"]; present {
 		var v string
 		if !text(raw, &v) {
-			return port.HelperRequest{}, errInput
+			return release.HelperRequest{}, errInput
 		}
 		r.RelaunchPresentation = &v
 	}
 	if raw, present := m["predecessor"]; present {
-		v := new(port.HelperPredecessor)
+		v := new(release.HelperPredecessor)
 		p, ok := object(raw, []string{"kind", "startedAt", "lastQuitSha256", "stateIdentity"}, nil)
 		if !ok || !texts(p, map[string]*string{"kind": &v.Kind, "startedAt": &v.StartedAt, "lastQuitSha256": &v.LastQuitSHA256}) || !identity(p["stateIdentity"], &v.StateIdentity) {
-			return port.HelperRequest{}, errInput
+			return release.HelperRequest{}, errInput
 		}
 		r.Predecessor = v
 	}
 	if raw, present := m["leaseIdentity"]; present {
-		v := new(port.HelperIdentity)
+		v := new(release.HelperIdentity)
 		if !identity(raw, v) {
-			return port.HelperRequest{}, errInput
+			return release.HelperRequest{}, errInput
 		}
 		r.LeaseIdentity = v
 	}
@@ -141,17 +142,17 @@ func texts(m map[string]json.RawMessage, fields map[string]*string) bool {
 	return true
 }
 
-func build(raw []byte, out *port.HelperBuild) bool {
+func build(raw []byte, out *release.HelperBuild) bool {
 	m, ok := object(raw, []string{"digest", "version", "buildId"}, nil)
 	return ok && texts(m, map[string]*string{"digest": &out.Digest, "version": &out.Version, "buildId": &out.BuildID})
 }
 
-func drain(raw []byte, out *port.HelperDrain) bool {
+func drain(raw []byte, out *release.HelperDrain) bool {
 	m, ok := object(raw, []string{"status", "acceptedSource", "acceptedTarget"}, nil)
 	return ok && texts(m, map[string]*string{"status": &out.Status, "acceptedSource": &out.AcceptedSource, "acceptedTarget": &out.AcceptedTarget})
 }
 
-func identity(raw []byte, out *port.HelperIdentity) bool {
+func identity(raw []byte, out *release.HelperIdentity) bool {
 	m, ok := object(raw, []string{"device", "inode"}, nil)
 	return ok && texts(m, map[string]*string{"device": &out.Device, "inode": &out.Inode})
 }

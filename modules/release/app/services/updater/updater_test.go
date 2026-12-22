@@ -24,6 +24,7 @@ import (
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
@@ -144,7 +145,7 @@ func TestClosedHelperNativeChild(t *testing.T) {
 	}
 	err := withClosed(context.Background(), until, func(scope helper) error {
 		receipt.Callback = true
-		return scope.withFiles(context.Background(), func(ctx context.Context, files port.UpdaterFiles, request port.HelperRequest, bound time.Time) error {
+		return scope.withFiles(context.Background(), func(ctx context.Context, files port.UpdaterFiles, request release.HelperRequest, bound time.Time) error {
 			if !bound.Equal(until) {
 				return errors.New("fixture bound changed")
 			}

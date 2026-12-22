@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 )
@@ -19,11 +20,11 @@ import (
 // here is a symbolic port, not record durability or installation authority.
 type rejectionFixture struct {
 	calls    int
-	expected port.HelperIdentity
+	expected release.HelperIdentity
 	record   func(context.Context) error
 }
 
-func (f *rejectionFixture) Record(ctx context.Context, expected port.HelperIdentity) error {
+func (f *rejectionFixture) Record(ctx context.Context, expected release.HelperIdentity) error {
 	f.calls++
 	f.expected = expected
 	if f.record != nil {
@@ -94,9 +95,9 @@ func TestPrepareNeverAdoptsExistingOrInvalidJournal(t *testing.T) {
 
 func TestPrepareFinalFenceCannotClearConfirmedPersistence(t *testing.T) {
 	f, _ := installationFixture(t)
-	cause := &port.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
+	cause := &release.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
 	original := f.config.Reverify
-	f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+	f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 		if err := original(ctx, request); err != nil {
 			return err
 		}
@@ -144,7 +145,7 @@ func TestRejectedTargetUsesCapturedPortOnceAndRetainsLaterFailure(t *testing.T) 
 	for _, kind := range []string{"complete", "repeat", "canceled", "opaque", "callback", "final-fence"} {
 		t.Run(kind, func(t *testing.T) {
 			f, rejection := installationFixture(t)
-			expected := port.HelperIdentity{Device: "1", Inode: "42"}
+			expected := release.HelperIdentity{Device: "1", Inode: "42"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			cause := errors.New("symbolic record result lost")
@@ -156,9 +157,9 @@ func TestRejectedTargetUsesCapturedPortOnceAndRetainsLaterFailure(t *testing.T) 
 			}
 			if kind == "final-fence" {
 				original := f.config.Reverify
-				f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+				f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 					if rejection.calls != 0 {
-						return &port.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused", Cause: cause}
+						return &release.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused", Cause: cause}
 					}
 					return original(ctx, request)
 				}
@@ -212,14 +213,14 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 			must(t, err)
 			identity := compositionIdentity(t, file)
 			must(t, file.Close())
-			expected := port.HelperIdentity{Device: identity.Device, Inode: identity.Inode}
+			expected := release.HelperIdentity{Device: identity.Device, Inode: identity.Inode}
 			repo, err := rejection.New(context.Background(), f.config.Files.Operation, f.owner.directory, operation(f.config.Request), f.owner, f.config.Until)
 			must(t, err)
 			t.Cleanup(func() { must(t, repo.Close()) })
 			f.config.Rejection = repo
-			cause := &port.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
+			cause := &release.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
 			original := f.config.Reverify
-			f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+			f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 				if err := original(ctx, request); err != nil {
 					return err
 				}
@@ -257,7 +258,7 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 			}
 			if finalRefusal {
 				_, err = f.repo.CompareAndSwap(context.Background(), view.Revision, *view.Value)
-				if !errors.Is(err, port.JournalUnknown) {
+				if !errors.Is(err, release.JournalUnknown) {
 					t.Fatal("same journal owner cleared post-record uncertainty")
 				}
 			}

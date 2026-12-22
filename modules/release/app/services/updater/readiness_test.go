@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	release "github.com/legrch/farol/modules/release/domain"
@@ -13,7 +14,7 @@ import (
 
 func TestClosedHelperJournalObservationAdmissionRefusals(t *testing.T) {
 	op := release.Operation{ID: strings.Repeat("1", 32)}
-	binding := port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
+	binding := release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
 	if _, writer := any(&journalObservation{}).(port.JournalAdmission); writer {
 		t.Fatal("observation admission impersonates the writer admission")
 	}
@@ -68,7 +69,7 @@ type fakeGate struct{}
 func (*fakeGate) Lock()   {}
 func (*fakeGate) Unlock() {}
 
-func closedHelperRequestFixtureParsed(t *testing.T) port.HelperRequest {
+func closedHelperRequestFixtureParsed(t *testing.T) release.HelperRequest {
 	t.Helper()
 	f := newClosedHelperFixture(t)
 	if err := f.run(context.Background(), nil); err != nil {
@@ -139,7 +140,7 @@ func (m inspectMilestone) Inspect(context.Context, port.HelperInstallationObserv
 // keeps every other failure and any sticky uncertainty unknown.
 func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 	request := closedHelperRequestFixtureParsed(t)
-	binding := port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
+	binding := release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}
 	clean := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
 	for _, tc := range []struct {
 		name      string
@@ -186,7 +187,7 @@ func TestReadyRecordsOnlyACleanInspectRefusal(t *testing.T) {
 					t.Fatalf("clean refusal not recorded: %v %#v", ready, err)
 				}
 			default:
-				var outer *port.UpdaterFailure
+				var outer *outcome.Failure
 				if ready != nil || !errors.As(err, &outer) {
 					t.Fatalf("failure escaped classification: %v %#v", ready, err)
 				}

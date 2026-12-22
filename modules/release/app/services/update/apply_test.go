@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Policy-port evidence only: no package, helper, filesystem or installed effects.
@@ -113,7 +114,7 @@ func TestHandoffNeverReplaysAfterAcceptedUnknownOrMalformedResult(t *testing.T) 
 		{"invalid decision", &port.Handoff{Decision: 99}, nil, "failed"},
 		{"unbound blocker", &port.Handoff{Decision: port.Blocked}, nil, "failed"},
 		{"private blocker text", &port.Handoff{Decision: port.Blocked, Code: "private fixture text"}, nil, "failed"},
-		{"error after dispatch", nil, &port.Failure{Code: "UPDATE_WORK_PENDING"}, "failed"},
+		{"error after dispatch", nil, &release.Refusal{Code: "UPDATE_WORK_PENDING"}, "failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, r, _ := fixture()

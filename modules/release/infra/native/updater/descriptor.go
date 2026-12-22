@@ -7,6 +7,7 @@ package updater
 import (
 	"os"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
 	"github.com/legrch/farol/modules/release/infra/native/channel"
 	"golang.org/x/sys/unix"
@@ -54,11 +55,11 @@ func inspectRole(file *os.File, want int) (r role, err error) {
 	r.file = file
 	r.number = -1
 	if file == nil {
-		return r, port.UpdaterFail(false)
+		return r, outcome.Fail(false)
 	}
 	raw, e := file.SyscallConn()
 	if e != nil {
-		return r, port.UpdaterFail(true, e)
+		return r, outcome.Fail(true, e)
 	}
 	var inner error
 	e = raw.Control(func(fd uintptr) {
@@ -66,10 +67,10 @@ func inspectRole(file *os.File, want int) (r role, err error) {
 		inner = unix.Fstat(int(fd), &r.stat)
 		r.inspected = inner == nil
 		if int(fd) != want {
-			inner = port.UpdaterJoin(false, inner, port.UpdaterFail(false))
+			inner = outcome.Join(false, inner, outcome.Fail(false))
 		}
 	})
-	return r, port.UpdaterJoin(false, e, inner)
+	return r, outcome.Join(false, e, inner)
 }
 
 // leaseCloseOnExec adds FD_CLOEXEC to the borrowed fd5 only. Go's exec dup2s
@@ -79,23 +80,23 @@ func inspectRole(file *os.File, want int) (r role, err error) {
 // (offset, status flags, flock) stay untouched.
 func leaseCloseOnExec(file *os.File) error {
 	if file == nil {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	raw, err := file.SyscallConn()
 	if err != nil {
-		return port.UpdaterFail(true, err)
+		return outcome.Fail(true, err)
 	}
 	var inner error
 	err = raw.Control(func(fd uintptr) {
 		if fd != leaseFD {
-			inner = port.UpdaterFail(false)
+			inner = outcome.Fail(false)
 			return
 		}
 		if e := setCloseOnExec(fd); e != nil {
-			inner = port.UpdaterFail(false, e)
+			inner = outcome.Fail(false, e)
 		}
 	})
-	return port.UpdaterJoin(false, err, inner)
+	return outcome.Join(false, err, inner)
 }
 
 // setCloseOnExec reads F_GETFD and ORs in FD_CLOEXEC; nothing else.
@@ -113,11 +114,11 @@ func setCloseOnExec(fd uintptr) error {
 
 func borrowLease(file *os.File, fn func() error) error {
 	if file == nil {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	raw, err := file.SyscallConn()
 	if err != nil {
-		return port.UpdaterFail(true, err)
+		return outcome.Fail(true, err)
 	}
 	// RawConn.Control pins this exact descriptor only through its synchronous
 	// callback (Go syscall.RawConn). Keep the original bounded scope, including
@@ -125,19 +126,19 @@ func borrowLease(file *os.File, fn func() error) error {
 	var result error
 	err = raw.Control(func(fd uintptr) {
 		if fd != leaseFD {
-			result = port.UpdaterFail(false)
+			result = outcome.Fail(false)
 			return
 		}
 		// takeClosed already added FD_CLOEXEC before any request IO. Borrow
 		// only re-observes it; a cleared flag refuses before fn or any effect.
 		flags, e := unix.FcntlInt(fd, unix.F_GETFD, 0)
 		if e != nil || flags&unix.FD_CLOEXEC == 0 {
-			result = port.UpdaterFail(false, e)
+			result = outcome.Fail(false, e)
 			return
 		}
 		result = fn()
 	})
-	return port.UpdaterJoin(false, result, err)
+	return outcome.Join(false, result, err)
 }
 
 func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) {
@@ -148,30 +149,30 @@ func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) 
 		// same path.
 		leaseErr = leaseCloseOnExec(f.Lease)
 	}
-	result := port.UpdaterJoin(false, leaseErr)
+	result := outcome.Join(false, leaseErr)
 	seen := map[*os.File]bool{f.Lease: true}
 	transports := []*os.File{f.Request, f.ACK, f.Continuation}
 	wants := []int{requestFD, ackFD, continuationFD}
 	var consumed []role
 	for i, file := range transports {
 		if file == nil || seen[file] {
-			result = port.UpdaterJoin(false, result, port.UpdaterFail(false))
+			result = outcome.Join(false, result, outcome.Fail(false))
 			continue
 		}
 		seen[file] = true
 		r, err := inspectRole(file, wants[i])
-		result = port.UpdaterJoin(false, result, err)
+		result = outcome.Join(false, result, err)
 		// Never transfer the borrowed role or a demonstrable alias, even in a
 		// malformed trusted-launch call. No metadata check can prove dup
 		// uniqueness.
 		alias := r.inspected && held.inspected && r.stat.Dev == held.stat.Dev && r.stat.Ino == held.stat.Ino && r.stat.Mode&unix.S_IFMT == held.stat.Mode&unix.S_IFMT
 		if r.number == leaseFD || alias {
-			result = port.UpdaterJoin(false, result, port.UpdaterFail(true))
+			result = outcome.Join(false, result, outcome.Fail(true))
 			continue
 		}
 		consumed = append(consumed, r)
 		if !r.inspected || r.stat.Mode&unix.S_IFMT != unix.S_IFIFO && r.stat.Mode&unix.S_IFMT != unix.S_IFSOCK {
-			result = port.UpdaterJoin(false, result, port.UpdaterFail(false))
+			result = outcome.Join(false, result, outcome.Fail(false))
 		}
 	}
 	if result != nil {
@@ -179,7 +180,7 @@ func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) 
 	}
 	input, err := channel.TakeRequest(f.Request)
 	channels, other := channel.Take(f.ACK, f.Continuation)
-	return input, channels, port.UpdaterJoin(false, err, other)
+	return input, channels, outcome.Join(false, err, other)
 }
 
 // takeLive applies the closed role checks to the two live descriptors: fd3
@@ -191,15 +192,15 @@ func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
 	var consumed []role
 	for i, file := range []*os.File{f.Request, f.ACK} {
 		if file == nil || seen[file] {
-			result = port.UpdaterJoin(false, result, port.UpdaterFail(false))
+			result = outcome.Join(false, result, outcome.Fail(false))
 			continue
 		}
 		seen[file] = true
 		r, err := inspectRole(file, []int{requestFD, ackFD}[i])
-		result = port.UpdaterJoin(false, result, err)
+		result = outcome.Join(false, result, err)
 		consumed = append(consumed, r)
 		if !r.inspected || r.stat.Mode&unix.S_IFMT != unix.S_IFIFO && r.stat.Mode&unix.S_IFMT != unix.S_IFSOCK {
-			result = port.UpdaterJoin(false, result, port.UpdaterFail(false))
+			result = outcome.Join(false, result, outcome.Fail(false))
 		}
 	}
 	if result != nil {
@@ -207,7 +208,7 @@ func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
 	}
 	input, err := channel.TakeRequest(f.Request)
 	channels, other := channel.Take(f.ACK, nil)
-	return input, channels, port.UpdaterJoin(false, err, other)
+	return input, channels, outcome.Join(false, err, other)
 }
 
 // closeConsumed closes every consumed transport through its exact supplied
@@ -216,9 +217,9 @@ func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
 func closeConsumed(result error, consumed []role) error {
 	for _, r := range consumed {
 		owner, err := channel.TakeRequest(r.file)
-		result = port.UpdaterJoin(false, result, err)
+		result = outcome.Join(false, result, err)
 		if owner != nil {
-			result = port.UpdaterJoin(false, result, owner.Close())
+			result = outcome.Join(false, result, owner.Close())
 		}
 	}
 	return result

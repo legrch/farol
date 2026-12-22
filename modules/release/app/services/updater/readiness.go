@@ -15,14 +15,14 @@ import (
 // writer, CAS or repair authority. A nil or ended scope refuses.
 type journalObservation struct {
 	helper    helper
-	gate      port.StateGate
+	gate      release.StateGate
 	operation release.Operation
-	binding   port.JournalDirectory
+	binding   release.JournalDirectory
 }
 
 var _ port.HelperJournalObservationAdmission = (*journalObservation)(nil)
 
-func (a *journalObservation) JournalGate() port.StateGate {
+func (a *journalObservation) JournalGate() release.StateGate {
 	if a == nil || a.helper.state == nil {
 		return nil
 	}
@@ -32,9 +32,9 @@ func (a *journalObservation) JournalGate() port.StateGate {
 // ReverifyHelperJournalObservation never reenters the gate; the preflight
 // scope's Check takes only the native gate. begin refuses an ended scope or
 // one with retained uncertainty.
-func (a *journalObservation) ReverifyHelperJournalObservation(ctx context.Context, op release.Operation, binding port.JournalDirectory) error {
+func (a *journalObservation) ReverifyHelperJournalObservation(ctx context.Context, op release.Operation, binding release.JournalDirectory) error {
 	if a == nil || a.helper.state == nil || ctx == nil || op != a.operation || binding != a.binding {
-		return port.JournalUnproven
+		return release.JournalUnproven
 	}
 	return a.helper.reverify(ctx, a.helper.state.request)
 }
@@ -52,8 +52,8 @@ func (a *journalObservation) RetainJournalUnknown(release.Operation) {
 // operationOf derives the full operation and the fixed operation path from
 // the parsed request. The routes pin the update directory and the operation
 // directory beneath it; their identities are the journal's expected binding.
-func operationOf(request port.HelperRequest) (release.Operation, string) {
-	build := func(b port.HelperBuild) release.Build {
+func operationOf(request release.HelperRequest) (release.Operation, string) {
+	build := func(b release.HelperBuild) release.Build {
 		return release.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
 	operation := release.Operation{ID: request.OperationID, Source: build(request.Source), Target: build(request.Target)}
@@ -63,9 +63,9 @@ func operationOf(request port.HelperRequest) (release.Operation, string) {
 
 // bindingOf is the borrowed operation directory's binding; ok is false when
 // none is borrowed.
-func bindingOf(files port.UpdaterFiles) (port.JournalDirectory, bool) {
+func bindingOf(files port.UpdaterFiles) (release.JournalDirectory, bool) {
 	if files == nil {
-		return port.JournalDirectory{}, false
+		return release.JournalDirectory{}, false
 	}
 	return files.Binding()
 }

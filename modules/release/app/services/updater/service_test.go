@@ -14,6 +14,7 @@ import (
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
@@ -61,12 +62,12 @@ func productionService() *Service {
 // "phase:code" in write order.
 type recordFiles struct {
 	records []string
-	binding port.JournalDirectory
+	binding release.JournalDirectory
 	bound   bool
 }
 
-func (r *recordFiles) Binding() (port.JournalDirectory, bool) { return r.binding, r.bound }
-func (r *recordFiles) Log(phase, code string)                 { r.records = append(r.records, phase+":"+code) }
+func (r *recordFiles) Binding() (release.JournalDirectory, bool) { return r.binding, r.bound }
+func (r *recordFiles) Log(phase, code string)                    { r.records = append(r.records, phase+":"+code) }
 
 // requireRecords asserts the exact log records in write order.
 func requireRecords(t *testing.T, files *recordFiles, want ...string) {
@@ -129,7 +130,7 @@ func TestLiveHelperProductionDependenciesCarryTheRecoveryOwner(t *testing.T) {
 		t.Fatal("production composition lost the recovery owner", deps.recovery, deps.milestone == nil)
 	}
 	for _, action := range []string{"recover", "apply", "rollback"} {
-		request := port.HelperRequest{Action: action, Relaunch: true}
+		request := release.HelperRequest{Action: action, Relaunch: true}
 		if m, err := liveMilestone(context.Background(), request, deps); err != nil || m == nil {
 			t.Fatalf("%s: milestone %v err %v", action, m, err)
 		}
@@ -138,7 +139,7 @@ func TestLiveHelperProductionDependenciesCarryTheRecoveryOwner(t *testing.T) {
 	// readiness (recovery_policy_required); it never invents a substitute. The
 	// Milestone constructor itself is always the Service's own port.
 	deps.recovery = nil
-	if m, err := liveMilestone(context.Background(), port.HelperRequest{Action: "recover", Relaunch: true}, deps); err != nil || m == nil {
+	if m, err := liveMilestone(context.Background(), release.HelperRequest{Action: "recover", Relaunch: true}, deps); err != nil || m == nil {
 		t.Fatalf("milestone %v err %v", m, err)
 	}
 }
@@ -389,7 +390,7 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			},
 			"routes-close": func(f *closedHelperFixture, _ *closedDependencies) { f.routeClose = boom },
 			"open-opaque": func(f *closedHelperFixture, d *closedDependencies) {
-				d.open = func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+				d.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
 					f.event("open")
 					return nil, boom
 				}
@@ -450,7 +451,7 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 			"cleanup":      func(f *liveHelperFixture, _ *liveDependencies) { f.channelClose = boom },
 			"routes-close": func(f *liveHelperFixture, _ *liveDependencies) { f.routeClose = boom },
 			"milestone": func(f *liveHelperFixture, d *liveDependencies) {
-				d.milestone = func(context.Context, port.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+				d.milestone = func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
 					f.event("milestone")
 					return nil, clean
 				}
@@ -553,9 +554,9 @@ type measureWaits struct {
 	probe *port.UpdaterProbe
 }
 
-func (w measureWaits) Measure(_ context.Context, _ time.Time, pid int, probe port.UpdaterProbe, _ port.ProcessWaitClock) (port.HelperSelfIdentity, error) {
+func (w measureWaits) Measure(_ context.Context, _ time.Time, pid int, probe port.UpdaterProbe, _ port.ProcessWaitClock) (release.HelperSelfIdentity, error) {
 	*w.pid, *w.probe = pid, probe
-	return port.HelperSelfIdentity{PID: int64(pid), ProcessStart: "birth"}, nil
+	return release.HelperSelfIdentity{PID: int64(pid), ProcessStart: "birth"}, nil
 }
 
 // Each public operation makes its one attempt and folds every failure into the
@@ -581,13 +582,13 @@ func TestServiceMeasuresThroughCustodyAndWaits(t *testing.T) {
 	own := struct{ port.UpdaterProbe }{}
 	s := New(Dependencies{Custody: refusingCustody{pid: 4321, probe: own}, Clock: updaternative.Clock{}, Waits: measureWaits{pid: &pid, probe: &probe}})
 	self, err := s.measure(context.Background(), time.Now().Add(time.Second))
-	if err != nil || self != (port.HelperSelfIdentity{PID: 4321, ProcessStart: "birth"}) || pid != 4321 || probe != port.UpdaterProbe(own) {
+	if err != nil || self != (release.HelperSelfIdentity{PID: 4321, ProcessStart: "birth"}) || pid != 4321 || probe != port.UpdaterProbe(own) {
 		t.Fatal(self, err, pid, probe)
 	}
 	cause := errors.New("private")
 	pid = 0
 	s = New(Dependencies{Custody: refusingCustody{err: cause}, Clock: updaternative.Clock{}, Waits: measureWaits{pid: &pid, probe: &probe}})
-	if self, err = s.measure(context.Background(), time.Now().Add(time.Second)); err != cause || self != (port.HelperSelfIdentity{}) || pid != 0 {
+	if self, err = s.measure(context.Background(), time.Now().Add(time.Second)); err != cause || self != (release.HelperSelfIdentity{}) || pid != 0 {
 		t.Fatal("an unnamed process was measured", self, err)
 	}
 }

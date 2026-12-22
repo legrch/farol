@@ -6,14 +6,6 @@ import (
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
-// JournalDirectory is measured descriptor identity, not a path or authority.
-type JournalDirectory struct {
-	Device       string
-	Inode        string
-	ParentDevice string
-	ParentInode  string
-}
-
 // JournalAdmission is borrowed from the sole Release operation owner. It must
 // hold accepted byte/profile provenance, the existing exclusion domain and
 // complete stopped-writer/helper proof throughout the repository lifetime.
@@ -26,18 +18,10 @@ type JournalDirectory struct {
 type JournalAdmission interface {
 	// JournalGate returns the same borrowed gate for every consumer. It is a
 	// local accessor, not a new lock domain; callbacks below never reenter it.
-	JournalGate() StateGate
-	ReverifyJournal(context.Context, release.Operation, JournalDirectory) error
+	JournalGate() release.StateGate
+	ReverifyJournal(context.Context, release.Operation, release.JournalDirectory) error
 	JournalUnknown(release.Operation) bool
 	RetainJournalUnknown(release.Operation)
-}
-
-// JournalView reports a stable physical read only. Nil Value is confirmed
-// absence at that observation; it does not settle retained uncertainty. Revision
-// is an opaque CAS witness, never durable-success, helper-exit or startup proof.
-type JournalView struct {
-	Value    *release.Journal
-	Revision string
 }
 
 // JournalRepository stores the existing alpha journal for one immutable full
@@ -45,34 +29,18 @@ type JournalView struct {
 // sequence only. The application owns phase transitions and dispatch policy.
 // Close releases repository descriptors only, never the borrowed admission.
 type JournalRepository interface {
-	Read(context.Context) (*JournalView, error)
-	CompareAndSwap(context.Context, string, release.Journal) (*JournalView, error)
+	Read(context.Context) (*release.JournalView, error)
+	CompareAndSwap(context.Context, string, release.Journal) (*release.JournalView, error)
 	Close() error
 }
-
-type JournalCode string
-
-func (c JournalCode) Error() string { return string(c) }
-
-const (
-	JournalInvalid     JournalCode = "UPDATE_JOURNAL_INPUT_INVALID"
-	JournalPathInvalid JournalCode = "UPDATE_JOURNAL_PATH_INVALID"
-	JournalUnavailable JournalCode = "UPDATE_JOURNAL_UNAVAILABLE"
-	JournalChanged     JournalCode = "UPDATE_JOURNAL_CHANGED"
-	JournalConflict    JournalCode = "UPDATE_JOURNAL_CONFLICT"
-	JournalUnproven    JournalCode = "UPDATE_JOURNAL_ADMISSION_UNPROVEN"
-	JournalCancelled   JournalCode = "UPDATE_JOURNAL_CANCELLED_BEFORE_WRITE"
-	JournalClosed      JournalCode = "UPDATE_JOURNAL_CLOSED"
-	JournalUnknown     JournalCode = "UPDATE_JOURNAL_PERSISTENCE_UNKNOWN"
-)
 
 // HelperJournalObservationAdmission borrows the original operation's gate and
 // retained uncertainty for existing-only preflight. It deliberately does not
 // implement JournalAdmission: no stopped-writer or exclusion proof is implied.
 // Reverify checks actual route/slot custody and never reenters JournalGate.
 type HelperJournalObservationAdmission interface {
-	JournalGate() StateGate
-	ReverifyHelperJournalObservation(context.Context, release.Operation, JournalDirectory) error
+	JournalGate() release.StateGate
+	ReverifyHelperJournalObservation(context.Context, release.Operation, release.JournalDirectory) error
 	JournalUnknown(release.Operation) bool
 	RetainJournalUnknown(release.Operation)
 }
@@ -89,5 +57,5 @@ type HelperJournalRepository interface {
 	// oversized input before parsing. The same directory/operation binding and
 	// physical read checks apply as Read. An expired observation is not success.
 	// It never writes, repairs, clears retained uncertainty or grants dispatch.
-	ReadHelper(context.Context) (*JournalView, error)
+	ReadHelper(context.Context) (*release.JournalView, error)
 }

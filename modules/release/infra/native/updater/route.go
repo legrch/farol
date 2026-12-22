@@ -3,7 +3,9 @@ package updater
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
@@ -14,11 +16,11 @@ var _ port.UpdaterFiles = Files{}
 
 // Binding derives the journal's expected directory binding from the pinned
 // update directory and the operation directory beneath it.
-func (f Files) Binding() (port.JournalDirectory, bool) {
+func (f Files) Binding() (release.JournalDirectory, bool) {
 	if f.Routes.Operation == nil {
-		return port.JournalDirectory{}, false
+		return release.JournalDirectory{}, false
 	}
-	return port.JournalDirectory{
+	return release.JournalDirectory{
 		Device: f.Routes.OperationIdentity.Device, Inode: f.Routes.OperationIdentity.Inode,
 		ParentDevice: f.Routes.UpdateIdentity.Device, ParentInode: f.Routes.UpdateIdentity.Inode,
 	}, true
@@ -43,7 +45,7 @@ func (r routes) Close() error { return r.routes.Close() }
 func files(f port.UpdaterFiles) (route.Files, error) {
 	borrowed, ok := f.(Files)
 	if !ok {
-		return route.Files{}, port.UpdaterFail(false)
+		return route.Files{}, outcome.Fail(false)
 	}
 	return borrowed.Routes, nil
 }

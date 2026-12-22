@@ -3,10 +3,9 @@ package process
 import (
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // No codesign command is entered: every case is refused before the first spawn.
@@ -24,7 +23,7 @@ func TestVerifyExecutableSignaturesRefusesUnboundedInputsBeforeAnyCommand(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := VerifyExecutableSignatures(tc.ctx, tc.until, tc.slot)
-			var failure *port.HelperRecoveryFailure
+			var failure *release.HelperRecoveryFailure
 			if !errors.As(err, &failure) || failure.Code != "launch_signature_unknown" || !failure.Uncertain || !failure.Internal {
 				t.Fatalf("got %v, want an uncertain internal launch_signature_unknown", err)
 			}
@@ -44,7 +43,7 @@ func TestVerifyExecutableSignaturesRefusesAnExpiredOrCanceledAttempt(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := VerifyExecutableSignatures(tc.ctx, tc.until, "/slot/Farol.app")
-			var failure *port.HelperRecoveryFailure
+			var failure *release.HelperRecoveryFailure
 			if !errors.As(err, &failure) || failure.Code != "launch_signature_unknown" || !failure.Uncertain || failure.Internal {
 				t.Fatalf("got %v, want an uncertain launch_signature_unknown", err)
 			}

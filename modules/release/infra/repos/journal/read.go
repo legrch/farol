@@ -13,19 +13,19 @@ import (
 )
 
 type observation struct {
-	view  *port.JournalView
+	view  *release.JournalView
 	state *fileState
 	data  []byte
 }
 
-func (r *Repo) Read(ctx context.Context) (*port.JournalView, error) {
+func (r *Repo) Read(ctx context.Context) (*release.JournalView, error) {
 	r.gate.Lock()
 	defer r.gate.Unlock()
 	if r.closed {
-		return nil, port.JournalClosed
+		return nil, release.JournalClosed
 	}
 	if ctx.Err() != nil {
-		return nil, port.JournalCancelled
+		return nil, release.JournalCancelled
 	}
 	observed, err := r.read()
 	if err != nil {
@@ -72,24 +72,24 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 	named, err := r.root.Lstat(filename)
 	if errors.Is(err, os.ErrNotExist) {
 		if r.checkpoint("read-absence") != nil {
-			return nil, port.JournalChanged
+			return nil, release.JournalChanged
 		}
 		if err := options.check(); err != nil {
 			return nil, err
 		}
 		if r.checkDirectory() != nil {
-			return nil, port.JournalChanged
+			return nil, release.JournalChanged
 		}
 		if err := options.check(); err != nil {
 			return nil, err
 		}
 		if _, err := r.root.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
-			return nil, port.JournalChanged
+			return nil, release.JournalChanged
 		}
-		return &observation{view: &port.JournalView{Revision: r.revision(nil, nil)}}, nil
+		return &observation{view: &release.JournalView{Revision: r.revision(nil, nil)}}, nil
 	}
 	if err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	if err := options.check(); err != nil {
 		return nil, err
@@ -102,14 +102,14 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 		return nil, codec.Oversized
 	}
 	if err := r.checkpoint("read-open"); err != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	fd, err := r.root.OpenFile(filename, fileFlags(), 0)
 	if err != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	closed := false
 	defer func() {
@@ -122,59 +122,59 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 	}
 	opened, err := fd.Stat()
 	if err != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	current, ok := metadata(opened)
 	if !ok || !privateFile(opened, current) || current != before {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	data, err := limit.Read(fd, int64(options.maxBytes))
 	if err != nil || int64(len(data)) != before.Size {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	if r.checkpoint("read-bytes") != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	after, err := fd.Stat()
 	if err != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	current, ok = metadata(after)
 	if !ok || !privateFile(after, current) || current != before {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	again, err := r.root.Lstat(filename)
 	if err != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	current, ok = metadata(again)
 	if !ok || !privateFile(again, current) || current != before {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	if r.checkDirectory() != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	if err := options.check(); err != nil {
 		return nil, err
 	}
 	if fd.Close() != nil {
 		closed = true
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	closed = true
 	if err := options.check(); err != nil {
@@ -185,25 +185,25 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 		return nil, err
 	}
 	value := decoded.Domain()
-	return &observation{view: &port.JournalView{Value: &value, Revision: r.revision(&before, data)}, state: &before, data: data}, nil
+	return &observation{view: &release.JournalView{Value: &value, Revision: r.revision(&before, data)}, state: &before, data: data}, nil
 }
 
 var _ port.HelperJournalRepository = (*Repo)(nil)
 
 // ReadHelper observes physical bytes only; it grants no helper exit, startup or
 // effect authority and never changes retained uncertainty or borrowed ownership.
-func (r *Repo) ReadHelper(ctx context.Context) (*port.JournalView, error) {
+func (r *Repo) ReadHelper(ctx context.Context) (*release.JournalView, error) {
 	return r.readHelper(ctx, r.readWithOptions)
 }
 
 // query is a per-call test seam. Production always uses the shared native read.
-func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observation, error)) (view *port.JournalView, result error) {
+func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observation, error)) (view *release.JournalView, result error) {
 	if ctx == nil {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
 	until, ok := ctx.Deadline()
 	if !ok || until.IsZero() {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
 	bound := func() error {
 		cause := ctx.Err()
@@ -212,7 +212,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 			cause = errors.Join(cause, context.DeadlineExceeded)
 		}
 		if cause != nil {
-			return errors.Join(port.JournalCancelled, cause)
+			return errors.Join(release.JournalCancelled, cause)
 		}
 		return nil
 	}
@@ -221,7 +221,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 	// A retained closed reader has no further influence over the operation,
 	// including when a later context is cancelled before any read can enter.
 	if r.closed {
-		return nil, port.JournalClosed
+		return nil, release.JournalClosed
 	}
 	// Wait for the query's actual synchronous return (including its cleanup),
 	// then retain its failure alongside cancellation before releasing the gate.
@@ -239,7 +239,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 	}
 	if r.observation != nil {
 		if r.unknown || r.observation.JournalUnknown(r.operation) {
-			return nil, port.JournalUnknown
+			return nil, release.JournalUnknown
 		}
 		defer func() {
 			if result != nil {
@@ -247,7 +247,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 			}
 		}()
 		if err := r.observation.ReverifyHelperJournalObservation(ctx, r.operation, r.identity()); err != nil {
-			return nil, journalFailure(port.JournalUnproven, err)
+			return nil, journalFailure(release.JournalUnproven, err)
 		}
 	}
 	observed, err := query(readOptions{maxBytes: codec.MaxHelperRecordBytes, bound: bound})
@@ -256,7 +256,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 	}
 	if r.observation != nil {
 		if err := r.observation.ReverifyHelperJournalObservation(ctx, r.operation, r.identity()); err != nil {
-			return nil, journalFailure(port.JournalUnproven, err)
+			return nil, journalFailure(release.JournalUnproven, err)
 		}
 	}
 	return observed.view, nil

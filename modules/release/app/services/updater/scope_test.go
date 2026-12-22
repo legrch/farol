@@ -3,43 +3,43 @@ package updater
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
+	release "github.com/legrch/farol/modules/release/domain"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // fullRequest sets every field of a request, including every optional pointer.
-func fullRequest() port.HelperRequest {
+func fullRequest() release.HelperRequest {
 	presentation, location := "sidecar-only", "legacy"
-	return port.HelperRequest{
+	return release.HelperRequest{
 		Schema: "farol.installed-update/1", Action: "apply", Home: "/disposable-fixture-home", OperationID: strings.Repeat("1", 32),
-		Source: port.HelperBuild{Digest: "d1", Version: "v1", BuildID: "b1"}, Target: port.HelperBuild{Digest: "d2", Version: "v2", BuildID: "b2"},
-		Drain: port.HelperDrain{Status: "reconciled", AcceptedSource: "b1", AcceptedTarget: "b2"},
+		Source: release.HelperBuild{Digest: "d1", Version: "v1", BuildID: "b1"}, Target: release.HelperBuild{Digest: "d2", Version: "v2", BuildID: "b2"},
+		Drain: release.HelperDrain{Status: "reconciled", AcceptedSource: "b1", AcceptedTarget: "b2"},
 		PID:   1234, ProcessStart: "birth", WaitSeconds: 30, Relaunch: true,
 		RelaunchPresentation: &presentation, InstallLocation: &location,
-		Predecessor:   &port.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "t", LastQuitSHA256: "q", StateIdentity: port.HelperIdentity{Device: "11", Inode: "12"}},
-		LeaseIdentity: &port.HelperIdentity{Device: "11", Inode: "13"},
+		Predecessor:   &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "t", LastQuitSHA256: "q", StateIdentity: release.HelperIdentity{Device: "11", Inode: "12"}},
+		LeaseIdentity: &release.HelperIdentity{Device: "11", Inode: "13"},
 	}
 }
 
 // leaves calls visit with a fresh deep copy of r and the addressable value of
 // each comparable leaf field in it, reached through every struct and pointer.
-func leaves(t *testing.T, r port.HelperRequest, visit func(path string, copy *port.HelperRequest, leaf reflect.Value)) {
+func leaves(t *testing.T, r release.HelperRequest, visit func(path string, copy *release.HelperRequest, leaf reflect.Value)) {
 	t.Helper()
-	var walk func(path string, typ reflect.Type, get func(*port.HelperRequest) reflect.Value)
-	walk = func(path string, typ reflect.Type, get func(*port.HelperRequest) reflect.Value) {
+	var walk func(path string, typ reflect.Type, get func(*release.HelperRequest) reflect.Value)
+	walk = func(path string, typ reflect.Type, get func(*release.HelperRequest) reflect.Value) {
 		switch typ.Kind() {
 		case reflect.Struct:
 			for i := 0; i < typ.NumField(); i++ {
 				i := i
-				walk(path+"."+typ.Field(i).Name, typ.Field(i).Type, func(c *port.HelperRequest) reflect.Value { return get(c).Field(i) })
+				walk(path+"."+typ.Field(i).Name, typ.Field(i).Type, func(c *release.HelperRequest) reflect.Value { return get(c).Field(i) })
 			}
 		case reflect.Pointer:
-			walk(path+"*", typ.Elem(), func(c *port.HelperRequest) reflect.Value { return get(c).Elem() })
+			walk(path+"*", typ.Elem(), func(c *release.HelperRequest) reflect.Value { return get(c).Elem() })
 		case reflect.String, reflect.Int, reflect.Int64, reflect.Bool:
 			c := requestCopy(r)
 			visit(path, &c, get(&c))
@@ -47,7 +47,7 @@ func leaves(t *testing.T, r port.HelperRequest, visit func(path string, copy *po
 			t.Fatalf("%s: field kind %s is not covered by this test", path, typ.Kind())
 		}
 	}
-	walk("HelperRequest", reflect.TypeOf(r), func(c *port.HelperRequest) reflect.Value { return reflect.ValueOf(c).Elem() })
+	walk("HelperRequest", reflect.TypeOf(r), func(c *release.HelperRequest) reflect.Value { return reflect.ValueOf(c).Elem() })
 }
 
 // sameRequest compares EVERY field of the request: a change to any single
@@ -59,7 +59,7 @@ func TestSameRequestComparesEveryField(t *testing.T) {
 		t.Fatal("identical requests differ")
 	}
 	count := 0
-	leaves(t, r, func(path string, c *port.HelperRequest, leaf reflect.Value) {
+	leaves(t, r, func(path string, c *release.HelperRequest, leaf reflect.Value) {
 		count++
 		switch leaf.Kind() {
 		case reflect.String:
@@ -106,8 +106,8 @@ func TestRequestCopySharesNothing(t *testing.T) {
 	if !reflect.DeepEqual(r, fullRequest()) {
 		t.Fatal("a copy aliased its source")
 	}
-	empty := requestCopy(port.HelperRequest{})
-	if !reflect.DeepEqual(empty, port.HelperRequest{}) {
+	empty := requestCopy(release.HelperRequest{})
+	if !reflect.DeepEqual(empty, release.HelperRequest{}) {
 		t.Fatal("an empty request gained a field")
 	}
 }
@@ -192,7 +192,7 @@ func TestHelperWithoutStateRefuses(t *testing.T) {
 		t.Fatal("a stateless helper is not unknown")
 	}
 	h.retainUnknown(errors.New("x")) // Must not panic.
-	if err := h.reverify(context.Background(), port.HelperRequest{}); err == nil || uncertainOf(t, err) {
+	if err := h.reverify(context.Background(), release.HelperRequest{}); err == nil || uncertainOf(t, err) {
 		t.Fatal("a stateless reverify accepted", err)
 	}
 	if err := h.withFiles(context.Background(), nil); err == nil {
@@ -206,7 +206,7 @@ func TestHelperWithoutStateRefuses(t *testing.T) {
 
 func uncertainOf(t *testing.T, err error) bool {
 	t.Helper()
-	var f *port.UpdaterFailure
+	var f *outcome.Failure
 	if !errors.As(err, &f) {
 		t.Fatalf("not an updater failure: %#v", err)
 	}

@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 func TestReadinessComparesPresentationValuesRatherThanPointers(t *testing.T) {
 	a, b := "sidecar-only", "sidecar-only"
-	left, right := port.HelperRequest{RelaunchPresentation: &a}, port.HelperRequest{RelaunchPresentation: &b}
+	left, right := release.HelperRequest{RelaunchPresentation: &a}, release.HelperRequest{RelaunchPresentation: &b}
 	if !sameHelperRequest(left, right) {
 		t.Fatal("independently owned equal values refused")
 	}
@@ -161,7 +162,7 @@ func TestInstallationReadinessOpaqueReadKeepsCauses(t *testing.T) {
 	cause := errors.New("private journal observation failure")
 	r.before = func(name string) error {
 		if name == "observe-journal" {
-			return errors.Join(cause, &port.HelperRecoveryFailure{Code: "journal_mismatch", Phase: "refused"})
+			return errors.Join(cause, &release.HelperRecoveryFailure{Code: "journal_mismatch", Phase: "refused"})
 		}
 		return nil
 	}
@@ -190,7 +191,7 @@ func TestInstallationReadinessDoesNotRereadFailedJournal(t *testing.T) {
 				if code == "opaque" {
 					return cause
 				}
-				return &port.HelperRecoveryFailure{Code: code, Phase: "refused", Uncertain: code == "recovery_attempt_unknown", Cause: cause}
+				return &release.HelperRecoveryFailure{Code: code, Phase: "refused", Uncertain: code == "recovery_attempt_unknown", Cause: cause}
 			}
 			ready, err := InspectInstallation(context.Background(), request, native)
 			if ready != nil || err == nil || calls != 1 || !errors.Is(err, cause) || strings.Contains(err.Error(), cause.Error()) {

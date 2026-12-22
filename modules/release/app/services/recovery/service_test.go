@@ -17,20 +17,21 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
-type parserFunc func(context.Context, []byte) (port.HelperRequest, error)
+type parserFunc func(context.Context, []byte) (release.HelperRequest, error)
 
-func (f parserFunc) Parse(ctx context.Context, b []byte) (port.HelperRequest, error) {
+func (f parserFunc) Parse(ctx context.Context, b []byte) (release.HelperRequest, error) {
 	return f(ctx, b)
 }
 
-func requestFixture() port.HelperRequest {
+func requestFixture() release.HelperRequest {
 	location := "shared"
-	return port.HelperRequest{Schema: "farol.installed-update/1", Action: "recover", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
-		Source: port.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.3.0", BuildID: strings.Repeat("c", 64)},
-		Target: port.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.4.0", BuildID: strings.Repeat("e", 64)},
-		Drain:  port.HelperDrain{Status: "reconciled", AcceptedSource: strings.Repeat("c", 64), AcceptedTarget: strings.Repeat("e", 64)},
+	return release.HelperRequest{Schema: "farol.installed-update/1", Action: "recover", Home: "/fixture/home", OperationID: strings.Repeat("a", 32),
+		Source: release.HelperBuild{Digest: strings.Repeat("b", 64), Version: "0.3.0", BuildID: strings.Repeat("c", 64)},
+		Target: release.HelperBuild{Digest: strings.Repeat("d", 64), Version: "0.4.0", BuildID: strings.Repeat("e", 64)},
+		Drain:  release.HelperDrain{Status: "reconciled", AcceptedSource: strings.Repeat("c", 64), AcceptedTarget: strings.Repeat("e", 64)},
 		PID:    2345, ProcessStart: "Thu Oct 15 12:34:56 2026", WaitSeconds: 30, Relaunch: true, InstallLocation: &location,
 	}
 }
@@ -39,12 +40,12 @@ var entryNames = [...]string{"app", "staged", "previous", "failed", "rejected"}
 
 type fixtureEntry struct {
 	meta  port.HelperRecoveryEntrySnapshot
-	build port.HelperBuild
+	build release.HelperBuild
 }
 
 type runtimeFixture struct {
 	t       *testing.T
-	request port.HelperRequest
+	request release.HelperRequest
 	phase   string
 	entries [5]fixtureEntry
 	trace   []string
@@ -52,20 +53,20 @@ type runtimeFixture struct {
 	ctx     context.Context
 }
 
-func newRuntime(t *testing.T, r port.HelperRequest, phase, pattern string) *runtimeFixture {
+func newRuntime(t *testing.T, r release.HelperRequest, phase, pattern string) *runtimeFixture {
 	f := &runtimeFixture{t: t, request: r, phase: phase}
 	for i, kind := range pattern {
 		if kind == '-' {
 			continue
 		}
-		f.entries[i].meta = port.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: port.HelperIdentity{Device: "1", Inode: fmt.Sprint(i + 1)}}
+		f.entries[i].meta = port.HelperRecoveryEntrySnapshot{Present: true, Directory: true, OwnedByEffectiveUser: true, Identity: release.HelperIdentity{Device: "1", Inode: fmt.Sprint(i + 1)}}
 		switch kind {
 		case 's':
 			f.entries[i].build = r.Source
 		case 't':
 			f.entries[i].build = r.Target
 		case 'x':
-			f.entries[i].build = port.HelperBuild{Digest: "other", Version: "other", BuildID: "other"}
+			f.entries[i].build = release.HelperBuild{Digest: "other", Version: "other", BuildID: "other"}
 		default:
 			t.Fatal("invalid fixture pattern")
 		}
@@ -91,7 +92,7 @@ func (f *runtimeFixture) Entries(ctx context.Context) (port.HelperRecoveryEntrie
 	err := f.call(ctx, "entries")
 	return port.HelperRecoveryEntries{App: f.entries[0].meta, Staged: f.entries[1].meta, Previous: f.entries[2].meta, Failed: f.entries[3].meta, RejectedTarget: f.entries[4].meta}, err
 }
-func (f *runtimeFixture) buildName(b port.HelperBuild) string {
+func (f *runtimeFixture) buildName(b release.HelperBuild) string {
 	if b == f.request.Source {
 		return "s"
 	}
@@ -101,11 +102,11 @@ func (f *runtimeFixture) buildName(b port.HelperBuild) string {
 	f.t.Fatal("unexpected build")
 	return ""
 }
-func (f *runtimeFixture) MatchesTree(ctx context.Context, e port.HelperRecoveryEntry, b port.HelperBuild) (bool, error) {
+func (f *runtimeFixture) MatchesTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
 	err := f.call(ctx, "matches:"+entryNames[e]+":"+f.buildName(b))
 	return f.entries[e].meta.Present && f.entries[e].build == b, err
 }
-func (f *runtimeFixture) VerifyTree(ctx context.Context, e port.HelperRecoveryEntry, b port.HelperBuild) error {
+func (f *runtimeFixture) VerifyTree(ctx context.Context, e port.HelperRecoveryEntry, b release.HelperBuild) error {
 	if err := f.call(ctx, "verify:"+entryNames[e]+":"+f.buildName(b)); err != nil {
 		return err
 	}
@@ -115,7 +116,7 @@ func (f *runtimeFixture) VerifyTree(ctx context.Context, e port.HelperRecoveryEn
 	return nil
 }
 func (f *runtimeFixture) Fence(ctx context.Context) error { return f.call(ctx, "fence") }
-func (f *runtimeFixture) Rename(ctx context.Context, a, b port.HelperRecoveryEntry, id port.HelperIdentity) error {
+func (f *runtimeFixture) Rename(ctx context.Context, a, b port.HelperRecoveryEntry, id release.HelperIdentity) error {
 	if err := f.call(ctx, "rename:"+entryNames[a]+":"+entryNames[b]); err != nil {
 		return err
 	}
@@ -128,7 +129,7 @@ func (f *runtimeFixture) Rename(ctx context.Context, a, b port.HelperRecoveryEnt
 	f.entries[b], f.entries[a] = f.entries[a], fixtureEntry{}
 	return nil
 }
-func (f *runtimeFixture) Exchange(ctx context.Context, a, b port.HelperRecoveryEntry, aid, bid port.HelperIdentity) error {
+func (f *runtimeFixture) Exchange(ctx context.Context, a, b port.HelperRecoveryEntry, aid, bid release.HelperIdentity) error {
 	if err := f.call(ctx, "exchange:"+entryNames[a]+":"+entryNames[b]); err != nil {
 		return err
 	}
@@ -146,12 +147,12 @@ func (f *runtimeFixture) WritePhase(ctx context.Context, phase string) error {
 	return nil
 }
 func nativeRefusal(code string) error {
-	return &port.HelperRecoveryFailure{Code: code, Phase: "refused"}
+	return &release.HelperRecoveryFailure{Code: code, Phase: "refused"}
 }
 
-func bind(t *testing.T, r port.HelperRequest, runtime port.HelperRecoveryRuntime) *Service {
+func bind(t *testing.T, r release.HelperRequest, runtime port.HelperRecoveryRuntime) *Service {
 	t.Helper()
-	s, err := Bind(context.Background(), []byte("captured"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil }), runtime)
+	s, err := Bind(context.Background(), []byte("captured"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), runtime)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +413,7 @@ func (c *dependencyContext) Err() error { return c.err }
 func TestWrappedUnknownAndConcurrentDeadlineKeepBothCauses(t *testing.T) {
 	s, f := fixtureCase(t, traceCases[0])
 	ctx := &dependencyContext{Context: context.Background()}
-	native := &port.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true, Cause: syscall.EIO}
+	native := &release.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true, Cause: syscall.EIO}
 	wrapped := fmt.Errorf("private dependency wrapper: %w", native)
 	f.hook = func(string) error { ctx.err = context.DeadlineExceeded; return wrapped }
 	_, err := reconcile(s, ctx)
@@ -428,9 +429,9 @@ func TestBindingRetainsDependencyAndConcurrentCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "opaque"} {
 		ctx, cancel := context.WithCancel(context.Background())
 		cause := error(&inputapp.Failure{Code: code})
-		_, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+		_, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 			cancel()
-			return port.HelperRequest{}, cause
+			return release.HelperRequest{}, cause
 		}), &runtimeFixture{})
 		want := code
 		if code == "opaque" {
@@ -443,7 +444,7 @@ func TestBindingRetainsDependencyAndConcurrentCancellation(t *testing.T) {
 		cancel()
 	}
 	ctx := &finalBoundaryContext{Context: context.Background()}
-	s, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+	s, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 		ctx.remaining = 2
 		return requestFixture(), nil
 	}), &runtimeFixture{})
@@ -498,9 +499,9 @@ func TestFinalSuccessGuardAndOpaqueClassifiedJoins(t *testing.T) {
 		t.Fatal("opaque joined internal error downgraded")
 	}
 	for _, cause := range []error{
-		&port.HelperRecoveryFailure{Code: "private\ncode", Phase: "refused", Uncertain: true, Cause: syscall.EIO},
-		errors.Join(&port.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true}, syscall.EIO, context.Canceled),
-		errors.Join(nativeRefusal("path_type"), &port.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true}, syscall.EIO),
+		&release.HelperRecoveryFailure{Code: "private\ncode", Phase: "refused", Uncertain: true, Cause: syscall.EIO},
+		errors.Join(&release.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true}, syscall.EIO, context.Canceled),
+		errors.Join(nativeRefusal("path_type"), &release.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true}, syscall.EIO),
 	} {
 		s, f := fixtureCase(t, traceCases[0])
 		f.hook = func(string) error { return cause }
@@ -661,7 +662,7 @@ func TestDependencyErrorsWinConcurrentCancellation(t *testing.T) {
 					joined := error(syscall.EIO)
 					var cause error = joined
 					if kind != "opaque" {
-						cause = &port.HelperRecoveryFailure{Code: "source_replaced", Phase: "refused", Uncertain: kind == "unknown", Cause: joined}
+						cause = &release.HelperRecoveryFailure{Code: "source_replaced", Phase: "refused", Uncertain: kind == "unknown", Cause: joined}
 					}
 					f.hook = func(string) error {
 						if len(f.trace)-1 == stop {
@@ -704,9 +705,9 @@ func TestFenceMutationsCannotUsePreflightAsAuthority(t *testing.T) {
 				if call == "fence" {
 					switch mutate {
 					case "app":
-						f.entries[0].build = port.HelperBuild{}
+						f.entries[0].build = release.HelperBuild{}
 					case "previous":
-						f.entries[2].build = port.HelperBuild{}
+						f.entries[2].build = release.HelperBuild{}
 					case "staged":
 						f.entries[1].meta.Present = true
 					case "failed":
@@ -791,11 +792,11 @@ func TestBindingCopiesInputAndEveryOptionalRequestValue(t *testing.T) {
 	presentation := "sidecar-only"
 	r.RelaunchPresentation = &presentation
 	r.Action = "apply"
-	r.Predecessor = &port.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: port.HelperIdentity{Device: "1", Inode: "2"}}
-	r.LeaseIdentity = &port.HelperIdentity{Device: "1", Inode: "3"}
+	r.Predecessor = &release.HelperPredecessor{Kind: "confirmed_closed", StartedAt: "2026-10-15T12:00:00Z", LastQuitSHA256: strings.Repeat("f", 64), StateIdentity: release.HelperIdentity{Device: "1", Inode: "2"}}
+	r.LeaseIdentity = &release.HelperIdentity{Device: "1", Inode: "3"}
 	input := []byte("captured")
 	f := newRuntime(t, r, "prepared", "st--")
-	parser := parserFunc(func(_ context.Context, b []byte) (port.HelperRequest, error) {
+	parser := parserFunc(func(_ context.Context, b []byte) (release.HelperRequest, error) {
 		if string(b) != "captured" {
 			t.Fatal("wrong capture")
 		}
@@ -881,15 +882,15 @@ func TestInspectRefusalsDoNotConsumeAttemptOrDispatch(t *testing.T) {
 
 func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 	for _, size := range []int{0, 8193} {
-		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 			t.Fatal("out of bound parser")
-			return port.HelperRequest{}, nil
+			return release.HelperRequest{}, nil
 		}), &runtimeFixture{})
 		requireFailure(t, err, "input", "refused", false, false)
 	}
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private detail"} {
 		cause := error(&inputapp.Failure{Code: code})
-		_, err := Bind(context.Background(), []byte("x"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return port.HelperRequest{}, cause }), &runtimeFixture{})
+		_, err := Bind(context.Background(), []byte("x"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return release.HelperRequest{}, cause }), &runtimeFixture{})
 		want, internal := code, false
 		if code == "unavailable" || code == "private detail" {
 			want, internal = "internal", true
@@ -899,7 +900,7 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 			t.Fatal("parser cause lost")
 		}
 	}
-	for _, malformed := range []*port.HelperRecoveryFailure{
+	for _, malformed := range []*release.HelperRecoveryFailure{
 		{Code: "line\nprivate", Phase: "refused"}, {Code: strings.Repeat("a", 81), Phase: "refused"},
 		{Code: "failure", Phase: "private detail"}, {Code: "", Phase: "refused"},
 	} {
@@ -993,17 +994,17 @@ func (o *capturedObservation) Entries(context.Context) (port.HelperRecoveryEntri
 	o.calls++
 	return port.HelperRecoveryEntries{}, nil
 }
-func (o *capturedObservation) MatchesTree(context.Context, port.HelperRecoveryEntry, port.HelperBuild) (bool, error) {
+func (o *capturedObservation) MatchesTree(context.Context, port.HelperRecoveryEntry, release.HelperBuild) (bool, error) {
 	o.calls++
 	return false, nil
 }
-func (o *capturedObservation) VerifyTree(context.Context, port.HelperRecoveryEntry, port.HelperBuild) error {
+func (o *capturedObservation) VerifyTree(context.Context, port.HelperRecoveryEntry, release.HelperBuild) error {
 	o.calls++
 	return nil
 }
 func TestCapturedObservationCannotBecomeRecoveryWriter(t *testing.T) {
 	observer := &capturedObservation{}
-	service, err := ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, observer)
+	service, err := ObserveCaptured(context.Background(), release.HelperRequest{Action: "recover"}, observer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1048,13 +1049,13 @@ func TestPoliciesOwnersInspectAndReconcileThroughThePorts(t *testing.T) {
 	requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
 }
 
-func boundRequest(s *Service, ctx context.Context) (port.HelperRequest, error) {
+func boundRequest(s *Service, ctx context.Context) (release.HelperRequest, error) {
 	result, err := s.Request(ctx, RequestQuery{})
 	if (result == nil) == (err == nil) {
 		panic("request result and error disagree")
 	}
 	if err != nil {
-		return port.HelperRequest{}, err
+		return release.HelperRequest{}, err
 	}
 	return result.Request, nil
 }
@@ -1105,7 +1106,7 @@ func TestBindClassifiesTheParserFailure(t *testing.T) {
 	} {
 		for _, canceled := range []bool{false, true} {
 			ctx, cancel := context.WithCancel(context.Background())
-			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) {
 				if canceled {
 					cancel()
 				}

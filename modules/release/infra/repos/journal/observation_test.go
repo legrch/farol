@@ -19,19 +19,19 @@ import (
 type observationOwner struct {
 	gate    sync.Mutex
 	op      release.Operation
-	binding port.JournalDirectory
+	binding release.JournalDirectory
 	unknown bool
 	checks  int
 	verify  func() error
 }
 
-func (a *observationOwner) JournalGate() port.StateGate              { return &a.gate }
+func (a *observationOwner) JournalGate() release.StateGate           { return &a.gate }
 func (a *observationOwner) JournalUnknown(op release.Operation) bool { return a.unknown || op != a.op }
 func (a *observationOwner) RetainJournalUnknown(release.Operation)   { a.unknown = true }
-func (a *observationOwner) ReverifyHelperJournalObservation(ctx context.Context, op release.Operation, b port.JournalDirectory) error {
+func (a *observationOwner) ReverifyHelperJournalObservation(ctx context.Context, op release.Operation, b release.JournalDirectory) error {
 	a.checks++
 	if a.unknown || op != a.op || b != a.binding {
-		return port.JournalUnproven
+		return release.JournalUnproven
 	}
 	if a.verify != nil {
 		return a.verify()
@@ -47,7 +47,7 @@ func TestObservationJournalDeterministicNoWriterOrRenewal(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	called := false
-	err := WithObservation(ctx, "/unused", &os.File{}, port.JournalDirectory{}, release.Operation{}, a, func(*Observation) error { called = true; return nil })
+	err := WithObservation(ctx, "/unused", &os.File{}, release.JournalDirectory{}, release.Operation{}, a, func(*Observation) error { called = true; return nil })
 	if err == nil || called || a.checks != 0 {
 		t.Fatal("expired observation entered native work", err)
 	}
@@ -62,7 +62,7 @@ func TestObservationJournalDeterministicNoWriterOrRenewal(t *testing.T) {
 	defer cancel()
 	copy := *reader
 	for _, retained := range []*Observation{reader, &copy} {
-		if view, err := retained.ReadHelper(ctx); view != nil || !errors.Is(err, port.JournalClosed) {
+		if view, err := retained.ReadHelper(ctx); view != nil || !errors.Is(err, release.JournalClosed) {
 			t.Fatal("closed reader revived", err)
 		}
 	}
@@ -73,7 +73,7 @@ func TestObservationNilAndZeroRefuse(t *testing.T) {
 	defer cancel()
 	for _, reader := range []*Observation{nil, {}} {
 		view, err := reader.ReadHelper(ctx)
-		if view != nil || !errors.Is(err, port.JournalInvalid) {
+		if view != nil || !errors.Is(err, release.JournalInvalid) {
 			t.Fatal("unbound observation admitted", view, err)
 		}
 	}
@@ -124,7 +124,7 @@ func TestObservationJournalNativeExistingOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, reader := range []*Observation{retained, &copied} {
-		if view, err := reader.ReadHelper(ctx); view != nil || !errors.Is(err, port.JournalClosed) {
+		if view, err := reader.ReadHelper(ctx); view != nil || !errors.Is(err, release.JournalClosed) {
 			t.Fatal("retained reader revived", err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestObservationGuardRefusalKeepsPrivateCause(t *testing.T) {
 	defer cancel()
 	entered := false
 	err = WithObservation(ctx, f.path, borrowed, binding, f.operation, owner, func(*Observation) error { entered = true; return nil })
-	if entered || !owner.unknown || !errors.Is(err, privateCause) || !errors.Is(err, port.JournalUnproven) {
+	if entered || !owner.unknown || !errors.Is(err, privateCause) || !errors.Is(err, release.JournalUnproven) {
 		t.Fatal("refusal lost cause, uncertainty or admission boundary")
 	}
 	if strings.Contains(err.Error(), "private admission") || strings.Contains(err.Error(), f.path) {
@@ -166,7 +166,7 @@ func TestObservationGuardRefusalKeepsPrivateCause(t *testing.T) {
 
 func TestObservationTypedNilPrivateFailureIsSafe(t *testing.T) {
 	var cause *failure
-	if cause.Error() != port.JournalUnavailable.Error() || len(cause.Unwrap()) != 0 {
+	if cause.Error() != release.JournalUnavailable.Error() || len(cause.Unwrap()) != 0 {
 		t.Fatal("nil private failure changed safe text or invented causes")
 	}
 	var original *failure
@@ -210,7 +210,7 @@ func TestObservationCallbackFailuresKeepPrivateCauses(t *testing.T) {
 			privateCause := errors.New("private callback diagnostic")
 			nativeCause := errors.New("private callback native diagnostic")
 			pathCause := &os.PathError{Op: "observe", Path: f.path, Err: nativeCause}
-			refusal := &port.HelperRecoveryFailure{Code: "refused", Phase: "prepared", Cause: privateCause}
+			refusal := &release.HelperRecoveryFailure{Code: "refused", Phase: "prepared", Cause: privateCause}
 			var nilCause *failure
 			callbackCause := error(privateCause)
 			want := []error{privateCause}
@@ -244,10 +244,10 @@ func TestObservationCallbackFailuresKeepPrivateCauses(t *testing.T) {
 				}
 				return callbackCause
 			})
-			if retained == nil || err == nil || err.Error() != port.JournalUnavailable.Error() {
+			if retained == nil || err == nil || err.Error() != release.JournalUnavailable.Error() {
 				t.Fatal("callback failure did not retain fixed public text")
 			}
-			if !owner.JournalUnknown(f.operation) || !errors.Is(err, port.JournalUnavailable) || !errors.Is(err, callbackCause) {
+			if !owner.JournalUnknown(f.operation) || !errors.Is(err, release.JournalUnavailable) || !errors.Is(err, callbackCause) {
 				t.Fatal("callback failure lost original cause or retained uncertainty")
 			}
 			for _, cause := range want {
@@ -257,7 +257,7 @@ func TestObservationCallbackFailuresKeepPrivateCauses(t *testing.T) {
 			}
 			if structured {
 				var path *os.PathError
-				var nested *port.HelperRecoveryFailure
+				var nested *release.HelperRecoveryFailure
 				if !errors.As(err, &path) || path != pathCause || !errors.As(err, &nested) || nested != refusal {
 					t.Fatal("callback failure lost structured private causes")
 				}
@@ -268,7 +268,7 @@ func TestObservationCallbackFailuresKeepPrivateCauses(t *testing.T) {
 			}
 			checks := owner.checks
 			for _, reader := range []*Observation{retained, &copied} {
-				if view, err := reader.ReadHelper(ctx); view != nil || !errors.Is(err, port.JournalClosed) {
+				if view, err := reader.ReadHelper(ctx); view != nil || !errors.Is(err, release.JournalClosed) {
 					t.Fatal("failed callback retained a live reader")
 				}
 				if _, writer := any(reader).(port.JournalRepository); writer {
@@ -353,7 +353,7 @@ func TestObservationJournalNativeCannotRenewScope(t *testing.T) {
 				defer stop()
 				view, err := reader.ReadHelper(fresh)
 				readErr = err
-				if view != nil || !errors.Is(err, port.JournalCancelled) {
+				if view != nil || !errors.Is(err, release.JournalCancelled) {
 					t.Error("fresh method context renewed the expired enclosing observation")
 				}
 				if owner.checks != before {
@@ -406,7 +406,7 @@ type blockedObservationRetention struct {
 	outside bool
 }
 
-func (a *blockedObservationRetention) JournalGate() port.StateGate { return &a.shared }
+func (a *blockedObservationRetention) JournalGate() release.StateGate { return &a.shared }
 func (a *blockedObservationRetention) RetainJournalUnknown(op release.Operation) {
 	a.first.Do(func() {
 		if a.shared.mu.TryLock() {
@@ -484,7 +484,7 @@ func TestObservationJournalNativeRetentionSharesGate(t *testing.T) {
 			close(owner.resume)
 			result := <-failed
 			other := <-sibling
-			if outside || admitted || !errors.Is(other, port.JournalUnknown) {
+			if outside || admitted || !errors.Is(other, release.JournalUnknown) {
 				t.Error("scope failure publication escaped its gate or allowed sibling admission")
 			}
 			if kind == "callback-panic" {
@@ -555,7 +555,7 @@ func TestObservationJournalNativeClosedCallsCannotRetainUnknown(t *testing.T) {
 			}
 			for _, reader := range []*Observation{retained, &copied} {
 				view, err := reader.ReadHelper(method)
-				if view != nil || !errors.Is(err, port.JournalClosed) {
+				if view != nil || !errors.Is(err, release.JournalClosed) {
 					t.Error("closed observer did not refuse as closed before active-read retention")
 				}
 				if owner.unknown || owner.checks != checks {
@@ -577,7 +577,7 @@ type gateObservationOwner struct {
 	shared observationSignalGate
 }
 
-func (a *gateObservationOwner) JournalGate() port.StateGate { return &a.shared }
+func (a *gateObservationOwner) JournalGate() release.StateGate { return &a.shared }
 
 // The original scope end applies while waiting for construction, before its
 // existing repository opener can initiate filesystem/admission observations.
@@ -638,7 +638,7 @@ func TestObservationJournalNativeConstructorKeepsScopeBound(t *testing.T) {
 			owner.shared.mu.Unlock()
 			locked = false
 			err = <-done
-			if called || !errors.Is(err, port.JournalCancelled) || owner.checks != 0 {
+			if called || !errors.Is(err, release.JournalCancelled) || owner.checks != 0 {
 				t.Error("expired construction initiated admission or callback after its original bound")
 			}
 			if _, err := borrowed.Stat(); err != nil {
@@ -660,7 +660,7 @@ type retirementObservationOwner struct {
 	reader *Observation
 }
 
-func (a *retirementObservationOwner) JournalGate() port.StateGate { return &a.shared }
+func (a *retirementObservationOwner) JournalGate() release.StateGate { return &a.shared }
 
 type retirementObservationGate struct {
 	sync.Mutex
@@ -743,7 +743,7 @@ func TestObservationJournalNativeRetirementPublishesFailureAtomically(t *testing
 				close(owner.shared.resume)
 				result = <-failed
 			}
-			if gap || entered || !errors.Is(sibling, port.JournalUnknown) {
+			if gap || entered || !errors.Is(sibling, release.JournalUnknown) {
 				t.Error("retirement released the gate before retained failure", gap, entered, sibling)
 			}
 			if kind == "callback-panic" {

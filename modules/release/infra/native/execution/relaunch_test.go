@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Original native runtime/physical disposable route fixture, with a symbolic
@@ -23,12 +24,12 @@ func TestRelaunchSelfMeasurementUsesCapturedPortAndOriginalBound(t *testing.T) {
 			f := newLifecycleFixture(t)
 			cause := errors.New("measurement failed")
 			calls := 0
-			f.config.MeasureSelf = func(_ context.Context, until time.Time) (port.HelperSelfIdentity, error) {
+			f.config.MeasureSelf = func(_ context.Context, until time.Time) (release.HelperSelfIdentity, error) {
 				calls++
 				if until.After(f.config.Until) {
 					t.Fatal("measurement renewed the original bound")
 				}
-				self := port.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}
+				self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}
 				switch fault {
 				case "wrong-pid":
 					self.PID++
@@ -52,7 +53,7 @@ func TestRelaunchSelfMeasurementUsesCapturedPortAndOriginalBound(t *testing.T) {
 					}
 					return nil
 				}
-				if err == nil || self != (port.HelperSelfIdentity{}) {
+				if err == nil || self != (release.HelperSelfIdentity{}) {
 					t.Fatal("unqualified self accepted", self, err)
 				}
 				if fault == "failed" && !errors.Is(err, cause) {
@@ -78,7 +79,7 @@ func TestRelaunchSelfMeasurementUsesCapturedPortAndOriginalBound(t *testing.T) {
 }
 
 func TestLaunchArgumentsMustNameTheVerifiedImage(t *testing.T) {
-	request := port.HelperRequest{Home: "/Users/owner"}
+	request := release.HelperRequest{Home: "/Users/owner"}
 	hint := "--farol-installed-update-relaunch={}"
 	capture := "/Users/owner/Library/Application Support/io.github.legrch.farol/installed-updates/op/launch-Farol.app"
 	for _, tc := range []struct {
@@ -104,14 +105,14 @@ func TestLaunchArgumentsMustNameTheVerifiedImage(t *testing.T) {
 	if launchBound(request, false, []string{"/usr/bin/open", "-a"}) {
 		t.Fatal("short argument list accepted")
 	}
-	if launchBound(port.HelperRequest{}, false, []string{"/usr/bin/open", "-a", "/Applications/Farol.app", "--args", hint}) {
+	if launchBound(release.HelperRequest{}, false, []string{"/usr/bin/open", "-a", "/Applications/Farol.app", "--args", hint}) {
 		t.Fatal("request without a home accepted")
 	}
 }
 
 func TestSidecarArgumentsStayBoundToRequestAndImage(t *testing.T) {
 	mode := "sidecar-only"
-	r := port.HelperRequest{Home: "/Users/owner", RelaunchPresentation: &mode}
+	r := release.HelperRequest{Home: "/Users/owner", RelaunchPresentation: &mode}
 	base := []string{"/usr/bin/open", "-a", r.Home + "/Applications/Farol.app", "--args", "--farol-installed-update-relaunch={}"}
 	args := append(append([]string(nil), base...), "--preview-window-mode=secondary-visible", "--sidecar-display-only")
 	if !launchBound(r, false, args) || launchBound(r, false, base) {

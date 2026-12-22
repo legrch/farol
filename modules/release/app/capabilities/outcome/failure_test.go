@@ -1,28 +1,27 @@
-package port_test
+package outcome_test
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/channel"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 	"github.com/legrch/farol/modules/release/infra/native/slot"
+	"testing"
 )
 
 func updaterUncertain(t *testing.T, err error) bool {
 	t.Helper()
-	var f *port.UpdaterFailure
+	var f *outcome.Failure
 	if !errors.As(err, &f) || f == nil {
 		t.Fatalf("not an updater failure: %#v", err)
 	}
@@ -43,9 +42,9 @@ func (o opaqueChain) Unwrap() error { return o.cause }
 // context sentinels stay certain on their own.
 func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 	var (
-		nilFailure   *port.UpdaterFailure
-		nilProbe     *port.ProcessProbeFailure
-		nilRecovery  *port.HelperRecoveryFailure
+		nilFailure   *outcome.Failure
+		nilProbe     *release.ProcessProbeFailure
+		nilRecovery  *release.HelperRecoveryFailure
 		nilChannels  *channel.Failure
 		nilLocks     *lock.Failure
 		nilHandoff   *handoff.Failure
@@ -57,8 +56,8 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		nilInput     *inputapp.Failure
 		nilProtocol  *protocolapp.Failure
 	)
-	certainFailure := port.UpdaterFail(false)
-	uncertainFailure := port.UpdaterFail(true)
+	certainFailure := outcome.Fail(false)
+	uncertainFailure := outcome.Fail(true)
 	for _, c := range []struct {
 		name string
 		err  error
@@ -74,17 +73,17 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		{"failure-certain", certainFailure, false},
 		{"failure-uncertain", uncertainFailure, true},
 		{"failure-typed-nil", nilFailure, true},
-		{"failure-cause", port.UpdaterFail(false, errors.New("x")), true},
-		{"probe-unknown", &port.ProcessProbeFailure{Kind: port.ProcessProbeUnknown}, false},
-		{"probe-input", &port.ProcessProbeFailure{Kind: port.ProcessProbeInput}, false},
-		{"probe-canceled", &port.ProcessProbeFailure{Kind: port.ProcessProbeCanceled}, true},
-		{"probe-cleanup", &port.ProcessProbeFailure{Kind: port.ProcessProbeCleanupUnknown}, true},
+		{"failure-cause", outcome.Fail(false, errors.New("x")), true},
+		{"probe-unknown", &release.ProcessProbeFailure{Kind: release.ProcessProbeUnknown}, false},
+		{"probe-input", &release.ProcessProbeFailure{Kind: release.ProcessProbeInput}, false},
+		{"probe-canceled", &release.ProcessProbeFailure{Kind: release.ProcessProbeCanceled}, true},
+		{"probe-cleanup", &release.ProcessProbeFailure{Kind: release.ProcessProbeCleanupUnknown}, true},
 		{"probe-typed-nil", nilProbe, true},
-		{"recovery-port", &port.HelperRecoveryFailure{Code: "digest"}, false},
-		{"recovery-port-internal", &port.HelperRecoveryFailure{Code: "digest", Internal: true}, true},
-		{"recovery-port-uncertain", &port.HelperRecoveryFailure{Code: "digest", Uncertain: true}, true},
-		{"recovery-port-cause", &port.HelperRecoveryFailure{Code: "digest", Cause: errors.New("x")}, true},
-		{"recovery-port-canceled", &port.HelperRecoveryFailure{Code: "digest", Cause: context.Canceled}, false},
+		{"recovery-port", &release.HelperRecoveryFailure{Code: "digest"}, false},
+		{"recovery-port-internal", &release.HelperRecoveryFailure{Code: "digest", Internal: true}, true},
+		{"recovery-port-uncertain", &release.HelperRecoveryFailure{Code: "digest", Uncertain: true}, true},
+		{"recovery-port-cause", &release.HelperRecoveryFailure{Code: "digest", Cause: errors.New("x")}, true},
+		{"recovery-port-canceled", &release.HelperRecoveryFailure{Code: "digest", Cause: context.Canceled}, false},
 		{"recovery-port-typed-nil", nilRecovery, true},
 		{"channels", &channel.Failure{Code: "helper_channels_input"}, false},
 		{"channels-uncertain", &channel.Failure{Uncertain: true}, true},
@@ -124,14 +123,14 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		{"protocol-typed-nil", nilProtocol, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := updaterUncertain(t, port.UpdaterFail(false, c.err)); got != c.want {
+			if got := updaterUncertain(t, outcome.Fail(false, c.err)); got != c.want {
 				t.Fatalf("uncertain %v, want %v", got, c.want)
 			}
 			// A caller's uncertainty is never lowered by a certain cause.
-			if !updaterUncertain(t, port.UpdaterFail(true, c.err)) {
+			if !updaterUncertain(t, outcome.Fail(true, c.err)) {
 				t.Fatal("uncertainty lowered")
 			}
-			if c.err != nil && !errors.Is(port.UpdaterFail(false, c.err), c.err) {
+			if c.err != nil && !errors.Is(outcome.Fail(false, c.err), c.err) {
 				t.Fatal("cause lost")
 			}
 		})
@@ -144,97 +143,31 @@ func TestUpdaterFailBoundsTheWalk(t *testing.T) {
 	for i := range certain {
 		certain[i] = context.Canceled
 	}
-	if updaterUncertain(t, port.UpdaterFail(false, certain...)) {
+	if updaterUncertain(t, outcome.Fail(false, certain...)) {
 		t.Fatal("127 certain causes are uncertain")
 	}
-	if !updaterUncertain(t, port.UpdaterFail(false, append(certain, context.Canceled, context.Canceled)...)) {
+	if !updaterUncertain(t, outcome.Fail(false, append(certain, context.Canceled, context.Canceled)...)) {
 		t.Fatal("an oversized walk stayed certain")
 	}
 	deep := error(context.Canceled)
 	for range 200 {
 		deep = &executionapp.Failure{Code: "input", Cause: deep}
 	}
-	if !updaterUncertain(t, port.UpdaterFail(false, deep)) {
+	if !updaterUncertain(t, outcome.Fail(false, deep)) {
 		t.Fatal("a deep chain stayed certain")
 	}
 }
 
 func TestUpdaterJoinIsNilWithoutACause(t *testing.T) {
-	if port.UpdaterJoin(true) != nil || port.UpdaterJoin(true, nil, nil) != nil {
+	if outcome.Join(true) != nil || outcome.Join(true, nil, nil) != nil {
 		t.Fatal("join without a cause")
 	}
 	single := &executionapp.Failure{Code: "input"}
-	err := port.UpdaterJoin(false, nil, single)
+	err := outcome.Join(false, nil, single)
 	if updaterUncertain(t, err) || !errors.Is(err, single) {
 		t.Fatalf("single cause %#v", err)
 	}
-	if !updaterUncertain(t, port.UpdaterJoin(true, single)) {
+	if !updaterUncertain(t, outcome.Join(true, single)) {
 		t.Fatal("caller uncertainty lost")
-	}
-}
-
-type deadlineContext struct {
-	context.Context
-	deadline time.Time
-}
-
-func (c deadlineContext) Deadline() (time.Time, bool) { return c.deadline, true }
-
-func TestUpdaterBoundEnforcesTheFixedBound(t *testing.T) {
-	now := time.Unix(1000, 0)
-	clock := func() time.Time { return now }
-	ctx := context.Background()
-	if err := port.UpdaterBound(ctx, now.Add(time.Second), clock); err != nil {
-		t.Fatal(err)
-	}
-	//nolint:staticcheck // A nil context is the refused input.
-	if err := port.UpdaterBound(nil, now.Add(time.Second), clock); err == nil || updaterUncertain(t, err) {
-		t.Fatalf("nil context %v", err)
-	}
-	if err := port.UpdaterBound(ctx, time.Time{}, clock); err == nil || updaterUncertain(t, err) {
-		t.Fatalf("zero bound %v", err)
-	}
-	if err := port.UpdaterBound(ctx, now, clock); !errors.Is(err, context.DeadlineExceeded) || updaterUncertain(t, err) {
-		t.Fatalf("elapsed bound %v", err)
-	}
-	// A context deadline that already passed is late even when its timer lags.
-	if err := port.UpdaterBound(deadlineContext{ctx, now}, now.Add(time.Second), clock); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("lagging deadline %v", err)
-	}
-	canceled, cancel := context.WithCancelCause(ctx)
-	cause := errors.New("private cause")
-	cancel(cause)
-	if err := port.UpdaterBound(canceled, now.Add(time.Second), clock); !errors.Is(err, context.Canceled) || !errors.Is(err, cause) || !updaterUncertain(t, err) {
-		t.Fatalf("canceled %v", err)
-	}
-	calls := 0
-	_ = port.UpdaterBound(deadlineContext{ctx, now.Add(time.Hour)}, now.Add(time.Second), func() time.Time { calls++; return now })
-	if calls != 2 {
-		t.Fatalf("the bound and the deadline each read the clock: %d reads", calls)
-	}
-}
-
-func TestUpdaterLogCodePrefersTheExecutionOwner(t *testing.T) {
-	execution := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
-	native := &port.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
-	var typedNil *executionapp.Failure
-	for _, tc := range []struct {
-		err  error
-		want string
-	}{
-		{nil, "helper_failed"},
-		{errors.New("private"), "helper_failed"},
-		{typedNil, "helper_failed"},
-		{execution, "operation_exists"},
-		{native, "digest"},
-		{port.UpdaterFail(true, execution), "operation_exists"},
-		{port.UpdaterFail(true, errors.New("private"), native), "digest"},
-		{errors.Join(native, execution), "operation_exists"},
-		{&recovery.Failure{Phase: "refused", Code: "recovery_pair"}, "helper_failed"},
-		{&executionapp.Failure{Phase: "refused", Code: "", Cause: native}, ""},
-	} {
-		if got := port.UpdaterLogCode(tc.err); got != tc.want {
-			t.Fatalf("UpdaterLogCode(%v) = %q, want %q", tc.err, got, tc.want)
-		}
 	}
 }

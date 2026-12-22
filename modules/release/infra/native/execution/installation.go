@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // AdmittedInstallation is the installation runtime together with its read-only
@@ -86,7 +87,7 @@ func (r *runtime) Prepare(ctx context.Context) error {
 	})
 }
 
-func (r *runtime) RejectTarget(ctx context.Context, expected port.HelperIdentity) error {
+func (r *runtime) RejectTarget(ctx context.Context, expected release.HelperIdentity) error {
 	return r.invoke(ctx, "rejected-target", func(c context.Context) error {
 		if r.config.Rejection == nil {
 			return fail("internal", true, false, nil)

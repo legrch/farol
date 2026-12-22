@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 )
 
@@ -79,7 +80,7 @@ func TestActualInputRefusalCannotReachRecoveryRuntime(t *testing.T) {
 func recoveryWireInput(t *testing.T) []byte {
 	t.Helper()
 	r := requestFixture()
-	build := func(b port.HelperBuild) map[string]any {
+	build := func(b release.HelperBuild) map[string]any {
 		return map[string]any{"digest": b.Digest, "version": b.Version, "buildId": b.BuildID}
 	}
 	input, err := json.Marshal(map[string]any{

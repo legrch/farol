@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // helper is one scope handle. Copies share one scope, one nested borrow
@@ -14,7 +16,7 @@ type helper struct{ state *state }
 
 type state struct {
 	// mu guards the fields below; native serializes custody rechecks.
-	mu, native   port.StateGate
+	mu, native   release.StateGate
 	active, used bool
 	// calls counts entered scoped calls; idle closes when the last one of an
 	// ended scope returns.
@@ -22,7 +24,7 @@ type state struct {
 	idle      chan struct{}
 	clock     port.UpdaterClock
 	files     port.UpdaterFiles
-	request   port.HelperRequest
+	request   release.HelperRequest
 	original  context.Context
 	until     time.Time
 	admission port.UpdaterAdmission
@@ -113,14 +115,14 @@ func (h helper) retainUnknown(e error) {
 }
 
 func bound(clock port.UpdaterClock, ctx context.Context, until time.Time) error {
-	return port.UpdaterBound(ctx, until, clock.Now)
+	return outcome.Bound(ctx, until, clock.Now)
 }
 
 // reverify matches the COMPLETE original request, then observes the same
 // actual native owners. It is suitable for the existing runtime's Reverify
 // port, not a caller assertion. Any failed fence permanently closes this
 // owner's authority.
-func (h helper) reverify(ctx context.Context, r port.HelperRequest) (err error) {
+func (h helper) reverify(ctx context.Context, r release.HelperRequest) (err error) {
 	if h.state == nil {
 		return fail(false)
 	}
@@ -150,7 +152,7 @@ func (h helper) reverify(ctx context.Context, r port.HelperRequest) (err error) 
 	return join(false, o.admission.Check(effective), bound(o.clock, effective, o.until))
 }
 
-func (h helper) withFiles(ctx context.Context, fn func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error) (err error) {
+func (h helper) withFiles(ctx context.Context, fn func(context.Context, port.UpdaterFiles, release.HelperRequest, time.Time) error) (err error) {
 	if h.state == nil {
 		return fail(false)
 	}
@@ -179,7 +181,7 @@ func (h helper) withFiles(ctx context.Context, fn func(context.Context, port.Upd
 	return h.reverify(ctx, o.request)
 }
 
-func requestCopy(r port.HelperRequest) port.HelperRequest {
+func requestCopy(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -201,7 +203,7 @@ func requestCopy(r port.HelperRequest) port.HelperRequest {
 
 // sameRequest compares every field of two requests, including the values
 // behind each optional pointer.
-func sameRequest(a, b port.HelperRequest) bool {
+func sameRequest(a, b release.HelperRequest) bool {
 	if (a.RelaunchPresentation == nil) != (b.RelaunchPresentation == nil) || a.RelaunchPresentation != nil && *a.RelaunchPresentation != *b.RelaunchPresentation {
 		return false
 	}

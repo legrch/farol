@@ -16,9 +16,9 @@ import (
 // Symbolic reader, route and admission seams. These tests perform no filesystem,
 // native process, helper launch or original stopped-writer qualification.
 func observationFixture() (ObservationConfig, *testJournal) {
-	request := port.HelperRequest{OperationID: strings.Repeat("1", 32), Source: port.HelperBuild{Digest: strings.Repeat("2", 64), Version: "1.0.1", BuildID: strings.Repeat("3", 64)}, Target: port.HelperBuild{Digest: strings.Repeat("4", 64), Version: "1.0.2", BuildID: strings.Repeat("5", 64)}}
-	journal := &testJournal{view: port.JournalView{Revision: "observed", Value: &release.Journal{Operation: operation(request), Phase: "verified"}}}
-	return ObservationConfig{Request: request, Journal: journal, Until: time.Now().Add(time.Minute), Reverify: func(ctx context.Context, _ port.HelperRequest) error { return ctx.Err() }, Unknown: func() error { return nil }, RetainUnknown: func(error) {}}, journal
+	request := release.HelperRequest{OperationID: strings.Repeat("1", 32), Source: release.HelperBuild{Digest: strings.Repeat("2", 64), Version: "1.0.1", BuildID: strings.Repeat("3", 64)}, Target: release.HelperBuild{Digest: strings.Repeat("4", 64), Version: "1.0.2", BuildID: strings.Repeat("5", 64)}}
+	journal := &testJournal{view: release.JournalView{Revision: "observed", Value: &release.Journal{Operation: operation(request), Phase: "verified"}}}
+	return ObservationConfig{Request: request, Journal: journal, Until: time.Now().Add(time.Minute), Reverify: func(ctx context.Context, _ release.HelperRequest) error { return ctx.Err() }, Unknown: func() error { return nil }, RetainUnknown: func(error) {}}, journal
 }
 func observationScope(ctx context.Context, c ObservationConfig, fn func(port.HelperInstallationObservation) error) error {
 	return withObservation(ctx, c, func(c context.Context) error { return c.Err() }, fn)
@@ -66,7 +66,7 @@ func TestObservationPhaseDoesNotSeedWriterRevision(t *testing.T) {
 				kept = o
 				owner := o.(observation).owner
 				if seeded {
-					owner.view = &port.JournalView{Revision: "admitted", Value: &release.Journal{Operation: operation(c.Request), Phase: "prepared"}}
+					owner.view = &release.JournalView{Revision: "admitted", Value: &release.Journal{Operation: operation(c.Request), Phase: "prepared"}}
 				}
 				original := owner.view
 				phase, err := o.ReadPhase(context.Background())
@@ -107,18 +107,18 @@ func TestObservationScopeRejectsRawFilesAndInvalidReaderResults(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			c, j := observationFixture()
 			cause := errors.New("private reader cause")
-			j.read = func(context.Context) (*port.JournalView, error) {
+			j.read = func(context.Context) (*release.JournalView, error) {
 				switch kind {
 				case "absent":
-					return &port.JournalView{Revision: "absent"}, nil
+					return &release.JournalView{Revision: "absent"}, nil
 				case "nil":
 					return nil, nil
 				case "revision":
-					return &port.JournalView{}, nil
+					return &release.JournalView{}, nil
 				case "operation":
 					v := *j.view.Value
 					v.Operation.ID = strings.Repeat("9", 32)
-					return &port.JournalView{Revision: "other", Value: &v}, nil
+					return &release.JournalView{Revision: "other", Value: &v}, nil
 				default:
 					return nil, errors.Join(cause, context.Canceled)
 				}
@@ -154,7 +154,7 @@ func TestObservationScopeJoinsEnteredReaderAndSuppressesLateResult(t *testing.T)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cause := errors.New("private late query failure")
-	j.read = func(context.Context) (*port.JournalView, error) { close(entered); <-drain; return nil, cause }
+	j.read = func(context.Context) (*release.JournalView, error) { close(entered); <-drain; return nil, cause }
 	method, scope := make(chan error, 1), make(chan error, 1)
 	go func() {
 		scope <- observationScope(ctx, c, func(o port.HelperInstallationObservation) error {
@@ -193,7 +193,7 @@ func TestObservationScopeKeepsOriginalAbsoluteBound(t *testing.T) {
 	c, j := observationFixture()
 	ctx := laggingContext{Context: context.Background(), until: time.Now().Add(-time.Second)}
 	calls := 0
-	j.read = func(context.Context) (*port.JournalView, error) { calls++; return &j.view, nil }
+	j.read = func(context.Context) (*release.JournalView, error) { calls++; return &j.view, nil }
 	err := observationScope(ctx, c, func(o port.HelperInstallationObservation) error {
 		_, err := o.ReadJournal(context.Background())
 		return err
@@ -210,7 +210,7 @@ func TestObservationCallbackDiagnosticsStayPrivate(t *testing.T) {
 			c, journal := observationFixture()
 			private := errors.New("private callback diagnostic")
 			path := &os.PathError{Op: "observe", Path: "/private/callback-resource", Err: private}
-			classified := &port.HelperRecoveryFailure{Code: "refused", Phase: "prepared", Cause: private}
+			classified := &release.HelperRecoveryFailure{Code: "refused", Phase: "prepared", Cause: private}
 			callback := error(private)
 			switch kind {
 			case "path":
@@ -220,13 +220,13 @@ func TestObservationCallbackDiagnosticsStayPrivate(t *testing.T) {
 			case "opaque":
 				callback = fmt.Errorf("private opaque diagnostic: %w", errors.Join(path, classified))
 			case "typed-nil":
-				var missing *port.HelperRecoveryFailure
+				var missing *release.HelperRecoveryFailure
 				callback = missing
 			case "classified":
 				callback = classified
 			}
 			result := observationScope(context.Background(), c, func(port.HelperInstallationObservation) error { return callback })
-			failure, ok := result.(*port.HelperRecoveryFailure)
+			failure, ok := result.(*release.HelperRecoveryFailure)
 			if !ok || failure == nil || result.Error() != "helper_recovery_failure" {
 				t.Fatal("callback did not return a closed classified failure")
 			}

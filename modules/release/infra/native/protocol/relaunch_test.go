@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/modules/release/domain"
 	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
 	nativeprotocol "github.com/legrch/farol/modules/release/infra/native/protocol"
 )
@@ -56,7 +57,7 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 			if err != nil {
 				t.Fatalf("real input parser refused oracle request: %v", err)
 			}
-			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, port.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart})
+			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, release.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart})
 			// Historical oracle refusals depended only on a removed private-path
 			// parameter. The same requests now select the admitted canonical slot.
 			if c.Error == "launch_image_unconfirmed" || c.Error == "launch_image_unexpected" {
@@ -95,7 +96,7 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 
 func TestRelaunchCodecBoundsEscapedBytesAndKeepsHintShape(t *testing.T) {
 	codec := nativeprotocol.JSONCodec{}
-	hint := port.HelperRelaunchHint{OperationID: strings.Repeat("a", 32), Action: "apply", Phase: "completed", BuildID: strings.Repeat("b", 64), Helper: port.HelperSelfIdentity{PID: 5678}}
+	hint := port.HelperRelaunchHint{OperationID: strings.Repeat("a", 32), Action: "apply", Phase: "completed", BuildID: strings.Repeat("b", 64), Helper: release.HelperSelfIdentity{PID: 5678}}
 	base, err := codec.Relaunch(hint)
 	if err != nil || strings.HasSuffix(string(base), "\n") {
 		t.Fatalf("hint encoding: %q %v", base, err)

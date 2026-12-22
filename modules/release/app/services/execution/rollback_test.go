@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *testing.T) {
@@ -24,7 +25,7 @@ func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *t
 			} else {
 				r.before = func(name string) error {
 					if name == "reject" {
-						return &port.HelperRecoveryFailure{Code: "record_unknown", Phase: "refused", Uncertain: true}
+						return &release.HelperRecoveryFailure{Code: "record_unknown", Phase: "refused", Uncertain: true}
 					}
 					return nil
 				}

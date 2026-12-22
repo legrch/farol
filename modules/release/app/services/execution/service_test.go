@@ -9,17 +9,18 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // These are symbolic policy fixtures. No real parser/admission, filesystem,
 // digest, journal durability, lease, process or installed route is qualified.
 type parserFixture struct {
-	request port.HelperRequest
+	request release.HelperRequest
 	err     error
 	parse   func(context.Context, []byte)
 }
 
-func (p *parserFixture) Parse(ctx context.Context, data []byte) (port.HelperRequest, error) {
+func (p *parserFixture) Parse(ctx context.Context, data []byte) (release.HelperRequest, error) {
 	if p.parse != nil {
 		p.parse(ctx, data)
 	}
@@ -27,12 +28,12 @@ func (p *parserFixture) Parse(ctx context.Context, data []byte) (port.HelperRequ
 }
 
 type treeFixture struct {
-	identity port.HelperIdentity
-	build    port.HelperBuild
+	identity release.HelperIdentity
+	build    release.HelperBuild
 }
 
 type runtimeFixture struct {
-	request port.HelperRequest
+	request release.HelperRequest
 	trees   map[port.HelperRecoveryEntry]treeFixture
 	phase   string
 	trace   []string
@@ -42,14 +43,14 @@ type runtimeFixture struct {
 	after   func(string)
 }
 
-func requestFixture(action string) port.HelperRequest {
+func requestFixture(action string) release.HelperRequest {
 	location := "symbolic-install-location"
-	return port.HelperRequest{Action: action, Source: port.HelperBuild{Version: "alpha-1", Digest: "source", BuildID: "source-id"}, Target: port.HelperBuild{Version: "alpha-2", Digest: "target", BuildID: "target-id"}, InstallLocation: &location, LeaseIdentity: &port.HelperIdentity{Device: "1", Inode: "9"}, Predecessor: &port.HelperPredecessor{Kind: "symbolic"}}
+	return release.HelperRequest{Action: action, Source: release.HelperBuild{Version: "alpha-1", Digest: "source", BuildID: "source-id"}, Target: release.HelperBuild{Version: "alpha-2", Digest: "target", BuildID: "target-id"}, InstallLocation: &location, LeaseIdentity: &release.HelperIdentity{Device: "1", Inode: "9"}, Predecessor: &release.HelperPredecessor{Kind: "symbolic"}}
 }
-func newRuntime(request port.HelperRequest) *runtimeFixture {
+func newRuntime(request release.HelperRequest) *runtimeFixture {
 	r := &runtimeFixture{request: request, trees: make(map[port.HelperRecoveryEntry]treeFixture), match: true}
-	source := treeFixture{port.HelperIdentity{Device: "1", Inode: "101"}, request.Source}
-	target := treeFixture{port.HelperIdentity{Device: "1", Inode: "202"}, request.Target}
+	source := treeFixture{release.HelperIdentity{Device: "1", Inode: "101"}, request.Source}
+	target := treeFixture{release.HelperIdentity{Device: "1", Inode: "202"}, request.Target}
 	if request.Action == "rollback" {
 		r.trees[port.App], r.trees[port.Previous], r.phase = target, source, "verified"
 	} else {
@@ -87,15 +88,15 @@ func (r *runtimeFixture) ReadPhase(context.Context) (string, error) {
 	err := r.call("read", func() error { return nil })
 	return r.phase, err
 }
-func (r *runtimeFixture) VerifyTree(_ context.Context, entry port.HelperRecoveryEntry, build port.HelperBuild) error {
+func (r *runtimeFixture) VerifyTree(_ context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) error {
 	return r.call(fmt.Sprintf("verify:%d:%s", entry, build.Version), func() error {
 		if tree, ok := r.trees[entry]; !ok || tree.build != build {
-			return &port.HelperRecoveryFailure{Code: "tree", Phase: "refused"}
+			return &release.HelperRecoveryFailure{Code: "tree", Phase: "refused"}
 		}
 		return nil
 	})
 }
-func (r *runtimeFixture) MatchesTree(_ context.Context, entry port.HelperRecoveryEntry, build port.HelperBuild) (bool, error) {
+func (r *runtimeFixture) MatchesTree(_ context.Context, entry port.HelperRecoveryEntry, build release.HelperBuild) (bool, error) {
 	err := r.call("matches", func() error { return nil })
 	return r.match && r.trees[entry].build == build, err
 }
@@ -105,7 +106,7 @@ func (r *runtimeFixture) Fence(context.Context) error {
 func (r *runtimeFixture) Prepare(context.Context) error {
 	return r.call("prepare", func() error {
 		if r.phase != "" {
-			return &port.HelperRecoveryFailure{Code: "operation_exists", Phase: "refused"}
+			return &release.HelperRecoveryFailure{Code: "operation_exists", Phase: "refused"}
 		}
 		r.phase = "prepared"
 		return nil
@@ -114,33 +115,33 @@ func (r *runtimeFixture) Prepare(context.Context) error {
 func (r *runtimeFixture) WritePhase(_ context.Context, phase string) error {
 	return r.call("write:"+phase, func() error { r.phase = phase; return nil })
 }
-func (r *runtimeFixture) Rename(_ context.Context, from, to port.HelperRecoveryEntry, expected port.HelperIdentity) error {
+func (r *runtimeFixture) Rename(_ context.Context, from, to port.HelperRecoveryEntry, expected release.HelperIdentity) error {
 	return r.call(fmt.Sprintf("rename:%d:%d", from, to), func() error {
 		tree, ok := r.trees[from]
 		_, collision := r.trees[to]
 		if !ok || collision || tree.identity != expected {
-			return &port.HelperRecoveryFailure{Code: "rename_identity", Phase: "refused"}
+			return &release.HelperRecoveryFailure{Code: "rename_identity", Phase: "refused"}
 		}
 		r.trees[to] = tree
 		delete(r.trees, from)
 		return nil
 	})
 }
-func (r *runtimeFixture) Exchange(_ context.Context, left, right port.HelperRecoveryEntry, leftID, rightID port.HelperIdentity) error {
+func (r *runtimeFixture) Exchange(_ context.Context, left, right port.HelperRecoveryEntry, leftID, rightID release.HelperIdentity) error {
 	return r.call(fmt.Sprintf("exchange:%d:%d", left, right), func() error {
 		l, lok := r.trees[left]
 		rightTree, rok := r.trees[right]
 		if !lok || !rok || l.identity != leftID || rightTree.identity != rightID {
-			return &port.HelperRecoveryFailure{Code: "exchange_identity", Phase: "refused"}
+			return &release.HelperRecoveryFailure{Code: "exchange_identity", Phase: "refused"}
 		}
 		r.trees[left], r.trees[right] = rightTree, l
 		return nil
 	})
 }
-func (r *runtimeFixture) RejectTarget(_ context.Context, expected port.HelperIdentity) error {
+func (r *runtimeFixture) RejectTarget(_ context.Context, expected release.HelperIdentity) error {
 	return r.call("reject", func() error {
 		if r.reject || r.trees[port.Failed].identity != expected {
-			return &port.HelperRecoveryFailure{Code: "target_uncertain", Phase: "refused"}
+			return &release.HelperRecoveryFailure{Code: "target_uncertain", Phase: "refused"}
 		}
 		r.reject = true
 		return nil
@@ -238,22 +239,22 @@ func TestPortFailuresPreserveUnknownAndOpaqueClassification(t *testing.T) {
 	for _, kind := range []string{"known-before", "known-after", "uncertain-before", "opaque-before", "opaque-join", "malformed", "cyclic"} {
 		t.Run(kind, func(t *testing.T) {
 			s, r := bindFixture(t, "apply")
-			cause := error(&port.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused"})
+			cause := error(&release.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused"})
 			at, code, phase, internal, unknown := "prepare", "lease_changed", "refused", false, false
 			switch kind {
 			case "known-after":
 				at, phase, unknown = "exchange:0:1", "prepared", true
 			case "uncertain-before":
-				cause.(*port.HelperRecoveryFailure).Uncertain = true
+				cause.(*release.HelperRecoveryFailure).Uncertain = true
 				unknown = true
 			case "opaque-before":
 				cause = errors.New("private native path failure")
 				code, internal, unknown = "internal", true, true
 			case "opaque-join":
-				cause = errors.Join(cause, &port.HelperRecoveryFailure{Code: "effect", Phase: "refused", Uncertain: true})
+				cause = errors.Join(cause, &release.HelperRecoveryFailure{Code: "effect", Phase: "refused", Uncertain: true})
 				at, code, internal, unknown = "entries", "internal", true, true
 			case "malformed":
-				cause = &port.HelperRecoveryFailure{Code: "private\npath", Phase: "refused"}
+				cause = &release.HelperRecoveryFailure{Code: "private\npath", Phase: "refused"}
 				code, internal, unknown = "internal", true, true
 			case "cyclic":
 				cause = cyclicCause{}

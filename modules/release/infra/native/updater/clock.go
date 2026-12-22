@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	releasestate "github.com/legrch/farol/modules/release/infra/native/state"
 	kitclock "github.com/legrch/farol/pkg/clock"
 )
@@ -60,4 +61,4 @@ type Gates struct{}
 
 var _ port.UpdaterGates = Gates{}
 
-func (Gates) Gate() port.StateGate { return releasestate.New() }
+func (Gates) Gate() release.StateGate { return releasestate.New() }

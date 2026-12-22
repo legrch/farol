@@ -5,12 +5,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // BuildRelaunchArgumentsQuery names the settled phase and this helper.
 type BuildRelaunchArgumentsQuery struct {
 	Completion string
-	Helper     port.HelperSelfIdentity
+	Helper     release.HelperSelfIdentity
 }
 
 type BuildRelaunchArgumentsResult struct{ Arguments []string }

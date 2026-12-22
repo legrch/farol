@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // JSONCodec returns only closed error codes: helper_protocol_size for byte-limit
@@ -159,7 +160,7 @@ func (JSONCodec) Continue(input []byte) (port.HelperContinueFrame, error) {
 		return port.HelperContinueFrame{}, port.ErrHelperInput
 	}
 	if raw, present := m["predecessor"]; present {
-		p := new(port.HelperPredecessor)
+		p := new(release.HelperPredecessor)
 		fields, ok := object(raw, []string{"kind", "startedAt", "lastQuitSha256", "stateIdentity"}, nil)
 		if !ok || !texts(fields, map[string]*string{"kind": &p.Kind, "startedAt": &p.StartedAt, "lastQuitSha256": &p.LastQuitSHA256}) || !identity(fields["stateIdentity"], &p.StateIdentity) {
 			return port.HelperContinueFrame{}, port.ErrHelperInput
@@ -167,7 +168,7 @@ func (JSONCodec) Continue(input []byte) (port.HelperContinueFrame, error) {
 		c.Predecessor = p
 	}
 	if raw, present := m["leaseIdentity"]; present {
-		p := new(port.HelperIdentity)
+		p := new(release.HelperIdentity)
 		if !identity(raw, p) {
 			return port.HelperContinueFrame{}, port.ErrHelperInput
 		}
@@ -239,12 +240,12 @@ func texts(m map[string]json.RawMessage, fields map[string]*string) bool {
 	return true
 }
 
-func build(raw []byte, out *port.HelperBuild) bool {
+func build(raw []byte, out *release.HelperBuild) bool {
 	m, ok := object(raw, []string{"digest", "version", "buildId"}, nil)
 	return ok && texts(m, map[string]*string{"digest": &out.Digest, "version": &out.Version, "buildId": &out.BuildID})
 }
 
-func identity(raw []byte, out *port.HelperIdentity) bool {
+func identity(raw []byte, out *release.HelperIdentity) bool {
 	m, ok := object(raw, []string{"device", "inode"}, nil)
 	return ok && texts(m, map[string]*string{"device": &out.Device, "inode": &out.Inode})
 }

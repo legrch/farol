@@ -10,7 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Failure exposes a closed code and preserves observation uncertainty. Neither
@@ -23,10 +25,10 @@ type Failure struct {
 func (f *Failure) Error() string { return f.Code }
 
 // UpdaterUnknown classifies the failure for the release updater: nil and
-// uncertain observations are unknown (port.UpdaterClassified).
+// uncertain observations are unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain }
 
-// UpdaterRefusal is a certain observation refusal (port.UpdaterRefusal).
+// UpdaterRefusal is a certain observation refusal (updaterdomain.ClassifiedRefusal).
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Uncertain {
 		return "", "", false
@@ -260,12 +262,12 @@ func observationError(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return failure("context_cancelled", true)
 	}
-	var probeFailure *port.ProcessProbeFailure
+	var probeFailure *release.ProcessProbeFailure
 	if errors.As(err, &probeFailure) && probeFailure != nil {
 		switch probeFailure.Kind {
-		case port.ProcessProbeUnknown, port.ProcessProbeInput:
+		case release.ProcessProbeUnknown, release.ProcessProbeInput:
 			return failure("process_unknown", false)
-		case port.ProcessProbeCanceled:
+		case release.ProcessProbeCanceled:
 			return failure("context_cancelled", true)
 		}
 	}
@@ -338,14 +340,14 @@ func (w waiter) WaitExit(ctx context.Context, until time.Time) error {
 // probe before returning, on every path. A clean, certain capture refusal is a
 // launch_helper_identity refusal; a join failure or anything else stays an
 // opaque failure the runtime classifies as uncertain.
-func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe port.UpdaterProbe, clock port.ProcessWaitClock) (port.HelperSelfIdentity, error) {
+func (Waits) Measure(ctx context.Context, until time.Time, pid int, probe port.UpdaterProbe, clock port.ProcessWaitClock) (release.HelperSelfIdentity, error) {
 	start, captureErr := Capture(ctx, until, probe, clock)
 	joinErr := probe.Join()
 	if joinErr != nil || captureErr != nil {
 		if f, ok := captureErr.(*Failure); ok && f != nil && !f.Uncertain && joinErr == nil {
-			return port.HelperSelfIdentity{}, &port.HelperRecoveryFailure{Code: "launch_helper_identity", Phase: "refused", Cause: captureErr}
+			return release.HelperSelfIdentity{}, &release.HelperRecoveryFailure{Code: "launch_helper_identity", Phase: "refused", Cause: captureErr}
 		}
-		return port.HelperSelfIdentity{}, port.UpdaterJoin(true, captureErr, joinErr)
+		return release.HelperSelfIdentity{}, outcome.Join(true, captureErr, joinErr)
 	}
-	return port.HelperSelfIdentity{PID: int64(pid), ProcessStart: start}, nil
+	return release.HelperSelfIdentity{PID: int64(pid), ProcessStart: start}, nil
 }

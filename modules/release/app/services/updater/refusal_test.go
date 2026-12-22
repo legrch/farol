@@ -14,6 +14,7 @@ import (
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
@@ -85,12 +86,12 @@ func closedRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, port.UpdaterLease, port.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error) {
+		deps.admission = func(port.UpdaterFiles, port.UpdaterLease, release.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -126,12 +127,12 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, port.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {
+		deps.admission = func(port.UpdaterFiles, release.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -142,7 +143,7 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCapture:
 		f.captureErr = in.err
 	case siteMilestone:
-		deps.milestone = func(context.Context, port.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+		deps.milestone = func(context.Context, release.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
 			f.event("milestone")
 			return nil, in.err
 		}
@@ -416,8 +417,8 @@ func TestHelperRefusalOfClassifiesEachOwnerDirectly(t *testing.T) {
 		{name: "wait", err: &wait.Failure{Code: "process_identity"}, phase: "refused", code: "process_identity"},
 		{name: "wait-uncertain", err: &wait.Failure{Code: "process_unknown", Uncertain: true}},
 		{name: "wait-typed-nil", err: nilWait},
-		{name: "process-probe", err: &port.ProcessProbeFailure{Kind: port.ProcessProbeInput}},
-		{name: "recovery-port", err: &port.HelperRecoveryFailure{Phase: "refused", Code: "digest"}},
+		{name: "process-probe", err: &release.ProcessProbeFailure{Kind: release.ProcessProbeInput}},
+		{name: "recovery-port", err: &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}},
 		{name: "nil", err: nil},
 		{name: "opaque", err: errors.New("operation_exists")},
 		{name: "joined", err: errors.Join(clean)},

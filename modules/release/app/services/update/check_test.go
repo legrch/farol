@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 func TestReadyRequiresDurableRetainAndLaterNeverApplies(t *testing.T) {
@@ -84,7 +85,7 @@ func TestKnownOfflineCheckPreservesMeasuredRollback(t *testing.T) {
 		return &port.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
 	}
 	r.discover = func(context.Context) (*port.Discovery, error) {
-		return nil, &port.Failure{Code: "UPDATE_NETWORK_FAILURE"}
+		return nil, &release.Refusal{Code: "UPDATE_NETWORK_FAILURE"}
 	}
 	initialize(t, s)
 	check(t, s, false)
@@ -124,7 +125,7 @@ func TestUncertainStagingRetentionAndRecoveryFenceFurtherWork(t *testing.T) {
 				r.retain = func(port.Archive) error { return err }
 			case "classified-reconcile":
 				r.reconcile = func(context.Context) (*port.Restored, error) {
-					return nil, &port.Failure{Code: "UPDATE_RECOVERY_UNAVAILABLE"}
+					return nil, &release.Refusal{Code: "UPDATE_RECOVERY_UNAVAILABLE"}
 				}
 			case "reconcile":
 				r.reconcile = func(context.Context) (*port.Restored, error) { return nil, err }
@@ -247,7 +248,7 @@ func TestInvalidPortRepliesCannotExposeReadyOrPermitRetry(t *testing.T) {
 func TestUnclassifiedFailureTextDoesNotEscape(t *testing.T) {
 	s, r, _ := fixture()
 	r.discover = func(context.Context) (*port.Discovery, error) {
-		return nil, &port.Failure{Code: "private fixture text"}
+		return nil, &release.Refusal{Code: "private fixture text"}
 	}
 	initialize(t, s)
 	check(t, s, false)

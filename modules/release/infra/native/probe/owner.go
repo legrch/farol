@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // These private primitives are fixture seams, never caller-supplied authority.
@@ -67,7 +68,7 @@ func (o *observation) run() {
 	// Preparation allocates the fixed command but performs no native calls.
 	o.child = o.boundary.prepare(o.pid, o.out, o.err)
 	if o.child == nil {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if err := budgetFailure(o.ctx, o.deadline); err != nil {
@@ -79,7 +80,7 @@ func (o *observation) run() {
 	if err := o.child.start(); err != nil {
 		// The child was not created, but legacy startup exceptions are an
 		// uncertain terminal failure, distinct from completed ps refusals.
-		o.finish(unknown(), failure(port.ProcessProbeStartFailure), true)
+		o.finish(unknown(), failure(release.ProcessProbeStartFailure), true)
 		return
 	}
 	o.mu.Lock()
@@ -100,11 +101,11 @@ func (o *observation) run() {
 	}
 	clean := s.exited && o.out.drained() && o.err.drained()
 	if !clean || waitErr != nil {
-		o.finish(unknown(), failure(port.ProcessProbeCleanupUnknown), false)
+		o.finish(unknown(), failure(release.ProcessProbeCleanupUnknown), false)
 		return
 	}
 	if stopped || (s.code != 0 && s.code != 1) || o.out.exceeded() || o.err.exceeded() || len(o.err.bytes()) != 0 {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if err := budgetFailure(o.ctx, o.deadline); err != nil {
@@ -113,7 +114,7 @@ func (o *observation) run() {
 	}
 	token, valid := startToken(o.out.bytes())
 	if !valid {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if token != "" {
@@ -123,7 +124,7 @@ func (o *observation) run() {
 	// Only this clean empty snapshot permits signal0, never a nonzero signal.
 	// A blocked existence primitive stays retained and cannot extend the budget.
 	if !o.boundary.absent(o.pid) {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	o.finish(port.ProcessObservation{Presence: port.ProcessAbsent}, nil, true)
@@ -195,10 +196,10 @@ func (o *observation) result() (port.ProcessObservation, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.closed || !o.clean || o.killFailed {
-		return unknown(), failure(port.ProcessProbeCleanupUnknown)
+		return unknown(), failure(release.ProcessProbeCleanupUnknown)
 	}
 	if o.stopped {
-		return unknown(), failure(port.ProcessProbeUnknown)
+		return unknown(), failure(release.ProcessProbeUnknown)
 	}
 	return o.value, o.failure
 }

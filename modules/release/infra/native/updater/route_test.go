@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
@@ -27,7 +28,7 @@ func TestFilesBindingIsThePinnedOperationDirectory(t *testing.T) {
 		UpdateIdentity:    route.Identity{Device: "3", Inode: "4"},
 	}}
 	binding, ok := f.Binding()
-	if !ok || binding != (port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}) {
+	if !ok || binding != (release.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}) {
 		t.Fatal(binding, ok)
 	}
 }
@@ -46,8 +47,10 @@ func TestFilesLogWritesUnderTheOperationDirectory(t *testing.T) {
 
 type foreignFiles struct{}
 
-func (foreignFiles) Binding() (port.JournalDirectory, bool) { return port.JournalDirectory{}, false }
-func (foreignFiles) Log(string, string)                     {}
+func (foreignFiles) Binding() (release.JournalDirectory, bool) {
+	return release.JournalDirectory{}, false
+}
+func (foreignFiles) Log(string, string) {}
 
 // Only this package's own route sets are readable here.
 func TestFilesRefusesAForeignRouteSet(t *testing.T) {

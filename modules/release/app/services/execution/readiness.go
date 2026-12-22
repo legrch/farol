@@ -11,14 +11,14 @@ import (
 // private values cannot be synthesized from matching public journal fields.
 // Closed rollback additionally binds the exact original revision and pair.
 type Readiness struct {
-	request         port.HelperRequest
+	request         release.HelperRequest
 	entries         port.HelperRecoveryEntries
 	revision, phase string
 	recovery        port.HelperRecoveryPolicies
 }
 
-func expectedOperation(r port.HelperRequest) release.Operation {
-	build := func(b port.HelperBuild) release.Build {
+func expectedOperation(r release.HelperRequest) release.Operation {
+	build := func(b release.HelperBuild) release.Build {
 		return release.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
 	return release.Operation{ID: r.OperationID, Source: build(r.Source), Target: build(r.Target)}
@@ -27,7 +27,7 @@ func expectedOperation(r port.HelperRequest) release.Operation {
 // InspectInstallation completes application readiness using observation-only
 // ports. It opens no route, acquires no lock, prepares no journal and consumes
 // no mutation attempt. Native admission must independently precede Execute.
-func InspectInstallation(ctx context.Context, request port.HelperRequest, observation port.HelperInstallationObservation, policies ...port.HelperRecoveryPolicies) (*Readiness, error) {
+func InspectInstallation(ctx context.Context, request release.HelperRequest, observation port.HelperInstallationObservation, policies ...port.HelperRecoveryPolicies) (*Readiness, error) {
 	if ctx == nil || observation == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
@@ -40,8 +40,8 @@ func InspectInstallation(ctx context.Context, request port.HelperRequest, observ
 		policy = policies[0]
 	}
 	o := &operation{ctx: ctx, request: r, observation: observation, phase: "refused"}
-	journal := func() (*port.JournalView, error) {
-		var v *port.JournalView
+	journal := func() (*release.JournalView, error) {
+		var v *release.JournalView
 		err := o.call(false, func() error { var err error; v, err = observation.ReadJournal(ctx); return err })
 		if err != nil {
 			return nil, err
@@ -204,7 +204,7 @@ func sameJournalValue(a, b *release.Journal) bool {
 	}
 	return *a == *b
 }
-func sameHelperRequest(a, b port.HelperRequest) bool {
+func sameHelperRequest(a, b release.HelperRequest) bool {
 	if (a.RelaunchPresentation == nil) != (b.RelaunchPresentation == nil) || a.RelaunchPresentation != nil && *a.RelaunchPresentation != *b.RelaunchPresentation {
 		return false
 	}

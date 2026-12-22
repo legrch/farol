@@ -1,17 +1,14 @@
 package port
 
-// HelperSelfIdentity is the original helper's own measured identity, supplied
-// by trusted native composition. It is never the parent identity from input.
-type HelperSelfIdentity struct {
-	PID          int64
-	ProcessStart string
-}
+import (
+	release "github.com/legrch/farol/modules/release/domain"
+)
 
 // HelperRelaunchHint is correlation data, not authority to launch or acquire a
 // busy owner lease. The native codec fixes the existing JSON representation.
 type HelperRelaunchHint struct {
 	OperationID, Action, Phase, BuildID string
-	Helper                              HelperSelfIdentity
+	Helper                              release.HelperSelfIdentity
 }
 
 // HelperRelaunchCodec returns captured compact ASCII-safe JSON without a line

@@ -17,21 +17,21 @@ import (
 
 type admissionFixture struct {
 	operation          release.Operation
-	directory          port.JournalDirectory
+	directory          release.JournalDirectory
 	unknown            bool
 	verified, retained int
 	verify             func(context.Context) error
 	gate               *sync.Mutex
 }
 
-func (a *admissionFixture) JournalGate() port.StateGate {
+func (a *admissionFixture) JournalGate() release.StateGate {
 	if a.gate == nil {
 		return nil
 	}
 	return a.gate
 }
 
-func (a *admissionFixture) ReverifyJournal(ctx context.Context, op release.Operation, dir port.JournalDirectory) error {
+func (a *admissionFixture) ReverifyJournal(ctx context.Context, op release.Operation, dir release.JournalDirectory) error {
 	a.verified++
 	if op != a.operation || dir != a.directory || a.unknown {
 		return errors.New("unproven fixture authority")
@@ -95,7 +95,7 @@ func newFixtureAt(t *testing.T, directory string) *fixture {
 	if !ok {
 		t.Fatal("missing ancestor metadata")
 	}
-	a := &admissionFixture{gate: &sync.Mutex{}, operation: op, directory: port.JournalDirectory{Device: strconv.FormatUint(state.Device, 10), Inode: strconv.FormatUint(state.Inode, 10), ParentDevice: strconv.FormatUint(anchor.Device, 10), ParentInode: strconv.FormatUint(anchor.Inode, 10)}}
+	a := &admissionFixture{gate: &sync.Mutex{}, operation: op, directory: release.JournalDirectory{Device: strconv.FormatUint(state.Device, 10), Inode: strconv.FormatUint(state.Inode, 10), ParentDevice: strconv.FormatUint(anchor.Device, 10), ParentInode: strconv.FormatUint(anchor.Inode, 10)}}
 	return &fixture{path, op, a, a.gate}
 }
 func (f *fixture) open(t *testing.T) *Repo {
@@ -128,7 +128,7 @@ func (f *fixture) put(t *testing.T, phase string) {
 		t.Fatal(err)
 	}
 }
-func mustRead(t *testing.T, r *Repo) *port.JournalView {
+func mustRead(t *testing.T, r *Repo) *release.JournalView {
 	t.Helper()
 	view, err := r.Read(context.Background())
 	if err != nil || view == nil {
@@ -180,7 +180,7 @@ func TestCurrentAlphaAllPhasesPersist(t *testing.T) {
 		if stale != nil {
 			t.Fatal("stale CAS succeeded")
 		}
-		requireError(t, err, port.JournalConflict)
+		requireError(t, err, release.JournalConflict)
 		current = next
 		noTemporary(t, f)
 	}
@@ -251,7 +251,7 @@ func TestConstructorBindingAndAuthority(t *testing.T) {
 				if !f.admission.unknown || f.admission.retained != 1 {
 					t.Fatal("refused guard not retained")
 				}
-				if !errors.Is(err, privateCause) || !errors.Is(err, port.JournalUnproven) {
+				if !errors.Is(err, privateCause) || !errors.Is(err, release.JournalUnproven) {
 					t.Fatal("classified admission failure lost its original cause")
 				}
 			}
@@ -275,7 +275,7 @@ func TestUnknownSurvivesAliasesReadAndClose(t *testing.T) {
 			if view != nil {
 				t.Fatal("unknown returned success")
 			}
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			calls := f.admission.verified
 			physical := mustRead(t, second)
 			if point == "ack-before" {
@@ -293,7 +293,7 @@ func TestUnknownSurvivesAliasesReadAndClose(t *testing.T) {
 			if view != nil {
 				t.Fatal("alias rearmed")
 			}
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			if err := first.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -305,7 +305,7 @@ func TestUnknownSurvivesAliasesReadAndClose(t *testing.T) {
 				again.Close()
 				t.Fatal("new adapter cleared unknown")
 			}
-			requireError(t, err, port.JournalUnknown)
+			requireError(t, err, release.JournalUnknown)
 			if f.admission.verified != calls {
 				t.Fatal("unknown acquisition repeated guard")
 			}
@@ -338,7 +338,7 @@ func TestSharedBorrowedGateSerializesCAS(t *testing.T) {
 	for err := range errs {
 		if err == nil {
 			successes++
-		} else if err != port.JournalConflict {
+		} else if err != release.JournalConflict {
 			t.Fatal(err)
 		}
 	}
@@ -384,7 +384,7 @@ func TestCloseDrainsIssuedPersistence(t *testing.T) {
 	if value != nil {
 		t.Fatal("closed read admitted")
 	}
-	requireError(t, err, port.JournalClosed)
+	requireError(t, err, release.JournalClosed)
 	if f.admission.unknown {
 		t.Fatal("Close invented uncertainty")
 	}

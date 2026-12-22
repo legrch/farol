@@ -6,7 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
@@ -33,7 +35,7 @@ type process struct {
 
 func (p process) Observe(ctx context.Context, pid int, start string) (handoff.ProcessState, error) {
 	if p.probe == nil || pid != p.pid || start != p.start || p.probe.PID() != pid {
-		return handoff.ProcessUnknown, port.UpdaterFail(false)
+		return handoff.ProcessUnknown, outcome.Fail(false)
 	}
 	observation, err := p.probe.Observe(ctx, p.until)
 	return processResult(observation, err)
@@ -54,10 +56,10 @@ func processResult(observation port.ProcessObservation, err error) (handoff.Proc
 			return handoff.ProcessPresent, nil
 		}
 	}
-	return handoff.ProcessUnknown, port.UpdaterFail(true)
+	return handoff.ProcessUnknown, outcome.Fail(true)
 }
 
-func newClosedAdmission(files route.Files, lease *os.File, r port.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
+func newClosedAdmission(files route.Files, lease *os.File, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
 	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
@@ -89,12 +91,12 @@ func (a *closedAdmission) Check(ctx context.Context) error {
 	if a.update != nil {
 		return a.update.Verify(ctx)
 	}
-	return port.UpdaterBound(ctx, a.until, time.Now)
+	return outcome.Bound(ctx, a.until, time.Now)
 }
 
 func (a *closedAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
@@ -121,7 +123,7 @@ func closeClosedOwners(join, closeUpdate func() error) error {
 	if closeUpdate != nil {
 		closed = closeUpdate()
 	}
-	return port.UpdaterJoin(false, joined, closed)
+	return outcome.Join(false, joined, closed)
 }
 
 const (
@@ -142,7 +144,7 @@ type liveAdmission struct {
 	phase             atomic.Int32
 }
 
-func newLiveAdmission(files route.Files, r port.HelperRequest, expected []byte, until time.Time, waits port.UpdaterWaits) (port.UpdaterLiveAdmission, error) {
+func newLiveAdmission(files route.Files, r release.HelperRequest, expected []byte, until time.Time, waits port.UpdaterWaits) (port.UpdaterLiveAdmission, error) {
 	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
@@ -167,7 +169,7 @@ func newLiveAdmission(files route.Files, r port.HelperRequest, expected []byte, 
 // its classification survives; any Join failure makes it unknown.
 func ctorFail(err error, probe *probe.Probe) error {
 	if joined := probe.Join(); joined != nil {
-		return port.UpdaterJoin(false, err, joined)
+		return outcome.Join(false, err, joined)
 	}
 	return err
 }
@@ -194,7 +196,7 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 		}
 	case phaseQuit:
 		if a.promotion == nil {
-			return port.UpdaterFail(true)
+			return outcome.Fail(true)
 		}
 		if err := a.promotion.Verify(ctx); err != nil {
 			return err
@@ -205,12 +207,12 @@ func (a *liveAdmission) Check(ctx context.Context) error {
 			return err
 		}
 	}
-	return port.UpdaterBound(ctx, a.until, time.Now)
+	return outcome.Bound(ctx, a.until, time.Now)
 }
 
 func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
@@ -219,7 +221,7 @@ func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 
 func (a *liveAdmission) Capture(ctx context.Context) error {
 	if a.phase.Load() != phaseNone {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	if err := a.live.CaptureMarker(ctx); err != nil {
 		return err
@@ -230,21 +232,21 @@ func (a *liveAdmission) Capture(ctx context.Context) error {
 
 func (a *liveAdmission) Confirm(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	return a.live.ConfirmIdentity(ctx)
 }
 
 func (a *liveAdmission) Wait(ctx context.Context, until time.Time) error {
 	if a.phase.Load() != phaseMarked {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	return a.live.WaitExit(ctx, until)
 }
 
 func (a *liveAdmission) Quit(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked || a.promotion != nil {
-		return port.UpdaterFail(false)
+		return outcome.Fail(false)
 	}
 	lease, err := lock.AcquirePromotion(ctx, lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}, a.until)
 	a.promotion = lease
@@ -287,5 +289,5 @@ func closeLiveOwners(join, closePromotion, closeUpdate func() error) error {
 	if closeUpdate != nil {
 		closed = closeUpdate()
 	}
-	return port.UpdaterJoin(false, joined, promoted, closed)
+	return outcome.Join(false, joined, promoted, closed)
 }

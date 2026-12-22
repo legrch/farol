@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/lock"
@@ -157,7 +158,7 @@ func failureCheck(t *testing.T, err error, causes ...error) {
 
 func certain(t *testing.T, err error) {
 	t.Helper()
-	var f *port.UpdaterFailure
+	var f *outcome.Failure
 	if !errors.As(err, &f) || f.Uncertain() {
 		t.Fatalf("not a certain refusal: %#v", err)
 	}

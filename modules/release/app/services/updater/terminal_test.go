@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
@@ -47,7 +48,7 @@ func TestClosedHelperTerminalMapping(t *testing.T) {
 		{"error-beats-clean-result", id, &port.UpdaterResult{Phase: "verified"}, errors.New("late"), want("unknown", "internal", true), 79},
 		{"uncertain", id, nil, failure(executionapp.Failure{Code: "x", Phase: "refused", Uncertain: true}), want("unknown", "internal", true), 79},
 		{"internal", id, nil, failure(executionapp.Failure{Code: "x", Phase: "refused", Internal: true}), want("unknown", "internal", true), 79},
-		{"digest-refusal-with-joined-native-cause", id, nil, &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&port.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}, want("refused", "digest", true), 70},
+		{"digest-refusal-with-joined-native-cause", id, nil, &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&release.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}, want("refused", "digest", true), 70},
 		{"non-failure", id, nil, errors.New("plain"), want("unknown", "internal", true), 79},
 		{"wrapped-failure", id, nil, fmt.Errorf("w: %w", &executionapp.Failure{Code: "x", Phase: "refused"}), want("unknown", "internal", true), 79},
 		{"scope-failure", id, nil, fail(true, &executionapp.Failure{Code: "x", Phase: "refused"}), want("unknown", "internal", true), 79},

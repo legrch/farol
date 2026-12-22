@@ -25,24 +25,24 @@ import (
 type Config struct {
 	QuitNote string
 	PhaseLog func(phase, code string)
-	Request  port.HelperRequest
+	Request  release.HelperRequest
 	Files    route.Files
 	Journal  port.HelperJournalRepository
 	// Rejection is required only by WithAdmittedInstallation. It borrows the same
 	// operation descriptor and original JournalAdmission/gate as Journal.
 	Rejection port.HelperTargetRejectionRepository
 	Until     time.Time
-	Reverify  func(context.Context, port.HelperRequest) error
+	Reverify  func(context.Context, release.HelperRequest) error
 	// Unknown and RetainUnknown belong to the same operation owner. Neither
 	// performs I/O or reenters this runtime; retained outcomes survive With.
 	Unknown       func() error
 	RetainUnknown func(error)
 	// Original protocol owner builds values only. This optional capability is
 	// installed by the full helper composition, never by request input.
-	RelaunchArguments func(context.Context, port.HelperSelfIdentity) ([]string, error)
+	RelaunchArguments func(context.Context, release.HelperSelfIdentity) ([]string, error)
 	// Boot composes the original process-observation application policy. This
 	// optional measurement is not request-supplied identity or launch authority.
-	MeasureSelf func(context.Context, time.Time) (port.HelperSelfIdentity, error)
+	MeasureSelf func(context.Context, time.Time) (release.HelperSelfIdentity, error)
 
 	// open is the private seam for the one original /usr/bin/open. Only package
 	// tests set it, because a test cannot run LaunchServices; nil selects
@@ -60,17 +60,17 @@ type runtime struct {
 	active   bool
 	attempts map[string]bool
 	unknown  error
-	view     *port.JournalView
+	view     *release.JournalView
 	reader   port.HelperJournalObservationReader
 	routes   func(context.Context) error
 	effected bool
-	self     port.HelperSelfIdentity
+	self     release.HelperSelfIdentity
 }
 
 var _ port.HelperRecoveryRuntime = (*runtime)(nil)
 var _ port.HelperInstallationRuntime = (*runtime)(nil)
 
-func copyRequest(r port.HelperRequest) port.HelperRequest {
+func copyRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -90,15 +90,15 @@ func copyRequest(r port.HelperRequest) port.HelperRequest {
 	return r
 }
 
-func operation(r port.HelperRequest) release.Operation {
-	build := func(v port.HelperBuild) release.Build {
+func operation(r release.HelperRequest) release.Operation {
+	build := func(v release.HelperBuild) release.Build {
 		return release.Build{Digest: v.Digest, Version: v.Version, BuildID: v.BuildID}
 	}
 	return release.Operation{ID: r.OperationID, Source: build(r.Source), Target: build(r.Target)}
 }
 
 func fail(code string, internal, uncertain bool, cause error) error {
-	return &port.HelperRecoveryFailure{Code: code, Phase: "refused", Internal: internal, Uncertain: uncertain, Cause: cause}
+	return &release.HelperRecoveryFailure{Code: code, Phase: "refused", Internal: internal, Uncertain: uncertain, Cause: cause}
 }
 
 // With serializes methods and joins their actual return before ending scope.
@@ -151,7 +151,7 @@ func withReader(ctx context.Context, config Config, reader port.HelperJournalObs
 			if primary == nil {
 				primary = fail("runtime_scope_incomplete", true, true, nil)
 			}
-			retained := r.classify(primary, true).(*port.HelperRecoveryFailure)
+			retained := r.classify(primary, true).(*release.HelperRecoveryFailure)
 			retained.Uncertain = true
 			retained.Cause = errors.Join(retained.Cause, late)
 			r.unknown = retained
@@ -237,7 +237,7 @@ func (r *runtime) invoke(ctx context.Context, effect string, fn func(context.Con
 		if !wasActive {
 			return
 		}
-		if f, ok := result.(*port.HelperRecoveryFailure); ok && f != nil && f.Uncertain {
+		if f, ok := result.(*release.HelperRecoveryFailure); ok && f != nil && f.Uncertain {
 			r.unknown = errors.Join(r.unknown, result)
 			r.config.RetainUnknown(result)
 		}
@@ -273,7 +273,7 @@ func (r *runtime) invoke(ctx context.Context, effect string, fn func(context.Con
 	if late != nil {
 		if err == nil {
 			err = late
-		} else if f, ok := err.(*port.HelperRecoveryFailure); ok && f != nil {
+		} else if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil {
 			v := *f
 			v.Uncertain = v.Uncertain || effect != ""
 			v.Cause = errors.Join(v.Cause, late)
@@ -283,7 +283,7 @@ func (r *runtime) invoke(ctx context.Context, effect string, fn func(context.Con
 	if err != nil {
 		if r.config.PhaseLog != nil {
 			code := "internal"
-			if f, ok := err.(*port.HelperRecoveryFailure); ok {
+			if f, ok := err.(*release.HelperRecoveryFailure); ok {
 				code = f.Code
 			}
 			r.config.PhaseLog("failed", code)
@@ -297,7 +297,7 @@ func (r *runtime) classify(err error, effected bool) error {
 	if err == nil {
 		return nil
 	}
-	if f, ok := err.(*port.HelperRecoveryFailure); ok && f != nil {
+	if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil {
 		if !boundedCode(f.Code) || f.Phase != "refused" {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
@@ -445,7 +445,7 @@ func (r *runtime) persistJournal(ctx context.Context, revision, phase string) er
 // refusal merely because the subsequent owner/route fence refuses.
 func (r *runtime) persistedFence(ctx context.Context) error {
 	if err := r.classify(r.fence(ctx), true); err != nil {
-		f := err.(*port.HelperRecoveryFailure) // classify's closed nonnil result.
+		f := err.(*release.HelperRecoveryFailure) // classify's closed nonnil result.
 		f.Uncertain = true
 		return f
 	}

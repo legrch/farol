@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 type observationResult struct {
@@ -17,15 +18,15 @@ type observationResult struct {
 }
 
 func TestJoinRetainsOriginalLateObservationAndStickyFailure(t *testing.T) {
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, unblock := make(chan struct{}), make(chan struct{})
 	p, b, c := completeFixture("", "", 1, true)
-	b.existence = func(int) bool { close(entered); <-release; return true }
+	b.existence = func(int) bool { close(entered); <-unblock; return true }
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := observeAsync(p, ctx, time.Now().Add(3*time.Second))
 	await(t, entered)
 	cancel()
-	requireKind(t, awaitResult(t, result).err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, awaitResult(t, result).err, release.ProcessProbeCleanupUnknown)
 	joined := make(chan error, 1)
 	go func() { joined <- p.Join() }()
 	select {
@@ -33,15 +34,15 @@ func TestJoinRetainsOriginalLateObservationAndStickyFailure(t *testing.T) {
 		t.Fatal("Join released a still entered original observation")
 	case <-time.After(20 * time.Millisecond):
 	}
-	close(release)
+	close(unblock)
 	select {
 	case err := <-joined:
-		requireKind(t, err, port.ProcessProbeCleanupUnknown)
+		requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	case <-time.After(time.Second):
 		t.Fatal("original drain not observed")
 	}
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	if b.prepares.Load() != 1 || c.starts.Load() != 1 || c.waits.Load() != 1 || c.kills.Load() != 0 || b.exists.Load() != 1 {
 		t.Fatal("original observation was repeated")
 	}
@@ -120,16 +121,16 @@ func TestCancellationDeadlineAndOverflowShareOriginalStop(t *testing.T) {
 				cancel()
 			}
 			r := awaitResult(t, done)
-			want := port.ProcessProbeCanceled
+			want := release.ProcessProbeCanceled
 			if trigger == "deadline" || trigger == "contextDeadline" {
-				want = port.ProcessProbeDeadline
+				want = release.ProcessProbeDeadline
 			}
 			if trigger == "overflow" || trigger == "stderrOverflow" {
-				want = port.ProcessProbeUnknown
+				want = release.ProcessProbeUnknown
 			}
 			if trigger == "collide" {
-				var f *port.ProcessProbeFailure
-				if !errors.As(r.err, &f) || (f.Kind != port.ProcessProbeUnknown && f.Kind != port.ProcessProbeCanceled) {
+				var f *release.ProcessProbeFailure
+				if !errors.As(r.err, &f) || (f.Kind != release.ProcessProbeUnknown && f.Kind != release.ProcessProbeCanceled) {
 					t.Fatalf("unexpected collision outcome: %v", r.err)
 				}
 			} else {
@@ -170,7 +171,7 @@ func TestBoundedCallerRetainsLateStartAndOriginalChild(t *testing.T) {
 	start := time.Now()
 	cancel()
 	r := awaitResult(t, done)
-	requireKind(t, r.err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, r.err, release.ProcessProbeCleanupUnknown)
 	if time.Since(start) > cleanupCap+500*time.Millisecond {
 		t.Fatal("cleanup cap renewed")
 	}
@@ -179,7 +180,7 @@ func TestBoundedCallerRetainsLateStartAndOriginalChild(t *testing.T) {
 		t.Fatal("lost pending Start owner")
 	}
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, err, release.ProcessProbeCleanupUnknown)
 	close(releaseStart)
 	await(t, owner.done)
 	if p.retained != owner || c.starts.Load() != 1 || c.waits.Load() != 1 || c.kills.Load() != 1 || b.prepares.Load() != 1 {
@@ -193,13 +194,13 @@ func TestBoundedCallerRetainsLateStartAndOriginalChild(t *testing.T) {
 func TestWaitAndKillAcknowledgementAreIndependent(t *testing.T) {
 	for _, blocked := range []string{"wait", "kill"} {
 		t.Run(blocked, func(t *testing.T) {
-			waiting, killEntered, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			waiting, killEntered, unblock := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			c := &fixtureChild{killFn: func() error {
 				close(killEntered)
 				if blocked == "kill" {
-					<-release
+					<-unblock
 				}
 				return nil
 			}}
@@ -208,7 +209,7 @@ func TestWaitAndKillAcknowledgementAreIndependent(t *testing.T) {
 					close(waiting)
 					<-killEntered
 					if blocked == "wait" {
-						<-release
+						<-unblock
 					}
 					copyOutput(out, "")
 					copyOutput(err, "")
@@ -222,12 +223,12 @@ func TestWaitAndKillAcknowledgementAreIndependent(t *testing.T) {
 			cancel()
 			await(t, killEntered)
 			r := awaitResult(t, done)
-			requireKind(t, r.err, port.ProcessProbeCleanupUnknown)
+			requireKind(t, r.err, release.ProcessProbeCleanupUnknown)
 			owner := p.retained
 			if owner == nil {
 				t.Fatal("lost blocked primitive")
 			}
-			close(release)
+			close(unblock)
 			await(t, owner.done)
 			owner.stop() // stale cancellation/deadline after reap cannot signal
 			owner.stop()
@@ -257,36 +258,36 @@ func TestKillFailureStaysCleanupUnknownAfterCleanWait(t *testing.T) {
 	done := observeAsync(p, ctx, time.Now().Add(time.Second))
 	await(t, waiting)
 	cancel()
-	requireKind(t, awaitResult(t, done).err, port.ProcessProbeCleanupUnknown)
+	requireKind(t, awaitResult(t, done).err, release.ProcessProbeCleanupUnknown)
 	if c.kills.Load() != 1 {
 		t.Fatal("kill retried")
 	}
 }
 
 func TestLateExistenceCannotBecomeAbsence(t *testing.T) {
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, unblock := make(chan struct{}), make(chan struct{})
 	p, b, c := completeFixture("", "", 0, false)
-	b.existence = func(int) bool { close(entered); <-release; return true }
+	b.existence = func(int) bool { close(entered); <-unblock; return true }
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := observeAsync(p, ctx, time.Now().Add(time.Second))
 	await(t, entered)
 	cancel()
-	close(release)
+	close(unblock)
 	r := awaitResult(t, done)
-	requireKind(t, r.err, port.ProcessProbeCanceled)
+	requireKind(t, r.err, release.ProcessProbeCanceled)
 	if r.value.Presence != port.ProcessUnknown || c.kills.Load() != 0 {
 		t.Fatal("late absence or stale Kill")
 	}
 }
 
 func TestSerializedWaitingIsCancelableAndUsesOriginalDeadline(t *testing.T) {
-	waiting, release := make(chan struct{}), make(chan struct{})
+	waiting, unblock := make(chan struct{}), make(chan struct{})
 	c := &fixtureChild{}
 	b := &fixtureBoundary{build: func(out, err io.Writer) child {
 		c.waitFn = func() (status, error) {
 			close(waiting)
-			<-release
+			<-unblock
 			copyOutput(out, birth)
 			copyOutput(err, "")
 			return status{exited: true, code: 0}, nil
@@ -299,13 +300,13 @@ func TestSerializedWaitingIsCancelableAndUsesOriginalDeadline(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	second := observeAsync(p, ctx, time.Now().Add(time.Second))
 	cancel()
-	requireKind(t, awaitResult(t, second).err, port.ProcessProbeCanceled)
+	requireKind(t, awaitResult(t, second).err, release.ProcessProbeCanceled)
 	_, err := p.Observe(context.Background(), time.Now().Add(20*time.Millisecond))
-	requireKind(t, err, port.ProcessProbeDeadline)
+	requireKind(t, err, release.ProcessProbeDeadline)
 	if b.prepares.Load() != 1 {
 		t.Fatal("concurrent launch")
 	}
-	close(release)
+	close(unblock)
 	if r := awaitResult(t, done); r.err != nil || r.value.Start != birth {
 		t.Fatalf("first observation: %#v", r)
 	}
@@ -369,7 +370,7 @@ func TestEffectiveDeadlineIsSelectedOnceBeforeNativeStart(t *testing.T) {
 				t.Fatal("original absolute/monotonic deadline changed")
 			}
 			cancel()
-			requireKind(t, awaitResult(t, done).err, port.ProcessProbeCanceled)
+			requireKind(t, awaitResult(t, done).err, release.ProcessProbeCanceled)
 		})
 	}
 }
@@ -378,9 +379,9 @@ func TestWrapperCopySharesStickyFailure(t *testing.T) {
 	p, b, _ := completeFixture("bad\x00token", "", 0, false)
 	copy := *p
 	_, err := p.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeUnknown)
+	requireKind(t, err, release.ProcessProbeUnknown)
 	_, err = copy.Observe(context.Background(), time.Now().Add(time.Second))
-	requireKind(t, err, port.ProcessProbeUnknown)
+	requireKind(t, err, release.ProcessProbeUnknown)
 	if b.prepares.Load() != 1 {
 		t.Fatal("copied wrapper bypassed sticky failure")
 	}

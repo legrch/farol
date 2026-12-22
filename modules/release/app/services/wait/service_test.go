@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 )
 
 const birth = "Thu Oct 15 12:34:56 2026"
@@ -356,18 +358,18 @@ func TestExpiryAtFinalSuccessBoundaryCannotPublishAWitnessOrExit(t *testing.T) {
 }
 
 func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
-	var typedNil *port.ProcessProbeFailure
+	var typedNil *release.ProcessProbeFailure
 	for _, tt := range []struct {
 		err       error
 		code      string
 		uncertain bool
 	}{
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeUnknown}, "process_unknown", false},
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeInput}, "process_unknown", false},
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeCanceled}, "context_cancelled", true},
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeDeadline}, "process_unknown", true},
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeCleanupUnknown}, "process_unknown", true},
-		{&port.ProcessProbeFailure{Kind: port.ProcessProbeFailureKind(99)}, "process_unknown", true},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeUnknown}, "process_unknown", false},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeInput}, "process_unknown", false},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeCanceled}, "context_cancelled", true},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeDeadline}, "process_unknown", true},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeCleanupUnknown}, "process_unknown", true},
+		{&release.ProcessProbeFailure{Kind: release.ProcessProbeFailureKind(99)}, "process_unknown", true},
 		{errors.New("private native details"), "process_unknown", true},
 		{context.Canceled, "context_cancelled", true},
 		{context.DeadlineExceeded, "process_unknown", true},
@@ -390,7 +392,7 @@ func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
 			return present(birth), nil
 		}
 		c.advance(time.Second)
-		return absent(), &port.ProcessProbeFailure{Kind: port.ProcessProbeDeadline}
+		return absent(), &release.ProcessProbeFailure{Kind: release.ProcessProbeDeadline}
 	})
 	s := confirmed(t, p, c)
 	checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), "process_unknown", true)
@@ -616,8 +618,8 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 	}{
 		{"present", measureProbe{observation: present}, true, false},
 		{"absent", measureProbe{observation: port.ProcessObservation{Presence: port.ProcessAbsent}}, false, true},
-		{"observation failed", measureProbe{observeErr: &port.ProcessProbeFailure{Kind: port.ProcessProbeStartFailure}}, false, false},
-		{"join failed after a good observation", measureProbe{observation: present, joinErr: &port.ProcessProbeFailure{Kind: port.ProcessProbeCleanupUnknown}}, false, false},
+		{"observation failed", measureProbe{observeErr: &release.ProcessProbeFailure{Kind: release.ProcessProbeStartFailure}}, false, false},
+		{"join failed after a good observation", measureProbe{observation: present, joinErr: &release.ProcessProbeFailure{Kind: release.ProcessProbeCleanupUnknown}}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probe := tc.probe
@@ -626,20 +628,20 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 				t.Fatalf("the original observation was joined %d times", probe.joined)
 			}
 			if tc.ok {
-				if err != nil || self != (port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}) {
+				if err != nil || self != (release.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}) {
 					t.Fatal("identity", self, err)
 				}
 				return
 			}
-			if err == nil || self != (port.HelperSelfIdentity{}) {
+			if err == nil || self != (release.HelperSelfIdentity{}) {
 				t.Fatal("an unqualified measurement produced an identity", self, err)
 			}
-			var refusal *port.HelperRecoveryFailure
+			var refusal *release.HelperRecoveryFailure
 			if got := errors.As(err, &refusal) && refusal.Code == "launch_helper_identity" && !refusal.Uncertain && !refusal.Internal; got != tc.refusal {
 				t.Fatalf("classification: clean launch_helper_identity refusal = %v, want %v (%v)", got, tc.refusal, err)
 			}
 			if !tc.refusal {
-				var failure *port.UpdaterFailure
+				var failure *outcome.Failure
 				if !errors.As(err, &failure) || !failure.Uncertain() {
 					t.Fatalf("an unqualified measurement is not an uncertain updater failure: %#v", err)
 				}

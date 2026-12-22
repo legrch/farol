@@ -5,24 +5,22 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"os"
-
-	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
+	"os"
 )
 
-func (r *Repo) CompareAndSwap(ctx context.Context, expected string, value release.Journal) (*port.JournalView, error) {
+func (r *Repo) CompareAndSwap(ctx context.Context, expected string, value release.Journal) (*release.JournalView, error) {
 	r.gate.Lock()
 	defer r.gate.Unlock()
 	if r.closed {
-		return nil, port.JournalClosed
+		return nil, release.JournalClosed
 	}
 	if r.unknown || r.admission.JournalUnknown(r.operation) {
-		return nil, port.JournalUnknown
+		return nil, release.JournalUnknown
 	}
 	if ctx.Err() != nil {
-		return nil, port.JournalCancelled
+		return nil, release.JournalCancelled
 	}
 	if value.Operation != r.operation {
 		return nil, codec.BindingMismatch
@@ -33,37 +31,37 @@ func (r *Repo) CompareAndSwap(ctx context.Context, expected string, value releas
 	}
 	token, err := hex.DecodeString(expected)
 	if err != nil || len(token) != 32 || hex.EncodeToString(token) != expected {
-		return nil, port.JournalInvalid
+		return nil, release.JournalInvalid
 	}
 	old, err := r.read()
 	if err != nil {
 		return nil, err
 	}
 	if old.view.Revision != expected {
-		return nil, port.JournalConflict
+		return nil, release.JournalConflict
 	}
 	if err := r.admission.ReverifyJournal(ctx, r.operation, r.identity()); err != nil {
 		r.unknown = true
 		r.admission.RetainJournalUnknown(r.operation)
-		return nil, port.JournalUnproven
+		return nil, release.JournalUnproven
 	}
 	if ctx.Err() != nil {
-		return nil, port.JournalCancelled
+		return nil, release.JournalCancelled
 	}
 	// Randomness and encoding fail before any possible metadata mutation.
 	var nonce [12]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	temporary := ".journal-" + hex.EncodeToString(nonce[:])
 	if r.checkpoint("create-before") != nil {
-		return nil, port.JournalUnavailable
+		return nil, release.JournalUnavailable
 	}
 	if ctx.Err() != nil {
-		return nil, port.JournalCancelled
+		return nil, release.JournalCancelled
 	}
 	if r.checkDirectory() != nil {
-		return nil, port.JournalChanged
+		return nil, release.JournalChanged
 	}
 	// Once create is invoked even a lost/error response can conceal persistence.
 	fd, err := r.root.OpenFile(temporary, createFlags(), 0o600)

@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
+	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,11 +15,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
-	"golang.org/x/sys/unix"
 )
 
 func TestNativeReadRejectsUnsafeRecords(t *testing.T) {
@@ -159,7 +157,7 @@ func TestNativeReadBoundsAndSnapshotRaces(t *testing.T) {
 			if view != nil {
 				t.Fatal("changing read admitted")
 			}
-			requireError(t, err, port.JournalChanged)
+			requireError(t, err, release.JournalChanged)
 		})
 	}
 }
@@ -203,7 +201,7 @@ func TestAbsenceAndParentReplacementAreNotEmptyState(t *testing.T) {
 			if view != nil {
 				t.Fatal("uncertain root became absence")
 			}
-			requireError(t, err, port.JournalChanged)
+			requireError(t, err, release.JournalChanged)
 		})
 	}
 }
@@ -262,7 +260,7 @@ func TestAncestorGenerationCannotBeReboundAroundSameOperation(t *testing.T) {
 	if value != nil {
 		t.Fatal("same operation inode rebound to a new parent generation")
 	}
-	requireError(t, err, port.JournalChanged)
+	requireError(t, err, release.JournalChanged)
 }
 
 // These tests use actual disposable filesystem objects with symbolic admission.
@@ -448,9 +446,9 @@ func TestHelperReadRejectsInvalidAndCancelledContextBeforeQuery(t *testing.T) {
 		ctx  context.Context
 		want error
 	}{
-		{"nil", nil, port.JournalInvalid},
-		{"missing-deadline", context.Background(), port.JournalInvalid},
-		{"zero-deadline", &helperLaggingContext{Context: context.Background()}, port.JournalInvalid},
+		{"nil", nil, release.JournalInvalid},
+		{"missing-deadline", context.Background(), release.JournalInvalid},
+		{"zero-deadline", &helperLaggingContext{Context: context.Background()}, release.JournalInvalid},
 		{"cancelled", cancelled, context.Canceled},
 		{"stale-deadline-delayed-err", &helperLaggingContext{Context: context.Background(), until: time.Now().Add(-time.Second)}, context.DeadlineExceeded},
 	} {
@@ -514,7 +512,7 @@ func TestHelperReadRetainsGateAndQueryFailureThroughActualReturn(t *testing.T) {
 			if kind == "cancel-opaque" {
 				queryErr = errors.New("opaque query failure")
 			} else if kind == "deadline-unknown" {
-				queryErr = port.JournalUnknown
+				queryErr = release.JournalUnknown
 			}
 			entered, drain := make(chan struct{}), make(chan struct{})
 			result := make(chan error, 1)
@@ -562,7 +560,7 @@ func TestHelperReadRetainsGateAndQueryFailureThroughActualReturn(t *testing.T) {
 			}
 			close(drain)
 			err := <-result
-			requireError(t, err, port.JournalCancelled)
+			requireError(t, err, release.JournalCancelled)
 			want := context.Canceled
 			if lag != nil {
 				want = context.DeadlineExceeded
@@ -614,10 +612,10 @@ func TestNativeHelperReadCancellationAtIOCheckpoints(t *testing.T) {
 				if view != nil {
 					t.Fatal("cancelled IO returned late success")
 				}
-				requireError(t, err, port.JournalCancelled)
+				requireError(t, err, release.JournalCancelled)
 				requireError(t, err, want)
 				if failure {
-					requireError(t, err, port.JournalChanged)
+					requireError(t, err, release.JournalChanged)
 				}
 			})
 		}
@@ -625,7 +623,7 @@ func TestNativeHelperReadCancellationAtIOCheckpoints(t *testing.T) {
 }
 
 func TestHelperReadPreservesQueryFailureWithoutReclassification(t *testing.T) {
-	for _, cause := range []error{errors.New("opaque query failure"), port.JournalUnknown} {
+	for _, cause := range []error{errors.New("opaque query failure"), release.JournalUnknown} {
 		f := newFixture(t)
 		r := f.open(t)
 		view, err := r.readHelper(helperContext(t), func(readOptions) (*observation, error) {
@@ -648,7 +646,7 @@ func TestNativeHelperReadDoesNotClearOriginalUnknown(t *testing.T) {
 		return nil
 	}
 	_, err := first.CompareAndSwap(context.Background(), before.Revision, f.value("launch_requested"))
-	requireError(t, err, port.JournalUnknown)
+	requireError(t, err, release.JournalUnknown)
 	calls, retained := f.admission.verified, f.admission.retained
 	for _, r := range []*Repo{first, alias} {
 		view, err := r.ReadHelper(helperContext(t))
@@ -659,7 +657,7 @@ func TestNativeHelperReadDoesNotClearOriginalUnknown(t *testing.T) {
 			t.Fatal("readback supplied effect or startup acceptance")
 		}
 		_, err = r.CompareAndSwap(context.Background(), view.Revision, f.value("prepared"))
-		requireError(t, err, port.JournalUnknown)
+		requireError(t, err, release.JournalUnknown)
 		if err := r.Close(); err != nil {
 			t.Fatal(err)
 		}

@@ -1,6 +1,8 @@
 package port
 
-import "context"
+import (
+	"context"
+)
 
 // DTOs belong to this consuming application boundary. Native adapters must map
 // their full accepted manifest/journal and retain exact identity behind Handle.
@@ -41,15 +43,6 @@ type Handoff struct {
 	Decision Decision
 	Code     string
 }
-
-// Failure is an explicit classified refusal. Unclassified adapter errors remain
-// uncertain at any boundary at which staging or dispatch may have occurred.
-type Failure struct {
-	Code             string
-	RecoveryRequired *bool
-}
-
-func (f *Failure) Error() string { return f.Code }
 
 type Clock interface{ NowMilliseconds() int64 }
 

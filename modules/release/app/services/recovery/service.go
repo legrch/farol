@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -29,11 +30,11 @@ func (f *Failure) Unwrap() error {
 }
 
 // UpdaterUnknown classifies the failure for the release updater: nil,
-// internal and uncertain failures are unknown (port.UpdaterClassified).
+// internal and uncertain failures are unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
 
 // UpdaterRefusal is a direct clean refusal of the original recovery owner:
-// neither internal nor uncertain (port.UpdaterRefusal). It never unwraps.
+// neither internal nor uncertain (updaterdomain.ClassifiedRefusal). It never unwraps.
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Internal || f.Uncertain {
 		return "", "", false
@@ -41,7 +42,7 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return f.Phase, f.Code, true
 }
 
-// UpdaterOutcome is the recovery owner's own refusal (port.UpdaterOutcome).
+// UpdaterOutcome is the recovery owner's own refusal (updaterdomain.ClassifiedOutcome).
 func (f *Failure) UpdaterOutcome() (phase, code string, ok bool) { return f.UpdaterRefusal() }
 
 func refuse(code, phase string) error { return &Failure{Code: code, Phase: phase} }
@@ -50,7 +51,7 @@ func internal(cause error, uncertain bool) error {
 }
 
 type Service struct {
-	request     port.HelperRequest
+	request     release.HelperRequest
 	runtime     port.HelperRecoveryRuntime
 	observation port.HelperRecoveryObservation
 	attempt     chan struct{} // Shared, never released, even across wrapper copies.
@@ -73,7 +74,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 		cause := dependencyCause(ctx, err)
 		// Direct assertion: a wrapped or joined parser failure stays internal.
 		var code string
-		if refusal, ok := err.(port.UpdaterRefusal); ok {
+		if refusal, ok := err.(updaterdomain.ClassifiedRefusal); ok {
 			if phase, known, valid := refusal.UpdaterRefusal(); valid && phase == "refused" {
 				code = known
 			}
@@ -93,7 +94,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 
 // NewCaptured consumes only independent values from the original parser owner;
 // it neither reparses the wire nor supplies native admission or a retry grant.
-func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperRecoveryRuntime) (*Service, error) {
+func NewCaptured(ctx context.Context, r release.HelperRequest, runtime port.HelperRecoveryRuntime) (*Service, error) {
 	if runtime == nil {
 		return nil, internal(nil, false)
 	}
@@ -108,7 +109,7 @@ func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperR
 // ObserveCaptured exposes Inspect over observation-only ports. Reconcile
 // refuses without an independently supplied mutation runtime; journal values
 // and successful inspection can never convert this service into a writer.
-func ObserveCaptured(ctx context.Context, r port.HelperRequest, observation port.HelperRecoveryObservation) (*Service, error) {
+func ObserveCaptured(ctx context.Context, r release.HelperRequest, observation port.HelperRecoveryObservation) (*Service, error) {
 	if ctx == nil || observation == nil {
 		return nil, internal(nil, false)
 	}
@@ -118,7 +119,7 @@ func ObserveCaptured(ctx context.Context, r port.HelperRequest, observation port
 	return &Service{request: copyRequest(r), observation: observation, attempt: make(chan struct{}, 1)}, nil
 }
 
-func copyRequest(r port.HelperRequest) port.HelperRequest {
+func copyRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -152,7 +153,7 @@ func (s *Service) operation(ctx context.Context) (*operation, error) {
 
 type RequestQuery struct{}
 
-type RequestResult struct{ Request port.HelperRequest }
+type RequestResult struct{ Request release.HelperRequest }
 
 // Request returns independent values, never a readiness/admission witness.
 func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, error) {
@@ -223,7 +224,7 @@ type operation struct {
 	ctx         context.Context
 	runtime     port.HelperRecoveryRuntime
 	observation port.HelperRecoveryObservation
-	request     port.HelperRequest
+	request     release.HelperRequest
 	effected    bool
 }
 
@@ -263,7 +264,7 @@ func (op *operation) result(err error) error {
 		// Wrapped classification may retain uncertainty, but cannot turn an
 		// opaque joined syscall/internal error into an original policy refusal.
 		uncertain := op.effected || failure.Marked(err)
-		f, classified := err.(*port.HelperRecoveryFailure)
+		f, classified := err.(*release.HelperRecoveryFailure)
 		if classified && f != nil && validCode(f.Code) && validPhase(f.Phase) {
 			return &Failure{Code: f.Code, Phase: f.Phase, Internal: f.Internal, Uncertain: uncertain, Cause: cause}
 		}
@@ -320,7 +321,7 @@ func (op *operation) entries() (port.HelperRecoveryEntries, error) {
 	return e, nil
 }
 
-func (op *operation) matches(e port.HelperRecoveryEntry, b port.HelperBuild) (bool, error) {
+func (op *operation) matches(e port.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
 	if err := op.check(); err != nil {
 		return false, err
 	}
@@ -331,7 +332,7 @@ func (op *operation) matches(e port.HelperRecoveryEntry, b port.HelperBuild) (bo
 	return match, nil
 }
 
-func (op *operation) pair(a port.HelperRecoveryEntry, ab port.HelperBuild, b port.HelperRecoveryEntry, bb port.HelperBuild) (bool, error) {
+func (op *operation) pair(a port.HelperRecoveryEntry, ab release.HelperBuild, b port.HelperRecoveryEntry, bb release.HelperBuild) (bool, error) {
 	match, err := op.matches(a, ab)
 	if err != nil || !match {
 		return false, err
@@ -339,7 +340,7 @@ func (op *operation) pair(a port.HelperRecoveryEntry, ab port.HelperBuild, b por
 	return op.matches(b, bb)
 }
 
-func (op *operation) verify(e port.HelperRecoveryEntry, b port.HelperBuild) error {
+func (op *operation) verify(e port.HelperRecoveryEntry, b release.HelperBuild) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -353,7 +354,7 @@ func (op *operation) fence() error {
 	return op.result(op.runtime.Fence(op.ctx))
 }
 
-func (op *operation) rename(a, b port.HelperRecoveryEntry, id port.HelperIdentity) error {
+func (op *operation) rename(a, b port.HelperRecoveryEntry, id release.HelperIdentity) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -361,7 +362,7 @@ func (op *operation) rename(a, b port.HelperRecoveryEntry, id port.HelperIdentit
 	return op.result(op.runtime.Rename(op.ctx, a, b, id))
 }
 
-func (op *operation) exchange(a, b port.HelperRecoveryEntry, aid, bid port.HelperIdentity) error {
+func (op *operation) exchange(a, b port.HelperRecoveryEntry, aid, bid release.HelperIdentity) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -654,7 +655,7 @@ type Policies struct{}
 
 var _ port.HelperRecoveryPolicies = Policies{}
 
-func (Policies) Observe(ctx context.Context, request port.HelperRequest, observation port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+func (Policies) Observe(ctx context.Context, request release.HelperRequest, observation port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
 	service, err := ObserveCaptured(ctx, request, observation)
 	if err != nil || service == nil {
 		return nil, err
@@ -662,7 +663,7 @@ func (Policies) Observe(ctx context.Context, request port.HelperRequest, observa
 	return owner{service: service}, nil
 }
 
-func (Policies) Bind(ctx context.Context, request port.HelperRequest, runtime port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+func (Policies) Bind(ctx context.Context, request release.HelperRequest, runtime port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
 	service, err := NewCaptured(ctx, request, runtime)
 	if err != nil || service == nil {
 		return nil, err

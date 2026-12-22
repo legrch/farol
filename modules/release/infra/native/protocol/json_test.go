@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
@@ -264,7 +265,7 @@ func TestHandoffRejectsMalformedStringsInEveryPosition(t *testing.T) {
 	for i, name := range names {
 		t.Run(name, func(t *testing.T) {
 			errText := ""
-			f := port.HelperHandoffFrame{Correlation: port.HelperCorrelation{Predecessor: &port.HelperPredecessor{}, LeaseIdentity: &port.HelperIdentity{}}, Error: &errText}
+			f := port.HelperHandoffFrame{Correlation: port.HelperCorrelation{Predecessor: &release.HelperPredecessor{}, LeaseIdentity: &release.HelperIdentity{}}, Error: &errText}
 			c := &f.Correlation
 			p := c.Predecessor
 			fields := []*string{&f.Schema, &f.Phase, &c.OperationID, &c.Action, &c.Source.Digest, &c.Source.Version, &c.Source.BuildID, &c.Target.Digest, &c.Target.Version, &c.Target.BuildID, &c.ProcessStart, &p.Kind, &p.StartedAt, &p.LastQuitSHA256, &p.StateIdentity.Device, &p.StateIdentity.Inode, &c.LeaseIdentity.Device, &c.LeaseIdentity.Inode, f.Error}
@@ -285,7 +286,7 @@ func TestHandoffRejectsMalformedStringsInEveryPosition(t *testing.T) {
 
 func TestHandoffDoesNotApplyPolicyOrRetainAliases(t *testing.T) {
 	empty := ""
-	f := port.HelperHandoffFrame{Schema: "unknown", Phase: "unknown", Correlation: port.HelperCorrelation{PID: -1, LeaseIdentity: &port.HelperIdentity{Device: "d"}}, Error: &empty}
+	f := port.HelperHandoffFrame{Schema: "unknown", Phase: "unknown", Correlation: port.HelperCorrelation{PID: -1, LeaseIdentity: &release.HelperIdentity{Device: "d"}}, Error: &empty}
 	codec := protocol.JSONCodec{}
 	got, err := codec.Handoff(f)
 	if err != nil {

@@ -6,7 +6,9 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/capabilities/outcome"
 	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/probe"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 )
@@ -39,9 +41,9 @@ func (Custody) TakeLive() (port.UpdaterInput, port.UpdaterAck, error) {
 }
 
 // Open pins the request's existing helper routes. Only darwin has them.
-func (Custody) Open(ctx context.Context, r port.HelperRequest, until time.Time) (port.UpdaterRoutes, error) {
+func (Custody) Open(ctx context.Context, r release.HelperRequest, until time.Time) (port.UpdaterRoutes, error) {
 	if runtime.GOOS != "darwin" {
-		return nil, port.UpdaterFail(false)
+		return nil, outcome.Fail(false)
 	}
 	opened, err := route.OpenExisting(ctx, r.Home, r.OperationID, *r.InstallLocation, until)
 	if err != nil {
@@ -50,16 +52,16 @@ func (Custody) Open(ctx context.Context, r port.HelperRequest, until time.Time) 
 	return routes{opened}, nil
 }
 
-func (Custody) AdmitClosed(borrowed port.UpdaterFiles, l port.UpdaterLease, r port.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
+func (Custody) AdmitClosed(borrowed port.UpdaterFiles, l port.UpdaterLease, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
 	f, err := files(borrowed)
 	held, ok := l.(lease)
 	if err != nil || !ok {
-		return nil, port.UpdaterFail(false)
+		return nil, outcome.Fail(false)
 	}
 	return newClosedAdmission(f, held.file, r, expected, until)
 }
 
-func (c Custody) AdmitLive(borrowed port.UpdaterFiles, r port.HelperRequest, expected []byte, until time.Time) (port.UpdaterLiveAdmission, error) {
+func (c Custody) AdmitLive(borrowed port.UpdaterFiles, r release.HelperRequest, expected []byte, until time.Time) (port.UpdaterLiveAdmission, error) {
 	f, err := files(borrowed)
 	if err != nil {
 		return nil, err
