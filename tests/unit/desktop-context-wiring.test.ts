@@ -65,8 +65,13 @@ async function read() {
 describe("Route B and context host wiring in main", () => {
   it("lends each task cell and the relay as a late getter", async () => {
     const { block, flat } = await read();
-    expect(block).toContain(" liveTaskStore: taskState.store.get,");
-    expect(block).toContain(
+    // What a restart may sweep by is the task owner's own answer, over the
+    // cells it was lent.
+    expect(block).toContain(" tasksLoaded,");
+    const { assemblyFlat } = await read();
+    expect(assemblyFlat).toContain(" tasksLoaded: taskOwner.loaded,");
+    expect(assemblyFlat).toContain(" liveTaskStore: taskState.store.get,");
+    expect(assemblyFlat).toContain(
       " liveTaskRegistryRestored: taskState.registryRestored.get,",
     );
     expect(block).toContain(" callerRelay: ports.callerRelay,");
@@ -82,11 +87,9 @@ describe("Route B and context host wiring in main", () => {
       "contextProviderProfileId",
       "contextModel",
       "taskMutations",
-      "liveTaskRegistry",
+      "owner",
       "liveTaskRoutes",
-      "liveTaskConversationUrls",
       "routeBTaskSurfaces",
-      "persistLiveTaskState",
       "publishTasksState",
       "openLiveTaskSurface",
       "createLiveChatGptRoute",
@@ -168,9 +171,8 @@ describe("Route B and context host wiring in main", () => {
     expect(created).toBeGreaterThan(surfaces);
     for (const earlier of [
       "\n  const taskMutations = ",
-      "\n  const liveTaskRegistry = ",
       "\n  const liveTaskRoutes = ",
-      "\n  const liveTaskConversationUrls = ",
+      "\n  const taskOwner = ",
     ]) {
       const at = assembly.indexOf(earlier);
       expect(at, earlier).toBeGreaterThanOrEqual(0);
@@ -249,10 +251,10 @@ describe("Route B and context host wiring in main", () => {
       " ",
     );
     expect(flat).toContain(
-      " liveTaskRegistry: done.liveTaskRegistry, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
+      " taskOwner: done.taskOwner, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
     );
     expect(fixture).toContain(
-      'const task = liveTaskRegistry.get(taskId); const controller = contextHost.controller.get(); if (!task || task.provider !== "chatgpt" || !controller) { return { error: "CONTEXT_FIXTURE_UNAVAILABLE" }; } const binding = contextBinding(taskId);',
+      'const task = taskOf(taskOwner, taskId); const controller = contextHost.controller.get(); if (!task || task.provider !== "chatgpt" || !controller) { return { error: "CONTEXT_FIXTURE_UNAVAILABLE" }; } const binding = contextBinding(taskId);',
     );
   });
 

@@ -1,12 +1,11 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../provider/context";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import type { TaskOwner } from "./owner";
 import { startRouteBRuntime, type RouteBTaskSurfaces } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
 import { deleteTaskContext } from "./cleanup";
 import type { TaskMutationGate } from "./gate";
-import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
-import type { agentCells, taskCells } from "../host/state";
+import type { agentCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";
 import { createTurnLifecycle } from "./turns";
 
@@ -23,7 +22,6 @@ export type ThreadAssemblyPorts = Pick<
   | "contextModel"
   | "callerRelay"
   | "createExecutionFence"
-  | "persistLiveTaskState"
   | "publishTasksState"
   | "openLiveTaskSurface"
   | "createLiveChatGptRoute"
@@ -31,17 +29,21 @@ export type ThreadAssemblyPorts = Pick<
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
-    liveTaskRegistry: LiveTaskRegistry;
+    owner: Pick<
+      TaskOwner,
+      | "state"
+      | "ref"
+      | "admit"
+      | "begin"
+      | "launch"
+      | "settle"
+      | "observe"
+      | "close"
+    >;
+    tasksLoaded: () => boolean;
     liveTaskRoutes: Map<string, ChatGptRoute>;
-    liveTaskConversationUrls: Map<string, string | null>;
-    taskState: ReturnType<typeof taskCells>;
     agent: ReturnType<typeof agentCells>;
-    markRunning: (taskId: string) => Promise<boolean>;
     admissionReady: () => boolean;
-    setLiveTaskLifecycle: (
-      taskId: string,
-      lifecycle: ProductTask["lifecycle"],
-    ) => void;
   }>;
 
 export function assembleTaskThread(ports: ThreadAssemblyPorts) {
@@ -51,12 +53,10 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     contextProviderProfileId,
     contextModel,
     taskMutations,
-    liveTaskRegistry,
+    owner,
+    tasksLoaded,
     liveTaskRoutes,
-    liveTaskConversationUrls,
-    taskState,
     agent,
-    persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -67,19 +67,28 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
     beginTurn: (taskId) => liveTaskRoutes.get(taskId)?.admitRouteBTurn(),
-    liveTask: (taskId) => liveTaskRegistry.get(taskId) !== null,
-    markRunning: ports.markRunning,
+    liveTask: (taskId) => owner.ref(taskId) !== null,
+    // Only a refusal stops the turn: one whose save failed, or could not be
+    // started, is surfaced by the owner and runs.
+    markRunning: async (taskId) => {
+      const task = owner.ref(taskId);
+      const epoch = liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? 0;
+      if (!task) return true;
+      const begun = await owner.begin(task, epoch);
+      return begun.status !== "refused" || begun.code === "TASK_NOT_FOUND";
+    },
     mutationInFlight: () => taskMutations.inFlight(),
     admissionReady: ports.admissionReady,
     admitTask: (threadId) => contextHost.admitRouteBTask(threadId),
     removeAgentInput: async (taskId) => {
       await agent.store.get()?.remove(taskId);
     },
-    snapshotTasks: () => liveTaskRegistry.snapshot(),
-    removeTask: (taskId) => liveTaskRegistry.remove(taskId) !== null,
-    rollbackTasks: (before, mutated) =>
-      liveTaskRegistry.rollback(before, mutated),
-    persist: () => persistLiveTaskState(),
+    removeTask: (taskId) => {
+      const task = owner.ref(taskId);
+      return task
+        ? owner.close(task)
+        : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
+    },
     deleteContext: (taskId) => {
       const controller = contextHost.controller.get();
       return controller
@@ -93,8 +102,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     disposeRoute: (taskId) => {
       const route = liveTaskRoutes.get(taskId);
       liveTaskRoutes.delete(taskId);
-      liveTaskConversationUrls.delete(taskId);
-      routeBTurns.forget(taskId);
       route?.dispose();
     },
   });
@@ -104,14 +111,9 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // first.
   const routeBTurns = createTurnLifecycle({
     surfaceFor: (threadId) => routeBTaskLifecycle.surfaceFor(threadId),
-    apply: (threadId, lifecycle) => {
-      ports.setLiveTaskLifecycle(threadId, lifecycle);
-    },
+    owner,
     epoch: (taskId) => liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? null,
     endAdmission: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
-    inFlight: (taskId, value) => {
-      if (liveTaskRegistry.setTurnInFlight(taskId, value)) publishTasksState();
-    },
   });
   const routeBTaskSurfaces: RouteBTaskSurfaces = {
     surfaceFor: (threadId) => routeBTurns.surfaces.surfaceFor(threadId),
@@ -128,14 +130,11 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     contextProviderProfileId,
     contextModel,
     taskMutations,
-    liveTaskRegistry,
+    owner,
+    tasksLoaded,
     liveTaskRoutes,
-    liveTaskConversationUrls,
-    liveTaskStore: taskState.store.get,
-    liveTaskRegistryRestored: taskState.registryRestored.get,
     routeBTaskSurfaces,
     callerRelay: ports.callerRelay,
-    persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,

@@ -4,6 +4,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { TaskMutationGate } from "../task/gate";
+import type { TaskOwner } from "../task/owner";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
@@ -98,7 +99,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
   connector(): Pick<SecureMcpConnectorRuntime, "isRunning"> | null;
   routes(): Iterable<UpdateRoute>;
-  persistence(): Promise<void>;
+  // Waits until the task owner has no save queued or running.
+  drain(): ReturnType<TaskOwner["drain"]>;
   launchRoot(): string;
   stopConnector(): Promise<void>;
   startConnector(
@@ -334,7 +336,11 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             if (!lease || !(await verifyPromotionLease(lease))) {
               return abort("UPDATE_WORK_PENDING");
             }
-            await host.persistence();
+            // A save that cannot be shown to be kept does not hold the
+            // update; an owner that could not drain does.
+            const saves = await host.drain();
+            if (saves.status === "refused" || saves.status === "unavailable")
+              return abort("UPDATE_WORK_PENDING");
             if (!admissionCurrent()) return abort("UPDATE_WORK_PENDING");
             const drained = await drainInstalledComputer({
               root: host.launchRoot(),

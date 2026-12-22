@@ -2,12 +2,10 @@ import {
   ChatGptRoute,
   type ChatGptRouteOptions,
 } from "../../../src/apps/desktop/chatgpt/route";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { PrivateLiveTaskStore } from "./store";
 import { TaskMutationGate } from "./gate";
 import {
   ProductTaskCommandResultSchema,
-  type ProductTask,
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
 import { channels } from "../../../src/pkg/ipc/channels";
@@ -17,19 +15,19 @@ import { admissionLease } from "../host/lease";
 import type { agentCells, taskCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
 import { createProductTasksState } from "../shell/demo";
+import { tasksOf } from "./owner";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
 import type { ContextBinding } from "./context";
-import { createTaskPersist, type TaskPersistPorts } from "./persist";
+import { createLocalTaskOwner, type LocalTaskOwnerPorts } from "./local";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
-// The task state and its hosts: the live task registry and its routes, the
-// persistence, route, surface and command owners (each built once on first
-// use), the native agent and the Codex thread side. Main lends its own owners,
-// one it declares later as a function, and takes back what its other code
-// calls.
+// The task state and its hosts: the task owner and the tasks' routes, the
+// route, surface and command owners (each built once on first use), the native
+// agent and the Codex thread side. Main lends its own owners, one it declares
+// later as a function, and takes back what its other code calls.
 
 type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
 type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
@@ -60,7 +58,7 @@ export type TaskAssemblyPorts = Pick<
   Readonly<{
     statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
       ReturnType<ThreadAssemblyPorts["statePaths"]> &
-      ReturnType<TaskPersistPorts["statePaths"]>;
+      ReturnType<LocalTaskOwnerPorts["statePaths"]>;
     taskState: ReturnType<typeof taskCells>;
     agent: ReturnType<typeof agentCells>;
     userData: () => string;
@@ -116,35 +114,33 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   const promotionFence = createPromotionFence(
     admissionLease(ports.userData, buildIdentity.buildId),
   );
-  const liveTaskRegistry = new LiveTaskRegistry(5, promotionFence);
-  // A rollback restores the tasks as a new state: publish it wherever it runs.
-  liveTaskRegistry.onRollback(() => publishTasksState());
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
   const managedChatGptRoutes = new Set<ChatGptRoute>();
-  const liveTaskConversationUrls = new Map<string, string | null>();
   const taskMutations = new TaskMutationGate();
-
-  function taskPersist() {
-    return (taskPersistCache ??= createTaskPersist({
-      liveTaskStore: taskState.store.get,
-      setLiveTaskStore: taskState.store.set,
-      liveTaskPersistence: taskState.persistence.get,
-      setLiveTaskPersistence: taskState.persistence.set,
-      setLiveTaskRegistryRestored: taskState.registryRestored.set,
-      setSelectedTaskId: ports.setSelectedTaskId,
-      chatGptHomeUrl,
-      liveTaskRegistry,
-      liveTaskRoutes,
-      liveTaskConversationUrls,
-      statePaths,
-      createLiveChatGptRoute,
-      openStore: (root, hooks) => new PrivateLiveTaskStore({ root }, hooks),
-      publishTasksState,
-      surfaceLiveTaskPersistenceFailure,
-      env,
-    }));
-  }
-  let taskPersistCache: ReturnType<typeof createTaskPersist> | null = null;
+  // Every change of a task goes through this one owner.
+  const taskOwner = createLocalTaskOwner({
+    promotion: promotionFence,
+    liveTaskStore: taskState.store.get,
+    setLiveTaskStore: taskState.store.set,
+    liveTaskPersistence: taskState.persistence.get,
+    setLiveTaskPersistence: taskState.persistence.set,
+    liveTaskRegistryRestored: taskState.registryRestored.get,
+    setLiveTaskRegistryRestored: taskState.registryRestored.set,
+    setSelectedTaskId: ports.setSelectedTaskId,
+    chatGptHomeUrl,
+    liveTaskRoutes,
+    statePaths,
+    createLiveChatGptRoute,
+    openStore: (root, hooks) => new PrivateLiveTaskStore({ root }, hooks),
+    publishTasksState,
+    agentStartRolledBack: async (taskId) => {
+      await agent.store
+        .get()!
+        .remove(taskId)
+        .catch(() => undefined);
+    },
+    env,
+  });
 
   function taskRoutes() {
     return (taskRoutesCache ??= createTaskRoutes({
@@ -152,15 +148,11 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       chatGptHomeUrl,
       chatGptE2eOrigin: ports.chatGptE2eOrigin,
       managedChatGptRoutes,
-      liveTaskRegistry,
-      liveTaskConversationUrls,
+      owner: taskOwner,
       activeDesktopIdentity: ports.activeDesktopIdentity,
       channels,
       displayProductName: ports.displayProductName,
       runtimeEnvironment: ports.runtimeEnvironment,
-      persistLiveTaskState,
-      surfaceLiveTaskPersistenceFailure,
-      setLiveTaskLifecycle,
       chatGptWindowPresentationOption: ports.chatGptWindowPresentationOption,
       liveChatGptSurfaceFactory: ports.liveChatGptSurfaceFactory,
       openRoute: (options) => new ChatGptRoute(options),
@@ -180,12 +172,11 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       demoMode,
       channels,
       desktopAdmission: ports.desktopAdmission(),
-      liveTaskRegistry,
+      owner: taskOwner,
       liveTaskRoutes,
       taskSurfaceFailures: ports.taskSurfaceFailures(),
       parseResult: (candidate) =>
         ProductTaskCommandResultSchema.parse(candidate),
-      persistLiveTaskState,
       publishTaskSurfaceStatus: ports.publishTaskSurfaceStatus,
       applyLayout: ports.applyLayout,
       focusForLayoutAfterRendererCommit:
@@ -201,32 +192,16 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       runtimeTasks: ports.runtimeTasks,
       expectedTasks: ports.expectedTasks,
       demoMode,
-      liveSnapshot: () => liveTaskRegistry.snapshot(),
+      liveSnapshot: () => tasksOf(taskOwner),
     })).productTasksState();
   }
   let productTasksCache: ReturnType<typeof createProductTasksState> | null =
     null;
 
+  // The owner shows what it could not read as unavailable tasks, so its answer
+  // asks nothing more of the start.
   async function initializeLiveTaskState(): Promise<void> {
-    return taskPersist().initialize();
-  }
-
-  // S35-03: a later turn of an existing task becomes the `TASK_RUNNING`
-  // obligation a promotion's drain check refuses on the moment it is durably
-  // running, so it takes the same cross-process lease a first turn's admission
-  // takes (`admitDurable`); a live promotion refuses the turn before
-  // submission instead of racing its placement.
-  //
-  // S35-TA-1: the leased body itself is `LiveTaskRegistry.markRunningDurable`,
-  // beside `admitDurable`, so the fence a stolen-lease test exercises is the
-  // one this call site runs. What stays with the persist owner is publishing
-  // the surface and surfacing a persistence failure.
-  async function markLiveTaskRunningDurable(taskId: string): Promise<boolean> {
-    return taskPersist().markRunningDurable(taskId);
-  }
-
-  function persistLiveTaskState(): Promise<void> {
-    return taskPersist().persist();
+    await taskOwner.open();
   }
 
   // Quit: no Route B turn is admitted from here on, and the saves close behind
@@ -236,7 +211,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   }
 
   function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
-    return taskPersist().close(deadlineAt, thread.routeBTurns.close());
+    return taskOwner.seal(deadlineAt, thread.routeBTurns.close());
   }
 
   function createManagedChatGptRoute(
@@ -277,29 +252,17 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     return taskSurface().taskSuccess(taskId);
   }
 
-  function surfaceLiveTaskPersistenceFailure(taskId: string): void {
-    taskSurface().surfaceLiveTaskPersistenceFailure(taskId);
-  }
-
-  function setLiveTaskLifecycle(
-    taskId: string,
-    lifecycle: ProductTask["lifecycle"],
-  ): void {
-    taskSurface().setLiveTaskLifecycle(taskId, lifecycle);
-  }
-
   async function openLiveTaskSurface(taskId: string): Promise<boolean> {
     return taskSurface().openLiveTaskSurface(taskId);
   }
 
   const native = assembleProductAgent({
     agent,
-    liveTaskRegistry,
+    owner: taskOwner,
     taskMutations,
     authorityTransitions: ports.authorityTransitions,
     taskFailure,
     taskSuccess,
-    persistLiveTaskState,
     publishTasksState,
     buildIdentity,
     configuration: ports.configuration,
@@ -321,17 +284,13 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextProviderProfileId: ports.contextProviderProfileId,
     contextModel: ports.contextModel,
     taskMutations,
-    liveTaskRegistry,
+    owner: taskOwner,
+    tasksLoaded: taskOwner.loaded,
     liveTaskRoutes,
-    liveTaskConversationUrls,
-    taskState,
     agent,
-    markRunning: markLiveTaskRunningDurable,
     admissionReady: ports.chatGptTaskAdmissionReady,
-    setLiveTaskLifecycle,
     callerRelay: ports.callerRelay,
     createExecutionFence: ports.createExecutionFence,
-    persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -344,27 +303,23 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     desktopAdmission: ports.desktopAdmission,
     demoMode,
     taskMutations,
-    liveTaskRegistry,
+    owner: taskOwner,
+    writable: taskOwner.writable,
     liveTaskRoutes,
-    liveTaskConversationUrls,
     selectedTaskId: ports.selectedTaskId,
     setSelectedTaskId: ports.setSelectedTaskId,
     setSection: ports.setSection,
     setShellOverlay: ports.setShellOverlay,
     setSetupOpen: ports.setSetupOpen,
-    taskState,
     agent,
     configuration: ports.configuration,
     chatGptRoute: ports.chatGptRoute,
     routeBTaskLifecycle: thread.routeBTaskLifecycle,
-    turnLifecycle: thread.routeBTurns,
     buildIdentity,
     applyLayout: ports.applyLayout,
     publishLayout: ports.publishLayout,
     publishTasksState,
     openLiveTaskSurface,
-    persistLiveTaskState,
-    surfaceLiveTaskPersistenceFailure,
     chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
     native,
@@ -373,7 +328,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
 
   return {
     promotionFence,
-    liveTaskRegistry,
+    taskOwner,
     liveTaskRoutes,
     managedChatGptRoutes,
     taskMutations,

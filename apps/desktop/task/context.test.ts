@@ -13,6 +13,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { createPromotionFence, type PromotionLeaseGuard } from "../host/fence";
 import { TaskMutationGate } from "./gate";
+import { localOwner } from "../../../tests/support/tasks";
 import {
   createContextHost,
   type ContextBinding,
@@ -22,8 +23,8 @@ import {
 
 // The Route B and context host over scripted owners. Main's `let`s are fields
 // the ports read afresh; the controller, the fence, the Route B starter and the
-// routes are fakes that record what they were given; the registry and the
-// mutation gate are the real ones, and the state directory is a real private
+// routes are fakes that record what they were given; the local task owner, its
+// registry and the mutation gate are the real ones, and the state directory is a real private
 // temporary directory so the recovery record is written on a real file system.
 // No provider, window, account, connector or Browser route runs.
 
@@ -76,7 +77,6 @@ function build(
   const registry = options.registry ?? new LiveTaskRegistry(5);
   const taskMutations = new TaskMutationGate();
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
-  const liveTaskConversationUrls = new Map<string, string | null>();
   const state = {
     registryRestored: options.registryRestored ?? true,
     storeLoaded: options.storeLoaded ?? true,
@@ -110,6 +110,12 @@ function build(
   const openLiveTaskSurface = vi.fn(async (taskId: string) => {
     events.push(`open:${taskId}`);
     return options.open ? options.open(taskId) : true;
+  });
+
+  const { owner } = localOwner({
+    registry,
+    save: () => persistLiveTaskState(),
+    ports: { publishTasksState: () => publishTasksState() },
   });
 
   const fence = {
@@ -178,15 +184,12 @@ function build(
     contextProviderProfileId: "profile-isolated-farol",
     contextModel: "chatgpt",
     taskMutations,
-    liveTaskRegistry: registry,
+    owner,
     liveTaskRoutes,
-    liveTaskConversationUrls,
-    liveTaskStore: () => (state.storeLoaded ? fake<never>({}) : null),
-    liveTaskRegistryRestored: () => state.registryRestored,
+    tasksLoaded: () => state.storeLoaded && state.registryRestored,
     routeBTaskSurfaces:
       fake<ContextHostPorts["routeBTaskSurfaces"]>(routeBTaskSurfaces),
     callerRelay: () => (state.relay ? fake<never>(relayHandle) : null),
-    persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -204,7 +207,7 @@ function build(
     registry,
     taskMutations,
     liveTaskRoutes,
-    liveTaskConversationUrls,
+    owner,
     state,
     surface,
     fence,
@@ -276,7 +279,7 @@ describe("Route B task admission", () => {
       lifecycle: "running",
     });
     expect(h.liveTaskRoutes.get(threadA)).toBe(h.surface);
-    expect(h.liveTaskConversationUrls.get(threadA)).toBeNull();
+    expect(h.owner.conversationUrl(threadA)).toBeNull();
     // The durable write comes before the route, the publication and the open.
     expect(h.events).toEqual([
       "persist",

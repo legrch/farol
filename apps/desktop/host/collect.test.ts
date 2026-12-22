@@ -5,6 +5,7 @@ import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { createTaskPersist, type TaskPersistPorts } from "../task/persist";
 import { createTurnLifecycle } from "../task/turns";
+import { turnOwner } from "../../../tests/support/tasks";
 
 const discard = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
@@ -403,13 +404,14 @@ describe("quitCollect and the live task saves", () => {
     // The real turn lifecycle; a turn's end writes the task as main does.
     const turns = createTurnLifecycle({
       surfaceFor: admissions,
-      apply: (_taskId, lifecycle) => {
-        log.push(`turn-ended:${lifecycle}`);
-        save();
-      },
+      owner: turnOwner({
+        apply: (_taskId, lifecycle) => {
+          log.push(`turn-ended:${lifecycle}`);
+          save();
+        },
+      }).owner,
       epoch: () => 1,
       endAdmission: () => {},
-      inFlight: () => {},
     });
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));

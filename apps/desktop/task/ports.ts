@@ -3,7 +3,7 @@ import type { CodexAgentWorkspaceProbe } from "./probe";
 import type { launchCodexAppServer } from "../provider/process";
 import type { probeCodexHost } from "../provider/probe";
 import type { FarolBackedProductAgentRoute } from "../host/features";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import type { TaskOwner } from "./owner";
 import type { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { PrivateProductAgentStore, ProductAgentInput } from "./inputs";
@@ -76,7 +76,7 @@ export type ProductAgentHostPorts<Result> = Readonly<{
   buildIdentity: Readonly<{ buildId: string; version: string }>;
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   productAgentStore: () => PrivateProductAgentStore | null;
-  liveTaskRegistry: Pick<LiveTaskRegistry, "get" | "snapshot" | "setAgent">;
+  owner: Pick<TaskOwner, "state" | "ref" | "observe">;
   taskMutations: Readonly<{
     inFlight: () => boolean;
     tryEnter: () => Readonly<{ release: () => void }> | null;
@@ -93,7 +93,6 @@ export type ProductAgentHostPorts<Result> = Readonly<{
   setPersistedProductAgentExpiry: (
     value: Readonly<{ taskId: string; timer: ExpiryTimer }> | null,
   ) => void;
-  persistLiveTaskState: () => Promise<void>;
   publishTasksState: () => void;
   statePaths: () => Readonly<{
     codexHostProbe: string;

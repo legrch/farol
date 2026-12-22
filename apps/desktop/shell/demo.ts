@@ -1,7 +1,7 @@
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {
   ProductTasksStateSchema,
   type ProductTask,
+  type ProductTasksState,
 } from "../../../src/modules/chat/contract/product-task";
 
 // The demo shell's task list: the live runtime's tasks once it is ready, else
@@ -20,7 +20,7 @@ export type DemoTasksPorts = Readonly<{
   runtimeTasks: () => readonly DemoTask[] | undefined;
   expectedTasks: readonly DemoTask[];
   demoMode: boolean;
-  liveSnapshot: () => ReturnType<LiveTaskRegistry["snapshot"]>;
+  liveSnapshot: () => ProductTasksState;
 }>;
 
 export function createProductTasksState(ports: DemoTasksPorts) {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createContextFixture, type ContextFixturePorts } from "./fixture";
 
-// The E2E context fixture over scripted owners. The task registry, the context
+// The E2E context fixture over scripted owners. The task owner, the context
 // controller and the hand-off codec are fakes that record what they were given;
 // the one ordered log shows which owner each refusal reached and which it did
 // not. No context store, Codex host or ChatGPT page runs.
@@ -80,10 +80,20 @@ function build(options: Build = {}) {
           },
         },
   );
-  const registryGet = vi.fn((taskId: string) => {
-    log.push(`registry:${taskId}`);
-    return task ?? undefined;
-  });
+  // The published tasks as the owner holds them at each read: the one scripted
+  // task, under each ID the cases ask for.
+  const readTasks = () => {
+    log.push("tasks");
+    return {
+      revision: 1,
+      tasks: task
+        ? ["task-1", "task-2", "task-3", "t"].map((taskId) => ({
+            ...task,
+            taskId,
+          }))
+        : [],
+    };
+  };
   const controllerGet = vi.fn(() => {
     log.push("controller");
     return state.controller;
@@ -95,9 +105,11 @@ function build(options: Build = {}) {
   const ports = {
     env: options.env ?? e2e,
     demoMode: options.demoMode ?? false,
-    liveTaskRegistry: fake<ContextFixturePorts["liveTaskRegistry"]>({
-      get: registryGet,
-    }),
+    taskOwner: {
+      get state() {
+        return fake<ContextFixturePorts["taskOwner"]["state"]>(readTasks());
+      },
+    },
     contextHost: {
       controller: fake<ContextFixturePorts["contextHost"]["controller"]>({
         get: controllerGet,
@@ -239,10 +251,10 @@ describe("compact-context-fixture", () => {
       }),
     });
     expect(built.log).toEqual([
-      "registry:task-1",
+      "tasks",
       "controller",
       "binding:task-1",
-      "registry:task-1",
+      "tasks",
     ]);
   });
 
@@ -378,13 +390,13 @@ describe("confirm-context-fixture", () => {
     const { built, result } = await confirm({ session });
     expect(result).toEqual({ ok: true, phase: null });
     expect(built.log).toEqual([
-      "registry:task-1",
+      "tasks",
       "controller",
       "binding:task-1",
       'load:{"taskId":"task-1","binding":true}',
       "get:cp-1",
       "getSource:op-1",
-      "registry:task-1",
+      "tasks",
     ]);
     expect(built.buildHandoff).toHaveBeenCalledWith(
       {

@@ -1,6 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RouteBSurfaceAdmission } from "../runtime/route";
-import { createTurnLifecycle } from "./turns";
+import type { TaskOwner, TaskRef } from "./owner";
+import { createTurnLifecycle, type TurnLifecyclePorts } from "./turns";
+import { turnOwner } from "../../../tests/support/tasks";
+
+// The lifecycle over a turn table, as the local owner holds it: `launch` opens a
+// turn and puts it in flight, `settle` ends it and writes what the table says. A
+// Cancel reads the route's epoch for the table, as the command and the owner do.
+function overTable(
+  ports: Omit<TurnLifecyclePorts, "owner"> & Parameters<typeof turnOwner>[0],
+) {
+  const { owner, table } = turnOwner(ports);
+  const lifecycle = createTurnLifecycle({
+    surfaceFor: ports.surfaceFor,
+    epoch: ports.epoch,
+    endAdmission: ports.endAdmission,
+    owner,
+  });
+  return {
+    ...lifecycle,
+    startCancel: (taskId: string) =>
+      table.startCancel(taskId, ports.epoch(taskId)),
+    finishCancel: (
+      ticket: ReturnType<typeof table.startCancel>,
+      result: "cancelled" | "outcome_unknown",
+    ) => table.finishCancel(ticket, ports.epoch(ticket.taskId), result),
+    forget: table.forget,
+  };
+}
 
 function build() {
   const written: string[] = [];
@@ -10,7 +37,7 @@ function build() {
   const gone = new Set<string>();
   const ended: string[] = [];
   const flights: string[] = [];
-  const lifecycle = createTurnLifecycle({
+  const lifecycle = overTable({
     surfaceFor: async (threadId) => {
       epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
       return { ok: true, surface: {} as never };
@@ -190,7 +217,7 @@ describe("turn lifecycle", () => {
   });
 
   it("ends the route's wait for a turn when its admission is refused or the turn settles", async () => {
-    const refused = createTurnLifecycle({
+    const refused = overTable({
       surfaceFor: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
       apply: () => undefined,
       epoch: () => 0,
@@ -263,7 +290,7 @@ describe("turn lifecycle at Quit", () => {
           admissions.push(resolve);
         }),
     );
-    const lifecycle = createTurnLifecycle({
+    const lifecycle = overTable({
       surfaceFor,
       apply: (taskId, value) => written.push(`${taskId}:${value}`),
       epoch: () => (route ? epoch : null),
@@ -377,5 +404,64 @@ describe("turn lifecycle at Quit", () => {
     broken.close();
     await broken.flush();
     expect(broken.ended).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what the lifecycle names to the owner", () => {
+  function named() {
+    const calls: string[] = [];
+    let turnId = "first";
+    let epoch: number | null = 0;
+    let admit!: (value: RouteBSurfaceAdmission) => void;
+    const answer = async () => ({ status: "done", value: {} }) as never;
+    const call = (name: string, task: TaskRef, at: number, rest = "") => {
+      calls.push(`${name} ${task.turnId} ${at}${rest}`);
+      return answer();
+    };
+    const owner: Pick<TaskOwner, "ref" | "launch" | "settle"> = {
+      ref: (taskId) => ({ taskId, turnId }),
+      launch: (task, at) => call("launch", task, at),
+      settle: (task, at, result) => call("settle", task, at, ` ${result}`),
+    };
+    const lifecycle = createTurnLifecycle({
+      surfaceFor: () =>
+        new Promise((resolve) => {
+          epoch = 3;
+          admit = resolve;
+        }),
+      owner,
+      epoch: () => epoch,
+      endAdmission: () => undefined,
+    });
+    return {
+      calls,
+      lifecycle,
+      replace: (next: string) => (turnId = next),
+      disposeRoute: () => (epoch = null),
+      admit: () => admit({ ok: true, surface: {} as never }),
+    };
+  }
+
+  it("names the task as it was held before the admission was awaited", async () => {
+    const h = named();
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.replace("second");
+    h.admit();
+    await turn;
+    await h.lifecycle.surfaces.settled?.("t", "outcome_unknown");
+    expect(h.calls).toEqual([
+      "launch first 3",
+      "settle first 3 outcome_unknown",
+    ]);
+  });
+
+  it("settles with the epoch it launched with once the route is gone", async () => {
+    const h = named();
+    const turn = h.lifecycle.surfaces.surfaceFor("t");
+    h.admit();
+    await turn;
+    h.disposeRoute();
+    await h.lifecycle.surfaces.settled?.("t", "failed_before_submit");
+    expect(h.calls).toEqual(["launch first 3", "settle first 3 completed"]);
   });
 });

@@ -9,7 +9,7 @@ import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt
 import type { readRuntimeBuildIdentity } from "../host/build";
 import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
 import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
@@ -70,7 +70,7 @@ export type RuntimeStatusPorts = Readonly<{
   WORKSPACE_EDIT_ACK_HOLD_ENV: string;
   WORKSPACE_EDIT_ACK_HOLD_INVALID: string;
   e2eBudget: typeof e2eBudget;
-  productTasksState: () => ReturnType<LiveTaskRegistry["snapshot"]>;
+  productTasksState: () => ProductTasksState;
   currentConnectionStatus: () => unknown;
   /** The fenced document main can still settle, or null; read afresh. */
   credentialRecovery: () => CredentialRecovery | null;

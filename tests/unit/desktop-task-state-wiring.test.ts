@@ -18,7 +18,7 @@ describe("task state in the composition", () => {
   it("counts a running or unacknowledged agent as an operation", async () => {
     const source = await flatSource(owned("task/native.ts"));
     expect(source).toContain(
-      'liveTaskRegistry .snapshot() .tasks.find( (task) => task.agent?.phase === "running" || (task.agent?.phase === "completed" && task.agent.parentDelivery !== "acknowledged"), )?.taskId ?? null',
+      'tasksOf(owner).tasks.find( (task) => task.agent?.phase === "running" || (task.agent?.phase === "completed" && task.agent.parentDelivery !== "acknowledged"), )?.taskId ?? null',
     );
     expect(source).toContain(
       "agent.check.get() !== null || agent.session.get() !== null || pendingProductAgentTaskId() !== null",

@@ -28,6 +28,7 @@ import {
 import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
 import { delayedOwner } from "../support/owner";
+import { turnOwner } from "../support/tasks";
 
 type Sync = "file" | "directory";
 type Channel = "status" | "commentary" | "answer";
@@ -262,7 +263,7 @@ async function startHarness(seed: number | null) {
   const writes = new Map<string, string[]>();
   const tickets = new Map<
     string,
-    ReturnType<ReturnType<typeof createTurnLifecycle>["startCancel"]>
+    ReturnType<ReturnType<typeof turnOwner>["table"]["startCancel"]>
   >();
   const acknowledged: string[] = [];
   const toolRefusals: Record<string, string> = {};
@@ -329,6 +330,11 @@ async function startHarness(seed: number | null) {
       return result;
     },
   };
+  // The turn lifecycle over the turn table the task owner holds.
+  const { owner, table: turnTable } = turnOwner({
+    apply: (thread, value) => written(thread).push(value),
+  });
+  const epochOf = (thread: string) => epochs.get(thread) ?? 0;
   const lifecycle = createTurnLifecycle({
     surfaceFor: async (thread) => {
       taskAdmissions += 1;
@@ -341,10 +347,9 @@ async function startHarness(seed: number | null) {
       epochs.set(thread, (epochs.get(thread) ?? 0) + 1);
       return { ok: true, surface };
     },
-    apply: (thread, value) => written(thread).push(value),
-    epoch: (thread) => epochs.get(thread) ?? 0,
+    owner,
+    epoch: epochOf,
     endAdmission: () => undefined,
-    inFlight: () => undefined,
   });
   const relay: RouteBToolRelay = {
     openTurn: (input) => {
@@ -724,13 +729,20 @@ async function startHarness(seed: number | null) {
         await runtime.close();
         return undefined;
       case "startCancel":
-        tickets.set(step.as!, lifecycle.startCancel(step.thread!));
+        tickets.set(
+          step.as!,
+          turnTable.startCancel(step.thread!, epochOf(step.thread!)),
+        );
         return undefined;
       case "finishCancel": {
         // As the cancel command does: the result is the task's lifecycle only
         // when the turn lifecycle takes it.
         const ticket = tickets.get(step.as!)!;
-        const taken = lifecycle.finishCancel(ticket, step.result!);
+        const taken = turnTable.finishCancel(
+          ticket,
+          epochOf(ticket.taskId),
+          step.result!,
+        );
         if (taken) written(ticket.taskId).push(step.result!);
         return { written: taken };
       }
