@@ -26,9 +26,9 @@ func TestEachEffectAcceptsItsOwnAnswersOnly(t *testing.T) {
 		MarkSeen:            {"done", "expired", "refused"},
 		ResolveFailure:      {"done", "expired", "refused"},
 		ReadAutomatic:       {"preference"},
-		WriteAutomatic:      {"preference"},
+		WriteAutomatic:      {"expired", "preference"},
 		ReadQuitPreference:  {"preference"},
-		WriteQuitPreference: {"preference"},
+		WriteQuitPreference: {"expired", "preference"},
 	} {
 		got := []string{}
 		for name, answer := range answers {

@@ -137,6 +137,9 @@ func (t *turn) written(answer Answer) {
 		result = onQuitAck(answer, ended.wait)
 		t.onQuit = settledPreference(result)
 	}
+	if _, abandoned := answer.(Expired); abandoned {
+		t.abandon(result.Code)
+	}
 	if !t.closing() {
 		t.tell(Effect{Kind: Publish, View: t.View()})
 	}

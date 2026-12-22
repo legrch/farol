@@ -119,8 +119,9 @@ type Done struct{}
 // happened.
 type Lost struct{}
 
-// Expired is a notice operation that outlived its bound. It was abandoned, not
-// cancelled, so it may still land.
+// Expired is an operation the owner stopped waiting for: a notice operation
+// that outlived its bound, or a notice operation or preference write whose
+// performer is gone. It was abandoned, not cancelled, so it may still land.
 type Expired struct{}
 
 // Requirement is what a refusal said about recovery; most ports may say nothing.
@@ -233,7 +234,8 @@ func accepts(kind EffectKind, answer Answer) bool {
 		return kind == RecoverRetained || kind == Discover || kind == Transfer || kind == Import || kind == Retain ||
 			kind == SkipBuild || kind == DeferBuild || kind == MarkSeen || kind == ResolveFailure
 	case Expired:
-		return kind == DescribeNotice || kind == MarkSeen || kind == ResolveFailure
+		return kind == DescribeNotice || kind == MarkSeen || kind == ResolveFailure ||
+			kind == WriteAutomatic || kind == WriteQuitPreference
 	case Restored:
 		return kind == RecoverRetained
 	case Found:

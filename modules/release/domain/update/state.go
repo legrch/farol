@@ -27,12 +27,13 @@ type State struct {
 	// issued numbers effects and candidates.
 	issued uint64
 
-	view           View
-	versioned      bool
-	noticeVersion  string
-	failureReused  bool
-	noticeBlocked  string
-	noticeExpired  bool
+	view          View
+	versioned     bool
+	noticeVersion string
+	failureReused bool
+	noticeBlocked string
+	// abandoned is the code of the first write that may still land.
+	abandoned      string
 	automatic      Preference
 	onQuit         Preference
 	ready          Package

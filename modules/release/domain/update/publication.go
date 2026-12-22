@@ -94,7 +94,7 @@ func (t *turn) blockNotices(answer Answer) {
 	t.noticeBlocked = noticeUnknown
 	switch value := answer.(type) {
 	case Expired:
-		t.noticeExpired = true
+		t.abandon(noticeUnknown)
 	case Refused:
 		if value.Code != "" {
 			t.noticeBlocked = value.Code

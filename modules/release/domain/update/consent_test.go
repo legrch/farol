@@ -180,3 +180,38 @@ func TestAnExplicitRestartIgnoresAnOutstandingWrite(t *testing.T) {
 	h.answer(Publish, Done{})
 	h.waiting(Apply)
 }
+
+// An abandoned write may still land, so no later Close confirms it. A write
+// that failed is over.
+func TestAnAbandonedPreferenceWriteLeavesCloseUnconfirmed(t *testing.T) {
+	writes := map[EffectKind]struct {
+		command CommandKind
+		code    string
+	}{
+		WriteAutomatic:      {SetAutomatic, "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN"},
+		WriteQuitPreference: {SetOnQuit, "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN"},
+	}
+	for kind, write := range writes {
+		for _, abandoned := range []bool{true, false} {
+			h := initialized(t, off, Restored{})
+			h.do(Command{Kind: write.command, Enabled: true})
+			answer, code := Answer(Lost{}), ""
+			if abandoned {
+				answer, code = Expired{}, write.code
+			}
+			h.answer(kind, answer)
+			if len(h.done) != 1 || h.done[0].Written.Status != PreferenceUnknown || h.done[0].Written.Code != write.code {
+				t.Fatalf("%s: %+v", kind, h.done)
+			}
+			if h.state.HandoffSafe() {
+				t.Errorf("%s: safe to hand over an unknown choice", kind)
+			}
+			for range 2 {
+				h.do(Command{Kind: Close})
+				if len(h.done) != 1 || h.done[0].Failed != abandoned || h.done[0].Code != code {
+					t.Errorf("%s, abandoned %t: %+v", kind, abandoned, h.done)
+				}
+			}
+		}
+	}
+}
