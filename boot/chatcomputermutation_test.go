@@ -191,7 +191,7 @@ func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation 
 
 func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route computerport.RelayRoute) (*joinedMutation, error) {
 	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computerport.RelayRequest{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
 	attempt, recorded, err := s.joins(dependencies).Perform(ctx, turn, relaypeer.NewCorrelation(correlation), request, relaydesktop.NewMutation(input), route)
 	if !recorded {
 		return nil, err

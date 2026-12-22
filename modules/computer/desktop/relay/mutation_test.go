@@ -11,8 +11,8 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
 
-func relayed() port.RelayRequest {
-	return port.RelayRequest{OperationID: "operation", Binding: port.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", TurnGeneration: 2}, CallID: "call", WorkspaceID: "work"}
+func relayed() port.RelayInvocation {
+	return port.RelayInvocation{OperationID: "operation", Binding: port.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", TurnGeneration: 2}, CallID: "call", WorkspaceID: "work"}
 }
 
 func TestMutationKeepsItsOwnCopyOfTheInput(t *testing.T) {

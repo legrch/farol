@@ -696,7 +696,7 @@ func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.
 
 func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computerport.RelayRoute) (*computerport.RelayContent, *conversation.ComputerCall, computerport.RelayRoute, error) {
 	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computerport.RelayRequest{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
 	response, call, route, err := s.joins(computerMutationDependencies{}).Consult(ctx, turn, relaypeer.NewCorrelation(correlation), request, relativePath, route)
 	return response, relaypeer.CallOf(call), route, err
 }

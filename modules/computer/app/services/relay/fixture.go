@@ -20,13 +20,13 @@ func (f Fixture) Bind(ctx context.Context, operation string, binding port.Intent
 }
 
 // Consult joins one read call on route, nil to attach.
-func (f Fixture) Consult(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayRequest, relativePath string, route port.RelayRoute) (*port.RelayContent, port.RelayCall, port.RelayRoute, error) {
+func (f Fixture) Consult(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, relativePath string, route port.RelayRoute) (*port.RelayContent, port.RelayCall, port.RelayRoute, error) {
 	return f.s.consult(ctx, selected, correlation, request, relativePath, route)
 }
 
 // Perform joins one mutation call on route, nil to attach. It reports whether
 // the Chat request was recorded.
-func (f Fixture) Perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayRequest, mutation port.RelayMutation, route port.RelayRoute) (Attempt, bool, error) {
+func (f Fixture) Perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, mutation port.RelayMutation, route port.RelayRoute) (Attempt, bool, error) {
 	joined, err := f.s.perform(ctx, selected, correlation, request, mutation, route)
 	if joined == nil {
 		return Attempt{}, false, err

@@ -255,7 +255,7 @@ type route struct {
 	participant authority.Participant
 }
 
-func (r *route) Read(_ context.Context, in port.RelayRequest, path string) (*port.RelayContent, error) {
+func (r *route) Read(_ context.Context, in port.RelayInvocation, path string) (*port.RelayContent, error) {
 	r.w.step("read")
 	if r.w.effects.held {
 		r.w.t.Error("effects gate held across native work")
@@ -266,7 +266,7 @@ func (r *route) Read(_ context.Context, in port.RelayRequest, path string) (*por
 	b := in.Binding
 	return &port.RelayContent{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: in.CallID, WorkspaceID: in.WorkspaceID, RelativePath: path, Text: "text"}, nil
 }
-func (r *route) Select(context.Context, port.RelayRequest, port.RelayMutation, port.RelayMutations) (port.RelayOperation, error) {
+func (r *route) Select(context.Context, port.RelayInvocation, port.RelayMutation, port.RelayMutations) (port.RelayOperation, error) {
 	r.w.step("lease")
 	if r.w.selectionErr != nil {
 		return nil, r.w.selectionErr
@@ -276,7 +276,7 @@ func (r *route) Select(context.Context, port.RelayRequest, port.RelayMutation, p
 
 type mutation struct{ w *world }
 
-func (m mutation) Check(context.Context, port.RelayRequest) error {
+func (m mutation) Check(context.Context, port.RelayInvocation) error {
 	m.w.step("check")
 	return m.w.mutationErr
 }
