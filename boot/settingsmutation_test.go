@@ -676,3 +676,79 @@ func TestSettingsMutationRoutesBoundsAndUnclassifiedFailures(t *testing.T) {
 		t.Fatal("replayed effect")
 	}
 }
+
+// The early exclusion check refuses before the approval renewal: a refused
+// edit reads no approval, records nothing and claims nothing.
+func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
+	s, store, journal, native, in := settingsEditFixture(t)
+	reads := 0
+	store.after = func() { reads++ }
+	claims := s.computer.claims().Len()
+	s.fixture().State().Reserved = true
+	out, err := s.edit(context.Background(), "early", in)
+	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("reserved ledger did not refuse", out, err)
+	}
+	if reads != 0 || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+		t.Fatal("early refusal renewed, recorded or claimed", reads)
+	}
+}
+
+// The closed request bounds are judged on their side of the renewal: a bad
+// edit count before it, the encoded size and the generation after it. None
+// records or claims.
+func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
+	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
+	many := make([]wire.ComputerTextEdit, 257)
+	for i := range many {
+		many[i] = wire.ComputerTextEdit{OldText: "old", NewText: "new"}
+	}
+	for _, test := range []struct {
+		name    string
+		change  func(*wire.ComputerSettingsEditRequest)
+		renewed bool
+	}{
+		{"no edits", func(r *wire.ComputerSettingsEditRequest) { r.Edits = []wire.ComputerTextEdit{} }, false},
+		{"too many edits", func(r *wire.ComputerSettingsEditRequest) { r.Edits = many }, false},
+		{"encoded size", func(r *wire.ComputerSettingsEditRequest) {
+			r.Edits = []wire.ComputerTextEdit{large, large, large}
+		}, true},
+		{"unsafe generation", func(r *wire.ComputerSettingsEditRequest) { r.Publication.Generation = "9007199254740992" }, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, store, journal, native, in := settingsEditFixture(t)
+			reads := 0
+			store.after = func() { reads++ }
+			claims := s.computer.claims().Len()
+			test.change(&in)
+			out, err := s.edit(context.Background(), "bounded", in)
+			var failure *mutationct.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
+				t.Fatal("bound not classified", out, err)
+			}
+			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+				t.Fatal("bound judged on the wrong side", reads)
+			}
+		})
+	}
+}
+
+// An observation settles only a durable terminal: a result kept in memory
+// only, however often it is read, leaves retirement unknown.
+func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
+	for _, fault := range []string{"before", "after"} {
+		t.Run(fault, func(t *testing.T) {
+			s, _, journal, _, in := settingsEditFixture(t)
+			journal.saveFault = fault
+			if out, err := s.edit(context.Background(), "op", in); err != nil || out.Publication != "memory_only" {
+				t.Fatal("fixture did not keep the result in memory", out, err)
+			}
+			if out, err := s.observe(context.Background(), settingsRead("op", in)); err != nil || out.Publication != "memory_only" {
+				t.Fatal("memory-only result lost", out, err)
+			}
+			if record, ok := ledgerRecord(s, "op"); !ok || record.settled || s.freezeForRetirement() == nil {
+				t.Fatal("undurable observation settled the edit")
+			}
+		})
+	}
+}
