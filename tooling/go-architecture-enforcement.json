@@ -35,11 +35,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/nativeretirement.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativeruntime.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -93,15 +88,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeretirement.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 32
+      "amount": 16
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -955,11 +944,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computerconnector.go",
       "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/nativeretirement.go",
-      "detail": "File name outside the admitted vocabulary: nativeretirement"
     },
     {
       "code": "GO_FILE_WORD",
