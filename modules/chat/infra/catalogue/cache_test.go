@@ -1,6 +1,7 @@
 package catalogue_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"sync"
@@ -14,12 +15,15 @@ import (
 type digester struct{}
 
 func (digester) Digest(raw []byte) (string, error) { return fmt.Sprintf("%x", sha256.Sum256(raw)), nil }
+
 func browserSnapshot(ticket catalogue.Ticket) selection.Snapshot {
 	return selection.Snapshot{Scope: ticket.Scope(), Epoch: ticket.Epoch(), Revision: "fixture-browser-1", Source: selection.Browser, ObservedAtMillis: 10, ExpiresAtMillis: 100, Complete: true, Entries: []selection.Entry{{Slug: "fixture-control", DisplayName: "Fixture Control", Efforts: []string{"deliberate"}, DefaultEffort: "deliberate", Capabilities: caps()}}}
 }
+
 func browserPrepare(cache *catalogue.Cache, s selection.Scope, now uint64) (catalogue.BrowserPrepared, error) {
 	return browserPrepareWithDigester(cache, s, now, digester{})
 }
+
 func browserPrepareWithDigester(cache *catalogue.Cache, s selection.Scope, now uint64, d port.IntentDigester) (catalogue.BrowserPrepared, error) {
 	p := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: "friendly", Models: map[string]port.ConfiguredModel{"friendly": {Model: "fixture-runtime"}}}}}
 	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: "deliberate", Efforts: []port.BrowserModelEffort{{Requested: "deliberate", Resolved: "deliberate"}}, Required: port.RequiredControls{Model: true}}}
@@ -32,6 +36,7 @@ func (d changingDigester) Digest(raw []byte) (string, error) {
 	d.change()
 	return digester{}.Digest(raw)
 }
+
 func TestBrowserRechecksAccountAndRefreshAfterApplicationResolution(t *testing.T) {
 	for _, changeAccount := range []bool{true, false} {
 		c := &catalogue.Cache{}
@@ -160,5 +165,124 @@ func TestConcurrentRefreshAndSwitch(t *testing.T) {
 	}
 	if _, err := browserPrepare(c, a, 11); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCacheRejectsPartialRefreshWithoutRestoringOlderRows(t *testing.T) {
+	c := &catalogue.Cache{}
+	s := scope(selection.BrowserChat)
+	c.Activate(s)
+	old := c.Begin()
+	if err := c.Complete(old, browserSnapshot(old), nil); err != nil {
+		t.Fatal(err)
+	}
+	newer := c.Begin()
+	partial := browserSnapshot(newer)
+	partial.Complete = false
+	if err := c.Complete(newer, partial, nil); err != catalogue.Invalid {
+		t.Fatalf("partial snapshot became current: %v", err)
+	}
+	if _, err := c.Current(); err != catalogue.Invalid {
+		t.Fatalf("partial refresh retained rows: %v", err)
+	}
+	if err := c.Complete(old, browserSnapshot(old), nil); err != catalogue.Superseded {
+		t.Fatal("older response restored rows")
+	}
+}
+
+func TestConcurrentAccountsEpochsAndIndependentCaches(t *testing.T) {
+	c := &catalogue.Cache{}
+	a := scope(selection.BrowserChat)
+	c.Activate(a)
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Go(func() {
+			b := a
+			b.AccountID = "fixture-account-B"
+			c.Activate(b)
+			ticket := c.Begin()
+			_ = c.Complete(ticket, browserSnapshot(ticket), nil)
+			if out, err := c.Current(); err == nil && out.Scope.AccountID != "fixture-account-A" && out.Scope.AccountID != "fixture-account-B" {
+				t.Error("unknown scope escaped")
+			}
+			c.Activate(a)
+		})
+	}
+	wg.Wait()
+	c.Activate(a)
+	final := c.Begin()
+	if err := c.Complete(final, browserSnapshot(final), nil); err != nil {
+		t.Fatal(err)
+	}
+	other := &catalogue.Cache{}
+	other.Activate(a)
+	ticket := other.Begin()
+	if err := other.Complete(ticket, browserSnapshot(ticket), nil); err != nil {
+		t.Fatal(err)
+	}
+	c.Activate(selection.Scope{})
+	if _, err := other.Current(); err != nil {
+		t.Fatal("one consumer revoked another cache")
+	}
+}
+
+func TestRefreshTicketBelongsToOneConsumerCache(t *testing.T) {
+	a, b := &catalogue.Cache{}, &catalogue.Cache{}
+	s := scope(selection.BrowserChat)
+	a.Activate(s)
+	b.Activate(s)
+	first, second := a.Begin(), b.Begin()
+	if err := b.Complete(first, browserSnapshot(first), nil); err != catalogue.Superseded {
+		t.Fatalf("foreign consumer ticket accepted: %v", err)
+	}
+	if err := b.Complete(second, browserSnapshot(second), nil); err != nil {
+		t.Fatalf("foreign ticket consumed own refresh: %v", err)
+	}
+	if err := a.Complete(first, browserSnapshot(first), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type blockedList struct {
+	scope            selection.Scope
+	entered, release chan struct{}
+}
+
+func (b blockedList) List(context.Context, selection.Scope, string) (catalogue.Page, error) {
+	close(b.entered)
+	<-b.release
+	return catalogue.Page{Scope: b.scope, Body: []byte(appJSON)}, nil
+}
+
+func TestOldReadCannotPublishAfterConcurrentAccountReconnect(t *testing.T) {
+	c := &catalogue.Cache{}
+	a := scope(selection.CodexTask)
+	c.Activate(a)
+	old := c.Begin()
+	tr := blockedList{a, make(chan struct{}), make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		s, err := catalogue.Read(context.Background(), tr, a, selection.AppServer, catalogue.Stamp{Epoch: old.Epoch(), Revision: "old", ObservedAtMillis: 10, ExpiresAtMillis: 100})
+		done <- c.Complete(old, s, err)
+	}()
+	<-tr.entered
+	b := a
+	b.AccountID = "fixture-account-B"
+	c.Activate(b)
+	c.Activate(a)
+	newer := c.Begin()
+	s := read(t, selection.CodexTask, appJSON)
+	s.Epoch = newer.Epoch()
+	s.Revision = "reconnected"
+	if err := c.Complete(newer, s, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(tr.release)
+	if err := <-done; err != catalogue.Superseded {
+		t.Fatalf("old read published: %v", err)
+	}
+	current, err := c.Current()
+	if err != nil || current.Revision != "reconnected" || current.Epoch != newer.Epoch() {
+		t.Fatalf("reconnected catalogue changed: %+v %v", current, err)
 	}
 }

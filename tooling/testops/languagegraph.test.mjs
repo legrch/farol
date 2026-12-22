@@ -35,7 +35,7 @@ function focusedEvents(packages = focusedPolicy.packages) {
   ]);
 }
 
-test("focused Go policy matches all six audited source files and 66 authored top-level tests", () => {
+test("focused Go policy matches all twelve audited source files and 66 authored top-level tests", () => {
   const root = path.resolve(import.meta.dirname, "../..");
   assert.equal(focusedPolicy.packages.length, 4);
   for (const row of focusedPolicy.packages) {
@@ -50,7 +50,7 @@ test("focused Go policy matches all six audited source files and 66 authored top
       .sort();
     assert.deepEqual(declarations, row.topLevelTests);
   }
-  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 6);
+  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 12);
   assert.equal(
     focusedPolicy.packages.flatMap((row) => row.topLevelTests).length,
     66,
