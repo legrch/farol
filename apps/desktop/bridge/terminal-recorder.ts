@@ -72,6 +72,17 @@ export function recordTerminal(
     }
     const receipt = child.stdio[3] as Writable | null | undefined;
     if (!child.stdin || !child.stdout || !child.stderr || !receipt) {
+      // Nothing was sent or confirmed. End this exact child and what it has.
+      child.on("error", () => {});
+      for (const stream of child.stdio ?? []) {
+        stream?.on("error", () => {});
+        stream?.destroy();
+      }
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // The outcome is unknown either way.
+      }
       reject(new BridgeError("unknown", "terminal_record_pipes_unavailable"));
       return;
     }

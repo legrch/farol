@@ -99,8 +99,10 @@ type preparation struct {
 	expected [32]byte
 	record   port.HandoffRecord
 	raw      []byte
-	held     staged
-	settled  bool
+	// prefix is the digest of the records the step was prepared on.
+	prefix  [32]byte
+	held    staged
+	settled bool
 }
 
 var _ port.HandoffStore = (*Repository)(nil)
@@ -325,7 +327,8 @@ func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.H
 	if err != nil || !s.bound(next) || next.Stage != port.HandoffTerminated {
 		return nil, fail(Invalid, false)
 	}
-	h, index, history, err := s.scan(ctx)
+	prefix, read := digested(s.disk.read)
+	h, index, history, err := s.scanFrom(ctx, read, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -339,12 +342,26 @@ func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.H
 	if err != nil {
 		return nil, s.uncertain()
 	}
-	s.provisional = &preparation{owner: s, index: index, expected: expected, record: next, raw: raw, held: held}
+	s.provisional = &preparation{owner: s, index: index, expected: expected, record: next, raw: raw, prefix: prefix(), held: held}
 	return s.provisional, nil
 }
 
-// Finalize re-verifies the held attempt and the whole prefix under it with the
-// same checks as Publish, then writes its commit and reads the pair back. A
+// digested wraps a step reader. sum is the digest of every record read so far,
+// in order: a head digest alone binds only its own cycle, not older ones.
+func digested(read func(context.Context, int) ([]byte, bool, error)) (sum func() [32]byte, _ func(context.Context, int) ([]byte, bool, error)) {
+	chain := sha256.New()
+	return func() [32]byte { return [32]byte(chain.Sum(nil)) }, func(ctx context.Context, index int) ([]byte, bool, error) {
+		raw, present, err := read(ctx, index)
+		if present {
+			step := sha256.Sum256(raw)
+			chain.Write(step[:])
+		}
+		return raw, present, err
+	}
+}
+
+// Finalize re-verifies the held attempt and requires the whole prefix under it
+// to be the very records it was prepared on, with the same checks as Publish, then writes its commit and reads the pair back. A
 // commit can stay visible after a failed final sync: the caller is still told
 // UNKNOWN and never retries, and a complete matching pair proves only that the
 // host had confirmed the reply.
@@ -362,16 +379,17 @@ func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
 		return nil, fail(Invalid, false)
 	}
 	p.settled = true
-	head, index, history, err := s.scanFrom(ctx, func(ctx context.Context, index int) ([]byte, bool, error) {
+	prefix, read := digested(func(ctx context.Context, index int) ([]byte, bool, error) {
 		if index == p.index {
 			return nil, false, p.held.verify()
 		}
 		return s.disk.read(ctx, index)
-	}, nil)
+	})
+	head, index, history, err := s.scanFrom(ctx, read, nil)
 	if err != nil {
 		return nil, errors.Join(err, p.release())
 	}
-	if index != p.index || head.Digest != p.expected || !s.follows(head, history, p.record) || p.held.commit(ctx) != nil {
+	if index != p.index || prefix() != p.prefix || head.Digest != p.expected || !s.follows(head, history, p.record) || p.held.commit(ctx) != nil {
 		return nil, errors.Join(s.uncertain(), p.release())
 	}
 	visible, present, err := s.disk.read(ctx, p.index)

@@ -781,6 +781,51 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 	}
 }
 
+// A valid change of an older cycle leaves the current cycle's digests as they
+// were. Finalize still refuses it: the prefix is not the one it prepared on.
+func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
+	ctx := context.Background()
+	d := &memoryDisk{}
+	repo := repoFixture(d)
+	head, err := repo.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := recordFixture()
+	for step := 0; step < 4; step++ {
+		if head, err = advance(ctx, repo, head.Digest, r); err != nil {
+			t.Fatal(step, err)
+		}
+		if step < 3 {
+			r = nextRecord(t, r)
+		}
+	}
+	consumed := r
+	r = recordFixture()
+	r.Publication.Binding = consumed.Consumption.NextBinding
+	r.Publication.HandoffID = "handoff-2"
+	r.Receipt.Write.Scope = consumed.Consumption.Next
+	for step := 0; step < 2; step++ {
+		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+			t.Fatal(step, err)
+		}
+		r = nextRecord(t, r)
+	}
+	step, err := repo.Prepare(ctx, head.Digest, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumed.Consumption.AttemptID = "attempt-other"
+	raw, err := encode(consumed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.records[3] = raw
+	if got, err := step.Finalize(ctx); got != nil || !errors.Is(err, Unknown) || !d.fenced || len(d.records) != 6 {
+		t.Fatal("a terminal was completed over another prefix", err, d.fenced, len(d.records))
+	}
+}
+
 // Abandon writes no commit and fences; Close releases an unsettled step without
 // completing it, and reports a release it could not make.
 func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {

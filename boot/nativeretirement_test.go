@@ -621,7 +621,7 @@ type terminalProcess struct {
 	diagnostics                   bytes.Buffer
 }
 
-func startTerminalProcess(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, stop string, inherit bool) *terminalProcess {
+func startTerminalProcess(t *testing.T, launch NativeLaunch, observation wire.CoreTerminalObservation, stop string, inherit, vanished bool) *terminalProcess {
 	t.Helper()
 	raw, err := json.Marshal(observation)
 	if err != nil {
@@ -647,6 +647,11 @@ func startTerminalProcess(t *testing.T, launch NativeLaunch, observation wire.Co
 	p.command.WaitDelay = 2 * time.Second
 	if inherit {
 		p.command.ExtraFiles = []*os.File{childConfirmation, childEntered}
+	}
+	if vanished {
+		if err := output.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := p.command.Start(); err != nil {
 		t.Fatal(err)
@@ -745,7 +750,7 @@ func TestNativeTerminalCommandCrashTable(t *testing.T) {
 			if point == "echo-withheld" || point == "finished" {
 				stop = ""
 			}
-			child := startTerminalProcess(t, launch, observation, stop, true)
+			child := startTerminalProcess(t, launch, observation, stop, true, false)
 			switch point {
 			case "before-attempt", "before-reply":
 				child.awaitStop(t)
@@ -801,7 +806,7 @@ func TestNativeTerminalCommandCrashTable(t *testing.T) {
 func TestNativeTerminalCommandWithoutDescriptorDoesNothing(t *testing.T) {
 	launch, runtime := retirementFixture(t)
 	observation := preparedTerminal(t, runtime)
-	child := startTerminalProcess(t, launch, observation, "", false)
+	child := startTerminalProcess(t, launch, observation, "", false, false)
 	var exit *exec.ExitError
 	if err := child.command.Wait(); !errors.As(err, &exit) || exit.ExitCode() != 2 || child.diagnostics.Len() != 0 {
 		t.Fatalf("child: %v, diagnostics %q", err, child.diagnostics.String())
@@ -848,7 +853,7 @@ func TestNativeTerminalCommandConfirmation(t *testing.T) {
 }
 
 // record-native-terminal in its own process, whose stdout is a pipe the host
-// closed before the reply. Go ends such a process with SIGPIPE unless SIGPIPE
+// closed before the command started. Go ends such a process with SIGPIPE unless SIGPIPE
 // is notified, after the terminal record is durable and before the store is
 // fenced. The command must instead see the broken pipe as a failed reply: it
 // exits 1 with its diagnostic line, the durable unknown fence exists, and the
@@ -856,10 +861,7 @@ func TestNativeTerminalCommandConfirmation(t *testing.T) {
 func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 	launch, runtime := retirementFixture(t)
 	observation := preparedTerminal(t, runtime)
-	child := startTerminalProcess(t, launch, observation, "", true)
-	if err := child.output.Close(); err != nil {
-		t.Fatal(err)
-	}
+	child := startTerminalProcess(t, launch, observation, "", true, true)
 	err := child.command.Wait()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {

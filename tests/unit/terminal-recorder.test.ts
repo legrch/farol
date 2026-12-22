@@ -224,11 +224,17 @@ it("rejects a failed confirmation write even at a zero close", async () => {
   child.emit("close", 0, null);
   await check;
 });
-it("rejects a child without its confirmation pipe", async () => {
+it("ends a child without its confirmation pipe", async () => {
   child.stdio[3] = undefined;
   await expect(record()).rejects.toMatchObject({
     code: "terminal_record_pipes_unavailable",
   });
+  expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+  for (const stream of [child.stdin, child.stdout, child.stderr]) {
+    expect(stream.destroyed).toBe(true);
+    expect(() => stream.emit("error", Error("late"))).not.toThrow();
+  }
+  expect(() => child.emit("error", Error("late"))).not.toThrow();
 });
 it.each(["stdout", "stderr"] as const)(
   "bounds %s and refuses even a subsequent reply and zero close",

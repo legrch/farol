@@ -66,8 +66,14 @@ func openClosedInspectionDisk(ctx context.Context, roots Roots) (*disk, error) {
 		return unclaimed()
 	}
 	d.claimMeta, err = descriptor.Stat(d.claim)
-	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, uid) || unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, uid) {
 		return unclaimed()
+	}
+	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		if d.fenced() {
+			return failure(Unknown)
+		}
+		return failure(Refused)
 	}
 	if err := d.check(); err != nil {
 		// Preserve the classified preexisting UNKNOWN without attempting poison.
@@ -189,7 +195,15 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 			err = fail(Unavailable, false)
 		}
 	}()
-	if err := closedInspectionNoStaging(d); err != nil {
+	// A check may classify what it cannot read as refused; positive evidence
+	// of an unresolved publication keeps it unknown, now and at every recheck.
+	classified := func(err error) error {
+		if err != nil && d.unresolved() {
+			return fail(Unknown, true)
+		}
+		return err
+	}
+	if err := classified(closedInspectionNoStaging(d)); err != nil {
 		return closedInspectionChain{}, nil, nil, err
 	}
 	identities := make([]closedInspectionStepIdentity, 0)
@@ -224,18 +238,13 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 	}
 	value, err := scan(ctx, roots, read)
 	if err != nil {
-		// A scan may classify what it cannot read as refused; positive
-		// evidence of an unresolved publication keeps it unknown.
-		if d.unresolved() {
-			err = fail(Unknown, true)
-		}
-		return closedInspectionChain{}, nil, nil, err
+		return closedInspectionChain{}, nil, nil, classified(err)
 	}
 	if err := qualify(value); err != nil {
 		return closedInspectionChain{}, nil, nil, err
 	}
 	checking = true
-	recheck := func() error {
+	unchanged := func() error {
 		if err := closedInspectionNoStaging(d); err != nil {
 			return err
 		}
@@ -254,6 +263,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 		}
 		return nil
 	}
+	recheck := func() error { return classified(unchanged()) }
 	if err := recheck(); err != nil {
 		return closedInspectionChain{}, nil, nil, err
 	}

@@ -79,7 +79,9 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	// opened as-is; no replacement, mode repair, stale cleanup or unlink occurs.
 	cf := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 	// Positive evidence of an unresolved publication outranks a claim that is
-	// missing, unusable or held: such a store is unknown, never merely refused.
+	// missing or unusable: such a store is unknown, never merely refused. Under
+	// a held claim only the fence is evidence: a step with one of its files may
+	// be its live owner's publication in progress.
 	unclaimed := func() (storage, error) {
 		if d.unresolved() {
 			return failure(Unknown)
@@ -106,7 +108,10 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 		return unclaimed()
 	}
 	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
-		return unclaimed()
+		if d.fenced() {
+			return failure(Unknown)
+		}
+		return failure(Refused)
 	}
 	if unix.Fsync(d.claim) != nil || unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
 		return failure(Unknown)
@@ -367,18 +372,24 @@ func (d *disk) close() error {
 
 // unresolved reports positive evidence of an unresolved publication in the
 // held Chat directory: the unknown fence, or a step with only one of its files.
+// It means nothing while another owner holds the claim and may be writing.
 func (d *disk) unresolved() bool {
-	var meta unix.Stat_t
-	named := func(name string) bool { return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil }
-	if named(unknownName) {
+	if d.fenced() {
 		return true
 	}
 	for index := 1; index <= maxSteps; index++ {
-		if named(stepName(index, "attempt")) != named(stepName(index, "commit")) {
+		if d.named(stepName(index, "attempt")) != d.named(stepName(index, "commit")) {
 			return true
 		}
 	}
 	return false
+}
+
+// fenced reports the durable unknown fence, which no owner ever removes.
+func (d *disk) fenced() bool { return d.named(unknownName) }
+func (d *disk) named(name string) bool {
+	var meta unix.Stat_t
+	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil
 }
 
 // inventory bounds names and refuses gaps, orphan commits, unexpected handoff

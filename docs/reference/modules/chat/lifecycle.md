@@ -486,10 +486,11 @@ An attempt without its commit is `CHAT_HANDOFF_STORE_UNKNOWN` to every reader,
 including builds that predate this exchange, so a killed recorder, a failed
 reply and a failed fence marker all leave the step unconsumable and never
 retryable. Every other stage is still written as one attempt and commit pair,
-and `Publish` refuses the Terminated stage. Openers and inspection leases report
-UNKNOWN, not REFUSED, when the fence or a step with only one of its files exists
-and the claim is missing, unusable or held. A claim that is only held, with no
-such evidence, is REFUSED.
+and `Publish` refuses the Terminated stage. Openers and inspection leases report UNKNOWN, not REFUSED, when the fence or a
+step with only one of its files exists and the claim is missing or unusable. A
+retained lease applies the same rule at every recheck. Under a claim that
+another owner holds only the fence is evidence, because that owner may be
+between the two files of a publication; otherwise a held claim is REFUSED.
 
 Limits of the proof:
 
@@ -499,8 +500,10 @@ Limits of the proof:
 - A Terminated pair written by a build that predates the exchange stays
   consumable: during the update that installs it, the retiring old build records
   its own terminal.
-- The host and the Go binary ship together. A mixed pair refuses before any
-  effect: an old binary rejects the unknown flag, and a new binary requires it.
+- The host and the Go binary of one app ship together. A mixed pair refuses
+  before any handoff effect: an old binary rejects the unknown flag, and a new
+  binary requires it. `tooling/complete-known-empty-chat.mjs` pins one older
+  backend, so it can no longer complete the single incident it was written for.
 
 ## Checks and integration handoff
 

@@ -501,7 +501,8 @@ func TestNativeHandoffPreparedTerminalStaysUnknown(t *testing.T) {
 	recorder, _, _ := nativePrepared(t, roots)
 	requireNames(t, roots, 2, stepName(3, "attempt"))
 	before := chatNames(t, roots)
-	requireNativeRefusal(t, roots, Unknown)
+	// The recorder still holds the claim and may yet finish the step.
+	requireNativeRefusal(t, roots, Refused)
 	if err := recorder.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -636,9 +637,10 @@ func TestNativeHandoffFinalizeRefusesAChangedStore(t *testing.T) {
 }
 
 // Positive evidence of an unresolved publication, the fence or a step with one
-// of its two files, outranks a claim that is missing, unusable or held: every
-// opener reports UNKNOWN. Without it the same claims stay REFUSED. No opener
-// changes the store.
+// of its two files, outranks a claim that is missing or unusable: every opener
+// reports UNKNOWN. Without it the same claims stay REFUSED. Under a held claim
+// only the fence is evidence, because the owner may be between the two files of
+// an ordinary publication. No opener changes the store.
 func TestNativeHandoffEvidenceOutranksAnUnobtainableClaim(t *testing.T) {
 	evidence := map[string]func(t *testing.T, chat string){
 		"none":           func(*testing.T, string) {},
@@ -677,7 +679,7 @@ func TestNativeHandoffEvidenceOutranksAnUnobtainableClaim(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := Unknown
-				if name == "none" {
+				if name == "none" || claim == "held" && name != "fence" {
 					want = Refused
 				}
 				before := chatNames(t, roots)

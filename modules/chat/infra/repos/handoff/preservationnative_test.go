@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
@@ -116,7 +117,7 @@ func TestPreservationNativeHandoffOriginalLeasePoisonsOnChange(t *testing.T) {
 	if !*preservationNative {
 		t.Skip("requires explicit native inspection lane")
 	}
-	for _, kind := range []string{"same-byte-replacement", "claim-change", "staging", "relocation", "cancel"} {
+	for _, kind := range []string{"same-byte-replacement", "claim-change", "staging", "relocation", "cancel", "orphan-attempt", "orphan-attempt-staging"} {
 		t.Run(kind, func(t *testing.T) {
 			roots, scope := preservationNativeFixture(t, 4)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -147,9 +148,25 @@ func TestPreservationNativeHandoffOriginalLeasePoisonsOnChange(t *testing.T) {
 				must(os.Rename(roots.Chat.Path, roots.Chat.Path+".retained"))
 			case "cancel":
 				cancel()
+			case "orphan-attempt", "orphan-attempt-staging":
+				must(os.WriteFile(filepath.Join(roots.Chat.Path, stepName(5, "attempt")), []byte("{"), 0600))
+				if kind == "orphan-attempt-staging" {
+					must(os.WriteFile(filepath.Join(roots.Chat.Path, ".chat-handoff-staging"), []byte("retained"), 0600))
+				}
 			}
-			if l.Verify() == nil {
+			err = l.Verify()
+			if err == nil {
 				t.Fatal("changed original handoff qualified")
+			}
+			if strings.HasPrefix(kind, "orphan-attempt") {
+				if again := l.Verify(); !errors.Is(err, Unknown) || !errors.Is(again, Unknown) {
+					t.Fatal("an unfinished publication was not unknown", err, again)
+				}
+				must(l.Close())
+				if next, err := AcquirePreservationInspection(ctx, roots, scope); next != nil || !errors.Is(err, Unknown) {
+					t.Fatal("an unfinished publication was not unknown to a new lease", err)
+				}
+				return
 			}
 			if _, err := l.Observation(); err == nil {
 				t.Fatal("failed handoff lease revived")
