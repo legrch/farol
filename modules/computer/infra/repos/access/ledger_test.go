@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -273,5 +274,35 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	state, err := store.StopStatus(context.Background())
 	if err != nil || state.Restricted || len(state.Ledger.Entries) != len(history.Entries) {
 		t.Error("capacity refusal fenced existing history", err)
+	}
+}
+
+// The complete stored Stop ledger: a finished Stop with every receipt and an
+// unresolved successor.
+func TestStopLedgerDocumentGoldenBytes(t *testing.T) {
+	const want = `{"schema":1,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"00000000-0000-4000-8000-000000000011","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commandKind":"computer.update-access","commandDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","purpose":"workspace-change","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","expectedRevision":"1","computerGeneration":"3","connectorGeneration":"2","settingsDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","bootUuid":"22222222-2222-4222-8222-222222222222","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","stopEffectId":"00000000-0000-4000-8000-000000000012","settingsEffectId":"00000000-0000-4000-8000-000000000013","cleanupEffectId":"00000000-0000-4000-8000-000000000014"},"phase":"prerequisite_complete","closure":{"effectId":"00000000-0000-4000-8000-000000000012","backendGeneration":"backend","runtimeId":"runtime","lifecycleId":"22222222-2222-4222-8222-222222222222","stopRevision":"18446744073709551615","preparationRevision":"0","closureOperationId":"22222222-2222-4222-8222-222222222222","closureDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"settingsIntent":{"effectId":"00000000-0000-4000-8000-000000000013","expectedRevision":"1","expectedDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","nextRevision":"2","nextDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"settingsAck":{"effectId":"00000000-0000-4000-8000-000000000013","revision":"2","documentDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"cleanupAck":{"effectId":"00000000-0000-4000-8000-000000000014","backendGeneration":"backend","runtimeId":"runtime","digest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}},{"request":{"operationId":"00000000-0000-4000-8000-000000000021","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commandKind":"computer.update-access","commandDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","purpose":"workspace-change","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","expectedRevision":"1","computerGeneration":"3","connectorGeneration":"2","settingsDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","bootUuid":"22222222-2222-4222-8222-222222222222","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","stopEffectId":"00000000-0000-4000-8000-000000000022","settingsEffectId":"00000000-0000-4000-8000-000000000023","cleanupEffectId":"00000000-0000-4000-8000-000000000024"},"phase":"unresolved","closure":{"effectId":"00000000-0000-4000-8000-000000000022","backendGeneration":"backend","runtimeId":"runtime","lifecycleId":"22222222-2222-4222-8222-222222222222","stopRevision":"18446744073709551615","preparationRevision":"0","closureOperationId":"22222222-2222-4222-8222-222222222222","closureDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"settingsIntent":{"effectId":"00000000-0000-4000-8000-000000000023","expectedRevision":"1","expectedDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","nextRevision":"2","nextDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"settingsAck":{"effectId":"00000000-0000-4000-8000-000000000023","revision":"2","documentDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"unresolvedAt":"settings_ack","uncertainty":"cleanup_unconfirmed"}]}` + "\n"
+	fixture := stateFixture{workspace: "/Users/a<b>&c\u2028ж"}
+	entry := func(n int) stop.StopEntry {
+		r := stopStoreRequest(fixture, n)
+		digest := strings.Repeat("f", 64)
+		return stop.StopEntry{Request: r, Phase: stop.StopComplete,
+			Closure:        &stop.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: r.BootUUID, StopRevision: "18446744073709551615", PreparationRevision: "0", ClosureOperationID: r.BootUUID, ClosureDigest: digest},
+			SettingsIntent: &stop.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
+			SettingsAck:    &stop.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: "2", DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
+			CleanupAck:     &stop.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}}
+	}
+	unresolved := entry(2)
+	unresolved.Phase, unresolved.UnresolvedAt, unresolved.Uncertainty, unresolved.CleanupAck = stop.StopUnresolved, stop.StoppedSettingsAcknowledged, "cleanup_unconfirmed", nil
+	value := stop.StopLedger{Entries: []stop.StopEntry{entry(1), unresolved}}
+	got, err := encodeStopLedger(testBinding, value)
+	if err != nil || string(got) != want {
+		t.Errorf("changed bytes: DocStop %q %v", got, err)
+	}
+	read, err := decodeStopLedger(testBinding, []byte(want))
+	if err != nil || !reflect.DeepEqual(read, value) {
+		t.Fatal("stored document no longer decodes", err)
+	}
+	if again, err := encodeStopLedger(testBinding, read); err != nil || string(again) != want {
+		t.Fatal("changed bytes on rewrite", err)
 	}
 }

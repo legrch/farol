@@ -64,22 +64,22 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if err != nil {
 		return nil, err
 	}
-	publication, err := d.Owner.Capture(ctx, d.Binding, cmd.HandoffID, origin)
+	captured, err := d.Owner.Capture(ctx, CaptureCommand{Binding: d.Binding, HandoffID: cmd.HandoffID, Origin: origin})
 	if err != nil {
 		return nil, err
 	}
-	r.publication = publication
-	return &PrepareResult{Publication: *publication}, nil
+	r.publication = &captured.Publication
+	return &PrepareResult{Publication: captured.Publication}, nil
 }
 
-// AcknowledgeCommand names the publication as the host received it: the digest
-// is its lowercase hex.
-type AcknowledgeCommand struct{ HandoffID, ReceiptDigest string }
+// RetirementAcknowledgeCommand names the publication as the host received it:
+// the digest is its lowercase hex.
+type RetirementAcknowledgeCommand struct{ HandoffID, ReceiptDigest string }
 
-type AcknowledgeResult struct{ Digest [32]byte }
+type RetirementAcknowledgeResult struct{ Digest [32]byte }
 
 // Acknowledge records the host's ACK of this lifetime's own publication only.
-func (r *Retirement) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
+func (r *Retirement) Acknowledge(ctx context.Context, cmd RetirementAcknowledgeCommand) (*RetirementAcknowledgeResult, error) {
 	d := r.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
@@ -93,9 +93,9 @@ func (r *Retirement) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*
 	if err := d.Release(); err != nil {
 		return nil, err
 	}
-	ack, err := d.Owner.Acknowledge(ctx, port.HandoffACK{Publication: *published})
+	ack, err := d.Owner.Acknowledge(ctx, AcknowledgeCommand{ACK: port.HandoffACK{Publication: *published}})
 	if err != nil {
 		return nil, err
 	}
-	return &AcknowledgeResult{Digest: ack}, nil
+	return &RetirementAcknowledgeResult{Digest: ack.Digest}, nil
 }

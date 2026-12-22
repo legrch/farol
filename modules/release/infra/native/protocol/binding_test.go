@@ -41,12 +41,12 @@ func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
 		t.Fatalf("canonical slot record mismatch: %q, %v", got, err)
 	}
 	value.Source.Version = string([]byte{0xff})
-	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err == nil {
-		t.Fatal("invalid UTF-8 encoded")
+	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err != port.ErrHelperEncoding {
+		t.Fatal("invalid UTF-8 encoded", err)
 	}
 	value.Source.Version = strings.Repeat("x", 8193)
-	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err == nil {
-		t.Fatal("unbounded codec input encoded")
+	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err != port.ErrHelperSize {
+		t.Fatal("unbounded codec input encoded", err)
 	}
 }
 

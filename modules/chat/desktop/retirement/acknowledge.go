@@ -15,7 +15,7 @@ func acknowledge(owner Retirement) desktop.Method {
 		if request.OperationID == "" || desktop.DecodeBody(request, "CoreRetirementACK", &in) != nil {
 			return desktop.InvalidRequest()
 		}
-		out, err := owner.Acknowledge(ctx, app.AcknowledgeCommand{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest})
+		out, err := owner.Acknowledge(ctx, app.RetirementAcknowledgeCommand{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest})
 		if err != nil {
 			return outcome("", nil, err)
 		}

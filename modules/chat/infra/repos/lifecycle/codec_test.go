@@ -166,7 +166,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 	changedFollow.Writes[len(changedFollow.Writes)-1].Entry.After.Binding.Document.ConversationID = "other-provider-cid"
 	assertInvalidProviderRecord(t, changedFollow, r.owner.limits)
 	completeCodecConversation(t, second)
-	proof, err := s.Retire(ctx)
+	proof, err := retired(s, ctx)
 	if err != nil || proof == nil {
 		t.Fatal("CPU retirement validation", err)
 	}
@@ -423,7 +423,7 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 
 func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing.T) {
 	r, p, s, _ := liveFixture(t, true)
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	original, err := decode(p.raw, r.owner.limits)
@@ -491,5 +491,35 @@ func TestVersionTwoWithoutPublicationsKeepsCanonicalMeaning(t *testing.T) {
 		if w.Entry.ResultPublication != (port.ResultPublication{}) {
 			t.Fatal("invented durable result")
 		}
+	}
+}
+
+// The journal as stored after one turn is admitted and queued: the record
+// envelope and each write with its before and after snapshot. It holds digests
+// and identities, never the prompt.
+func TestQueuedJournalGoldenBytes(t *testing.T) {
+	const want = `{"root":{"Device":11,"Inode":23,"OwnerUID":501},"incarnations":["backend"],"retirement":null,"version":3,"scope":{"ProfileID":"profile","BackendGeneration":"backend"},"writes":[{"Scope":{"ProfileID":"profile","BackendGeneration":"backend"},"PreviousRevision":0,"Revision":1,"Entry":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Kind":"admit","Before":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Phase":"","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"After":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"admitted","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"IntentDigest":"0e5b84f5f8d05aa8638e2e2039ee4061eb6974bfbbd006b12bb88d01b0b1a1df","CallID":"","Effect":"","Closed":false,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}},{"Scope":{"ProfileID":"profile","BackendGeneration":"backend"},"PreviousRevision":1,"Revision":2,"Entry":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Kind":"enqueue","Before":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"admitted","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"After":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"pending","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"IntentDigest":"","CallID":"","Effect":"","Closed":false,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}}]}`
+	ctx := context.Background()
+	p := &physicalFixture{}
+	r, err := claimFixture(t, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createOn(s, ctx, port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+		t.Fatal(err)
+	}
+	if string(p.raw) != want {
+		t.Errorf("changed bytes: Journal %s", p.raw)
+	}
+	read, err := decode([]byte(want), r.owner.limits)
+	if err != nil {
+		t.Fatal("journal written today no longer reads", err)
+	}
+	if again, err := encode(read, r.owner.limits); err != nil || string(again) != want {
+		t.Fatal("journal bytes changed on rewrite", err)
 	}
 }

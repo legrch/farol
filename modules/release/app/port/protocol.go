@@ -1,5 +1,15 @@
 package port
 
+import "errors"
+
+// The closed failures of the helper codecs. A consumer matches the returned
+// value itself, not its text, so a codec returns these values unwrapped.
+var (
+	ErrHelperEncoding = errors.New("helper_protocol_encoding")
+	ErrHelperInput    = errors.New("helper_protocol_input")
+	ErrHelperSize     = errors.New("helper_protocol_size")
+)
+
 // HelperCorrelation is the exact existing helper operation binding, not an
 // admission or readiness witness. The application constructs it from the
 // validated HelperRequest and compares every value before accepting continuation.

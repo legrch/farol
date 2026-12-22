@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/infra/result"
 )
 
@@ -103,7 +104,7 @@ func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {
 		f := compose(t, 3)
 		p := prepare(t, f)
 		f.store.hook = func() { f.original.snapshot.Source.Revision++ }
-		if _, err := publishOn(f.service, context.Background(), p); err != cp.PublicationUnknown {
+		if _, err := publishOn(f.service, context.Background(), p); err != domaincheckpoint.PublicationUnknown {
 			t.Fatal("uncertain stale write became known", err)
 		}
 	})

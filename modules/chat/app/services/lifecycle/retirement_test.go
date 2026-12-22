@@ -100,7 +100,7 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	later.Sequence++
 	applyOK(t, s, h, Change{Action: Settle, Quiescence: later})
 	oldRev := s.revision
-	proof, err := s.Retire(context.Background())
+	proof, err := retired(s, context.Background())
 	if err != nil || proof == nil || j.retireCalls != 1 {
 		t.Fatal(proof, err)
 	}
@@ -116,7 +116,7 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
 		t.Fatal("retired admission", err)
 	}
-	if _, err := s.Retire(context.Background()); !errors.Is(err, Frozen) || j.retireCalls != 1 {
+	if _, err := retired(s, context.Background()); !errors.Is(err, Frozen) || j.retireCalls != 1 {
 		t.Fatal("retirement replay", err)
 	}
 	r.Write.Turns[0].Binding.TaskEpoch++
@@ -154,7 +154,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel"})
 	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}})
 	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,7 +197,7 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 					h.quiescence = turn.QuiescenceEvidence{} // corruption cannot be patched from settled=true
 				}
 			}
-			if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
+			if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 				t.Fatal("incomplete owner retired", proof, err)
 			}
 			if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
@@ -216,14 +216,14 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "unknown"})
-	if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 		t.Fatal("unknown erased", proof, err)
 	}
 
 	s, j, _ = retiringOwner(t)
 	h = admit(t, s, "1")
 	j.hook = func(port.JournalWrite) {
-		if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Busy) {
+		if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Busy) {
 			t.Fatal("pending owner retired", err)
 		}
 	}
@@ -242,7 +242,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "failure"})
 	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "failure", Sequence: 4, Confirmed: true}})
 	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
-	if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 		t.Fatal("terminal snapshot erased unresolved call", err)
 	}
 }
@@ -269,10 +269,10 @@ func TestRetirementFailureCancellationOrLateReceiptNeverMintsProof(t *testing.T)
 					s.deps.Gate.Unlock()
 				}
 			}
-			if proof, err := s.Retire(ctx); proof != nil || !errors.Is(err, Unsettled) {
+			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, Unsettled) {
 				t.Fatal("uncertain proof", proof, err)
 			}
-			if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 1 {
+			if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 1 {
 				t.Fatal("retirement retry", proof, err)
 			}
 			expectUnavailable(t, h)
@@ -286,7 +286,7 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 		if !empty {
 			cleanCancelled(t, s, "1")
 		}
-		proof, err := s.Retire(context.Background())
+		proof, err := retired(s, context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -300,7 +300,7 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 	}
 	s, j, _ := retiringOwner(t)
 	s.fence = math.MaxUint64
-	if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 		t.Fatal("exhausted owner retired", err)
 	}
 }
@@ -393,7 +393,7 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: r.ID})
 	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: r.ID, Sequence: 93, Confirmed: true}})
 	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
-	if _, err := s.Retire(context.Background()); !errors.Is(err, Unsettled) || j.retireCalls != 0 || store.reads != 0 {
+	if _, err := retired(s, context.Background()); !errors.Is(err, Unsettled) || j.retireCalls != 0 || store.reads != 0 {
 		t.Fatal("generic terminal acquired conversation retirement", err)
 	}
 }
@@ -470,7 +470,7 @@ func TestDurablePublicationJoinsOriginalTerminalJournalAndRetirement(t *testing.
 	if terminalCount != 1 || c.handle.retained == nil || c.handle.retained.Publication != store.publication {
 		t.Fatal("live publication not committed")
 	}
-	proof, err := s.Retire(context.Background())
+	proof, err := retired(s, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,13 +534,13 @@ func TestRetirementUnreadablePublicationRefusesBeforeJournalRetire(t *testing.T)
 			if fault == "late" {
 				store.readHook = cancel
 			}
-			if _, err := s.Retire(ctx); !errors.Is(err, Unsettled) {
+			if _, err := retired(s, ctx); !errors.Is(err, Unsettled) {
 				t.Fatal("unreadable result became clean retirement", err)
 			}
 			if j.retireCalls != 0 || store.reads != 1 {
 				t.Fatal("retirement written before result readback")
 			}
-			if _, err := s.Retire(context.Background()); !errors.Is(err, Unsettled) || store.reads != 1 {
+			if _, err := retired(s, context.Background()); !errors.Is(err, Unsettled) || store.reads != 1 {
 				t.Fatal("uncertain readback retried", err)
 			}
 		})
@@ -563,7 +563,7 @@ func TestDurableBytesWithoutKnownTerminalJournalNeverBecomeRetirement(t *testing
 	if store.calls != 1 || c.handle.retained != nil {
 		t.Fatal("orphan durable bytes became known terminal")
 	}
-	if _, err := s.Retire(context.Background()); !errors.Is(err, Unsettled) || j.retireCalls != 0 || store.reads != 0 {
+	if _, err := retired(s, context.Background()); !errors.Is(err, Unsettled) || j.retireCalls != 0 || store.reads != 0 {
 		t.Fatal("orphan result supplied retirement", err)
 	}
 }
@@ -596,4 +596,17 @@ func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
 	if err := freezeOn(s, context.Background()); !errors.Is(err, Unsettled) || !s.frozen {
 		t.Fatal(err, s.frozen)
 	}
+}
+
+// retired keeps the operation's value shape for the cases and holds its
+// contract: a refusal has no result, anything else has a retirement.
+func retired(s *Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, RetireCommand{})
+	if (out == nil) == (err == nil) {
+		panic("retirement result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

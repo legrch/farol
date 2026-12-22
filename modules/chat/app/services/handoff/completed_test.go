@@ -65,7 +65,7 @@ func TestCompletedHandoffRequiresEveryDurableDeliveryBoundary(t *testing.T) {
 			mutate(&r.Write.Turns[0])
 			store := &memoryStore{}
 			service, _ := New(store)
-			p, err := service.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: r})
+			p, err := captured(service, context.Background(), b, "handoff", &fixtureOrigin{receipt: r})
 			if name == "valid" {
 				if err != nil || p == nil || store.calls != 1 {
 					t.Fatal("known complete receipt refused", err)
@@ -94,7 +94,7 @@ func TestCompletedAndNeverDispatchedRegistryKeepsDistinctCleanupRevisions(t *tes
 		}
 		store := &memoryStore{}
 		service, _ := New(store)
-		p, err := service.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: copy})
+		p, err := captured(service, context.Background(), b, "handoff", &fixtureOrigin{receipt: copy})
 		if !overlap {
 			if p == nil || err != nil {
 				t.Fatal("mixed clean registry refused", err)
@@ -114,7 +114,7 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 		a.Quiescence.Binding.Reservation.Ordinal = ordinal
 		store := &memoryStore{}
 		service, _ := New(store)
-		p, err := service.Capture(context.Background(), binding(), "handoff", &fixtureOrigin{receipt: r})
+		p, err := captured(service, context.Background(), binding(), "handoff", &fixtureOrigin{receipt: r})
 		valid := ordinal >= 1 && ordinal <= turn.Slots
 		if valid && (err != nil || p == nil || store.calls != 1) {
 			t.Errorf("real worker %d refused: %v", ordinal, err)
@@ -248,7 +248,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 			}
 		}
 	}
-	origin, err := s.Retire(ctx)
+	origin, err := retired(s, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	}
 	store := &memoryStore{}
 	handoff, _ := New(store)
-	p, err := handoff.Capture(ctx, bound, "handoff", origin)
+	p, err := captured(handoff, ctx, bound, "handoff", origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +270,14 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 			t.Fatal("original publication or cleanup revision lost")
 		}
 	}
-	ack, err := handoff.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(handoff, ctx, port.HandoffACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := observe(ctx, handoff, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
-	next, err := handoff.Consume(ctx, *p, consumption())
+	next, err := consumeOnce(handoff, ctx, *p, consumption())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
 )
 
 // Real original Chat lifecycle, queue, journal CAS and output owner; browser and
@@ -19,7 +21,7 @@ func TestContextSourcePreservesOriginalPromptAfterSend(t *testing.T) {
 	if err != nil {
 		t.Fatalf("original completed source: %v", err)
 	}
-	if err := lease.WithCurrent(context.Background(), func(source ContextSnapshot) error {
+	if err := lease.WithCurrent(context.Background(), func(source port.ContextSnapshot) error {
 		if len(source.Turns) != 1 || source.Turns[0].Prompt != input("1").Prompt || source.Turns[0].Text != "pear" || !source.Turns[0].Complete || source.Turns[0].Binding != input("1").Binding {
 			t.Fatalf("lost original exchange: %+v", source)
 		}
@@ -31,14 +33,14 @@ func TestContextSourcePreservesOriginalPromptAfterSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lease.WithCurrent(context.Background(), func(ContextSnapshot) error { t.Fatal("old lease exposed late follow"); return nil }); err == nil {
+	if err := lease.WithCurrent(context.Background(), func(port.ContextSnapshot) error { t.Fatal("old lease exposed late follow"); return nil }); err == nil {
 		t.Fatal("old revision remained current")
 	}
 	latest, err := second.CaptureContext(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := latest.WithCurrent(context.Background(), func(source ContextSnapshot) error {
+	if err := latest.WithCurrent(context.Background(), func(source port.ContextSnapshot) error {
 		if len(source.Turns) != 2 || source.Turns[0].Prompt != input("1").Prompt || source.Turns[1].Prompt != next.Prompt || source.Turns[1].Complete {
 			t.Fatal("wrong exact original chain")
 		}
@@ -48,7 +50,7 @@ func TestContextSourcePreservesOriginalPromptAfterSend(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := latest.WithCurrent(context.Background(), func(source ContextSnapshot) error {
+	if err := latest.WithCurrent(context.Background(), func(source port.ContextSnapshot) error {
 		if source.Turns[0].Prompt != input("1").Prompt {
 			t.Fatal("callback changed owner")
 		}
@@ -115,7 +117,7 @@ func TestContextSourceOriginalLeaseRefusals(t *testing.T) {
 			}
 			s.deps.Gate.Unlock()
 			calls := 0
-			if err = lease.WithCurrent(ctx, func(ContextSnapshot) error { calls++; return nil }); err == nil || calls != 0 {
+			if err = lease.WithCurrent(ctx, func(port.ContextSnapshot) error { calls++; return nil }); err == nil || calls != 0 {
 				t.Fatalf("unsafe exposure %s: %v / %d", name, err, calls)
 			}
 		})
@@ -177,7 +179,7 @@ func TestContextSourcePromotedCompletedOriginal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = lease.WithCurrent(context.Background(), func(source ContextSnapshot) error {
+	if err = lease.WithCurrent(context.Background(), func(source port.ContextSnapshot) error {
 		if source.Turns[0].Prompt != i.Prompt || source.Turns[0].Text != "actual promoted reply" {
 			t.Fatal("lost promoted originals")
 		}

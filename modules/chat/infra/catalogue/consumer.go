@@ -2,8 +2,8 @@ package catalogue
 
 import (
 	"context"
+
 	"github.com/legrch/farol/modules/chat/app/port"
-	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
@@ -15,15 +15,15 @@ type BrowserPrepared struct {
 	Resolved selection.Resolved
 }
 
-func PrepareBrowser(cache *Cache, scope selection.Scope, now uint64, digester port.IntentDigester, policy port.ModelPolicy, request port.ModelRequest, profiles []port.BrowserModelProfile) (BrowserPrepared, error) {
-	if cache == nil || scope.Route.Backend != selection.BrowserChat {
+func PrepareBrowser(cache *Cache, scope selection.Scope, now uint64, resolver port.ModelResolver, policy port.ModelPolicy, request port.ModelRequest, profiles []port.BrowserModelProfile) (BrowserPrepared, error) {
+	if cache == nil || resolver == nil || scope.Route.Backend != selection.BrowserChat {
 		return BrowserPrepared{}, Invalid
 	}
 	snapshot, err := cache.Current()
 	if err != nil {
 		return BrowserPrepared{}, err
 	}
-	capture, err := browserpolicy.Resolve(digester, policy, request, profiles, scope.AccountID)
+	capture, err := resolver.Resolve(policy, request, profiles, scope.AccountID)
 	if err != nil {
 		return BrowserPrepared{}, err
 	}

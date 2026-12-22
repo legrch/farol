@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -83,7 +82,7 @@ func closedInspectionEmptyChainScan(ctx context.Context, roots Roots, read func(
 		if len(r.Receipt.Write.Turns) != 0 {
 			return fail(Refused, false)
 		}
-		raw, err := encode(r)
+		raw, err := s.encode(r)
 		if err != nil {
 			return err
 		}
@@ -139,7 +138,7 @@ func copyClosedInspectionHead(head *port.HandoffHead) *port.HandoffHead {
 	}
 	copy := *head
 	if head.Record != nil {
-		record := policy.Copy(*head.Record)
+		record := port.CopyHandoff(*head.Record)
 		copy.Record = &record
 	}
 	return &copy

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
 
@@ -26,7 +27,7 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 		t.Fatal("two conversations shared one owner", err)
 	}
 	refused, err := first.Approve(ctx, "approval", 0, port.AccountObservation{State: "unknown"})
-	if refused != nil || !errors.Is(err, Unavailable) {
+	if refused != nil || !errors.Is(err, domainapproval.Unavailable) {
 		t.Fatal("refused approval returned a grant", refused, err)
 	}
 	grant, err := first.Approve(ctx, "approval", 0, port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ObservedAtMillis: 1, ExpiresAtMillis: 100})
@@ -39,7 +40,7 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if revision, err := second.Revision(ctx); err != nil || revision != 0 {
 		t.Fatal("another owner was withdrawn", revision, err)
 	}
-	if opened, err := owners.Open(port.AccountScope{}, ownerClock{}); opened != nil || !errors.Is(err, Invalid) {
+	if opened, err := owners.Open(port.AccountScope{}, ownerClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {
 		t.Fatal("invalid scope opened an owner", opened, err)
 	}
 }

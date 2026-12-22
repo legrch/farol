@@ -106,15 +106,19 @@ func TestRelaunchCodecBoundsEscapedBytesAndKeepsHintShape(t *testing.T) {
 		t.Fatalf("exact byte boundary: %d %v", len(exact), err)
 	}
 	hint.Helper.ProcessStart += "x"
-	if _, err := codec.Relaunch(hint); err == nil || err.Error() != "helper_protocol_size" {
+	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
 		t.Fatal("oversize hint accepted", err)
 	}
 	hint.Helper.ProcessStart = strings.Repeat("\x7f", 400)
-	if _, err := codec.Relaunch(hint); err == nil || err.Error() != "helper_protocol_size" {
+	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
 		t.Fatal("escaped oversize hint accepted", err)
 	}
+	hint.Helper.ProcessStart = strings.Repeat("x", 2049)
+	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
+		t.Fatal("unbounded field accepted", err)
+	}
 	hint.Helper.ProcessStart = string([]byte{0xff})
-	if _, err := codec.Relaunch(hint); err == nil || err.Error() != "helper_protocol_encoding" {
+	if _, err := codec.Relaunch(hint); err != port.ErrHelperEncoding {
 		t.Fatal("malformed Unicode accepted", err)
 	}
 	hint.Helper.ProcessStart = "<>&é😀\x7f\n"

@@ -3,9 +3,11 @@ package checkpoint
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/legrch/farol/modules/chat/domain/budget"
-	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
 const MaxCheckpointBytes = 8 * 1024 * 1024
@@ -61,13 +63,13 @@ func boundedWindow(w budget.Window) bool {
 // Semantic acceptance still requires Recover against the current original source.
 func DecodeCheckpoint(raw []byte) (budget.Checkpoint, error) {
 	if len(raw) == 0 || len(raw) > MaxCheckpointBytes || !utf8.Valid(raw) || !json.Valid(raw) {
-		return budget.Checkpoint{}, Invalid
+		return budget.Checkpoint{}, domaincheckpoint.Invalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var checkpoint budget.Checkpoint
 	if decoder.Decode(&checkpoint) != nil || checkpoint.Version != 1 || !opaque.Valid(checkpoint.ID) || !opaque.Valid(checkpoint.OperationID) || !boundedWindow(checkpoint.Window) {
-		return budget.Checkpoint{}, Invalid
+		return budget.Checkpoint{}, domaincheckpoint.Invalid
 	}
 	return checkpoint, nil
 }

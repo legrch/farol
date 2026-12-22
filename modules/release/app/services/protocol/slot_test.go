@@ -61,7 +61,7 @@ func TestSlotBindingRefusalsAndFinalCancellation(t *testing.T) {
 	}{
 		{nil, nil, "slot_binding_invalid", false},
 		{[]byte(strings.Repeat("x", 8193)), nil, "slot_binding_invalid", false},
-		{nil, errors.New("helper_protocol_size"), "slot_binding_invalid", false},
+		{nil, port.ErrHelperSize, "slot_binding_invalid", false},
 		{nil, errors.New("private codec detail"), "internal", true},
 	} {
 		_, err := slotBinding(s, context.Background(), slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) { return tc.data, tc.err }))
@@ -120,5 +120,22 @@ func TestSlotBindingDeadlineDeliveredDuringCodecReturn(t *testing.T) {
 	requireFailure(t, err, "canceled", false)
 	if !called || out != nil || !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		t.Fatal("late codec bytes escaped delivered deadline")
+	}
+}
+
+func TestSlotBindingClassifiesTheCodecFailure(t *testing.T) {
+	s := bindFixture(t, requestFixture(), codecFixture{})
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "slot_binding_invalid"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			_, err := slotBinding(s, ctx, slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte("bounded"), row.err
+			}))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
 	}
 }

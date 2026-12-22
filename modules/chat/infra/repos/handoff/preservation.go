@@ -104,7 +104,7 @@ func preservationChainScan(ctx context.Context, roots Roots, read func(context.C
 	s := &owner{roots: roots, disk: closedInspectionReader{readRecord: read}}
 	stages := make([]ClosedInspectionStage, 0)
 	head, _, _, err := s.scanEach(ctx, func(r port.HandoffRecord) error {
-		raw, err := encode(r)
+		raw, err := s.encode(r)
 		if err != nil {
 			return err
 		}

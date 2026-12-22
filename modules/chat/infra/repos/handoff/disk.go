@@ -45,7 +45,7 @@ func qualified(s unix.Stat_t, r port.JournalRoot) bool {
 }
 func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	uid := uint32(os.Geteuid())
-	if roots.ProfileID == "" || len(roots.ProfileID) > 120 || roots.Parent.Identity.OwnerUID != uid || roots.Chat.Identity.OwnerUID != uid || roots.Parent.Identity == roots.Chat.Identity || roots.Parent.Identity.Device != roots.Chat.Identity.Device || !filepath.IsAbs(roots.Parent.Path) || filepath.Clean(roots.Parent.Path) != roots.Parent.Path || roots.Chat.Path != filepath.Join(roots.Parent.Path, "chat") {
+	if roots.Rules == nil || roots.ProfileID == "" || len(roots.ProfileID) > 120 || roots.Parent.Identity.OwnerUID != uid || roots.Chat.Identity.OwnerUID != uid || roots.Parent.Identity == roots.Chat.Identity || roots.Parent.Identity.Device != roots.Chat.Identity.Device || !filepath.IsAbs(roots.Parent.Path) || filepath.Clean(roots.Parent.Path) != roots.Parent.Path || roots.Chat.Path != filepath.Join(roots.Parent.Path, "chat") {
 		return nil, fail(Invalid, false)
 	}
 	// Boot additionally qualifies the full ancestor chain. Here no symlink in the

@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 // OperationDeadline bounds credential, journal and HTTP ports by the original

@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -551,12 +553,12 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 		t.Fatal(err)
 	}
 	b.observeHook = func(port.ObserveRequest) {
-		if _, err := s.Retire(context.Background()); err != Busy {
+		if _, err := retired(s, context.Background()); err != Busy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
 	}
 	observeOK(t, c)
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1416,11 +1418,15 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 // A full queue leaves the turn admitted and unqueued. Nothing will start it, so
 // its exact replay answers like the first call until an explicit queueing does.
 func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
-	for _, kind := range []string{"first", "followup"} {
+	for _, kind := range []string{"first", "followup", "authorized"} {
 		t.Run(kind, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx := context.Background()
 			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
+			if kind == "authorized" {
+				guard := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error { return Unavailable })
+				create = func() (*Conversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
+			}
 			if kind == "followup" {
 				previous, next := completedFirst(t, s, b)
 				create = func() (*Conversation, error) { return followOn(s, ctx, previous, next) }
@@ -1615,5 +1621,35 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 	}
 	if again, err := createOn(s, ctx, input("1")); again != c || err != Unavailable {
 		t.Fatal("replay still promises that the turn is being queued", err)
+	}
+}
+
+type capturedIntent struct{ input []byte }
+
+func (d *capturedIntent) Digest(raw []byte) (string, error) {
+	d.input = append([]byte(nil), raw...)
+	return digestOfBytes(raw), nil
+}
+
+func digestOfBytes(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func goldenIntent() (port.TurnBinding, port.ConversationTarget) {
+	binding := port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	target := port.ConversationTarget{Required: port.RequiredControls{Model: true}, Mode: port.OwnedSaved, ConversationID: "a<b>&c\u2028ж", PreviousUserTurnID: "user", PreviousReplyID: "reply", Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}}
+	return binding, target
+}
+
+// The queued-turn identity is the digest of exactly these bytes.
+func TestIntentDigestInputBytes(t *testing.T) {
+	const want = `{"Version":1,"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Target":{"Required":{"Model":true,"Effort":false,"Mode":false,"Connector":false},"Mode":"owned-saved","ConversationID":"a\u003cb\u003e\u0026c\u2028ж","PreviousUserTurnID":"user","PreviousReplyID":"reply","Selection":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""}},"Prompt":"say \u003c\u0026\u003e \u2028 проверка"}`
+	d := &capturedIntent{}
+	binding, target := goldenIntent()
+	s := &Service{deps: Dependencies{IntentDigests: d}}
+	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
+	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
+		t.Fatalf("changed bytes: Intent %s %v", d.input, err)
 	}
 }

@@ -78,8 +78,8 @@ func TestRelaunchRefusalsAndCancellation(t *testing.T) {
 	}{
 		{nil, nil, "launch_hint_bound", false},
 		{[]byte(strings.Repeat("x", 2049)), nil, "launch_hint_bound", false},
-		{nil, errors.New("helper_protocol_size"), "launch_hint_bound", false},
-		{nil, errors.New("helper_protocol_encoding"), "internal", true},
+		{nil, port.ErrHelperSize, "launch_hint_bound", false},
+		{nil, port.ErrHelperEncoding, "internal", true},
 		{nil, errors.New("private adapter details"), "internal", true},
 	} {
 		_, err := relaunch(s, context.Background(), "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) { return failureCase.raw, failureCase.err }))
@@ -107,5 +107,23 @@ func TestRelaunchLegacyHasNoPrivatePathAndKeepsOriginalHome(t *testing.T) {
 	arguments, err := relaunch(s, context.Background(), "completed", helper, codec)
 	if err != nil || arguments[2] != r.Home+"/Applications/Farol.app" {
 		t.Fatalf("legacy route changed: %v %v", arguments, err)
+	}
+}
+
+func TestRelaunchClassifiesTheCodecFailure(t *testing.T) {
+	s := bindFixture(t, requestFixture(), codecFixture{})
+	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "launch_hint_bound"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			_, err := relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte(`{}`), row.err
+			}))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
 	}
 }

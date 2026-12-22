@@ -12,21 +12,6 @@ import (
 
 const SourceIncomplete Code = "CHAT_LIFECYCLE_SOURCE_INCOMPLETE"
 
-// ContextTurn is an original text-only admitted exchange. It is correlation
-// data, not a provider request, delivery ACK or account disclosure grant.
-// Source text is retained only for this live owner; no historical restoration
-// or permanent transcript database is introduced.
-type ContextTurn struct {
-	Binding                                                     port.TurnBinding
-	Prompt, Text, ProviderUserTurnID, ProviderReplyID, ResultID string
-	Complete                                                    bool
-}
-type ContextSnapshot struct {
-	Revision  uint64
-	Selection port.Selection
-	Turns     []ContextTurn
-}
-
 // ContextLease pins one exact original owner, chain and known source revision.
 // A fresh capture cannot make this old lease current. No request IDs/URLs or
 // stored projections can construct it. Trusted composition must additionally
@@ -35,7 +20,7 @@ type ContextLease struct {
 	owner           *Service
 	latest          *Conversation
 	revision, fence uint64
-	snapshot        ContextSnapshot
+	snapshot        port.ContextSnapshot
 }
 
 // CaptureContext reads the actual live owner under its existing gate. It refuses
@@ -55,10 +40,13 @@ func (c *Conversation) CaptureContext(ctx context.Context) (*ContextLease, error
 	return &ContextLease{owner: s, latest: c, revision: s.revision, fence: s.fence, snapshot: snapshot}, nil
 }
 
+// Present reports that the lease is not a typed nil.
+func (l *ContextLease) Present() bool { return l != nil }
+
 // WithCurrent makes exactly one synchronous callback under the original gate.
 // Callbacks must not perform IO, mutate/reenter the owner or retain this as Send
 // authority. Returned slices are detached; callback edits cannot mutate originals.
-func (l *ContextLease) WithCurrent(ctx context.Context, inspect func(ContextSnapshot) error) error {
+func (l *ContextLease) WithCurrent(ctx context.Context, inspect func(port.ContextSnapshot) error) error {
 	if l == nil || l.owner == nil || l.latest == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -76,7 +64,7 @@ func (l *ContextLease) WithCurrent(ctx context.Context, inspect func(ContextSnap
 		return Mismatch
 	}
 	copy := l.snapshot
-	copy.Turns = append([]ContextTurn{}, l.snapshot.Turns...)
+	copy.Turns = append([]port.ContextTurn{}, l.snapshot.Turns...)
 	if err := inspect(copy); err != nil {
 		return err
 	}
@@ -86,7 +74,7 @@ func (l *ContextLease) WithCurrent(ctx context.Context, inspect func(ContextSnap
 	return nil
 }
 
-func sameContextSnapshot(a, b ContextSnapshot) bool {
+func sameContextSnapshot(a, b port.ContextSnapshot) bool {
 	if a.Revision != b.Revision || a.Selection != b.Selection || len(a.Turns) != len(b.Turns) {
 		return false
 	}
@@ -100,58 +88,58 @@ func sameContextSnapshot(a, b ContextSnapshot) bool {
 
 // Caller holds the lifecycle gate. Read checks do not mutate UNKNOWN, including
 // at revision/fence exhaustion, and do not qualify frozen owners as new sources.
-func (c *Conversation) contextSnapshot(ctx context.Context) (ContextSnapshot, error) {
+func (c *Conversation) contextSnapshot(ctx context.Context) (port.ContextSnapshot, error) {
 	s := c.owner
 	if ctx.Err() != nil {
-		return ContextSnapshot{}, Cancelled
+		return port.ContextSnapshot{}, Cancelled
 	}
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
-		return ContextSnapshot{}, Unsettled
+		return port.ContextSnapshot{}, Unsettled
 	}
 	if s.pending != nil || s.retiring {
-		return ContextSnapshot{}, Busy
+		return port.ContextSnapshot{}, Busy
 	}
 	if s.frozen || s.retired != nil {
-		return ContextSnapshot{}, Frozen
+		return port.ContextSnapshot{}, Frozen
 	}
 	if c.root == nil || c.root.latest != c || s.revision == 0 {
-		return ContextSnapshot{}, Mismatch
+		return port.ContextSnapshot{}, Mismatch
 	}
-	snapshot := ContextSnapshot{Revision: s.revision, Selection: c.target.Selection, Turns: []ContextTurn{}}
+	snapshot := port.ContextSnapshot{Revision: s.revision, Selection: c.target.Selection, Turns: []port.ContextTurn{}}
 	seen := map[*Conversation]bool{}
 	for current := c; current != nil; current = current.previous {
 		h := current.handle
 		if seen[current] || len(snapshot.Turns) >= turn.MaxRequests || current.owner != s || current.root != c.root || h == nil || h.owner != s || s.handles[h.fixed.OperationID] != h || h.conversation != current || current.target.Selection != snapshot.Selection {
-			return ContextSnapshot{}, Mismatch
+			return port.ContextSnapshot{}, Mismatch
 		}
 		seen[current] = true
 		if h.observing {
-			return ContextSnapshot{}, Busy
+			return port.ContextSnapshot{}, Busy
 		}
 		view, err := s.queue.Snapshot(identity(h.fixed))
 		if err != nil || view.Phase == turn.Unknown {
-			return ContextSnapshot{}, Unsettled
+			return port.ContextSnapshot{}, Unsettled
 		}
 		// The legacy owner discards caller output and keeps only one call.
 		// An acknowledged tool round is not a complete reconstructible source.
 		if h.contextToolRound || h.caller != nil || h.unresolvedCallID != "" || view.OutstandingCallID != "" {
-			return ContextSnapshot{}, SourceIncomplete
+			return port.ContextSnapshot{}, SourceIncomplete
 		}
 		prompt := h.contextPrompt
 		if prompt == "" || len(prompt) > PromptBytesLimit || !utf8.ValidString(prompt) {
-			return ContextSnapshot{}, SourceIncomplete
+			return port.ContextSnapshot{}, SourceIncomplete
 		}
-		item := ContextTurn{Binding: h.fixed, Prompt: prompt}
+		item := port.ContextTurn{Binding: h.fixed, Prompt: prompt}
 		if view.HasResult {
 			if view.Result.Outcome != turn.Completed || !h.output.Complete || !opaque.Valid(h.output.UserID) || !opaque.Valid(h.output.ReplyID) || h.retained == nil || h.retained.Result != view.Result || h.retained.Binding != h.fixed || !h.retained.Conversation.Complete {
-				return ContextSnapshot{}, SourceIncomplete
+				return port.ContextSnapshot{}, SourceIncomplete
 			}
 			item.Text, item.ProviderUserTurnID, item.ProviderReplyID, item.ResultID, item.Complete = h.output.Text(), h.output.UserID, h.output.ReplyID, view.Result.ID, true
 		} else if current != c || view.SendIntent || h.output.Text() != "" || h.sourceSequence != 0 || h.closed {
-			return ContextSnapshot{}, SourceIncomplete
+			return port.ContextSnapshot{}, SourceIncomplete
 		}
 		if current != c && !followSettled(h, view) {
-			return ContextSnapshot{}, SourceIncomplete
+			return port.ContextSnapshot{}, SourceIncomplete
 		}
 		snapshot.Turns = append(snapshot.Turns, item)
 	}
@@ -160,3 +148,5 @@ func (c *Conversation) contextSnapshot(ctx context.Context) (ContextSnapshot, er
 	}
 	return snapshot, nil
 }
+
+var _ port.ContextLease = (*ContextLease)(nil)

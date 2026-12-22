@@ -246,7 +246,7 @@ function binaryInfo(overrides = {}) {
 // environment, snapshots and refusal/cleanup paths without building/executing
 // Farol. No injected production runner or authentication bypass is exported.
 async function fixture(options = {}) {
-  const entry = options.devControl ? "faroldevcontrol" : "farol";
+  const entry = options.devControl ? "dev" : "farol";
   const base = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-go-builder-")),
   );
@@ -267,6 +267,13 @@ async function fixture(options = {}) {
     path.join(root, "cmd/farol/main.go"),
     "package main\n// committed production entry\n",
   );
+  if (options.devControl) {
+    await fs.mkdir(path.join(root, "cmd/dev"));
+    await fs.writeFile(
+      path.join(root, "cmd/dev/main.go"),
+      "package main\n// committed Dev entry\n",
+    );
+  }
   await fs.writeFile(
     path.join(root, "boot/boot.go"),
     'package boot\nvar BuildID = "development"\n',
@@ -344,6 +351,7 @@ case "$1" in
     [ "$GOAUTH" = off ] && [ "$GOVCS" = '*:off' ]
     [ -z "\${GOCACHEPROG:-}" ] && [ -z "\${LD_PRELOAD:-}" ] && [ -z "\${DYLD_INSERT_LIBRARIES:-}" ]
     [ ! -e ignored.go ] && [ ! -e .git ]
+    [ -f cmd/${entry}/main.go ]
     [ -d "$GOMODCACHE" ] && [ -d "$GOCACHE" ] && [ -z "$(ls -A "$GOCACHE")" ]
     [ ! -e "$GOMODCACHE/foreign" ]
     ${modules.inputs

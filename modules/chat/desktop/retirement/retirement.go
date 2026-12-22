@@ -13,7 +13,7 @@ import (
 // Retirement is the consumer-owned view of the one retirement of a backend.
 type Retirement interface {
 	Prepare(context.Context, app.PrepareCommand) (*app.PrepareResult, error)
-	Acknowledge(context.Context, app.AcknowledgeCommand) (*app.AcknowledgeResult, error)
+	Acknowledge(context.Context, app.RetirementAcknowledgeCommand) (*app.RetirementAcknowledgeResult, error)
 }
 
 // Methods exposes the two retirement steps. Both are concurrent: preparing

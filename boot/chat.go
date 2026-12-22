@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
@@ -66,7 +67,7 @@ func chatComputerInspection() chatport.ComputerInspection {
 // chatRecovery composes Chat's closed-profile and preserved-profile recovery
 // commands over their Chat-owned ports and the Computer inspection peer.
 func chatRecovery() recoverycommand.Dependencies {
-	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
+	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewJournals(chathandoff.RecordValidator{}), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
 	preserved := chatPreservation()
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: BuildID, Now: time.Now}
 }
@@ -77,14 +78,14 @@ func chatRecovery() recoverycommand.Dependencies {
 // codes.
 func chatInspection() inspectioncommand.Dependencies {
 	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: BuildID}
-	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Handoffs: recoverynative.TerminatedHandoffs{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewJournals(chathandoff.RecordValidator{}), Handoffs: recoverynative.NewTerminatedHandoffs(chathandoff.RecordValidator{}), Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: BuildID, Now: time.Now}
 }
 
 // chatPreservation composes Chat's preserved-profile recovery service over its
 // Chat-owned ports and the Computer inspection peer.
 func chatPreservation() *preservation.Service {
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(chathandoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
 }
 
 // composeSession builds the one close of this fresh session. Only a fresh
@@ -134,7 +135,7 @@ func (r *NativeRuntime) composeJournal(ctx context.Context, launch launchcommand
 // consumed predecessor. The repository is kept from its construction, so a
 // later failure still closes it.
 func (r *NativeRuntime) composeHandoff(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string, chat profile.Root, root chatrepo.Root, limits chatrepo.Limits) error {
-	roots := handoffrepo.RootsOf(launch.Profile, chat)
+	roots := handoffrepo.RootsOf(launch.Profile, chat, chathandoff.RecordValidator{})
 	var err error
 	r.handoffRepo, err = handoffrepo.New(ctx, roots)
 	if err != nil {
@@ -216,13 +217,14 @@ type ChatIngress struct {
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
+	consents := consent.New(model.Browser{})
 	starts := start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   model.Browser{},
+		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
-	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: systemclock.System{}})
+	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: systemclock.System{}})
 	if err != nil {
 		return nil, err
 	}

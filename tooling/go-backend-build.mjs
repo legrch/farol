@@ -175,7 +175,7 @@ async function buildDevControlIn(
       "-mod=readonly",
       "-o",
       binary,
-      "./cmd/faroldevcontrol",
+      "./cmd/dev",
     ],
     source,
     env,
@@ -185,7 +185,7 @@ async function buildDevControlIn(
   );
   if (
     info.GoVersion !== VERSION ||
-    info.Path !== "github.com/legrch/farol/cmd/faroldevcontrol"
+    info.Path !== "github.com/legrch/farol/cmd/dev"
   )
     fail("DEV_CONTROL_BINARY_INVALID");
   assertBinaryDependencies(info, modules);

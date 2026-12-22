@@ -221,7 +221,7 @@ func TestHistoryPredecessorOldWitnessCannotRevive(t *testing.T) {
 				a.scope.OwnerID = "other"
 			case "head":
 				b := next.History.anchor.Consumption.NextBinding
-				if _, err := next.History.owner.Capture(context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
+				if _, err := captured(next.History.owner, context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
 					t.Fatal(err)
 				}
 			case "unknown":

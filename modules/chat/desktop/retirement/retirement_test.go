@@ -12,7 +12,7 @@ import (
 // owner answers both steps and records what reached it.
 type owner struct {
 	prepared     []app.PrepareCommand
-	acknowledged []app.AcknowledgeCommand
+	acknowledged []app.RetirementAcknowledgeCommand
 	err          error
 }
 
@@ -26,12 +26,12 @@ func (o *owner) Prepare(_ context.Context, cmd app.PrepareCommand) (*app.Prepare
 	return out, nil
 }
 
-func (o *owner) Acknowledge(_ context.Context, cmd app.AcknowledgeCommand) (*app.AcknowledgeResult, error) {
+func (o *owner) Acknowledge(_ context.Context, cmd app.RetirementAcknowledgeCommand) (*app.RetirementAcknowledgeResult, error) {
 	o.acknowledged = append(o.acknowledged, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &app.AcknowledgeResult{Digest: [32]byte{2}}, nil
+	return &app.RetirementAcknowledgeResult{Digest: [32]byte{2}}, nil
 }
 
 var exactDigest = "01" + strings.Repeat("0", 62)

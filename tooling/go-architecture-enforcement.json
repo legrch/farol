@@ -2,22 +2,376 @@
   "version": 3,
   "source": "bb8381d7682318524963506a3ae091a17d6560e0",
   "migrated": {
-    "GO_PACKAGE_NAME": ["chat", "command", "computer", "task"],
-    "GO_PACKAGE_DIR": ["chat", "command", "computer", "task"],
-    "GO_FILE_WORD": ["boot", "chat", "command", "computer", "task"],
-    "GO_CATCH_ALL_NAME": ["chat", "command", "computer", "task"],
-    "GO_TEST_ORPHAN": ["chat", "command", "task"],
-    "GO_TEST_MISSING": ["chat", "command", "task"],
-    "GO_BOOT_TEST": [],
-    "GO_BOOT_FILE": ["boot"],
-    "GO_BOOT_LOGIC": ["boot"],
-    "GO_OPERATION_SHAPE": ["task"],
-    "GO_CAPABILITY_DIRECTION": [],
-    "GO_INFRA_SERVICE": [],
-    "GO_DTO_ALIAS": ["chat", "command", "computer", "task"]
+    "GO_PACKAGE_NAME": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_PACKAGE_DIR": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_FILE_WORD": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_CATCH_ALL_NAME": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_TEST_ORPHAN": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_TEST_MISSING": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_BOOT_TEST": [
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_BOOT_FILE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_BOOT_LOGIC": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_OPERATION_SHAPE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_CAPABILITY_DIRECTION": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_INFRA_SERVICE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_DTO_ALIAS": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_PORT_SHAPE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_PORT_IMPORT": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_CAPABILITY_IMPORT": [
+      "boot",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_APP_FORMAT": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_ERROR_TEXT": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "task",
+      "transport"
+    ],
+    "GO_ERROR_INLINE": ["boot", "cmd", "gen", "pkg", "transport"],
+    "GO_CONTRACT_SERVICE": [
+      "boot",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "transport"
+    ]
   },
   "exceptions": [],
   "baseline": [
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/port/inspection.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/port/lifecycle.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/port/preserved.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/port/recovery.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/codec.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/materialize.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/materialize.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/plan.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/plan.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/checkpoint/service.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/handoff/policy.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/inference/service.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/lifecycle/caller.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/lifecycle/conversation.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/lifecycle/model.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/lifecycle/retained.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/recovery/prepared.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/chat/app/services/selection/policy.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/port/inspection.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/connector/check.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/connector/check.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/mutation/mutate.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/process/filter.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/process/filter.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/session/check.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/computer/app/services/workspace/read.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/release/app/port/desktop.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/port/task.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/policy/policy.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/policy/policy.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/settings/compare.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/source/result.go",
+      "detail": "Struct tag with a json: key"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/task/service.go",
+      "detail": "Imports encoding/json"
+    },
+    {
+      "code": "GO_APP_FORMAT",
+      "file": "modules/task/app/services/workflow/service.go",
+      "detail": "Imports encoding/json"
+    },
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/archivenative_test.go",
@@ -80,22 +434,12 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/codexreadlaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/computer_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/computeractivation_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/computerapproval_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -440,11 +784,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/productionauditfilter_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/readintent_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -754,89 +1093,1034 @@
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/catalogue/consumer.go",
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/budget.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/discover.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/inspect.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/observe.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/select.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/app/services/preservation/service.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CAPABILITY_IMPORT",
+      "file": "modules/chat/infra/native/recovery/preserved.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/admission/contract.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/account.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/account.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/authority.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/authority.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/caller.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/caller.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/contract.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/contract.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/delivery.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/history.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/history.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/intent.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/intent.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/model.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/model.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/selection"
     },
     {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/openai/client.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/relay.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/port"
     },
     {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/openai/consent.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/relay.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/admission"
     },
     {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/openai/consent.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/openai/deadline.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/openai/stream.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/ledger/ledger.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/model/browser.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/repos/handoff/closed.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/repos/handoff/repo.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/repos/handoff/terminated.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/runtime/journal.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/runtime/prepare.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/checkpoint"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/runtime/prepare.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/runtime/runtime.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/source/source.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/checkpoint"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/source/source.go",
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/relay.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/retained.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/retained.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/chat/contracts/conversation/submission.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/browse/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/browse/inspect.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/browse/list.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/browse/search.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/browse/snapshot.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/browse"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/inspection/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/inspection/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/inspection"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/connector.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/execute.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/mutate.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/owner.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/mutation/read.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/observation/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/port/observation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/observation/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/observation"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/admission.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/admission.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/execution"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/admission.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/cancel.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/connector.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/observe.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/prepare.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/read.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/reservation.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/process/start.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/workspace/bootstrap.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/workspace/catalogue.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/workspace/context.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/workspace/contract.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/computer/contracts/workspace/search.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/workspace"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/admission/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/capabilities/admission"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/admission/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/control/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/control/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/task"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/observation/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/task"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/policy/catalogue.go",
+      "detail": "github.com/legrch/farol/modules/task/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/policy/catalogue.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/policy"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/policy/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/policy"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/reservation/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/settings/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/settings"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/source/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/source"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/thread/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/port"
+    },
+    {
+      "code": "GO_CONTRACT_SERVICE",
+      "file": "modules/task/contracts/thread/contract.go",
+      "detail": "github.com/legrch/farol/modules/task/app/services/selection"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/app/services/history/authority.go",
+      "detail": "errors.New(\"chat_history_authority_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/app/services/history/authority.go",
+      "detail": "errors.New(\"chat_history_authority_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/app/services/history/authority.go",
+      "detail": "errors.New(\"chat_history_authority_unavailable\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/app/services/history/authority.go",
+      "detail": "errors.New(\"chat_history_authority_unavailable\") #3"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/app/services/history/authority.go",
+      "detail": "errors.New(\"chat_history_authority_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/command.go",
+      "detail": "errors.New(\"browser_command_bound\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/command.go",
+      "detail": "errors.New(\"browser_command_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/command.go",
+      "detail": "errors.New(\"browser_command_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/deadline.go",
+      "detail": "errors.New(\"browser_deadline_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_identity\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_not_quiescent\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_quiesced\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_saturated\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_unavailable\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_exchange_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_reply_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_reply_kind_mismatch\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/exchange.go",
+      "detail": "errors.New(\"browser_reply_not_current\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/response.go",
+      "detail": "errors.New(\"browser_reply_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/browser/response.go",
+      "detail": "errors.New(\"browser_reply_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_already_selected\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_begin_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_cardinality_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_dispatch_already_claimed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_frame_bound\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_handle_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_output_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_output_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_output_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/caller.go",
+      "detail": "errors.New(\"chat_caller_return_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/consent.go",
+      "detail": "errors.New(\"chat_account_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/create.go",
+      "detail": "errors.New(\"chat_admission_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/create.go",
+      "detail": "errors.New(\"chat_previous_account_refused\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/create.go",
+      "detail": "errors.New(\"chat_previous_handle_refused\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_bound\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_gap\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/delivery.go",
+      "detail": "errors.New(\"chat_caller_issue_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/ingress.go",
+      "detail": "errors.New(\"chat_ingress_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/policy.go",
+      "detail": "errors.New(\"chat_model_selection_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/prepare.go",
+      "detail": "errors.New(\"chat_prepared_owner_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/registry.go",
+      "detail": "errors.New(\"chat_handle_refused\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/registry.go",
+      "detail": "errors.New(\"chat_ingress_refused\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/result.go",
+      "detail": "errors.New(\"chat_frame_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/desktop/turn/revoke.go",
+      "detail": "errors.New(\"chat_account_revoke_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/acquire.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/acquire.go",
+      "detail": "errors.New(\"FRESH_SESSION_INPUT_INVALID\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/acquire.go",
+      "detail": "errors.New(\"busy claim\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/acquire.go",
+      "detail": "errors.New(\"unexplained entry\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/acquire.go",
+      "detail": "errors.New(\"unsafe claim\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/session.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/session.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\") #3"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/session.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\") #4"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/session.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\") #5"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/session.go",
+      "detail": "errors.New(\"FRESH_SESSION_CLAIM_UNCONFIRMED\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/unsupported.go",
+      "detail": "errors.New(\"FRESH_SESSION_UNSUPPORTED\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/chat/infra/native/fresh/unsupported.go",
+      "detail": "errors.New(\"FRESH_SESSION_UNSUPPORTED\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/edit/service.go",
+      "detail": "errors.New(\"settings_mutation_attempt_consumed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/account.go",
+      "detail": "errors.New(\"read_intent_account_revoke_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/account.go",
+      "detail": "errors.New(\"read_intent_account_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/admit.go",
+      "detail": "errors.New(\"CHAT_ADMISSION_UNKNOWN\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/admit.go",
+      "detail": "errors.New(\"COMPUTER_ADMISSION_UNKNOWN\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/admit.go",
+      "detail": "errors.New(\"COMPUTER_ADMISSION_UNKNOWN\") #3"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/admit.go",
+      "detail": "errors.New(\"COMPUTER_ADMISSION_UNKNOWN\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/promote.go",
+      "detail": "errors.New(\"read_intent_authority_withdrawn\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/promote.go",
+      "detail": "errors.New(\"read_intent_conflict\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/promote.go",
+      "detail": "errors.New(\"read_intent_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/promote.go",
+      "detail": "errors.New(\"read_intent_promotion_unconfirmed\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/promote.go",
+      "detail": "errors.New(\"read_intent_promotion_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/selection.go",
+      "detail": "errors.New(\"read_intent_selection_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/send.go",
+      "detail": "errors.New(\"read_intent_authority_crossed\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/send.go",
+      "detail": "errors.New(\"read_intent_authority_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/send.go",
+      "detail": "errors.New(\"read_intent_authority_unavailable\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/send.go",
+      "detail": "errors.New(\"read_intent_authority_unavailable\") #3"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/send.go",
+      "detail": "errors.New(\"read_intent_authority_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/service.go",
+      "detail": "errors.New(\"read_intent_not_owned\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/service.go",
+      "detail": "errors.New(\"read_intent_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/withdraw.go",
+      "detail": "errors.New(\"read_intent_already_promoted\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/withdraw.go",
+      "detail": "errors.New(\"read_intent_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/intent/withdraw.go",
+      "detail": "errors.New(\"read_intent_withdrawal_unconfirmed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/relay/mutate.go",
+      "detail": "errors.New(\"chat_computer_mutation_result_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/relay/mutate.go",
+      "detail": "errors.New(\"chat_computer_mutation_result_unsettled\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/relay/read.go",
+      "detail": "errors.New(\"chat_computer_result_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/app/services/relay/read.go",
+      "detail": "errors.New(\"chat_computer_result_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/command/launch/host.go",
+      "detail": "errors.New(\"native_runtime_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/connector/health.go",
+      "detail": "errors.New(\"invalid connector health seconds\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/connector/mutate.go",
+      "detail": "errors.New(\"connector_mutation_result_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/intent/outcome.go",
+      "detail": "errors.New(\"read_intent_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/relay/mutate.go",
+      "detail": "errors.New(\"chat_computer_receipt_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/relay/read.go",
+      "detail": "errors.New(\"chat_computer_frame_bound\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/relay/read.go",
+      "detail": "errors.New(\"chat_computer_output_invalid\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/relay/read.go",
+      "detail": "errors.New(\"chat_computer_output_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/relay/result.go",
+      "detail": "errors.New(\"chat_computer_mutation_result_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/settings/authority.go",
+      "detail": "errors.New(\"COMPUTER_PUBLICATION_UNKNOWN\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/desktop/settings/result.go",
+      "detail": "errors.New(\"settings_mutation_result_crossed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/filesystem/mutation.go",
+      "detail": "errors.New(\"invalid identity\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/filesystem/mutation.go",
+      "detail": "errors.New(\"invalid identity\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/filesystem/mutation_darwin.go",
+      "detail": "errors.New(\"mutation byte limit\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/filesystem/mutation_darwin.go",
+      "detail": "errors.New(\"mutation short write\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/lease/plist.go",
+      "detail": "errors.New(\"invalid string\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/lease/plist.go",
+      "detail": "errors.New(\"malformed plist\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/lease/plist.go",
+      "detail": "errors.New(\"missing boolean\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/lease/plist.go",
+      "detail": "errors.New(\"missing string\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/lease/plist.go",
+      "detail": "errors.New(\"xml token limit\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/peer/intent/account.go",
+      "detail": "errors.New(\"chat_account_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/peer/relay/turn.go",
+      "detail": "errors.New(\"chat_computer_correlation_foreign\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/audit.go",
+      "detail": "errors.New(\"audit_filter_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/ipc.go",
+      "detail": "errors.New(\"crossed watchdog observation\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/ipc.go",
+      "detail": "errors.New(\"fenced watchdog\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/ipc.go",
+      "detail": "errors.New(\"invalid watchdog observation\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/ipc.go",
+      "detail": "errors.New(\"unknown watchdog observation\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/process/ipc.go",
+      "detail": "errors.New(\"watchdog output unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/computer/infra/repos/mutation/fresh.go",
+      "detail": "errors.New(\"FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_binding_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_binding_noncanonical\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_binding_repeated\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_helper_changed\") #2"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_helper_changed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_identity_unknown\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_observation_unavailable\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "detail": "errors.New(\"desktop_launcher_predecessor_changed\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/task/desktop/delegation/launch.go",
+      "detail": "errors.New(\"CODEX_READ_LAUNCH_INVALID\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/task/desktop/delegation/wire.go",
+      "detail": "errors.New(\"task_response_invalid\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/task/desktop/settings/policy.go",
+      "detail": "errors.New(\"TASK_CURRENT_SETTINGS_UNAVAILABLE\")"
+    },
+    {
+      "code": "GO_ERROR_INLINE",
+      "file": "modules/task/infra/clients/codex/websocket.go",
+      "detail": "errors.New(\"CODEX_PROXY_PROTOCOL_INVALID\")"
+    },
+    {
+      "code": "GO_ERROR_TEXT",
+      "file": "modules/release/infra/native/lock/failure.go",
+      "detail": "f.Error() != in Failure.UpdaterRefusal"
+    },
+    {
+      "code": "GO_ERROR_TEXT",
+      "file": "modules/release/infra/native/route/route.go",
+      "detail": "e.Error() != \"helper routes: \" in Error.UpdaterRefusal"
+    },
+    {
+      "code": "GO_ERROR_TEXT",
+      "file": "modules/release/infra/native/slot/verify.go",
+      "detail": "e.Error() != in VerificationFailure.UpdaterRefusal"
+    },
+    {
+      "code": "GO_ERROR_TEXT",
+      "file": "modules/release/infra/native/slot/verify.go",
+      "detail": "f.Error() != in verificationJoin"
     },
     {
       "code": "GO_INFRA_SERVICE",
@@ -950,53 +2234,383 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/admission/service.go",
-      "detail": "Service.WithCurrent must take (context.Context, WithCurrentCommand or WithCurrentQuery) and return (*WithCurrentResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/handoff/policy.go",
-      "detail": "Service.Acknowledge must take (context.Context, AcknowledgeCommand or AcknowledgeQuery) and return (*AcknowledgeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/handoff/policy.go",
-      "detail": "Service.Capture must take (context.Context, CaptureCommand or CaptureQuery) and return (*CaptureResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/handoff/policy.go",
-      "detail": "Service.Consume must take (context.Context, ConsumeCommand or ConsumeQuery) and return (*ConsumeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/handoff/policy.go",
-      "detail": "Service.ObserveTerminal must take (context.Context, ObserveTerminalCommand or ObserveTerminalQuery) and return (*ObserveTerminalResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/authority.go",
-      "detail": "Service.CreateConversationAuthorized must take (context.Context, CreateConversationAuthorizedCommand or CreateConversationAuthorizedQuery) and return (*CreateConversationAuthorizedResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/retained.go",
-      "detail": "Service.ContinueConversation must take (context.Context, ContinueConversationCommand or ContinueConversationQuery) and return (*ContinueConversationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/retirement.go",
-      "detail": "Service.Retire must take (context.Context, RetireCommand or RetireQuery) and return (*RetireResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
     },
     {
-      "code": "GO_PACKAGE_NAME",
-      "file": "cmd/faroldevcontrol",
-      "detail": "Package name outside the admitted vocabulary: faroldevcontrol"
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser.go",
+      "detail": "Function ObserveCode.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser.go",
+      "detail": "Function ValidateObserveResponse"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser.go",
+      "detail": "Function classifiedObserveCode"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser.go",
+      "detail": "Function optionalObservationID"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function CancelCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function DisposeCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function ObserveCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function PrepareCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function SendCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command.go",
+      "detail": "Function VerifySendCommand.browserCommand"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/command_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function CancelledReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function DisposedReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function ObservedReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function PreparedReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function SentReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response.go",
+      "detail": "Function VerifiedReply.browserReply"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser/response_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/browser_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function ConversationTarget.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function ModelResolution.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function Selection.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function ValidVerification"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function literal in ModelResolution.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation.go",
+      "detail": "Function literal in Selection.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/conversation_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/handoff.go",
+      "detail": "Function CopyHandoff"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/handoff_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/lifecycle.go",
+      "detail": "Function CopyRetirement"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/lifecycle.go",
+      "detail": "Function SameRetirement"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/lifecycle_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/result.go",
+      "detail": "Function ResultPublication.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/result_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/retention.go",
+      "detail": "Function RetainedConversation.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/retention_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection.go",
+      "detail": "Function ControlFact.Known"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection.go",
+      "detail": "Function ControlFact.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection.go",
+      "detail": "Function RequiredControls.Valid"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection.go",
+      "detail": "Function SelectionFacts.Matches"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection.go",
+      "detail": "Function SelectionFacts.Projection"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/chat/app/port/selection_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/intent.go",
+      "detail": "Function IntentRefusal.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/lease/anchor.go",
+      "detail": "Function Failure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/lease/anchor.go",
+      "detail": "Function Failure.Retry"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/lease/anchor_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/mutation_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/observation/probe.go",
+      "detail": "Function Failure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/observation/probe.go",
+      "detail": "Function Failure.Retry"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/observation/probe_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/process.go",
+      "detail": "Function Invocation.Clone"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/process_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/selftest.go",
+      "detail": "Function SelfTestFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/selftest.go",
+      "detail": "Function SelfTestShellFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/computer/app/port/selftest_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/journal.go",
+      "detail": "Function JournalCode.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/probe.go",
+      "detail": "Function ProcessProbeFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/recovery.go",
+      "detail": "Function HelperRecoveryFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/recovery.go",
+      "detail": "Function HelperRecoveryFailure.Kind"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/recovery.go",
+      "detail": "Function HelperRecoveryFailure.Unwrap"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/recovery_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/update.go",
+      "detail": "Function Failure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterBound"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterFail"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterFailure.Uncertain"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterFailure.Unwrap"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterJoin"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function UpdaterLogCode"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater.go",
+      "detail": "Function updaterUnknown"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/release/app/port/updater_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/task/app/port/claude.go",
+      "detail": "Function ClaudeProcessFailure.Error"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/task/app/port/claude.go",
+      "detail": "Function ClaudeProcessFailure.Unwrap"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/task/app/port/claude_test.go",
+      "detail": "Test file in a port package"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/task/app/port/settings.go",
+      "detail": "Function TaskSettingsNumber.MarshalJSON"
+    },
+    {
+      "code": "GO_PORT_SHAPE",
+      "file": "modules/task/app/port/settings_test.go",
+      "detail": "Test file in a port package"
     },
     {
       "code": "GO_TEST_MISSING",

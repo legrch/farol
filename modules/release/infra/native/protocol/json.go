@@ -5,7 +5,6 @@ package protocol
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"strconv"
 	"unicode/utf8"
@@ -20,12 +19,6 @@ import (
 type JSONCodec struct{}
 
 var _ port.HelperProtocolCodec = JSONCodec{}
-
-var (
-	errEncoding = errors.New("helper_protocol_encoding")
-	errInput    = errors.New("helper_protocol_input")
-	errSize     = errors.New("helper_protocol_size")
-)
 
 const maxFrame = 4096
 
@@ -98,17 +91,17 @@ func (JSONCodec) Handoff(frame port.HelperHandoffFrame) ([]byte, error) {
 	}
 	for _, value := range values {
 		if !utf8.ValidString(value) {
-			return nil, errEncoding
+			return nil, port.ErrHelperEncoding
 		}
 		if len(value) > maxFrame {
-			return nil, errSize
+			return nil, port.ErrHelperSize
 		}
 	}
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
 	if e.Encode(w) != nil {
-		return nil, errEncoding
+		return nil, port.ErrHelperEncoding
 	}
 	// Python ensure_ascii=True also escapes DEL and uses UTF-16 surrogate
 	// pairs for non-BMP characters. Count the expanded bytes, including LF.
@@ -128,7 +121,7 @@ func pythonASCII(text string, limit int) ([]byte, error) {
 			out = appendEscape(out, uint16(0xdc00+(r&0x3ff)))
 		}
 		if len(out) > limit {
-			return nil, errSize
+			return nil, port.ErrHelperSize
 		}
 	}
 	return out, nil
@@ -141,42 +134,42 @@ func appendEscape(out []byte, n uint16) []byte {
 
 func (JSONCodec) Continue(input []byte) (port.HelperContinueFrame, error) {
 	if len(input) > maxFrame {
-		return port.HelperContinueFrame{}, errSize
+		return port.HelperContinueFrame{}, port.ErrHelperSize
 	}
 	if len(input) < 1 || !utf8.Valid(input) || !safeEscapes(input) {
-		return port.HelperContinueFrame{}, errInput
+		return port.HelperContinueFrame{}, port.ErrHelperInput
 	}
 	var out port.HelperContinueFrame
 	c := &out.Correlation
 	m, ok := object(input, []string{"schema", "operationId", "action", "source", "target", "pid", "processStart"}, []string{"predecessor", "leaseIdentity", "relaunchPresentation"})
 	if !ok || !texts(m, map[string]*string{"schema": &out.Schema, "operationId": &c.OperationID, "action": &c.Action, "processStart": &c.ProcessStart}) ||
 		!build(m["source"], &c.Source) || !build(m["target"], &c.Target) {
-		return port.HelperContinueFrame{}, errInput
+		return port.HelperContinueFrame{}, port.ErrHelperInput
 	}
 	var err error
 	if raw, present := m["relaunchPresentation"]; present {
 		var v string
 		if !text(raw, &v) {
-			return port.HelperContinueFrame{}, errInput
+			return port.HelperContinueFrame{}, port.ErrHelperInput
 		}
 		c.RelaunchPresentation = &v
 	}
 	c.PID, err = strconv.ParseInt(string(bytes.TrimSpace(m["pid"])), 10, 64)
 	if err != nil {
-		return port.HelperContinueFrame{}, errInput
+		return port.HelperContinueFrame{}, port.ErrHelperInput
 	}
 	if raw, present := m["predecessor"]; present {
 		p := new(port.HelperPredecessor)
 		fields, ok := object(raw, []string{"kind", "startedAt", "lastQuitSha256", "stateIdentity"}, nil)
 		if !ok || !texts(fields, map[string]*string{"kind": &p.Kind, "startedAt": &p.StartedAt, "lastQuitSha256": &p.LastQuitSHA256}) || !identity(fields["stateIdentity"], &p.StateIdentity) {
-			return port.HelperContinueFrame{}, errInput
+			return port.HelperContinueFrame{}, port.ErrHelperInput
 		}
 		c.Predecessor = p
 	}
 	if raw, present := m["leaseIdentity"]; present {
 		p := new(port.HelperIdentity)
 		if !identity(raw, p) {
-			return port.HelperContinueFrame{}, errInput
+			return port.HelperContinueFrame{}, port.ErrHelperInput
 		}
 		c.LeaseIdentity = p
 	}

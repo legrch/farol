@@ -51,7 +51,7 @@ func pending(in port.PreparedEmptyInput) (value File, resultErr error) {
 
 // archived requires the original Chat archive to be the exact closed Chat it
 // was, with its exact handoff chain and only its original results claim.
-func archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]File, error) {
+func archived(ctx context.Context, in port.PreparedEmptyInput, rules port.HandoffRules) (map[string]File, error) {
 	old := in.Original.Selection.Current.ChatRoot
 	archive := profile.Root{Path: filepath.Join(in.Original.Profile.Root, "chat-retired-"+in.Original.Selection.OperationID), ProfileID: in.Original.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700}
 	if err := Directory(ctx, archive, kinds(recoverydomain.ChatNames(in.OriginalSteps))); err != nil {
@@ -80,7 +80,7 @@ func archived(ctx context.Context, in port.PreparedEmptyInput) (map[string]File,
 		}
 		records[index-1] = handoffrepo.ArchivedRecord{Attempt: attempt, Commit: string(committed)}
 	}
-	roots := handoffrepo.Roots{ProfileID: in.Original.Profile.ProfileID, Parent: handoffrepo.Root{Path: in.Original.Profile.Root, Identity: selected.Current.ParentRoot}, Chat: handoffrepo.Root{Path: archive.Path, Identity: selected.Current.ChatRoot}}
+	roots := handoffrepo.Roots{Rules: rules, ProfileID: in.Original.Profile.ProfileID, Parent: handoffrepo.Root{Path: in.Original.Profile.Root, Identity: selected.Current.ParentRoot}, Chat: handoffrepo.Root{Path: archive.Path, Identity: selected.Current.ChatRoot}}
 	if err := handoffrepo.ValidateArchivedEmptyRecords(ctx, roots, selected.Current, selected.HeadDigest, records); err != nil {
 		return nil, err
 	}

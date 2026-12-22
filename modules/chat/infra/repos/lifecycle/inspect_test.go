@@ -68,7 +68,7 @@ func TestLifecycleInspectionCanonicalClassification(t *testing.T) {
 			case "terminal", "terminal_retirement":
 				r, p, owner, _ := liveFixture(t, false)
 				if name == "terminal_retirement" {
-					if _, err := owner.Retire(context.Background()); err != nil {
+					if _, err := retired(owner, context.Background()); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -214,7 +214,7 @@ func TestLifecycleInspectionRejectsNoncanonicalScopeRootAndOverflow(t *testing.T
 		t.Fatal("crossed write scope", got, err)
 	}
 	r, p, owner, _ := liveFixture(t, false)
-	if _, err := owner.Retire(context.Background()); err != nil {
+	if _, err := retired(owner, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	value, err := decode(p.raw, r.owner.limits)
@@ -277,7 +277,7 @@ func TestLifecycleInspectionCannotResolveLostStartOrRetirementACK(t *testing.T) 
 	}
 	r, p, owner, _ := liveFixture(t, false)
 	p.replaceFault = true
-	if origin, err := owner.Retire(context.Background()); origin != nil || err == nil {
+	if origin, err := retired(owner, context.Background()); origin != nil || err == nil {
 		t.Fatal("fixture must lose retirement ACK", err)
 	}
 	writes, closes := p.replaces, p.closes
@@ -285,7 +285,7 @@ func TestLifecycleInspectionCannotResolveLostStartOrRetirementACK(t *testing.T) 
 	if err != nil || got.Retirement == nil || got.EmptyFirstIncarnation || p.replaces != writes || p.closes != closes || !r.owner.poisoned || !p.claim {
 		t.Fatal("inspection discharged lost retirement ACK", got, err)
 	}
-	if _, err := owner.Retire(context.Background()); err == nil || p.replaces != writes {
+	if _, err := retired(owner, context.Background()); err == nil || p.replaces != writes {
 		t.Fatal("inspection supplied retry permission", err)
 	}
 }

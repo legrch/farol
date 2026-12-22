@@ -8,7 +8,8 @@ import (
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-func digestValue(s string) bool {
+// ValidDigest accepts exactly 64 lowercase hexadecimal characters.
+func ValidDigest(s string) bool {
 	if len(s) != 64 {
 		return false
 	}
@@ -98,7 +99,7 @@ func ValidateRequest(r Dispatch) error {
 
 // InputHash describes the complete canonical ordered application input, not
 // provider storage and not a guaranteed token count.
-func InputHash(d Digester, items []InputItem) (string, error) {
+func InputHash(d interface{ Digest([]byte) (string, error) }, items []InputItem) (string, error) {
 	if d == nil {
 		return "", Invalid
 	}
@@ -107,7 +108,7 @@ func InputHash(d Digester, items []InputItem) (string, error) {
 		return "", Invalid
 	}
 	hash, err := d.Digest(raw)
-	if err != nil || !digestValue(hash) {
+	if err != nil || !ValidDigest(hash) {
 		return "", Invalid
 	}
 	return hash, nil
