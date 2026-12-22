@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/task/app/port"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -219,7 +219,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 }
 
 type nativeReadAnswer struct {
-	out *selectedthread.Response
+	out *thread.Response
 	err error
 }
 
@@ -227,15 +227,15 @@ type nativeReadAnswer struct {
 func nativeReadLate(f *nativeCodexReadFixture) <-chan nativeReadAnswer {
 	done := make(chan nativeReadAnswer, 1)
 	go func() {
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
+		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true})
 		done <- nativeReadAnswer{out, err}
 	}()
 	return done
 }
 
-func nativeReadCode(t *testing.T, out *selectedthread.Response, err error, code string) {
+func nativeReadCode(t *testing.T, out *thread.Response, err error, code string) {
 	t.Helper()
-	var failure *selectedthread.Failure
+	var failure *thread.Failure
 	if out != nil || !errors.As(err, &failure) || failure.Code != code {
 		t.Fatalf("expected nil output and %s, got %+v, %v", code, out, err)
 	}
@@ -271,7 +271,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 		t.Fatal("explicit codex slot rejected")
 	}
 	r := &NativeRuntime{}
-	out, err := r.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := r.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
@@ -287,7 +287,7 @@ func TestNativeCodexReadLazyOnceRetainsOriginalProfileScratchAndReader(t *testin
 	done := make(chan error, callers)
 	for i := 0; i < callers; i++ {
 		go func() {
-			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
+			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true})
 			if err == nil && (out == nil || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Text != "retained turn-1") {
 				err = errors.New("provider read was misclassified as retained or result opt-in was lost")
 			}
@@ -299,7 +299,7 @@ func TestNativeCodexReadLazyOnceRetainsOriginalProfileScratchAndReader(t *testin
 			t.Fatal(err)
 		}
 	}
-	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	if err != nil || out == nil || out.Text != "" || f.profiles.profile != f.source.publication.f.profile || f.opens.Load() != 1 || f.source.factories.Load() != 1 || f.source.publication.f.task.pipe.launches.Load() != 1 {
 		t.Fatal("lazy owner replaced an original or lost opt-in", out, err)
 	}
@@ -358,8 +358,8 @@ func TestNativeCodexReadCurrentWithdrawalAndChangedExactReferenceFenceDisclosure
 					})
 					return nil
 				}
-				out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true})
-				var failure *selectedthread.Failure
+				out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true})
+				var failure *thread.Failure
 				if out != nil || !errors.As(err, &failure) || !changed.Load() {
 					t.Fatal("changed authority disclosed a result", out, err)
 				}
@@ -382,7 +382,7 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 		return f.source.publication.f.profile, task.ErrUnknown
 	}
 	for i := 0; i < 2; i++ {
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 		nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 	}
 	if f.opens.Load() != 1 || f.profiles.profile != f.source.publication.f.profile || len(f.dirs.calls) != 0 || f.source.factories.Load() != 0 {
@@ -413,7 +413,7 @@ func TestNativeCodexReadCloseBeforeLazyOpeningAndDuringOriginalOpening(t *testin
 		if err := f.close(); err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 		nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 		if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
 			t.Fatal("closed lazy owner opened resources")
@@ -432,7 +432,7 @@ func TestNativeCodexReadCloseBeforeLazyOpeningAndDuringOriginalOpening(t *testin
 		}
 		readDone := make(chan error, 1)
 		go func() {
-			_, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+			_, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			readDone <- err
 		}()
 		nativeReadAwait(t, entered)
@@ -471,7 +471,7 @@ func TestNativeCodexReadCloseJoinsHandlersBeforeScratchReleaseAndRefusesLateRead
 	closeDone := make(chan error, 1)
 	go func() { closeDone <- f.run.Close() }()
 	nativeReadAwait(t, handling.Done())
-	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	select {
 	case err := <-closeDone:
@@ -565,7 +565,7 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 	for _, reason := range []string{"before-prepare", "stale-handoff", "zero-digest", "crossed-digest"} {
 		t.Run(reason, func(t *testing.T) {
 			f := newNativeCodexReadFixture(t)
-			if out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{}); out == nil || err != nil {
+			if out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{}); out == nil || err != nil {
 				t.Fatal("CPU original reader did not become active", out, err)
 			}
 			// The retirement that is asked releases f's active reader.
@@ -593,7 +593,7 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 			if nativeReadRetention(f.scratch).Released {
 				t.Fatal("refused ACK closed the unrelated active T0 owner")
 			}
-			if out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{IncludeResult: true}); out == nil || err != nil || out.Text != "retained turn-1" {
+			if out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true}); out == nil || err != nil || out.Text != "retained turn-1" {
 				t.Fatal("refused ACK disabled the original reader", out, err)
 			}
 			if f.opens.Load() != 1 || f.source.factories.Load() != 1 {
@@ -728,7 +728,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			p.ingress.task().Read = nil
 			p.ingress.mu.Unlock()
 			p.ingress.guard.mu.Unlock()
-			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 			if f.profiles.profile != p.f.profile || p.f.profile.retained().Read != nil || len(p.f.profile.ownedClients()) != 0 || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
 				t.Fatal("fixture did not prove successful opening with a pre-client metadata refusal")
@@ -737,7 +737,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			if err := publishTaskReadMetadata(t, p, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"}); err != nil {
 				t.Fatal(err)
 			}
-			out, err = f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+			out, err = f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 			if finish == "quit" {
 				if err := f.run.Close(); err != nil {
@@ -794,7 +794,7 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 				p.guard.mu.Unlock()
 				f.dirs.closeErrors[3] = true
 			}
-			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 			closeErr := f.close()
 			if boundary == "physical-release" {
@@ -824,7 +824,7 @@ func TestNativeCodexReadOpeningOutlastingBudgetIsRetainedAndClosed(t *testing.T)
 	}
 	readDone := make(chan error, 1)
 	go func() {
-		_, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		_, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 		readDone <- err
 	}()
 	nativeReadAwait(t, entered)
@@ -851,7 +851,7 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
 	f.dirs.childName = "../elsewhere"
 	for i := 0; i < 2; i++ {
-		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 		nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 	}
 	if err := f.close(); !errors.Is(err, scratch.Invalid) || errors.Is(err, task.ErrUnknown) {
@@ -896,10 +896,10 @@ func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	if err := f.run.lifetime.Close(); err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	var absent *NativeRuntime
-	out, err = absent.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err = absent.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
 		t.Fatal("withdrawn runtime reached its read")

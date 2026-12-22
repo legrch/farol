@@ -1,12 +1,12 @@
 # Configured Task model policy
 
 The selected desktop Task setup path resolves configured harness, model alias,
-runtime model and effective effort through `app/services/modelpolicy`. The Go
+runtime model and effective effort through `app/services/policy`. The Go
 owner also computes the unchanged `farol-task-policy/1` semantic SHA-256. The
 compiled supported-harness list comes from trusted boot, never from a request.
 There is no account, permission, entitlement or runtime catalogue inference.
 
-The published `contracts/modelpolicy` boundary maps independent DTOs to that
+The published `contracts/policy` boundary maps independent DTOs to that
 application service. Trusted boot composes the deterministic JSON decoder and
 SHA-256 adapter and registers the read-only `task.model.resolve` method. This
 pure method is available without opening a native Task/profile/provider owner;

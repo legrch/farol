@@ -30,7 +30,6 @@ import (
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	chatintent "github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
@@ -252,7 +251,7 @@ func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
 }
 
 func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerport.IntentCatalogue, error) {
-	return intentpeer.Catalogue(conversation.NewModelCatalogues(chatintent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
+	return intentpeer.Catalogue(conversation.NewModelCatalogues(intent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
 }
 
 // NewChatComputerIngress serves the one existing Chat/Computer join to the Chat

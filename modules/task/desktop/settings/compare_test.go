@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	contract "github.com/legrch/farol/modules/task/contracts/currentsettings"
-	settingsnative "github.com/legrch/farol/modules/task/infra/currentsettings"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
+	settingsapp "github.com/legrch/farol/modules/task/app/services/settings"
+	contract "github.com/legrch/farol/modules/task/contracts/settings"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
+	settingsnative "github.com/legrch/farol/modules/task/infra/settings"
 	"github.com/legrch/farol/transport/desktop"
 )
 

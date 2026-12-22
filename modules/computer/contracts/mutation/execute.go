@@ -11,7 +11,14 @@ import (
 
 // These DTOs are independent from domain/app state. No client ACK, renewal,
 // owner lookup or concrete native/journal infrastructure crosses this contract.
-type ExecuteRequest = CheckRequest
+type ExecuteRequest struct {
+	OperationID, OwnerID, SessionID, TaskID string
+	TaskEpoch                               uint64
+	ParticipantID, TurnID                   string
+	Generation                              uint64
+	CallID, WorkspaceID                     string
+	Operation                               Operation
+}
 type Receipt struct {
 	Operation, RelativePath string
 	Bytes                   uint64
@@ -32,7 +39,7 @@ func (c *Contract) Execute(ctx context.Context, r ExecuteRequest) (*ExecuteRespo
 	if c == nil || c.service == nil {
 		return nil, boundary(nil)
 	}
-	out, err := c.service.Execute(ctx, app.ExecuteCommand(toApp(r)))
+	out, err := c.service.Execute(ctx, app.ExecuteCommand(toApp(CheckRequest(r))))
 	if err != nil || out == nil {
 		return nil, boundary(err)
 	}

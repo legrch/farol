@@ -28,7 +28,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -655,7 +655,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	reader.profiles.open = func() (*TaskProfile, error) {
 		return reader.source.publication.f.profile, task.ErrUnknown
 	}
-	out, err := reader.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	out, err := reader.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 
 	// A lost journal retirement leaves the Chat lifecycle unsettled.

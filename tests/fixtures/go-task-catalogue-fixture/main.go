@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"os"
 
-	app "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	contract "github.com/legrch/farol/modules/task/contracts/modelpolicy"
-	native "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	app "github.com/legrch/farol/modules/task/app/services/policy"
+	contract "github.com/legrch/farol/modules/task/contracts/policy"
+	native "github.com/legrch/farol/modules/task/infra/policy"
 )
 
 type request struct {

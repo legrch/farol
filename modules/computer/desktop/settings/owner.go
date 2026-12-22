@@ -8,11 +8,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	systemclock "github.com/legrch/farol/pkg/clock"

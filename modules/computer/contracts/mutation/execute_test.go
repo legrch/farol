@@ -2,6 +2,7 @@ package mutation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -135,5 +136,23 @@ func TestMutationContractUnknownClosedFailureAndNil(t *testing.T) {
 	out, err = absent.Execute(context.Background(), r)
 	if out != nil || err == nil {
 		t.Fatal("nil contract accepted")
+	}
+}
+
+func TestExecuteAndReadShapesKeepTheirBytes(t *testing.T) {
+	before := "b"
+	header := CheckRequest{OperationID: "o", OwnerID: "w", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "p", TurnID: "u", Generation: 2, CallID: "c", WorkspaceID: "k", Operation: Write{RelativePath: "a", Content: "x"}}
+	const request = `{"OperationID":"o","OwnerID":"w","SessionID":"s","TaskID":"t","TaskEpoch":1,"ParticipantID":"p","TurnID":"u","Generation":2,"CallID":"c","WorkspaceID":"k","Operation":{"RelativePath":"a","Content":"x","ExpectedSHA256":null}}`
+	execute := ExecuteResponse{OperationID: "o", WorkspaceID: "k", CallID: "c", TurnID: "u", Generation: 2, Phase: "completed", Publication: "durable",
+		Receipt: &Receipt{Operation: "edit", RelativePath: "a", Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: "a"},
+		Failure: &OutcomeFailure{Code: "C", Source: "S", Retry: "never"}}
+	const response = `{"OperationID":"o","WorkspaceID":"k","CallID":"c","TurnID":"u","Generation":2,"Phase":"completed","Publication":"durable","Receipt":{"Operation":"edit","RelativePath":"a","Bytes":3,"Replacements":1,"BeforeSHA256":"b","AfterSHA256":"a"},"Failure":{"Code":"C","Source":"S","Retry":"never"}}`
+	for _, shape := range []struct {
+		value any
+		want  string
+	}{{ExecuteRequest(header), request}, {ReadRequest(header), request}, {execute, response}, {ReadResponse(execute), response}} {
+		if raw, err := json.Marshal(shape.value); err != nil || string(raw) != shape.want {
+			t.Fatalf("%T %v\n%s", shape.value, err, raw)
+		}
 	}
 }

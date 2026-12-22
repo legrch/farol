@@ -1,7 +1,7 @@
 # Current Task settings comparison
 
 The selected desktop settings writer delegates Task authority-change comparison
-to Go `app/services/currentsettings` through `contracts/currentsettings` and the
+to Go `app/services/settings` through `contracts/settings` and the
 read-only desktop method `task.settings.compare`. This capability does not open
 a provider, activate Task lifecycle or register Task tools.
 

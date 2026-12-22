@@ -29,7 +29,7 @@ func (m *Mutation) request(r port.RelayInvocation) mutationct.ExecuteRequest {
 // Check validates the whole request before any durable intent.
 func (m *Mutation) Check(ctx context.Context, r port.RelayInvocation) error {
 	request := m.request(r)
-	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, request); err != nil {
+	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, mutationct.CheckRequest(request)); err != nil {
 		return err
 	}
 	// Reserve room for the framing envelope and relay correlation. Large native
@@ -94,7 +94,8 @@ func (o *Operation) Read(ctx context.Context) (port.RelayOutcome, error) {
 	if o == nil || o.contract == nil || ctx == nil || ctx.Err() != nil {
 		return nil, invalid()
 	}
-	return outcome(o.contract.Read(ctx, o.request))
+	response, err := o.contract.Read(ctx, mutationct.ReadRequest(o.request))
+	return outcome((*mutationct.ExecuteResponse)(response), err)
 }
 
 func outcome(response *mutationct.ExecuteResponse, err error) (port.RelayOutcome, error) {

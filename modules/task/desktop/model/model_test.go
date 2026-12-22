@@ -3,7 +3,7 @@ package model
 import (
 	"testing"
 
-	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	modelct "github.com/legrch/farol/modules/task/contracts/policy"
 )
 
 func TestModelMethodSetIsClosedAndConcurrent(t *testing.T) {
