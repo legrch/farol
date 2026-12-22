@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -602,7 +603,7 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 			next := nextBuildRecord(t, *head.Record, 3, "new-build")
 			calls, count, digest := d.calls, len(d.records), head.Digest
 			service, _ := policy.New(repo)
-			if got, err := service.Consume(ctx, head.Record.Publication, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
+			if got, err := consumeOnce(service, ctx, head.Record.Publication, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
@@ -891,4 +892,61 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 	if roots != want {
 		t.Fatalf("roots %+v", roots)
 	}
+}
+
+// The helpers below keep each operation's value shape for the cases and hold the
+// operation contract: a refusal has no result, anything else has one.
+
+func captured(s *policy.Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+	out, err := s.Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	if (out == nil) == (err == nil) {
+		panic("capture result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out.Publication, nil
+}
+
+func acked(s *policy.Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+	out, err := s.Acknowledge(ctx, policy.AcknowledgeCommand{ACK: ack})
+	if (out == nil) == (err == nil) {
+		panic("acknowledgement result disagrees with its refusal")
+	}
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return out.Digest, nil
+}
+
+func observed(s *policy.Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+	out, err := s.ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
+	if (out == nil) == (err == nil) {
+		panic("observation result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Preparation, nil
+}
+
+func consumeOnce(s *policy.Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*policy.ConsumeResult, error) {
+	out, err := s.Consume(ctx, policy.ConsumeCommand{Publication: publication, Consumption: consumption})
+	if (out == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
+	}
+	return out, err
+}
+
+// retired keeps the operation's value shape for the cases and holds its
+// contract: a refusal has no result, anything else has a retirement.
+func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	if (out == nil) == (err == nil) {
+		panic("retirement result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

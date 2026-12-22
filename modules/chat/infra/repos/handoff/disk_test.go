@@ -112,13 +112,13 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 			t.Fatal(err)
 		}
 	}
-	origin, err := actual.Retire(ctx)
+	origin, err := retired(actual, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	repo := openRepo(t, roots)
 	service, _ := policy.New(repo)
-	publication, err := service.Capture(ctx, b, "handoff-1", origin)
+	publication, err := captured(service, ctx, b, "handoff-1", origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if head.EmptyRetirementChain == withdrawRead {
 		t.Fatal("native scan misclassified retirement prefix")
 	}
-	ack, err := service.Acknowledge(ctx, port.HandoffACK{Publication: *publication})
+	ack, err := acked(service, ctx, port.HandoffACK{Publication: *publication})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	recorder := openRepo(t, roots)
 	service, _ = policy.New(recorder)
 	zero := 0
-	step, err := service.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *publication, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+	step, err := observed(service, ctx, port.HandoffTerminal{Publication: *publication, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	next.HostLifetimeID = "host-2"
 	next.ChildLaunchID = "child-2"
 	nextScope := port.JournalScope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
-	successor, err := service.Consume(ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
+	successor, err := consumeOnce(service, ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil || consumed.Record.Publication != *publication || consumed.Record.Consumption.NextBinding != next {
 		t.Fatal("native cross-build provenance changed", err)
 	}
-	if _, err = service.Consume(ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
+	if _, err = consumeOnce(service, ctx, *publication, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
 		t.Fatal("consumed successor replayed")
 	}
 	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope, limits, successor.Proof)
@@ -195,7 +195,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextOrigin, err := actualNext.Retire(ctx)
+	nextOrigin, err := retired(actualNext, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = service.Capture(ctx, next, "handoff-2", nextOrigin); err != nil {
+	if _, err = captured(service, ctx, next, "handoff-2", nextOrigin); err != nil {
 		t.Fatal("matching actual successor cannot retire", err)
 	}
 	if err = successorStore.Close(); err != nil {

@@ -192,7 +192,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		}
 		next := nextBuildRecord(t, *head.Record, cycle+1, build)
 		service, _ := policy.New(repo)
-		successor, err := service.Consume(ctx, r.Publication, *next.Consumption)
+		successor, err := consumeOnce(service, ctx, r.Publication, *next.Consumption)
 		if err != nil {
 			t.Fatal(err)
 		}

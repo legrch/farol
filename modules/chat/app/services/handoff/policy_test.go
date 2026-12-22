@@ -131,7 +131,7 @@ func (p *memoryStep) Abandon(context.Context) error {
 // observe records the terminal and completes it at once, as the recorder does
 // when the host confirms its reply.
 func observe(ctx context.Context, s *Service, t port.HandoffTerminal) error {
-	step, err := s.ObserveTerminal(ctx, t)
+	step, err := observed(s, ctx, t)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T
 			mutate(&r.Write.Turns[0])
 			m := &memoryStore{}
 			s, _ := New(m)
-			if p, err := s.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
 				t.Fatal("unsafe turn admitted or published", err)
 			}
 		})
@@ -272,7 +272,7 @@ func TestNeverDispatchedReceiptIdentitySyntaxAndRevisionBounds(t *testing.T) {
 			}
 			m := &memoryStore{}
 			s, _ := New(m)
-			if p, err := s.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || err == nil || m.calls != 0 {
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || err == nil || m.calls != 0 {
 				t.Fatal("invalid receipt admitted", err)
 			}
 		})
@@ -283,7 +283,7 @@ func prepared(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
 	m := &memoryStore{}
 	s, _ := New(m)
 	b := binding()
-	p, err := s.Capture(context.Background(), b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
+	p, err := captured(s, context.Background(), b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func prepared(t *testing.T) (*Service, *memoryStore, port.HandoffPublication) {
 func acknowledged(t *testing.T) (*Service, *memoryStore, port.HandoffPublication, [32]byte) {
 	t.Helper()
 	s, m, p := prepared(t)
-	d, err := s.Acknowledge(context.Background(), port.HandoffACK{Publication: p})
+	d, err := acked(s, context.Background(), port.HandoffACK{Publication: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,14 +320,14 @@ func consumption() port.HandoffConsumption {
 
 func TestExactChainAndOneShotProof(t *testing.T) {
 	s, m, p := terminated(t)
-	next, err := s.Consume(context.Background(), p, consumption())
+	next, err := consumeOnce(s, context.Background(), p, consumption())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if next.Scope != consumption().Next || m.head.Record.Stage != port.HandoffConsumed || m.calls != 4 {
 		t.Fatal("missing durable consumption")
 	}
-	if _, err = s.Consume(context.Background(), p, consumption()); !errors.Is(err, Refused) {
+	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, Refused) {
 		t.Fatal("consumption replay", err)
 	}
 	calls := 0
@@ -347,7 +347,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 }
 func TestProofFailureCannotReplay(t *testing.T) {
 	s, _, p := terminated(t)
-	next, err := s.Consume(context.Background(), p, consumption())
+	next, err := consumeOnce(s, context.Background(), p, consumption())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,14 +364,14 @@ func TestEachMissingEvidence(t *testing.T) {
 	if err := observe(context.Background(), s, terminal(p, [32]byte{9})); err != Refused {
 		t.Fatal("omitted ACK allowed", err)
 	}
-	if _, err := s.Consume(context.Background(), p, consumption()); err != Refused {
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != Refused {
 		t.Fatal("missing ACK/terminal allowed", err)
 	}
 	if m.calls != 1 {
 		t.Fatal("refused operation performed IO")
 	}
 	s, m, p, d := acknowledged(t)
-	if _, err := s.Consume(context.Background(), p, consumption()); err != Refused {
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != Refused {
 		t.Fatal("missing terminal allowed", err)
 	}
 	if d == ([32]byte{}) || m.calls != 2 {
@@ -412,7 +412,7 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 			if name != "nil-origin" {
 				o = &fixtureOrigin{receipt: r}
 			}
-			if _, err := s.Capture(context.Background(), b, "handoff", o); err == nil || m.calls != 0 {
+			if _, err := captured(s, context.Background(), b, "handoff", o); err == nil || m.calls != 0 {
 				t.Fatal("invalid origin admitted", err)
 			}
 		})
@@ -427,10 +427,10 @@ func TestCrossedACKAndTerminal(t *testing.T) {
 			s, m, p := prepared(t)
 			bad := p
 			mutate(&bad)
-			if _, err := s.Acknowledge(context.Background(), port.HandoffACK{Publication: bad}); err != Refused || m.calls != 1 {
+			if _, err := acked(s, context.Background(), port.HandoffACK{Publication: bad}); err != Refused || m.calls != 1 {
 				t.Fatal("crossed ACK", err)
 			}
-			d, err := s.Acknowledge(context.Background(), port.HandoffACK{Publication: p})
+			d, err := acked(s, context.Background(), port.HandoffACK{Publication: p})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -485,7 +485,7 @@ func TestInvalidSuccessorAndReplay(t *testing.T) {
 			case "missing-attempt":
 				c.AttemptID = ""
 			}
-			if proof, err := s.Consume(context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
+			if proof, err := consumeOnce(s, context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
 				t.Fatal("bad successor", err)
 			}
 		})
@@ -504,7 +504,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				p := port.HandoffPublication{}
 				d := [32]byte{}
 				if stage != "capture" {
-					v, e := s.Capture(ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
+					v, e := captured(s, ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
 					if e != nil {
 						t.Fatal(e)
 					}
@@ -512,7 +512,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				}
 				if stage == "terminal" || stage == "consume" {
 					var e error
-					d, e = s.Acknowledge(ctx, port.HandoffACK{Publication: p})
+					d, e = acked(s, ctx, port.HandoffACK{Publication: p})
 					if e != nil {
 						t.Fatal(e)
 					}
@@ -526,14 +526,14 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				var err error
 				switch stage {
 				case "capture":
-					_, err = s.Capture(ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
+					_, err = captured(s, ctx, b, "handoff-1", &fixtureOrigin{receipt: receipt(b)})
 				case "ACK":
-					_, err = s.Acknowledge(ctx, port.HandoffACK{Publication: p})
+					_, err = acked(s, ctx, port.HandoffACK{Publication: p})
 				case "terminal":
 					err = observe(ctx, s, terminal(p, d))
 				case "consume":
-					var proof *Successor
-					proof, err = s.Consume(ctx, p, consumption())
+					var proof *ConsumeResult
+					proof, err = consumeOnce(s, ctx, p, consumption())
 					if proof != nil {
 						t.Fatal("unknown consumption minted proof")
 					}
@@ -544,10 +544,10 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				calls := m.calls
 				m.fault = ""
 				fresh, _ := New(m)
-				if _, e := fresh.Consume(context.Background(), p, consumption()); e != Unknown {
+				if _, e := consumeOnce(fresh, context.Background(), p, consumption()); e != Unknown {
 					t.Fatal("uncertain bytes reopened", e)
 				}
-				if _, e := s.Capture(context.Background(), b, "new", &fixtureOrigin{receipt: receipt(b)}); e != Unknown || m.calls != calls {
+				if _, e := captured(s, context.Background(), b, "new", &fixtureOrigin{receipt: receipt(b)}); e != Unknown || m.calls != calls {
 					t.Fatal("sticky uncertainty retried", e)
 				}
 			})
@@ -556,17 +556,17 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 }
 func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
 	s, m, p := terminated(t)
-	if _, err := s.Consume(context.Background(), p, consumption()); err != nil {
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != nil {
 		t.Fatal(err)
 	}
 	b := binding()
 	b.HostLifetimeID = "host-2"
 	b.ChildLaunchID = "child-2"
-	if _, err := s.Capture(context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != Refused {
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != Refused {
 		t.Fatal("old generation origin", err)
 	}
 	b.BackendGeneration = "generation-2"
-	if _, err := s.Capture(context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != port.HandoffCaptured {
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != port.HandoffCaptured {
 		t.Fatal("matching actual successor refused", err)
 	}
 }
@@ -655,13 +655,13 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			origin, err := actual.Retire(ctx)
+			origin, err := retired(actual, ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			m := &memoryStore{inside: &g.inside}
 			s, _ := New(m)
-			p, err := s.Capture(ctx, b, "handoff", origin)
+			p, err := captured(s, ctx, b, "handoff", origin)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -675,7 +675,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					t.Fatal("ACK revision is not exact original transition")
 				}
 			}
-			d, err := s.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+			d, err := acked(s, ctx, port.HandoffACK{Publication: *p})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -683,7 +683,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if err := observe(ctx, s, terminal(*p, d)); err != nil {
 				t.Fatal(err)
 			}
-			next, err := s.Consume(ctx, *p, consumption())
+			next, err := consumeOnce(s, ctx, *p, consumption())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -698,7 +698,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
 				t.Fatal("proof replay", err)
 			}
-			if _, err := s.Consume(ctx, *p, consumption()); !errors.Is(err, Refused) {
+			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, Refused) {
 				t.Fatal("consumption replay", err)
 			}
 		})
@@ -722,13 +722,13 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 			if err := withdrawOn(actual, ctx, h); err == nil {
 				t.Fatal("unknown withdrawal succeeded")
 			}
-			origin, err := actual.Retire(ctx)
+			origin, err := retired(actual, ctx)
 			if origin != nil || !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal("unknown minted origin", err)
 			}
 			m := &memoryStore{}
 			s, _ := New(m)
-			if p, err := s.Capture(ctx, b, "handoff", origin); p != nil || err == nil || m.calls != 0 {
+			if p, err := captured(s, ctx, b, "handoff", origin); p != nil || err == nil || m.calls != 0 {
 				t.Fatal("unknown origin captured", err)
 			}
 			if uint64(len(j.writes)) != revision {
@@ -773,7 +773,7 @@ func TestNeverDispatchedRegistryOrderUniquenessAndEveryTurn(t *testing.T) {
 			}
 			m := &memoryStore{}
 			s, _ := New(m)
-			p, err := s.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: bad})
+			p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: bad})
 			if name == "valid" {
 				if err != nil || p == nil || m.calls != 1 {
 					t.Fatal("complete ordered turns refused", err)
@@ -802,7 +802,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 	r.Write.Revision = r.Write.PreviousRevision + 1
 	m := &memoryStore{}
 	s, _ := New(m)
-	if p, err := s.Capture(context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
 		t.Fatal("impossible live registry admitted", err)
 	}
 }
@@ -815,7 +815,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 			origin := &fixtureOrigin{receipt: cancelledReceipt(b)}
 			m := &memoryStore{}
 			s, _ := New(m)
-			p, err := s.Capture(ctx, b, "handoff", origin)
+			p, err := captured(s, ctx, b, "handoff", origin)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -825,7 +825,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				}
 				return
 			}
-			d, err := s.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+			d, err := acked(s, ctx, port.HandoffACK{Publication: *p})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -874,7 +874,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 			case "cross-root":
 				c.NextBinding.ChatRoot.Inode++
 			}
-			if next, err := s.Consume(ctx, *p, c); next != nil || !errors.Is(err, Refused) || m.calls != 3 {
+			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, Refused) || m.calls != 3 {
 				t.Fatal("unsafe successor accepted", err)
 			}
 		})
@@ -887,13 +887,13 @@ func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := actual.Retire(context.Background())
+	proof, err := retired(actual, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := &memoryStore{inside: &g.inside}
 	s, _ := New(m)
-	if _, err = s.Capture(context.Background(), b, "handoff", proof); err != nil {
+	if _, err = captured(s, context.Background(), b, "handoff", proof); err != nil {
 		t.Fatal(err)
 	}
 	if m.head.Record.Receipt.Write.Turns == nil || len(m.head.Record.Receipt.Write.Turns) != 0 {
@@ -930,7 +930,7 @@ func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 			case "cross-generation":
 				c.NextBinding.BackendGeneration = "other"
 			}
-			if proof, err := s.Consume(context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
+			if proof, err := consumeOnce(s, context.Background(), p, c); err == nil || proof != nil || m.calls != 3 {
 				t.Fatal("crossed next binding admitted", err)
 			}
 		})
@@ -975,7 +975,7 @@ func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T)
 	}
 	attempt := consumption()
 	attempt.PreviousHostDrainConfirmed = false
-	if proof, err := fresh.Consume(context.Background(), publication, attempt); !errors.Is(err, Refused) || proof != nil {
+	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, Refused) || proof != nil {
 		t.Fatal("unknown host completion minted successor", err)
 	}
 	if disk.calls != 3 {
@@ -986,11 +986,11 @@ func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T)
 func terminateReceipt(t *testing.T, s *Service, b port.HandoffBinding, id string, value port.RetirementReceipt) port.HandoffPublication {
 	t.Helper()
 	ctx := context.Background()
-	p, err := s.Capture(ctx, b, id, &fixtureOrigin{receipt: value})
+	p, err := captured(s, ctx, b, id, &fixtureOrigin{receipt: value})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := s.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(s, ctx, port.HandoffACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1015,7 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		c.NextBinding.HostLifetimeID = fmt.Sprintf("host-%d", cycle+1)
 		c.NextBinding.ChildLaunchID = fmt.Sprintf("child-%d", cycle+1)
 		c.Next.BackendGeneration, c.AttemptID = c.NextBinding.BackendGeneration, fmt.Sprintf("attempt-%d", cycle+1)
-		successor, err := s.Consume(ctx, p, c)
+		successor, err := consumeOnce(s, ctx, p, c)
 		if err != nil || successor == nil || successor.Scope != c.Next {
 			t.Fatal("empty cross-build successor refused", err)
 		}
@@ -1035,7 +1035,7 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		}
 		calls := m.calls
 		fresh, _ := New(m)
-		if got, err := fresh.Consume(ctx, p, c); got != nil || err != Refused || m.calls != calls {
+		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls {
 			t.Fatal("cross-build consumption replay", err)
 		}
 		b, s = c.NextBinding, fresh
@@ -1058,7 +1058,7 @@ func TestCrossBuildConsumeRefusesNonemptyCurrentOrAncestorBeforePublication(t *t
 			p := terminateReceipt(t, s, b, "handoff-1", value)
 			c := consumption()
 			if strings.HasSuffix(kind, "ancestor") {
-				if _, err := s.Consume(ctx, p, c); err != nil {
+				if _, err := consumeOnce(s, ctx, p, c); err != nil {
 					t.Fatal("same-build nonempty consumption refused", err)
 				}
 				b = c.NextBinding
@@ -1072,7 +1072,7 @@ func TestCrossBuildConsumeRefusesNonemptyCurrentOrAncestorBeforePublication(t *t
 			c.NextBinding.BuildID = "new-build"
 			before, calls := m.head.Digest, m.calls
 			fresh, _ := New(m)
-			if got, err := fresh.Consume(ctx, p, c); got != nil || err != Refused || m.calls != calls || m.fenced || m.head.Digest != before {
+			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls || m.fenced || m.head.Digest != before {
 				t.Fatal("incompatible prefix published or became unknown", err)
 			}
 		})
@@ -1089,14 +1089,14 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 			c := consumption()
 			c.NextBinding.BuildID = "new-build"
 			m.fault = fault
-			if got, err := s.Consume(ctx, p, c); got != nil || err != Unknown {
+			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != Unknown {
 				t.Fatal("unknown cross-build consumption minted proof", err)
 			}
 			calls := m.calls
 			m.fault = ""
 			fresh, _ := New(m)
 			c.NextBinding.BuildID = "another-build"
-			if got, err := fresh.Consume(context.Background(), p, c); got != nil || err != Unknown || m.calls != calls || !m.fenced {
+			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != Unknown || m.calls != calls || !m.fenced {
 				t.Fatal("new build erased uncertainty", err)
 			}
 		})
@@ -1115,7 +1115,7 @@ func TestOpenerReturnsNewsOwnerOrError(t *testing.T) {
 func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	ctx := context.Background()
 	s, m, p, d := acknowledged(t)
-	step, err := s.ObserveTerminal(ctx, terminal(p, d))
+	step, err := observed(s, ctx, terminal(p, d))
 	if err != nil || step == nil || m.head.Record.Stage != port.HandoffAcknowledged || m.finalized != 0 || m.fenced {
 		t.Fatal("the terminal was completed by its observation", err)
 	}
@@ -1123,7 +1123,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	if err != nil || head.Record.Stage != port.HandoffTerminated || head.Digest != m.head.Digest || m.finalized != 1 {
 		t.Fatal("the finalized terminal was not published", err)
 	}
-	if _, err := s.Consume(ctx, p, consumption()); err != nil {
+	if _, err := consumeOnce(s, ctx, p, consumption()); err != nil {
 		t.Fatal(err)
 	}
 	for _, fault := range []string{"prepare-error", "prepare-nil", "prepare-cancel"} {
@@ -1133,7 +1133,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
 			s, m, p, d := acknowledged(t)
 			m.fault = fault
-			step, err := s.ObserveTerminal(ctx, terminal(p, d))
+			step, err := observed(s, ctx, terminal(p, d))
 			if step != nil || err != Unknown || !m.fenced || m.head.Record.Stage != port.HandoffAcknowledged {
 				t.Fatal("a lost preparation was not unknown and fenced", err)
 			}
@@ -1146,7 +1146,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 	ctx := context.Background()
 	s, m, p, d := acknowledged(t)
-	step, err := s.ObserveTerminal(ctx, terminal(p, d))
+	step, err := observed(s, ctx, terminal(p, d))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1156,7 +1156,7 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 	if head, err := step.Finalize(ctx); head != nil || err != Unknown || m.finalized != 0 {
 		t.Fatal("an abandoned terminal was completed", err)
 	}
-	if _, err := s.Consume(ctx, p, consumption()); err != Unknown {
+	if _, err := consumeOnce(s, ctx, p, consumption()); err != Unknown {
 		t.Fatal("an abandoned terminal did not leave the owner unknown", err)
 	}
 }
@@ -1170,7 +1170,7 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 			defer cancel()
 			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
 			s, m, p, d := acknowledged(t)
-			step, err := s.ObserveTerminal(ctx, terminal(p, d))
+			step, err := observed(s, ctx, terminal(p, d))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1237,4 +1237,57 @@ func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Con
 func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) error {
 	_, err := s.WithdrawReadIntent(ctx, lifecycle.WithdrawReadIntentCommand{Admission: h})
 	return err
+}
+
+// The helpers below keep each operation's value shape for the cases and hold the
+// operation contract: a refusal has no result, anything else has one.
+
+func captured(s *Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+	out, err := s.Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	if (out == nil) == (err == nil) {
+		panic("capture result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out.Publication, nil
+}
+
+func acked(s *Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+	out, err := s.Acknowledge(ctx, AcknowledgeCommand{ACK: ack})
+	if (out == nil) == (err == nil) {
+		panic("acknowledgement result disagrees with its refusal")
+	}
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return out.Digest, nil
+}
+
+func observed(s *Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+	out, err := s.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
+	if (out == nil) == (err == nil) {
+		panic("observation result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Preparation, nil
+}
+
+func consumeOnce(s *Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*ConsumeResult, error) {
+	out, err := s.Consume(ctx, ConsumeCommand{Publication: publication, Consumption: consumption})
+	if (out == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
+	}
+	return out, err
+}
+
+// retired keeps the retirement operation's value shape for the cases.
+func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

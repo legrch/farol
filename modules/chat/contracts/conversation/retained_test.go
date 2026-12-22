@@ -211,7 +211,7 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	if err = c.Observe(ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	proof, err := old.Retire(ctx)
+	proof, err := retired(old, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,16 +219,16 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := h.Capture(ctx, bound, "handoff", proof)
+	p, err := captured(h, ctx, bound, "handoff", proof)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := h.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(h, ctx, port.HandoffACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	zero := 0
-	step, err := h.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+	step, err := observed(h, ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	}
 	bound.BackendGeneration, bound.HostLifetimeID, bound.ChildLaunchID = "backend", "host", "child"
 	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
-	next, err := h.Consume(ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: bound, AttemptID: "attempt"})
+	next, err := consumeOnce(h, ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: bound, AttemptID: "attempt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,4 +650,61 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 		return nil, err
 	}
 	return r.Conversation, err
+}
+
+// retired keeps the operation's value shape for the cases and holds its
+// contract: a refusal has no result, anything else has a retirement.
+func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	if (out == nil) == (err == nil) {
+		panic("retirement result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
+}
+
+// The helpers below keep each operation's value shape for the cases and hold the
+// operation contract: a refusal has no result, anything else has one.
+
+func captured(s *handoff.Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+	out, err := s.Capture(ctx, handoff.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	if (out == nil) == (err == nil) {
+		panic("capture result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out.Publication, nil
+}
+
+func acked(s *handoff.Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+	out, err := s.Acknowledge(ctx, handoff.AcknowledgeCommand{ACK: ack})
+	if (out == nil) == (err == nil) {
+		panic("acknowledgement result disagrees with its refusal")
+	}
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return out.Digest, nil
+}
+
+func observed(s *handoff.Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+	out, err := s.ObserveTerminal(ctx, handoff.ObserveTerminalCommand{Terminal: terminal})
+	if (out == nil) == (err == nil) {
+		panic("observation result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Preparation, nil
+}
+
+func consumeOnce(s *handoff.Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*handoff.ConsumeResult, error) {
+	out, err := s.Consume(ctx, handoff.ConsumeCommand{Publication: publication, Consumption: consumption})
+	if (out == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
+	}
+	return out, err
 }

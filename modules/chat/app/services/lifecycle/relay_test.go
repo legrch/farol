@@ -70,7 +70,7 @@ func TestRelayDurableRequestReturnAndContinuedRetainedAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	effects := 0
-	if err := current.WithCurrent(context.Background(), func(binding *admissionsvc.TaskBinding) error {
+	if err := withCurrent(current, context.Background(), func(binding *admissionsvc.TaskBinding) error {
 		if binding == nil || binding.TurnID != correlation.Binding.TurnID || binding.TaskEpoch != correlation.Binding.TaskEpoch {
 			t.Fatal("foreign admission")
 		}
@@ -317,7 +317,7 @@ func TestRelayJournalUncertaintyNeverMintsOrResolvesCall(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := current.WithCurrent(context.Background(), func(*admissionsvc.TaskBinding) error { t.Fatal("uncertain admission disclosed"); return nil }); err == nil {
+				if err := withCurrent(current, context.Background(), func(*admissionsvc.TaskBinding) error { t.Fatal("uncertain admission disclosed"); return nil }); err == nil {
 					t.Fatal("uncertain current available")
 				}
 				if !s.unknown || j.count() != before || len(b.sent) != 1 {
@@ -363,7 +363,7 @@ func TestRelayCancellationFencesPendingBeginAndReturn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := admission.WithCurrent(context.Background(), func(*admissionsvc.TaskBinding) error { t.Error("pending admission positive"); return nil }); err == nil {
+			if err := withCurrent(admission, context.Background(), func(*admissionsvc.TaskBinding) error { t.Error("pending admission positive"); return nil }); err == nil {
 				t.Error("pending guard did not reject")
 			}
 			if err := c.Cancel(context.Background()); err == nil {
@@ -478,4 +478,10 @@ func TestRelayCancelledContextClosedOwnerAndRetirementRefuse(t *testing.T) {
 			t.Fatal("forged ACK")
 		}
 	})
+}
+
+// withCurrent keeps the admission operation's one error for the cases.
+func withCurrent(s *admissionsvc.Service, ctx context.Context, inspect func(*admissionsvc.TaskBinding) error) error {
+	_, err := s.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: inspect})
+	return err
 }

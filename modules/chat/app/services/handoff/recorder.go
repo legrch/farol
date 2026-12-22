@@ -13,7 +13,7 @@ func (Recorder) Open(store port.HandoffStore) (port.HandoffRecorder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return service, nil
+	return owner{service}, nil
 }
 
 var _ port.HandoffRecorders = Recorder{}

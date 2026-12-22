@@ -332,7 +332,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		return nil, err
 	}
-	origin, err := r.chat.Retire(ctx)
+	retired, err := r.chat.Retire(ctx, chatlifecycle.RetireCommand{})
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if err := quiesceSettings(); err != nil {
 		return nil, err
 	}
-	return origin, nil
+	return retired.Retirement, nil
 }
 
 // Methods is the runtime's whole method set, offered only while it is open and

@@ -54,7 +54,7 @@ func (s *Service) succeed(ctx context.Context, head *port.HandoffHead, cmd OpenC
 		return nil, err
 	}
 	next := port.JournalScope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
-	successor, err := s.Consume(ctx, head.Record.Publication, port.HandoffConsumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt})
+	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: port.HandoffConsumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
 	if err != nil {
 		return nil, err
 	}
