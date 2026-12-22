@@ -131,7 +131,7 @@ import {
   applicationMenu,
 } from "../../../apps/desktop/shell/menu";
 import { createBridge } from "../../../apps/desktop/runtime/bridge";
-import { createModelHost } from "../../../apps/desktop/runtime/model";
+import { assembleModelHost } from "../../../apps/desktop/model/assembly";
 import { createRuntimeStatus } from "../../../apps/desktop/runtime/status";
 import { createContextFixture } from "../../../apps/desktop/dev/fixture";
 import { createContextHost } from "../../../apps/desktop/task/context";
@@ -185,7 +185,6 @@ import { SharedCodexProxyHost } from "../../modules/chat/infra/native/shared-cod
 import { PersistentChatGptHandoff } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
 import { PrivateSavedChatJournal } from "../../modules/chat/infra/repo/private-saved-chat-journal";
 import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-saved-chat-digester";
-import { FAROL_PROVIDER_ID } from "../../pkg/model-route/contract";
 import { ClientEventSchema } from "../../modules/chat/contract/client-event";
 import type { ContextBinding } from "../../modules/chat/domain/context-continuity";
 import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";
@@ -377,9 +376,7 @@ import {
   previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-  type FarolModelProviderSpec,
 } from "./farol-model-config-block";
-import { detectCodexHostPresence } from "./farol-model-host-presence";
 import {
   FAROL_BACKED_PRODUCT_AGENT_ENABLED,
   FAROL_MODEL_ENABLED,
@@ -404,11 +401,7 @@ import {
   readDevMcpProofReceipt,
   writeDevMcpProofPreparation,
 } from "../../modules/computer/infra/mcp/dev-mcp-proof";
-import {
-  desktopCodexChildHomes,
-  desktopCodexConfigPath,
-  isolatedDevMcpProofAllowed,
-} from "./desktop-environment";
+import { isolatedDevMcpProofAllowed } from "./desktop-environment";
 import { runDesktopStartupBoundary } from "./desktop-startup-failure";
 import { observeRendererLifecycle } from "../../../apps/desktop/renderer-lifecycle-observation";
 
@@ -1411,10 +1404,10 @@ function configurationFailure(
   });
 }
 
-// The model route's small readers and the Codex host path helpers live in the
-// owner; main keeps these thin wrappers because the configuration, connector
-// and product-agent factories take them as ports.
-const modelHost = createModelHost({
+// The model route's readers and the Codex host path helpers are assembled in
+// apps/desktop/model/assembly.ts. The three host paths also serve the connector
+// and product-agent code, so main keeps their wrappers.
+const modelHost = assembleModelHost({
   env: process.env,
   app,
   dialog,
@@ -1426,39 +1419,14 @@ const modelHost = createModelHost({
   buildIdentity,
   buildEnvironment,
   activeDesktopIdentity,
-  FAROL_MODEL_ENABLED,
-  FAROL_PROVIDER_ID,
-  ROUTE_B_MODEL,
-  desktopCodexConfigPath,
-  desktopCodexChildHomes,
-  detectCodexHostPresence,
 });
-
-async function selectedSupportExportTarget(): Promise<string | null> {
-  return modelHost.selectedSupportExportTarget();
-}
-
-function farolModelCodexConfigPath(): string {
-  return modelHost.farolModelCodexConfigPath();
-}
-
-function syntheticModelTurnHandler(
-  text: string,
-): NonNullable<
-  ConstructorParameters<typeof FarolModelLifecycle>[0]["handler"]
-> {
-  return modelHost.syntheticModelTurnHandler(text);
-}
-
-async function farolModelProviderSpec(): Promise<FarolModelProviderSpec | null> {
-  return modelHost.farolModelProviderSpec();
-}
-
-async function farolModelCodexHostPresence(): Promise<
-  "running" | "not_running" | "unknown"
-> {
-  return modelHost.farolModelCodexHostPresence();
-}
+const {
+  selectedSupportExportTarget,
+  farolModelCodexConfigPath,
+  syntheticModelTurnHandler,
+  farolModelProviderSpec,
+  farolModelCodexHostPresence,
+} = modelHost;
 
 function computerMcpLifecycle(): PrivateMcpLifecycle {
   return connectorStop().computerMcpLifecycle();
