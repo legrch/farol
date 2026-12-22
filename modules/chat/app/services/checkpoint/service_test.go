@@ -593,3 +593,36 @@ func TestNewRequiresItsOwners(t *testing.T) {
 		}
 	}
 }
+
+// A summary that grows a retained window counts against the same byte budget.
+func TestSummaryGrowthIsAccountedAgainstPreparedCapacity(t *testing.T) {
+	large := cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
+	admitted := func(summarized bool) (windows int) {
+		f := compose(t, 1)
+		for i, e := range f.original.snapshot.Source.Events {
+			if e.Kind == cb.User || e.Kind == cb.Result {
+				f.original.snapshot.Source.Events[i].Text = strings.Repeat("x", 60000)
+			}
+		}
+		f.summary.value = func(q cp.SummaryInput) *cb.Summary {
+			return &cb.Summary{Source: q.Source, PromptVersion: q.PromptVersion, Trust: cb.Untrusted, Text: strings.Repeat("y", 60000)}
+		}
+		for ; windows < cp.MaxOperations; windows++ {
+			p, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("c-%d", windows), fmt.Sprintf("o-%d", windows), large)
+			if err == nil && summarized {
+				err = addSummary(f.service, context.Background(), p, "prompt")
+			}
+			if err == domaincheckpoint.Capacity {
+				return windows
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Fatal("prepared context byte capacity never enforced")
+		return 0
+	}
+	if plain, grown := admitted(false), admitted(true); grown >= plain*4/5 {
+		t.Fatalf("summaries escaped the byte budget: %d windows with them, %d without", grown, plain)
+	}
+}

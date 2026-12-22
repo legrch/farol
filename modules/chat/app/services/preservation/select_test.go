@@ -135,3 +135,46 @@ func TestSelectRoutesNonemptyAndRetiredHistoryAwayFromTheEmptyPolicy(t *testing.
 		}
 	}
 }
+
+// archives records which selector a history reached and what it was given.
+type archives struct {
+	calls []string
+	plan  *store.PreservedRecoveryPlan
+	head  *repo.HandoffHead
+	at    *capability.RecordedEmptyRetirement
+	rules capability.EmptyRecoveryRecordValidator
+}
+
+func (a *archives) Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
+	a.calls = append(a.calls, "nonempty")
+	return a.plan, nil
+}
+
+func (a *archives) SelectRetiredEmpty(_ store.PreservedRecoverySelection, _ store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *capability.RecordedEmptyRetirement, rules capability.EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error) {
+	a.calls = append(a.calls, "retired")
+	a.head, a.at, a.rules = head, retired, rules
+	return a.plan, nil
+}
+
+func TestSelectGivesEachArchiveRouteItsOwnEvidence(t *testing.T) {
+	retired := &capability.RecordedEmptyRetirement{Revision: 2}
+	rules := &harness{}
+	for name, tc := range map[string]struct {
+		edit func(*store.PreservedRecoveryObservation)
+		want string
+	}{
+		"nonempty": {func(o *store.PreservedRecoveryObservation) { o.WriteCount = 1 }, "nonempty"},
+		"retired":  {func(o *store.PreservedRecoveryObservation) { o.RetirementPresent = true }, "retired"},
+	} {
+		s, o, head := consumed()
+		tc.edit(&o)
+		a := &archives{plan: &store.PreservedRecoveryPlan{ArchiveName: "chosen"}}
+		plan, err := Select(s, o, head, retired, rules, &planner{}, a)
+		if err != nil || plan != a.plan || len(a.calls) != 1 || a.calls[0] != tc.want {
+			t.Fatalf("%s: Select = %+v, %v after %v", name, plan, err, a.calls)
+		}
+		if tc.want == "retired" && (a.head != head || a.at != retired || a.rules != rules) {
+			t.Fatal("retired evidence lost")
+		}
+	}
+}
