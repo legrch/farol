@@ -35,7 +35,7 @@ func requestFixture() port.HelperRequest {
 
 func bindFixture(t *testing.T, r port.HelperRequest, c port.HelperProtocolCodec) *Service {
 	t.Helper()
-	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil }), c)
+	s, err := Bind(context.Background(), []byte("captured input"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return r, nil }), Codecs{Protocol: c})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +62,11 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	})
 	var captured port.HelperHandoffFrame
 	output := []byte("encoded")
-	s, err := Bind(context.Background(), input, parser, codecFixture{handoff: func(f port.HelperHandoffFrame) ([]byte, error) {
+	s, err := Bind(context.Background(), input, parser, Codecs{Protocol: codecFixture{handoff: func(f port.HelperHandoffFrame) ([]byte, error) {
 		captured = f
 		f.Correlation.Predecessor.Kind = "mutated adapter"
 		return output, nil
-	}})
+	}}})
 	if err != nil || string(input) != "original request" {
 		t.Fatal("binding retained parser input alias", err)
 	}
@@ -74,7 +74,7 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	r.Predecessor.Kind = "mutated parser"
 	r.LeaseIdentity.Inode = "999"
 	*r.InstallLocation = "legacy"
-	frame, err := s.BuildHandoff(context.Background(), ClosedPredecessorReady, nil)
+	frame, err := handoff(s, context.Background(), ClosedPredecessorReady, nil)
 	if err != nil || captured.Schema != HandoffSchema || captured.Phase != ClosedPredecessorReady || captured.Correlation.OperationID != original.OperationID || captured.Correlation.LeaseIdentity.Inode != original.LeaseIdentity.Inode {
 		t.Fatal("binding drifted", captured, err)
 	}
@@ -82,7 +82,7 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	if string(frame) != "encoded" {
 		t.Fatal("frame aliases adapter output")
 	}
-	got, err := s.Request(context.Background())
+	got, err := boundRequest(s, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	got.Predecessor.Kind = "mutated caller"
 	got.LeaseIdentity.Inode = "1000"
 	*got.InstallLocation = "elsewhere"
-	again, _ := s.Request(context.Background())
+	again, _ := boundRequest(s, context.Background())
 	if again.Predecessor.Kind != original.Predecessor.Kind || again.LeaseIdentity.Inode != original.LeaseIdentity.Inode || *again.InstallLocation != *original.InstallLocation {
 		t.Fatal("request accessor leaked owner state")
 	}
@@ -116,7 +116,7 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 					if phase == Refused {
 						errorCode = &code
 					}
-					out, err := s.BuildHandoff(context.Background(), phase, errorCode)
+					out, err := handoff(s, context.Background(), phase, errorCode)
 					valid := phase == Refused || phase == ClosedPredecessorReady && closed || phase == WaitingForExit && !closed && (action != "recover" || relaunch)
 					if valid {
 						if err != nil || len(out) == 0 {
@@ -134,7 +134,7 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 	}
 	for _, code := range []string{"", strings.Repeat("a", 81), "Upper", "bad-code", "line\n", "é", "a.b"} {
 		s := bindFixture(t, requestFixture(), codecFixture{})
-		_, err := s.BuildHandoff(context.Background(), Refused, &code)
+		_, err := handoff(s, context.Background(), Refused, &code)
 		requireFailure(t, err, "handoff_phase", false)
 	}
 	for _, code := range []string{"a", strings.Repeat("z", 80), "input_123"} {
@@ -144,7 +144,7 @@ func TestHandoffPhasePolicyMatchesExistingObserver(t *testing.T) {
 			}
 			return []byte("frame"), nil
 		}})
-		if _, err := s.BuildHandoff(context.Background(), Refused, &code); err != nil {
+		if _, err := handoff(s, context.Background(), Refused, &code); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 				edit(&f)
 				return f, nil
 			}})
-			requireFailure(t, s.ValidateContinuation(context.Background(), []byte("complete frame")), "continue_identity", false)
+			requireFailure(t, continuation(s, context.Background(), []byte("complete frame")), "continue_identity", false)
 		})
 	}
 	r := requestFixture()
@@ -189,21 +189,21 @@ func TestContinuationComparesEveryOriginalField(t *testing.T) {
 		return port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
 	}})
 	for range 2 {
-		if err := s.ValidateContinuation(context.Background(), []byte("complete frame")); err != nil {
+		if err := continuation(s, context.Background(), []byte("complete frame")); err != nil {
 			t.Fatal("pure validation should be repeatable", err)
 		}
 	}
 	r.Predecessor = nil
 	r.LeaseIdentity = nil
 	s = bindFixture(t, r, codecFixture{})
-	requireFailure(t, s.ValidateContinuation(context.Background(), []byte("frame")), "continue_identity", false)
+	requireFailure(t, continuation(s, context.Background(), []byte("frame")), "continue_identity", false)
 }
 
 func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private adapter detail"} {
 		_, err := Bind(context.Background(), []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
 			return port.HelperRequest{}, errors.New(code)
-		}), codecFixture{})
+		}), Codecs{Protocol: codecFixture{}})
 		if code == "input" || code == "acceptance" || code == "canceled" {
 			requireFailure(t, err, code, false)
 		} else {
@@ -211,18 +211,18 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { cancel(); return requestFixture(), nil }), codecFixture{})
+	_, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { cancel(); return requestFixture(), nil }), Codecs{Protocol: codecFixture{}})
 	requireFailure(t, err, "canceled", false)
 	for _, size := range []int{0, 8193} {
 		_, err := Bind(context.Background(), make([]byte, size), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
 			t.Fatal("out of bounds parsed")
 			return port.HelperRequest{}, nil
-		}), codecFixture{})
+		}), Codecs{Protocol: codecFixture{}})
 		requireFailure(t, err, "input", false)
 	}
 	for _, code := range []string{"helper_protocol_size", "helper_protocol_encoding", "other detail"} {
 		s := bindFixture(t, requestFixture(), codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) { return nil, errors.New(code) }})
-		_, err := s.BuildHandoff(context.Background(), ClosedPredecessorReady, nil)
+		_, err := handoff(s, context.Background(), ClosedPredecessorReady, nil)
 		if code == "helper_protocol_size" {
 			requireFailure(t, err, "handoff_size", false)
 		} else {
@@ -231,7 +231,7 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 	}
 	for _, code := range []string{"helper_protocol_size", "helper_protocol_input", "other detail"} {
 		s := bindFixture(t, requestFixture(), codecFixture{continuation: func([]byte) (port.HelperContinueFrame, error) { return port.HelperContinueFrame{}, errors.New(code) }})
-		err := s.ValidateContinuation(context.Background(), []byte("frame"))
+		err := continuation(s, context.Background(), []byte("frame"))
 		if code == "helper_protocol_size" {
 			requireFailure(t, err, "continue_size", false)
 		} else if code == "helper_protocol_input" {
@@ -248,13 +248,13 @@ func TestClosedErrorsBoundsAndCancellation(t *testing.T) {
 			return port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
 		}})
 		if method == "handoff" {
-			out, err := s.BuildHandoff(ctx, ClosedPredecessorReady, nil)
+			out, err := handoff(s, ctx, ClosedPredecessorReady, nil)
 			requireFailure(t, err, "canceled", false)
 			if out != nil {
 				t.Fatal("late frame exposed")
 			}
 		} else {
-			requireFailure(t, s.ValidateContinuation(ctx, []byte("frame")), "canceled", false)
+			requireFailure(t, continuation(s, ctx, []byte("frame")), "canceled", false)
 		}
 	}
 }
@@ -318,30 +318,30 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 	if err != nil || bound == nil {
 		t.Fatal(bound, err)
 	}
-	service, err := Bind(ctx, []byte("captured input"), parser, codec)
+	service, err := Bind(ctx, []byte("captured input"), parser, Codecs{Protocol: codec, Slot: codec, Relaunch: codec})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := bound.Request(ctx)
-	want, wantErr := service.Request(ctx)
+	want, wantErr := boundRequest(service, ctx)
 	if err != wantErr || got.OperationID != want.OperationID || got.Action != want.Action {
 		t.Fatalf("request %+v %v", got, err)
 	}
 	frame, err := bound.BuildHandoff(ctx, WaitingForExit, nil)
-	wantFrame, wantErr := service.BuildHandoff(ctx, WaitingForExit, nil)
+	wantFrame, wantErr := handoff(service, ctx, WaitingForExit, nil)
 	if string(frame) != string(wantFrame) || (err == nil) != (wantErr == nil) {
 		t.Fatalf("handoff %q %v", frame, err)
 	}
 	codec.used = nil
 	slot, err := bound.BuildSlotBinding(ctx)
-	wantSlot, wantErr := service.BuildSlotBinding(ctx, codec)
+	wantSlot, wantErr := slotBinding(service, ctx, codec)
 	if string(slot) != string(wantSlot) || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
 		t.Fatalf("slot %q %v used %v", slot, err, codec.used)
 	}
 	self := port.HelperSelfIdentity{PID: 4321, ProcessStart: "Mon Oct 19 12:00:00 2026"}
 	codec.used = nil
 	arguments, err := bound.BuildRelaunchArguments(ctx, "completed", self)
-	wantArguments, wantErr := service.BuildRelaunchArguments(ctx, "completed", self, codec)
+	wantArguments, wantErr := relaunch(service, ctx, "completed", self, codec)
 	if strings.Join(arguments, " ") != strings.Join(wantArguments, " ") || (err == nil) != (wantErr == nil) || len(codec.used) != 2 || codec.used[0] != codec.used[1] {
 		t.Fatalf("relaunch %q %v used %v", arguments, err, codec.used)
 	}
@@ -353,4 +353,61 @@ func TestBinderBindsTheOriginalServiceWithItsCodec(t *testing.T) {
 		t.Fatal("a refused bind returned an owner")
 	}
 	requireFailure(t, err, "input", false)
+}
+
+func boundRequest(s *Service, ctx context.Context) (port.HelperRequest, error) {
+	result, err := s.Request(ctx, RequestQuery{})
+	if (result == nil) == (err == nil) {
+		panic("request result and error disagree")
+	}
+	if err != nil {
+		return port.HelperRequest{}, err
+	}
+	return result.Request, nil
+}
+
+func handoff(s *Service, ctx context.Context, phase string, code *string) ([]byte, error) {
+	result, err := s.BuildHandoff(ctx, BuildHandoffQuery{Phase: phase, Code: code})
+	if (result == nil) == (err == nil) {
+		panic("handoff result and error disagree")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result.Frame, nil
+}
+
+func continuation(s *Service, ctx context.Context, frame []byte) error {
+	result, err := s.ValidateContinuation(ctx, ValidateContinuationQuery{Frame: frame})
+	if (result == nil) == (err == nil) {
+		panic("continuation result and error disagree")
+	}
+	return err
+}
+
+// slotBinding and relaunch put one codec fake on a copy of the bound owner.
+func slotBinding(s *Service, ctx context.Context, codec port.HelperSlotBindingCodec) ([]byte, error) {
+	with := *s
+	with.slot = codec
+	result, err := with.BuildSlotBinding(ctx, BuildSlotBindingQuery{})
+	if (result == nil) == (err == nil) {
+		panic("slot binding result and error disagree")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result.Bytes, nil
+}
+
+func relaunch(s *Service, ctx context.Context, completion string, helper port.HelperSelfIdentity, codec port.HelperRelaunchCodec) ([]string, error) {
+	with := *s
+	with.relaunch = codec
+	result, err := with.BuildRelaunchArguments(ctx, BuildRelaunchArgumentsQuery{Completion: completion, Helper: helper})
+	if (result == nil) == (err == nil) {
+		panic("relaunch result and error disagree")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result.Arguments, nil
 }

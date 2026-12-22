@@ -74,10 +74,10 @@ func publish[P port.SlotBindingPublisher](dependencies Dependencies[P], args []s
 	if readErr == nil {
 		publisher, err := dependencies.Open(directory)
 		if err == nil {
-			response, err := slotapp.New(publisher).Publish(ctx, slotapp.Request{Bytes: data})
-			if err != nil || response == nil || response.Result.Decision == port.SlotBindingUnknown {
+			published, err := slotapp.New(publisher).Publish(ctx, slotapp.PublishCommand{Bytes: data})
+			if err != nil || published == nil || published.Result.Decision == port.SlotBindingUnknown {
 				code = 75
-			} else if response.Result.Decision == port.SlotBindingConfirmed && response.Result.Code == "SLOT_BINDING_OK" {
+			} else if published.Result.Decision == port.SlotBindingConfirmed && published.Result.Code == "SLOT_BINDING_OK" {
 				code = 0
 			}
 		}

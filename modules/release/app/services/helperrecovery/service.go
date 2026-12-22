@@ -143,56 +143,73 @@ func (s *Service) operation(ctx context.Context) (*operation, error) {
 	return op, op.check()
 }
 
+type RequestQuery struct{}
+
+type RequestResult struct{ Request port.HelperRequest }
+
 // Request returns independent values, never a readiness/admission witness.
-func (s *Service) Request(ctx context.Context) (port.HelperRequest, error) {
+func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, error) {
 	op, err := s.operation(ctx)
 	if err != nil {
-		return port.HelperRequest{}, err
+		return nil, err
 	}
 	r := copyRequest(s.request)
 	if err := op.check(); err != nil {
-		return port.HelperRequest{}, err
+		return nil, err
 	}
-	return r, nil
+	return &RequestResult{Request: r}, nil
 }
+
+type InspectQuery struct{}
+
+// InspectResult carries nothing: success is the whole observation.
+type InspectResult struct{}
 
 // Inspect proves only the existing helper's exact pre-Quit pair observation.
 // The caller supplies serialized real custody; nil grants no recovery authority.
-func (s *Service) Inspect(ctx context.Context) error {
+func (s *Service) Inspect(ctx context.Context, _ InspectQuery) (*InspectResult, error) {
 	op, err := s.operation(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := op.inspect(); err != nil {
-		return op.retain(err)
+		return nil, op.retain(err)
 	}
-	return op.check()
+	if err := op.check(); err != nil {
+		return nil, err
+	}
+	return &InspectResult{}, nil
 }
+
+type ReconcileCommand struct{}
+
+// ReconcileResult is the settled journal phase.
+type ReconcileResult struct{ Phase string }
 
 // Reconcile consumes before any IO or cancellation check, including copied or
 // concurrent wrappers. The caller holds custody through actual native return;
 // neither error nor retained journal phase authorizes a second dispatch.
-func (s *Service) Reconcile(ctx context.Context) (string, error) {
+func (s *Service) Reconcile(ctx context.Context, _ ReconcileCommand) (*ReconcileResult, error) {
 	if s == nil || s.runtime == nil || s.attempt == nil {
-		return "", internal(nil, false)
+		return nil, internal(nil, false)
 	}
 	select {
 	case s.attempt <- struct{}{}:
 	default:
-		return "", &Failure{Code: "recovery_attempt_unknown", Phase: "refused", Uncertain: true}
+		return nil, &Failure{Code: "recovery_attempt_unknown", Phase: "refused", Uncertain: true}
 	}
 	op, err := s.operation(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	phase, err := op.reconcile()
 	if err != nil {
-		return "", op.retain(err)
+		return nil, op.retain(err)
 	}
 	if err := op.check(); err != nil {
-		return "", err
+		return nil, err
 	}
-	return phase, nil
+	return &ReconcileResult{Phase: phase}, nil
 }
 
 type operation struct {
@@ -635,7 +652,7 @@ func (Policies) Observe(ctx context.Context, request port.HelperRequest, observa
 	if err != nil || service == nil {
 		return nil, err
 	}
-	return service, nil
+	return owner{service: service}, nil
 }
 
 func (Policies) Bind(ctx context.Context, request port.HelperRequest, runtime port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
@@ -643,5 +660,22 @@ func (Policies) Bind(ctx context.Context, request port.HelperRequest, runtime po
 	if err != nil || service == nil {
 		return nil, err
 	}
-	return service, nil
+	return owner{service: service}, nil
+}
+
+// owner is the two recovery ports over one original service.
+type owner struct{ service *Service }
+
+func (o owner) Inspect(ctx context.Context) error {
+	_, err := o.service.Inspect(ctx, InspectQuery{})
+	return err
+}
+
+// Reconcile returns no phase beside an error.
+func (o owner) Reconcile(ctx context.Context) (string, error) {
+	result, err := o.service.Reconcile(ctx, ReconcileCommand{})
+	if err != nil {
+		return "", err
+	}
+	return result.Phase, nil
 }

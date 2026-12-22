@@ -18,7 +18,7 @@ import (
 func TestActualInputOwnerBindsRecoveryWithoutStartingPreparedExchange(t *testing.T) {
 	ctx := context.Background()
 	input := recoveryWireInput(t)
-	parser := inputapp.New(inputnative.JSONDecoder{})
+	parser := inputapp.NewRequests(inputnative.JSONDecoder{})
 	request, err := parser.Parse(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -29,11 +29,11 @@ func TestActualInputOwnerBindsRecoveryWithoutStartingPreparedExchange(t *testing
 		t.Fatal(err)
 	}
 	input[0] = 'X'
-	bound, err := s.Request(ctx)
+	bound, err := boundRequest(s, ctx)
 	if err != nil || !reflect.DeepEqual(bound, request) || bound.Predecessor != nil || bound.LeaseIdentity != nil {
 		t.Fatal("actual recovery request was not independently bound", bound, err)
 	}
-	if err = s.Inspect(ctx); err != nil {
+	if err = inspect(s, ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range runtime.trace {
@@ -42,7 +42,7 @@ func TestActualInputOwnerBindsRecoveryWithoutStartingPreparedExchange(t *testing
 		}
 	}
 	runtime.trace = nil
-	phase, err := s.Reconcile(ctx)
+	phase, err := reconcile(s, ctx)
 	if err != nil || phase != "cancelled" || !reflect.DeepEqual(runtime.trace, traceCases[0].trace) {
 		t.Fatal("pre-exchange recovery did not cancel preparation", phase, err, runtime.trace)
 	}
@@ -67,7 +67,7 @@ func TestActualInputRefusalCannotReachRecoveryRuntime(t *testing.T) {
 				t.Fatal("invalid fixture did not change input")
 			}
 			runtime := newRuntime(t, requestFixture(), "prepared", "st--")
-			s, err := Bind(context.Background(), []byte(tc.input), inputapp.New(inputnative.JSONDecoder{}), runtime)
+			s, err := Bind(context.Background(), []byte(tc.input), inputapp.NewRequests(inputnative.JSONDecoder{}), runtime)
 			requireFailure(t, err, tc.code, "refused", false, false)
 			if s != nil || len(runtime.trace) != 0 {
 				t.Fatal("refused native input reached recovery runtime")

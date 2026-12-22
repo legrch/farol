@@ -28,7 +28,7 @@ import (
 // testProtocols is the production protocol owner over the real parser and
 // codec.
 func testProtocols() port.UpdaterProtocols {
-	return protocolapp.Binder{Parser: inputapp.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}
+	return protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}
 }
 
 // testShared is the production protocol, Milestone, clock and gate owners.
