@@ -99,3 +99,91 @@ func TestUnknownHandoffNeverBecomesRecheckableAdmissionBlock(t *testing.T) {
 		t.Fatalf("unknown handoff replayed: %v", r.trace())
 	}
 }
+
+func TestHandoffNeverReplaysAfterAcceptedUnknownOrMalformedResult(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		h     *port.Handoff
+		err   error
+		phase string
+	}{
+		{"accepted", &port.Handoff{Decision: port.Accepted}, nil, "applying"},
+		{"unknown", &port.Handoff{Decision: port.Unknown, Code: "UPDATE_HANDOFF_UNKNOWN"}, nil, "failed"},
+		{"nil result", nil, nil, "failed"},
+		{"invalid decision", &port.Handoff{Decision: 99}, nil, "failed"},
+		{"unbound blocker", &port.Handoff{Decision: port.Blocked}, nil, "failed"},
+		{"private blocker text", &port.Handoff{Decision: port.Blocked, Code: "private fixture text"}, nil, "failed"},
+		{"error after dispatch", nil, &port.Failure{Code: "UPDATE_WORK_PENDING"}, "failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, r, _ := fixture()
+			r.apply = func(context.Context, port.Archive) (*port.Handoff, error) { return tc.h, tc.err }
+			initialize(t, s)
+			check(t, s, false)
+			for range 3 {
+				s.Apply(context.Background(), ApplyRequest{})
+				check(t, s, true)
+				s.Restore(context.Background(), RestoreRequest{Action: Rollback})
+			}
+			v := snapshot(t, s)
+			if v.Phase != tc.phase || (v.Phase == "failed" && !v.RecoveryRequired) {
+				t.Fatalf("view %+v", v)
+			}
+			if r.count("apply") != 1 || r.count("download") != 1 || r.count("rollback") != 0 {
+				t.Fatalf("replayed: %v", r.trace())
+			}
+		})
+	}
+}
+
+func TestKnownAdmissionBlockRetainsArchiveAndNeedsExplicitIntention(t *testing.T) {
+	s, r, _ := fixture()
+	r.apply = func(context.Context, port.Archive) (*port.Handoff, error) {
+		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+	}
+	initialize(t, s)
+	check(t, s, false)
+	s.Apply(context.Background(), ApplyRequest{})
+	if v := snapshot(t, s); v.Phase != "ready" || !v.Deferred || v.BlockedBy != "UPDATE_WORK_PENDING" {
+		t.Fatalf("view %+v", v)
+	}
+	check(t, s, false)
+	if r.count("apply") != 1 {
+		t.Fatal("automatic retry")
+	}
+	check(t, s, true)
+	if snapshot(t, s).BlockedBy != "" || r.count("download") != 1 {
+		t.Fatal("manual observation redownloaded")
+	}
+	r.apply = nil
+	s.Apply(context.Background(), ApplyRequest{})
+	if r.count("apply") != 2 || snapshot(t, s).Phase != "applying" {
+		t.Fatal("explicit intention not admitted")
+	}
+}
+
+func TestObservedRollbackStillNeedsRuntimeAdmission(t *testing.T) {
+	s, r, _ := fixture()
+	r.reconcile = func(context.Context) (*port.Restored, error) {
+		return &port.Restored{RollbackVersion: "0.1.8-owner.beta.1"}, nil
+	}
+	initialize(t, s)
+	// This double supplies an explicit pre-dispatch admission refusal. It does
+	// not supply physical helper or native lease evidence.
+	r.restore = func(_ context.Context, action port.Action) (*port.Handoff, error) {
+		if action != port.Rollback {
+			t.Fatalf("wrong restoration action: %v", action)
+		}
+		return &port.Handoff{Decision: port.Blocked, Code: "UPDATE_WORK_PENDING"}, nil
+	}
+	s.Restore(context.Background(), RestoreRequest{Action: Rollback})
+	if v := snapshot(t, s); v.Phase == "applying" || v.BlockedBy != "UPDATE_WORK_PENDING" || v.RollbackVersion == "" {
+		t.Fatalf("observed rollback bypassed native refusal: %+v", v)
+	}
+	snapshot(t, s)
+	s.Later(LaterRequest{})
+	check(t, s, true)
+	if r.count("rollback") != 1 || r.count("apply") != 0 {
+		t.Fatalf("presentation/check retried refused restoration: %v", r.trace())
+	}
+}
