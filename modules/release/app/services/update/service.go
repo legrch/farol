@@ -2,9 +2,9 @@ package update
 
 import (
 	"context"
-	"errors"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 // Service owns one updater lifetime. Ports own effects; snapshots do not grant
@@ -60,16 +60,33 @@ func (s *Service) finish(change func()) {
 	close(s.drained)
 }
 
+// classified keeps the code of the first refusal. Only an error that is that
+// refusal, alone or in single wrappers, may lower the caller's default. Beside
+// anything else, a second clean refusal included, the default holds and any
+// refusal may still raise it. A graph too large to read is uncertain.
 func classified(err error, code string, uncertain bool) release.Failure {
-	var known *release.Refusal
-	if errors.As(err, &known) && known != nil && validCode(known.Code) {
-		required := uncertain
-		if known.RecoveryRequired != nil {
-			required = *known.RecoveryRequired
+	var first *release.Refusal
+	found, sole, held := false, true, false
+	complete := updaterdomain.Walk(err, func(e error) bool {
+		switch f := e.(type) {
+		case *release.Refusal:
+			if !found {
+				found, first = true, f
+			}
+			held = held || f != nil && f.RecoveryRequired != nil && *f.RecoveryRequired
+		case interface{ Unwrap() []error }:
+			sole = false
 		}
-		return release.Failure{Code: known.Code, RecoveryRequired: required}
+		return true
+	})
+	required := uncertain || held || !complete
+	if first != nil && validCode(first.Code) {
+		code = first.Code
+		if complete && sole && first.RecoveryRequired != nil {
+			required = *first.RecoveryRequired
+		}
 	}
-	return release.Failure{Code: code, RecoveryRequired: uncertain}
+	return release.Failure{Code: code, RecoveryRequired: required}
 }
 
 func archive(a client.Archive) release.Archive {
