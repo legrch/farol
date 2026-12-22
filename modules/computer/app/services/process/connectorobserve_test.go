@@ -88,11 +88,11 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	}
 	selection.ObservationAuthority = lease
 	workspace := workspaceFixture(s, access)
-	o, err := s.ConnectorObserver(selection, workspace)
+	o, err := NewConnectorObserver(s, selection, workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.Observer(lease, workspace); out != nil || err == nil {
+	if out, err := NewObserver(s, lease, workspace); out != nil || err == nil {
 		t.Fatal("Task/Chat observer accepted a rebind")
 	}
 	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
@@ -154,7 +154,7 @@ func TestConnectorObserveRejectsForeignSelectionWithoutIO(t *testing.T) {
 			case "unbounded-read":
 				read.deadline = c.now.Add(time.Hour)
 			}
-			if out, err := s.ConnectorObserver(selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
+			if out, err := NewConnectorObserver(s, selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
 				t.Fatal("foreign or retrospective selection accepted", out, err)
 			}
 		})
@@ -168,7 +168,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 			c.now = s.intent.Deadline
 			selection, read := connectorReadSelectionDouble(c, original)
 			workspace := workspaceFixture(s, read)
-			o, err := s.ConnectorObserver(selection, workspace)
+			o, err := NewConnectorObserver(s, selection, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,7 +264,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	s, builder, c, original, r, _ := connectorPreparedDouble(t)
 	c.now = s.intent.Deadline
 	selection, read := connectorReadSelectionDouble(c, original)
-	o, err := s.ConnectorObserver(selection, workspaceFixture(s, read))
+	o, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	builder.selected.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
 	// A later independently selected READ owner cannot clear shared uncertainty.
 	selection.selected.Host.ConnectorGeneration++
-	fresh, err := s.ConnectorObserver(selection, workspaceFixture(s, read))
+	fresh, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	coldRead, err := cold.ConnectorObserver(selection, workspaceFixture(s, read))
+	coldRead, err := NewConnectorObserver(cold, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}

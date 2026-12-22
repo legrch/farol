@@ -16,7 +16,7 @@ func (s *Service) CaptureTerminal(ctx context.Context, current ConnectorObservat
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	observer, err := s.ConnectorObserver(current, workspace)
+	observer, err := NewConnectorObserver(s, current, workspace)
 	if err != nil {
 		return nil, err
 	}

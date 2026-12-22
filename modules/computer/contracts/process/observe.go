@@ -29,7 +29,7 @@ func (c *Contract) Observer(current processsvc.ObservationAuthority, workspace p
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := c.service.Observer(current, workspace)
+	observer, err := processsvc.NewObserver(c.service, current, workspace)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -43,7 +43,7 @@ func (c *Contract) ConnectorObserver(current processsvc.ConnectorObservationAuth
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := c.service.ConnectorObserver(current, workspace)
+	observer, err := processsvc.NewConnectorObserver(c.service, current, workspace)
 	if err != nil {
 		return nil, failure(err)
 	}

@@ -352,7 +352,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
 				workspace := workspaceFixture(f.s, read)
-				observer, err := f.s.ConnectorObserver(current, workspace)
+				observer, err := NewConnectorObserver(f.s, current, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -365,7 +365,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				ordinary := readAuthority(f.clock, f.lease.execution)
 				ordinary.revoked = true
-				originalObserver, err := f.s.Observer(ordinary, workspaceFixture(f.s, ordinary))
+				originalObserver, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
 				if err != nil {
 					t.Fatal(err)
 				}

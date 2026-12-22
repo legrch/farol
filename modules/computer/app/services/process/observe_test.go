@@ -28,7 +28,7 @@ func readAuthority(c *clock, original *execution) *execution {
 
 func observer(t *testing.T, s *Service, e *execution) *Observer {
 	t.Helper()
-	o, err := s.Observer(e, workspaceFixture(s, e))
+	o, err := NewObserver(s, e, workspaceFixture(s, e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestRetainedReadPhysicalQualificationRequiresReadAndRechecksOwners(t *testi
 			c.now = original.deadline
 			read := readAuthority(c, original)
 			workspace := workspaceFixture(s, read)
-			o, err := s.Observer(read, workspace)
+			o, err := NewObserver(s, read, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,7 +116,7 @@ func TestRetainedReadRequiresFreshPhysicalRootEvenWhenApprovalIsUnchanged(t *tes
 				c.now = original.deadline
 				read := readAuthority(c, original)
 				workspace := workspaceFixture(s, read)
-				o, err := s.Observer(read, workspace)
+				o, err := NewObserver(s, read, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -198,7 +198,7 @@ func TestRetainedReadRefusesCrossedSelectionAndHandle(t *testing.T) {
 			case "turn":
 				read.binding.TurnID = "other"
 			}
-			if out, err := s.Observer(read, workspaceFixture(s, read)); err == nil || out != nil || p.child.reads != 0 || p.calls != 1 || r.calls != 1 {
+			if out, err := NewObserver(s, read, workspaceFixture(s, read)); err == nil || out != nil || p.child.reads != 0 || p.calls != 1 || r.calls != 1 {
 				t.Fatal("crossed binding selected retained process", out, err)
 			}
 		})
@@ -352,7 +352,7 @@ func TestRetainedReadAuthorityPortFailuresNeverDisclose(t *testing.T) {
 			case "cancelled-during-read":
 				p.child.afterRead = cancel
 			}
-			o, err := s.Observer(current, workspaceFixture(s, read))
+			o, err := NewObserver(s, current, workspaceFixture(s, read))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -377,16 +377,16 @@ func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspe
 func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 	s, c, original, _, _ := setup(t)
 	var none *Service
-	if out, err := none.Observer(original, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+	if out, err := NewObserver(none, original, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
 		t.Fatal("observer of no process", out, err)
 	}
-	if out, err := none.ConnectorObserver(nil, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+	if out, err := NewConnectorObserver(none, nil, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
 		t.Fatal("connector observer of no process", out, err)
 	}
-	if out, err := s.Observer(nil, workspaceFixture(s, original)); out != nil || err == nil {
+	if out, err := NewObserver(s, nil, workspaceFixture(s, original)); out != nil || err == nil {
 		t.Fatal("nil authority accepted")
 	}
-	if out, err := s.Observer(original, nil); out != nil || err == nil {
+	if out, err := NewObserver(s, original, nil); out != nil || err == nil {
 		t.Fatal("nil physical workspace selected")
 	}
 	for _, mode := range []string{"expired", "extended"} {
@@ -396,7 +396,7 @@ func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 		} else {
 			read.deadline = read.deadline.Add(time.Millisecond)
 		}
-		if out, err := s.Observer(read, workspaceFixture(s, read)); out != nil || err == nil {
+		if out, err := NewObserver(s, read, workspaceFixture(s, read)); out != nil || err == nil {
 			t.Fatal("non-ordinary READ lifetime accepted", mode)
 		}
 	}
@@ -488,7 +488,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := s.Observer(read, workspaceFixture(s, access))
+	o, err := NewObserver(s, read, workspaceFixture(s, access))
 	if err != nil {
 		t.Fatal(err)
 	}

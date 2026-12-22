@@ -127,11 +127,11 @@ func (l *connectorExecution) WithSnapshot(ctx context.Context, participant strin
 	return inspected
 }
 
-// ConnectorObserver maps a later current READ lifetime onto only this retained
+// NewConnectorObserver maps a later current READ lifetime onto only s's retained
 // connector child. It accepts no original identity; services built by the ordinary
 // constructors lack provenance and cannot acquire it here. Task/Chat Observer
 // continues to require the complete original binding and invocation admission.
-func (s *Service) ConnectorObserver(current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func NewConnectorObserver(s *Service, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
 	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

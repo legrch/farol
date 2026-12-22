@@ -94,7 +94,7 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 	if service == nil || workspace == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	observer, err := service.ConnectorObserver(&guard{ReadLease: leased.Lease, c: c, operation: operation, original: retained}, workspace)
+	observer, err := NewConnectorObserver(service, &guard{ReadLease: leased.Lease, c: c, operation: operation, original: retained}, workspace)
 	if err != nil {
 		return nil, engine(err)
 	}
