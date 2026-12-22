@@ -13,10 +13,10 @@ import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 // main's slots as it goes (each `take` reads and clears its slot at the moment
 // the step runs, never at construction), so a child that unregisters itself
 // afterwards is still drained and a second collection finds nothing. The
-// synchronous effects (discarding the staged attachment, disposing the hosts,
-// clearing the expiry timer, aborting the connector start) happen at the same
-// points relative to the closers they feed. Nothing here awaits: the closers
-// are returned for the drain to run concurrently.
+// synchronous effects (starting to discard the staged attachment, disposing the
+// hosts, clearing the expiry timer, aborting the connector start) happen at the
+// same points relative to the closers they feed. Nothing here awaits: the
+// closers are returned for the drain to run concurrently.
 
 type Closeable = Readonly<{ close: () => Promise<void> }>;
 
@@ -88,10 +88,15 @@ export function quitCollect(
     };
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
-      void discardChatGptAttachments(
-        ports.statePaths().attachmentStaging,
-        attachmentTask.operationId,
-      );
+      const discarded = (async () =>
+        discardChatGptAttachments(
+          ports.statePaths().attachmentStaging,
+          attachmentTask.operationId,
+        ))();
+      // Observed here too, so a later step that loses the closer list cannot
+      // leave the rejection unhandled.
+      void discarded.catch(() => undefined);
+      closers.push({ name: "attachment-staging", close: () => discarded });
     }
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {

@@ -29,6 +29,8 @@ async function fixture(
   options: Readonly<{
     announce?: boolean;
     routeClose?: () => Promise<void>;
+    /** A staged attachment left for Quit to discard. */
+    attachment?: string;
   }> = {},
 ) {
   const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-"));
@@ -118,7 +120,12 @@ async function fixture(
     },
     operationsLog: () => undefined,
     processAuditCollector: () => undefined,
-    takeAttachmentTask: take("attachment"),
+    takeAttachmentTask: () => {
+      take("attachment")();
+      return options.attachment === undefined
+        ? null
+        : { operationId: options.attachment };
+    },
     takeAgentCheck: take("agent-check"),
     takeProductAgent: take("product-agent"),
     takePersistedProductAgentExpiry: take("expiry"),
@@ -232,5 +239,21 @@ describe("quit assembly", () => {
     expect(f.drained.get()).toBe(false);
     expect(f.log).not.toContain("announce");
     expect(f.log.at(-1)).toBe("exit:0");
+  });
+
+  it("leaves the drain unconfirmed when the attachment cleanup rejects", async () => {
+    // Not an operation id: the real discard refuses it.
+    const f = await fixture({ attachment: "not-an-operation" });
+    assembleQuit(f.ports);
+    f.quit();
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["attachment-staging"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(f.log).toEqual(
+      expect.arrayContaining(["close:route-b", "close:relay"]),
+    );
   });
 });

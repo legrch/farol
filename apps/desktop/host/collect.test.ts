@@ -86,6 +86,7 @@ describe("quitCollect", () => {
     expect(discard).toHaveBeenCalledWith("/state/staging", "op-1");
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
+      "attachment-staging",
       "agent-check",
       "product-agent",
       "host-check",
@@ -103,6 +104,63 @@ describe("quitCollect", () => {
     ]);
     clearTimeout(timer);
     clearTimeout(expiry);
+  });
+
+  it.each(["rejects", "throws"])(
+    "keeps a discard that %s as its own unconfirmed closer",
+    async (outcome) => {
+      discard.mockReset();
+      discard.mockImplementation(() => {
+        const failure = new Error("discard failed");
+        if (outcome === "throws") throw failure;
+        return Promise.reject(failure);
+      });
+      const log: string[] = [];
+      const closers = quitCollect(
+        ports(log, {
+          takeAttachmentTask: () => ({ operationId: "op-1" }),
+          takeRouteB: () => closeable(log, "route-b"),
+        }),
+      )({ deadlineAt: 5_000 });
+      expect(closers.map((closer) => closer.name)).toEqual([
+        "installed-updater",
+        "attachment-staging",
+        "route-b",
+      ]);
+      const results = await Promise.allSettled(
+        closers.map((closer) => closer.close()),
+      );
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "rejected",
+        "fulfilled",
+      ]);
+      discard.mockReset();
+    },
+  );
+
+  it("leaves the attachment closer open until the discard finishes", async () => {
+    let finish!: () => void;
+    discard.mockReset();
+    discard.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const closers = quitCollect(
+      ports([], { takeAttachmentTask: () => ({ operationId: "op-1" }) }),
+    )({ deadlineAt: 5_000 });
+    let closed = false;
+    const closing = closers[1]!.close().then(() => {
+      closed = true;
+    });
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    expect(closed).toBe(false);
+    finish();
+    await closing;
+    expect(closed).toBe(true);
+    discard.mockReset();
   });
 
   it("keeps every other owner's closer when synchronous teardown throws", async () => {
