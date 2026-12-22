@@ -8,7 +8,7 @@ phase engine, process probe, helper launch, install or runtime registration here
 
 ## Admission and lifetime
 
-`app/port.JournalAdmission` is borrowed from the one authoritative Release
+`app/ports/repo.JournalAdmission` is borrowed from the one authoritative Release
 operation owner. It must cover accepted byte/profile provenance, the existing
 exclusion domain and complete stopped-writer/helper proof. Its local
 `JournalGate` accessor returns the same serialization gate to every consumer;

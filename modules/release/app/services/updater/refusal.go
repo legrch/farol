@@ -2,10 +2,10 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"time"
 )
 
 // The pre-ACK refusal contract mirrors resources/native/update_helper.py main():
@@ -54,7 +54,7 @@ func refusalOf(err error) (phase, code string, ok bool) {
 		if f != nil {
 			phase, code, ok = f.phase, f.code, true
 		}
-	case port.UpdaterRefusal:
+	case updaterdomain.ClassifiedRefusal:
 		phase, code, ok = f.UpdaterRefusal()
 	}
 	if !ok || !updaterdomain.Phase(phase) || !updaterdomain.Code(code) {
@@ -70,8 +70,8 @@ func refusalOf(err error) (phase, code string, ok bool) {
 type refusalPath struct {
 	ctx         context.Context
 	until       time.Time
-	clock       port.UpdaterClock
-	protocol    port.UpdaterProtocol
+	clock       client.UpdaterClock
+	protocol    capability.UpdaterProtocol
 	operationID string
 	emit        func(context.Context, time.Time, []byte) error
 	exposed     *bool
@@ -114,8 +114,8 @@ func (p *refusalPath) refuse(err error) error {
 // settles normally: its own post-callback custody verification still runs, and
 // any failure of it, of the cleanup or of the bound makes the outcome unknown
 // (finish). It never converts anything else.
-func (p *refusalPath) settle(fn func(port.UpdaterFiles) error) func(port.UpdaterFiles) error {
-	return func(files port.UpdaterFiles) error {
+func (p *refusalPath) settle(fn func(client.UpdaterFiles) error) func(client.UpdaterFiles) error {
+	return func(files client.UpdaterFiles) error {
 		p.entered = true
 		err := fn(files)
 		if r, ok := err.(*refused); ok && r != nil {

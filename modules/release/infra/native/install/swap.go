@@ -3,14 +3,13 @@ package install
 import (
 	"context"
 	"errors"
-	"os"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
 	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
 	movenative "github.com/legrch/farol/modules/release/infra/native/move"
 	"github.com/legrch/farol/modules/release/infra/native/tree"
+	"os"
+	"time"
 )
 
 // placement holds the evidence (the staged bundle's parent), the staged
@@ -20,7 +19,7 @@ type placement struct{ parent, stage, applications *os.File }
 // OpenPlacement opens the evidence, the staged bundle and the applications
 // directory in that order without following links, and closes what it opened
 // when a later one is unavailable.
-func (f Files) OpenPlacement(evidence, staged string) (port.InstallPlacement, error) {
+func (f Files) OpenPlacement(evidence, staged string) (client.InstallPlacement, error) {
 	parent, err := openDirectory(evidence)
 	if err != nil {
 		return nil, err
@@ -62,7 +61,7 @@ func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) e
 // Prepare prepares the one rename of staged.app from the held evidence into
 // Farol.app in the held applications directory. A fence refusal becomes a
 // certain move Failure with the refusal's code.
-func (p *placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (port.InstallMove, error) {
+func (p *placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (client.InstallMove, error) {
 	left := movenative.Location{Parent: movenative.Directory{File: p.parent, Identity: movenative.Identity(parent), Kind: movenative.OwnedParent}, Name: "staged.app"}
 	right := movenative.Location{Parent: movenative.Directory{File: p.applications, Identity: movenative.Identity(applications), Kind: movenative.SharedApplicationsParent}, Name: "Farol.app"}
 	operation, err := movenative.PrepareRename(left, right, movenative.Identity(stage), until, certain(fence))

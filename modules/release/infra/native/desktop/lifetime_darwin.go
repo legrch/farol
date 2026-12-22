@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
@@ -18,9 +20,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"golang.org/x/sys/unix"
 )
 
 const frameLimit = 4096
@@ -69,8 +68,8 @@ func arm(queue, pid int) error {
 	return nil
 }
 
-func parse(line []byte, desktop int, now int64, validate func(port.DesktopLifetimeBinding, int, int64) bool) (port.DesktopLifetimeBinding, error) {
-	var b port.DesktopLifetimeBinding
+func parse(line []byte, desktop int, now int64, validate func(client.DesktopLifetimeBinding, int, int64) bool) (client.DesktopLifetimeBinding, error) {
+	var b client.DesktopLifetimeBinding
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
 	if validate == nil || len(line) > frameLimit || d.Decode(&b) != nil || !validate(b, desktop, now) {
@@ -85,7 +84,7 @@ func parse(line []byte, desktop int, now int64, validate func(port.DesktopLifeti
 	return b, nil
 }
 
-func enroll(queue int, desktop identity, b port.DesktopLifetimeBinding) error {
+func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error {
 	current, err := snapshot(desktop.pid)
 	if err != nil || current != desktop || b.Predecessor.Start != desktop.start() {
 		return errors.New("desktop_launcher_predecessor_changed")
@@ -108,7 +107,7 @@ func enroll(queue int, desktop identity, b port.DesktopLifetimeBinding) error {
 
 // Run starts the already packaged runtime. executable is captured before any
 // update can replace canonical bundle paths. No path is executed after Quit.
-func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(port.DesktopLifetimeBinding, int, int64) bool) int {
+func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	if validate == nil {
@@ -192,7 +191,7 @@ func nonFatalDiagnostics(writer io.Writer) (io.Writer, func()) {
 	return owned, func() { _ = owned.Close() }
 }
 
-func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File, diagnostics io.Writer, validate func(port.DesktopLifetimeBinding, int, int64) bool) int {
+func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	// The lifetime loop never blocks on stderr: a full pipe with a live but

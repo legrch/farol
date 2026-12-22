@@ -3,14 +3,13 @@ package process
 import (
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // deadlineWithoutNotification models an earlier deadline before cancellation is delivered.
@@ -91,7 +90,7 @@ func TestOpenNativeMissingBundle(t *testing.T) {
 	until, _ := ctx.Deadline()
 	fences := 0
 	err = Open(ctx, until, []string{"/usr/bin/open", "-a", bundle, "--args", "--farol-installed-update-relaunch={}"}, func(context.Context) error { fences++; return nil })
-	var failure *port.HelperRecoveryFailure
+	var failure *release.HelperRecoveryFailure
 	if !errors.As(err, &failure) || failure.Code != "launch_failed" || failure.Phase != "refused" || failure.Internal || failure.Uncertain || failure.Cause == nil {
 		t.Fatal("original Open child did not return a clean terminal failure", err)
 	}
@@ -135,7 +134,7 @@ func TestOpenNativeFinalFenceBounds(t *testing.T) {
 			if kind == "deadline" {
 				want = context.DeadlineExceeded
 			}
-			var failure *port.HelperRecoveryFailure
+			var failure *release.HelperRecoveryFailure
 			if fences != 2 || !errors.As(err, &failure) || !failure.Uncertain || !errors.Is(err, want) {
 				t.Fatalf("final fence published a stale terminal result: fences=%d err=%v", fences, err)
 			}

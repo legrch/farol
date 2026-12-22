@@ -153,7 +153,15 @@
       "task",
       "transport"
     ],
-    "GO_PORT_SHAPE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_PORT_SHAPE": [
+      "boot",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "transport"
+    ],
     "GO_PORT_IMPORT": [
       "boot",
       "chat",
@@ -334,7 +342,7 @@
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/release/app/port/desktop.go",
+      "file": "modules/release/app/ports/client/desktop.go",
       "detail": "Struct tag with a json: key"
     },
     {
@@ -2505,86 +2513,6 @@
     {
       "code": "GO_PORT_SHAPE",
       "file": "modules/computer/app/port/selftest_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/journal.go",
-      "detail": "Function JournalCode.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/probe.go",
-      "detail": "Function ProcessProbeFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Kind"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery.go",
-      "detail": "Function HelperRecoveryFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/recovery_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/update.go",
-      "detail": "Function Failure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterBound"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFail"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Uncertain"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterFailure.Unwrap"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterJoin"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function UpdaterLogCode"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater.go",
-      "detail": "Function updaterUnknown"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/release/app/port/updater_test.go",
       "detail": "Test file in a port package"
     },
     {

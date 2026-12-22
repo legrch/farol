@@ -6,13 +6,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/store"
+	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"sync"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 type fingerprint struct {
@@ -76,7 +75,7 @@ type Publisher struct {
 	closeFile func(int) error
 }
 
-var _ port.SlotBindingPublisher = (*Publisher)(nil)
+var _ store.SlotBindingPublisher = (*Publisher)(nil)
 
 func New(directory *os.File) (*Publisher, error) {
 	if directory == nil {
@@ -170,17 +169,17 @@ func (p *Publisher) read() ([]byte, error) {
 	}
 	return data, nil
 }
-func result(decision port.SlotBindingDecision, c string) (port.SlotBindingResult, error) {
-	return port.SlotBindingResult{Decision: decision, Code: c}, nil
+func result(decision store.SlotBindingDecision, c string) (store.SlotBindingResult, error) {
+	return store.SlotBindingResult{Decision: decision, Code: c}, nil
 }
 
-func (p *Publisher) Publish(ctx context.Context, data []byte) (port.SlotBindingResult, error) {
+func (p *Publisher) Publish(ctx context.Context, data []byte) (store.SlotBindingResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	refuse := func(c string) (port.SlotBindingResult, error) { return result(port.SlotBindingRefused, c) }
-	unknown := func() (port.SlotBindingResult, error) {
+	refuse := func(c string) (store.SlotBindingResult, error) { return result(store.SlotBindingRefused, c) }
+	unknown := func() (store.SlotBindingResult, error) {
 		p.uncertain = true
-		return result(port.SlotBindingUnknown, "slot_binding_publication_unconfirmed")
+		return result(store.SlotBindingUnknown, "slot_binding_publication_unconfirmed")
 	}
 	if p.uncertain {
 		return unknown()
@@ -210,7 +209,7 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (port.SlotBindingR
 		if ctx.Err() != nil {
 			return refuse("slot_binding_cancelled")
 		}
-		return result(port.SlotBindingConfirmed, "SLOT_BINDING_OK")
+		return result(store.SlotBindingConfirmed, "SLOT_BINDING_OK")
 	} else if !errors.Is(err, unix.ENOENT) {
 		return refuse("slot_binding_type")
 	}
@@ -338,5 +337,5 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (port.SlotBindingR
 	if p.checkpoint("ack-before") != nil || ctx.Err() != nil {
 		return unknown()
 	}
-	return result(port.SlotBindingConfirmed, "SLOT_BINDING_OK")
+	return result(store.SlotBindingConfirmed, "SLOT_BINDING_OK")
 }

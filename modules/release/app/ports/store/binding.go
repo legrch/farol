@@ -1,6 +1,8 @@
-package port
+package store
 
-import "context"
+import (
+	"context"
+)
 
 // SlotBindingDecision classifies only this immutable publication. Confirmation
 // grants no update admission, helper readiness or installation acceptance.
@@ -27,17 +29,3 @@ type SlotBindingPublisher interface {
 // handle D. The publisher borrows the handle and never closes it; a factory
 // that fails publishes nothing.
 type SlotBindingFactory[D any, P SlotBindingPublisher] func(D) (P, error)
-
-// HelperSlotBinding is the already validated request's immutable operation-slot
-// value. Encoding it observes no directory and grants no publication authority.
-type HelperSlotBinding struct {
-	OperationID, InstallLocation string
-	Source, Target               HelperBuild
-}
-
-// HelperSlotBindingCodec preserves the existing sorted compact ASCII JSON and
-// trailing newline, bounded to 8192 bytes. Composition supplies a trusted,
-// non-panicking, non-typed-nil codec; returned bytes are independently captured.
-type HelperSlotBindingCodec interface {
-	SlotBinding(HelperSlotBinding) ([]byte, error)
-}

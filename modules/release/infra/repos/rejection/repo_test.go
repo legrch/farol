@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/journal"
+	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,11 +15,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/journal"
-	"golang.org/x/sys/unix"
 )
 
 // Files, native metadata and syscalls are real disposable filesystem evidence.
@@ -25,13 +23,13 @@ import (
 type ownerFixture struct {
 	gate            sync.Mutex
 	op              release.Operation
-	binding         port.JournalDirectory
+	binding         release.JournalDirectory
 	unknown         bool
 	calls, retained int
 	verify          func(context.Context) error
 }
 
-func (o *ownerFixture) JournalGate() port.StateGate              { return &o.gate }
+func (o *ownerFixture) JournalGate() release.StateGate           { return &o.gate }
 func (o *ownerFixture) JournalUnknown(op release.Operation) bool { return o.unknown || op != o.op }
 func (o *ownerFixture) RetainJournalUnknown(op release.Operation) {
 	if op == o.op {
@@ -39,7 +37,7 @@ func (o *ownerFixture) RetainJournalUnknown(op release.Operation) {
 		o.retained++
 	}
 }
-func (o *ownerFixture) ReverifyJournal(ctx context.Context, op release.Operation, binding port.JournalDirectory) error {
+func (o *ownerFixture) ReverifyJournal(ctx context.Context, op release.Operation, binding release.JournalDirectory) error {
 	o.calls++
 	if op != o.op || binding != o.binding || o.unknown {
 		return errors.New("symbolic owner binding refused")
@@ -54,7 +52,7 @@ type fixture struct {
 	path     string
 	file     *os.File
 	owner    *ownerFixture
-	expected port.HelperIdentity
+	expected release.HelperIdentity
 	ctx      context.Context
 	until    time.Time
 }
@@ -86,7 +84,7 @@ func setup(t *testing.T) *fixture {
 	must(t, err)
 	t.Cleanup(func() { must(t, file.Close()) })
 	d, p := nativeState(t, path).identity(), nativeState(t, parent).identity()
-	o := &ownerFixture{op: op, binding: port.JournalDirectory{Device: d.Device, Inode: d.Inode, ParentDevice: p.Device, ParentInode: p.Inode}}
+	o := &ownerFixture{op: op, binding: release.JournalDirectory{Device: d.Device, Inode: d.Inode, ParentDevice: p.Device, ParentInode: p.Inode}}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return &fixture{path: path, file: file, owner: o, expected: nativeState(t, filepath.Join(path, failedName)).identity(), ctx: ctx, until: time.Now().Add(15 * time.Second)}
@@ -101,9 +99,9 @@ func (f *fixture) open(t *testing.T) *Repository {
 	t.Cleanup(func() { must(t, r.Close()) })
 	return r
 }
-func classified(t *testing.T, err error, code string, internal, unknown bool) *port.HelperRecoveryFailure {
+func classified(t *testing.T, err error, code string, internal, unknown bool) *release.HelperRecoveryFailure {
 	t.Helper()
-	f, ok := err.(*port.HelperRecoveryFailure)
+	f, ok := err.(*release.HelperRecoveryFailure)
 	if !ok || f == nil || f.Phase != "refused" || code != "" && f.Code != code || f.Internal != internal || f.Uncertain != unknown || !bounded(f.Code) {
 		t.Fatalf("classification: %#v want %s internal=%v unknown=%v", err, code, internal, unknown)
 	}
@@ -171,7 +169,7 @@ func TestConstructorBindingAndSafety(t *testing.T) {
 			if r != nil || err == nil {
 				t.Fatal("unsafe constructor admitted")
 			}
-			var failure *port.HelperRecoveryFailure
+			var failure *release.HelperRecoveryFailure
 			if !errors.As(err, &failure) || !bounded(failure.Code) {
 				t.Fatal("unclassified constructor error")
 			}
@@ -347,7 +345,7 @@ func TestActualReturnCleanupAndJournalGateRetention(t *testing.T) {
 				t.Fatal("failure plus cancellation provenance lost")
 			}
 			must(t, <-closing)
-			if !errors.Is(<-writing, port.JournalUnknown) {
+			if !errors.Is(<-writing, release.JournalUnknown) {
 				t.Fatal("journal cleared shared unknown")
 			}
 			calls := f.owner.calls
@@ -375,7 +373,7 @@ func TestOwnerFailureClassificationAndCancellationProvenance(t *testing.T) {
 			case "direct":
 				cause = refused
 			case "direct-owner-code":
-				cause = &port.HelperRecoveryFailure{Code: "route_changed", Phase: "refused"}
+				cause = &release.HelperRecoveryFailure{Code: "route_changed", Phase: "refused"}
 			case "opaque-cancel":
 				cause = fmt.Errorf("opaque cancellation: %w", context.Canceled)
 			case "opaque-refusal":
@@ -385,7 +383,7 @@ func TestOwnerFailureClassificationAndCancellationProvenance(t *testing.T) {
 			case "uncertain-join":
 				cause = errors.Join(failure("unknown", false, true, nil), context.Canceled)
 			case "malformed":
-				cause = &port.HelperRecoveryFailure{Code: "private\nvalue", Phase: "refused"}
+				cause = &release.HelperRecoveryFailure{Code: "private\nvalue", Phase: "refused"}
 			}
 			f.owner.verify = func(context.Context) error { cancel(); return cause }
 			err := r.Record(ctx, f.expected)
@@ -442,7 +440,7 @@ func TestJournalUnknownBlocksExistingAndNewRejectionConsumers(t *testing.T) {
 		return nil
 	}
 	_, err = j.CompareAndSwap(context.Background(), before.Revision, release.Journal{Operation: f.owner.op, Phase: "prepared"})
-	if !errors.Is(err, port.JournalUnknown) || !f.owner.unknown {
+	if !errors.Is(err, release.JournalUnknown) || !f.owner.unknown {
 		t.Fatal("journal uncertainty fixture did not retain")
 	}
 	count := f.owner.calls

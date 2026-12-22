@@ -5,14 +5,13 @@ package process
 import (
 	"context"
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
+	kitclock "github.com/legrch/farol/pkg/clock"
 	"io"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	kitclock "github.com/legrch/farol/pkg/clock"
 )
 
 type Clock struct{ kitclock.System }
@@ -84,7 +83,7 @@ func ValidOpenArguments(arguments []string) bool {
 // shortened by the reference's ten-second launch cap, never renewed.
 func Open(ctx context.Context, until time.Time, arguments []string, fence func(context.Context) error) error {
 	fail := func(internal bool, cause error) error {
-		return &port.HelperRecoveryFailure{Code: "launch_failed", Phase: "refused", Internal: internal, Uncertain: true, Cause: cause}
+		return &release.HelperRecoveryFailure{Code: "launch_failed", Phase: "refused", Internal: internal, Uncertain: true, Cause: cause}
 	}
 	if ctx == nil || until.IsZero() || fence == nil || !ValidOpenArguments(arguments) {
 		return fail(true, nil)
@@ -133,7 +132,7 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	if errors.As(err, &exit) && late == nil && after == nil && cmd.ProcessState != nil && cmd.ProcessState.Exited() && stdout.complete() && stderr.complete() {
 		// Actual terminal nonzero status with joined EOF is the reference's
 		// launch_failed result. Durable launch_requested is retained, no retry.
-		return &port.HelperRecoveryFailure{Code: "launch_failed", Phase: "refused", Cause: err}
+		return &release.HelperRecoveryFailure{Code: "launch_failed", Phase: "refused", Cause: err}
 	}
 	if err != nil || late != nil || after != nil || cmd.ProcessState == nil || !cmd.ProcessState.Exited() || !stdout.complete() || !stderr.complete() {
 		return fail(err != nil || after != nil, errors.Join(err, late, after))

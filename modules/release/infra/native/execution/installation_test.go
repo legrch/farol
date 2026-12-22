@@ -5,25 +5,25 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
+	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 	"os"
 	"path/filepath"
 	stdruntime "runtime"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/repos/codec"
-	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 )
 
 // Journal persistence and disposable filesystem observations are real. Rejection
 // here is a symbolic port, not record durability or installation authority.
 type rejectionFixture struct {
 	calls    int
-	expected port.HelperIdentity
+	expected release.HelperIdentity
 	record   func(context.Context) error
 }
 
-func (f *rejectionFixture) Record(ctx context.Context, expected port.HelperIdentity) error {
+func (f *rejectionFixture) Record(ctx context.Context, expected release.HelperIdentity) error {
 	f.calls++
 	f.expected = expected
 	if f.record != nil {
@@ -39,14 +39,14 @@ func installationFixture(t *testing.T) (*compositionFixture, *rejectionFixture) 
 	f.config.Rejection = rejection
 	return f, rejection
 }
-func installScope(f *compositionFixture, ctx context.Context, fn func(port.HelperInstallationRuntime) error) error {
+func installScope(f *compositionFixture, ctx context.Context, fn func(client.HelperInstallationRuntime) error) error {
 	return withInstallation(ctx, f.config, func(ctx context.Context) error { return ctx.Err() }, fn)
 }
 
 func TestPrepareCreatesOnlyOriginalAbsentJournalAndAllowsFollowingPhase(t *testing.T) {
 	f, rejection := installationFixture(t)
-	var escaped port.HelperInstallationRuntime
-	err := installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+	var escaped client.HelperInstallationRuntime
+	err := installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 		escaped = native
 		if err := native.Prepare(context.Background()); err != nil {
 			return err
@@ -79,7 +79,7 @@ func TestPrepareNeverAdoptsExistingOrInvalidJournal(t *testing.T) {
 				data, code = make([]byte, 8193), "journal_invalid"
 			}
 			f.put(t, data)
-			err := installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+			err := installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 				return native.Prepare(context.Background())
 			})
 			classified(t, err, code, false)
@@ -94,9 +94,9 @@ func TestPrepareNeverAdoptsExistingOrInvalidJournal(t *testing.T) {
 
 func TestPrepareFinalFenceCannotClearConfirmedPersistence(t *testing.T) {
 	f, _ := installationFixture(t)
-	cause := &port.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
+	cause := &release.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
 	original := f.config.Reverify
-	f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+	f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 		if err := original(ctx, request); err != nil {
 			return err
 		}
@@ -105,7 +105,7 @@ func TestPrepareFinalFenceCannotClearConfirmedPersistence(t *testing.T) {
 		}
 		return nil
 	}
-	err := installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+	err := installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 		return native.Prepare(context.Background())
 	})
 	classified(t, err, "slot_changed", true)
@@ -114,7 +114,7 @@ func TestPrepareFinalFenceCannotClearConfirmedPersistence(t *testing.T) {
 	}
 	f.physical(t, f.repo, "prepared")
 	called := false
-	err = installScope(f, context.Background(), func(port.HelperInstallationRuntime) error { called = true; return nil })
+	err = installScope(f, context.Background(), func(client.HelperInstallationRuntime) error { called = true; return nil })
 	classified(t, err, "recovery_attempt_unknown", true)
 	if called {
 		t.Fatal("fresh runtime cleared original owner unknown")
@@ -144,7 +144,7 @@ func TestRejectedTargetUsesCapturedPortOnceAndRetainsLaterFailure(t *testing.T) 
 	for _, kind := range []string{"complete", "repeat", "canceled", "opaque", "callback", "final-fence"} {
 		t.Run(kind, func(t *testing.T) {
 			f, rejection := installationFixture(t)
-			expected := port.HelperIdentity{Device: "1", Inode: "42"}
+			expected := release.HelperIdentity{Device: "1", Inode: "42"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			cause := errors.New("symbolic record result lost")
@@ -156,14 +156,14 @@ func TestRejectedTargetUsesCapturedPortOnceAndRetainsLaterFailure(t *testing.T) 
 			}
 			if kind == "final-fence" {
 				original := f.config.Reverify
-				f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+				f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 					if rejection.calls != 0 {
-						return &port.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused", Cause: cause}
+						return &release.HelperRecoveryFailure{Code: "lease_changed", Phase: "refused", Cause: cause}
 					}
 					return original(ctx, request)
 				}
 			}
-			err := installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+			err := installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 				err := native.RejectTarget(ctx, expected)
 				if err != nil {
 					return err
@@ -212,14 +212,14 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 			must(t, err)
 			identity := compositionIdentity(t, file)
 			must(t, file.Close())
-			expected := port.HelperIdentity{Device: identity.Device, Inode: identity.Inode}
+			expected := release.HelperIdentity{Device: identity.Device, Inode: identity.Inode}
 			repo, err := rejection.New(context.Background(), f.config.Files.Operation, f.owner.directory, operation(f.config.Request), f.owner, f.config.Until)
 			must(t, err)
 			t.Cleanup(func() { must(t, repo.Close()) })
 			f.config.Rejection = repo
-			cause := &port.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
+			cause := &release.HelperRecoveryFailure{Code: "slot_changed", Phase: "refused"}
 			original := f.config.Reverify
-			f.config.Reverify = func(ctx context.Context, request port.HelperRequest) error {
+			f.config.Reverify = func(ctx context.Context, request release.HelperRequest) error {
 				if err := original(ctx, request); err != nil {
 					return err
 				}
@@ -228,7 +228,7 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 				}
 				return nil
 			}
-			err = installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+			err = installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 				if err := native.Prepare(context.Background()); err != nil {
 					return err
 				}
@@ -257,7 +257,7 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 			}
 			if finalRefusal {
 				_, err = f.repo.CompareAndSwap(context.Background(), view.Revision, *view.Value)
-				if !errors.Is(err, port.JournalUnknown) {
+				if !errors.Is(err, release.JournalUnknown) {
 					t.Fatal("same journal owner cleared post-record uncertainty")
 				}
 			}
@@ -275,7 +275,7 @@ func TestQuitDiagnosticKeepsEveryJournalPhasePredecessorCompatible(t *testing.T)
 	f.config.QuitNote = "predecessor_drain_unconfirmed"
 	phases := []string{}
 	f.config.PhaseLog = func(phase, code string) { phases = append(phases, phase+":"+code) }
-	err := installScope(f, context.Background(), func(native port.HelperInstallationRuntime) error {
+	err := installScope(f, context.Background(), func(native client.HelperInstallationRuntime) error {
 		if err := native.Prepare(context.Background()); err != nil {
 			return err
 		}

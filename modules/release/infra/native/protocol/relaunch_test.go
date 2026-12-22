@@ -6,16 +6,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/modules/release/domain"
+	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
+	nativeprotocol "github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
-	nativeprotocol "github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
 func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testing.T) {
@@ -56,7 +56,7 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 			if err != nil {
 				t.Fatalf("real input parser refused oracle request: %v", err)
 			}
-			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, port.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart})
+			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, release.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart})
 			// Historical oracle refusals depended only on a removed private-path
 			// parameter. The same requests now select the admitted canonical slot.
 			if c.Error == "launch_image_unconfirmed" || c.Error == "launch_image_unexpected" {
@@ -95,7 +95,7 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 
 func TestRelaunchCodecBoundsEscapedBytesAndKeepsHintShape(t *testing.T) {
 	codec := nativeprotocol.JSONCodec{}
-	hint := port.HelperRelaunchHint{OperationID: strings.Repeat("a", 32), Action: "apply", Phase: "completed", BuildID: strings.Repeat("b", 64), Helper: port.HelperSelfIdentity{PID: 5678}}
+	hint := client.HelperRelaunchHint{OperationID: strings.Repeat("a", 32), Action: "apply", Phase: "completed", BuildID: strings.Repeat("b", 64), Helper: release.HelperSelfIdentity{PID: 5678}}
 	base, err := codec.Relaunch(hint)
 	if err != nil || strings.HasSuffix(string(base), "\n") {
 		t.Fatalf("hint encoding: %q %v", base, err)
@@ -106,19 +106,19 @@ func TestRelaunchCodecBoundsEscapedBytesAndKeepsHintShape(t *testing.T) {
 		t.Fatalf("exact byte boundary: %d %v", len(exact), err)
 	}
 	hint.Helper.ProcessStart += "x"
-	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
+	if _, err := codec.Relaunch(hint); err != client.ErrHelperSize {
 		t.Fatal("oversize hint accepted", err)
 	}
 	hint.Helper.ProcessStart = strings.Repeat("\x7f", 400)
-	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
+	if _, err := codec.Relaunch(hint); err != client.ErrHelperSize {
 		t.Fatal("escaped oversize hint accepted", err)
 	}
 	hint.Helper.ProcessStart = strings.Repeat("x", 2049)
-	if _, err := codec.Relaunch(hint); err != port.ErrHelperSize {
+	if _, err := codec.Relaunch(hint); err != client.ErrHelperSize {
 		t.Fatal("unbounded field accepted", err)
 	}
 	hint.Helper.ProcessStart = string([]byte{0xff})
-	if _, err := codec.Relaunch(hint); err != port.ErrHelperEncoding {
+	if _, err := codec.Relaunch(hint); err != client.ErrHelperEncoding {
 		t.Fatal("malformed Unicode accepted", err)
 	}
 	hint.Helper.ProcessStart = "<>&é😀\x7f\n"

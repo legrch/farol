@@ -3,18 +3,18 @@ package protocol_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
 type golden struct {
 	Name         string
-	Request      port.HelperCorrelation
+	Request      client.HelperCorrelation
 	Phase        string
 	Error        *string
 	Handoff      string
@@ -25,9 +25,9 @@ type golden struct {
 
 func TestSidecarPresentationSurvivesHandoffAndContinueCodec(t *testing.T) {
 	mode := "sidecar-only"
-	c := port.HelperCorrelation{OperationID: "fixture", RelaunchPresentation: &mode}
+	c := client.HelperCorrelation{OperationID: "fixture", RelaunchPresentation: &mode}
 	codec := protocol.JSONCodec{}
-	b, err := codec.Handoff(port.HelperHandoffFrame{Schema: "fixture", Phase: "waiting_for_exit", Correlation: c})
+	b, err := codec.Handoff(client.HelperHandoffFrame{Schema: "fixture", Phase: "waiting_for_exit", Correlation: c})
 	if err != nil || !bytes.Contains(b, []byte(`"relaunchPresentation":"sidecar-only"`)) {
 		t.Fatal("missing presentation in ACK", err)
 	}
@@ -73,13 +73,13 @@ func TestIndependentProducerAndObserverVectors(t *testing.T) {
 	codec := protocol.JSONCodec{}
 	for _, v := range goldens(t) {
 		t.Run(v.Name, func(t *testing.T) {
-			frame := port.HelperHandoffFrame{Schema: "farol.installed-update-handoff/1", Phase: v.Phase, Correlation: v.Request, Error: v.Error}
+			frame := client.HelperHandoffFrame{Schema: "farol.installed-update-handoff/1", Phase: v.Phase, Correlation: v.Request, Error: v.Error}
 			got, err := codec.Handoff(frame)
 			if len(v.Handoff) != v.HandoffBytes {
 				t.Fatal("invalid golden size")
 			}
 			if !v.Accepted {
-				if err != port.ErrHelperSize || got != nil {
+				if err != client.ErrHelperSize || got != nil {
 					t.Fatalf("oversized handoff = %d bytes, %v", len(got), err)
 				}
 			} else {
@@ -98,7 +98,7 @@ func TestIndependentProducerAndObserverVectors(t *testing.T) {
 			}
 			continued, err := codec.Continue([]byte(v.Continue))
 			if len(v.Continue) > 4096 {
-				if err != port.ErrHelperSize || !reflect.DeepEqual(continued, port.HelperContinueFrame{}) {
+				if err != client.ErrHelperSize || !reflect.DeepEqual(continued, client.HelperContinueFrame{}) {
 					t.Fatal("oversized continue accepted")
 				}
 			} else if err != nil || continued.Schema != "farol.installed-update-continue/1" || !reflect.DeepEqual(continued.Correlation, v.Request) {
@@ -200,7 +200,7 @@ func TestContinueRejectsIndependentMalformedFrames(t *testing.T) {
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
 			got, err := (protocol.JSONCodec{}).Continue([]byte(input))
-			if err != port.ErrHelperInput || !reflect.DeepEqual(got, port.HelperContinueFrame{}) {
+			if err != client.ErrHelperInput || !reflect.DeepEqual(got, client.HelperContinueFrame{}) {
 				t.Fatalf("malformed frame returned %#v, %v", got, err)
 			}
 		})
@@ -234,7 +234,7 @@ func TestContinueStructuralBoundaryAndOwnership(t *testing.T) {
 		if (err == nil) != (size <= 4096) {
 			t.Fatalf("continue size %d: %v", size, err)
 		}
-		if size > 4096 && err != port.ErrHelperSize {
+		if size > 4096 && err != client.ErrHelperSize {
 			t.Fatal("incorrect size classification", err)
 		}
 	}
@@ -264,16 +264,16 @@ func TestHandoffRejectsMalformedStringsInEveryPosition(t *testing.T) {
 	for i, name := range names {
 		t.Run(name, func(t *testing.T) {
 			errText := ""
-			f := port.HelperHandoffFrame{Correlation: port.HelperCorrelation{Predecessor: &port.HelperPredecessor{}, LeaseIdentity: &port.HelperIdentity{}}, Error: &errText}
+			f := client.HelperHandoffFrame{Correlation: client.HelperCorrelation{Predecessor: &release.HelperPredecessor{}, LeaseIdentity: &release.HelperIdentity{}}, Error: &errText}
 			c := &f.Correlation
 			p := c.Predecessor
 			fields := []*string{&f.Schema, &f.Phase, &c.OperationID, &c.Action, &c.Source.Digest, &c.Source.Version, &c.Source.BuildID, &c.Target.Digest, &c.Target.Version, &c.Target.BuildID, &c.ProcessStart, &p.Kind, &p.StartedAt, &p.LastQuitSHA256, &p.StateIdentity.Device, &p.StateIdentity.Inode, &c.LeaseIdentity.Device, &c.LeaseIdentity.Inode, f.Error}
 			for _, invalid := range []string{string([]byte{0xff}), strings.Repeat("x", 4097)} {
 				*fields[i] = invalid
 				got, err := (protocol.JSONCodec{}).Handoff(f)
-				want := port.ErrHelperEncoding
+				want := client.ErrHelperEncoding
 				if len(invalid) > 4096 {
-					want = port.ErrHelperSize
+					want = client.ErrHelperSize
 				}
 				if got != nil || err != want {
 					t.Fatalf("invalid string returned %d bytes, %v", len(got), err)
@@ -285,7 +285,7 @@ func TestHandoffRejectsMalformedStringsInEveryPosition(t *testing.T) {
 
 func TestHandoffDoesNotApplyPolicyOrRetainAliases(t *testing.T) {
 	empty := ""
-	f := port.HelperHandoffFrame{Schema: "unknown", Phase: "unknown", Correlation: port.HelperCorrelation{PID: -1, LeaseIdentity: &port.HelperIdentity{Device: "d"}}, Error: &empty}
+	f := client.HelperHandoffFrame{Schema: "unknown", Phase: "unknown", Correlation: client.HelperCorrelation{PID: -1, LeaseIdentity: &release.HelperIdentity{Device: "d"}}, Error: &empty}
 	codec := protocol.JSONCodec{}
 	got, err := codec.Handoff(f)
 	if err != nil {
@@ -304,7 +304,7 @@ func TestHandoffDoesNotApplyPolicyOrRetainAliases(t *testing.T) {
 
 // The closed codec failures keep the helper's published texts.
 func TestCodecFailureTextsAreUnchanged(t *testing.T) {
-	for want, err := range map[string]error{"helper_protocol_size": port.ErrHelperSize, "helper_protocol_input": port.ErrHelperInput, "helper_protocol_encoding": port.ErrHelperEncoding} {
+	for want, err := range map[string]error{"helper_protocol_size": client.ErrHelperSize, "helper_protocol_input": client.ErrHelperInput, "helper_protocol_encoding": client.ErrHelperEncoding} {
 		if err.Error() != want {
 			t.Fatalf("%v, want %s", err, want)
 		}

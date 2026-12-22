@@ -1,4 +1,4 @@
-package port
+package client
 
 // Desktop lifetime metadata grants observation custody, never update authority.
 type DesktopLifetimeBuild struct {
@@ -6,10 +6,12 @@ type DesktopLifetimeBuild struct {
 	Digest  string `json:"digest"`
 	Version string `json:"version"`
 }
+
 type DesktopLifetimeProcess struct {
 	PID   int    `json:"pid"`
 	Start string `json:"processStart"`
 }
+
 type DesktopLifetimeBinding struct {
 	Schema      string                 `json:"schema"`
 	OperationID string                 `json:"operationId"`

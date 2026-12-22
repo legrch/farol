@@ -3,22 +3,21 @@
 package desktop
 
 import (
-	"regexp"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
+	"regexp"
 )
 
 var operation = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var version = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$`)
 
-func validBuild(b port.DesktopLifetimeBuild) bool {
+func validBuild(b client.DesktopLifetimeBuild) bool {
 	return digest.Valid(b.BuildID) && digest.Valid(b.Digest) && len(b.Version) <= 128 && version.MatchString(b.Version)
 }
 
 // Valid uses values supplied by the native boundary, not an ambient clock.
 // The desktop retains the original helper readiness deadline across this hop.
-func Valid(b port.DesktopLifetimeBinding, desktop int, now int64) bool {
+func Valid(b client.DesktopLifetimeBinding, desktop int, now int64) bool {
 	return b.Schema == "farol.desktop-helper-lifetime/1" && operation.MatchString(b.OperationID) &&
 		(b.Action == "apply" || b.Action == "recover" || b.Action == "rollback") &&
 		(b.Location == "shared" || b.Location == "legacy") && validBuild(b.Source) && validBuild(b.Target) &&

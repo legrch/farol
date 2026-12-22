@@ -1,6 +1,8 @@
-package port
+package client
 
-import "context"
+import (
+	"context"
+)
 
 // DTOs belong to this consuming application boundary. Native adapters must map
 // their full accepted manifest/journal and retain exact identity behind Handle.
@@ -24,34 +26,23 @@ type Discovery struct{ Available bool }
 type Action uint8
 
 const (
-	Apply Action = iota + 1
-	Recover
-	Rollback
+	ActionApply Action = iota + 1
+	ActionRecover
+	ActionRollback
 )
 
 type Decision uint8
 
 const (
-	Accepted Decision = iota + 1
-	Blocked
-	Unknown
+	DecisionAccepted Decision = iota + 1
+	DecisionBlocked
+	DecisionUnknown
 )
 
 type Handoff struct {
 	Decision Decision
 	Code     string
 }
-
-// Failure is an explicit classified refusal. Unclassified adapter errors remain
-// uncertain at any boundary at which staging or dispatch may have occurred.
-type Failure struct {
-	Code             string
-	RecoveryRequired *bool
-}
-
-func (f *Failure) Error() string { return f.Code }
-
-type Clock interface{ NowMilliseconds() int64 }
 
 type Runtime interface {
 	// Reconcile observes/reverifies the same retained operation. No dispatch,

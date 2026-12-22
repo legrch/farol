@@ -8,24 +8,25 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+	"time"
 )
 
 // Dependencies are the updaters' effects and the application owners they
 // compose.
 type Dependencies struct {
-	Custody      port.UpdaterCustody
-	Installation port.UpdaterInstallation
-	Clock        port.UpdaterClock
-	Gates        port.UpdaterGates
-	Protocols    port.UpdaterProtocols
-	Milestones   port.UpdaterMilestones
+	Custody      client.UpdaterCustody
+	Installation client.UpdaterInstallation
+	Clock        client.UpdaterClock
+	Gates        capability.UpdaterGates
+	Protocols    capability.UpdaterProtocols
+	Milestones   capability.UpdaterMilestones
 	// Recovery is the policy owner of a live recover request alone.
-	Recovery port.HelperRecoveryPolicies
-	Waits    port.UpdaterWaits
+	Recovery capability.HelperRecoveryPolicies
+	Waits    capability.UpdaterWaits
 }
 
 // Service runs the release updaters.
@@ -69,7 +70,7 @@ func (s *Service) closed() closedDependencies {
 	custody := s.dependencies.Custody
 	return closedDependencies{
 		take:      custody.TakeClosed,
-		borrow:    func(l port.UpdaterLease, fn func() error) error { return l.Borrow(fn) },
+		borrow:    func(l client.UpdaterLease, fn func() error) error { return l.Borrow(fn) },
 		open:      custody.Open,
 		admission: custody.AdmitClosed,
 		ready:     s.ready,
@@ -94,10 +95,10 @@ func (s *Service) live() liveDependencies {
 }
 
 // measure observes this very process for a relaunch hint.
-func (s *Service) measure(ctx context.Context, until time.Time) (port.HelperSelfIdentity, error) {
+func (s *Service) measure(ctx context.Context, until time.Time) (release.HelperSelfIdentity, error) {
 	pid, probe, err := s.dependencies.Custody.Self()
 	if err != nil {
-		return port.HelperSelfIdentity{}, err
+		return release.HelperSelfIdentity{}, err
 	}
 	return s.dependencies.Waits.Measure(ctx, until, pid, probe, s.dependencies.Clock)
 }
@@ -124,7 +125,7 @@ func closedEntry(ctx context.Context, until time.Time, deps closedDependencies) 
 	// as the pre-ACK readiness scope holds it, so a readiness refusal still
 	// names it.
 	ready := deps.ready
-	deps.ready = func(c context.Context, m port.UpdaterMilestone, h helper) (port.UpdaterReadiness, error) {
+	deps.ready = func(c context.Context, m capability.UpdaterMilestone, h helper) (capability.UpdaterReadiness, error) {
 		if h.state != nil {
 			operationID = h.state.request.OperationID
 		}
@@ -133,7 +134,7 @@ func closedEntry(ctx context.Context, until time.Time, deps closedDependencies) 
 		}
 		return ready(c, m, h)
 	}
-	var result *port.UpdaterResult
+	var result *capability.UpdaterResult
 	var executeErr error
 	outer := withClosed(ctx, until, func(scope helper) error {
 		if scope.state != nil {
@@ -162,7 +163,7 @@ func liveEntry(ctx context.Context, until time.Time, deps liveDependencies) (out
 		}
 	}()
 	ready := deps.ready
-	deps.ready = func(c context.Context, m port.UpdaterMilestone, h helper) (port.UpdaterReadiness, error) {
+	deps.ready = func(c context.Context, m capability.UpdaterMilestone, h helper) (capability.UpdaterReadiness, error) {
 		if h.state != nil {
 			operationID = h.state.request.OperationID
 		}
@@ -171,7 +172,7 @@ func liveEntry(ctx context.Context, until time.Time, deps liveDependencies) (out
 		}
 		return ready(c, m, h)
 	}
-	var result *port.UpdaterResult
+	var result *capability.UpdaterResult
 	var executeErr error
 	outer := withLive(ctx, until, func(scope helper) error {
 		if scope.state != nil {

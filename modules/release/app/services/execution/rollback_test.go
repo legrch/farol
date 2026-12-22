@@ -2,10 +2,10 @@ package execution
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"reflect"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *testing.T) {
@@ -16,15 +16,15 @@ func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *t
 			if kind == "replacement" {
 				r.after = func(name string) {
 					if name == "matches" {
-						tree := r.trees[port.App]
+						tree := r.trees[client.EntryApp]
 						tree.identity.Inode = "303"
-						r.trees[port.App] = tree
+						r.trees[client.EntryApp] = tree
 					}
 				}
 			} else {
 				r.before = func(name string) error {
 					if name == "reject" {
-						return &port.HelperRecoveryFailure{Code: "record_unknown", Phase: "refused", Uncertain: true}
+						return &release.HelperRecoveryFailure{Code: "record_unknown", Phase: "refused", Uncertain: true}
 					}
 					return nil
 				}
@@ -35,12 +35,12 @@ func TestAutomaticRollbackNeverDisplacesReplacementOrCompletesWithoutRecord(t *t
 			}
 			if kind == "replacement" {
 				failureFixture(t, err, "target_uncertain", "new_installed", false, true)
-				if r.trees[port.App].identity.Inode != "303" || r.trees[port.Previous].build != r.request.Source {
+				if r.trees[client.EntryApp].identity.Inode != "303" || r.trees[client.EntryPrevious].build != r.request.Source {
 					t.Fatal("replacement displaced")
 				}
 			} else {
 				failureFixture(t, err, "record_unknown", "rollback_started", false, true)
-				if r.trees[port.App].build != r.request.Source || r.trees[port.Failed].build != r.request.Target {
+				if r.trees[client.EntryApp].build != r.request.Source || r.trees[client.EntryFailed].build != r.request.Target {
 					t.Fatal("failed target custody lost")
 				}
 			}
@@ -54,7 +54,7 @@ func TestManualRollbackRequiresTerminalPhaseAndPreservesFailedTarget(t *testing.
 			s, r := bindFixture(t, "rollback")
 			r.phase = phase
 			result, err := s.Rollback(context.Background(), RollbackCommand{})
-			if err != nil || result == nil || result.Result != (Result{Phase: "rolled_back"}) || r.reject || len(r.trees) != 2 || r.trees[port.App].build != r.request.Source || r.trees[port.Failed].build != r.request.Target {
+			if err != nil || result == nil || result.Result != (Result{Phase: "rolled_back"}) || r.reject || len(r.trees) != 2 || r.trees[client.EntryApp].build != r.request.Source || r.trees[client.EntryFailed].build != r.request.Target {
 				t.Fatalf("rollback=%#v err=%v state=%#v", result, err, r)
 			}
 			want := []string{"read", "entries", "verify:0:alpha-2", "verify:2:alpha-1", "write:rollback_started", "fence", "exchange:0:2", "fence", "rename:2:3", "verify:0:alpha-1", "write:rolled_back"}
@@ -75,11 +75,11 @@ func TestRollbackRefusesAmbiguousPhasePairAndIncompatiblePredecessor(t *testing.
 				r.phase = kind
 				code = "rollback_phase"
 			case "missing":
-				delete(r.trees, port.Previous)
+				delete(r.trees, client.EntryPrevious)
 			case "staged":
-				r.trees[port.Staged] = r.trees[port.Previous]
+				r.trees[client.EntryStaged] = r.trees[client.EntryPrevious]
 			case "failed":
-				r.trees[port.Failed] = r.trees[port.App]
+				r.trees[client.EntryFailed] = r.trees[client.EntryApp]
 			case "rejected":
 				r.reject = true
 			case "incompatible":

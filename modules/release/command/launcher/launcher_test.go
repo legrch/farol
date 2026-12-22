@@ -3,13 +3,12 @@ package launcher
 import (
 	"bytes"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"io"
 	"os"
 	"strings"
 	"testing"
 	"unsafe"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 type launch struct {
@@ -19,11 +18,11 @@ type launch struct {
 	input       *os.File
 	output      *os.File
 	diagnostics io.Writer
-	validate    func(port.DesktopLifetimeBinding, int, int64) bool
+	validate    func(client.DesktopLifetimeBinding, int, int64) bool
 }
 
 func (l *launch) run(code int) Launch {
-	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(port.DesktopLifetimeBinding, int, int64) bool) int {
+	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int {
 		l.calls++
 		l.executable, l.args, l.input, l.output, l.diagnostics, l.validate = executable, args, input, output, diagnostics, validate
 		return code
@@ -45,20 +44,20 @@ func executable(path string, err error) func() (string, error) {
 }
 
 // binding is accepted by the production policy at desktop 100, now 1000.
-func binding() port.DesktopLifetimeBinding {
-	build := func(seed string) port.DesktopLifetimeBuild {
+func binding() client.DesktopLifetimeBinding {
+	build := func(seed string) client.DesktopLifetimeBuild {
 		digest := strings.Repeat(seed, 64)
-		return port.DesktopLifetimeBuild{BuildID: digest, Digest: digest, Version: "1.2.3"}
+		return client.DesktopLifetimeBuild{BuildID: digest, Digest: digest, Version: "1.2.3"}
 	}
-	return port.DesktopLifetimeBinding{
+	return client.DesktopLifetimeBinding{
 		Schema:      "farol.desktop-helper-lifetime/1",
 		OperationID: "0123456789abcdef0123456789abcdef",
 		Action:      "apply",
 		Location:    "shared",
 		Source:      build("a"),
 		Target:      build("b"),
-		Predecessor: port.DesktopLifetimeProcess{PID: 100, Start: "start"},
-		Helper:      port.DesktopLifetimeProcess{PID: 200, Start: "start"},
+		Predecessor: client.DesktopLifetimeProcess{PID: 100, Start: "start"},
+		Helper:      client.DesktopLifetimeProcess{PID: 200, Start: "start"},
 		Deadline:    2000,
 	}
 }
@@ -125,10 +124,10 @@ func TestRunPassesTheLifetimeBindingPolicy(t *testing.T) {
 	if !spy.validate(binding(), 100, 1000) {
 		t.Error("policy refuses a valid binding")
 	}
-	for name, change := range map[string]func(*port.DesktopLifetimeBinding){
-		"schema":   func(b *port.DesktopLifetimeBinding) { b.Schema = "other" },
-		"expired":  func(b *port.DesktopLifetimeBinding) { b.Deadline = 1000 },
-		"same pid": func(b *port.DesktopLifetimeBinding) { b.Helper.PID = 100 },
+	for name, change := range map[string]func(*client.DesktopLifetimeBinding){
+		"schema":   func(b *client.DesktopLifetimeBinding) { b.Schema = "other" },
+		"expired":  func(b *client.DesktopLifetimeBinding) { b.Deadline = 1000 },
+		"same pid": func(b *client.DesktopLifetimeBinding) { b.Helper.PID = 100 },
 	} {
 		b := binding()
 		change(&b)

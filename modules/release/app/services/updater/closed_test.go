@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 )
 
@@ -32,21 +35,21 @@ type closedHelperFixture struct {
 	routesPreErr error
 	beforeRoutes func()
 	until        time.Time
-	captured     port.HelperRequest
+	captured     release.HelperRequest
 	slot         []byte
-	routesFiles  port.UpdaterFiles
+	routesFiles  client.UpdaterFiles
 	// Readiness seam: configured outcome plus what the seam observed.
 	readyErr, readyCause                   error
 	readyPanic                             any
-	readyResult                            port.UpdaterReadiness
+	readyResult                            capability.UpdaterReadiness
 	beforeReady                            func(context.Context)
 	readyCtx                               context.Context
 	readyHelper                            helper
 	readyCalls, framesAtReady, readyChecks int
-	readyMilestone                         port.UpdaterMilestone
+	readyMilestone                         capability.UpdaterMilestone
 	// Execution seam: what the symbolic executor was handed and its outcome.
 	execCalls int
-	execFn    func(context.Context, execution) (*port.UpdaterResult, error)
+	execFn    func(context.Context, execution) (*capability.UpdaterResult, error)
 }
 
 func closedHelperJSON(t *testing.T, v any) []byte {
@@ -118,7 +121,7 @@ func (c closedHelperFixtureChannels) Close() error {
 
 type closedHelperFixtureRoutes struct{ f *closedHelperFixture }
 
-func (r closedHelperFixtureRoutes) WithFiles(ctx context.Context, fn func(port.UpdaterFiles) error) error {
+func (r closedHelperFixtureRoutes) WithFiles(ctx context.Context, fn func(client.UpdaterFiles) error) error {
 	r.f.event("with-files")
 	if r.f.beforeRoutes != nil {
 		r.f.beforeRoutes()
@@ -155,7 +158,7 @@ func (a closedHelperFixtureAdmission) Close() error {
 	}
 	return a.f.admissionClose
 }
-func (f *closedHelperFixture) ready(ctx context.Context, m port.UpdaterMilestone, h helper) (port.UpdaterReadiness, error) {
+func (f *closedHelperFixture) ready(ctx context.Context, m capability.UpdaterMilestone, h helper) (capability.UpdaterReadiness, error) {
 	f.event("ready")
 	f.readyCalls++
 	f.readyCtx, f.readyHelper, f.readyMilestone = ctx, h, m
@@ -177,24 +180,24 @@ func (f *closedHelperFixture) ready(ctx context.Context, m port.UpdaterMilestone
 func (f *closedHelperFixture) deps() closedDependencies {
 	return closedDependencies{
 		ready: f.ready,
-		execute: func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
+		execute: func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
 			f.event("execute")
 			f.execCalls++
 			if f.execFn != nil {
 				return f.execFn(ctx, in)
 			}
-			return &port.UpdaterResult{Phase: "verified"}, nil
+			return &capability.UpdaterResult{Phase: "verified"}, nil
 		},
-		take: func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+		take: func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 			f.event("take")
 			return closedHelperFixtureInput{f}, closedHelperFixtureChannels{f}, fixtureLease{}, nil
 		},
-		borrow: func(_ port.UpdaterLease, fn func() error) error {
+		borrow: func(_ client.UpdaterLease, fn func() error) error {
 			f.event("borrow")
 			defer f.event("borrow-return")
 			return fn()
 		},
-		open: func(_ context.Context, r port.HelperRequest, u time.Time) (port.UpdaterRoutes, error) {
+		open: func(_ context.Context, r release.HelperRequest, u time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			f.captured = requestCopy(r)
 			if !u.Equal(f.until) {
@@ -202,7 +205,7 @@ func (f *closedHelperFixture) deps() closedDependencies {
 			}
 			return closedHelperFixtureRoutes{f}, nil
 		},
-		admission: func(files port.UpdaterFiles, _ port.UpdaterLease, r port.HelperRequest, b []byte, u time.Time) (port.UpdaterAdmission, error) {
+		admission: func(files client.UpdaterFiles, _ client.UpdaterLease, r release.HelperRequest, b []byte, u time.Time) (client.UpdaterAdmission, error) {
 			f.event("admission")
 			f.slot = append([]byte(nil), b...)
 			if !reflect.DeepEqual(r, f.captured) || files != f.routesFiles || !u.Equal(f.until) {
@@ -424,16 +427,16 @@ func TestClosedHelperDeterministicBoundaryRefusals(t *testing.T) {
 func TestClosedHelperDeterministicCopiedRetainedScope(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	var retained, copied helper
-	var r port.HelperRequest
+	var r release.HelperRequest
 	if err := f.run(context.Background(), func(s helper) error {
 		retained = s
 		copied = s
-		return copied.withFiles(context.Background(), func(_ context.Context, files port.UpdaterFiles, request port.HelperRequest, u time.Time) error {
+		return copied.withFiles(context.Background(), func(_ context.Context, files client.UpdaterFiles, request release.HelperRequest, u time.Time) error {
 			r = requestCopy(request)
 			if files != f.routesFiles || !u.Equal(f.until) {
 				t.Fatal("borrow/bound changed")
 			}
-			*request.LeaseIdentity = port.HelperIdentity{Device: "changed", Inode: "changed"}
+			*request.LeaseIdentity = release.HelperIdentity{Device: "changed", Inode: "changed"}
 			if !reflect.DeepEqual(r, s.state.request) {
 				t.Fatal("callback mutated captured request")
 			}
@@ -444,7 +447,7 @@ func TestClosedHelperDeterministicCopiedRetainedScope(t *testing.T) {
 	}
 	before := f.checks
 	closedHelperFailureCheck(t, retained.reverify(context.Background(), r))
-	closedHelperFailureCheck(t, copied.withFiles(context.Background(), func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error {
+	closedHelperFailureCheck(t, copied.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error {
 		t.Fatal("retained borrow ran")
 		return nil
 	}))
@@ -462,11 +465,11 @@ func TestClosedHelperDeterministicOneShotAndUnknown(t *testing.T) {
 				copy := s
 				r := requestCopy(s.state.request)
 				if mode == "copy-used" {
-					if e := s.withFiles(context.Background(), func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error { return nil }); e != nil {
+					if e := s.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error { return nil }); e != nil {
 						return e
 					}
 					before := f.checks
-					e := copy.withFiles(context.Background(), func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error {
+					e := copy.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error {
 						t.Fatal("second borrow")
 						return nil
 					})
@@ -560,13 +563,13 @@ func TestClosedHelperDeterministicCallbackJoinAndCleanupCauses(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, unblock := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	callback := errors.New("private-callback")
 	cleanup := []error{errors.New("private-input-close"), errors.New("private-channel-close"), errors.New("private-route-close"), errors.New("private-admission-close")}
 	f.inputClose, f.channelClose, f.routeClose, f.admissionClose = cleanup[0], cleanup[1], cleanup[2], cleanup[3]
 	go func() {
-		done <- f.run(ctx, func(helper) error { close(entered); <-release; return callback })
+		done <- f.run(ctx, func(helper) error { close(entered); <-unblock; return callback })
 	}()
 	<-entered
 	cancel()
@@ -575,7 +578,7 @@ func TestClosedHelperDeterministicCallbackJoinAndCleanupCauses(t *testing.T) {
 		t.Fatal("callback abandoned on cancellation")
 	case <-time.After(10 * time.Millisecond):
 	}
-	close(release)
+	close(unblock)
 	err := <-done
 	closedHelperFailureCheck(t, err, callback, cleanup[0], cleanup[1], cleanup[2], cleanup[3], context.Canceled)
 	closedHelperClosedOnce(t, f)
@@ -584,13 +587,13 @@ func TestClosedHelperDeterministicNativeJoin(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, unblock := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	native := errors.New("private-native")
 	f.beforeCheck = func() {
 		if f.checks == 1 {
 			close(entered)
-			<-release
+			<-unblock
 		}
 	}
 	f.failCheck = 1
@@ -603,7 +606,7 @@ func TestClosedHelperDeterministicNativeJoin(t *testing.T) {
 		t.Fatal("native return abandoned")
 	case <-time.After(10 * time.Millisecond):
 	}
-	close(release)
+	close(unblock)
 	closedHelperFailureCheck(t, <-done, native, context.Canceled)
 	closedHelperClosedOnce(t, f)
 }
@@ -613,7 +616,7 @@ func TestClosedHelperDeterministicPanicRetainsCause(t *testing.T) {
 		cause := errors.New("private-panic /never-in-public-text")
 		err := f.run(context.Background(), func(s helper) error {
 			if nested {
-				return s.withFiles(context.Background(), func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error { panic(cause) })
+				return s.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error { panic(cause) })
 			}
 			panic(cause)
 		})
@@ -623,17 +626,17 @@ func TestClosedHelperDeterministicPanicRetainsCause(t *testing.T) {
 }
 func TestClosedHelperDeterministicEnteredBorrowJoined(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, unblock := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	var scoped helper
 	closed := make(chan struct{})
 	go func() {
 		done <- f.run(context.Background(), func(s helper) error {
 			go func() {
-				_ = s.withFiles(context.Background(), func(context.Context, port.UpdaterFiles, port.HelperRequest, time.Time) error {
+				_ = s.withFiles(context.Background(), func(context.Context, client.UpdaterFiles, release.HelperRequest, time.Time) error {
 					scoped = s
 					close(entered)
-					<-release
+					<-unblock
 					return nil
 				})
 			}()
@@ -664,7 +667,7 @@ func TestClosedHelperDeterministicEnteredBorrowJoined(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("scope did not end")
 	}
-	close(release)
+	close(unblock)
 	closedHelperFailureCheck(t, <-done)
 	closedHelperClosedOnce(t, f)
 }
@@ -681,7 +684,7 @@ func TestClosedHelperDeterministicAcquireAndTakeFailure(t *testing.T) {
 	f = newClosedHelperFixture(t)
 	deps := f.deps()
 	take := deps.take
-	deps.take = func() (port.UpdaterInput, port.UpdaterChannels, port.UpdaterLease, error) {
+	deps.take = func() (client.UpdaterInput, client.UpdaterChannels, client.UpdaterLease, error) {
 		i, c, l, _ := take()
 		return i, c, l, cause
 	}
@@ -710,7 +713,7 @@ func TestClosedHelperDeterministicFreshCallbackContext(t *testing.T) {
 	defer cancel(nil)
 	cause := errors.New("private-original-cancellation")
 	err := f.run(ctx, func(s helper) error {
-		return s.withFiles(context.Background(), func(effective context.Context, _ port.UpdaterFiles, _ port.HelperRequest, _ time.Time) error {
+		return s.withFiles(context.Background(), func(effective context.Context, _ client.UpdaterFiles, _ release.HelperRequest, _ time.Time) error {
 			cancel(cause)
 			if effective.Err() != context.Canceled {
 				t.Fatal("fresh context lost original cancellation")
@@ -730,7 +733,7 @@ func TestClosedHelperDeterministicNoReadOnInvalidBounds(t *testing.T) {
 
 func TestClosedHelperDeterministicTypedNilCause(t *testing.T) {
 	f := newClosedHelperFixture(t)
-	var cause *port.UpdaterFailure
+	var cause *updaterdomain.Failure
 	closedHelperFailureCheck(t, f.run(context.Background(), func(helper) error { return cause }), cause)
 	closedHelperClosedOnce(t, f)
 }
@@ -738,9 +741,9 @@ func TestClosedHelperDeterministicTypedNilCause(t *testing.T) {
 // Readiness seam tests. The seam is symbolic: they prove ordering, refusal
 // containment, bound reuse and uncertainty retention, not the native journal,
 // app trees or Darwin custody (those belong to the production composition lane).
-func closedHelperReadyFailure(t *testing.T, err error) *port.UpdaterFailure {
+func closedHelperReadyFailure(t *testing.T, err error) *updaterdomain.Failure {
 	t.Helper()
-	var failure *port.UpdaterFailure
+	var failure *updaterdomain.Failure
 	if !errors.As(err, &failure) {
 		t.Fatal("failure lost its closed classification", err)
 	}
@@ -835,7 +838,7 @@ func TestClosedHelperReadinessErrorsAndNilResultAreContained(t *testing.T) {
 			case "uncertain":
 				f.readyErr = &executionapp.Failure{Code: "canceled", Phase: "refused", Uncertain: true, Cause: cause}
 			case "nil-result":
-				deps.ready = func(_ context.Context, _ port.UpdaterMilestone, helper helper) (port.UpdaterReadiness, error) {
+				deps.ready = func(_ context.Context, _ capability.UpdaterMilestone, helper helper) (capability.UpdaterReadiness, error) {
 					captured = helper
 					return nil, nil
 				}
@@ -1033,9 +1036,9 @@ func TestClosedHelperStillRefusesRecoverWithRelaunch(t *testing.T) {
 func TestClosedHelperExecutionCarriesNoRelaunchCapabilities(t *testing.T) {
 	f := newClosedHelperFixture(t)
 	var seen execution
-	f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+	f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 		seen = in
-		return &port.UpdaterResult{Phase: "verified"}, nil
+		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
 	err := f.run(context.Background(), func(s helper) error {
 		_, e := s.execute(context.Background())
@@ -1052,9 +1055,9 @@ func TestClosedHelperExecutionCarriesNoRelaunchCapabilities(t *testing.T) {
 func TestReleaseHelperLogClosedOrder(t *testing.T) {
 	recheck := 0
 	probe := newClosedHelperFixture(t)
-	probe.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+	probe.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 		recheck = probe.checks
-		return &port.UpdaterResult{Phase: "verified"}, nil
+		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
 	if _, exit := closedHelperEntryRun(t, probe); exit != 0 || recheck == 0 {
 		t.Fatal("control run", exit, recheck)
@@ -1074,7 +1077,7 @@ func TestReleaseHelperLogClosedOrder(t *testing.T) {
 		}, []string{"execution_recheck_started:", "execution_recheck_failed:lease_changed"}},
 		{"recheck-opaque", func(f *closedHelperFixture) { f.failCheck, f.checkErr = recheck, errors.New("private") }, []string{"execution_recheck_started:", "execution_recheck_failed:helper_failed"}},
 		{"execution-failure", func(f *closedHelperFixture) {
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 				return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
 			}
 		}, []string{"execution_recheck_started:", "execution_recheck_completed:"}},

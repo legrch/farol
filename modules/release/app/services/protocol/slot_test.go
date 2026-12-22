@@ -3,18 +3,17 @@ package protocol
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
-type slotCodecFunc func(port.HelperSlotBinding) ([]byte, error)
+type slotCodecFunc func(client.HelperSlotBinding) ([]byte, error)
 
-func (f slotCodecFunc) SlotBinding(v port.HelperSlotBinding) ([]byte, error) { return f(v) }
+func (f slotCodecFunc) SlotBinding(v client.HelperSlotBinding) ([]byte, error) { return f(v) }
 
 func TestSlotBindingCapturesOperationAndExplicitLocation(t *testing.T) {
 	for _, location := range []string{"legacy", "shared"} {
@@ -25,12 +24,12 @@ func TestSlotBindingCapturesOperationAndExplicitLocation(t *testing.T) {
 		*r.InstallLocation = "changed"
 		r.Source.Version = "changed"
 		data := []byte("independent encoded record")
-		var seen port.HelperSlotBinding
-		out, err := slotBinding(s, context.Background(), slotCodecFunc(func(v port.HelperSlotBinding) ([]byte, error) {
+		var seen client.HelperSlotBinding
+		out, err := slotBinding(s, context.Background(), slotCodecFunc(func(v client.HelperSlotBinding) ([]byte, error) {
 			seen = v
 			return data, nil
 		}))
-		want := port.HelperSlotBinding{OperationID: original.OperationID, InstallLocation: *original.InstallLocation, Source: original.Source, Target: original.Target}
+		want := client.HelperSlotBinding{OperationID: original.OperationID, InstallLocation: *original.InstallLocation, Source: original.Source, Target: original.Target}
 		if err != nil || !reflect.DeepEqual(seen, want) || string(out) != string(data) {
 			t.Fatal("lost original operation binding", seen, out, err)
 		}
@@ -61,10 +60,10 @@ func TestSlotBindingRefusalsAndFinalCancellation(t *testing.T) {
 	}{
 		{nil, nil, "slot_binding_invalid", false},
 		{[]byte(strings.Repeat("x", 8193)), nil, "slot_binding_invalid", false},
-		{nil, port.ErrHelperSize, "slot_binding_invalid", false},
+		{nil, client.ErrHelperSize, "slot_binding_invalid", false},
 		{nil, errors.New("private codec detail"), "internal", true},
 	} {
-		_, err := slotBinding(s, context.Background(), slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) { return tc.data, tc.err }))
+		_, err := slotBinding(s, context.Background(), slotCodecFunc(func(client.HelperSlotBinding) ([]byte, error) { return tc.data, tc.err }))
 		requireFailure(t, err, tc.code, tc.internal)
 	}
 	_, err := slotBinding(s, context.Background(), nil)
@@ -77,7 +76,7 @@ func TestSlotBindingRefusalsAndFinalCancellation(t *testing.T) {
 	requireFailure(t, err, "canceled", false)
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
-	_, err = slotBinding(s, ctx, slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) { cancel(); return []byte("bounded"), nil }))
+	_, err = slotBinding(s, ctx, slotCodecFunc(func(client.HelperSlotBinding) ([]byte, error) { cancel(); return []byte("bounded"), nil }))
 	requireFailure(t, err, "canceled", false)
 }
 
@@ -88,7 +87,7 @@ func TestSlotBindingCodecByteBoundIsNotRequestReachability(t *testing.T) {
 	for _, size := range []int{1, 8192, 8193} {
 		t.Run("bytes="+strconv.Itoa(size), func(t *testing.T) {
 			data := []byte(strings.Repeat("x", size))
-			out, err := slotBinding(s, context.Background(), slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) { return data, nil }))
+			out, err := slotBinding(s, context.Background(), slotCodecFunc(func(client.HelperSlotBinding) ([]byte, error) { return data, nil }))
 			if size > 8192 {
 				requireFailure(t, err, "slot_binding_invalid", false)
 				if out != nil {
@@ -112,7 +111,7 @@ func TestSlotBindingDeadlineDeliveredDuringCodecReturn(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Second))
 	defer cancel()
 	called := false
-	out, err := slotBinding(s, ctx, slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) {
+	out, err := slotBinding(s, ctx, slotCodecFunc(func(client.HelperSlotBinding) ([]byte, error) {
 		called = true
 		<-ctx.Done()
 		return []byte("late codec bytes"), nil
@@ -128,7 +127,7 @@ func TestSlotBindingClassifiesTheCodecFailure(t *testing.T) {
 	for _, row := range codecRows(map[string]string{"helper_protocol_size": "slot_binding_invalid"}) {
 		for _, canceled := range []bool{false, true} {
 			ctx, cancel := context.WithCancel(context.Background())
-			_, err := slotBinding(s, ctx, slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) {
+			_, err := slotBinding(s, ctx, slotCodecFunc(func(client.HelperSlotBinding) ([]byte, error) {
 				if canceled {
 					cancel()
 				}

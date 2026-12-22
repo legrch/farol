@@ -2,15 +2,15 @@ package protocol
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // BuildRelaunchArgumentsQuery names the settled phase and this helper.
 type BuildRelaunchArgumentsQuery struct {
 	Completion string
-	Helper     port.HelperSelfIdentity
+	Helper     release.HelperSelfIdentity
 }
 
 type BuildRelaunchArgumentsResult struct{ Arguments []string }
@@ -37,12 +37,12 @@ func (s *Service) BuildRelaunchArguments(ctx context.Context, query BuildRelaunc
 	if r.RelaunchPresentation != nil && (*r.RelaunchPresentation != "sidecar-only" || !r.Relaunch || r.Predecessor != nil) {
 		return nil, failure("launch_presentation")
 	}
-	hint, err := s.relaunch.Relaunch(port.HelperRelaunchHint{OperationID: r.OperationID, Action: r.Action, Phase: completion, BuildID: r.Target.BuildID, Helper: helper})
+	hint, err := s.relaunch.Relaunch(client.HelperRelaunchHint{OperationID: r.OperationID, Action: r.Action, Phase: completion, BuildID: r.Target.BuildID, Helper: helper})
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err == port.ErrHelperSize {
+		if err == client.ErrHelperSize {
 			return nil, failure("launch_hint_bound")
 		}
 		return nil, internal()

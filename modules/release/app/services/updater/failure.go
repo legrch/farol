@@ -1,9 +1,23 @@
 package updater
 
-import "github.com/legrch/farol/modules/release/app/port"
+import (
+	"context"
+	"errors"
 
-// fail wraps causes in the updater's one outer failure (port.UpdaterFail).
-func fail(uncertain bool, causes ...error) error { return port.UpdaterFail(uncertain, causes...) }
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
+)
+
+// interrupted answers for the bare value whether it is one of the two context
+// sentinels. Identity, never errors.Is: a value that only matches one is not it.
+func interrupted(err error) bool {
+	return err == context.Canceled || err == context.DeadlineExceeded
+}
+
+// fail wraps causes in the updater's one outer failure (updaterdomain.Fail).
+func fail(uncertain bool, causes ...error) error {
+	return updaterdomain.Fail(interrupted, uncertain, causes...)
+}
 
 // join is nil without a non-nil cause. A sent refused frame passes unchanged
 // through custody cleanup that itself succeeded; any other cause beside it
@@ -41,4 +55,25 @@ func call(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+type logged interface {
+	UpdaterLogCode() (string, bool)
+}
+
+// logCode is the code a helper log record carries for err: the first
+// execution failure's code, else the first recovery failure's code, else
+// helper_failed. It never logs native errors, request data or paths.
+func logCode(err error) string {
+	var execution logged
+	if errors.As(err, &execution) {
+		if code, ok := execution.UpdaterLogCode(); ok {
+			return code
+		}
+	}
+	var native *release.HelperRecoveryFailure
+	if errors.As(err, &native) && native != nil {
+		return native.Code
+	}
+	return "helper_failed"
 }

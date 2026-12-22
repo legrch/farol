@@ -3,22 +3,21 @@ package protocol
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
-var _ port.HelperRelaunchCodec = JSONCodec{}
+var _ client.HelperRelaunchCodec = JSONCodec{}
 
 // Relaunch preserves the Python hint's compact ASCII JSON, field order and
 // 2048-byte bound. It is a value encoder, not a process or startup admission.
-func (JSONCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
+func (JSONCodec) Relaunch(h client.HelperRelaunchHint) ([]byte, error) {
 	for _, text := range []string{h.OperationID, h.Action, h.Phase, h.BuildID, h.Helper.ProcessStart} {
 		if !utf8.ValidString(text) {
-			return nil, port.ErrHelperEncoding
+			return nil, client.ErrHelperEncoding
 		}
 		if len(text) > 2048 {
-			return nil, port.ErrHelperSize
+			return nil, client.ErrHelperSize
 		}
 	}
 	wire := struct {
@@ -36,7 +35,7 @@ func (JSONCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
 	if encoder.Encode(wire) != nil {
-		return nil, port.ErrHelperEncoding
+		return nil, client.ErrHelperEncoding
 	}
 	data := buffer.String()
 	return pythonASCII(data[:len(data)-1], 2048)
