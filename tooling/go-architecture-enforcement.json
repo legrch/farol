@@ -755,11 +755,6 @@
     },
     {
       "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/chat/app/services/inference/types.go",
-      "detail": "Catch-all production file name: types"
-    },
-    {
-      "code": "GO_CATCH_ALL_NAME",
       "file": "modules/task/app/services/currentsource/types.go",
       "detail": "Catch-all production file name: types"
     },
@@ -787,81 +782,6 @@
       "code": "GO_DTO_ALIAS",
       "file": "modules/computer/contracts/mutation/read.go",
       "detail": "DTO alias ReadResponse = ExecuteResponse"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/services/inference/credentials.go",
-      "detail": "File name outside the admitted vocabulary: credentials"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/catalogue/consumers.go",
-      "detail": "File name outside the admitted vocabulary: consumers"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/closedinspection.go",
-      "detail": "File name outside the admitted vocabulary: closedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/terminatedinspection.go",
-      "detail": "File name outside the admitted vocabulary: terminatedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspection.go",
-      "detail": "File name outside the admitted vocabulary: closedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspectionnative.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspectionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/closedlease.go",
-      "detail": "File name outside the admitted vocabulary: closedlease"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/inspectionfailure.go",
-      "detail": "File name outside the admitted vocabulary: inspectionfailure"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/inspectnative.go",
-      "detail": "File name outside the admitted vocabulary: inspectnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/inspectunsupported.go",
-      "detail": "File name outside the admitted vocabulary: inspectunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/native.go",
-      "detail": "File name outside the admitted vocabulary: native"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/planledger.go",
-      "detail": "File name outside the admitted vocabulary: planledger"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/preservationnative.go",
-      "detail": "File name outside the admitted vocabulary: preservationnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/lifecycle/preservationunsupported.go",
-      "detail": "File name outside the admitted vocabulary: preservationunsupported"
     },
     {
       "code": "GO_FILE_WORD",
@@ -945,77 +865,47 @@
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/catalogue/consumers.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/modelselection"
+      "file": "modules/chat/infra/catalogue/consumer.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/selection"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/planresponses/client.go",
+      "file": "modules/chat/infra/clients/openai/client.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/planresponses/consent.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/accountapproval"
+      "file": "modules/chat/infra/clients/openai/consent.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/planresponses/consent.go",
+      "file": "modules/chat/infra/clients/openai/consent.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/planresponses/deadline.go",
+      "file": "modules/chat/infra/clients/openai/deadline.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/clients/planresponses/stream.go",
+      "file": "modules/chat/infra/clients/openai/stream.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/contextsource/source.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/contextcheckpoint"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/contextsource/source.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/modelruntime/browser.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/accountapproval"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/planledger/ledger.go",
+      "file": "modules/chat/infra/ledger/ledger.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/planruntime/journal.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
+      "file": "modules/chat/infra/model/browser.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/approval"
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/planruntime/prepare.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/contextcheckpoint"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/planruntime/prepare.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/planruntime/runtime.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/repos/handoff/closedinspection.go",
+      "file": "modules/chat/infra/repos/handoff/closed.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
     },
     {
@@ -1025,8 +915,38 @@
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/chat/infra/repos/handoff/terminatedinspection.go",
+      "file": "modules/chat/infra/repos/handoff/terminated.go",
       "detail": "github.com/legrch/farol/modules/chat/app/services/handoff"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/runtime/journal.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/runtime/prepare.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/checkpoint"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/runtime/prepare.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/runtime/runtime.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/inference"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/source/source.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/checkpoint"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/chat/infra/source/source.go",
+      "detail": "github.com/legrch/farol/modules/chat/app/services/lifecycle"
     },
     {
       "code": "GO_INFRA_SERVICE",
@@ -1205,76 +1125,6 @@
     },
     {
       "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/app/services/accountapproval",
-      "detail": "Package name outside the admitted vocabulary: accountapproval"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/app/services/contextcheckpoint",
-      "detail": "Package name outside the admitted vocabulary: contextcheckpoint"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/app/services/emptyrecovery",
-      "detail": "Package name outside the admitted vocabulary: emptyrecovery"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/app/services/interruptedretirement",
-      "detail": "Package name outside the admitted vocabulary: interruptedretirement"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/app/services/modelselection",
-      "detail": "Package name outside the admitted vocabulary: modelselection"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/domain/contextbudget",
-      "detail": "Package name outside the admitted vocabulary: contextbudget"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/domain/modelselection",
-      "detail": "Package name outside the admitted vocabulary: modelselection"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/clients/planresponses",
-      "detail": "Package name outside the admitted vocabulary: planresponses"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/contextsource",
-      "detail": "Package name outside the admitted vocabulary: contextsource"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/modelruntime",
-      "detail": "Package name outside the admitted vocabulary: modelruntime"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/planledger",
-      "detail": "Package name outside the admitted vocabulary: planledger"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/planruntime",
-      "detail": "Package name outside the admitted vocabulary: planruntime"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/responses",
-      "detail": "Package name outside the admitted vocabulary: responses"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/chat/infra/results",
-      "detail": "Package name outside the admitted vocabulary: results"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
       "file": "modules/computer/app/services/settingsdelivery",
       "detail": "Package name outside the admitted vocabulary: settingsdelivery"
     },
@@ -1322,81 +1172,6 @@
       "code": "GO_PACKAGE_NAME",
       "file": "modules/task/infra/modelpolicy",
       "detail": "Package name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/lifecycle/browser.go",
-      "detail": "Behavior without browser_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/lifecycle/model.go",
-      "detail": "Behavior without model_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/lifecycle/observe.go",
-      "detail": "Behavior without observe_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/lifecycle/turn.go",
-      "detail": "Behavior without turn_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/contracts/conversation/authority.go",
-      "detail": "Behavior without authority_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/contracts/conversation/history.go",
-      "detail": "Behavior without history_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/handoff/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspectionunsupported.go",
-      "detail": "Behavior without closedinspectionunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/codec.go",
-      "detail": "Behavior without codec_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/inspectunsupported.go",
-      "detail": "Behavior without inspectunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/native.go",
-      "detail": "Behavior without native_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/preservation.go",
-      "detail": "Behavior without preservation_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/preservationunsupported.go",
-      "detail": "Behavior without preservationunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/lifecycle/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/unsupported.go",
-      "detail": "Behavior without unsupported_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -1512,36 +1287,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/modelpolicy/digest.go",
       "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspectioninterrupted_test.go",
-      "detail": "No closedinspectioninterrupted.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/closedinspectioninterruptednative_test.go",
-      "detail": "No closedinspectioninterruptednative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/nativeacceptance_test.go",
-      "detail": "No nativeacceptance.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/providercodec_test.go",
-      "detail": "No providercodec.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/readintent_test.go",
-      "detail": "No readintent.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/lifecycle/resultpublication_test.go",
-      "detail": "No resultpublication.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
