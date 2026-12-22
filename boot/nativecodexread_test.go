@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -685,7 +686,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	f.run.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

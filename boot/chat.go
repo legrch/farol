@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
@@ -134,7 +135,7 @@ func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch launch
 	if err != nil {
 		return err
 	}
-	r.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: r.journal, Browser: physical, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	r.chat, err = chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: r.journal, Browser: physical, Results: r.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 	if err != nil {
 		return err
 	}

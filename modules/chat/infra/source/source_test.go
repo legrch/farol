@@ -126,7 +126,7 @@ func owner(t *testing.T) (*lifecycle.Service, *browser, capability.ConversationI
 		t.Fatal(err)
 	}
 	browser := &browser{}
-	s, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: browser, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: browser, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
