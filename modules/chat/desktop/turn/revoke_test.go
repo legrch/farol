@@ -196,9 +196,56 @@ func TestChatAccountRevokeFailureAfterItsMarkIsUnknownAndNeverReplayed(t *testin
 	}
 }
 
+// A caller that leaves once its one attempt is spent must not leave the approval
+// active: no second attempt exists, so a later Send would disclose the prompt.
+func TestChatAccountRevokeWithdrawsAfterItsCallerLeaves(t *testing.T) {
+	for _, via := range []string{"before-first-send", "original", "successor"} {
+		t.Run(via, func(t *testing.T) {
+			for left := 1; ; left++ { // zero observations cancels before the mark
+				if left > 20 {
+					t.Fatal("revoke never completed")
+				}
+				ctx := context.Background()
+				f := newChatStartFixture(t)
+				started := f.startOrdinary(t, "leaving-start")
+				first := f.prepare(t, started.Handle)
+				target, selected, sends := first, started.Handle, 0
+				if via != "before-first-send" {
+					if err := first.Send(ctx, 10000); err != nil {
+						t.Fatal(err)
+					}
+					finishTurn(t, first.Conversation)
+					next := f.follow(t, started, "leaving-follow")
+					target, sends = f.prepare(t, next), 1
+					if via == "successor" {
+						selected = next
+					}
+				}
+				err := f.ingress.revokeAccount(&countdownContext{Context: ctx, left: left}, "leaving-revoke", wire.ChatHandleRequest{HandleId: selected.HandleId})
+				if sent := target.Send(ctx, 10000); sent != nil || f.physical.sends != sends {
+					t.Fatal("a departed caller left the approval active", left, err, sent, f.physical.sends)
+				}
+				assertRefusedSend(t, f.chatFixture, target.Conversation, target.Binding, sends)
+				if target.ID != first.ID {
+					if again := first.Send(ctx, 10000); again == nil || f.physical.sends != sends {
+						t.Fatal("the original handle disclosed after withdrawal", left, again)
+					}
+				}
+				if err == nil {
+					if left == 1 {
+						t.Fatal("no cancellation point followed the mark")
+					}
+					return
+				}
+				if err.Error() != "chat_account_revoke_unconfirmed" {
+					t.Fatal("a departed caller got another answer", left, err)
+				}
+			}
+		})
+	}
+}
+
 const chatRevokeCancellations = `refused chat_account_revoke_refused marked=0
-unknown CHAT_ACCOUNT_APPROVAL_CANCELLED marked=1
-unknown chat_account_revoke_unconfirmed marked=1
 unknown chat_account_revoke_unconfirmed marked=1`
 
 // The former 1,024-entry lifetime ledger refused work and then needed a

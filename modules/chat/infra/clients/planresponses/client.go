@@ -119,10 +119,10 @@ func (c *Client) Infer(ctx context.Context, credential inference.Credential, req
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		out := inference.Outcome{State: inference.Failed, Code: rejectedCode(response.StatusCode), HTTPStatus: response.StatusCode}
 		// Only fixed categories survive; a rejected request is never reissued.
+		var named inference.Code
 		raw, readErr := io.ReadAll(io.LimitReader(response.Body, MaxFrameBytes+1))
-		if readErr == nil && len(raw) <= MaxFrameBytes && validJSON(raw) {
+		if readErr == nil && len(raw) <= MaxFrameBytes && namesFailure(raw) {
 			var failure struct {
 				Error struct {
 					Code  string `json:"code"`
@@ -130,8 +130,15 @@ func (c *Client) Infer(ctx context.Context, credential inference.Credential, req
 				} `json:"error"`
 			}
 			if json.Unmarshal(raw, &failure) == nil {
-				out.Code = safeFailure(failure.Error.Code, failure.Error.Param, out.Code)
+				named = safeFailure(failure.Error.Code, failure.Error.Param, "")
 			}
+		}
+		out := inference.Outcome{State: inference.Failed, Code: named, HTTPStatus: response.StatusCode}
+		if !provesRefusal(response.StatusCode, named != "") {
+			out = uncertain(TransportUnknown, "")
+			out.HTTPStatus = response.StatusCode
+		} else if named == "" {
+			out.Code = rejectedCode(response.StatusCode)
 		}
 		return out
 	}
@@ -275,6 +282,30 @@ func requestBody(request inference.Dispatch) ([]byte, bool) {
 	}
 	raw, err := json.Marshal(payload)
 	return raw, err == nil && len(raw) <= inference.MaxInputBytes
+}
+
+// namesFailure admits an error body whose keys cannot be read two ways.
+func namesFailure(raw []byte) bool {
+	if !validJSON(raw) {
+		return false
+	}
+	object, ok := exactProtocolObject(raw, "error")
+	return ok && validProtocolError(object["error"])
+}
+
+// statusClientClosed is a gateway's own note that its client left first.
+const statusClientClosed = 499
+
+// A timeout or a gateway that got no answer cannot say whether the provider ran
+// the request, whatever body it carries. An unexpected success status may even
+// say that it did. Any other server error proves a refusal only by naming a
+// failure this client knows.
+func provesRefusal(status int, named bool) bool {
+	switch status {
+	case http.StatusRequestTimeout, statusClientClosed, http.StatusBadGateway, http.StatusGatewayTimeout:
+		return false
+	}
+	return status >= http.StatusMultipleChoices && (status < http.StatusInternalServerError || named)
 }
 
 func rejectedCode(status int) inference.Code {

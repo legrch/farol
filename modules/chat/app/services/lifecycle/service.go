@@ -81,6 +81,9 @@ type Handle struct {
 	sendAuthorization                              port.SendAuthorization
 	retained                                       *port.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
+	// Why an admitted conversation turn is not queued: Busy while its creator is
+	// still queueing it, then that creator's error. Protected by owner's gate.
+	unqueued error
 
 	// Bounded original source is separate from cleared one-shot Send input.
 	contextPrompt    string
@@ -203,11 +206,16 @@ func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest st
 		return nil, err
 	}
 	if existing := s.handles[binding.OperationID]; existing != nil {
-		if existing.fixed != binding || existing.digest != digest || existing.closed || (conversation != nil && existing.conversation != conversation) {
-			s.deps.Gate.Unlock()
+		defer s.deps.Gate.Unlock()
+		if conversation != nil {
+			if !existing.replays(binding, digest, conversation) {
+				return nil, turn.Conflict
+			}
+			return existing, nil
+		}
+		if existing.fixed != binding || existing.digest != digest || existing.closed {
 			return nil, turn.Conflict
 		}
-		s.deps.Gate.Unlock()
 		return existing, nil
 	}
 	if conversation != nil && conversation.previous != nil && conversation.root.latest != conversation.previous {
@@ -233,6 +241,7 @@ func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest st
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
+		h.unqueued = Busy
 		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
 		h.frames, err = stream.New(streamScope(binding), stream.DefaultLimits())
 		if err != nil {
@@ -546,6 +555,8 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	}
 	if publish {
 		switch m.entry.Kind {
+		case string(Enqueue):
+			m.handle.unqueued = nil
 		case "finish", "send-settled":
 			if m.retained != nil {
 				copy := *m.retained
