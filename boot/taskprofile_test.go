@@ -6,6 +6,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"fmt"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"runtime"
 	"strings"
@@ -613,6 +614,41 @@ func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *te
 			op, err := f.task.store.Lookup(context.Background(), "create")
 			if err != nil || op == nil || op.Settled {
 				t.Fatal("pending intention settled", op, err)
+			}
+		})
+	}
+}
+
+// A journal that could not be read cannot record another turn, so selecting one
+// is refused before anything is opened or registered.
+func TestTaskProfileRefusesSelectionOverAnUnreadableJournal(t *testing.T) {
+	for _, used := range []bool{false, true} {
+		t.Run(fmt.Sprint("retained=", used), func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			ctx := context.Background()
+			routes := 0
+			if used {
+				g := f.selectTurn(t, 1)
+				f.task.store.unreadable.Store(true)
+				if _, err := g.Observe(ctx); err == nil {
+					t.Fatal("unreadable journal not observed")
+				}
+				routes = 1
+			} else {
+				f.task.store.unreadable.Store(true)
+			}
+			in := f.input
+			in.Scope.TaskEpoch, in.Scope.TurnID = 2, "after-the-damage"
+			g, err := f.profile.SelectCodex(ctx, in.turn())
+			if g != nil {
+				t.Fatal("handle that can never work", err)
+			}
+			runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+			if got := f.profile.retained(); got.Routes != routes || got.Tasks != routes || len(f.profile.ownedClients()) != routes || f.task.pipe.launches.Load() != 0 {
+				t.Fatal("refused selection registered something", got)
+			}
+			if f.closed.Load() != 0 {
+				t.Fatal("refusal released the journal")
 			}
 		})
 	}

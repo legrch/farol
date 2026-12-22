@@ -217,6 +217,7 @@ func (*taskBudgetJournalTest) Observe(context.Context, port.Snapshot, task.Task)
 	return task.ErrState
 }
 func (*taskBudgetJournalTest) Fenced() bool                                    { return false }
+func (*taskBudgetJournalTest) Unreadable() bool                                { return false }
 func (*taskBudgetJournalTest) Invalidate(context.Context, port.Snapshot) error { return task.ErrState }
 
 type taskBudgetAuthorityTest struct{ binding task.Binding }

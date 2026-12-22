@@ -149,7 +149,8 @@ func (j *taskRuntimeTestMemory) Observe(_ context.Context, before port.Snapshot,
 	}
 	return nil
 }
-func (j *taskRuntimeTestMemory) Fenced() bool { return j.unreadable.Load() }
+func (j *taskRuntimeTestMemory) Fenced() bool     { return j.unreadable.Load() }
+func (j *taskRuntimeTestMemory) Unreadable() bool { return j.unreadable.Load() }
 func (j *taskRuntimeTestMemory) Invalidate(_ context.Context, before port.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

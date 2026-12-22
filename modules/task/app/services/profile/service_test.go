@@ -144,6 +144,7 @@ type fixture struct {
 	onJournal  func()
 	onRead     func()
 	parentErr  error
+	unreadable bool
 	asked      task.Action
 	onParent   func()
 
@@ -171,6 +172,7 @@ func (f *fixture) Owner(id string) (port.ProfileOwner, error) {
 	f.owners++
 	return &fixtureOwner{f: f, id: id}, nil
 }
+func (f *fixture) Unreadable() bool { return f.unreadable }
 func (f *fixture) Close() error {
 	f.events = append(f.events, "journal")
 	if f.onJournal != nil {

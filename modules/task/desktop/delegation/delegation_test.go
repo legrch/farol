@@ -83,7 +83,8 @@ func (j *delegationTestJournal) Observe(_ context.Context, _ port.Snapshot, next
 	}
 	return nil
 }
-func (*delegationTestJournal) Fenced() bool { return false }
+func (*delegationTestJournal) Fenced() bool     { return false }
+func (*delegationTestJournal) Unreadable() bool { return false }
 func (j *delegationTestJournal) Invalidate(context.Context, port.Snapshot) error {
 	j.snapshot.Task.Admission.State = task.AdmissionRevoked
 	j.snapshot.Revision++

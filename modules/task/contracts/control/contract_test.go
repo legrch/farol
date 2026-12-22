@@ -122,7 +122,8 @@ func (j *memory) Observe(_ context.Context, before port.Snapshot, next task.Task
 	}
 	return nil
 }
-func (*memory) Fenced() bool { return false }
+func (*memory) Fenced() bool     { return false }
+func (*memory) Unreadable() bool { return false }
 func (j *memory) Invalidate(_ context.Context, before port.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

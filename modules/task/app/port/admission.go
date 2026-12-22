@@ -45,9 +45,11 @@ type CurrentTaskAdmission interface {
 type AdmissionJournal interface {
 	Journal
 	Invalidate(context.Context, Snapshot) error
-	// Fenced answers from memory, without waiting for a writer or doing IO, that
-	// nothing more can be published. It never turns false again.
+	// Fenced and Unreadable answer from memory, without waiting for a writer or
+	// doing IO, and never turn false again. Fenced means nothing more can be
+	// published; Unreadable means a read of the retained state has failed.
 	Fenced() bool
+	Unreadable() bool
 }
 
 // SelectedJournal is one immutable trusted route on the task's owning journal.

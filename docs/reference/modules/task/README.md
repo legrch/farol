@@ -125,6 +125,8 @@ can no longer publish, the route was fenced, another turn took the binding or,
 except for the cancellation that revokes its own turn, admission was withdrawn.
 The intention is already durable at that point, so the outcome stays unknown.
 Damage that no operation has met yet is not detected: this check does no IO.
+A journal that failed a read also refuses every further turn selection with
+`TASK_RUNTIME_UNAVAILABLE`; earlier routes keep their retained reads.
 
 All journal writes fence inspection before IO. The state gate is released during
 persistence; an unsettled write exposes unavailable. Completion and revoke

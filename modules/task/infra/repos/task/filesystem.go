@@ -35,10 +35,17 @@ type Filesystem struct {
 	storage filesystemStorage
 	closed  bool
 	// Set under mu and read without it, since mu is held across IO.
-	fenced atomic.Bool
+	fenced, unreadable atomic.Bool
 }
 
-func (j *Filesystem) Fenced() bool { return j.fenced.Load() }
+func (j *Filesystem) Fenced() bool     { return j.fenced.Load() }
+func (j *Filesystem) Unreadable() bool { return j.unreadable.Load() }
+
+func (j *Filesystem) damaged() (*filesystemImage, error) {
+	j.fenced.Store(true)
+	j.unreadable.Store(true)
+	return nil, task.ErrUnknown
+}
 
 var _ port.AdmissionJournal = (*Filesystem)(nil)
 
@@ -102,13 +109,11 @@ func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 		j.fenced.Store(true)
 	}
 	if err != nil {
-		j.fenced.Store(true)
-		return nil, task.ErrUnknown
+		return j.damaged()
 	}
 	image, err := filesystemDecode(bytes)
 	if err != nil || image.ProfileID != j.profile {
-		j.fenced.Store(true)
-		return nil, task.ErrUnknown
+		return j.damaged()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
