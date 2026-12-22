@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-// @ts-ignore The promotion tool is an untyped ESM script, the twin of lease.ts.
+// @ts-expect-error Tooling deliberately runs as plain JavaScript.
 import * as tool from "../../../tooling/promotion-lease.mjs";
 import {
   acquirePromotionLease,
@@ -236,16 +236,22 @@ describe("promotion lease", () => {
   });
 
   it.each([
-    ["the desktop", acquirePromotionLease],
-    ["the promotion tool", tool.acquirePromotionLease],
+    ["the desktop", acquirePromotionLease, releasePromotionLease],
+    [
+      "the promotion tool",
+      tool.acquirePromotionLease,
+      tool.releasePromotionLease,
+    ],
   ] as const)(
     "%s takes a lease that still looks held for a moment after its release",
-    async (_name, acquire) => {
+    async (_name, acquire, release) => {
       const root = await userData();
       const held = await acquirePromotionLease(root, "gen-a", "promotion");
       const next = acquire(root, "gen-b", "admission");
       setTimeout(() => void releasePromotionLease(held!), 40);
-      expect(await next).not.toBeNull();
+      const lease = await next;
+      expect(lease).not.toBeNull();
+      await release(lease);
     },
   );
 

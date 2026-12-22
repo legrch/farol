@@ -494,7 +494,8 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
       if (
         keep.has(entry) ||
         entry === ADMISSION_LOCK ||
-        SHELL_MARKER.test(entry)
+        SHELL_MARKER.test(entry) ||
+        SHELL_HISTORY.test(entry)
       )
         continue;
       await fs.rm(path.join(this.directory, entry), { force: true });

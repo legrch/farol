@@ -81,7 +81,7 @@ export class PrivateMcpLifecycle {
 
   private async lock(exclusive: boolean, timeoutMs: number) {
     await this.ensure();
-    const deadline = Date.now() + Math.max(timeoutMs, RELEASED_LOCK_MS);
+    const deadline = Date.now() + (timeoutMs || RELEASED_LOCK_MS);
     for (;;) {
       try {
         const handle = await openLock(
