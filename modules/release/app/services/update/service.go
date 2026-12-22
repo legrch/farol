@@ -19,8 +19,11 @@ type Service struct {
 
 	state rules.State
 	calls uint64
-	// waiters holds the callers still waiting, so it is bounded by them.
-	waiters map[uint64]chan rules.Completion
+	// waiters holds the callers still waiting, under the call of the rules they
+	// wait for, so it is bounded by them.
+	waiters map[uint64]map[chan rules.Completion]struct{}
+	// running is the call of a Close or a normal Quit that has not completed.
+	running map[rules.CommandKind]uint64
 	// outbox holds the effects not handed out yet, in reduction order.
 	outbox []rules.Effect
 	// issued holds every effect still waiting for its answer.
@@ -49,7 +52,8 @@ func New(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers
 	return &Service{
 		clock: clock, timers: timers, gate: gate,
 		state:   rules.New(ports),
-		waiters: map[uint64]chan rules.Completion{},
+		waiters: map[uint64]map[chan rules.Completion]struct{}{},
+		running: map[rules.CommandKind]uint64{},
 		issued:  map[uint64]issued{},
 		ready:   make(chan struct{}, 1),
 		changed: make(chan struct{}, 1),
@@ -92,10 +96,13 @@ func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
 	}
 	for _, completion := range out.Completed {
 		s.drained = s.drained || completion.Command == rules.Close
-		if waiter, ok := s.waiters[completion.Call]; ok {
-			delete(s.waiters, completion.Call)
-			waiter <- completion // one buffered slot, filled once
+		if s.running[completion.Command] == completion.Call {
+			delete(s.running, completion.Command)
 		}
+		for waiter := range s.waiters[completion.Call] {
+			waiter <- completion // one buffered slot each, filled once
+		}
+		delete(s.waiters, completion.Call)
 	}
 	wake(s.ready)
 	return rules.Applied

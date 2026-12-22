@@ -38,3 +38,24 @@ func TestApplyOnQuitReturnsTheReceiptToEveryCaller(t *testing.T) {
 		t.Fatalf("quit %+v", got)
 	}
 }
+
+func TestCallersThatGaveUpOnAQuitLeaveNothingBehind(t *testing.T) {
+	f := setup(t, rules.Ports{ReadOnQuit: true, ApplyOnQuit: true})
+	f.retained()
+	var first, later, invalid rules.Receipt
+	p := f.quit(&first, 9_000)
+	handoff := f.take(rules.ApplyQuitting)
+	f.gaveUp(func() *pending { return f.quit(new(rules.Receipt), 9_000) })
+	// A request outside the closed shape is answered for itself.
+	f.quit(&invalid, -1).succeeds()
+	if invalid.Code != "UPDATE_QUIT_REQUEST_INVALID" {
+		t.Fatalf("receipt %+v", invalid)
+	}
+	q := f.quit(&later, 9_000)
+	f.answer(handoff.ID, rules.Handoff{Status: rules.Accepted})
+	p.succeeds()
+	q.succeeds()
+	if first.Status != rules.ReceiptAccepted || later != first {
+		t.Fatalf("receipts %+v %+v", first, later)
+	}
+}

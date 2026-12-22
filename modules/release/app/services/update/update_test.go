@@ -42,9 +42,14 @@ func (f *fixture) invariants() {
 		}
 		last = effect.ID
 	}
-	for _, waiter := range s.waiters {
-		if len(waiter) != 0 {
-			f.t.Error("a completed command still waits")
+	for call, joined := range s.waiters {
+		if len(joined) == 0 {
+			f.t.Errorf("call %d is waited for by nobody", call)
+		}
+		for waiter := range joined {
+			if len(waiter) != 0 {
+				f.t.Error("a completed command still waits")
+			}
 		}
 	}
 }

@@ -22,8 +22,12 @@ type StatusResult struct {
 func (s *Service) Status(context.Context, StatusQuery) (*StatusResult, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
+	pending := 0
+	for _, joined := range s.waiters {
+		pending += len(joined)
+	}
 	return &StatusResult{
 		View: s.state.View(), Quit: s.state.Quit(), HandoffSafe: s.state.HandoffSafe(),
-		Pending: len(s.waiters), Lost: s.lost,
+		Pending: pending, Lost: s.lost,
 	}, nil
 }

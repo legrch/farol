@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -113,4 +114,42 @@ func TestCloseReturnsOnlyAfterTheTimerOwner(t *testing.T) {
 	}
 	close(release)
 	p.succeeds()
+}
+
+// gaveUp joins a running command and gives up, many times over, and fails if any
+// of it stayed behind.
+func (f *fixture) gaveUp(join func() *pending) {
+	f.t.Helper()
+	before, waiting := f.service.state, f.status().Pending
+	for range 100 {
+		p := join()
+		p.cancel()
+		if err := p.result(); !errors.Is(err, context.Canceled) {
+			f.t.Fatalf("joiner %v", err)
+		}
+	}
+	if !reflect.DeepEqual(f.service.state, before) {
+		f.t.Fatal("the state grew with callers that gave up")
+	}
+	if got := f.status().Pending; got != waiting {
+		f.t.Fatalf("%d callers wait, %d did", got, waiting)
+	}
+}
+
+func TestCallersThatGaveUpOnACloseLeaveNothingBehind(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	f.offered()
+	download := f.call(f.download)
+	f.reply(rules.Publish, rules.Done{})
+	transfer := f.take(rules.Transfer)
+	first := f.call(f.close)
+	f.gaveUp(func() *pending { return f.call(f.close) })
+	later := f.call(f.close)
+	f.take(rules.CancelPending)
+	f.answer(transfer.ID, rules.Staged{Package: staged})
+	f.reply(rules.Retain, rules.Done{})
+	for _, p := range []*pending{first, later, download} {
+		p.succeeds()
+	}
+	f.call(f.close).succeeds()
 }
