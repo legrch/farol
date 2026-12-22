@@ -26,6 +26,7 @@ import (
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/runtime"
@@ -318,7 +319,7 @@ func newFixture(t *testing.T) *fixture {
 	selection := inference.Selection{Backend: inference.PlanBackend, Account: account, ConsentID: "consent", ConsentRevision: 1, Model: inference.ModelSelection{Slug: pin.Model, Effort: pin.Effort, CapabilityEvidence: pin.CapabilityRevision, CatalogueEpoch: pin.Epoch}}
 	binding := cb.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", AccountID: scope.AccountID, Provider: "openai", ModelID: pin.Model, Effort: pin.Effort, CapabilityEpoch: pin.CapabilityRevision}
 	f.source = &source{value: history(binding)}
-	f.context, err = cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
+	f.context, err = cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}, Codec: codec.Checkpoint{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -604,7 +605,7 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 						f.policy.Reserve.EstimatedTokens++
 					}
 				}
-				s, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
+				s, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}, Codec: codec.Checkpoint{}})
 				if err != nil {
 					t.Fatal(err)
 				}

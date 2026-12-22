@@ -1,10 +1,9 @@
 package checkpoint
 
 import (
-	"bytes"
-	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -61,14 +60,12 @@ func boundedWindow(w budget.Window) bool {
 // DecodeCheckpoint is an untrusted storage/import boundary. Closed decoding
 // rejects invented permission/instruction fields instead of interpreting them.
 // Semantic acceptance still requires Recover against the current original source.
-func DecodeCheckpoint(raw []byte) (budget.Checkpoint, error) {
-	if len(raw) == 0 || len(raw) > MaxCheckpointBytes || !utf8.Valid(raw) || !json.Valid(raw) {
+func DecodeCheckpoint(codec capability.CheckpointCodec, raw []byte) (budget.Checkpoint, error) {
+	if len(raw) == 0 || len(raw) > MaxCheckpointBytes || !utf8.Valid(raw) {
 		return budget.Checkpoint{}, domaincheckpoint.Invalid
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	var checkpoint budget.Checkpoint
-	if decoder.Decode(&checkpoint) != nil || checkpoint.Version != 1 || !opaque.Valid(checkpoint.ID) || !opaque.Valid(checkpoint.OperationID) || !boundedWindow(checkpoint.Window) {
+	checkpoint, err := codec.Decode(raw)
+	if err != nil || checkpoint.Version != 1 || !opaque.Valid(checkpoint.ID) || !opaque.Valid(checkpoint.OperationID) || !boundedWindow(checkpoint.Window) {
 		return budget.Checkpoint{}, domaincheckpoint.Invalid
 	}
 	return checkpoint, nil

@@ -11,6 +11,7 @@ import (
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/runtime"
@@ -23,7 +24,7 @@ func TestActualStrictWirePreflightRejectsProducerJSONBeforeOwnerEffects(t *testi
 			// This is actual original history, not an edited materialization. CONTEXT's
 			// JSON grammar accepts these; actual planresponses strict grammar refuses.
 			f.source.value.Events[5].Text = arguments
-			service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
+			service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}, Codec: codec.Checkpoint{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +98,7 @@ func TestRuntimePreservesOriginalInstructionWithoutInventingTurn(t *testing.T) {
 		events[i].Sequence++
 	}
 	f.source.value.Events = events
-	service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
+	service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}, Codec: codec.Checkpoint{}})
 	if err != nil {
 		t.Fatal(err)
 	}
