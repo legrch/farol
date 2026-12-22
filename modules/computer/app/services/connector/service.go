@@ -240,12 +240,19 @@ func (s *Service) WithCurrent(ctx context.Context, inspect func(*port.TaskBindin
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if ctx.Err() != nil {
-		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
 	if s.phase == unavailable || s.phase == withdrawn {
 		return failure()
 	}
-	return s.guarded(ctx, func() error {
+	// The guard reads a done request as lost host authority, which is terminal
+	// for this owner. A caller that gave up while the guard waited for its gates
+	// revokes nothing, so its cancellation is judged here, once the host is known
+	// to be current.
+	return s.guarded(context.WithoutCancel(ctx), func() error {
+		if ctx.Err() != nil {
+			return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+		}
 		if s.phase != active {
 			return inspect(nil)
 		}
