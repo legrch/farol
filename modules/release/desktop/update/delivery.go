@@ -53,8 +53,8 @@ func (a *Adapter) answer() desktop.Method {
 	}}
 }
 
-// progress observes a taken download. Nothing is queued here: the rules keep the
-// newest value and limit how often it is published.
+// progress observes a taken download. Nothing is queued here: the rules limit how
+// often a value is published and the service keeps one unread observation.
 func (a *Adapter) progress() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var body wire.ReleaseUpdateProgress
