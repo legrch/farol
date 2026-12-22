@@ -3,10 +3,12 @@ package protocol
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 )
 
 type parserFunc func(context.Context, []byte) (port.HelperRequest, error)
@@ -410,4 +412,119 @@ func relaunch(s *Service, ctx context.Context, completion string, helper port.He
 		return nil, err
 	}
 	return result.Arguments, nil
+}
+
+// The parser's refusal is matched only as the direct value it returns: a
+// wrapped or joined one stays internal. A concurrent cancellation wins.
+func TestBindClassifiesTheParserFailure(t *testing.T) {
+	typed := func(code string) error { return &inputapp.Failure{Code: code} }
+	for _, c := range []struct {
+		name     string
+		err      error
+		code     string
+		internal bool
+	}{
+		{"input", typed("input"), "input", false},
+		{"acceptance", typed("acceptance"), "acceptance", false},
+		{"canceled", typed("canceled"), "canceled", false},
+		{"unavailable", typed("unavailable"), "internal", true},
+		{"unknown", typed("private detail"), "internal", true},
+		{"wrapped", fmt.Errorf("private: %w", typed("input")), "internal", true},
+		{"joined", errors.Join(typed("input"), errors.New("private")), "internal", true},
+		{"nil", nil, "", false},
+	} {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+				if canceled {
+					cancel()
+				}
+				return requestFixture(), c.err
+			}), Codecs{Protocol: codecFixture{}})
+			cancel()
+			switch {
+			case canceled:
+				requireFailure(t, err, "canceled", false)
+			case c.err != nil:
+				requireFailure(t, err, c.code, c.internal)
+			case err != nil || s == nil:
+				t.Fatalf("%s: bound %v %v", c.name, s, err)
+			}
+			if (canceled || c.err != nil) && s != nil {
+				t.Fatalf("%s: refused binding published", c.name)
+			}
+		}
+	}
+}
+
+type codecRow struct {
+	name string
+	err  error
+	code string
+}
+
+// codecRows are the shared rows of every codec site; known maps each error
+// the site recognises to its refusal code. An empty code is internal.
+func codecRows(known map[string]string) []codecRow {
+	rows := []codecRow{}
+	for _, text := range []string{"helper_protocol_size", "helper_protocol_input", "helper_protocol_encoding"} {
+		rows = append(rows, codecRow{text, errors.New(text), known[text]})
+	}
+	size := errors.New("helper_protocol_size")
+	return append(rows,
+		codecRow{"unknown", errors.New("private adapter detail"), ""},
+		codecRow{"wrapped", fmt.Errorf("private: %w", size), ""},
+		codecRow{"joined", errors.Join(size, errors.New("private")), ""},
+		codecRow{"nil", nil, ""})
+}
+
+func requireRow(t *testing.T, row codecRow, canceled bool, err error) {
+	t.Helper()
+	switch {
+	case canceled:
+		requireFailure(t, err, "canceled", false)
+	case row.err == nil:
+		if err != nil {
+			t.Fatalf("%s: %v", row.name, err)
+		}
+	case row.code == "":
+		requireFailure(t, err, "internal", true)
+	default:
+		requireFailure(t, err, row.code, false)
+	}
+}
+
+func TestHandoffClassifiesTheCodecFailure(t *testing.T) {
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "handoff_size"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			s := bindFixture(t, requestFixture(), codecFixture{handoff: func(port.HelperHandoffFrame) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte("frame"), row.err
+			}})
+			_, err := handoff(s, ctx, ClosedPredecessorReady, nil)
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
+}
+
+func TestContinuationClassifiesTheCodecFailure(t *testing.T) {
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "continue_size", "helper_protocol_input": "continue_invalid"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			r := requestFixture()
+			s := bindFixture(t, r, codecFixture{continuation: func([]byte) (port.HelperContinueFrame, error) {
+				if canceled {
+					cancel()
+				}
+				return port.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, row.err
+			}})
+			err := continuation(s, ctx, []byte("frame"))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
 }

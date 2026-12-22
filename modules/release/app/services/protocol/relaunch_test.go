@@ -109,3 +109,21 @@ func TestRelaunchLegacyHasNoPrivatePathAndKeepsOriginalHome(t *testing.T) {
 		t.Fatalf("legacy route changed: %v %v", arguments, err)
 	}
 }
+
+func TestRelaunchClassifiesTheCodecFailure(t *testing.T) {
+	s := bindFixture(t, requestFixture(), codecFixture{})
+	helper := port.HelperSelfIdentity{PID: 5678, ProcessStart: "helper"}
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "launch_hint_bound"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			_, err := relaunch(s, ctx, "completed", helper, relaunchCodecFunc(func(port.HelperRelaunchHint) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte(`{}`), row.err
+			}))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
+}

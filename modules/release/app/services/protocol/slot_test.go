@@ -122,3 +122,20 @@ func TestSlotBindingDeadlineDeliveredDuringCodecReturn(t *testing.T) {
 		t.Fatal("late codec bytes escaped delivered deadline")
 	}
 }
+
+func TestSlotBindingClassifiesTheCodecFailure(t *testing.T) {
+	s := bindFixture(t, requestFixture(), codecFixture{})
+	for _, row := range codecRows(map[string]string{"helper_protocol_size": "slot_binding_invalid"}) {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			_, err := slotBinding(s, ctx, slotCodecFunc(func(port.HelperSlotBinding) ([]byte, error) {
+				if canceled {
+					cancel()
+				}
+				return []byte("bounded"), row.err
+			}))
+			cancel()
+			requireRow(t, row, canceled, err)
+		}
+	}
+}
