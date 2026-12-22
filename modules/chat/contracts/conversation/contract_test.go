@@ -443,7 +443,7 @@ func TestFacadeAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			revision = j.revision
-			if h, err := f.PromoteReadIntentAuthorized(ctx, r, i, a); h != nil || err == nil || j.revision != revision || b.sends != 0 {
+			if h, err := f.StageReadIntent(ctx, r, i, a); h != nil || err == nil || j.revision != revision || b.sends != 0 {
 				t.Fatal("typed nil promotion guard admitted", h, err)
 			} else {
 				assertConversationFailure(t, err, "CHAT_LIFECYCLE_INVALID")
