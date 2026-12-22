@@ -91,7 +91,10 @@ class FakeSocket extends EventEmitter {
     });
     return true;
   });
-  end = vi.fn((value?: string) => {
+  // The write outcome of the last reply; a test may report a late failure.
+  written: ((error?: Error | null) => void) | undefined;
+  end = vi.fn((value?: string, written?: (error?: Error | null) => void) => {
+    this.written = written;
     if (value !== undefined) this.write(value);
     queueMicrotask(() => {
       if (!this.peer.destroyed) this.peer.emit("end");
@@ -1007,6 +1010,54 @@ describe("impossible receipt signal (actual handlers, CPU boundaries)", () => {
     expect(f.onImpossible.mock.calls).toEqual([
       ["CALLER_RELAY_RECEIPT_UNKNOWN"],
     ]);
+  });
+
+  it("refuses a result whose ticket expires while its response is built", async () => {
+    const f = await signalled();
+    let reads = 0;
+    f.invokeOwned.mockResolvedValue({
+      ...f.known,
+      get onReceived() {
+        // The second read follows the last check of the ticket.
+        if (++reads === 2) vi.setSystemTime(Date.now() + lifetime + 1);
+        return f.onReceived;
+      },
+    });
+    const response = await f.invoke();
+    refused(response, "CALLER_RELAY_TICKET_EXPIRED");
+    expect(response).not.toHaveProperty("receipt");
+    f.turn.close();
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_TICKET_EXPIRED"],
+    ]);
+    expect(f.onReceived).not.toHaveBeenCalled();
+  });
+
+  it("signals once when the reply fails after its write began", async () => {
+    const f = await signalled();
+    await f.publish();
+    const { written } = connections[0]!.server;
+    written!(new Error("fixture late write failure"));
+    f.turn.close();
+    await vi.advanceTimersByTimeAsync(lifetime + 2);
+    expect(f.onImpossible.mock.calls).toEqual([
+      ["CALLER_RELAY_RECEIPT_UNKNOWN"],
+    ]);
+  });
+
+  it("lets an arrived receipt win over a late write failure", async () => {
+    const f = await signalled();
+    const receipt = await f.publish();
+    const { written } = connections[0]!.server;
+    f.onReceived.mockImplementation(async () => {
+      written!(new Error("fixture late write failure"));
+      return "acknowledged";
+    });
+    await rawRequest(receipt);
+    f.turn.close();
+    await vi.advanceTimersByTimeAsync(lifetime + 2);
+    expect(f.onReceived).toHaveBeenCalledTimes(1);
+    expect(f.onImpossible).not.toHaveBeenCalled();
   });
 
   it.each(["throw", "unknown"])(

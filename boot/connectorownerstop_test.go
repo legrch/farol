@@ -76,9 +76,9 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "backend-dead":
 				s.cancel()
 			case "pending-operation":
-				s.mutations.fixture().Records()["pending"] = &settingsMutationOperation{pending: true}
+				s.mutations.fixture().Put("pending", &settingsMutationOperation{Pending: true})
 			case "unknown-operation":
-				s.mutations.fixture().Records()["unknown"] = &settingsMutationOperation{}
+				s.mutations.fixture().Put("unknown", &settingsMutationOperation{})
 			case "missing-ledger":
 				s.mutations = nil
 			case "cancelled":

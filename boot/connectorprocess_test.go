@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -82,7 +83,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
 	var attempt *processsvc.Attempt
 	if original != nil {
-		attempt = original.process
+		attempt = original.Process
 	}
 	out, err := s.processConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
 	if err != nil {
@@ -269,8 +270,8 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 		s.mutations.fixture().Gate().Lock()
 		var waits []<-chan struct{}
 		for _, operation := range s.mutations.fixture().Records() {
-			if operation.process != nil && processsvc.Inspect(operation.process).CollectionDone != nil {
-				waits = append(waits, processsvc.Inspect(operation.process).CollectionDone)
+			if operation.Process != nil && processsvc.Inspect(operation.Process).CollectionDone != nil {
+				waits = append(waits, processsvc.Inspect(operation.Process).CollectionDone)
 			}
 		}
 		s.mutations.fixture().Gate().Unlock()
@@ -379,7 +380,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				s.mutations.fixture().Records()["file"] = &settingsMutationOperation{connectorScope: true, settled: true}
+				s.mutations.fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
@@ -625,3 +626,6 @@ func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorS
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
 	return processct.ConnectorCancel(s.processConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.processSlot(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 }
+
+// connectorShellRequest is the shell input the composed tests select with.
+type connectorShellRequest = port.ShellInput

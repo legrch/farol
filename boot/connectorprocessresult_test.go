@@ -108,7 +108,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
 				s.mutations.fixture().Gate().Lock()
-				s.mutations.fixture().Records()["process-operation"] = &settingsMutationOperation{connectorScope: true, process: processsvc.Fixture{PublishAttempted: true}.Attempt(), failure: connectorProcessUnknown()}
+				s.mutations.fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
 				s.mutations.fixture().Gate().Unlock()
 			}
 			switch fault {
@@ -146,7 +146,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			if (fault == "unknown-before" || fault == "withdraw-before" || fault == "original-before") && store.loads != 0 {
 				t.Fatal("preflight refusal entered repository")
 			}
-			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && s.mutations.fixture().Records()["process-operation"].settled {
+			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && s.mutations.fixture().Records()["process-operation"].Settled {
 				t.Fatal("saved bytes settled retained UNKNOWN")
 			}
 		})
@@ -204,7 +204,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 				}
 			} else {
 				var failure *processct.Failure
-				if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || s.mutations.fixture().Records()[start.OperationID].settled {
+				if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || s.mutations.fixture().Records()[start.OperationID].Settled {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
 			}
@@ -248,7 +248,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
 			}
 			record, snapshot := processSnapshot(s, start.OperationID)
-			guard := processsvc.Guard(s.processConnector(), selected, start.OperationID, record.process)
+			guard := processsvc.Guard(s.processConnector(), selected, start.OperationID, record.Process)
 			contract, _ := processct.New(snapshot.Service)
 			observer, err := contract.ConnectorObserver(guard, child)
 			if err != nil {
@@ -311,7 +311,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 					t.Fatal("lost ACK classification changed", got.err)
 				}
 			}
-			if (fault == "cancelled-read" || fault == "lease-deadline") && !s.mutations.fixture().Records()[start.OperationID].settled {
+			if (fault == "cancelled-read" || fault == "lease-deadline") && !s.mutations.fixture().Records()[start.OperationID].Settled {
 				t.Fatal("cancelled read tainted original publication")
 			}
 			if publisher.publishes != 1 || child.spawns != 1 || journal.reserves != 1 {

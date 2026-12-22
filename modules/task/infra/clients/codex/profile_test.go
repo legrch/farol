@@ -1,0 +1,167 @@
+package codex
+
+// Controlled pipe evidence only: no provider, process or native boundary.
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+type foreignSelection struct{ port.ProfileSelection }
+
+func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
+	s := testSelection()
+	sealed := ProfileSelection{Selection: s}
+	if sealed.Binding() != s.Binding || sealed.Follows() || SelectedProfile(sealed) != sealed {
+		t.Fatal(sealed)
+	}
+	sealed.Followup = authorityFollowup(s)
+	if !sealed.Follows() || SelectedProfile(sealed) != sealed {
+		t.Fatal(sealed)
+	}
+	if SelectedProfile(foreignSelection{sealed}) != (ProfileSelection{}) {
+		t.Fatal("foreign selection was adopted")
+	}
+}
+
+func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
+	original, _ := newFixture(t)
+	s := testSelection()
+	sealed := ProfileSelection{Selection: s, Followup: authorityFollowup(s)}
+	uncertain := errors.New("construction uncertain")
+	for name, c := range map[string]struct {
+		client *Client
+		err    error
+	}{"client": {original, nil}, "client-with-error": {original, uncertain}, "refused": {nil, uncertain}, "absent": {nil, nil}} {
+		clients := &ProfileClients{New: func(got Selection, q FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+			if got != s || q != sealed.Followup || grant == nil || dispatch == nil {
+				t.Fatal(name, "sealed pair or grants replaced")
+			}
+			return c.client, c.err
+		}}
+		handle, err := clients.Open(sealed, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
+		if err != c.err || (handle == nil) != (c.client == nil) || ProfileClient(handle) != c.client {
+			t.Fatal(name, handle, err)
+		}
+	}
+	// The native constructor refuses an invalid selection before any effect.
+	if handle, err := NativeProfileClients().Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatal(handle, err)
+	}
+}
+
+func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
+	refused := ProfileAuthority(SelectionAuthorityOptions{})
+	if a, err := refused(); a != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatal("refusal returned a handle", a, err)
+	}
+	snapshot := authoritySnapshot()
+	accepted := ProfileAuthority(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
+	a, err := accepted()
+	if err != nil || a == nil {
+		t.Fatal(a, err)
+	}
+	if b, err := a.Resolve(context.Background(), authorityRequest(snapshot)); err != nil || b != snapshot.Selection.Binding {
+		t.Fatal(b, err)
+	}
+}
+
+func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
+	ctx := context.Background()
+	snapshot := authoritySnapshot()
+	ref := control.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}
+	reads := 0
+	current, exact := snapshot, ref
+	var currentErr error
+	read := ProfileRead{Source: "publication", HostID: "cpu-host", ScratchRoot: "/cpu/scratch", ScratchDevice: 4, ScratchInode: 5,
+		Current: func(_ context.Context, host, scratch string) (AuthoritySnapshot, control.Reference, error) {
+			if host != "cpu-host" || scratch != "/cpu/scratch" {
+				t.Fatal("publication read over another selection", host, scratch)
+			}
+			reads++
+			return current, exact, currentErr
+		},
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:      func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
+	}
+	for _, unqualified := range []ProfileRead{{ScratchInode: 5}, {ScratchDevice: 4}} {
+		unqualified.Current = read.Current
+		if _, err := unqualified.Seal(ctx); err != task.ErrIdentity || reads != 0 {
+			t.Fatal("unqualified scratch was read", err)
+		}
+	}
+	currentErr = task.ErrUnknown
+	if _, err := read.Seal(ctx); err != task.ErrUnknown {
+		t.Fatal(err)
+	}
+	currentErr, reads = nil, 0
+	seal, err := read.Seal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qualified := snapshot.WithScratchIdentity(4, 5)
+	selected := ReadSelection(snapshot.Selection.Binding, ref)
+	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection {
+		t.Fatal("publication sealed differently", seal)
+	}
+	var fenced error
+	fences := 0
+	grant, err := seal.Authority(func(context.Context) error { fences++; return fenced })
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads = 0
+	if err := grant(ctx, qualified.Selection.Binding); err != nil || reads == 0 || fences != 2*reads {
+		t.Fatal("current read is not fenced on both sides", err, reads, fences)
+	}
+	exact.TurnID = "moved"
+	if err := grant(ctx, qualified.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("moved thread kept its grant", err)
+	}
+	exact, fenced, reads = ref, task.ErrUnavailable, 0
+	if err := grant(ctx, qualified.Selection.Binding); !errors.Is(err, task.ErrUnavailable) || reads != 0 {
+		t.Fatal("fenced lifetime was read", err, reads)
+	}
+
+	// The reader is bound to the sealed selection and the lifetime's grant.
+	client, _ := newFixture(t)
+	own := ReadSelection(client.selection.Binding, ref)
+	read.Current = func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
+		s := snapshot
+		s.Selection = client.selection
+		return s, ref, nil
+	}
+	read.ScratchDevice, read.ScratchInode = 4, 5
+	sealed, err := read.Seal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	granted := 0
+	reader, err := sealed.Reader(client, func(_ context.Context, b task.Binding) error {
+		granted++
+		if b != client.selection.Binding {
+			t.Fatal("grant asked for another binding")
+		}
+		return task.ErrState
+	})
+	if err != nil || granted != 0 {
+		t.Fatal(err)
+	}
+	if got := reader.(*SelectedThreadReader); got.selected != own {
+		t.Fatal(got.selected)
+	} else if err := got.recheck(ctx, own); err != task.ErrState || granted != 1 {
+		t.Fatal(err, granted)
+	} else if err := got.recheck(ctx, selectedthread.Selection{}); err != task.ErrIdentity || granted != 1 {
+		t.Fatal("foreign selection reached the grant", err)
+	}
+	if reader, err := sealed.Reader(nil, func(context.Context, task.Binding) error { return nil }); reader != nil || err == nil {
+		t.Fatal("reader without its client", reader, err)
+	}
+}

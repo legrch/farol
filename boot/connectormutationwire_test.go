@@ -264,7 +264,7 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	in := connectorWireWrite(t, s)
 	out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in)
-	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["operation"].settled {
+	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations.fixture().Records()["operation"].Settled {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
@@ -655,7 +655,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 	invalid := refused("invalid_ingress_request")
 	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
 		s.mutations.fixture().Gate().Lock()
-		s.mutations.fixture().Records()[id] = record
+		s.mutations.fixture().Put(id, record)
 		s.mutations.fixture().Gate().Unlock()
 	}
 	state := func(s *computerConnector, change func(*ledgerdomain.State)) {
@@ -707,7 +707,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "claimed", connectorWireWrite(t, s)
 		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), claimed: true},
 		{name: "write-duplicate", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "duplicate", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md"})
+			insert(s, "duplicate", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md"})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
 		}, want: unknown},
@@ -727,7 +727,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
 		}, want: desktop.Outcome{Status: "ok"}, claimed: true, effects: 1},
 		{name: "write-scratch-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "scratch", &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()})
+			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "behind-scratch", connectorWireWrite(t, s)
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
@@ -737,32 +737,32 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
 		}, want: unknown, claimed: true},
 		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "pending", &settingsMutationOperation{connectorScope: true, pending: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
+			insert(s, "pending", &settingsMutationOperation{ConnectorScope: true, Pending: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
 		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "other-path", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "other.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "other.md"}.Attempt()})
+			insert(s, "other-path", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "other.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "other.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "process", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", process: processsvc.Fixture{}.Attempt()})
+			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: processsvc.Fixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-settings-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "settings", &settingsMutationOperation{settled: true, workspace: "work", path: "note.md"})
+			insert(s, "settings", &settingsMutationOperation{Settled: true, Workspace: "work", Path: "note.md"})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "refused", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt(), failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
+			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt(), Failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
 		}, want: refused("AUTHORITY_PATH_DENIED")},
 		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "ownerless", &settingsMutationOperation{connectorScope: true, settled: true, workspace: "work", path: "note.md", mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
+			insert(s, "ownerless", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
 		}, want: refused("COMPUTER_INVALID_REQUEST")},
@@ -792,7 +792,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			}
 			if tc.name == "write-claimed-elsewhere" {
 				record, ok := ledgerRecord(s.mutations, "claimed")
-				if !ok || record.pending || !record.settled || record.connector != nil || journal.admits != 0 {
+				if !ok || record.Pending || !record.Settled || record.Mutation.Service() != nil || journal.admits != 0 {
 					t.Fatal("claim refusal left no settled record", record)
 				}
 				again := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read(s, "claimed", "note.md"))
@@ -840,8 +840,8 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations) != 1 {
 				t.Fatal("unknown outcome was retried", journal.admits, journal.saves, native.calls)
 			}
-			if record, _ := ledgerRecord(s.mutations, "uncertain"); record.settled || record.pending || s.mutations.freezeForRetirement() == nil {
-				t.Fatal("unknown outcome settled or retired", record.settled, record.pending)
+			if record, _ := ledgerRecord(s.mutations, "uncertain"); record.Settled || record.Pending || s.mutations.freezeForRetirement() == nil {
+				t.Fatal("unknown outcome settled or retired", record.Settled, record.Pending)
 			}
 		})
 	}

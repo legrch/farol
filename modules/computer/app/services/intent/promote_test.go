@@ -142,3 +142,15 @@ func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
 		}
 	}
 }
+
+func TestPromoteChecksTheCallerAfterTheFence(t *testing.T) {
+	w, receipt, _ := resolvedWorld(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The last fence check may wait: a caller that left meanwhile gets no handle.
+	w.hooks["retain"] = func() { w.hooks["active"] = cancel }
+	out, err := w.service.Promote(ctx, promoteCommand(receipt))
+	if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || w.poisoned != 1 {
+		t.Fatal(out, outcome(err), w.log)
+	}
+}

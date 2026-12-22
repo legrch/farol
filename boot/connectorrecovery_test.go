@@ -106,7 +106,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 	in.RecoveryFrom = nil
 	connectorOpen(t, s, "manual", in)
 	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
-	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations.fixture().Records()["original"] != record || record.settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
+	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations.fixture().Records()["original"] != record || record.Settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}
 }
@@ -122,7 +122,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
 	record := s.mutations.fixture().Records()[started.OperationId]
-	original := record.process
+	original := record.Process
 	in, disposition := closeRecoveryFixture(t, s, in)
 	if disposition != "settled" || processsvc.Inspect(original).Publication != publisher.digest {
 		t.Fatal("known process result did not settle Close", disposition)
@@ -153,7 +153,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	connectorEndpointOf(t, s).keep(t, s, in, opened.out)
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" ||
-		s.mutations.fixture().Records()[started.OperationId] != record || record.process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
+		s.mutations.fixture().Records()[started.OperationId] != record || record.Process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
 		t.Fatal("recovery changed original process result/control", out, err)
 	}
 }
@@ -164,30 +164,30 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
 			done := make(chan struct{})
 			close(done)
-			record := &settingsMutationOperation{settled: true}
+			record := &settingsMutationOperation{Settled: true}
 			want := "pending_operation"
 			switch mode {
 			case "pending":
-				record.pending = true
+				record.Pending = true
 			case "unknown":
-				record.settled, want = false, "operation_unknown"
+				record.Settled, want = false, "operation_unknown"
 			case "running":
-				record.process = processsvc.Fixture{CollectionDone: make(chan struct{})}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: make(chan struct{})}.Attempt()
 			case "cancelling":
-				record.process = processsvc.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
 			case "cancel-unknown":
-				record.process = processsvc.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
 				want = "operation_unknown"
 			case "collection-error":
-				record.process = processsvc.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
 				want = "operation_unknown"
 			case "capturing":
-				record.process = processsvc.Fixture{CollectionDone: done, Capturing: true}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: done, Capturing: true}.Attempt()
 			case "publication-unknown":
-				record.process = processsvc.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
+				record.Process = processsvc.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
 				want = "operation_unknown"
 			case "collector-missing":
-				record.process = processsvc.Fixture{}.Attempt()
+				record.Process = processsvc.Fixture{}.Attempt()
 				want = "operation_unknown"
 			case "frozen":
 				s.mutations.fixture().State().Frozen, want = true, "unavailable"
@@ -199,7 +199,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 				connectorEndpointOf(t, s).afterClose = func() { s.root.rootState().SetUnknown(true) }
 				want = "authority_unknown"
 			}
-			s.mutations.fixture().Records()["original"] = record
+			s.mutations.fixture().Put("original", record)
 			in, disposition := closeRecoveryFixture(t, s, in)
 			if disposition != want {
 				t.Fatalf("disposition %s, want %s", disposition, want)
@@ -212,7 +212,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			}
 			// Test-only repaired facts cannot restore the consumed automatic
 			// attempt: the refused retry is what shows the consumption.
-			record.pending, record.settled, record.process = false, true, nil
+			record.Pending, record.Settled, record.Process = false, true, nil
 			s.root.rootState().SetUnknown(false)
 			if out, err := s.Open(context.Background(), "recovery-retry", in); err == nil || out != nil || access.publications != 1 {
 				t.Fatal("refused recovery retried")
@@ -510,7 +510,7 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, answered)
 			}
 			s.mutations.fixture().Gate().Lock()
-			delete(s.mutations.fixture().Records(), "raced-pending")
+			s.mutations.fixture().Delete("raced-pending")
 			s.mutations.fixture().Gate().Unlock()
 			out, err = s.Open(context.Background(), "recovery-retry", retry)
 			if test.consumed != (err != nil) || access.publications != map[bool]int{false: 2, true: 1}[test.consumed] {
@@ -729,7 +729,7 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 	reserved := ledgerRecoveryReserved(s.mutations)
 	close(release)
 	edit := <-done
-	if !ok || !record.pending || !operationClaimed(s.root, "pending-edit") {
+	if !ok || !record.Pending || !operationClaimed(s.root, "pending-edit") {
 		t.Fatal("edit was not admitted and claimed before its effect")
 	}
 	if reserveErr == nil || reserved {
@@ -738,7 +738,7 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 	if edit.err != nil || edit.out == nil || edit.out.Phase != "completed" || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("refused recovery disturbed the admitted edit", edit.out, edit.err)
 	}
-	if record, ok = ledgerRecord(s.mutations, "pending-edit"); !ok || record.pending || !record.settled {
+	if record, ok = ledgerRecord(s.mutations, "pending-edit"); !ok || record.Pending || !record.Settled {
 		t.Fatal("completed edit did not settle its record")
 	}
 	if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); err != nil {
@@ -795,7 +795,7 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 				t.Fatal("cancelled edit disclosed a result", edit.out, edit.err)
 			}
 			record, recorded := ledgerRecord(s.mutations, "cancelled-edit")
-			if recorded != test.want.recorded || recorded && (record.pending || record.settled != test.want.settled) {
+			if recorded != test.want.recorded || recorded && (record.Pending || record.Settled != test.want.settled) {
 				t.Fatalf("cancelled edit left the wrong record: recorded=%v %#v", recorded, record)
 			}
 			if operationClaimed(s.root, "cancelled-edit") != test.want.recorded || (native.calls == 1) != test.want.effect || native.calls > 1 {

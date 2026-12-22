@@ -55,9 +55,6 @@ func (p Preview) Activated() bool { return p.c.activation != nil }
 // Account is the captured approval owner, nil before an approval.
 func (p Preview) Account() port.IntentAccount { return p.c.account }
 
-// SetAccount replaces the captured approval owner.
-func (p Preview) SetAccount(account port.IntentAccount) { p.c.account = account }
-
 // Approved is the published approval receipt, nil without one.
 func (p Preview) Approved() *Approved { return p.c.accountReceipt }
 

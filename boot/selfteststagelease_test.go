@@ -20,7 +20,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	lifetime, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), lifetime, map[string]*settingsMutationOperation{id: {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), lifetime, map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 
 func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {pending: true, path: mutation.ScratchPath(id), stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

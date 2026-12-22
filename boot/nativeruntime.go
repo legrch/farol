@@ -308,16 +308,17 @@ func (r *NativeRuntime) closeResources() error {
 	var failures []error
 	// Close admission under the ledger lock before joining native and terminal work.
 	if r.mutations != nil {
-		r.mutations.closeSelfTestStageAdmission()
+		_, _ = r.mutations.selftest.CloseStageAdmission(context.Background(), selftestsvc.CloseStageAdmissionCommand{})
 		_, _ = r.mutations.selftest.StopParent(context.Background(), selftestsvc.StopParentCommand{})
 	}
 	if r.stageOwner != nil {
 		failures = append(failures, r.stageOwner.Close())
 	}
 	if r.mutations != nil {
-		r.mutations.waitSelfTestStage()
+		_, _ = r.mutations.selftest.WaitStage(context.Background(), selftestsvc.WaitStageCommand{})
 		_, _ = r.mutations.selftest.WaitParent(context.Background(), selftestsvc.WaitParentCommand{})
-		failures = append(failures, r.mutations.closeSelfTestCustody())
+		_, err := r.mutations.selftest.CloseCustody(context.Background(), selftestsvc.CloseCustodyCommand{})
+		failures = append(failures, err)
 	}
 	failures = append(failures, r.closeCodexRead())
 	if r.ingress != nil {
@@ -328,7 +329,7 @@ func (r *NativeRuntime) closeResources() error {
 		failures = append(failures, r.connector.Shutdown())
 	}
 	if r.mutations != nil {
-		r.mutations.waitSelfTestCollectors()
+		_, _ = r.mutations.selftest.JoinCollectors(context.Background(), selftestsvc.JoinCollectorsCommand{})
 	}
 	if r.chat != nil {
 		failures = append(failures, r.chat.FreezeAdmissions(context.Background()))

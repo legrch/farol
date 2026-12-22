@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
@@ -85,9 +86,11 @@ func TestCurrentCodexSourceRetainsAuthorityAcrossSameChatFollowup(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := s.records[h.HandleId].input.Authority.(*codexTaskSourceAuthority)
-	renewed := s.records[next.HandleId].input.Authority.(*codexTaskSourceAuthority)
-	if original == renewed || original.selection != renewed.selection || original.parent == renewed.parent {
+	original := taskSelectorTurns(t, s)[h.HandleId].Turn.Authority.(*profile.Source)
+	renewed := taskSelectorTurns(t, s)[next.HandleId].Turn.Authority.(*profile.Source)
+	originalGrant, originalParent := original.Joined()
+	renewedGrant, renewedParent := renewed.Joined()
+	if original == renewed || originalGrant != renewedGrant || originalParent == renewedParent {
 		t.Fatal("follow-up replaced grant authority or retained stale parent peer")
 	}
 	second := s.surface.handles[next.HandleId]
@@ -149,7 +152,7 @@ func TestCurrentCodexSourceMissingWitnessCannotSelectOwner(t *testing.T) {
 	if h, err := s.BeginCurrentCodex(context.Background(), input); err == nil || h != nil {
 		t.Fatal("missing handoff witness selected")
 	}
-	if len(f.profile.tasks) != 0 || len(s.records) != 0 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.profile.retained().Tasks != 0 || len(taskSelectorTurns(t, s)) != 0 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
 		t.Fatal("unqualified source acquired owner or effect")
 	}
 }

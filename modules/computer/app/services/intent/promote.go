@@ -68,7 +68,9 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	// exact promotion is kept first, so that nothing is admitted in its place,
 	// and its handle is shown only while both still hold.
 	c.promoteInput, c.promoted = &in, &handle
-	if ctx.Err() != nil || !s.deps.Root.Active(c.fence) {
+	// Active waits for the fence, so the caller is checked after it.
+	active := s.deps.Root.Active(c.fence)
+	if ctx.Err() != nil || !active {
 		s.deps.Root.Poison()
 		return nil, errors.New("read_intent_promotion_unconfirmed")
 	}

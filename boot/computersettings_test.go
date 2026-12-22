@@ -730,6 +730,9 @@ func (n *settingsScriptedNative) Read(context.Context, port.ReadRequest) (*port.
 
 // settingsReadCall builds a fixture whose approval allows every read and calls
 // one Settings read through its registered method.
+func settingsRefused(out *desktop.Outcome, err error) bool {
+	return err == nil && out != nil && out.Status == "refused" && out.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && out.Data == nil
+}
 func settingsReadCall(t *testing.T, native port.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context, string) (*desktop.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
@@ -809,7 +812,7 @@ func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 
 // P10d pin. A read refreshes the approval before it takes the authority. Only
 // snapshot refreshes without a native workspace; no read refreshes on a dead
-// context, and a refused publication returns the store failure unchanged.
+// context, and a refusal that claimed nothing is a refused outcome.
 func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 	for _, read := range []string{"list", "inspect", "search", "snapshot"} {
 		t.Run(read, func(t *testing.T) {
@@ -820,24 +823,59 @@ func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 			}
 			root, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
 			root.native = nil
-			want := 0
-			if read == "snapshot" {
-				want = 1
-			}
-			if out, err := call(context.Background(), read); out != nil || !settingsUnavailable(err) || store.reads != want {
+			// Construction refuses a nil native workspace, so snapshot's
+			// selection refusal here is not typed and stays unclassified.
+			if out, err := call(context.Background(), read); read == "snapshot" {
+				if out != nil || !settingsUnavailable(err) || store.reads != 1 {
+					t.Fatal("without native", out, err, store.reads)
+				}
+			} else if !settingsRefused(out, err) || store.reads != 0 {
 				t.Fatal("without native", out, err, store.reads)
 			}
 			dead, cancel := context.WithCancel(context.Background())
 			cancel()
 			_, store, call = settingsReadCall(t, &settingsScriptedNative{size: 3})
-			if out, err := call(dead, read); out != nil || !settingsUnavailable(err) || store.reads != 0 {
+			if out, err := call(dead, read); !settingsRefused(out, err) || store.reads != 0 {
 				t.Fatal("dead context", out, err, store.reads)
 			}
 			// A refused refresh ends the read before the authority.
 			_, store, call = settingsReadCall(t, &settingsScriptedNative{size: 3})
 			store.status.Generation = 9
-			if out, err := call(context.Background(), read); out != nil || !settingsUnavailable(err) || store.reads != 1 {
+			if out, err := call(context.Background(), read); !settingsRefused(out, err) || store.reads != 1 {
 				t.Fatal("refused refresh", out, err, store.reads)
+			}
+		})
+	}
+}
+
+// A read that starts just after a withdrawal claimed and wrote nothing, so the
+// desktop must receive a refusal, not the unknown outcome that blocks it. A
+// root that is already uncertain stays unknown.
+func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
+	for _, read := range []string{"list", "inspect", "search", "snapshot"} {
+		t.Run(read, func(t *testing.T) {
+			root, store, native, request := settingsFixture(t)
+			var in any = request
+			switch read {
+			case "search":
+				in = wire.ComputerSettingsSearchRequest{Publication: request.Publication, WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
+			case "snapshot":
+				in = wire.ComputerSettingsSnapshotRequest{Publication: request.Publication, WorkspaceId: "work", RelativePath: "note.md"}
+			}
+			body, _ := json.Marshal(in)
+			method := root.Methods()["computer.settings."+read]
+			call := desktop.Request{RequestID: "request", Body: body}
+			_, _ = root.rootState().Withdraw()
+			out, err := method.Handle(context.Background(), call)
+			if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
+				t.Fatalf("withdrawn read: %+v %v", out, err)
+			}
+			root.rootState().SetUnknown(true)
+			if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
+				t.Fatalf("uncertain root reported as known: %+v %v", out, err)
+			}
+			if native.calls != 0 || store.revision != 4 {
+				t.Fatal("refused read reached IO", native.calls, store.revision)
 			}
 		})
 	}

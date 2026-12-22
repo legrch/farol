@@ -162,11 +162,11 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	}
 	runtime.mutations.fixture().State().Reserved = false
 	// A prior unconfirmed attempt must not admit another filesystem effect.
-	runtime.mutations.fixture().Records()["earlier"] = &settingsMutationOperation{pending: true, stage: selftestsvc.AttemptFixture{}.Attempt()}
+	runtime.mutations.fixture().Put("earlier", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || result != nil || runtime.mutations.fixture().Records()[id] != nil {
 		t.Fatal("unconfirmed previous operation admitted a scratch attempt")
 	}
-	delete(runtime.mutations.fixture().Records(), "earlier") // Only the test's synthetic ledger entry.
+	runtime.mutations.fixture().Delete("earlier") // Only the test's synthetic ledger entry.
 	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
 	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || result.Receipt == nil || !result.Receipt.Directory.Valid() {
 		t.Fatalf("scratch: %#v %v ledger-entries=%d scratch-admitted=%v", result, err, len(runtime.mutations.fixture().Records()), runtime.mutations.fixture().Records()[id] != nil)
@@ -524,7 +524,7 @@ func TestNativeScratchRunRetainsFixtureForUnverifiedTestDescendants(t *testing.T
 		t.Fatalf("create %#v %v", created, err)
 	}
 	runtime.mutations.fixture().Gate().Lock()
-	runtime.mutations.fixture().Records()["synthetic-test-process"] = &settingsMutationOperation{settled: true, run: run.Owner(), process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()}
+	runtime.mutations.fixture().Put("synthetic-test-process", &settingsMutationOperation{Settled: true, Run: run.Owner(), Process: processsvc.Fixture{Publication: "durable", Result: &processsvc.TerminalResult{Intent: processsvc.Intent{Seal: processsvc.Seal{Write: false}}, Observation: processsvc.Observation{GroupCleanup: processsvc.CleanupConfirmed, DescendantCleanup: processsvc.CleanupUnverified}}}.Attempt()})
 	runtime.mutations.fixture().Gate().Unlock()
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
 	if err == nil || cleaned != nil {
@@ -837,11 +837,11 @@ func TestNativeScratchPreclaimedIDSettlesTheClaimRefusal(t *testing.T) {
 	settled := func(step string, want error) settingsMutationOperation {
 		t.Helper()
 		record, found := ledgerRecord(runtime.mutations, id)
-		if !found || ledgerSize(runtime.mutations) != 1 || record.pending || !record.settled || record.failure == nil || want != nil && record.failure != want || record.stage == nil || record.run != nil {
+		if !found || ledgerSize(runtime.mutations) != 1 || record.Pending || !record.Settled || record.Failure == nil || want != nil && record.Failure != want || record.Stage == nil || record.Run != nil {
 			t.Fatalf("%s: not exactly one settled failure record: %#v", step, record)
 		}
 		select {
-		case <-selftestsvc.AttemptFixtureOf(record.stage).Done:
+		case <-selftestsvc.AttemptFixtureOf(record.Stage).Done:
 		default:
 			t.Fatalf("%s: the attempt channel is open", step)
 		}
@@ -883,4 +883,10 @@ func TestNativeScratchPreclaimedIDSettlesTheClaimRefusal(t *testing.T) {
 	if observed := observe(); observed != refusal {
 		t.Fatal("observation changed after replay", observed)
 	}
+}
+
+// selection is the owner selection of one original operation, for a test that
+// reads the journal beside the composed owner.
+func (s *SettingsMutationIngress) selection(operation string, generation uint64) mutationsvc.OwnerSelection {
+	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID, ComputerGeneration: generation}
 }
