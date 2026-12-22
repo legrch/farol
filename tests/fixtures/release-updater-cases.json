@@ -2,15 +2,25 @@
   "schema": "farol.release-updater-cases/1",
   "about": [
     "Decisions of the installed updater, replayed against InstalledUpdater (TypeScript) and later against the Go controller.",
-    "A case starts with an updater that is not initialized, at clock 1000, with the listed optional ports; `given` names ports and steps replayed first.",
-    "Without a read port the view carries no such preference; `notice` receives the view without preferences.",
-    "`matrix.admits` lists the commands each state acts on; the `refused:` case of a state sends every other command and expects no port call and no change. close and applyOnNormalQuit answer in every state.",
-    "A step acts once, then runs until nothing is left to do. `do` issues a command, `answer` settles the oldest unanswered call of a port, `progress` reports a transfer from the last download call, and a step with none only observes.",
-    "`at` sets the clock first and it stays. `clock: unreadable` makes reading the clock fail for this step only.",
-    "`reply` answers the port calls this step makes, in order per port; an asynchronous call without a reply stays unanswered. {throws: lost} fails the call, {throws: notice-timeout} fails a notice write at its bound, {during: close} on publish issues close while that call runs.",
-    "`calls` is every port call the step makes, in order, and no other; reading the clock is not a call. publish is followed by the view, a null answer to retain means success without a value.",
-    "`view` is the public view after the step. `done` lists the commands that completed during the step, with their result if any, in any order.",
-    "A string beginning with $ stands for the entry of that name in `values`."
+    "Each case has its own updater, not initialized, at clock 1000. A case names either `given` (its optional ports, and its steps, replayed and checked first exactly like case steps) or `ports`; with neither it has no optional port.",
+    "Ports always present: now, publish, cancelPending, recover, discover, download, skip, defer, retain, restart, restore. Every other port exists only when listed; an unlisted one is missing from the updater, not silent. Without a read port the view carries no such preference.",
+    "A step has at most one of `do`, `answer` and `progress`; one with none only observes. After acting it runs until every scripted answer is delivered and nothing can go on without another one, and only then is anything checked. An unknown field, port or command fails.",
+    "`do` issues the named command: check takes `manual`; restartConfirmed `version`; restore `action`; prepareLocal `expectedBuildId`; applyOnNormalQuit `request`, any JSON, passed as written; acknowledgeNotice `key`; setAutomaticUpdatePreference `enabled` and `scope`; setInstallOnQuitPreference `enabled`, which need not be a boolean. A field the step does not have is an argument not given.",
+    "`reply` answers the port calls made during this step only, per port in call order; a reply left unused fails the case. An asynchronous call with no reply left stays unanswered, also into later steps; the sync ports publish and cancelPending return at once, and canInstallOnNormalQuit answers true.",
+    "`answer` settles the oldest unanswered call of the named port with `with`, and fails the case when there is none; the same step may carry `reply` for the calls that follow. A case may end with calls unanswered and commands incomplete.",
+    "A reply or `with` is the value the port returns, with three exceptions. {throws: lost} fails the call without a classified result. {throws: notice-timeout} fails it with the notice owner's bound-expired error, which the updater tells apart. A null for retain is success without a value; a null elsewhere is the value null. No port value has a `throws` or `during` field.",
+    "In `reply` only, {during: command, then: answer} issues that command, written like a `do` step, while the call is still being made and before it returns; then the call gives `then`. publish takes no `then`; every other port requires it. A null reply to publish is a plain return, used to reach a later call.",
+    "`progress` is handed to the progress callback of the latest download call, even one already answered, and fails the case when there was none.",
+    "`at` sets the clock in milliseconds before the step acts, wherever it is written in the step, and it stays; nothing else moves it. `clock: unreadable` makes reading the clock fail for this step only.",
+    "`calls` is every port call of the step in order, and no other, including those of a command issued by `during`. Each is the port name and its arguments, trailing absent arguments left out. Reading the clock, the view and the two queries below are not calls.",
+    "Arguments: publish [view]; retain [update]; restart [update, confirmation?]; applyOnQuit [update, context]; restore [action]; skip and defer [buildId]; writeAutomaticUpdatePreference [enabled, scope?]; writeInstallOnQuitPreference [enabled]; notice [view without preferences, version or null, reusePreviousFailure]; noticeSeen [key]; every other port none, the download callback included.",
+    "Values are compared as JSON: object key order is free, array order is not, no field may be missing or extra, and an absent field differs from a null one.",
+    "`view` is the public view after the step, and every one must be a valid view of the release contract. publish carries the view as it was when the call was made.",
+    "`done` lists every command that completed during the step, whenever it was issued, as [name], [name, result] or [name, {rejects: code}]; an absent `done` means none did. Order is free, repeats count. Only applyOnNormalQuit and the two preference writes have a result. A refused command completes too.",
+    "`handoffSafe` is the updater's owner-handoff query (may the renderer owner change now) and `quit` its normal-Quit state ({status: idle}, {status: pending, deadlineAt} or {status: settled, deadlineAt, receipt}); each is checked after the step, only where written.",
+    "A string beginning with $, anywhere in a step, stands for the entry of that name in `values`; an unknown name fails.",
+    "`matrix.commands` names command and arguments; `matrix.admits` lists per state (a given) those it acts on. The `refused:` case of a state sends every other one, in the order of `commands`, and expects no port call and no change. close and applyOnNormalQuit answer in every state.",
+    "`constants`: recheckMs is the timer's interval between checks, idleCheckMs the host's tick and noticeTimeoutMs the notice owner's bound; neither of the last two is timed by a row. `codes` lists the restart refusals by what may follow them (recheckable, confirmedOnly, final) and the failure codes whose outcome is unresolved."
   ],
   "constants": {
     "idleCheckMs": 60000,
@@ -56,6 +66,8 @@
     "view.available/2.0.0+auto=off": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
     "view.available/2.0.0+auto=off+quit=on:install-on-normal-quit": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.available/2.0.0+auto=on": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
+    "view.available/2.0.0+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "blocked", "enabled": false, "code": "UPDATE_QUIT_PREFERENCE_WRITING"}},
+    "view.available/2.0.0+auto=on+quit=on:install-on-normal-quit": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.available/2.0.0+auto=on:download-and-install": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
     "view.available/2.0.0+auto=unknown:UPDATE_AUTOMATIC_PREFERENCE_ACK_MISMATCH": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "unknown", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_ACK_MISMATCH"}},
     "view.available/2.0.0+auto=unknown:UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN": {"phase": "available", "version": "2.0.0", "deferred": false, "automaticUpdatePreference": {"status": "unknown", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN"}},
@@ -75,8 +87,11 @@
     "view.checking+auto=blocked:UPDATE_AUTOMATIC_PREFERENCE_UNREADABLE": {"phase": "checking", "automaticUpdatePreference": {"status": "blocked", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_UNREADABLE"}},
     "view.checking+auto=blocked:UPDATE_AUTOMATIC_PREFERENCE_WRITING": {"phase": "checking", "automaticUpdatePreference": {"status": "blocked", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_WRITING"}},
     "view.checking+auto=off": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
+    "view.checking+auto=off+quit=off:install-on-normal-quit": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": false}},
     "view.checking+auto=off+quit=on:install-on-normal-quit": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.checking+auto=on": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
+    "view.checking+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "blocked", "enabled": false, "code": "UPDATE_QUIT_PREFERENCE_WRITING"}},
+    "view.checking+auto=on+quit=off:install-on-normal-quit": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": false}},
     "view.checking+auto=on:download-and-install": {"phase": "checking", "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
     "view.checking+auto=unknown:UPDATE_AUTOMATIC_PREFERENCE_ACK_MISMATCH": {"phase": "checking", "automaticUpdatePreference": {"status": "unknown", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_ACK_MISMATCH"}},
     "view.checking+auto=unknown:UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN": {"phase": "checking", "automaticUpdatePreference": {"status": "unknown", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN"}},
@@ -84,6 +99,7 @@
     "view.downloading+auto=off": {"phase": "downloading", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
     "view.downloading+auto=off+quit=on:install-on-normal-quit": {"phase": "downloading", "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.downloading+auto=on": {"phase": "downloading", "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
+    "view.downloading+auto=on+quit=on:install-on-normal-quit": {"phase": "downloading", "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.downloading+auto=on:download-and-install": {"phase": "downloading", "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
     "view.downloading/transferring10": {"phase": "downloading", "progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}},
     "view.downloading/transferring100": {"phase": "downloading", "progress": {"stage": "transferring", "receivedBytes": 100, "totalBytes": 100}},
@@ -158,6 +174,7 @@
     "view.idle/null+auto=blocked:UPDATE_AUTOMATIC_PREFERENCE_WRITING": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "blocked", "enabled": false, "code": "UPDATE_AUTOMATIC_PREFERENCE_WRITING"}},
     "view.idle/null+auto=blocked:UPDATE_PREFERENCES_UNREADABLE": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "blocked", "enabled": false, "code": "UPDATE_PREFERENCES_UNREADABLE"}},
     "view.idle/null+auto=off": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
+    "view.idle/null+auto=off+quit=off:install-on-normal-quit": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": false}},
     "view.idle/null+auto=off+quit=on:install-on-normal-quit": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.idle/null+auto=on": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
     "view.idle/null+auto=on:download-and-install": {"phase": "idle", "checkedAt": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
@@ -177,6 +194,7 @@
     "view.ready/2.0.0": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null},
     "view.ready/2.0.0+auto=off": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": false}},
     "view.ready/2.0.0+auto=on": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}},
+    "view.ready/2.0.0+auto=on+quit=on:install-on-normal-quit": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true}, "installOnQuitPreference": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}},
     "view.ready/2.0.0+auto=on:download-and-install": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": null, "automaticUpdatePreference": {"status": "confirmed", "enabled": true, "scope": "download-and-install"}},
     "view.ready/2.0.0/UPDATE_LOCAL_IMPORT_UNAVAILABLE": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": "UPDATE_LOCAL_IMPORT_UNAVAILABLE"},
     "view.ready/2.0.0/UPDATE_LOCAL_MANIFEST_INVALID": {"phase": "ready", "version": "2.0.0", "deferred": false, "blockedBy": "UPDATE_LOCAL_MANIFEST_INVALID"},
@@ -1043,7 +1061,7 @@
       {"do": "check", "manual": true, "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.checking"], ["publish", "$view.failed/UPDATE_CHECK_FAILED"]], "view": "$view.failed/UPDATE_CHECK_FAILED", "done": [["check"]]}
     ]},
     {"name": "check: quit during the checking publication dispatches nothing", "given": "idle", "steps": [
-      {"do": "check", "manual": true, "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.checking"], ["cancelPending"]], "view": "$view.checking", "done": [["check"], ["close"]]}
+      {"do": "check", "manual": true, "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.checking"], ["cancelPending"]], "view": "$view.checking", "done": [["check"], ["close"]]}
     ]},
     {"name": "check: close drains a pending discovery and ignores its late answer", "given": "checking", "steps": [
       {"do": "close", "calls": [["cancelPending"]], "view": "$view.checking"},
@@ -1089,6 +1107,22 @@
     {"name": "download: a failed progress publication does not disturb the transfer", "given": "downloading", "steps": [
       {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}, "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.downloading/transferring10"]], "view": "$view.downloading/transferring10"},
       {"answer": "download", "with": "$download.a", "reply": {"retain": [null]}, "calls": [["retain", "$update.a"], ["publish", "$view.ready/2.0.0"]], "view": "$view.ready/2.0.0", "done": [["download"]]}
+    ]},
+    {"name": "download: progress with a negative received count is dropped and the next valid one is published", "given": "downloading", "steps": [
+      {"progress": {"stage": "transferring", "receivedBytes": -1, "totalBytes": 100}, "calls": [], "view": "$view.downloading"},
+      {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}, "calls": [["publish", "$view.downloading/transferring10"]], "view": "$view.downloading/transferring10"}
+    ]},
+    {"name": "download: progress with a fractional received count is dropped and the next valid one is published", "given": "downloading", "steps": [
+      {"progress": {"stage": "transferring", "receivedBytes": 1.5, "totalBytes": 100}, "calls": [], "view": "$view.downloading"},
+      {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}, "calls": [["publish", "$view.downloading/transferring10"]], "view": "$view.downloading/transferring10"}
+    ]},
+    {"name": "download: progress with a zero total is dropped and the next valid one is published", "given": "downloading", "steps": [
+      {"progress": {"stage": "transferring", "receivedBytes": 0, "totalBytes": 0}, "calls": [], "view": "$view.downloading"},
+      {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}, "calls": [["publish", "$view.downloading/transferring10"]], "view": "$view.downloading/transferring10"}
+    ]},
+    {"name": "download: progress with a first total above the package limit is dropped and the next valid one is published", "given": "downloading", "steps": [
+      {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 2147483649}, "calls": [], "view": "$view.downloading"},
+      {"progress": {"stage": "transferring", "receivedBytes": 10, "totalBytes": 100}, "calls": [["publish", "$view.downloading/transferring10"]], "view": "$view.downloading/transferring10"}
     ]},
     {"name": "download: a package with a different build is fenced and not retained", "given": "available", "steps": [
       {"do": "download", "reply": {"download": [{"ok": true, "update": {"handle": "stage-a", "manifest": {"version": "2.0.0", "buildId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "artifactSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}}]}, "calls": [["publish", "$view.downloading"], ["download"], ["publish", "$view.failed/UPDATE_CANDIDATE_CHANGED/fenced"]], "view": "$view.failed/UPDATE_CANDIDATE_CHANGED/fenced", "done": [["download"]]},
@@ -1158,7 +1192,7 @@
       {"do": "download", "reply": {"download": ["$download.a"], "retain": [null], "publish": [null, {"throws": "lost"}]}, "calls": [["publish", "$view.downloading"], ["download"], ["retain", "$update.a"], ["publish", "$view.ready/2.0.0"], ["publish", "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced"]], "view": "$view.failed/UPDATE_STAGING_OUTCOME_UNKNOWN/fenced", "done": [["download"]]}
     ]},
     {"name": "download: quit during the downloading publication dispatches nothing", "given": "available", "steps": [
-      {"do": "download", "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.downloading"], ["cancelPending"]], "view": "$view.downloading", "done": [["download"], ["close"]]}
+      {"do": "download", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.downloading"], ["cancelPending"]], "view": "$view.downloading", "done": [["download"], ["close"]]}
     ]},
     {"name": "download: close drains the transfer and still retains a completed package", "given": "downloading", "steps": [
       {"do": "close", "calls": [["cancelPending"]], "view": "$view.downloading"},
@@ -1525,7 +1559,7 @@
       {"do": "restart", "reply": {"restart": [{"status": "accepted"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["restart", "$update.a"]], "view": "$view.applying/2.0.0", "done": [["restart"]]}
     ]},
     {"name": "handoff: restart: quit during the applying publication sends nothing", "given": "ready", "steps": [
-      {"do": "restart", "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["cancelPending"]], "view": "$view.applying/2.0.0", "done": [["restart"], ["close"]]}
+      {"do": "restart", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.applying/2.0.0"], ["cancelPending"]], "view": "$view.applying/2.0.0", "done": [["restart"], ["close"]]}
     ]},
     {"name": "handoff: restart: close waits for the handoff and a lost answer stays unknown", "given": "ready", "steps": [
       {"do": "restart", "calls": [["publish", "$view.applying/2.0.0"], ["restart", "$update.a"]], "view": "$view.applying/2.0.0"},
@@ -1572,7 +1606,7 @@
       {"do": "restore", "action": "recover", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["publish", "$view.recovery/2.0.0"]], "view": "$view.recovery/2.0.0", "done": [["restore"]]}
     ]},
     {"name": "restore: recover: quit during the applying publication sends nothing", "given": "recovery", "steps": [
-      {"do": "restore", "action": "recover", "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.applying/2.0.0"], ["cancelPending"]], "view": "$view.applying/2.0.0", "done": [["restore"], ["close"]]}
+      {"do": "restore", "action": "recover", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.applying/2.0.0"], ["cancelPending"]], "view": "$view.applying/2.0.0", "done": [["restore"], ["close"]]}
     ]},
     {"name": "restore: recover: close waits for a lost answer", "given": "recovery", "steps": [
       {"do": "restore", "action": "recover", "calls": [["publish", "$view.applying/2.0.0"], ["restore", "recover"]], "view": "$view.applying/2.0.0"},
@@ -1617,7 +1651,7 @@
       {"do": "restore", "action": "rollback", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["publish", "$view.idle/null/rollback"]], "view": "$view.idle/null/rollback", "done": [["restore"]]}
     ]},
     {"name": "restore: rollback: quit during the applying publication sends nothing", "given": "idleRollback", "steps": [
-      {"do": "restore", "action": "rollback", "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.applying/1.0.0"], ["cancelPending"]], "view": "$view.applying/1.0.0", "done": [["restore"], ["close"]]}
+      {"do": "restore", "action": "rollback", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.applying/1.0.0"], ["cancelPending"]], "view": "$view.applying/1.0.0", "done": [["restore"], ["close"]]}
     ]},
     {"name": "restore: rollback: close waits for a lost answer", "given": "idleRollback", "steps": [
       {"do": "restore", "action": "rollback", "calls": [["publish", "$view.applying/1.0.0"], ["restore", "rollback"]], "view": "$view.applying/1.0.0"},
@@ -1669,7 +1703,7 @@
       {"do": "prepareLocal", "reply": {"publish": [{"throws": "lost"}]}, "calls": [["publish", "$view.downloading"], ["publish", "$view.idle/null"]], "view": "$view.idle/null", "done": [["prepareLocal"]]}
     ]},
     {"name": "local: quit during the downloading publication imports nothing", "given": "idle", "steps": [
-      {"do": "prepareLocal", "reply": {"publish": [{"during": "close"}]}, "calls": [["publish", "$view.downloading"], ["cancelPending"]], "view": "$view.downloading", "done": [["prepareLocal"], ["close"]]}
+      {"do": "prepareLocal", "reply": {"publish": [{"during": {"do": "close"}}]}, "calls": [["publish", "$view.downloading"], ["cancelPending"]], "view": "$view.downloading", "done": [["prepareLocal"], ["close"]]}
     ]},
     {"name": "local: close drains the import and retains it", "given": "idle", "steps": [
       {"do": "prepareLocal", "calls": [["publish", "$view.downloading"], ["prepareLocal"]], "view": "$view.downloading"},
@@ -1913,6 +1947,17 @@
       {"do": "setAutomaticUpdatePreference", "enabled": true, "reply": {"writeAutomaticUpdatePreference": [{"status": "confirmed", "enabled": true}]}, "calls": [["writeAutomaticUpdatePreference", true], ["publish", "$view.checking+auto=on"]], "view": "$view.checking+auto=on", "done": [["setAutomaticUpdatePreference", {"status": "confirmed", "enabled": true}]]},
       {"answer": "discover", "with": "$discover.a", "reply": {"download": ["$download.a"], "retain": [null]}, "calls": [["publish", "$view.available/2.0.0+auto=on"], ["publish", "$view.downloading+auto=on"], ["download"], ["retain", "$update.a"], ["publish", "$view.ready/2.0.0+auto=on"]], "view": "$view.ready/2.0.0+auto=on", "done": [["check"]]}
     ]},
+    {"name": "automatic: an opt-in held by an install-on-quit write downloads once when that write settles", "ports": ["readAutomaticUpdatePreference", "writeAutomaticUpdatePreference", "readInstallOnQuitPreference", "writeInstallOnQuitPreference"], "steps": [
+      {"do": "initialize", "reply": {"readInstallOnQuitPreference": [{"status": "confirmed", "scope": "install-on-normal-quit", "enabled": false}], "readAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}], "recover": ["$recover.none"]}, "calls": [["readInstallOnQuitPreference"], ["readAutomaticUpdatePreference"], ["recover"], ["publish", "$view.idle/null+auto=off+quit=off:install-on-normal-quit"]], "view": "$view.idle/null+auto=off+quit=off:install-on-normal-quit", "done": [["initialize"]]},
+      {"do": "check", "manual": true, "calls": [["publish", "$view.checking+auto=off+quit=off:install-on-normal-quit"], ["discover"]], "view": "$view.checking+auto=off+quit=off:install-on-normal-quit"},
+      {"do": "setAutomaticUpdatePreference", "enabled": true, "reply": {"writeAutomaticUpdatePreference": [{"status": "confirmed", "enabled": true}]}, "calls": [["writeAutomaticUpdatePreference", true], ["publish", "$view.checking+auto=on+quit=off:install-on-normal-quit"]], "view": "$view.checking+auto=on+quit=off:install-on-normal-quit", "done": [["setAutomaticUpdatePreference", {"status": "confirmed", "enabled": true}]]},
+      {"do": "setInstallOnQuitPreference", "enabled": true, "calls": [["writeInstallOnQuitPreference", true]], "view": "$view.checking+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING"},
+      {"answer": "discover", "with": "$discover.a", "calls": [["publish", "$view.available/2.0.0+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING"]], "view": "$view.available/2.0.0+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING", "done": [["check"]]},
+      {"do": "scheduledCheck", "calls": [], "view": "$view.available/2.0.0+auto=on+quit=blocked:UPDATE_QUIT_PREFERENCE_WRITING", "done": [["scheduledCheck"]]},
+      {"answer": "writeInstallOnQuitPreference", "with": {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}, "calls": [["publish", "$view.available/2.0.0+auto=on+quit=on:install-on-normal-quit"], ["publish", "$view.downloading+auto=on+quit=on:install-on-normal-quit"], ["download"]], "view": "$view.downloading+auto=on+quit=on:install-on-normal-quit", "done": [["setInstallOnQuitPreference", {"status": "confirmed", "scope": "install-on-normal-quit", "enabled": true}]]},
+      {"answer": "download", "with": "$download.a", "reply": {"retain": [null]}, "calls": [["retain", "$update.a"], ["publish", "$view.ready/2.0.0+auto=on+quit=on:install-on-normal-quit"]], "view": "$view.ready/2.0.0+auto=on+quit=on:install-on-normal-quit"},
+      {"do": "scheduledCheck", "calls": [], "view": "$view.ready/2.0.0+auto=on+quit=on:install-on-normal-quit", "done": [["scheduledCheck"]]}
+    ]},
     {"name": "automatic: opt-out during discovery downloads nothing", "given": "autoOn", "steps": [
       {"do": "scheduledCheck", "calls": [["publish", "$view.checking+auto=on"], ["discover"]], "view": "$view.checking+auto=on"},
       {"do": "setAutomaticUpdatePreference", "enabled": false, "reply": {"writeAutomaticUpdatePreference": [{"status": "confirmed", "enabled": false}]}, "calls": [["writeAutomaticUpdatePreference", false], ["publish", "$view.checking+auto=off"]], "view": "$view.checking+auto=off", "done": [["setAutomaticUpdatePreference", {"status": "confirmed", "enabled": false}]]},
@@ -2052,6 +2097,9 @@
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 9000}, "calls": [], "view": "$view.applying/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["applyOnNormalQuit", {"status": "accepted", "relaunch": false}]]},
       {"do": "restart", "calls": [], "view": "$view.applying/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["restart"]]},
       {"do": "check", "manual": true, "calls": [], "view": "$view.applying/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["check"]]}
+    ]},
+    {"name": "quit: a second request made during the apply call joins the first attempt", "given": "quitReady", "steps": [
+      {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "reply": {"applyOnQuit": [{"during": {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 9000}}, "then": {"status": "accepted"}}]}, "calls": [["canInstallOnNormalQuit"], ["applyOnQuit", "$update.a", {"kind": "ordinary-quit", "deadlineAt": 2000, "relaunch": false, "requestQuit": false}]], "view": "$view.applying/2.0.0+auto=off+quit=on:install-on-normal-quit", "done": [["applyOnNormalQuit", {"status": "accepted", "relaunch": false}], ["applyOnNormalQuit", {"status": "accepted", "relaunch": false}]], "quit": {"status": "settled", "deadlineAt": 2000, "receipt": {"status": "accepted", "relaunch": false}}}
     ]},
     {"name": "quit: waits for the handoff and close drains the same attempt", "given": "quitReady", "steps": [
       {"do": "applyOnNormalQuit", "request": {"kind": "ordinary-quit", "deadlineAt": 2000}, "calls": [["canInstallOnNormalQuit"], ["applyOnQuit", "$update.a", {"kind": "ordinary-quit", "deadlineAt": 2000, "relaunch": false, "requestQuit": false}]], "view": "$view.ready/2.0.0/deferred+auto=off+quit=on:install-on-normal-quit", "quit": {"status": "pending", "deadlineAt": 2000}},

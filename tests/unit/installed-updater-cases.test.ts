@@ -20,13 +20,7 @@ import {
 // runner adds no expectation of its own to a row. Ports only: no network, no
 // filesystem beyond reading the table, no installed application.
 
-const Step = z.strictObject({
-  do: z.string().optional(),
-  answer: z.string().optional(),
-  with: z.unknown().optional(),
-  progress: z.record(z.string(), z.unknown()).optional(),
-  at: z.number().optional(),
-  clock: z.literal("unreadable").optional(),
+const argumentFields = {
   manual: z.boolean().optional(),
   version: z.string().optional(),
   action: z.enum(["recover", "rollback"]).optional(),
@@ -35,13 +29,40 @@ const Step = z.strictObject({
   scope: z.string().optional(),
   request: z.unknown().optional(),
   expectedBuildId: z.string().optional(),
-  reply: z.record(z.string(), z.array(z.unknown())).optional(),
-  calls: z.array(z.array(z.unknown()).min(1)),
-  view: z.unknown(),
-  done: z.array(z.array(z.unknown()).min(1).max(2)).optional(),
-  handoffSafe: z.boolean().optional(),
-  quit: z.unknown().optional(),
+};
+const Command = z.strictObject({ do: z.string(), ...argumentFields });
+type Command = z.infer<typeof Command>;
+const Interruption = z.strictObject({
+  during: Command,
+  then: z.unknown().optional(),
 });
+// A misspelled failure must not pass for a port value.
+const Answer = z.unknown().refine((answer) => {
+  const thrown = (answer as { throws?: unknown } | null | undefined)?.throws;
+  return [undefined, "lost", "notice-timeout"].includes(thrown as string);
+}, "unknown failure");
+const Step = z
+  .strictObject({
+    do: z.string().optional(),
+    ...argumentFields,
+    answer: z.string().optional(),
+    with: Answer.optional(),
+    progress: z.record(z.string(), z.unknown()).optional(),
+    at: z.number().optional(),
+    clock: z.literal("unreadable").optional(),
+    reply: z.record(z.string(), z.array(Answer)).optional(),
+    calls: z.array(z.array(z.unknown()).min(1)),
+    view: z.unknown(),
+    done: z.array(z.array(z.unknown()).min(1).max(2)).optional(),
+    handoffSafe: z.boolean().optional(),
+    quit: z.unknown().optional(),
+  })
+  .refine(
+    (step) =>
+      [step.do, step.answer, step.progress].filter((act) => act !== undefined)
+        .length <= 1,
+    "one action per step",
+  );
 type Step = z.infer<typeof Step>;
 const Given = z.strictObject({
   ports: z.array(z.string()),
@@ -156,8 +177,17 @@ function harness(present: readonly string[]) {
     while (kept.length > 0 && kept.at(-1) === undefined) kept.pop();
     calls.push([port, ...json(kept)]);
   };
-  const scripted = (port: string) =>
-    replies[port]?.length ? { answer: replies[port].shift() } : null;
+  /** The next scripted answer, after any command it issues during the call. */
+  const scripted = (port: string) => {
+    if (!replies[port]?.length) return null;
+    const answer = replies[port].shift();
+    if (answer === null || typeof answer !== "object" || !("during" in answer))
+      return { answer };
+    const interruption = Interruption.parse(answer);
+    expect("then" in interruption, `${port}: then`).toBe(port !== "publish");
+    issue(interruption.during);
+    return { answer: interruption.then };
+  };
   // A retained write succeeds without a value.
   const settled = (port: string, answer: unknown) =>
     port === "retain" && answer === null ? undefined : answer;
@@ -183,7 +213,7 @@ function harness(present: readonly string[]) {
         : Promise.resolve(settled(port, reply.answer));
     };
 
-  const commands: Record<string, (step: Step) => Promise<unknown>> = {
+  const commands: Record<string, (command: Command) => Promise<unknown>> = {
     initialize: () => updater.initialize(),
     check: (step) => updater.check(step.manual),
     manualCheck: () => updater.manualCheck(),
@@ -207,10 +237,11 @@ function harness(present: readonly string[]) {
     setInstallOnQuitPreference: (step) =>
       updater.setInstallOnQuitPreference(step.enabled as boolean),
   };
-  const issue = (name: string, step: Step) => {
+  const issue = (request: Command) => {
+    const name = request.do;
     const command = commands[name];
     if (!command) throw new Error(`no command ${name}`);
-    void command(step).then(
+    void command(request).then(
       (result) => {
         done.push(result === undefined ? [name] : [name, json(result)]);
       },
@@ -228,10 +259,7 @@ function harness(present: readonly string[]) {
     cancelPending: () => record("cancelPending", []),
     publish: (view: unknown) => {
       record("publish", [view]);
-      const answer = scripted("publish")?.answer as
-        { during?: string } | null | undefined;
-      if (answer?.during) issue(answer.during, { calls: [], view: null });
-      const error = failure(answer);
+      const error = failure(scripted("publish")?.answer);
       if (error) throw error;
     },
   };
@@ -259,7 +287,7 @@ function harness(present: readonly string[]) {
     if (step.at !== undefined) now = step.at;
     clockUnreadable = step.clock === "unreadable";
 
-    if (step.do !== undefined) issue(step.do, step);
+    if (step.do !== undefined) issue({ ...step, do: step.do });
     else if (step.answer !== undefined) {
       const waiting = held.get(step.answer)?.shift();
       expect(waiting, `${label}: unanswered ${step.answer}`).toBeDefined();
