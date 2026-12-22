@@ -175,16 +175,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/freshsessionnative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/freshsessionunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/health.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -792,18 +782,6 @@
       "file": "boot/freshsession.go",
       "detail": "conditions other than err != nil",
       "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/freshsessionnative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 33
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/freshsessionnative.go",
-      "detail": "for statements",
-      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2364,16 +2342,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/freshsession.go",
       "detail": "File name outside the admitted vocabulary: freshsession"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/freshsessionnative.go",
-      "detail": "File name outside the admitted vocabulary: freshsessionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/freshsessionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: freshsessionunsupported"
     },
     {
       "code": "GO_FILE_WORD",
