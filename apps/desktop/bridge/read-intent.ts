@@ -15,12 +15,29 @@ import {
   type ChatHandle,
 } from "./wire.ts";
 
+type Method =
+  "resolve" | "promote" | "withdraw" | "account.approve" | "account.revoke";
+
 // A refusal that Go itself answered for this operation. A protocol fault can
 // carry the same state and code without proving that Go saw the call.
 class ConfirmedRefusal extends BridgeError {
-  constructor(code: string) {
+  constructor(
+    readonly method: Method,
+    code: string,
+  ) {
     super("refused", code);
   }
+}
+
+// Go refuses a busy Chat before it stages or queues the turn, so this one
+// refusal of a promotion leaves nothing behind and the admission may be asked
+// again. The same code from any other method proves nothing of the kind.
+export function promotionBusy(error: unknown): boolean {
+  return (
+    error instanceof ConfirmedRefusal &&
+    error.method === "promote" &&
+    error.code === "CHAT_LIFECYCLE_BUSY"
+  );
 }
 
 // Transport for the already captured Go owner. No new task/turn identity,
@@ -100,14 +117,8 @@ export class ReadIntentBridge {
     const result = Promise.resolve()
       .then(() => this.promoteOnce(selected))
       .catch((error: unknown) => {
-        // Go refuses a busy Chat before it stages or queues the turn, so this
-        // one refusal leaves nothing behind and the admission may be asked
-        // again. Every other failure stays the attempt's answer.
-        if (
-          error instanceof ConfirmedRefusal &&
-          error.code === "CHAT_LIFECYCLE_BUSY"
-        )
-          this.promotions.delete(key);
+        // Every other failure stays the attempt's answer.
+        if (promotionBusy(error)) this.promotions.delete(key);
         throw error;
       });
     this.promotions.set(key, { input: selected, result });
@@ -241,8 +252,7 @@ export class ReadIntentBridge {
   }
 
   private async call<T>(
-    method:
-      "resolve" | "promote" | "withdraw" | "account.approve" | "account.revoke",
+    method: Method,
     inputShape: string,
     input: unknown,
     outputShape: string,
@@ -265,7 +275,10 @@ export class ReadIntentBridge {
     )
       throw new BridgeError("unknown", "read_intent_response_context");
     if (result.status === "refused")
-      throw new ConfirmedRefusal(result.code ?? "read_intent_request_failed");
+      throw new ConfirmedRefusal(
+        method,
+        result.code ?? "read_intent_request_failed",
+      );
     if (result.status !== "ok")
       throw new BridgeError(
         result.status,
