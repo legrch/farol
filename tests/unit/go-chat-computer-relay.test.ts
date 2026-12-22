@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { chatComputerReadRelay } from "../../apps/desktop/go-chat-computer-relay";
-import { ChatComputerBridge } from "../../apps/desktop/bridge/chat-computer";
+import { ChatComputerBridge } from "../../apps/desktop/bridge/workspace";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
 import type {
   ChatComputerRead,

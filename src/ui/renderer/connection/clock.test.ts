@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../../../../apps/desktop/renderer/connection-status";
+} from "../../../../apps/desktop/renderer/status";
 import { ConnectionStatusClock, type ConnectionStatusBootstrap } from "./clock";
 
 const view = (

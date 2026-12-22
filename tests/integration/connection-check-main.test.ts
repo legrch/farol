@@ -11,7 +11,7 @@ import {
   connectionCheckRuntimeReady,
   type ExplicitConnectionCheck,
 } from "../../apps/desktop/connection-check-command.ts";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/connector-check-readiness.ts";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness.ts";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
@@ -22,9 +22,9 @@ import { connectorVerifyHost } from "../support/connector-verify-ports.ts";
 import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof.ts";
 import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app-receipt-wait.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/computer-mcp.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/connector-workspace-selection.ts";
+import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice.ts";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,

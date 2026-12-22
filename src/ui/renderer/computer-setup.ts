@@ -1,8 +1,8 @@
 import {
   onboardingFacts,
   externalConnectorChallengeAllowed,
-} from "../guided-onboarding";
-import { routeReadiness } from "../setup-presentation";
+} from "../onboarding";
+import { routeReadiness } from "../setup";
 import type { WindowSnapshot } from "./contract";
 import { signInPresentation } from "./sign-in-presentation";
 import { dependencyFences } from "./command-eligibility";

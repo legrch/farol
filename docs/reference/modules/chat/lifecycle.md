@@ -587,7 +587,7 @@ more names and could write the `chat-handoff.unknown` fence for that reason
 alone. The fence does not record its cause, so an existing one stays: only a
 store that is not fenced yet benefits.
 
-The host (`apps/desktop/bridge/terminal-recorder.ts`) adds a fourth stdio pipe.
+The host (`apps/desktop/bridge/recorder.ts`) adds a fourth stdio pipe.
 When the child's standard output ends, it requires exactly one LF-terminated
 strict UTF-8 line carrying the expected acknowledgement. Only for such a line
 from a child that has neither failed nor been killed does it write the received

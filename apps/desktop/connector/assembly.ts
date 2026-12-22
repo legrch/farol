@@ -16,7 +16,7 @@ import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
-import { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";
+import { prepareConnectorCheckDocument } from "../bridge/readiness";
 import type { DesktopGoCore } from "../go-core-host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorCells } from "../host/state";

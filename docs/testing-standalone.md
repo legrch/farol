@@ -100,7 +100,7 @@ Connector mutations have separate lower-layer evidence:
 - `desktop-connector-client.test.ts` uses injected streams to check required
   effect IDs, same-stream duplicate suppression, exact outcome correlation and
   unknown transport outcomes. It does not execute a native socket or mutation.
-- `desktop-connector-mutation.test.ts`, `connector-mutation-wire.test.ts` and the
+- `apps/desktop/bridge/change.test.ts`, `connector-mutation-wire.test.ts` and the
   mutation cases in `go-computer-mcp.test.ts` check the generated field limits,
   current/original identities, content-free outcomes, handshake advertisement
   and existing MCP fence/drain with injected clients and in-memory SDK transport.

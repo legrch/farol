@@ -21,7 +21,7 @@ import {
   MAX_DEEP_TEST_OUTSTANDING,
 } from "../../../src/apps/desktop/chatgpt-task-journal-record";
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
-import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../../../src/apps/desktop/connector-app-receipt-wait";
 import { readFlatDeepTestRecords } from "../../../src/apps/desktop/legacy-activation-obligations";

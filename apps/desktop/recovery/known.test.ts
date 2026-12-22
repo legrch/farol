@@ -4,7 +4,7 @@ import {
   type KnownEmptyRecoveryFailure,
   type PreparedEmptyRecoveryObservation,
 } from "./known";
-import type { ExactEmptyRecoverySelection } from "../bridge/empty-recovery-child";
+import type { ExactEmptyRecoverySelection } from "../bridge/empty";
 
 // Pure correlation only. The known original execution is a declared fixture;
 // no stored record, callback Boolean, or mock proves physical process closure.

@@ -9,7 +9,7 @@ import type { ConnectorHostBridge } from "../../apps/desktop/bridge/connector-ho
 import type {
   SettingsStoreDriver,
   SettingsStorePump,
-} from "../../apps/desktop/bridge/settings-store.ts";
+} from "../../apps/desktop/bridge/settings.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,

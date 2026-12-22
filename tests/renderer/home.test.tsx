@@ -12,7 +12,7 @@ import type {
 import { bootstrap, fixture, settings, task, deferred } from "./fixture";
 import { readySettings } from "./setup-fixture";
 import { connectionPresentation } from "../../apps/desktop/renderer/connection-presentation";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/connection-status";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 
 // DOM + scripted evidence only; no live connection, account or filesystem.
 (

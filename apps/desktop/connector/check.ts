@@ -6,7 +6,7 @@ import type { connectorVerificationProof as connectorVerificationProofReader } f
 import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
 import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,

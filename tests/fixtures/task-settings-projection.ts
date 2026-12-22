@@ -10,7 +10,7 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract.ts";
-import type { TaskSettingsComparator } from "../../apps/desktop/bridge/task-current-settings.ts";
+import type { TaskSettingsComparator } from "../../apps/desktop/bridge/current.ts";
 
 /** Complete Task-relevant input for a pre-write comparison, with no clock. */
 export function taskSettingsProjection(settings: ProductSettings): unknown {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadIntentBridge } from "../../apps/desktop/bridge/read-intent.ts";
+import { ReadIntentBridge } from "../../apps/desktop/bridge/intent.ts";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import {
   requiresOperationID,

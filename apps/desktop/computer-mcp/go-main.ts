@@ -5,20 +5,20 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import {
   ConnectorMutationBridge,
   connectorSupportsMutations,
-} from "../bridge/connector-mutation";
+} from "../bridge/change";
 import {
   ConnectorProcessBridge,
   connectorSupportsProcesses,
-} from "../bridge/connector-process";
+} from "../bridge/process";
 import { SocketConnectorClient } from "../bridge/connector-client";
 import { loadConnectorLaunch } from "../bridge/connector-launch";
 import { ComputerBridge } from "../bridge/computer";
-import { ConnectorVerificationBridge } from "../bridge/connector-verification";
-import { createGoComputerMcpServer } from "../bridge/computer-mcp";
+import { ConnectorVerificationBridge } from "../bridge/verification";
+import { createGoComputerMcpServer } from "../bridge/mcp";
 import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
-} from "../bridge/selected-codex-read";
+} from "../bridge/selected";
 import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
 import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
 

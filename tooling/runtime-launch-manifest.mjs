@@ -352,7 +352,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.recovery-go",
-      "apps/desktop/bridge/empty-recovery-child.ts",
+      "apps/desktop/bridge/empty.ts",
       "prepareEmptyRecoveryChild",
       "spawn",
       "executable",
@@ -361,7 +361,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-recovery-go",
-      "apps/desktop/bridge/preserved-recovery-child.ts",
+      "apps/desktop/bridge/preserved.ts",
       "preparePreservedRecoveryChild",
       "spawn",
       "executable",
@@ -370,7 +370,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-inspection-go",
-      "apps/desktop/bridge/preserved-inspection-child.ts",
+      "apps/desktop/bridge/inspection.ts",
       "runPreservedInspectionChild",
       "spawn",
       "executable",
@@ -379,7 +379,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.terminal-go",
-      "apps/desktop/bridge/terminal-recorder.ts",
+      "apps/desktop/bridge/recorder.ts",
       "recordTerminal",
       "spawn",
       "executable",
@@ -508,7 +508,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     {
       id: "user.git-hooks-python",
       classification: "optional-user-hook-runtime",
-      owner: "apps/desktop/bridge/shell-support.ts",
+      owner: "apps/desktop/bridge/support.ts",
       detail:
         "Optional user repository hooks may use CLT Python; not an app helper and not counted as eliminated.",
     },

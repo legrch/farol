@@ -580,11 +580,11 @@ async function attest(selected) {
       "src/apps/desktop/main.ts",
       "src/apps/desktop/chatgpt-route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
-      "src/ui/renderer/chat-readonly.tsx",
+      "src/ui/renderer/readonly.tsx",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "apps/desktop/read-account-confirmation.ts",
-      "apps/desktop/bridge/read-intent.ts",
+      "apps/desktop/bridge/intent.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -604,8 +604,8 @@ async function attest(selected) {
       "apps/desktop/go-workspace-snapshot.ts",
       "apps/desktop/go-core-host.ts",
       "apps/desktop/go-computer-authority.ts",
-      "apps/desktop/bridge/settings-delivery.ts",
-      "apps/desktop/bridge/settings-store.ts",
+      "apps/desktop/bridge/delivery.ts",
+      "apps/desktop/bridge/settings.ts",
       "apps/desktop/settings-store-document.ts",
       "src/modules/computer/infra/repo/owner-settings-computer-approval.ts",
     ].map((inputPath) => {
@@ -640,7 +640,7 @@ async function attest(selected) {
       "src/ui/renderer/shell.tsx",
       "apps/desktop/go-core-host.ts",
       "apps/desktop/go-computer-authority.ts",
-      "apps/desktop/bridge/profile-storage.ts",
+      "apps/desktop/bridge/storage.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -659,8 +659,8 @@ async function attest(selected) {
       "src/apps/desktop/chatgpt-readonly-task.ts",
       "src/apps/desktop/chatgpt-route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
-      "src/ui/renderer/chat-readonly.tsx",
-      "src/ui/renderer/read-conversation.tsx",
+      "src/ui/renderer/readonly.tsx",
+      "src/ui/renderer/reading.tsx",
       "src/ui/renderer/read-conversation-state.ts",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
@@ -676,7 +676,7 @@ async function attest(selected) {
         ? [
             // Type-only renderer/contract.ts is erased, not a runtime input.
             // The exact whole-source tree check above still binds its bytes.
-            "src/ui/renderer/chat-direct.tsx",
+            "src/ui/renderer/direct.tsx",
             "src/ui/renderer/conversation-draft.ts",
             "src/ui/renderer/shell.tsx",
             "src/pkg/product-settings/contract.ts",
@@ -688,7 +688,7 @@ async function attest(selected) {
         : []),
       ...(selected.chatHistoryReopen
         ? [
-            "src/ui/renderer/chat-history.tsx",
+            "src/ui/renderer/history.tsx",
             "src/pkg/ipc/chat-history.ts",
             "apps/desktop/chat-history-view.ts",
             "apps/desktop/bridge/chat-history.ts",

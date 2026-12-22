@@ -36,13 +36,13 @@ import {
   type ContinuityWriteIntent,
   type ContinuityWriteFence,
 } from "./workspace-continuity-writer";
-import type { TaskSettingsComparator } from "../../../apps/desktop/bridge/task-current-settings";
+import type { TaskSettingsComparator } from "../../../apps/desktop/bridge/current";
 import type { SettingsStoreScope } from "../../../apps/desktop/settings-store-document";
 
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
-} from "../../../apps/desktop/bridge/task-model-policy";
+} from "../../../apps/desktop/bridge/policy";
 import type { TaskSelectionRequest } from "../../pkg/owner-config/contract";
 
 import {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EmptyRecoverySelectionInput } from "../bridge/empty-recovery-child";
+import type { EmptyRecoverySelectionInput } from "../bridge/empty";
 import {
   assertClosedSelection,
   assertInstalledEmptySelection,

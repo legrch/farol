@@ -28,7 +28,7 @@ export type TaskSurfaceScenario = (typeof scenarios)[number];
 // This dependency belongs to Root. Read its exact bytes; never copy or replace
 // Go source to make an incomplete writer appear to be an integrated checkout.
 const goFixtureSHA256 =
-  "f62bc13f82287217880e4c051d4b81d18ecaa1d2db6583fe48ab1e48b0cf2fbe";
+  "87244de643798add1e3ac5f06277fbfc0daf11d2ab46d968c9c2080a2b23caea";
 const byteBudget = 65536;
 const lineBudget = 4096;
 const count = z.number().int().nonnegative().max(10000);

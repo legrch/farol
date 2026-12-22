@@ -7,10 +7,10 @@ import { ConnectionStatusClock } from "./connection/clock";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../pkg/ipc/navigation-shortcuts";
-import type { WorkspaceReadbackBinding } from "../guided-workspace-access";
-import { workspaceEditToAcknowledge } from "../workspace-edit-delivery";
-import { AgentDraftStore } from "../agent-draft";
+} from "../../pkg/ipc/shortcuts";
+import type { WorkspaceReadbackBinding } from "../workspace";
+import { workspaceEditToAcknowledge } from "../delivery";
+import { AgentDraftStore } from "../draft";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
 import {
@@ -90,19 +90,19 @@ import {
   ShellActionSchema,
   ShellLayoutSchema,
   WindowStateSchema,
-} from "../../pkg/ipc/shell-state";
+} from "../../pkg/ipc/shell";
 import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
   RuntimeStatusSchema,
-} from "../../pkg/ipc/runtime-status";
-import { TaskSurfaceStatusSchema } from "../../pkg/ipc/task-surface-status";
+} from "../../pkg/ipc/runtime";
+import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
   ConfigurationRequestOrder,
   configurationEvidenceRevision,
-} from "../configuration-request-order";
-import { classifyConfigurationResponse } from "../configuration-outcome";
+} from "../order";
+import { classifyConfigurationResponse } from "../outcome";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 
 import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";

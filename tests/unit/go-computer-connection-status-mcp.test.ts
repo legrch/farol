@@ -11,7 +11,7 @@ import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import {
   createGoComputerMcpServer,
   type GoComputerMcpOptions,
-} from "../../apps/desktop/bridge/computer-mcp.ts";
+} from "../../apps/desktop/bridge/mcp.ts";
 
 // SDK in-memory integration, with a fabricated observation port. No native Go,
 // external MCP tunnel or file/command acceptance is inferred from these tests.

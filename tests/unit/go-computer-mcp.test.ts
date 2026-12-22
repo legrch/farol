@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/connector-process";
+import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
 import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import {
@@ -24,7 +24,7 @@ import {
   type GoComputerMcpLifecycle,
   type GoComputerMcpFence,
   type GoComputerMcpOptions,
-} from "../../apps/desktop/bridge/computer-mcp.ts";
+} from "../../apps/desktop/bridge/mcp.ts";
 import {
   validate,
   type ComputerConnectorExecution,
