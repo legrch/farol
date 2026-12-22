@@ -66,7 +66,7 @@ connector; normal startup omits the route. Real launcher activation and native
 qualification remain open. Never construct a replacement Client to recover
 unknown work.
 
-- **T1 create:** reuse the original `TaskIngress`/Task service, journal and Codex
+- **T1 create:** reuse the original delegation `Ingress`/Task service, journal and Codex
   `Create` engine; real current Parent/intent dispatch recheck and host/schema
   qualification remain required. A sealed native read selection grants no create.
 - **T2 completed-parent Continue:** reuse `ContinueExact` with exact predecessor

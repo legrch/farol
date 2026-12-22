@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -26,7 +28,115 @@ import (
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/modules/task/infra/scratch"
+	"github.com/legrch/farol/pkg/profile"
 )
+
+// In-memory scratch system: no files, native descriptors or scratch allocation
+// by the host OS. The mechanism's own cases live with the Task scratch package.
+type taskScratchEntry struct {
+	parent int
+	name   string
+}
+
+type taskScratchDouble struct {
+	meta        map[int]profile.Metadata
+	entries     map[taskScratchEntry]int
+	paths       map[int]string
+	calls       []string
+	closeErrors map[int]bool
+	childName   string
+}
+
+var _ scratch.System = (*taskScratchDouble)(nil)
+
+func newTaskScratchDouble() *taskScratchDouble {
+	m := func(inode uint64, uid, mode uint32) profile.Metadata {
+		return profile.Metadata{Device: 7, Inode: inode, UID: uid, Mode: profile.DirectoryType | mode}
+	}
+	return &taskScratchDouble{
+		meta:        map[int]profile.Metadata{0: m(1, 0, 0755), 1: m(2, 0, 0755), 2: m(3, 501, 0700)},
+		entries:     map[taskScratchEntry]int{{0, "app"}: 1, {1, "tmp"}: 2},
+		paths:       map[int]string{0: "/", 1: "/app", 2: "/app/tmp"},
+		closeErrors: map[int]bool{}, childName: "farol-codex-read-" + strings.Repeat("a", 32),
+	}
+}
+
+func (d *taskScratchDouble) call(op string) { d.calls = append(d.calls, op) }
+
+func (*taskScratchDouble) Uid() uint32 { return 501 }
+
+func (d *taskScratchDouble) OpenRoot() (int, error) {
+	d.call("openRoot")
+	return 0, nil
+}
+
+func (d *taskScratchDouble) OpenDirectory(p int, n string) (int, error) {
+	d.call("openDirectory")
+	fd, ok := d.entries[taskScratchEntry{p, n}]
+	if !ok {
+		return -1, errors.New("CPU absent")
+	}
+	return fd, nil
+}
+
+func (d *taskScratchDouble) Stat(fd int) (profile.Metadata, error) {
+	d.call("stat")
+	return d.meta[fd], nil
+}
+
+func (d *taskScratchDouble) StatRoot() (profile.Metadata, error) {
+	d.call("statRoot")
+	return d.meta[0], nil
+}
+
+func (d *taskScratchDouble) StatEntry(p int, n string) (profile.Metadata, error) {
+	d.call("statEntry")
+	if n == ".." {
+		// Every pinned descriptor here is numbered one above its parent's.
+		return d.meta[p-1], nil
+	}
+	fd, ok := d.entries[taskScratchEntry{p, n}]
+	if !ok {
+		return profile.Metadata{}, errors.New("CPU absent")
+	}
+	return d.meta[fd], nil
+}
+
+func (d *taskScratchDouble) PhysicalPath(fd int) (string, error) {
+	d.call("physical")
+	return d.paths[fd], nil
+}
+
+func (d *taskScratchDouble) Close(fd int) error {
+	d.call("close")
+	if d.closeErrors[fd] {
+		return errors.New("CPU unknown close")
+	}
+	return nil
+}
+
+func (d *taskScratchDouble) Name() (string, error) {
+	d.call("name")
+	return d.childName, nil
+}
+
+func (d *taskScratchDouble) Mkdir(p int, n string) error {
+	d.call("mkdir")
+	key := taskScratchEntry{p, n}
+	if _, ok := d.entries[key]; ok {
+		return errors.New("CPU collision; never adopt")
+	}
+	d.meta[3] = profile.Metadata{Device: 7, Inode: 4, UID: 501, Mode: profile.DirectoryType | 0700}
+	d.entries[key] = 3
+	d.paths[3] = d.paths[p] + "/" + n
+	return nil
+}
+
+func (d *taskScratchDouble) Empty(int) error {
+	d.call("empty")
+	return nil
+}
 
 type nativeCodexReadFixture struct {
 	source *taskReadSourceFixture
@@ -44,7 +154,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 	// Script only the trusted launcher mapping and CPU scratch physical spelling.
 	f.source.publication.f.task.pipe.selection.Binding.HostID = input.HostID
 	f.source.publication.f.task.pipe.selection.ScratchRoot = "/app/tmp/" + f.dirs.childName
-	f.owner = newNativeCodexRead(context.Background(), newTaskReadScratch("/app/tmp", f.dirs), input, func() (*TaskProfile, error) {
+	f.owner = newNativeCodexRead(context.Background(), scratch.NewWith("/app/tmp", f.dirs), input, func() (*TaskProfile, error) {
 		f.opens.Add(1)
 		return f.source.publication.f.profile, nil
 	})
@@ -70,11 +180,7 @@ func nativeReadAwait(t *testing.T, ch <-chan struct{}) {
 	}
 }
 
-func nativeReadRetention(s *TaskReadScratch) TaskReadScratchRetention {
-	s.owner.mu.Lock()
-	defer s.owner.mu.Unlock()
-	return s.owner.retained
-}
+func nativeReadRetention(s *scratch.Resource) scratch.Retention { return s.Retention() }
 
 func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	for _, in := range []NativeCodexReadSelection{
@@ -516,7 +622,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.browser, err = NewBrowserExchange(ctx, peer)
+	f.run.browser, err = browserdesktop.New(ctx, peer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +643,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			p := f.source.publication
 			p.ingress.guard.mu.Lock()
 			p.ingress.mu.Lock()
-			p.ingress.publication.taskCodexRead = nil
+			p.ingress.task().read = nil
 			p.ingress.mu.Unlock()
 			p.ingress.guard.mu.Unlock()
 			out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
@@ -601,7 +707,7 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 				p := f.source.publication.ingress
 				p.guard.mu.Lock()
 				p.mu.Lock()
-				p.publication.taskCodexRead = nil
+				p.task().read = nil
 				p.mu.Unlock()
 				p.guard.mu.Unlock()
 				f.dirs.closeErrors[3] = true
@@ -610,7 +716,7 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 			closeErr := f.owner.close()
 			if boundary == "physical-release" {
-				if !errors.Is(closeErr, TaskReadScratchCloseUnknown) || nativeReadRetention(f.owner.scratch).Released {
+				if !errors.Is(closeErr, scratch.CloseUnknown) || nativeReadRetention(f.owner.scratch).Released {
 					t.Fatal("known pre-client refusal erased physical release uncertainty", closeErr)
 				}
 			} else if !errors.Is(closeErr, task.ErrUnavailable) || f.owner.knownPreClientRefusal {

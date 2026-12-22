@@ -6,13 +6,13 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strconv"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -159,6 +159,46 @@ func TestTaskSurfaceLostACKReconnectReadsOriginalWithoutSend(t *testing.T) {
 	}
 }
 
+func TestTaskSurfaceRefusalsNameTheirCode(t *testing.T) {
+	absent, err := NewTaskSurface(nil)
+	if absent != nil {
+		t.Fatal("surface without a profile")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	f := taskProfileTestSetup(t, false)
+	s, err := NewTaskSurface(f.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := desktop.Request{RequestID: "request", Body: json.RawMessage(`{"handleId":"missing"}`)}
+	out, err := s.Methods()["task.resolve"].Handle(context.Background(), missing)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "TASK_NOT_FOUND" {
+		t.Fatal("unknown address", out, err)
+	}
+	for n := range 4095 {
+		s.handles[strconv.Itoa(n)] = nil
+	}
+	if h, err := s.SelectCodex(context.Background(), f.input); err != nil || h == nil {
+		t.Fatal("last address refused", err)
+	}
+	next := f.input
+	next.Scope.TaskEpoch, next.Scope.TurnID = 2, "beyond-limit"
+	h, err := s.SelectCodex(context.Background(), next)
+	if h != nil || len(s.handles) != 4096 {
+		t.Fatal("address bound exceeded", h)
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if err = f.profile.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	out, err = s.Methods()["task.resolve"].Handle(context.Background(), missing)
+	if err != nil || out == nil || out.Status != "unavailable" || out.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
+		t.Fatal("closed profile", out, err)
+	}
+	_, err = s.SelectCodex(context.Background(), next)
+	runtimeFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+}
+
 // Hermetic deadline coverage: controlled CPU ports and in-memory framing only.
 func taskDeadlineBody(t *testing.T, handle string, deadline any) json.RawMessage {
 	t.Helper()
@@ -208,39 +248,8 @@ func TestTaskSurfaceDeadlineRejectsBeforeQualificationOrAdmission(t *testing.T) 
 	}
 }
 
-func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T) {
-	now := time.Now().Truncate(time.Millisecond)
-	for _, parentBudget := range []time.Duration{time.Minute, 10 * time.Second} {
-		parent, parentCancel := context.WithDeadline(context.Background(), now.Add(parentBudget))
-		original := now.Add(29 * time.Second)
-		// Seven seconds of prior work/queue time has already consumed the budget.
-		ctx, cancel, err := taskEffectContext(parent, strconv.FormatInt(original.UnixMilli(), 10), now.Add(7*time.Second))
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := original
-		if parentBudget < 29*time.Second {
-			want = now.Add(parentBudget)
-		}
-		actual, _ := ctx.Deadline()
-		execution, leave := taskProviderContext(ctx)
-		exec, _ := execution.Deadline()
-		wantExecution := original.Add(-2 * time.Second)
-		if now.Add(parentBudget).Before(wantExecution) {
-			wantExecution = now.Add(parentBudget)
-		}
-		if !actual.Equal(want) || !exec.Equal(wantExecution) || ctx.Value(taskExecutionDeadlineKey{}) != original.Add(-2*time.Second) {
-			t.Fatal("deadline was renewed or reserve lost", actual, exec, want)
-		}
-		leave()
-		cancel()
-		parentCancel()
-	}
-	parent, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, _, err := taskEffectContext(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10), now); !errors.Is(err, context.Canceled) {
-		t.Fatal("cancellation was reclassified as input refusal", err)
-	}
+func taskEffectContext(parent context.Context, millis string, now time.Time) (context.Context, context.CancelFunc, error) {
+	return budget.New(func() time.Time { return now }, context.WithDeadline).Effect(parent, millis)
 }
 
 type taskDeadlineCodexBoundary struct {

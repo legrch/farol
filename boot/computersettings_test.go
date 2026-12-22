@@ -66,7 +66,7 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *se
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &settingsNativeFixture{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, publication: &knownComputerPublication{receipt: publication, approval: a.Clone()}})
+	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "unknown":
 					root.rootState().SetUnknown(true)
 				case "publication":
-					root.publication.receipt.PublishOperationId = "new"
+					root.known().Publication.PublishOperationID = "new"
 				}
 			}
 			out, err := root.settingsList(context.Background(), request)
@@ -180,7 +180,7 @@ func TestSettingsListWireWithdrawalWhileNativeWaits(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	root.clock.(*computerClockFixture).now = now
 	store.approval.ExpiresAt = now.Add(time.Hour)
-	root.publication.approval.ExpiresAt = store.approval.ExpiresAt
+	root.known().Approval.ExpiresAt = store.approval.ExpiresAt
 	entered, release := make(chan struct{}), make(chan struct{})
 	defer func() {
 		select {
@@ -338,7 +338,7 @@ func TestSettingsInspectRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
 				case "unknown":
 					root.rootState().SetUnknown(true)
 				case "publication":
-					root.publication.receipt.PublishOperationId = "new"
+					root.known().Publication.PublishOperationID = "new"
 				}
 			}
 			out, err := root.settingsInspect(context.Background(), wire.ComputerSettingsInspectRequest{Publication: request.Publication, WorkspaceId: request.WorkspaceId, RelativePath: request.RelativePath})

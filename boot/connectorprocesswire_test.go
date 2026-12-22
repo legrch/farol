@@ -73,7 +73,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	s, access, journal, native, launch := connectorProcessFixture(t)
 	access.approval.FilePolicy = policy
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	connectorClose(t, s)
 	n := &processWireNative{connectorProcessNativeDouble: native}
 	s.processes = n.selectShell

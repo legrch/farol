@@ -96,8 +96,7 @@ func TestTaskSurfaceSelectionWaitAllowsReadAndClosePreventsPublication(t *testin
 		case <-time.After(time.Second):
 			t.Error("closed selection did not finish")
 		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
+		// The selection goroutine has reported, so the address map is quiescent.
 		if len(s.handles) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
 			t.Error("late selection published a handle or another provider effect")
 		}
@@ -109,7 +108,7 @@ func taskSurfaceWaitForSelectionGate() error {
 	buffer := make([]byte, 1<<20)
 	for time.Now().Before(deadline) {
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
-			if strings.Contains(stack, "boot.(*TaskSurface).SelectCodex") &&
+			if strings.Contains(stack, "delegation.(*Surface[...]).SelectCodex") &&
 				strings.Contains(stack, "modules/chat/infra/gate.(*Mutex).Lock") &&
 				strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return nil

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -21,12 +22,12 @@ type clockFixture struct{}
 
 func (clockFixture) NowMillis() uint64 { return 10 }
 
-type exchangeFixture struct{ calls []browser.Command }
+type exchangeFixture struct{ calls []browserport.Command }
 
-func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
+func (e *exchangeFixture) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
 	e.calls = append(e.calls, c)
 	switch r := c.(type) {
-	case browser.PrepareCommand:
+	case browserport.PrepareCommand:
 		cid := "saved-conversation"
 		if r.Target.Mode == "owned-saved" {
 			cid = r.Target.ConversationID
@@ -37,14 +38,14 @@ func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browse
 		} else {
 			state, saved = "bound", true
 		}
-		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browser.VerifySendCommand:
-		return browser.VerifiedReply{Verification: browser.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
-	case browser.SendCommand:
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browser.ObserveCommand:
+		return browserport.PreparedReply{Saved: saved, Readiness: "ready", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browserport.VerifySendCommand:
+		return browserport.VerifiedReply{Verification: browserport.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case browserport.SendCommand:
+		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browserport.ObserveCommand:
 		suffix := r.Binding.Lease.Identity.TurnID
-		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		event := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
@@ -60,9 +61,9 @@ func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browse
 		case 3:
 			event.Kind = "quiescent"
 		default:
-			return browser.ObservedReply{}, nil
+			return browserport.ObservedReply{}, nil
 		}
-		return browser.ObservedReply{Events: []browser.Observation{event}}, nil
+		return browserport.ObservedReply{Events: []browserport.Observation{event}}, nil
 	}
 	return nil, errors.New("unexpected CPU command")
 }
@@ -200,7 +201,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	}
 	sends := 0
 	for _, command := range exchange.calls {
-		if send, ok := command.(browser.SendCommand); ok {
+		if send, ok := command.(browserport.SendCommand); ok {
 			sends++
 			if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn" || send.Verification.PreviousReplyID != "reply-turn") {
 				t.Fatal("logical lineage lost")
@@ -250,12 +251,12 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	}
 }
 
-func fixtureFacts(s browser.Selection) browser.SelectionFacts {
-	known := func(v string) browser.ControlFact {
+func fixtureFacts(s browserport.Selection) browserport.SelectionFacts {
+	known := func(v string) browserport.ControlFact {
 		if v == "" {
-			return browser.ControlFact{}
+			return browserport.ControlFact{}
 		}
-		return browser.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+		return browserport.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
 	}
-	return browser.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return browserport.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }

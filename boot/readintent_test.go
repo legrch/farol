@@ -21,15 +21,15 @@ func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *Compu
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
-	computer.publication.receipt.SettingsRevision = "1"
-	computer.publication.receipt.PublishOperationId = "publication"
-	computer.publication.receipt.ApprovalDigest = strings.Repeat("a", 64)
+	computer.known().Publication.SettingsRevision = "1"
+	computer.known().Publication.PublishOperationID = "publication"
+	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	relay, err := NewChatComputerIngress(f.ingress, computer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", wire.ChatComputerAdmissionRequest{
-		Publication: computer.publication.receipt, SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
+		Publication: computer.receipt(), SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
 	})
 	if err != nil || a == nil {
 		t.Fatal("read admission", a, err)
@@ -189,6 +189,34 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	}
 }
 
+// A late promotion of a withdrawn preview is a known local refusal: it claims
+// nothing, reaches no owner and leaves the root usable.
+func TestReadIntentLatePromotionPreservesKnownWithdrawal(t *testing.T) {
+	f, computer, a := readIntentFixture(t)
+	ctx := context.Background()
+	command := wire.ChatReadIntentWithdraw{Admission: a}
+	first, err := computer.withdrawRead(ctx, "original-discard", command)
+	if err != nil || first == nil {
+		t.Fatal("withdraw", first, err)
+	}
+	claims, entries := computer.claims().Len(), len(f.journal.entries)
+	handle, promoteErr := computer.promoteRead(ctx, "late-send", readIntentPromotion(a))
+	if handle != nil || promoteErr == nil || computer.claims().Len() != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
+		t.Fatal("late promotion had an effect", handle, promoteErr, computer.claims().Len()-claims, len(f.journal.entries)-entries, f.physical.sends)
+	}
+	outcome, err := readAccountOutcome("ChatHandle", handle, promoteErr)
+	if err != nil || outcome == nil || outcome.Status != "refused" || outcome.Code != "read_intent_withdrawn" {
+		t.Fatal("late promotion is not a known refusal", outcome, err)
+	}
+	replay, err := computer.withdrawRead(ctx, "observe-discard", command)
+	if err != nil || replay == nil || *replay != *first {
+		t.Fatal("late promotion lost the known withdrawal", replay, err)
+	}
+	if err := computer.claim("unrelated-operation"); err != nil {
+		t.Fatal("late promotion closed the root", err)
+	}
+}
+
 // Withdrawal needs no reserved slot: with 10,000 settled claims present the
 // real read-intent withdrawal, a repeated one and a Deactivate all work.
 func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
@@ -279,8 +307,17 @@ func TestReadIntentCrossedReceiptCannotSelectActualOwner(t *testing.T) {
 func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 	f, computer, a := readIntentFixture(t)
 	f.journal.fail = "promote-conversation"
-	if h, err := computer.promoteRead(context.Background(), "lost-reply", readIntentPromotion(a)); err == nil || h != nil {
+	h, err := computer.promoteRead(context.Background(), "lost-reply", readIntentPromotion(a))
+	if err == nil || h != nil {
 		t.Fatal("uncertain promotion accepted", h, err)
+	}
+	if out, mapped := readAccountOutcome("ChatHandle", h, err); mapped == nil {
+		t.Fatal("uncertain promotion became known", out)
+	}
+	// The Computer root itself is fenced, not only the Chat owner.
+	claims := computer.claims().Len()
+	if computer.claim("unrelated-operation") == nil || computer.claims().Len() != claims {
+		t.Fatal("uncertain promotion left the root open")
 	}
 	before := len(f.journal.entries)
 	f.journal.fail = ""
@@ -313,12 +350,12 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 		t.Run(map[bool]string{false: "withdraw", true: "promote"}[promote], func(t *testing.T) {
 			f := newChatComputerFixture(t)
 			computer, _, native, _ := f.computer(t)
-			computer.publication.receipt.SettingsRevision = "1"
-			computer.publication.receipt.PublishOperationId = "publication"
-			computer.publication.receipt.ApprovalDigest = strings.Repeat("a", 64)
+			computer.known().Publication.SettingsRevision = "1"
+			computer.known().Publication.PublishOperationID = "publication"
+			computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 			peer := chatComputerWireConnect(t, f, computer)
 			a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read-admission", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{
-				Publication: computer.publication.receipt, SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"},
+				Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"},
 			})), "ChatComputerAdmissionResponse")
 			read := taskWireTestData[wire.ComputerReadResponse](t, peer.call("computer.workspace.read", "", chatComputerWireJSON(t, wire.ComputerReadRequest{
 				OwnerId: a.OwnerId, SessionId: a.SessionId, TaskId: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantId: a.ParticipantId,
@@ -339,6 +376,14 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 				out := taskWireTestData[wire.ChatReadIntentWithdrawn](t, peer.call("chat.readintent.withdraw", "wire-discard", chatComputerWireJSON(t, wire.ChatReadIntentWithdraw{Admission: a})), "ChatReadIntentWithdrawn")
 				if out.Admission != a || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 					t.Fatal("withdrawal mapping", out)
+				}
+				claims := computer.claims().Len()
+				late := peer.call("chat.readintent.promote", "wire-late-send", chatComputerWireJSON(t, readIntentPromotion(a)))
+				if late.Result == nil || late.Result.Status != "refused" || late.Result.Code == nil || *late.Result.Code != "read_intent_withdrawn" || computer.claims().Len() != claims {
+					t.Fatal("late framed promotion", late)
+				}
+				if err := computer.claim("unrelated-operation"); err != nil {
+					t.Fatal("late framed promotion closed the root", err)
 				}
 			}
 			if f.physical.sends != 0 {

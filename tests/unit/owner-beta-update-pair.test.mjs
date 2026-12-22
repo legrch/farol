@@ -493,6 +493,38 @@ describe("preflight has no native/allocation capability", () => {
     expect(f.counts.helper).toBe(0);
     expect(f.counts.electron).toBe(0);
   });
+  // The publication command: older candidates name it in the boot entry, newer
+  // ones in the Release command adapter that boot registers.
+  async function writePublicationAdapter(root, adapter, entry) {
+    const file = path.join(root, "modules/release/command/slot/slot.go");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, adapter);
+    await fs.writeFile(path.join(root, "boot/application.go"), entry);
+  }
+  const adapterSource = 'const Name = "publish-installed-slot-binding"';
+  const wiredEntry = "slotcommand.New(dependencies),";
+  it("checks a command-adapter target against a boot-entry source", async () => {
+    const f = await pairFixture();
+    await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+  });
+  it.each([
+    ["an adapter that boot does not register", adapterSource, "inert entry"],
+    ["an adapter without the command name", "inert adapter", wiredEntry],
+    ["a commented-out registration", adapterSource, `\t// ${wiredEntry}`],
+    ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
+  ])("refuses %s before all effects", async (_name, adapter, entry) => {
+    const f = await pairFixture();
+    f.selection.mode = "--run-native";
+    await writePublicationAdapter(f.target.root, adapter, entry);
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    );
+    expect(f.counts.allocation).toBe(0);
+    expect(f.counts.helper).toBe(0);
+    expect(f.counts.electron).toBe(0);
+  });
   it("allows the actual canonical fixed Git provenance owner on a malformed candidate without native effects", async () => {
     const f = await pairFixture();
     let gitCalls = 0;

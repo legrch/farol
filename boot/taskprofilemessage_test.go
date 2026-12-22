@@ -134,7 +134,7 @@ func TestTaskProfileMessageLostACKKeepsUnknownFenceWithoutReplayOrNewEpoch(t *te
 	if err != nil || unknown.Receipt.State != controlct.Uncertain {
 		t.Fatal(unknown, err)
 	}
-	if replay, err := g.runtime.Control().MessageExact(ctx, controlct.MessageExactRequest{OperationID: "lost-steer", TaskID: "task", Message: req.Message, ExpectedDispatchID: req.DispatchID}); err != nil || *replay != *unknown {
+	if replay, err := g.Control().MessageExact(ctx, controlct.MessageExactRequest{OperationID: "lost-steer", TaskID: "task", Message: req.Message, ExpectedDispatchID: req.DispatchID}); err != nil || *replay != *unknown {
 		t.Fatal("unknown replay changed", replay, err)
 	}
 	if _, err := g.Message(ctx, "lost-steer", req); err == nil {
@@ -147,7 +147,7 @@ func TestTaskProfileMessageLostACKKeepsUnknownFenceWithoutReplayOrNewEpoch(t *te
 	f.task.pipe.complete("turn-1")
 	_, _ = g.Observe(ctx)
 	second := f.selectTurn(t, 2)
-	_, _ = second.runtime.Control().Message(ctx, controlct.FollowupRequest{OperationID: "changed-id", TaskID: "task", Message: req.Message})
+	_, _ = second.Control().Message(ctx, controlct.FollowupRequest{OperationID: "changed-id", TaskID: "task", Message: req.Message})
 	_, _ = second.Create(ctx, "replacement", TaskIngressCreateRequest{Message: "must not restart unknown effect"})
 	op, err := f.task.store.Lookup(ctx, "lost-steer")
 	snapshot, readErr := f.task.store.Read(ctx, "task")
@@ -179,7 +179,7 @@ func TestTaskProfileMessageParentWithdrawalDuringProviderReadPreventsWrite(t *te
 		return nil
 	}
 	f.task.pipe.mu.Unlock()
-	_, _ = g.runtime.Control().Message(ctx, controlct.FollowupRequest{OperationID: "withdrawn-steer", TaskID: "task", Message: "must not send"})
+	_, _ = g.Control().Message(ctx, controlct.FollowupRequest{OperationID: "withdrawn-steer", TaskID: "task", Message: "must not send"})
 	op, err := f.task.store.Lookup(ctx, "withdrawn-steer")
 	if err != nil || op == nil || op.Settled || op.Intent.Action != task.Message || op.Intent.Expected.TurnID != "turn-1" || f.task.pipe.count("turn/steer") != 0 {
 		t.Fatal("withdrawn parent sent or replaced its original intent", op, err)

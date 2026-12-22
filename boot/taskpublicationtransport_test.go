@@ -36,7 +36,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	scope := record.input.Scope
 	owned := p.f.profile.tasks[scope.TaskID]
 	client := owned.client
-	if first == nil || first.scope.TaskEpoch != 1 || scope.TaskEpoch != 1 || record.input.Selection != before.Selection || record.input.Parent != p.input.Parent || owned.turns[scope].route != record.route || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
+	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || record.input.Selection != before.Selection || record.input.Parent != p.input.Parent || owned.turns[scope].route != record.route || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
@@ -241,7 +241,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				}
 			}
 			after, err := p.f.task.store.Lookup(context.Background(), operation)
-			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.scope.TaskEpoch != 1 || p.f.profile.tasks[scope.TaskID] != owned || owned.client != client || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
+			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || p.f.profile.tasks[scope.TaskID] != owned || owned.client != client || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("operation read changed original scope/client/journal or replayed effect", err)
 			}
 		})

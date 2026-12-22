@@ -598,7 +598,8 @@ K1's Unicode regression supplies a malformed path while an explicitly named U+FF
 
 ## Selected Task common-wire source checkpoint
 
-The source candidate includes generated Task DTOs and `TaskIngress.Methods()`.
+The source candidate includes generated Task DTOs and `Ingress.Methods()` in
+`modules/task/desktop/delegation`.
 The facade captures one trusted Task Owner, current turn, provider/model binding
 and parent identity. Request bodies cannot select or renew that authority.
 Construction does not open a journal, connect to a provider or admit work.

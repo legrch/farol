@@ -9,8 +9,10 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
@@ -26,11 +28,11 @@ type ownerApprovalStore interface {
 // change that revision while the native result is being prepared. No Task/Turn
 // is created for a Settings action, and no request path becomes an approval.
 type settingsApproval struct {
-	root        *ComputerIngress
-	store       ownerApprovalStore
-	publication knownComputerPublication
-	revision    uint64
-	observed    bool
+	root     *ComputerIngress
+	store    ownerApprovalStore
+	known    publication.Known
+	revision uint64
+	observed bool
 }
 
 func (a *settingsApproval) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
@@ -41,42 +43,39 @@ func (a *settingsApproval) WithCurrent(ctx context.Context, inspect func(*author
 	// projection under this barrier. Never expose an unacknowledged new expiry.
 	a.root.approvalProjection.RLock()
 	defer a.root.approvalProjection.RUnlock()
-	fence, err := strconv.ParseUint(a.publication.receipt.Fence, 10, 64)
+	fence, err := strconv.ParseUint(a.known.Publication.Fence, 10, 64)
 	if err != nil || fence == 0 {
 		return workspacect.StoreUnavailable()
 	}
-	published, err := strconv.ParseUint(a.publication.receipt.StoreRevision, 10, 64)
+	published, err := strconv.ParseUint(a.known.Publication.StoreRevision, 10, 64)
 	if err != nil || published == 0 {
 		return workspacect.StoreUnavailable()
 	}
 	return a.store.WithOwnerApproval(ctx, func(status accessrepo.Status, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
-		a.root.guard.mu.Lock()
-		defer a.root.guard.mu.Unlock()
-		a.root.mu.Lock()
-		defer a.root.mu.Unlock()
-		held := a.root.current()
-		if held.Unknown || held.Exhausted || held.Revision != fence ||
-			a.root.publication == nil || a.root.publication.receipt != a.publication.receipt ||
-			!status.ApprovalPresent || status.Revision < published || current == nil ||
-			current.OwnerID != a.root.ownerID || current.ComputerID != a.root.computerID ||
-			status.Generation != a.publication.approval.Generation ||
-			!authority.SameApprovalPolicy(*current, a.publication.approval) ||
-			!current.ExpiresAt.Equal(a.root.publication.current().ExpiresAt) || ctx.Err() != nil {
-			return workspacect.StoreUnavailable()
-		}
-		if status.Revision < a.root.publication.refreshCount {
-			return workspacect.StoreUnavailable()
-		}
-		// Only acknowledged expiry-only commits are transparent to a fixed
-		// Settings lease. Every other Store revision still invalidates it.
-		revision := status.Revision - a.root.publication.refreshCount
-		if a.observed && a.revision != revision {
-			return workspacect.StoreUnavailable()
-		}
-		a.revision, a.observed = revision, true
-		copy := current.Clone()
-		return inspect(&copy)
+		return a.root.withCurrent(func(held publication.Current) error {
+			if held.Unknown || held.Exhausted || held.Revision != fence ||
+				held.Known == nil || held.Known.Publication != a.known.Publication ||
+				!status.ApprovalPresent || status.Revision < published || current == nil ||
+				current.OwnerID != a.root.ownerID || current.ComputerID != a.root.computerID ||
+				status.Generation != a.known.Approval.Generation ||
+				!authority.SameApprovalPolicy(*current, a.known.Approval) ||
+				!current.ExpiresAt.Equal(held.Known.CurrentApproval().ExpiresAt) || ctx.Err() != nil {
+				return workspacect.StoreUnavailable()
+			}
+			if status.Revision < held.Known.RefreshCount {
+				return workspacect.StoreUnavailable()
+			}
+			// Only acknowledged expiry-only commits are transparent to a fixed
+			// Settings lease. Every other Store revision still invalidates it.
+			revision := status.Revision - held.Known.RefreshCount
+			if a.observed && a.revision != revision {
+				return workspacect.StoreUnavailable()
+			}
+			a.revision, a.observed = revision, true
+			copy := current.Clone()
+			return inspect(&copy)
+		})
 	})
 }
 
@@ -88,18 +87,12 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 	if !ok {
 		return nil, workspacect.StoreUnavailable()
 	}
-	s.mu.Lock()
-	p := s.publication
-	valid := !s.unknown() && p != nil && p.receipt == requested
-	var publication knownComputerPublication
-	if valid {
-		publication = knownComputerPublication{receipt: p.receipt, approval: p.approval.Clone()}
-	}
-	s.mu.Unlock()
-	if !valid {
+	snapshot := s.snapshot()
+	p := snapshot.Known
+	if snapshot.Unknown || p == nil || connectordesktop.PublicationToWire(p.Publication) != requested {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return &settingsApproval{root: s, store: store, publication: publication}, nil
+	return &settingsApproval{root: s, store: store, known: publication.Known{Publication: p.Publication, Approval: p.Approval}}, nil
 }
 
 func (s *ComputerIngress) settingsContract(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {

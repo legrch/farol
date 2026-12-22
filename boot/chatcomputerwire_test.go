@@ -10,6 +10,7 @@ import (
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 	"io"
@@ -30,7 +31,7 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, relay *ChatComputerIngress) *taskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	browser, err := NewBrowserExchange(ctx, f.ingress.peer)
+	browser, err := browserdesktop.New(ctx, f.ingress.peer)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
