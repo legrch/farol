@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"unicode/utf8"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -62,6 +63,11 @@ func (s *Caller) group(correlation conversation.ComputerContext, token wire.Chat
 		encoded, err := s.encode(frame)
 		if err != nil {
 			return nil, err
+		}
+		// A frame with no bytes would leave a hole the receiver's range check
+		// cannot see, and invalid UTF-8 would change under JSON after the digest.
+		if len(encoded) == 0 || !utf8.Valid(encoded) {
+			return nil, errors.New("chat_caller_issue_invalid")
 		}
 		if len(data)+len(encoded) > 512*1024 {
 			return nil, errors.New("chat_caller_issue_bound")

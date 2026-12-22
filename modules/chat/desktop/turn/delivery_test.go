@@ -52,14 +52,17 @@ func TestCallerIssueDeliversTheInjectedEncodingWithoutTheTableLock(t *testing.T)
 // the one issuance; none of them spends the output.
 func TestCallerIssueFailureNeverReopensIssuance(t *testing.T) {
 	broken := errors.New("controlled encoder failure")
+	// The controlled group has eight frames: the first carries data, each other
+	// one byte.
+	const others = 7
 	for _, c := range []struct {
 		name string
 		data []byte
 		err  error
 		want string
 	}{
-		{"exact raw bound", bytes.Repeat([]byte("a"), 512*1024), nil, ""},
-		{"over raw bound", bytes.Repeat([]byte("a"), 512*1024+1), nil, "chat_caller_issue_bound"},
+		{"exact raw bound", bytes.Repeat([]byte("a"), 512*1024-others), nil, ""},
+		{"over raw bound", bytes.Repeat([]byte("a"), 512*1024-others+1), nil, "chat_caller_issue_bound"},
 		{"escaped response", bytes.Repeat([]byte("<"), 200000), nil, "chat_caller_frame_bound"},
 		{"encoder", nil, broken, broken.Error()},
 		{"empty", nil, nil, "chat_caller_issue_invalid"},
@@ -68,7 +71,7 @@ func TestCallerIssueFailureNeverReopensIssuance(t *testing.T) {
 			first := true
 			f, in, token := callerClaimed(t, func(*callerFixture, conversation.Frame) ([]byte, error) {
 				if !first {
-					return nil, nil
+					return []byte("a"), nil
 				}
 				first = false
 				return c.data, c.err
@@ -151,5 +154,29 @@ func TestCallerGroupAcceptsOnlyTheWholeOriginalGroup(t *testing.T) {
 		group.Frames[at].Sequence++
 		_, err = s.group(correlation, token, group)
 		chatCallerRefused(t, name, err, "chat_caller_issue_gap")
+	}
+}
+
+// A hole inside the group keeps the receiver's range, count and digest valid, so
+// the issuer refuses it. The issuance stays spent and the output available.
+func TestCallerIssueRefusesAFrameThatCannotBeDelivered(t *testing.T) {
+	for name, hole := range map[string][]byte{"missing": nil, "empty": {}, "not text": {255}} {
+		frames := 0
+		f, in, token := callerClaimed(t, func(*callerFixture, conversation.Frame) ([]byte, error) {
+			if frames++; frames == 2 {
+				return hole, nil
+			}
+			return []byte("a"), nil
+		})
+		out, err := callerWireCall(t, f, "chat.caller.issue", "issue", wireJSON(t, token))
+		if out != nil || frames != 2 {
+			t.Fatal(name, "published a hole", out, frames)
+		}
+		chatCallerRefused(t, name, err, "chat_caller_issue_invalid")
+		_, err = f.caller.issue(context.Background(), token)
+		chatCallerRefused(t, "reissue", err, "chat_caller_issue_unavailable")
+		if out, err := f.caller.output(context.Background(), chatCallerAccept(token, in)); err != nil || out == nil {
+			t.Fatal("issue spent the output", err)
+		}
 	}
 }
