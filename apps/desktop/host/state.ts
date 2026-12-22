@@ -1,10 +1,31 @@
+import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt-route";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
-import { createCell } from "./cell";
+import { createCell, type Cell } from "./cell";
 
 // Mutable host state, one factory per group of values that change together,
 // never one bag for all of them. Main creates a group, hands `set` only to the
 // group's writers and lends every reader a getter, so a later write is seen at
 // the moment of the read. Nothing here observes, validates or copies a value.
+
+/** A cell that may be empty and can be claimed once. */
+export type Slot<T> = Cell<T | null> &
+  Readonly<{
+    /** Reads and clears in one synchronous step. */
+    take: () => T | null;
+  }>;
+
+export function createSlot<T>(): Slot<T> {
+  const cell = createCell<T | null>(null);
+  return {
+    ...cell,
+    take: () => {
+      const value = cell.get();
+      cell.set(null);
+      return value;
+    },
+  };
+}
 
 /** Quit's diagnostic trace, the phase it reports, and the drain's verdict. */
 export function quitCells() {
@@ -17,5 +38,30 @@ export function quitCells() {
      * exit teardown that hangs (Electron 44, 2026-11-23).
      */
     drained: createCell(false),
+  };
+}
+
+/** The ChatGPT sign-in attempt and what Setup observed; none of it durable. */
+export function signInCells() {
+  return {
+    /**
+     * Why the LAST sign-in outcome came out the way it did (S35-R7), content
+     * free: a fixed reason token, the classified page state, the duration and
+     * the trigger, never a URL, page text or error message. Cleared when a new
+     * sign-in surface opens, so a stale explanation is never read as this
+     * attempt's. It explains an outcome; it never changes one, and recording
+     * an outcome still writes nothing for "unknown".
+     */
+    outcome: createCell<ChatGptSignInOutcomeDiagnostic | null>(null),
+    /** Explicit Setup check for the current build and browser document. */
+    check: createCell<SetupCompletionContext["signInCheck"]>(null),
+    /**
+     * Each sign-in attempt gets the next number and its published outcome
+     * carries it (S35-TA-16), so a delayed return reports the OLDER
+     * generation and is told from a current one without guessing from timing.
+     */
+    generation: createCell(0),
+    /** The attempt whose surface is open; its close takes the number. */
+    openGeneration: createSlot<number>(),
   };
 }

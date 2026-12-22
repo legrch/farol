@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quitCells } from "./state";
+import { createSlot, quitCells, signInCells } from "./state";
 
 describe("quit cells", () => {
   it("starts untraced, in startup and not drained", () => {
@@ -22,5 +22,35 @@ describe("quit cells", () => {
     const first = quitCells();
     first.drained.set(true);
     expect(quitCells().drained.get()).toBe(false);
+  });
+});
+
+describe("slot", () => {
+  it("takes its value once and is empty afterwards", () => {
+    const slot = createSlot<number>();
+    expect(slot.take()).toBeNull();
+    slot.set(4);
+    expect(slot.get()).toBe(4);
+    expect(slot.take()).toBe(4);
+    expect(slot.get()).toBeNull();
+    expect(slot.take()).toBeNull();
+  });
+
+  it("keeps zero and accepts a value set after a take", () => {
+    const slot = createSlot<number>();
+    slot.set(0);
+    expect(slot.take()).toBe(0);
+    slot.set(1);
+    expect(slot.take()).toBe(1);
+  });
+});
+
+describe("sign-in cells", () => {
+  it("starts with no attempt, outcome or check", () => {
+    const signIn = signInCells();
+    expect(signIn.outcome.get()).toBeNull();
+    expect(signIn.check.get()).toBeNull();
+    expect(signIn.generation.get()).toBe(0);
+    expect(signIn.openGeneration.get()).toBeNull();
   });
 });

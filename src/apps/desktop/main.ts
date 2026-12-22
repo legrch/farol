@@ -54,7 +54,6 @@ import type {
 } from "../../../apps/desktop/operations/process-audit-collector";
 import { observeOperation } from "../../../apps/desktop/operations/observe";
 import { startProcessAudit } from "../../../apps/desktop/operations/audit";
-import { type SetupCompletionContext } from "../../ui/setup-completion";
 
 import { UPDATES_PANEL_SIZE } from "../../../apps/desktop/updates-panel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/connector-uncertainty";
@@ -75,7 +74,7 @@ import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
 import { quitCollect } from "../../../apps/desktop/host/collect";
-import { quitCells } from "../../../apps/desktop/host/state";
+import { quitCells, signInCells } from "../../../apps/desktop/host/state";
 import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
 import {
   connectorAppBindingCurrent,
@@ -240,7 +239,6 @@ import {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
   type ChatGptRouteOptions,
-  type ChatGptSignInOutcomeDiagnostic,
 } from "./chatgpt-route";
 import { startSavedChatBridge } from "./saved-chat-bridge";
 import { PrivateLiveTaskStore } from "./live-task-store";
@@ -698,23 +696,7 @@ let chatGptRoute: ChatGptRoute | null = null;
 // clean, so a stale block from a previous attempt is never shown as current
 // (UX34-07); the rule itself is unit-tested with the ledger.
 const chatGptSignInBlocked = new ChatGptSignInBlockLedger();
-// S35-R7: why the LAST sign-in outcome came out the way it did — the same
-// content-free contract as the block above (a fixed reason token, the page
-// state the read classified, how long it ran, which trigger started it;
-// never a URL, page text or error message). Kept only in memory and
-// cleared when a new sign-in surface is opened, so a stale explanation is
-// never read as this attempt's. It explains an outcome; it never changes
-// one, and `recordChatGptSignInOutcome` still writes nothing for
-// "unknown".
-let chatGptSignInOutcome: ChatGptSignInOutcomeDiagnostic | null = null;
-// Explicit Setup check for the current build and browser document; never durable.
-let setupSignInCheck: SetupCompletionContext["signInCheck"] = null;
-// S35-TA-16 (U1 seam): each sign-in attempt gets the next number, and the
-// published outcome carries that attempt's number. A delayed return therefore
-// reports the OLDER generation, which is how a recipient tells a late event
-// from a current one without guessing from timing.
-let chatGptSignInGeneration = 0;
-let chatGptSignInOpenGeneration: number | null = null;
+const signIn = signInCells();
 // Live counters are cleared when the runtime exits; a support report made
 // after that uses the counts taken just before the exit.
 let taskCountsBeforeRuntimeExit: Readonly<{
@@ -1083,7 +1065,7 @@ function runtimeStatus() {
     chatGptRoute: () => chatGptRoute,
     liveTaskRoutes,
     recoverableChatGptTask: () => recoverableChatGptTask,
-    chatGptSignInOutcome: () => chatGptSignInOutcome,
+    chatGptSignInOutcome: signIn.outcome.get,
     chatGptSignInBlocked,
     nativeImage,
     fetch: (input, init) => fetch(input, init),
@@ -2249,7 +2231,7 @@ function configurationSupport() {
     pendingComputer,
     taskSurfaceFailures,
     chatGptRoute: () => chatGptRoute,
-    setupSignInCheck: () => setupSignInCheck,
+    setupSignInCheck: signIn.check.get,
     desktopAdmission,
     activeAuthorityChangeKind: () => activeAuthorityChangeKind,
   }));
@@ -2340,25 +2322,17 @@ function configurationChatgpt() {
       chatGptConversation = value;
     },
     chatGptTaskJournal: () => chatGptTaskJournal,
-    chatGptSignInGeneration: () => chatGptSignInGeneration,
-    setChatGptSignInGeneration: (value) => {
-      chatGptSignInGeneration = value;
-    },
-    chatGptSignInOpenGeneration: () => chatGptSignInOpenGeneration,
-    setChatGptSignInOpenGeneration: (value) => {
-      chatGptSignInOpenGeneration = value;
-    },
-    setChatGptSignInOutcome: (value) => {
-      chatGptSignInOutcome = value;
-    },
+    chatGptSignInGeneration: signIn.generation.get,
+    setChatGptSignInGeneration: signIn.generation.set,
+    chatGptSignInOpenGeneration: signIn.openGeneration.get,
+    setChatGptSignInOpenGeneration: signIn.openGeneration.set,
+    setChatGptSignInOutcome: signIn.outcome.set,
     selectedTaskId: () => selectedTaskId,
     browserHomeSurfaceOpen: () => browserHomeSurfaceOpen,
     setBrowserHomeSurfaceOpen: (value) => {
       browserHomeSurfaceOpen = value;
     },
-    setSetupSignInCheck: (value) => {
-      setupSignInCheck = value;
-    },
+    setSetupSignInCheck: signIn.check.set,
     attachmentStagingReady: () => attachmentStagingReady,
     setAttachmentStagingReady: (value) => {
       attachmentStagingReady = value;
@@ -2931,9 +2905,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       ? { taskTimeoutMs: 5_000, taskPollMs: 50 }
       : {}),
     onSignInOutcome: (status, diagnostic) => {
-      chatGptSignInOutcome = diagnostic;
-      const closing = chatGptSignInOpenGeneration;
-      chatGptSignInOpenGeneration = null;
+      signIn.outcome.set(diagnostic);
+      const closing = signIn.openGeneration.take();
       void recordChatGptSignInOutcome(closing, status);
     },
     onSignInBlocked: (diagnostic) => {
