@@ -518,3 +518,126 @@ func TestTaskReadScratchCPUCancellationAllocationAndConcurrentOwner(t *testing.T
 	}
 	requireTaskScratchCloses(t, d)
 }
+
+// The profile boundary's refusal and unknown-cleanup classifications survive
+// translation; every other diagnostic collapses to Unavailable.
+func TestTaskReadScratchCPUProfileFailureClassification(t *testing.T) {
+	for _, test := range []struct {
+		cause   error
+		code    TaskReadScratchCode
+		unknown bool
+	}{
+		{profile.Fail(profile.Refused), TaskReadScratchRefused, false},
+		{profile.Fail(profile.CleanupUnknown), TaskReadScratchCloseUnknown, true},
+		{profile.Fail(profile.Unavailable), TaskReadScratchUnavailable, false},
+		{profile.Fail(profile.Invalid), TaskReadScratchUnavailable, false},
+		{taskScratchFailure(TaskReadScratchNonEmpty), TaskReadScratchNonEmpty, false},
+	} {
+		got := taskScratchClassify(test.cause)
+		requireTaskScratchCode(t, got, test.code)
+		var f *TaskReadScratchFailure
+		if !errors.As(got, &f) || f.OutcomeUnknown() != test.unknown || got.Error() != string(test.code) {
+			t.Fatal("classification changed", test.cause, got)
+		}
+	}
+}
+
+func TestTaskReadScratchCPUMissingOwnerIsInvalid(t *testing.T) {
+	var absent *TaskReadScratch
+	for _, q := range []*TaskReadScratch{absent, {}} {
+		root, err := q.Open(context.Background())
+		requireTaskScratchCode(t, err, TaskReadScratchInvalid)
+		r, e := q.Close(context.Background(), taskScratchJoined())
+		requireTaskScratchCode(t, e, TaskReadScratchInvalid)
+		if root != (TaskReadScratchRoot{}) || r != (TaskReadScratchRetention{}) {
+			t.Fatal("absent owner disclosed state")
+		}
+	}
+}
+
+func TestTaskReadScratchCPUUnopenedCloseIsTerminal(t *testing.T) {
+	d := newTaskScratchDouble()
+	q := newTaskReadScratch("/app/tmp", d)
+	r, err := q.Close(context.Background(), taskScratchJoined())
+	if err != nil || r != (TaskReadScratchRetention{Released: true}) || len(d.calls) != 0 {
+		t.Fatal("unopened close performed work", r, err, d.calls)
+	}
+	_, err = q.Open(context.Background())
+	requireTaskScratchCode(t, err, TaskReadScratchClosed)
+}
+
+func TestTaskReadScratchCPUDirectoryRules(t *testing.T) {
+	m := func(uid, mode uint32) profile.Metadata {
+		return profile.Metadata{Device: 7, Inode: 2, UID: uid, Mode: profile.DirectoryType | mode}
+	}
+	for _, test := range []struct {
+		name            string
+		meta            profile.Metadata
+		ancestor, final bool
+	}{
+		{"private", m(501, 0700), true, true},
+		{"readable", m(501, 0755), true, true},
+		{"root-owned", m(0, 0755), true, false},
+		{"root-sticky-shared", m(0, 01777), true, false},
+		{"own-sticky", m(501, 01700), true, false},
+		{"own-sticky-shared", m(501, 01777), false, false},
+		{"foreign", m(502, 0700), false, false},
+		{"group-write", m(501, 0720), false, false},
+		{"setgid", m(501, 02700), false, false},
+		{"setuid", m(501, 04700), false, false},
+		{"owner-incomplete", m(501, 0600), true, false},
+		{"no-device", profile.Metadata{Inode: 2, UID: 501, Mode: profile.DirectoryType | 0700}, false, false},
+	} {
+		if taskScratchDirectoryValid(test.meta, 501, false) != test.ancestor || taskScratchDirectoryValid(test.meta, 501, true) != test.final {
+			t.Fatal("directory rule changed", test.name)
+		}
+	}
+}
+
+func TestTaskReadScratchCPUDescriptorAndIdentityBoundaries(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		code TaskReadScratchCode
+		edit func(*taskScratchDouble)
+	}{
+		// The child must be a new directory, never an alias of its own parent.
+		{"child-is-parent", TaskReadScratchRefused, func(d *taskScratchDouble) {
+			d.onCall = func(op string) {
+				if _, made := d.meta[3]; made && op == "statEntry" {
+					d.meta[3] = d.meta[2]
+				}
+			}
+		}},
+		// The opened descriptor must be the entry that was just inspected.
+		{"swapped-between-inspect-and-open", TaskReadScratchChanged, func(d *taskScratchDouble) {
+			d.onCall = func(op string) {
+				if op == "openParent" {
+					m := d.meta[1]
+					m.Inode = 40
+					d.meta[1] = m
+				}
+			}
+		}},
+		{"negative-child-descriptor", TaskReadScratchRefused, func(d *taskScratchDouble) {
+			d.entries[taskScratchEntry{0, "app"}] = -1
+			d.meta[-1] = d.meta[1]
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d := newTaskScratchDouble()
+			test.edit(d)
+			q := newTaskReadScratch("/app/tmp", d)
+			root, err := q.Open(context.Background())
+			requireTaskScratchCode(t, err, test.code)
+			if root != (TaskReadScratchRoot{}) {
+				t.Fatal("unqualified path returned")
+			}
+			_, _ = q.Close(context.Background(), taskScratchJoined())
+			for _, fd := range d.closed {
+				if fd < 0 {
+					t.Fatal("closed a descriptor never opened", d.closed)
+				}
+			}
+		})
+	}
+}
