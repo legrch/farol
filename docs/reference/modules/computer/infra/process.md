@@ -252,7 +252,8 @@ then compose `NewSeatbelt` with the actual independent `Qualification`. Use its
 the existing `NewSupervisedPreparer`.
 Prepare on the SAME selected instance with the existing runtime/session/model/
 admission binding, and return that exact `processsvc.Selected` plus
-`NewObservationWorkspace` for the original root to `connectorShellSelection`.
+`NewObservationWorkspace` for the original root to the
+`port.ShellSelection` that boot wires as `Dependencies.Shell`.
 Keep the existing reservation/result/reconnect owner and original deadline.
 No app/contract/schema DTO extension is needed for this source selection.
 The only additive trusted composition input is `SeatbeltSelection.GitRead`.

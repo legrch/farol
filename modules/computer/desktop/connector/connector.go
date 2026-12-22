@@ -75,7 +75,7 @@ type Connector struct {
 // Restriction refuses the Close that needs it.
 func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
-		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.ValidRoot == nil {
+		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.ValidRoot == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	d.Lifetime, d.Cancel = context.WithCancel(ctx)

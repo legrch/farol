@@ -9,8 +9,8 @@ import (
 )
 
 // Session is the connector session methods: Open and Close of the one slot,
-// its health and polling observations, and its verification. Boot passes the
-// operations; the session service decides every step, and the adapter only
+// its health and polling observations, and its verification. The connector
+// passes the operations; the session service decides every step, and the adapter only
 // parses the request and shapes the outcome.
 type Session struct {
 	// Open and Close validate the decoded wire request again and hand the

@@ -39,6 +39,7 @@ func connectorDependencies(t *testing.T) Dependencies {
 		Writer: func() Writer { return Writer{} }, Shell: func() port.ShellSelection { return nil },
 		Journal: connectorJournalStub{}, Clock: connectorClockStub{}, Admission: connectorAdmission{},
 		Dial:      routeDial,
+		Observe:   func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
 		ValidRoot: func(string) bool { return true }}
 }
 
@@ -63,6 +64,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"journal":      func(d *Dependencies) { d.Journal = nil },
 		"clock":        func(d *Dependencies) { d.Clock = nil },
 		"dial":         func(d *Dependencies) { d.Dial = nil },
+		"observe":      func(d *Dependencies) { d.Observe = nil },
 		"root":         func(d *Dependencies) { d.ValidRoot = nil },
 		"admission":    func(d *Dependencies) { d.Admission = nil },
 	} {
