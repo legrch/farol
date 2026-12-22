@@ -315,11 +315,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsstore.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1006,18 +1001,6 @@
       "file": "boot/settingsmutationwire.go",
       "detail": "switch statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "switch statements",
-      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1914,11 +1897,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/settingsstore_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/shelllaunch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2406,11 +2384,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/settingsmutationwire.go",
       "detail": "File name outside the admitted vocabulary: settingsmutationwire"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/settingsstore.go",
-      "detail": "File name outside the admitted vocabulary: settingsstore"
     },
     {
       "code": "GO_FILE_WORD",
