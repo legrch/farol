@@ -9,9 +9,11 @@ import (
 )
 
 // NewSelector joins Task's selector to the surface its selections are addressed
-// on. Both the surface and its lifetime must be composed.
-func NewSelector(surface *Surface[port.ProfileTurn], lifetime *profilesvc.Service, gate port.ProfileGate) (*profilesvc.Selector, error) {
-	if surface == nil || lifetime == nil {
+// on. Both must be composed over the one profile that holds the lifetime: a
+// selection published in another profile's surface would keep a client there that
+// this lifetime never closes.
+func NewSelector(surface *Surface[port.ProfileTurn], profile Profile[port.ProfileTurn], lifetime *profilesvc.Service, gate port.ProfileGate) (*profilesvc.Selector, error) {
+	if surface == nil || surface.profile == nil || surface.profile != profile || lifetime == nil {
 		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	return profilesvc.NewSelector(lifetime, profilesvc.SelectorDependencies{

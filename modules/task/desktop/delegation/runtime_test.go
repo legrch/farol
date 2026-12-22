@@ -161,8 +161,8 @@ func (c *openTestClaude) Preselect() error { c.asked = append(c.asked, "preselec
 
 func openTestInputs(t *testing.T) (Inputs, Composition) {
 	t.Helper()
-	_, in := runtimeTestComposition(t)
-	return Inputs{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Codex: in.Provider}, in
+	f, in := runtimeTestComposition(t)
+	return Inputs{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Codex: &runtimeTestObserved{delegationTestProvider: f.provider}}, in
 }
 
 func TestOpenNeverSwitchesTheBoundProvider(t *testing.T) {
@@ -171,7 +171,7 @@ func TestOpenNeverSwitchesTheBoundProvider(t *testing.T) {
 	if err != nil || r.Control() == nil {
 		t.Fatal(r, err)
 	}
-	var typed *delegationTestProvider
+	var typed *runtimeTestObserved
 	for name, c := range map[string]struct {
 		edit func(*Inputs)
 		code string

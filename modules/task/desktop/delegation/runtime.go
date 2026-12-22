@@ -107,8 +107,14 @@ type Inputs struct {
 	Binding   task.Binding
 	Authority port.Authority
 	Delivery  port.Delivery
-	Codex     port.Provider
+	Codex     Codex
 	Claude    Claude
+}
+
+// Codex records execution events: a provider that hides them is not accepted.
+type Codex interface {
+	port.Provider
+	port.ObservedProvider
 }
 
 // Claude is one selected invocation and what composition holds to run it. A

@@ -157,7 +157,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 // NewTaskSelector joins Task's selector to a surface composed over the same
 // profile. No production code calls it yet.
 func NewTaskSelector(surface *delegation.Surface[port.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
-	return delegation.NewSelector(surface, profile.service(), &sync.Mutex{})
+	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
 }
 
 // publishes reports that a publication belongs to this backend and owner.
