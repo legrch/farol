@@ -36,8 +36,9 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
 (`app/ports/repo/admission.go`): the durable guard against submitting one Route B
-turn twice. Nothing opens it yet; the TypeScript provider
-(`apps/desktop/provider/journal.ts`) still admits every turn. It keeps the same
+turn twice. Only the `chat.route` methods open it and the desktop app calls none
+of them yet: the TypeScript provider (`apps/desktop/provider/journal.ts`) still
+admits every turn. It keeps the same
 directory, file names, bytes and modes, so each side reads the other's records
 and a rollback keeps every one of them.
 `tests/fixtures/provider-turn-records.json` states that format.
@@ -70,8 +71,9 @@ processes; they are no power-loss or installed evidence.
 
 A Codex host's turns on the Farol model route (Route B) are a second product
 with its own rules, kept as the pure value `turn.Route` in `domain/turn` and
-owned by `route.Service` in `app/services/route`. Nothing calls the service yet:
-the TypeScript provider and runtime still decide every Route B turn, and
+owned by `route.Service` in `app/services/route`. The service is served as the
+`chat.route` methods, which the desktop app does not call yet: the TypeScript
+provider and runtime still decide every Route B turn, and
 `tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
 Switching to it is one later change that also removes the TypeScript rules.
 
@@ -150,7 +152,7 @@ only: no prompt, argument, output or answer text enters it. A refusal is a
 | `repo.TurnAdmissionStore`     | the durable record: admit and release                       |
 | `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
 | `client.Page`                 | ask a thread's page to stop its turn                        |
-| `client.Host`                 | hear an expiry or a close; acknowledge delivered context    |
+| `client.Host`                 | hear an expiry or a close                                   |
 | `client.Clock`                | the time and one alarm for each admitted turn's lifetime    |
 | `client.CallEntropy`          | what makes a tool call ID unguessable                       |
 | `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
@@ -188,12 +190,12 @@ every Cancel that joined hears that answer, also when the one who asked gave up
 and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer is
 `page_changed`; nor is the page of a successor turn clicked.
 
-`Settle` releases the record when the rules say so, then acknowledges the context
-when they say so, then writes the registry, and only then answers the host. A
-write that fails does not change that answer: a record that stays refuses a repeat
-of the turn, and a task left running is restored as unknown at a later start. The
-registry gets every settled turn, as unknown where the rules leave the task
-untouched.
+`Settle` releases the record when the rules say so, then writes the registry, and
+only then answers the host, with whether the delivered context is to be
+acknowledged. A write that fails does not change that answer: a record that stays
+refuses a repeat of the turn, and a task left running is restored as unknown at a
+later start. The registry gets every settled turn, as unknown where the rules
+leave the task untouched.
 
 `Lost` takes only the response that is open: a report after its `Finish` changes
 nothing. An admitted turn is published with its deadline before its alarm is
@@ -240,12 +242,38 @@ What the caller of the service must still do:
   and bounds itself, and `Host` so that it does not call the service before it
   returns.
 
+### Over the desktop protocol
+
+`desktop/route` serves one `chat.route.*` method for each service method, with
+IDs, digests, counts and closed words only; a `turn.Code` is a refusal under that
+code. There is no method for a pending call: nothing asks for it. `inspect` and
+`next` are reads. `admit`, `begin`, `start`, `refuse`, `settle`, `lost`,
+`cancel` and `next` write to the disk or wait for the desktop and run beside the
+pipe reader. `apps/desktop/bridge/route.ts` is the typed client; a lost answer
+is never resent, and the package comment of `desktop/route` says for each method
+what Go then still holds and what frees it.
+
+The service is the `Page` and the `Host` of one queue, which the desktop polls
+with `chat.route.next`: a `stop` to answer with `chat.route.stopped`, or an
+`ended`, which needs no answer. An item is handed out once. One Stop waits at
+most 150 seconds, the longest Cancel of the desktop app and a margin, and is
+otherwise unknown; one `chat.route.cancel` waits at most 25 seconds of that.
+
+The turn service lives over the live task service of the run, through
+`modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
+call five seconds. Its records are in `provider-turns` below the launch's state
+directory, where the desktop app's journal has them; without that launch argument
+every method is refused as unavailable. It closes before the live tasks are
+given up, and at retirement before Chat is frozen; a close that is not confirmed
+fails that step.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
 (`app/ports/repo/admission.go`): the durable guard against submitting one Route B
-turn twice. Nothing opens it yet; the TypeScript provider
-(`apps/desktop/provider/journal.ts`) still admits every turn. It keeps the same
+turn twice. Only the `chat.route` methods open it and the desktop app calls none
+of them yet: the TypeScript provider (`apps/desktop/provider/journal.ts`) still
+admits every turn. It keeps the same
 directory, file names, bytes and modes, so each side reads the other's records
 and a rollback keeps every one of them.
 `tests/fixtures/provider-turn-records.json` states that format.
