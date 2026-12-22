@@ -272,7 +272,7 @@ func TestLiveHelperFrameIsWaitingForExitForThisRequest(t *testing.T) {
 	if _, exit := f.entry(); exit != 0 {
 		t.Fatal("exit", exit)
 	}
-	protocol, err := protocolapp.Bind(context.Background(), f.input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), f.input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,7 +535,7 @@ func TestLiveHelperAcceptsRecoverWithRelaunch(t *testing.T) {
 	if f.captured.Action != "recover" || !f.captured.Relaunch || f.readyCalls != 1 || f.execCalls != 1 || len(f.frames) != 1 || f.framesAtReady != 0 {
 		t.Fatalf("recover request not carried: %+v ready %d exec %d frames %d", f.captured, f.readyCalls, f.execCalls, len(f.frames))
 	}
-	protocol, err := protocolapp.Bind(context.Background(), f.input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), f.input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,7 +691,7 @@ func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 	// Precondition: the owner itself classifies this as internal.
 	service, err := helperrecovery.ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
 	var owned *helperrecovery.Failure
-	if err != nil || !errors.As(service.Inspect(context.Background()), &owned) || !(owned.Internal || owned.Uncertain) {
+	if err != nil || !errors.As(inspectRecovery(service), &owned) || !(owned.Internal || owned.Uncertain) {
 		t.Fatal("the owner no longer classifies an opaque read failure as internal", owned)
 	}
 	deps.ready = recoverReady(f, script)
@@ -1085,4 +1085,9 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			requireRecords(t, files, tc.want...)
 		})
 	}
+}
+
+func inspectRecovery(service *helperrecovery.Service) error {
+	_, err := service.Inspect(context.Background(), helperrecovery.InspectQuery{})
+	return err
 }

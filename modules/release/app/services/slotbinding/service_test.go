@@ -56,7 +56,10 @@ func TestServiceBoundary(t *testing.T) {
 				calls = 1
 			}
 			original := append([]byte(nil), data...)
-			r, _ := s.Publish(ctx, Request{Bytes: data})
+			r, err := s.Publish(ctx, PublishCommand{Bytes: data})
+			if err != p.err {
+				t.Fatal("port error not returned", err)
+			}
 			if r.Result.Decision != want || p.calls != calls {
 				t.Fatal(r, p.calls)
 			}

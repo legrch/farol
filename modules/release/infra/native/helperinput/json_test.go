@@ -49,7 +49,7 @@ func marshal(t *testing.T, v any) []byte {
 
 func parse(t *testing.T, raw []byte, want string) port.HelperRequest {
 	t.Helper()
-	r, err := app.New(native.JSONDecoder{}).Parse(context.Background(), raw)
+	r, err := app.NewRequests(native.JSONDecoder{}).Parse(context.Background(), raw)
 	if want == "" {
 		if err != nil {
 			t.Fatalf("unexpected refusal: %v", err)
@@ -258,7 +258,7 @@ func TestStructuralBeforeSemanticAndSemanticOrder(t *testing.T) {
 
 func TestConcurrentIndependentDecode(t *testing.T) {
 	raw := marshal(t, fixture(true))
-	s := app.New(native.JSONDecoder{})
+	s := app.NewRequests(native.JSONDecoder{})
 	var wg sync.WaitGroup
 	for range 24 {
 		wg.Go(func() {

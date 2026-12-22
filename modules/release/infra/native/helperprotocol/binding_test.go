@@ -56,7 +56,7 @@ func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
 func TestSlotBindingRealInputPublicationAndExpectedRead(t *testing.T) {
 	ctx := context.Background()
 	s := compositionBind(t, ctx)
-	data, err := s.BuildSlotBinding(ctx, helperprotocol.JSONCodec{})
+	data, err := s.BuildSlotBinding(ctx)
 	if err != nil || len(data) == 0 {
 		t.Fatal("bound record", err)
 	}
@@ -161,7 +161,7 @@ func TestSlotBindingOriginalPythonASTGolden(t *testing.T) {
 	}
 	for _, c := range fixture.Cases {
 		t.Run("input/"+c.Name, func(t *testing.T) {
-			s, err := protocolapp.Bind(context.Background(), []byte(c.Request), inputapp.New(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+			s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: helperprotocol.JSONCodec{}}.Bind(context.Background(), []byte(c.Request))
 			if c.GoError != "" {
 				compositionAppFailure(t, err, c.GoError)
 				if s != nil {
@@ -175,7 +175,7 @@ func TestSlotBindingOriginalPythonASTGolden(t *testing.T) {
 			if err != nil {
 				t.Fatalf("real Go input refused original request: %v", err)
 			}
-			data, err := s.BuildSlotBinding(context.Background(), helperprotocol.JSONCodec{})
+			data, err := s.BuildSlotBinding(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}

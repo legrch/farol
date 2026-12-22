@@ -52,11 +52,11 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 	}
 	for _, c := range fixture.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			api, err := protocolapp.Bind(context.Background(), c.Request, inputapp.New(nativeinput.JSONDecoder{}), nativeprotocol.JSONCodec{})
+			api, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: nativeprotocol.JSONCodec{}}.Bind(context.Background(), c.Request)
 			if err != nil {
 				t.Fatalf("real input parser refused oracle request: %v", err)
 			}
-			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, port.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart}, nativeprotocol.JSONCodec{})
+			arguments, err := api.BuildRelaunchArguments(context.Background(), c.Completion, port.HelperSelfIdentity{PID: c.Helper.PID, ProcessStart: c.Helper.ProcessStart})
 			// Historical oracle refusals depended only on a removed private-path
 			// parameter. The same requests now select the admitted canonical slot.
 			if c.Error == "launch_image_unconfirmed" || c.Error == "launch_image_unexpected" {

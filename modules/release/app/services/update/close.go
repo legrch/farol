@@ -7,10 +7,10 @@ import (
 
 var ErrInvalidAction = errors.New("UPDATE_ACTION_INVALID")
 
-type CloseRequest struct{}
-type CloseResponse struct{ Drained bool }
+type CloseCommand struct{}
+type CloseResult struct{ Drained bool }
 
-func (s *Service) Close(ctx context.Context, _ CloseRequest) (*CloseResponse, error) {
+func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
 	s.mu.Lock()
 	first := s.state.Close()
 	drained, cancelled := s.drained, s.cancelled
@@ -28,7 +28,7 @@ func (s *Service) Close(ctx context.Context, _ CloseRequest) (*CloseResponse, er
 	}
 	select {
 	case <-drained:
-		return &CloseResponse{Drained: true}, nil
+		return &CloseResult{Drained: true}, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

@@ -1120,7 +1120,7 @@ func (f *lifecycleFixture) input(t *testing.T, action string) []byte {
 		"pid":   r.PID, "processStart": r.ProcessStart, "waitSeconds": r.WaitSeconds, "relaunch": r.Relaunch,
 	})
 	must(t, err)
-	parsed, err := inputapp.New(inputnative.JSONDecoder{}).Parse(context.Background(), wire)
+	parsed, err := inputapp.NewRequests(inputnative.JSONDecoder{}).Parse(context.Background(), wire)
 	must(t, err)
 	if !reflect.DeepEqual(parsed, r) {
 		t.Fatal("wire request crossed captured native operation")
@@ -1132,7 +1132,7 @@ func (f *lifecycleFixture) apply(t *testing.T) (result *executionapp.ApplyResult
 	t.Helper()
 	wire := f.input(t, "apply")
 	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
-		f.execution, err = executionapp.Bind(context.Background(), wire, inputapp.New(inputnative.JSONDecoder{}), native)
+		f.execution, err = executionapp.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
 		}
@@ -1146,15 +1146,19 @@ func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 	t.Helper()
 	wire := f.input(t, "recover")
 	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
-		s, err := helperrecovery.Bind(context.Background(), wire, inputapp.New(inputnative.JSONDecoder{}), native)
+		s, err := helperrecovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
 		}
-		if err := s.Inspect(context.Background()); err != nil {
+		if _, err := s.Inspect(context.Background(), helperrecovery.InspectQuery{}); err != nil {
 			return err
 		}
-		phase, err = s.Reconcile(context.Background())
-		return err
+		result, err := s.Reconcile(context.Background(), helperrecovery.ReconcileCommand{})
+		if err != nil {
+			return err
+		}
+		phase = result.Phase
+		return nil
 	})
 	return
 }
@@ -1205,7 +1209,7 @@ func TestLifecycleCompositionApplyRecoverRollback(t *testing.T) {
 			lifecycleRequireTree(t, filepath.Join(f.path, "previous.app"), f.source)
 			wire := f.input(t, "rollback")
 			must(t, installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
-				s, err := executionapp.Bind(context.Background(), wire, inputapp.New(inputnative.JSONDecoder{}), native)
+				s, err := executionapp.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 				if err != nil {
 					return err
 				}
@@ -1648,10 +1652,10 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 type recoverPolicies struct{}
 
 func (recoverPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
-	return helperrecovery.ObserveCaptured(ctx, r, o)
+	return helperrecovery.Policies{}.Observe(ctx, r, o)
 }
 func (recoverPolicies) Bind(ctx context.Context, r port.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
-	return helperrecovery.NewCaptured(ctx, r, n)
+	return helperrecovery.Policies{}.Bind(ctx, r, n)
 }
 
 // stage constructs a journal/tree state through the runtime's own effects.
