@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -687,4 +689,59 @@ func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The mutation owner is composed only over an identified root and complete
+// write owners.
+func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
+	complete, _, _ := chatMutationDependencies()
+	identified := func() *ComputerIngress {
+		return withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
+	}
+	for name, edit := range map[string]func(**ComputerIngress, *computerMutationDependencies){
+		"root":       func(s **ComputerIngress, _ *computerMutationDependencies) { *s = nil },
+		"profile":    func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).peer.ProfileId = "" },
+		"owner":      func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).ownerID = "" },
+		"computer":   func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).computerID = "" },
+		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.repository = nil },
+		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.native = nil },
+		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.digester = nil },
+	} {
+		root, deps := identified(), complete
+		edit(&root, &deps)
+		if out, err := settingsMutationIngress(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, out, err)
+		}
+	}
+	if out, err := settingsMutationIngress(identified(), complete); out == nil || err != nil {
+		t.Fatal(out, err)
+	}
+	var absent *SettingsMutationIngress
+	if err := absent.freezeForRetirement(); err != nil {
+		t.Fatal("a runtime without a mutation owner has nothing to retire", err)
+	}
+	if _, err := absent.edit(context.Background(), "operation", wire.ComputerSettingsEditRequest{}); err == nil {
+		t.Fatal("an absent owner edited")
+	}
+}
+
+// A publication whose Store status cannot confirm the write is unknown under
+// its own code and poisons the root.
+func TestPublicationWithoutConfirmedStoreStateIsUnknown(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	p.ingress.store = unconfirmedPublicationStore{p.store}
+	out, err := p.publishOnce(t, "unconfirmed", nil)
+	if out != nil || err == nil || err.Error() != "COMPUTER_PUBLICATION_UNKNOWN" || p.store.updates != 1 || !p.ingress.rootState().Unknown() {
+		t.Fatal(out, err, p.store.updates)
+	}
+}
+
+type unconfirmedPublicationStore struct{ *taskPublicationStore }
+
+func (s unconfirmedPublicationStore) Status(ctx context.Context) (accessrepo.Status, error) {
+	status, err := s.taskPublicationStore.Status(ctx)
+	if s.updates > 0 {
+		status.Revision++
+	}
+	return status, err
 }

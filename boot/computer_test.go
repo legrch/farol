@@ -3,16 +3,24 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/computer/app/port"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -228,3 +236,125 @@ func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
 var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
+
+// Composition refuses a missing concrete owner with the one unavailable
+// refusal, never with another owner's failure.
+func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
+	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
+	chat, task := &chatct.Current{}, &taskct.Contract{}
+	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+	service, doubles := &chatlifecycle.Service{}, &computerWorkspaceFixture{}
+	routes := map[string]func() (bool, error){
+		"chat store": func() (bool, error) {
+			out, err := ComputerForChat(nil, chat, executionsvc.Ceiling{}, native)
+			return out != nil, err
+		},
+		"chat current": func() (bool, error) {
+			out, err := ComputerForChat(store, nil, executionsvc.Ceiling{}, native)
+			return out != nil, err
+		},
+		"chat native": func() (bool, error) {
+			out, err := ComputerForChat(store, chat, executionsvc.Ceiling{}, nil)
+			return out != nil, err
+		},
+		"task store": func() (bool, error) {
+			out, err := ComputerForTask(nil, task, executionsvc.Ceiling{}, native)
+			return out != nil, err
+		},
+		"task current": func() (bool, error) {
+			out, err := ComputerForTask(store, nil, executionsvc.Ceiling{}, native)
+			return out != nil, err
+		},
+		"task native": func() (bool, error) {
+			out, err := ComputerForTask(store, task, executionsvc.Ceiling{}, nil)
+			return out != nil, err
+		},
+	}
+	for name, compose := range map[string]struct {
+		store         *accessrepo.Store
+		chat          *chatlifecycle.Service
+		native        port.Workspace
+		owner, device string
+		peer          wire.Context
+	}{
+		"ingress chat":     {store, nil, doubles, "owner", "computer", peer},
+		"ingress store":    {nil, service, doubles, "owner", "computer", peer},
+		"ingress native":   {store, service, nil, "owner", "computer", peer},
+		"ingress owner":    {store, service, doubles, "", "computer", peer},
+		"ingress computer": {store, service, doubles, "owner", "", peer},
+		"ingress peer":     {store, service, doubles, "owner", "computer", wire.Context{ProfileId: "profile"}},
+	} {
+		routes[name] = func() (bool, error) {
+			out, err := newComputerIngress(compose.store, compose.chat, compose.native, compose.peer, compose.owner, compose.device)
+			return out != nil, err
+		}
+	}
+	routes["connector root"] = func() (bool, error) {
+		out, err := newComputerConnector(context.Background(), nil, nil, nil, nil, nil, nil)
+		return out != nil, err
+	}
+	for name, compose := range routes {
+		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, composed, err)
+		}
+	}
+	ingress, err := newComputerIngress(store, service, doubles, peer, "owner", "computer")
+	if err != nil || ingress == nil {
+		t.Fatal("complete owners refused", err)
+	}
+	if clock := ingress.publicationClock(); clock != (accessrepo.Clock{}) {
+		t.Fatalf("a root without a clock reads %T", clock)
+	}
+	selected := &computerClockFixture{}
+	ingress.clock = selected
+	if ingress.publicationClock() != port.Clock(selected) {
+		t.Fatal("the selected clock was not read")
+	}
+}
+
+// Without a native workspace or the Store's owner read the Settings authority
+// is unavailable before the publication is judged, so it is no publication
+// refusal; a crossed receipt is one.
+func TestSettingsAuthorityNeedsOwnerApprovalsAndNative(t *testing.T) {
+	for _, missing := range []string{"owner approvals", "native", "receipt"} {
+		t.Run(missing, func(t *testing.T) {
+			root, store, _, request := settingsFixture(t)
+			switch missing {
+			case "owner approvals":
+				root.store = store.chatComputerStore
+			case "native":
+				root.native = nil
+			case "receipt":
+				request.Publication.Fence = "2"
+			}
+			lease, err := root.settingsAuthority(context.Background(), request.Publication)
+			var refusal *publication.Refusal
+			if lease != nil || err == nil || errors.As(err, &refusal) != (missing == "receipt") {
+				t.Fatal(lease, err)
+			}
+			if missing != "receipt" && !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A route is served only while the root is known and an admission installed
+// one.
+func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
+	route, _, _, _, _, _ := computerFixture(t, authority.Read)
+	root := withClaims(&ComputerIngress{})
+	refused := func(step string) {
+		t.Helper()
+		if out, err := root.selectedRoute(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(step, out, err)
+		}
+	}
+	refused("no route")
+	root.route = route
+	if out, err := root.selectedRoute(); out != route || err != nil {
+		t.Fatal(out, err)
+	}
+	root.poison()
+	refused("unknown root")
+}
