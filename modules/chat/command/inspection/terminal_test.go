@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
@@ -182,6 +183,23 @@ func TestTerminalWithoutItsDescriptorDoesNothing(t *testing.T) {
 	var diagnostics bytes.Buffer
 	if code := NewTerminal(d).Run(terminalArgs(), input{s}, output{s}, &diagnostics); code != 2 || s.reads != 0 || s.writes != 0 || diagnostics.Len() != 0 {
 		t.Fatal(code, s.reads, s.writes, diagnostics.String())
+	}
+}
+
+// A standard input that fails to read exits 2 silently, releases the claimed
+// descriptor unread and records nothing.
+func TestTerminalFailedObservationReadRecordsNothing(t *testing.T) {
+	host := &confirmation{}
+	d := dependencies()
+	d.Confirmation = host.claim
+	d.Record = func(context.Context, inspection.RecordCommand) (*inspection.RecordResult, error) {
+		t.Error("recorded without an observation")
+		return nil, errors.New("refused")
+	}
+	s := &streams{in: iotest.ErrReader(io.ErrClosedPipe)}
+	var diagnostics bytes.Buffer
+	if code := NewTerminal(d).Run(terminalArgs(), input{s}, output{s}, &diagnostics); code != 2 || s.writes != 0 || diagnostics.Len() != 0 || host.claims != 1 || host.closes != 1 || host.reads != 0 {
+		t.Fatal(code, s.writes, diagnostics.String(), host.claims, host.closes, host.reads)
 	}
 }
 
