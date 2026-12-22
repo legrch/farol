@@ -1,12 +1,17 @@
 package port
 
+import (
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+)
+
 // EmptyRecoverySelection is an exact maintenance selection. It is neither a
 // restored owner nor proof that any previous child or provider stopped.
 type EmptyRecoverySelection struct {
 	OperationID                            string
-	Current                                HandoffBinding
+	Current                                handoff.Binding
 	HeadDigest, LifecycleDigest            [32]byte
-	Next                                   JournalScope
+	Next                                   journal.Scope
 	BuildID, HostLifetimeID, ChildLaunchID string
 }
 
@@ -16,13 +21,13 @@ type EmptyRecoverySelection struct {
 // enclosing trusted maintenance guard, not these journal projections.
 type EmptyRecoveryObservation struct {
 	Head                            HandoffHead
-	Scope                           JournalScope
-	Root                            JournalRoot
+	Scope                           journal.Scope
+	Root                            journal.Root
 	LifecycleDigest                 [32]byte
 	Incarnations                    []string
 	WriteCount, TurnCount           int
 	RetirementPresent               bool
-	ResultsRoot, ResultsStorageRoot JournalRoot
+	ResultsRoot, ResultsStorageRoot journal.Root
 	ResultCount                     int
 }
 
@@ -39,5 +44,5 @@ type EmptyRecoveryPlan struct {
 // handoff owner retains canonical record rules; recovery defines no second codec
 // and imports no other application service.
 type EmptyRecoveryRecordValidator interface {
-	Validate(HandoffRecord) error
+	Validate(handoff.Record) error
 }

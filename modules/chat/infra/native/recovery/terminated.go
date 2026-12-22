@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 )
 
@@ -20,7 +22,7 @@ func NewTerminatedHandoffs(rules port.HandoffRules) TerminatedHandoffs {
 var _ port.TerminatedHandoffs = TerminatedHandoffs{}
 
 // Handoff acquires the terminated-retirement handoff claim.
-func (h TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.TerminatedHandoffClaim, error) {
+func (h TerminatedHandoffs) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (port.TerminatedHandoffClaim, error) {
 	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.rules), scope)
 	if err != nil {
 		return nil, err

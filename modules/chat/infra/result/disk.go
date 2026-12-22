@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -27,20 +27,20 @@ const resultUnknown = "chat-results.unknown"
 type resultClaimRecord struct {
 	Version           uint32
 	ProfileID         string
-	Root, StorageRoot port.JournalRoot
+	Root, StorageRoot journal.Root
 }
 type resultDisk struct {
 	root                         Root
 	rootFD, dir, claim           int
 	rootMeta, dirMeta, claimMeta unix.Stat_t
-	childIdentity                port.JournalRoot
+	childIdentity                journal.Root
 	closed, poisonAttempted      bool
 	closeErr, poisonErr          error
 }
 
 // NewNative selects exactly create or open. Create never opens an existing child;
 // open never creates a missing child/claim or repairs modes, locks or records.
-func NewNative(ctx, lifetime context.Context, root Root, scope port.JournalScope, limits Limits, mode string) (*Native, error) {
+func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) (*Native, error) {
 	if !validResultComposition(ctx, lifetime, root, scope, limits, mode) {
 		return nil, Invalid
 	}
@@ -62,7 +62,7 @@ func resultSame(a, b unix.Stat_t) bool { return a.Dev == b.Dev && a.Ino == b.Ino
 func resultStable(a, b unix.Stat_t) bool {
 	return resultSame(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Nlink == b.Nlink && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }
-func resultQualified(s unix.Stat_t, r port.JournalRoot) bool {
+func resultQualified(s unix.Stat_t, r journal.Root) bool {
 	return resultPhysical(s, unix.S_IFDIR, 0700, r.OwnerUID) && uint64(s.Dev) == r.Device && uint64(s.Ino) == r.Inode && r.Device != 0 && r.Inode != 0
 }
 func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, error) {
@@ -111,7 +111,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil || !resultPhysical(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return failure(Refused)
 	}
-	d.childIdentity = port.JournalRoot{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
+	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
 	if !validRoots(root.Identity, d.childIdentity) || d.checkRoots(true) != nil {
 		return failure(Refused)
 	}
@@ -158,7 +158,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	}
 	return d, nil
 }
-func (d *resultDisk) identity() port.JournalRoot { return d.childIdentity }
+func (d *resultDisk) identity() journal.Root { return d.childIdentity }
 func (d *resultDisk) checkRoots(child bool) error {
 	if d.closed || d.rootFD < 0 || d.root.Identity.OwnerUID != uint32(os.Geteuid()) {
 		return Refused
@@ -298,7 +298,7 @@ func (d *resultDisk) read(ctx context.Context, key string) ([]byte, error) {
 	if !validResultKey(key) {
 		return nil, Invalid
 	}
-	raw, err := d.readFile(ctx, key+".attempt", port.MaxResultRecordBytes)
+	raw, err := d.readFile(ctx, key+".attempt", journal.MaxResultRecordBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +339,7 @@ func (d *resultDisk) write(ctx context.Context, name string, raw []byte) error {
 	return nil
 }
 func (d *resultDisk) append(ctx context.Context, key string, raw []byte) error {
-	if !validResultKey(key) || len(raw) == 0 || len(raw) > port.MaxResultRecordBytes {
+	if !validResultKey(key) || len(raw) == 0 || len(raw) > journal.MaxResultRecordBytes {
 		return Invalid
 	}
 	if err := d.write(ctx, key+".attempt", raw); err != nil {

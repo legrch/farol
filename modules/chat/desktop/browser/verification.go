@@ -2,11 +2,11 @@ package browser
 
 import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-func toVerification(v port.Verification) wire.BrowserVerification {
+func toVerification(v bridge.Verification) wire.BrowserVerification {
 	return wire.BrowserVerification{
 		Account: toAccount(v.Account),
 		Pinned:  toSelection(v.Pinned), Required: toRequired(v.Required),
@@ -19,8 +19,8 @@ func toVerification(v port.Verification) wire.BrowserVerification {
 	}
 }
 
-func fromVerification(v wire.BrowserVerification) port.Verification {
-	return port.Verification{
+func fromVerification(v wire.BrowserVerification) bridge.Verification {
+	return bridge.Verification{
 		Account: fromAccount(v.Account),
 		Pinned:  fromSelection(v.Pinned), Required: fromRequired(v.Required),
 		Binding:            fromBinding(v.Binding),
@@ -32,16 +32,16 @@ func fromVerification(v wire.BrowserVerification) port.Verification {
 	}
 }
 
-func toAccount(v port.AccountObservation) *wire.BrowserAccountObservation {
-	if v == (port.AccountObservation{}) {
+func toAccount(v bridge.AccountObservation) *wire.BrowserAccountObservation {
+	if v == (bridge.AccountObservation{}) {
 		return nil
 	}
 	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis), ExpiresAtMillis: desktop.Decimal(v.ExpiresAtMillis)}
 }
 
-func fromAccount(v *wire.BrowserAccountObservation) port.AccountObservation {
+func fromAccount(v *wire.BrowserAccountObservation) bridge.AccountObservation {
 	if v == nil {
-		return port.AccountObservation{}
+		return bridge.AccountObservation{}
 	}
-	return port.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Uint(v.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(v.ExpiresAtMillis)}
+	return bridge.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: desktop.Uint(v.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(v.ExpiresAtMillis)}
 }

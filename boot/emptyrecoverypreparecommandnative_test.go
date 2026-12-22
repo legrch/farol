@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
 )
 
 // Synchronous pipe-shaped host fixture: production command, actual native
@@ -172,7 +172,7 @@ func TestNativeEmptyRecoveryPreparationDeadlineUnwindsOwnedPipes(t *testing.T) {
 }
 func (p *emptyRecoveryCommandPeer) Write(b []byte) (int, error) {
 	var line struct {
-		Publication chatport.HandoffPublication `json:"publication"`
+		Publication handoff.Publication `json:"publication"`
 	}
 	if json.Unmarshal(b, &line) != nil {
 		return 0, io.ErrUnexpectedEOF
@@ -182,7 +182,7 @@ func (p *emptyRecoveryCommandPeer) Write(b []byte) (int, error) {
 		if p.wrong {
 			line.Publication.ReceiptDigest[0]++
 		}
-		raw, _ := json.Marshal(struct{ Publication chatport.HandoffPublication }{line.Publication})
+		raw, _ := json.Marshal(struct{ Publication handoff.Publication }{line.Publication})
 		p.ack = bytes.NewReader(append(raw, '\n'))
 	}
 	return p.out.Write(b)
@@ -277,7 +277,7 @@ func TestNativeEmptyRecoveryPreparationRejectsShortOutput(t *testing.T) {
 // delivered byte. Fixture limits: no real process, pipe or host qualification.
 type emptyRecoveryScriptedHost struct {
 	input  *bytes.Reader
-	answer func(chatport.HandoffPublication) []byte
+	answer func(handoff.Publication) []byte
 	ack    *bytes.Reader
 	faults map[int]string
 	writes int
@@ -306,7 +306,7 @@ func (h *emptyRecoveryScriptedHost) Write(b []byte) (int, error) {
 		b = bytes.TrimSuffix(b, []byte{'\n'})
 	}
 	var line struct {
-		Publication chatport.HandoffPublication `json:"publication"`
+		Publication handoff.Publication `json:"publication"`
 	}
 	if json.Unmarshal(b, &line) == nil && line.Publication.HandoffID != "" && h.answer != nil {
 		h.ack = bytes.NewReader(h.answer(line.Publication))
@@ -330,8 +330,8 @@ func emptyRecoveryFrame(t *testing.T, in emptyRecoveryInspectionInput) (profile.
 	return profile.Binding(hosted), append(raw, '\n')
 }
 
-func exactEmptyRecoveryACK(p chatport.HandoffPublication) []byte {
-	raw, _ := json.Marshal(struct{ Publication chatport.HandoffPublication }{p})
+func exactEmptyRecoveryACK(p handoff.Publication) []byte {
+	raw, _ := json.Marshal(struct{ Publication handoff.Publication }{p})
 	return append(raw, '\n')
 }
 
@@ -357,9 +357,9 @@ func requireOnlyCapturedAndFenced(t *testing.T, profile profile.Binding) {
 		t.Fatalf("fresh handoff store holds %v, want only the captured transition and the fence %v", names, want)
 	}
 	raw, err := os.ReadFile(filepath.Join(chat, "chat-handoff-0001.attempt"))
-	var first struct{ Stage chatport.HandoffStage }
-	if err != nil || json.Unmarshal(raw, &first) != nil || first.Stage != chatport.HandoffCaptured {
-		t.Fatalf("first transition is %q, want %q: %v", first.Stage, chatport.HandoffCaptured, err)
+	var first struct{ Stage handoff.Stage }
+	if err != nil || json.Unmarshal(raw, &first) != nil || first.Stage != handoff.Captured {
+		t.Fatalf("first transition is %q, want %q: %v", first.Stage, handoff.Captured, err)
 	}
 	if head, err := emptyRecoveryNewHead(t, profile); err == nil || err.Error() != "CHAT_HANDOFF_STORE_UNKNOWN" {
 		t.Fatalf("fresh handoff store is not fenced: %v, %v", head, err)
@@ -372,7 +372,7 @@ var malformedReceipts = []string{"receipt-excess-0", "receipt-excess-255", "rece
 
 // malformedReceiptACK is the exact ACK line for p with its receipt digest
 // rewritten as the named malformed variant.
-func malformedReceiptACK(t *testing.T, p chatport.HandoffPublication, variant string) []byte {
+func malformedReceiptACK(t *testing.T, p handoff.Publication, variant string) []byte {
 	t.Helper()
 	return []byte(withMalformedDigest(t, string(exactEmptyRecoveryACK(p)), "ReceiptDigest", p.ReceiptDigest, strings.TrimPrefix(variant, "receipt-")))
 }
@@ -405,13 +405,13 @@ func emptyRecoveryNewHead(t *testing.T, hosted profile.Binding) (*chatport.Hando
 
 // emptyRecoveryFenced requires the fenced new store, and returns the one
 // publication line the command wrote, checked against the selection.
-func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecoveryInspectionInput, stdout []byte) chatport.HandoffPublication {
+func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecoveryInspectionInput, stdout []byte) handoff.Publication {
 	t.Helper()
 	if head, err := emptyRecoveryNewHead(t, profile); err == nil || err.Error() != "CHAT_HANDOFF_STORE_UNKNOWN" {
 		t.Fatalf("undelivered ACK left an open store: %v, %v", head, err)
 	}
 	var line struct {
-		Publication chatport.HandoffPublication `json:"publication"`
+		Publication handoff.Publication `json:"publication"`
 	}
 	if err := json.Unmarshal(stdout, &line); err != nil {
 		t.Fatal("publication line", err)
@@ -423,12 +423,12 @@ func emptyRecoveryFenced(t *testing.T, profile profile.Binding, in emptyRecovery
 	return p
 }
 
-func emptyRecoveryPreparedLine(p chatport.HandoffPublication) string {
+func emptyRecoveryPreparedLine(p handoff.Publication) string {
 	raw, _ := json.Marshal(p)
 	return fmt.Sprintf(`{"schema":"farol-empty-recovery-prepared/1","buildId":%q,"publication":%s}`+"\n", BuildID, raw)
 }
 
-func emptyRecoveryAcknowledgedLine(p chatport.HandoffPublication, head [32]byte) string {
+func emptyRecoveryAcknowledgedLine(p handoff.Publication, head [32]byte) string {
 	return fmt.Sprintf(`{"schema":"farol-empty-recovery-acknowledged/1","buildId":%q,"acknowledgement":{"handoffId":%q,"receiptDigest":%q,"ackDigest":%q}}`+"\n", BuildID, p.HandoffID, hex.EncodeToString(p.ReceiptDigest[:]), hex.EncodeToString(head[:]))
 }
 
@@ -447,7 +447,7 @@ func TestNativeEmptyRecoveryPreparationOutputBytesAndOrder(t *testing.T) {
 			}
 			profile, frame := emptyRecoveryFrame(t, in)
 			acknowledged := 0
-			host := &emptyRecoveryScriptedHost{input: bytes.NewReader(frame), answer: func(p chatport.HandoffPublication) []byte {
+			host := &emptyRecoveryScriptedHost{input: bytes.NewReader(frame), answer: func(p handoff.Publication) []byte {
 				acknowledged++
 				return exactEmptyRecoveryACK(p)
 			}}
@@ -460,7 +460,7 @@ func TestNativeEmptyRecoveryPreparationOutputBytesAndOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			p := head.Record.Publication
-			if head.Record.Stage != chatport.HandoffAcknowledged || p.HandoffID != in.Selection.OperationID || p.Binding.BackendGeneration != in.Selection.Next.BackendGeneration {
+			if head.Record.Stage != handoff.Acknowledged || p.HandoffID != in.Selection.OperationID || p.Binding.BackendGeneration != in.Selection.Next.BackendGeneration {
 				t.Fatal("new head", head.Record.Stage, p.HandoffID)
 			}
 			if want := emptyRecoveryPreparedLine(p) + emptyRecoveryAcknowledgedLine(p, head.Digest); host.out.String() != want {
@@ -478,47 +478,47 @@ func TestNativeEmptyRecoveryPreparationOutputBytesAndOrder(t *testing.T) {
 // the new head stays captured (never acknowledged) and the pending fence stays.
 func TestNativeEmptyRecoveryPreparationNeverDeliversMissingOrCrossedACK(t *testing.T) {
 	marshal := func(v any) []byte { raw, _ := json.Marshal(v); return append(raw, '\n') }
-	answers := map[string]func(chatport.HandoffPublication) []byte{
+	answers := map[string]func(handoff.Publication) []byte{
 		"eof": nil,
-		"no-newline": func(p chatport.HandoffPublication) []byte {
+		"no-newline": func(p handoff.Publication) []byte {
 			return bytes.TrimSuffix(exactEmptyRecoveryACK(p), []byte{'\n'})
 		},
-		"null":  func(chatport.HandoffPublication) []byte { return []byte("null\n") },
-		"empty": func(chatport.HandoffPublication) []byte { return []byte("{}\n") },
-		"alias": func(p chatport.HandoffPublication) []byte {
+		"null":  func(handoff.Publication) []byte { return []byte("null\n") },
+		"empty": func(handoff.Publication) []byte { return []byte("{}\n") },
+		"alias": func(p handoff.Publication) []byte {
 			return marshal(struct {
-				Publication chatport.HandoffPublication `json:"publication"`
+				Publication handoff.Publication `json:"publication"`
 			}{p})
 		},
-		"unknown-field": func(p chatport.HandoffPublication) []byte {
+		"unknown-field": func(p handoff.Publication) []byte {
 			return marshal(struct {
-				Publication chatport.HandoffPublication
+				Publication handoff.Publication
 				Delivered   bool
 			}{p, true})
 		},
-		"duplicate": func(p chatport.HandoffPublication) []byte {
+		"duplicate": func(p handoff.Publication) []byte {
 			raw, _ := json.Marshal(p)
 			return []byte(`{"Publication":` + string(raw) + `,"Publication":` + string(raw) + "}\n")
 		},
-		"oversize": func(p chatport.HandoffPublication) []byte {
+		"oversize": func(p handoff.Publication) []byte {
 			return append([]byte("{"+strings.Repeat(" ", 4096)), exactEmptyRecoveryACK(p)[1:]...)
 		},
-		"crossed-receipt": func(p chatport.HandoffPublication) []byte { p.ReceiptDigest[0]++; return exactEmptyRecoveryACK(p) },
-		"crossed-handoff": func(p chatport.HandoffPublication) []byte { p.HandoffID += "0"; return exactEmptyRecoveryACK(p) },
-		"crossed-binding": func(p chatport.HandoffPublication) []byte {
+		"crossed-receipt": func(p handoff.Publication) []byte { p.ReceiptDigest[0]++; return exactEmptyRecoveryACK(p) },
+		"crossed-handoff": func(p handoff.Publication) []byte { p.HandoffID += "0"; return exactEmptyRecoveryACK(p) },
+		"crossed-binding": func(p handoff.Publication) []byte {
 			p.Binding.ChildLaunchID += "0"
 			return exactEmptyRecoveryACK(p)
 		},
-		"crossed-root": func(p chatport.HandoffPublication) []byte {
+		"crossed-root": func(p handoff.Publication) []byte {
 			p.Binding.ChatRoot.Inode++
 			return exactEmptyRecoveryACK(p)
 		},
 	}
 	for _, variant := range malformedReceipts {
-		answers[variant] = func(p chatport.HandoffPublication) []byte { return malformedReceiptACK(t, p, variant) }
+		answers[variant] = func(p handoff.Publication) []byte { return malformedReceiptACK(t, p, variant) }
 	}
 	for _, variant := range malformedOwners {
-		answers[variant] = func(p chatport.HandoffPublication) []byte {
+		answers[variant] = func(p handoff.Publication) []byte {
 			return []byte(withMalformedOwner(t, string(exactEmptyRecoveryACK(p)), p, variant))
 		}
 	}
@@ -563,7 +563,7 @@ func TestNativeEmptyRecoveryPreparationDeliveryFailures(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			profile, frame := emptyRecoveryFrame(t, in)
 			answered := 0
-			host := &emptyRecoveryScriptedHost{input: bytes.NewReader(frame), faults: map[int]string{c.at: c.fault}, answer: func(p chatport.HandoffPublication) []byte {
+			host := &emptyRecoveryScriptedHost{input: bytes.NewReader(frame), faults: map[int]string{c.at: c.fault}, answer: func(p handoff.Publication) []byte {
 				answered++
 				return exactEmptyRecoveryACK(p)
 			}}
@@ -582,7 +582,7 @@ func TestNativeEmptyRecoveryPreparationDeliveryFailures(t *testing.T) {
 			default:
 				// The ACK was delivered and recorded before the final write.
 				head, err := emptyRecoveryNewHead(t, profile)
-				if err != nil || head.Record.Stage != chatport.HandoffAcknowledged {
+				if err != nil || head.Record.Stage != handoff.Acknowledged {
 					t.Fatal("delivered ACK not durable", err)
 				}
 				p := head.Record.Publication
@@ -685,7 +685,7 @@ func TestNativeEmptyRecoveryPreparationOwnsOnlyItsDuplicates(t *testing.T) {
 				}
 				stdout = append(stdout, line...)
 				var published struct {
-					Publication chatport.HandoffPublication `json:"publication"`
+					Publication handoff.Publication `json:"publication"`
 				}
 				if err := json.Unmarshal(line, &published); err != nil {
 					t.Fatal(err)
@@ -739,7 +739,7 @@ func TestNativeEmptyRecoveryPreparationOwnsOnlyItsDuplicates(t *testing.T) {
 					t.Fatal(err)
 				}
 				p := head.Record.Publication
-				if head.Record.Stage != chatport.HandoffAcknowledged || string(stdout) != emptyRecoveryPreparedLine(p)+emptyRecoveryAcknowledgedLine(p, head.Digest) {
+				if head.Record.Stage != handoff.Acknowledged || string(stdout) != emptyRecoveryPreparedLine(p)+emptyRecoveryAcknowledgedLine(p, head.Digest) {
 					t.Fatalf("stage %s, stdout %q", head.Record.Stage, stdout)
 				}
 			case "eof", "stalled-ack":

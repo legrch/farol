@@ -13,6 +13,7 @@ import (
 	"time"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -88,11 +89,11 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 			}
 			snapshotPreservedProfileDiscoveryCustody(t, in, workspace)
 			selected := preservedProfileDiscoveryRequest(in)
-			selected.Profile = chatport.RecoveryProfile{}
+			selected.Profile = recovery.RecoveryProfile{}
 			// The existing host wire accepts an array, including the empty set.
 			// A nil Go slice would encode null before any native child starts.
 			if selected.Mutations == nil {
-				selected.Mutations = []chatport.ComputerOwnerRecord{}
+				selected.Mutations = []recovery.ComputerOwnerRecord{}
 			}
 			fixture := struct {
 				Schema   string                              `json:"schema"`

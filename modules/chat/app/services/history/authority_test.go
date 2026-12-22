@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 )
 
 // testGate is the dedicated per-owner serialization the composition injects.
@@ -128,7 +129,7 @@ func TestAuthorityConstructorRefusesInvalidInput(t *testing.T) {
 		name     string
 		lifetime context.Context
 		scope    port.HistoryReadScope
-		gate     port.Gate
+		gate     owner.Gate
 		qualify  func() error
 	}{
 		{"nil lifetime", nil, good, gate, ok},

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 )
 
 // Read-only CPU witnesses use the real owner and injected ports. They do not
@@ -125,7 +126,7 @@ func TestSubmissionPendingSendIntentAndEffectRemainUnknown(t *testing.T) {
 					}
 				}
 			} else {
-				b.verifyHook = func(*port.SendVerification) { close(entered); <-release }
+				b.verifyHook = func(*browser.SendVerification) { close(entered); <-release }
 			}
 			go func() { done <- c.Send(context.Background(), 100) }()
 			<-entered

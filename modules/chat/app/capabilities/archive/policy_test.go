@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Synthetic metadata establishes pure selection behavior only. These values
@@ -16,17 +17,17 @@ func fixture() (port.PreservedRecoverySelection, port.PreservedRecoveryObservati
 	s := port.PreservedRecoverySelection{
 		OperationID: "abcdef01-2345-6789-abcd-0123456789ef",
 		Current: port.PreservedRecoveryBinding{
-			Scope:      port.JournalScope{ProfileID: "profile", BackendGeneration: "current"},
-			ParentRoot: port.JournalRoot{Device: 1, Inode: 10, OwnerUID: 501},
-			ChatRoot:   port.JournalRoot{Device: 1, Inode: 11, OwnerUID: 501},
+			Scope:      journal.Scope{ProfileID: "profile", BackendGeneration: "current"},
+			ParentRoot: journal.Root{Device: 1, Inode: 10, OwnerUID: 501},
+			ChatRoot:   journal.Root{Device: 1, Inode: 11, OwnerUID: 501},
 		},
-		Next:    port.JournalScope{ProfileID: "profile", BackendGeneration: "next"},
+		Next:    journal.Scope{ProfileID: "profile", BackendGeneration: "next"},
 		BuildID: "maintenance-build", HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child",
 		LifecycleDigest: [32]byte{1}, ResultsDigest: [32]byte{2},
 	}
 	o := port.PreservedRecoveryObservation{
 		Scope: s.Current.Scope, ParentRoot: s.Current.ParentRoot, ChatRoot: s.Current.ChatRoot,
-		ResultsRoot: s.Current.ChatRoot, ResultsStorageRoot: port.JournalRoot{Device: 1, Inode: 12, OwnerUID: 501},
+		ResultsRoot: s.Current.ChatRoot, ResultsStorageRoot: journal.Root{Device: 1, Inode: 12, OwnerUID: 501},
 		LifecycleDigest: s.LifecycleDigest, ResultsDigest: s.ResultsDigest,
 		WriteCount: 1, Incarnations: []string{"z-original", "a-prior", "current"},
 	}
@@ -228,11 +229,11 @@ func TestExactRootComparisons(t *testing.T) {
 	// the same object. Native identity qualification is outside this pure test.
 	for _, projected := range []struct {
 		name string
-		root func(*port.PreservedRecoveryObservation) *port.JournalRoot
+		root func(*port.PreservedRecoveryObservation) *journal.Root
 	}{
-		{"parent", func(o *port.PreservedRecoveryObservation) *port.JournalRoot { return &o.ParentRoot }},
-		{"chat", func(o *port.PreservedRecoveryObservation) *port.JournalRoot { return &o.ChatRoot }},
-		{"results", func(o *port.PreservedRecoveryObservation) *port.JournalRoot { return &o.ResultsRoot }},
+		{"parent", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ParentRoot }},
+		{"chat", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ChatRoot }},
+		{"results", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ResultsRoot }},
 	} {
 		for _, component := range []string{"device", "inode", "owner"} {
 			t.Run(projected.name+"/"+component, func(t *testing.T) {

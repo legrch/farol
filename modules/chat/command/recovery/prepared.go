@@ -44,7 +44,7 @@ func RunInspectPrepared(d Dependencies, args []string, in io.Reader, out, diagno
 	if err != nil || !decode(raw, &selection) || !selected(selection.Original) {
 		return 2
 	}
-	selection.Original.Profile = port.RecoveryProfile(binding)
+	selection.Original.Profile = recovery.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
 	var observed port.PreparedEmptyInspection

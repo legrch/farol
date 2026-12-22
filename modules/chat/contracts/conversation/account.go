@@ -85,6 +85,6 @@ func toScope(s AccountScope) port.AccountScope {
 	return port.AccountScope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
 }
 
-func toObservation(o AccountSnapshot) port.AccountObservation {
-	return port.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
+func toObservation(o AccountSnapshot) domainapproval.AccountObservation {
+	return domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
 }

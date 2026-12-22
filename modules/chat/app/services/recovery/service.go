@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
@@ -95,14 +96,14 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 	if err != nil {
 		return err
 	}
-	chatIdentity := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	chatIdentity := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	if chatIdentity != in.Selection.Current.ChatRoot {
 		return Refused
 	}
-	scope := port.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Selection.Current.BackendGeneration}
 	computers := s.deps.Computers
 	return s.deps.Namespaces.WithTask(ctx, task, func() error {
-		return computers.InspectAccess(ctx, computer.Path, port.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access port.ComputerAccessInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, recovery.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access recovery.ComputerAccessInspection) (resultErr error) {
 			interrupted := in.Interrupted != nil
 			h, err := s.deps.Journals.Handoff(ctx, in.Profile, chat, scope, interrupted)
 			if err != nil {
@@ -168,7 +169,7 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 			if err := verify(); err != nil {
 				return err
 			}
-			root := port.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
+			root := recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
 			selection := port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}
 			deliver := func(v port.EmptyRecoveryInspection) error {
 				if err := verify(); err != nil {
@@ -180,23 +181,23 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 			}
 			if in.InstalledPreserved {
 				// A pinned before-boot session selects the machine-restart variant.
-				return computers.InspectPreserved(ctx, root, selection, in.Preserved, in.ColdRestartBeforeBootSession, func(retained port.ComputerPreservedInspection) error {
+				return computers.InspectPreserved(ctx, root, selection, in.Preserved, in.ColdRestartBeforeBootSession, func(retained recovery.ComputerPreservedInspection) error {
 					return deliver(port.EmptyRecoveryInspection{PreservedRetained: &retained})
 				})
 			}
 			if in.InstalledEmpty {
-				return computers.InspectClosedEmpty(ctx, root, func(retained port.ComputerEmptyInspection) error {
+				return computers.InspectClosedEmpty(ctx, root, func(retained recovery.ComputerEmptyInspection) error {
 					return deliver(port.EmptyRecoveryInspection{EmptyRetained: &retained})
 				})
 			}
 			// Explicit Dev recovery reuses the same exact known five-result guard.
 			// Ordinary exact-two Completed qualification is unchanged.
 			if in.Interrupted != nil || in.UnacknowledgedDev {
-				return computers.InspectInterrupted(ctx, root, selection, in.Mutations, func(retained port.ComputerInterruptedInspection) error {
+				return computers.InspectInterrupted(ctx, root, selection, in.Mutations, func(retained recovery.ComputerInterruptedInspection) error {
 					return deliver(port.EmptyRecoveryInspection{InterruptedRetained: &retained})
 				})
 			}
-			return computers.InspectSettled(ctx, root, selection, in.Mutations, func(retained port.ComputerSettledInspection) error {
+			return computers.InspectSettled(ctx, root, selection, in.Mutations, func(retained recovery.ComputerSettledInspection) error {
 				return deliver(port.EmptyRecoveryInspection{Retained: retained})
 			})
 		})

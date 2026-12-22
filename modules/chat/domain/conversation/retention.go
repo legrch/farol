@@ -1,29 +1,30 @@
-package port
+package conversation
 
 import (
 	"unicode/utf8"
 
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-// RetainedConversation is immutable terminal delivery metadata. Binding,
+// Retained is immutable terminal delivery metadata. Binding,
 // result identity/outcome and payload stay in the enclosing retention request.
 // The zero value denotes a non-conversation result. It is not a conversation
 // handle, current admission, reusable Send verification or delivery ACK.
-type RetainedConversation struct {
+type Retained struct {
 	ProviderConversationID, ProviderUserTurnID, ProviderReplyID string
-	Requested                                                   Selection
-	Observed                                                    SelectionFacts
-	Evidence                                                    SelectionEvidence
+	Requested                                                   selection.Selection
+	Observed                                                    selection.Facts
+	Evidence                                                    selection.Evidence
 	Complete                                                    bool
 }
 
 // Valid checks bounded, internally consistent historical values. It supplies
 // no present account, connector or caller authority. Generic result payloads
 // keep their original byte semantics; conversation output is UTF-8 text.
-func (r RetainedConversation) Valid(result turn.Result, payload []byte) bool {
-	if r == (RetainedConversation{}) {
+func (r Retained) Valid(result turn.Result, payload []byte) bool {
+	if r == (Retained{}) {
 		return true
 	}
 	if !r.Requested.Valid() || !utf8.Valid(payload) || r.Evidence.Requested != r.Requested ||
@@ -43,16 +44,16 @@ func (r RetainedConversation) Valid(result turn.Result, payload []byte) bool {
 		return false
 	}
 	resolutionSource := "unknown"
-	if r.Evidence.Resolution != (ModelResolution{}) {
+	if r.Evidence.Resolution != (selection.ModelResolution{}) {
 		resolutionSource = "configured"
 	}
 	if r.Evidence.ResolutionSource != resolutionSource {
 		return false
 	}
 	if r.Evidence.AdmissionSource == "unknown" {
-		return r.Evidence.Admitted == (Selection{}) && r.Evidence.EvidenceID == "" && r.Evidence.ObservationSource == "unknown" && r.Observed == (SelectionFacts{}).Projection()
+		return r.Evidence.Admitted == (selection.Selection{}) && r.Evidence.EvidenceID == "" && r.Evidence.ObservationSource == "unknown" && r.Observed == (selection.Facts{}).Projection()
 	}
 	return r.Evidence.AdmissionSource == "chat-policy" && r.Evidence.Admitted == r.Requested &&
 		r.Evidence.ObservationSource == "field-facts" && opaque.Valid(r.Evidence.EvidenceID) &&
-		r.Observed.Matches(r.Requested, RequiredControls{Model: true, Mode: r.Requested.Mode != "", Connector: r.Requested.ToolsEnabled})
+		r.Observed.Matches(r.Requested, selection.RequiredControls{Model: true, Mode: r.Requested.Mode != "", Connector: r.Requested.ToolsEnabled})
 }

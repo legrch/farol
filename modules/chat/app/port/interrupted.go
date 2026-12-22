@@ -1,5 +1,9 @@
 package port
 
+import (
+	"github.com/legrch/farol/modules/chat/domain/journal"
+)
+
 // InterruptedRetirementSelection pins the original empty retirement whose host
 // ACK is known but whose terminal outcome remains unknown. It grants no retry,
 // terminal observation, restored owner or CleanRetirement proof.
@@ -15,5 +19,5 @@ type InterruptedRetirementSelection struct {
 // Computer settlement and preservation of the complete old unknown storage.
 type InterruptedRetirementObservation struct {
 	EmptyRecoveryObservation
-	Retirement *RetirementWrite
+	Retirement *journal.RetirementWrite
 }

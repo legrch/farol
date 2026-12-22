@@ -273,7 +273,7 @@ func TestBrowserCaptureDetachedFromCallbackMutations(t *testing.T) {
 	alias, effort := "friendly", "deliberate"
 	p := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: alias, Models: map[string]port.ConfiguredModel{alias: {Model: "fixture-runtime", DefaultEffort: &effort}}}}}
 	request := port.ModelRequest{Model: &alias, Effort: &effort}
-	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: effort, Efforts: []port.BrowserModelEffort{{Requested: effort, Resolved: effort}}, Required: port.RequiredControls{Model: true}}}
+	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: effort, Efforts: []port.BrowserModelEffort{{Requested: effort, Resolved: effort}}, Required: selection.RequiredControls{Model: true}}}
 	d := changingDigester{change: func() {
 		alias = "changed"
 		effort = "changed"

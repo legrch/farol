@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -15,7 +16,7 @@ const MaxOperations = 1024
 const MaxPreparedBytes = 16 * 1024 * 1024
 
 type Dependencies struct {
-	Gate      port.Gate
+	Gate      owner.Gate
 	Source    port.CheckpointSource
 	Digests   port.IntentDigester
 	Estimator budget.Estimator

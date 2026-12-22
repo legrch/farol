@@ -1,10 +1,14 @@
 package port
 
+import (
+	"github.com/legrch/farol/modules/chat/domain/journal"
+)
+
 // PreservedRecoveryBinding is value metadata for the original Chat namespace.
 // Its original host and child lifetimes may be unobserved.
 type PreservedRecoveryBinding struct {
-	Scope                JournalScope
-	ParentRoot, ChatRoot JournalRoot
+	Scope                journal.Scope
+	ParentRoot, ChatRoot journal.Root
 }
 
 // PreservedRecoverySelection pins independently selected original metadata.
@@ -13,7 +17,7 @@ type PreservedRecoveryBinding struct {
 type PreservedRecoverySelection struct {
 	OperationID                                   string
 	Current                                       PreservedRecoveryBinding
-	Next                                          JournalScope
+	Next                                          journal.Scope
 	BuildID, HostLifetimeID, ChildLaunchID        string
 	HandoffDigest, LifecycleDigest, ResultsDigest [32]byte
 }
@@ -22,8 +26,8 @@ type PreservedRecoverySelection struct {
 // inspectors under retained claims. Physical identities and digests are caller
 // supplied comparisons, not proof of custody, closure or successful effects.
 type PreservedRecoveryObservation struct {
-	Scope                                                       JournalScope
-	ParentRoot, ChatRoot, ResultsRoot, ResultsStorageRoot       JournalRoot
+	Scope                                                       journal.Scope
+	ParentRoot, ChatRoot, ResultsRoot, ResultsStorageRoot       journal.Root
 	HandoffDigest, LifecycleDigest, ResultsDigest               [32]byte
 	HandoffSteps, WriteCount, TurnCount, PlanCount, ResultCount int
 	Incarnations                                                []string

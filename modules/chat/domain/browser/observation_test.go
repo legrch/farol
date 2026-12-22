@@ -1,4 +1,4 @@
-package port
+package browser
 
 import (
 	"errors"
@@ -7,16 +7,18 @@ import (
 )
 
 func request() ObserveRequest {
-	return ObserveRequest{Binding: BrowserBinding{Lease: BrowserLease{Identity: RequestIdentity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", OperationID: "fixture-operation", TurnGeneration: 7}, BackendGeneration: "fixture-backend", SlotOrdinal: 1, SlotGeneration: 2}, ViewID: "fixture-view", ViewGeneration: 3, DocumentGeneration: 4, ConversationID: "fixture-conversation"}, AfterSequence: 8, DeadlineMillis: 1000}
+	return ObserveRequest{Binding: Binding{Lease: Lease{Identity: RequestIdentity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", OperationID: "fixture-operation", TurnGeneration: 7}, BackendGeneration: "fixture-backend", SlotOrdinal: 1, SlotGeneration: 2}, ViewID: "fixture-view", ViewGeneration: 3, DocumentGeneration: 4, ConversationID: "fixture-conversation"}, AfterSequence: 8, DeadlineMillis: 1000}
 }
+
 func response(count int, text string) *ObserveResponse {
 	req := request()
 	res := &ObserveResponse{}
 	for n := 0; n < count; n++ {
-		res.Events = append(res.Events, BrowserObservation{Binding: req.Binding, Sequence: req.AfterSequence + uint64(n) + 1, ObservedAtMillis: 900, Kind: AnswerDelta, Text: text})
+		res.Events = append(res.Events, Observation{Binding: req.Binding, Sequence: req.AfterSequence + uint64(n) + 1, ObservedAtMillis: 900, Kind: AnswerDelta, Text: text})
 	}
 	return res
 }
+
 func TestObservationPageBounds(t *testing.T) {
 	req := request()
 	if err := ValidateObserveResponse(req, response(MaxObserveEvents, "")); err != nil {
@@ -49,6 +51,7 @@ func TestObservationPageBounds(t *testing.T) {
 		t.Fatal("codes omitted from page bytes", err)
 	}
 }
+
 func TestObservationCorrelationAndGap(t *testing.T) {
 	req := request()
 	res := response(1, "synthetic")
@@ -92,6 +95,22 @@ func TestObservationCodesAreClassifiedMetadata(t *testing.T) {
 		res.Events[0].Code = code
 		if err := ValidateObserveResponse(request(), res); !errors.Is(err, ObserveInvalid) {
 			t.Fatalf("unclassified code %q accepted: %v", code, err)
+		}
+	}
+}
+
+func TestHomeAcceptedCIDIsSeparateFromImmutablePhysicalEcho(t *testing.T) {
+	binding := Binding{ProviderState: ProviderHome, ConversationID: ""}
+	request := ObserveRequest{Binding: binding, Limit: 1}
+	event := Observation{Binding: binding, Kind: Accepted, Sequence: 1, UserTurnID: "user", ProviderConversationID: "real-cid"}
+	if err := ValidateObserveResponse(request, &ObserveResponse{Events: []Observation{event}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*Observation){func(e *Observation) { e.ProviderConversationID = "" }, func(e *Observation) { e.ProviderConversationID = "invalid id" }, func(e *Observation) { e.Binding.ConversationID = "real-cid" }, func(e *Observation) { e.Kind = AnswerDelta }} {
+		copy := event
+		change(&copy)
+		if err := ValidateObserveResponse(request, &ObserveResponse{Events: []Observation{copy}}); err == nil {
+			t.Fatal("invalid CID adoption accepted")
 		}
 	}
 }

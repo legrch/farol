@@ -6,12 +6,13 @@ import (
 	"math"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
-func (r Root) identity() port.JournalRoot {
-	return port.JournalRoot{Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
+func (r Root) identity() journal.Root {
+	return journal.Root{Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
 // NewAfterRetirement consumes origin-qualified known-clean proof for the same
@@ -20,7 +21,7 @@ func (r Root) identity() port.JournalRoot {
 // with no historical Handle, result body, positive current state or replay.
 // Generic New still rejects every existing claim. Boot owns proof retention across
 // process exit and must never manufacture this port from stored journal bytes.
-func NewAfterRetirement(ctx context.Context, root Root, next port.JournalScope, limits Limits, origin port.CleanRetirement) (*Repository, error) {
+func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limits Limits, origin port.CleanRetirement) (*Repository, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure(Cancelled, false)
 	}
@@ -46,34 +47,34 @@ func NewAfterRetirement(ctx context.Context, root Root, next port.JournalScope, 
 }
 
 // No native IO occurs while the origin's live-owner gate is held.
-func captureProof(ctx context.Context, origin port.CleanRetirement) (port.RetirementReceipt, error) {
-	var proof port.RetirementReceipt
+func captureProof(ctx context.Context, origin port.CleanRetirement) (journal.RetirementReceipt, error) {
+	var proof journal.RetirementReceipt
 	calls := 0
-	err := origin.WithRetirement(ctx, func(value *port.RetirementReceipt) error {
+	err := origin.WithRetirement(ctx, func(value *journal.RetirementReceipt) error {
 		calls++
 		if calls != 1 || value == nil {
 			return Invalid
 		}
 		proof = *value
-		proof.Write = port.CopyRetirement(value.Write)
+		proof.Write = journal.CopyRetirement(value.Write)
 		return nil
 	})
 	if err != nil || ctx.Err() != nil || calls != 1 || proof.PublicationDigest == ([32]byte{}) || proof.Write.Root.Device == 0 || proof.Write.Root.Inode == 0 || proof.Write.PreviousRevision >= math.MaxUint64-1 || proof.Write.Revision != proof.Write.PreviousRevision+1 || proof.Write.Turns == nil {
-		return port.RetirementReceipt{}, Invalid
+		return journal.RetirementReceipt{}, Invalid
 	}
 	return proof, nil
 }
 
 // Adapter-private entry also supports cheap protocol fixtures. Production always
 // opens the qualified native root first and never accepts injected storage.
-func qualifySuccessor(ctx context.Context, r *Repository, next port.JournalScope, proof port.RetirementReceipt) error {
+func qualifySuccessor(ctx context.Context, r *Repository, next journal.Scope, proof journal.RetirementReceipt) error {
 	s := r.owner
 	raw, err := s.disk.read(s.limits.Bytes)
 	if err != nil {
 		return s.storageFailure(err)
 	}
 	previous, err := decode(raw, s.limits)
-	if err != nil || sha256.Sum256(raw) != proof.PublicationDigest || previous.Root != s.root || previous.Scope.ProfileID != s.profile || previous.Retirement == nil || !port.SameRetirement(*previous.Retirement, proof.Write) || next.ProfileID != s.profile || !opaque.Valid(next.BackendGeneration) || len(previous.Incarnations) >= s.limits.Records {
+	if err != nil || sha256.Sum256(raw) != proof.PublicationDigest || previous.Root != s.root || previous.Scope.ProfileID != s.profile || previous.Retirement == nil || !journal.SameRetirement(*previous.Retirement, proof.Write) || next.ProfileID != s.profile || !opaque.Valid(next.BackendGeneration) || len(previous.Incarnations) >= s.limits.Records {
 		return s.reject(Refused, false)
 	}
 	for _, used := range previous.Incarnations {
@@ -88,7 +89,7 @@ func qualifySuccessor(ctx context.Context, r *Repository, next port.JournalScope
 	return nil
 }
 
-func (r *Repository) Retire(ctx context.Context, write port.RetirementWrite) (*port.RetirementReceipt, error) {
+func (r *Repository) Retire(ctx context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -109,7 +110,7 @@ func (r *Repository) Retire(ctx context.Context, write port.RetirementWrite) (*p
 		return nil, s.reject(Unavailable, false)
 	}
 	candidate := s.current
-	copy := port.CopyRetirement(write)
+	copy := journal.CopyRetirement(write)
 	candidate.Retirement = &copy
 	raw, err := encode(candidate, s.limits)
 	if err != nil {
@@ -133,10 +134,10 @@ func (r *Repository) Retire(ctx context.Context, write port.RetirementWrite) (*p
 		return nil, s.reject(Unknown, true)
 	}
 	s.current, s.digest = candidate, sha256.Sum256(raw)
-	return &port.RetirementReceipt{Write: port.CopyRetirement(write), PublicationDigest: s.digest}, nil
+	return &journal.RetirementReceipt{Write: journal.CopyRetirement(write), PublicationDigest: s.digest}, nil
 }
 
-func validIncarnations(used []string, scope port.JournalScope, limits Limits) bool {
+func validIncarnations(used []string, scope journal.Scope, limits Limits) bool {
 	if len(used) == 0 || len(used) > limits.Records || used[len(used)-1] != scope.BackendGeneration {
 		return false
 	}
@@ -153,7 +154,7 @@ func validIncarnations(used []string, scope port.JournalScope, limits Limits) bo
 // Replayed transitions validate format ONLY. Exact original cleanup witnesses and
 // revisions must match all live-owner evidence; no settled projection synthesizes
 // a witness. The reconstructed queue/registry never escapes codec validation.
-func validateRetirement(value record, limits Limits, proofs map[string]port.RetirementTurn, pending bool) error {
+func validateRetirement(value record, limits Limits, proofs map[string]journal.RetirementTurn, pending bool) error {
 	if value.Retirement == nil {
 		return nil
 	}

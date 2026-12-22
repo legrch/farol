@@ -7,7 +7,11 @@ import (
 	"math"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/output"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -28,7 +32,7 @@ const (
 )
 
 type Dependencies struct {
-	Gate    port.Gate
+	Gate    domainowner.Gate
 	Journal port.Journal
 	// Browser is optional for admission-only assembly. Any browser assembly also
 	// requires Results, so an effective Send never lacks terminal retention.
@@ -41,8 +45,8 @@ type Dependencies struct {
 }
 
 type Service struct {
-	scope             port.JournalScope
-	root              port.JournalRoot
+	scope             journal.Scope
+	root              journal.Root
 	frozen, retiring  bool
 	retired           *retirementProof
 	deps              Dependencies
@@ -52,7 +56,7 @@ type Service struct {
 	pending           *mutation
 	unknown           bool
 	usedVerifications map[string]bool
-	providerOwners    map[string]port.TurnBinding
+	providerOwners    map[string]turn.TurnBinding
 }
 
 // Handle is minted only by this owner's actual successful admission. Its fields
@@ -60,15 +64,15 @@ type Service struct {
 // The same handle is captured by contracts/admission for every subsequent phase.
 type Handle struct {
 	owner                                          *Service
-	fixed                                          port.TurnBinding
+	fixed                                          turn.TurnBinding
 	digest                                         string
 	quiescence                                     turn.QuiescenceEvidence
 	disposal                                       turn.DisposalEvidence
 	unresolvedCallID                               string
 	ackRevision, settledRevision, releasedRevision uint64
-	target                                         port.ConversationTarget
+	target                                         conversation.Target
 	conversation                                   *Conversation
-	verification                                   port.SendVerification
+	verification                                   browser.SendVerification
 	prompt                                         string
 	output                                         output.State
 	frames                                         *stream.Buffer
@@ -103,7 +107,7 @@ type stagedConversation struct {
 // New claims one fresh empty journal before exposing a live owner. It does not
 // restore admission from durable history. Trusted boot supplies the incarnation
 // and real ports. A refused/unknown claim is not retried and returns no owner.
-func New(ctx context.Context, scope port.JournalScope, deps Dependencies) (*Service, error) {
+func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service, error) {
 	if ctx == nil || deps.Gate == nil || deps.Journal == nil {
 		return nil, Invalid
 	}
@@ -124,12 +128,12 @@ func New(ctx context.Context, scope port.JournalScope, deps Dependencies) (*Serv
 	if ctx.Err() != nil {
 		return nil, Cancelled
 	}
-	return &Service{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*Handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]port.TurnBinding)}, nil
+	return &Service{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*Handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]turn.TurnBinding)}, nil
 }
 
-func (h *Handle) Binding() port.TurnBinding {
+func (h *Handle) Binding() turn.TurnBinding {
 	if h == nil {
-		return port.TurnBinding{}
+		return turn.TurnBinding{}
 	}
 	return h.fixed
 }
@@ -178,7 +182,7 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*port.CurrentTurn
 
 // AdmitCommand is one new turn's route correlation and intent digest.
 type AdmitCommand struct {
-	Binding port.TurnBinding
+	Binding turn.TurnBinding
 	Digest  string
 }
 
@@ -193,7 +197,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	return &AdmitResult{Admission: h}, nil
 }
 
-func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
+func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -374,7 +378,7 @@ func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, r
 	if len(payload) > s.deps.ResultBytesLimit {
 		return nil, Invalid
 	}
-	var metadata port.RetainedConversation
+	var metadata conversation.Retained
 	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
 		if before.HasResult {
 			return port.JournalEntry{}, turn.Transition
@@ -642,11 +646,11 @@ func (s *Service) fail(m *mutation) error {
 	return Unsettled
 }
 
-func identity(b port.TurnBinding) turn.Identity {
+func identity(b turn.TurnBinding) turn.Identity {
 	return turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
 }
 
-func validBinding(b port.TurnBinding) bool {
+func validBinding(b turn.TurnBinding) bool {
 	for _, value := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
 		if !opaque.Valid(value) {
 			return false

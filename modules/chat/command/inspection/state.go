@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/transport/cli"
 )
 
@@ -48,7 +48,7 @@ type state struct {
 	RecoveryAuthorized bool   `json:"recoveryAuthorized"`
 }
 
-func projectState(buildID string, binding port.RecoveryProfile, v *inspection.StateResult) state {
+func projectState(buildID string, binding recovery.RecoveryProfile, v *inspection.StateResult) state {
 	c, m := v.Lifecycle, v.Mutations
 	return state{
 		Schema: "farol-native-state-inspection/1", BuildID: buildID, ProfileID: binding.ProfileID,
@@ -73,7 +73,7 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_INPUT_INVALID")
 		return 2
 	}
-	profile := port.RecoveryProfile(binding)
+	profile := recovery.RecoveryProfile(binding)
 	ctx, cancel := d.deadline(StateTimeout)
 	defer cancel()
 	value, err := d.State(ctx, inspection.StateQuery{Profile: profile})

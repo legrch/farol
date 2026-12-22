@@ -1,4 +1,4 @@
-package browser
+package bridge
 
 type Observation struct {
 	ProviderConversationID         string

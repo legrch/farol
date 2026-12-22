@@ -6,6 +6,8 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // TerminatedQuery selects one terminated-profile inspection. Visit is trusted
@@ -52,19 +54,19 @@ func (r Rules) Terminated(in port.TerminatedProfileInput) bool {
 
 // matches joins the module scanners' canonical observations, made under their
 // original claims, to the independently selected original facts.
-func (s *Service) matches(in port.TerminatedProfileInput, chat port.RecoveryRoot, h port.TerminatedHandoffObservation, l port.RecoveryLifecycleObservation, r port.RecoveryResultsObservation) bool {
+func (s *Service) matches(in port.TerminatedProfileInput, chat recovery.RecoveryRoot, h port.TerminatedHandoffObservation, l port.RecoveryLifecycleObservation, r port.RecoveryResultsObservation) bool {
 	b := in.Publication.Binding
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
-	root := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	root := journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	if !s.deps.Rules.Terminated(in) || chat.ProfileID != b.ProfileID || root != b.ChatRoot || h.Scope != scope || h.ParentRoot != b.ParentRoot || h.ChatRoot != root ||
-		h.Publication != in.Publication || h.HeadStage != port.HandoffTerminated || h.NextBinding != (port.HandoffBinding{}) || h.AttemptID != "" ||
+		h.Publication != in.Publication || h.HeadStage != handoff.Terminated || h.NextBinding != (handoff.Binding{}) || h.AttemptID != "" ||
 		h.Head == nil || h.Head.Record == nil || !h.Head.EmptyRetirementChain || h.Head.Digest != h.HeadDigest || h.HeadDigest == ([32]byte{}) || h.Steps < 3 || h.Steps > 1024 || h.Steps%4 != 3 {
 		return false
 	}
 	record := h.Head.Record
-	if s.deps.Records.Validate(*record) != nil || record.Stage != port.HandoffTerminated || record.Publication != in.Publication || record.Terminal.KnownACKDigest != in.KnownACKDigest || record.Consumption != nil ||
+	if s.deps.Records.Validate(*record) != nil || record.Stage != handoff.Terminated || record.Publication != in.Publication || record.Terminal.KnownACKDigest != in.KnownACKDigest || record.Consumption != nil ||
 		l.Scope != scope || l.Root != root || l.Retirement == nil || l.Revision != 1 || l.SnapshotDigest != in.Publication.ReceiptDigest ||
-		!port.SameRetirement(record.Receipt.Write, *l.Retirement) || len(l.Incarnations) != (h.Steps+1)/4 || l.Incarnations[len(l.Incarnations)-1] != scope.BackendGeneration ||
+		!journal.SameRetirement(record.Receipt.Write, *l.Retirement) || len(l.Incarnations) != (h.Steps+1)/4 || l.Incarnations[len(l.Incarnations)-1] != scope.BackendGeneration ||
 		r.Scope != scope || r.Root != root || r.ResultCount != 0 || r.ClaimDigest == ([32]byte{}) || r.StorageRoot.Device != root.Device || r.StorageRoot.Inode == 0 || r.StorageRoot == root || r.StorageRoot.OwnerUID != root.OwnerUID {
 		return false
 	}
@@ -75,7 +77,7 @@ func (s *Service) terminated(ctx context.Context, in port.TerminatedProfileInput
 	if ctx == nil || ctx.Err() != nil || visit == nil || !s.deps.Rules.Terminated(in) {
 		return handoff.Refused
 	}
-	in.Mutations = append([]port.ComputerSettledRecord(nil), in.Mutations...)
+	in.Mutations = append([]recovery.ComputerSettledRecord(nil), in.Mutations...)
 	qualified, err := s.deps.Profiles.Qualify(in.Profile)
 	if err != nil {
 		return err
@@ -90,12 +92,12 @@ func (s *Service) terminated(ctx context.Context, in port.TerminatedProfileInput
 		return err
 	}
 	b := in.Publication.Binding
-	if (port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}) != b.ChatRoot || chat.OwnerUID != b.ParentRoot.OwnerUID {
+	if (journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}) != b.ChatRoot || chat.OwnerUID != b.ParentRoot.OwnerUID {
 		return handoff.Refused
 	}
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	return s.deps.Namespaces.WithTask(ctx, task, func() error {
-		return s.deps.Computers.InspectAccess(ctx, computer.Path, port.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access port.ComputerAccessInspection) (resultErr error) {
+		return s.deps.Computers.InspectAccess(ctx, computer.Path, recovery.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access recovery.ComputerAccessInspection) (resultErr error) {
 			h, err := s.deps.Handoffs.Handoff(ctx, in.Profile, chat, scope)
 			if err != nil {
 				return err
@@ -133,7 +135,7 @@ func (s *Service) terminated(ctx context.Context, in port.TerminatedProfileInput
 				}
 				return s.deps.Namespaces.Namespaces(ctx, computer, chat, task, hv.Steps)
 			}
-			return s.deps.Computers.InspectSettled(ctx, port.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained port.ComputerSettledInspection) error {
+			return s.deps.Computers.InspectSettled(ctx, recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained recovery.ComputerSettledInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}

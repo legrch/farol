@@ -14,11 +14,12 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -45,7 +46,7 @@ type chatComputerJournal struct {
 	hook func()
 }
 
-func (j *chatComputerJournal) OpenFresh(_ context.Context, s chatport.JournalScope) (*chatport.JournalHead, error) {
+func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatport.JournalHead, error) {
 	return &chatport.JournalHead{Scope: s}, nil
 }
 func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
@@ -69,7 +70,7 @@ type chatComputerClock struct{}
 func (chatComputerClock) NowMillis() uint64 { return 1 }
 
 type chatComputerPhysical struct {
-	account       browserport.AccountObservation
+	account       bridge.AccountObservation
 	sends         int
 	observes      int
 	prepares      int
@@ -77,9 +78,9 @@ type chatComputerPhysical struct {
 	verifyHook    func()
 }
 
-func (p *chatComputerPhysical) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
+func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
 	switch r := c.(type) {
-	case browserport.PrepareCommand:
+	case bridge.PrepareCommand:
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
@@ -89,25 +90,25 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browserport.Command
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browserport.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browserport.VerifySendCommand:
+		return bridge.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case bridge.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
-		fact := func(value string) browserport.ControlFact {
-			return browserport.ControlFact{Value: value, Literal: value, Source: "public-control"}
+		fact := func(value string) bridge.ControlFact {
+			return bridge.ControlFact{Value: value, Literal: value, Source: "public-control"}
 		}
-		connector := browserport.ControlFact{Source: "unknown"}
+		connector := bridge.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browserport.VerifiedReply{Verification: browserport.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browserport.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case browserport.SendCommand:
+		return bridge.VerifiedReply{Verification: bridge.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case bridge.SendCommand:
 		p.sends++
-		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browserport.ObserveCommand:
+		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case bridge.ObserveCommand:
 		p.observes++
-		e := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -123,9 +124,9 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browserport.Command
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return browserport.ObservedReply{}, nil
+			return bridge.ObservedReply{}, nil
 		}
-		return browserport.ObservedReply{Events: []browserport.Observation{e}}, nil
+		return bridge.ObservedReply{Events: []bridge.Observation{e}}, nil
 	default:
 		return nil, errors.New("unexpected controlled browser command")
 	}
@@ -142,7 +143,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatComputerPhysical{}
 	adapter, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatComputerClock{})
 	if err != nil {

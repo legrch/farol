@@ -15,6 +15,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	app "github.com/legrch/farol/modules/chat/app/services/archive"
 	"github.com/legrch/farol/modules/chat/app/services/history"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -59,7 +60,7 @@ func (s *archiveStoreFixture) ReadStoredReply(context.Context, chatport.ArchiveR
 func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *testing.T) {
 	store := &archiveStoreFixture{}
 	a := &authority{}
-	s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
+	s, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			summary := chatport.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
 			store := &archiveStoreFixture{reply: &chatport.ArchivedReply{Summary: summary, Text: text}}
 			a := &authority{}
-			service, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
+			service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +203,7 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &archiveStoreFixture{listErr: tc.listErr}
 			a := &authority{}
-			s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
+			s, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -219,7 +220,7 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 
 func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
 	a := &authority{}
-	s, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
+	s, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countingArchive{}
-	service, err := app.New(chatport.JournalScope{ProfileID: "profile", BackendGeneration: "current"}, app.Dependencies{Authority: a, Store: store})
+	service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, app.Dependencies{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}

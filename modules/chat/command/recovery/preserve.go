@@ -80,7 +80,7 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 		return 1
 	}
 	var selected port.PreservedRecoveryInput
-	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (port.RecoveryProfile{}) {
+	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		return 2
 	}
 	if !bindingsMatch(ctx, raw, selected) {
@@ -89,20 +89,20 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 		}
 		return 2
 	}
-	selected.Profile = port.RecoveryProfile(binding)
-	result, err := d.Preserve(ctx, preservation.PreserveCommand{Input: selected, Host: func(publication port.HandoffPublication) (port.HandoffPublication, error) {
+	selected.Profile = recovery.RecoveryProfile(binding)
+	result, err := d.Preserve(ctx, preservation.PreserveCommand{Input: selected, Host: func(publication handoff.Publication) (handoff.Publication, error) {
 		if err := emit(ctx, output, struct {
-			Schema      string                  `json:"schema"`
-			BuildID     string                  `json:"buildId"`
-			Publication port.HandoffPublication `json:"publication"`
+			Schema      string              `json:"schema"`
+			BuildID     string              `json:"buildId"`
+			Publication handoff.Publication `json:"publication"`
 		}{"farol-preserved-recovery-prepared/1", d.BuildID, publication}); err != nil {
-			return port.HandoffPublication{}, err
+			return handoff.Publication{}, err
 		}
 		// A fresh initiating-host frame for this exact whole publication, never
 		// an ACK recovered from the original journals or inferred from a PID.
 		acknowledged, err := acknowledge(reader)
 		if err != nil || ctx.Err() != nil {
-			return port.HandoffPublication{}, handoff.Unknown
+			return handoff.Publication{}, handoff.Unknown
 		}
 		return acknowledged, nil
 	}})

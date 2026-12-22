@@ -11,20 +11,24 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
 
-func scopeFixture() port.JournalScope {
-	return port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+func scopeFixture() journal.Scope {
+	return journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 }
 
-func bindingFixture() port.TurnBinding {
-	return port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
+func bindingFixture() turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
 }
 
 func requestFixture() port.RetainRequest {
@@ -249,7 +253,7 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("closed store admitted result", err)
 	}
-	fresh, err := NewMemory(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
+	fresh, err := NewMemory(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
 	if err != nil || len(fresh.entries) != 0 {
 		t.Fatal("fresh memory restored old bytes", err)
 	}
@@ -266,11 +270,11 @@ func TestConstructorAndZeroValueRefuseInvalidComposition(t *testing.T) {
 	var typedNil *nilContextFixture
 	cases := []struct {
 		ctx    context.Context
-		scope  port.JournalScope
+		scope  journal.Scope
 		limits Limits
 	}{
 		{nil, scopeFixture(), TextLimits()}, {typedNil, scopeFixture(), TextLimits()}, {cancelled, scopeFixture(), TextLimits()},
-		{context.Background(), port.JournalScope{}, TextLimits()}, {context.Background(), scopeFixture(), Limits{}},
+		{context.Background(), journal.Scope{}, TextLimits()}, {context.Background(), scopeFixture(), Limits{}},
 		{context.Background(), scopeFixture(), Limits{MaxResults + 1, MaxResultBytes, MaxTotalBytes}},
 		{context.Background(), scopeFixture(), Limits{1, MaxResultBytes + 1, MaxTotalBytes}},
 		{context.Background(), scopeFixture(), Limits{1, 4, 3}}, {context.Background(), scopeFixture(), Limits{1, 4, MaxTotalBytes + 1}},
@@ -298,12 +302,12 @@ type clockFixture struct{}
 
 func (clockFixture) NowMillis() uint64 { return 10 }
 
-type exchangeFixture struct{ calls []browserport.Command }
+type exchangeFixture struct{ calls []bridge.Command }
 
-func (e *exchangeFixture) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
+func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
 	e.calls = append(e.calls, c)
 	switch r := c.(type) {
-	case browserport.PrepareCommand:
+	case bridge.PrepareCommand:
 		cid := "saved-conversation"
 		if r.Target.Mode == "owned-saved" {
 			cid = r.Target.ConversationID
@@ -314,14 +318,14 @@ func (e *exchangeFixture) Exchange(_ context.Context, c browserport.Command) (br
 		} else {
 			state, saved = "bound", true
 		}
-		return browserport.PreparedReply{Saved: saved, Readiness: "ready", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browserport.VerifySendCommand:
-		return browserport.VerifiedReply{Verification: browserport.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
-	case browserport.SendCommand:
-		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browserport.ObserveCommand:
+		return bridge.PreparedReply{Saved: saved, Readiness: "ready", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case bridge.VerifySendCommand:
+		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case bridge.SendCommand:
+		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case bridge.ObserveCommand:
 		suffix := r.Binding.Lease.Identity.TurnID
-		event := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		event := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
@@ -337,9 +341,9 @@ func (e *exchangeFixture) Exchange(_ context.Context, c browserport.Command) (br
 		case 3:
 			event.Kind = "quiescent"
 		default:
-			return browserport.ObservedReply{}, nil
+			return bridge.ObservedReply{}, nil
 		}
-		return browserport.ObservedReply{Events: []browserport.Observation{event}}, nil
+		return bridge.ObservedReply{Events: []bridge.Observation{event}}, nil
 	}
 	return nil, errors.New("unexpected CPU command")
 }
@@ -349,7 +353,7 @@ type journalFixture struct {
 	writes   []port.JournalWrite
 }
 
-func (*journalFixture) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
+func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*port.JournalHead, error) {
 	return &port.JournalHead{Scope: s}, nil
 }
 
@@ -381,7 +385,7 @@ func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := port.ConversationInput{Required: port.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
+	input := port.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
 	return service, memory, exchange, journal, input
 }
 
@@ -480,7 +484,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	}
 	sends := 0
 	for _, command := range exchange.calls {
-		if send, ok := command.(browserport.SendCommand); ok {
+		if send, ok := command.(bridge.SendCommand); ok {
 			sends++
 			if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn" || send.Verification.PreviousReplyID != "reply-turn") {
 				t.Fatal("logical lineage lost")
@@ -531,25 +535,25 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	}
 }
 
-func fixtureFacts(s browserport.Selection) browserport.SelectionFacts {
-	known := func(v string) browserport.ControlFact {
+func fixtureFacts(s bridge.Selection) bridge.SelectionFacts {
+	known := func(v string) bridge.ControlFact {
 		if v == "" {
-			return browserport.ControlFact{}
+			return bridge.ControlFact{}
 		}
-		return browserport.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+		return bridge.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
 	}
-	return browserport.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return bridge.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := requestFixture()
-	s := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	f := (port.SelectionFacts{Model: port.ControlFact{Value: "model", Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	r.Conversation = port.RetainedConversation{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
-		Evidence: port.SelectionEvidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
-	m, err := NewMemory(ctx, port.JournalScope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
+	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	r.Conversation = conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
+		Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+	m, err := NewMemory(ctx, journal.Scope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +569,7 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	for _, mutate := range []func(*port.RetainRequest){
 		func(x *port.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
 		func(x *port.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
-		func(x *port.RetainRequest) { x.Conversation = port.RetainedConversation{} },
+		func(x *port.RetainRequest) { x.Conversation = conversation.Retained{} },
 	} {
 		changed := r
 		mutate(&changed)
@@ -584,7 +588,7 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	}
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*domainbrowser.Binding, error) {
 	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err

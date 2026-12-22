@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
@@ -10,7 +11,7 @@ import (
 // inspection runs under that owner's gate against a fresh observation; a value
 // copy of the approval is not this grant.
 type AccountGrant interface {
-	WithCurrent(context.Context, AccountScope, string, AccountObservation, func(AccountApproval) error) error
+	WithCurrent(context.Context, AccountScope, string, approval.AccountObservation, func(AccountApproval) error) error
 }
 
 // ConsentGrant is a retained grant whose holder can tell a typed nil, which is
@@ -30,7 +31,7 @@ type ApprovedAccount struct {
 // AccountOwner is the approval owner that every turn of one conversation
 // shares. Implementations are comparable, so a registry can key on them.
 type AccountOwner interface {
-	Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountObservation) (AccountGrant, error)
+	Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (AccountGrant, error)
 	Revision(context.Context) (uint64, error)
 	Revoke(ctx context.Context, expectedRevision uint64) (uint64, error)
 }
@@ -55,5 +56,5 @@ type BrowserModel interface {
 
 // BrowserModels maps a capture to the account-scoped model policy.
 type BrowserModels interface {
-	Correlate(capture ModelSelectionCapture, approval AccountApproval, observation AccountObservation, nowMillis uint64) (BrowserModel, error)
+	Correlate(capture ModelSelectionCapture, approval AccountApproval, observation approval.AccountObservation, nowMillis uint64) (BrowserModel, error)
 }

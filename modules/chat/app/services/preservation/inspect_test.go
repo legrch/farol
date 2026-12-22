@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestInspectHoldsEveryClaimAcrossTwoRechecksThroughThePeer(t *testing.T) {
@@ -30,8 +31,8 @@ func TestInspectHoldsEveryClaimAcrossTwoRechecksThroughThePeer(t *testing.T) {
 func TestInspectSelectsTheOwnerInspectionForMutations(t *testing.T) {
 	h := &harness{}
 	in := input()
-	in.Mutations = []port.ComputerOwnerRecord{{Key: "k"}}
-	var seen *port.ComputerOwnerInspection
+	in.Mutations = []recovery.ComputerOwnerRecord{{Key: "k"}}
+	var seen *recovery.ComputerOwnerInspection
 	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(v port.PreservedRecoveryInspection) error { seen = v.Mutations; return nil }}); err != nil || seen == nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 		"other profile":       {nil, func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.Current.Scope.ProfileID = "p2" }},
 		"no generation":       {nil, func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.Current.Scope.BackendGeneration = "" }},
 		"129 owner mutations": {nil, func(in *port.PreservedRecoveryInput, _ *harness) {
-			in.Mutations = make([]port.ComputerOwnerRecord, 129)
+			in.Mutations = make([]recovery.ComputerOwnerRecord, 129)
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -89,7 +90,7 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 		t.Fatalf("nil visitor = %v after %v", err, h.events)
 	}
 	in := input()
-	in.Mutations = make([]port.ComputerOwnerRecord, 128)
+	in.Mutations = make([]recovery.ComputerOwnerRecord, 128)
 	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(port.PreservedRecoveryInspection) error { return nil }}); err == archive.Refused || len(h.events) == 0 {
 		t.Fatalf("128 owner mutations = %v after %v", err, h.events)
 	}

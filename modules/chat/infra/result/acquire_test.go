@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
 var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "run disposable closed Chat inspection on the Lead native lane")
 
-func closedInspectionNativeFixture(t *testing.T) (Root, port.JournalScope) {
+func closedInspectionNativeFixture(t *testing.T) (Root, journal.Scope) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
@@ -35,12 +35,12 @@ func closedInspectionNativeFixture(t *testing.T) (Root, port.JournalScope) {
 	if err := os.Mkdir(child, 0700); err != nil {
 		t.Fatal(err)
 	}
-	identity := func(path string) port.JournalRoot {
+	identity := func(path string) journal.Root {
 		var s unix.Stat_t
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}
+		return journal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}
 	}
 	root := Root{Path: path, ProfileID: "profile", Identity: identity(path)}
 	raw, err := json.Marshal(resultClaimRecord{1, root.ProfileID, root.Identity, identity(child)})
@@ -50,7 +50,7 @@ func closedInspectionNativeFixture(t *testing.T) (Root, port.JournalScope) {
 	if err := os.WriteFile(filepath.Join(child, resultClaim), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	return root, port.JournalScope{ProfileID: root.ProfileID, BackendGeneration: "backend"}
+	return root, journal.Scope{ProfileID: root.ProfileID, BackendGeneration: "backend"}
 }
 
 // Lead-only native fixtures. No constructors, provider, process, installed
@@ -183,7 +183,7 @@ var preservationNative = flag.Bool("chat-preservation-native", false, "run retai
 
 // Actual private disposable files and flock; synthetic canonical records only.
 // No publication ACK, application/provider/process or writable recovery witness.
-func preservationNativeFixture(t *testing.T, committed, unknown bool) (Root, port.JournalScope, string, []byte) {
+func preservationNativeFixture(t *testing.T, committed, unknown bool) (Root, journal.Scope, string, []byte) {
 	t.Helper()
 	root, scope := closedInspectionNativeFixture(t)
 	var storage unix.Stat_t
@@ -192,7 +192,7 @@ func preservationNativeFixture(t *testing.T, committed, unknown bool) (Root, por
 		t.Fatal(err)
 	}
 	q := requestFixture()
-	raw, err := encodeResult(resultRecord{Version: 1, Root: root.Identity, StorageRoot: port.JournalRoot{Device: uint64(storage.Dev), Inode: uint64(storage.Ino), OwnerUID: storage.Uid}, Request: q})
+	raw, err := encodeResult(resultRecord{Version: 1, Root: root.Identity, StorageRoot: journal.Root{Device: uint64(storage.Dev), Inode: uint64(storage.Ino), OwnerUID: storage.Uid}, Request: q})
 	if err != nil {
 		t.Fatal(err)
 	}

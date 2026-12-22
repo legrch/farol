@@ -1,10 +1,12 @@
-package port
+package journal
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestRetirementCopyIsDetachedAndComparisonIsExact(t *testing.T) {
 	write := func() RetirementWrite {
-		return RetirementWrite{Scope: JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, Root: JournalRoot{Device: 1, Inode: 2, OwnerUID: 3}, PreviousRevision: 4, Revision: 5, Turns: []RetirementTurn{{ReleasedRevision: 5}}}
+		return RetirementWrite{Scope: Scope{ProfileID: "profile", BackendGeneration: "backend"}, Root: Root{Device: 1, Inode: 2, OwnerUID: 3}, PreviousRevision: 4, Revision: 5, Turns: []RetirementTurn{{ReleasedRevision: 5}}}
 	}
 	original := write()
 	copied := CopyRetirement(original)

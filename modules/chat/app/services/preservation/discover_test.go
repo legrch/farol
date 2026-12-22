@@ -7,6 +7,8 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // discovery is a discovery selection: no scope generation and no digests.
@@ -55,7 +57,7 @@ func TestDiscoverRefusesASelectedScopeOrDigestBeforeAnyEffect(t *testing.T) {
 		"results digest":   func(in *port.PreservedRecoveryInput, _ *harness) { in.Selection.ResultsDigest[0] = 1 },
 		"no access digest": func(in *port.PreservedRecoveryInput, _ *harness) { in.AccessDigest = [32]byte{} },
 		"129 mutations": func(in *port.PreservedRecoveryInput, _ *harness) {
-			in.Mutations = make([]port.ComputerOwnerRecord, 129)
+			in.Mutations = make([]recovery.ComputerOwnerRecord, 129)
 		},
 	} {
 		h := &harness{}
@@ -86,8 +88,8 @@ func TestDiscoverPublishesNoScopeTheSnapshotDoesNotProve(t *testing.T) {
 	}{
 		"inspect error": {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"lifecycle inspect": failure}, nil, failure, sequence("qualify", "lifecycle inspect", "profile close")},
 		"no snapshot":   {nil, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"other profile": {&port.RecoveryLifecycleInspection{Scope: port.JournalScope{ProfileID: "p2", BackendGeneration: "current"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"no generation": {&port.RecoveryLifecycleInspection{Scope: port.JournalScope{ProfileID: "p1"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other profile": {&port.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p2", BackendGeneration: "current"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"no generation": {&port.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p1"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
 		"other root":    {&port.RecoveryLifecycleInspection{Scope: scope, Root: parentID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
 		"other chat":    {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *port.PreservedRecoveryInput) { in.Selection.Current.ChatRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},
 		"other parent":  {&port.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *port.PreservedRecoveryInput) { in.Selection.Current.ParentRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},

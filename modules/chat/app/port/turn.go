@@ -7,18 +7,6 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
-// TurnBinding is captured by the Chat owner when it actually admits and binds a
-// turn. TaskEpoch and ParticipantID belong to that admission, not provider/body
-// generation, call ID, browser ordinal, provider status or a startup cache.
-// This independent application value is not a Computer or wire DTO.
-type TurnBinding struct {
-	ProfileID, BackendGeneration       string
-	OwnerID, SessionID, TaskID         string
-	TaskEpoch                          uint64
-	ParticipantID, TurnID, OperationID string
-	TurnGeneration                     uint64
-}
-
 type Persistence string
 
 const (
@@ -32,7 +20,7 @@ const (
 // Committed means both binding and the current lifecycle transition have known
 // persistence. A pending/unknown write or coordinated effect is not Committed.
 type CurrentTurn struct {
-	Binding     TurnBinding
+	Binding     turn.TurnBinding
 	Turn        turn.Snapshot
 	Persistence Persistence
 }
@@ -56,6 +44,6 @@ type CurrentTurn struct {
 // lifecycle.Service implements this owner using its actual queue/journal gate.
 // Durable adapter and boot qualification remain separate from source fixtures.
 type BoundTurn interface {
-	Binding() TurnBinding
+	Binding() turn.TurnBinding
 	WithCurrent(context.Context, func(*CurrentTurn) error) error
 }

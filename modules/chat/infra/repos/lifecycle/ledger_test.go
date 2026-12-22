@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/modules/chat/app/port"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 func planRecordRaw(t *testing.T) []byte {
@@ -244,7 +246,7 @@ func TestPlanLedgerInspectionAndRetirementCannotPruneConsumedOperations(t *testi
 	if _, err := closedInspectionMetadata(view, scope); !errors.Is(err, Refused) {
 		t.Fatal("plan-only snapshot minted closed-empty proof", err)
 	}
-	retirement := port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+	retirement := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("plan metadata discarded by browser retirement", receipt, err)
 	}
@@ -265,12 +267,12 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 			t.Fatal(err)
 		}
 		var old struct {
-			Root         port.JournalRoot      `json:"root"`
-			Incarnations []string              `json:"incarnations"`
-			Retirement   *port.RetirementWrite `json:"retirement"`
-			Version      int                   `json:"version"`
-			Scope        port.JournalScope     `json:"scope"`
-			Writes       []port.JournalWrite   `json:"writes"`
+			Root         journal.Root             `json:"root"`
+			Incarnations []string                 `json:"incarnations"`
+			Retirement   *journal.RetirementWrite `json:"retirement"`
+			Version      int                      `json:"version"`
+			Scope        journal.Scope            `json:"scope"`
+			Writes       []port.JournalWrite      `json:"writes"`
 		}
 		old.Root = image.Root
 		old.Incarnations = image.Incarnations

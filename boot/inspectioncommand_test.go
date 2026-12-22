@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -26,7 +27,7 @@ type (
 
 // inspectNativeState runs the composed native state inspection.
 func inspectNativeState(ctx context.Context, binding profile.Binding) (*chatinspection.StateResult, error) {
-	return chatInspection().State(ctx, chatinspection.StateQuery{Profile: chatport.RecoveryProfile(binding)})
+	return chatInspection().State(ctx, chatinspection.StateQuery{Profile: recovery.RecoveryProfile(binding)})
 }
 
 // inspectTerminatedProfile runs the composed terminated-profile inspection.

@@ -10,13 +10,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
 )
 
 // refusePendingEmptyRecovery takes a profile binding in either spelling: the
@@ -43,7 +42,7 @@ func TestNativeEmptyRecoveryPreparationPreservesAndRetiresNewOwner(t *testing.T)
 		t.Fatal(err)
 	}
 	ackCalls := 0
-	ack, err := prepareEmptyRecovery(context.Background(), in, func(p chatport.HandoffPublication) error {
+	ack, err := prepareEmptyRecovery(context.Background(), in, func(p domainhandoff.Publication) error {
 		ackCalls++
 		if p.Binding.BackendGeneration != in.Selection.Next.BackendGeneration || p.Binding.ChatRoot == in.Selection.Current.ChatRoot || p.HandoffID != in.Selection.OperationID {
 			t.Fatal("wrong new owner")
@@ -58,7 +57,7 @@ func TestNativeEmptyRecoveryPreparationPreservesAndRetiresNewOwner(t *testing.T)
 	if err != nil || !equalEmptyRecoveryFiles(before, after) {
 		t.Fatal("archive changed", err)
 	}
-	if _, err := prepareEmptyRecovery(context.Background(), in, func(chatport.HandoffPublication) error { t.Fatal("replayed ACK"); return nil }); err == nil {
+	if _, err := prepareEmptyRecovery(context.Background(), in, func(domainhandoff.Publication) error { t.Fatal("replayed ACK"); return nil }); err == nil {
 		t.Fatal("recovery replay")
 	}
 	launch := NativeLaunch{Profile: profile.Binding(in.Profile), OwnerID: in.OwnerID, ComputerID: in.ComputerID, Home: in.Profile.Root, StoreMode: "open", SettingsMutations: true, HostLifetimeID: "normal-next-host", ChildLaunchID: "normal-next-child", PreviousHostDrainConfirmed: true}
@@ -104,7 +103,7 @@ func TestNativeEmptyRecoveryPreparationLostACKFencesAndPreserves(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
-	_, err = prepareEmptyRecovery(context.Background(), in, func(chatport.HandoffPublication) error { return errors.New("explicit lost ACK fixture") })
+	_, err = prepareEmptyRecovery(context.Background(), in, func(domainhandoff.Publication) error { return errors.New("explicit lost ACK fixture") })
 	if !errors.Is(err, handoff.Unknown) {
 		t.Fatal("lost ACK not unknown", err)
 	}
@@ -128,7 +127,7 @@ func TestNativeEmptyRecoveryPreparationLateFailureRemainsUnknown(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			in := emptyRecoveryFixture(t)
 			calls := 0
-			ack, err := prepareEmptyRecovery(context.Background(), in, func(chatport.HandoffPublication) error {
+			ack, err := prepareEmptyRecovery(context.Background(), in, func(domainhandoff.Publication) error {
 				calls++
 				intent := emptyRecoveryPendingPath(in.Profile.Root)
 				switch kind {

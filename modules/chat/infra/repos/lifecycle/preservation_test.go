@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable canonical lifecycle preservation-claim checks")
@@ -36,7 +37,7 @@ func TestPreservationLeaseRetainsCanonicalNonemptyAndUnknownHistory(t *testing.T
 			case "unknown-send":
 				value = inspectionUnknownRecord(t)
 			case "recorded-retirement":
-				value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 			}
 			root, raw := nativeInspectionFixture(t, value)
 			before := nativeInspectionInventory(t, root.Path)

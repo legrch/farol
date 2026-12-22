@@ -9,31 +9,33 @@ import (
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
-var original = port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
+var original = turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
 
 // current is one dispatch capability: a snapshot and the exact live binding.
 type current struct {
 	trace    *[]string
-	live     port.TurnBinding
+	live     turn.TurnBinding
 	snapshot error
 }
 
-func (c current) AccountSnapshot(context.Context) (port.AccountObservation, error) {
+func (c current) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
 	*c.trace = append(*c.trace, "snapshot")
 	return observation, c.snapshot
 }
 
-func (c current) WithCurrent(_ context.Context, inspect func(port.TurnBinding) error) error {
+func (c current) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) error) error {
 	*c.trace = append(*c.trace, "chat+")
 	defer func() { *c.trace = append(*c.trace, "chat-") }()
 	return inspect(c.live)
 }
 
 // bind builds a guard as the conversation adapter does.
-func bind(by *consent.Capability, account *port.ApprovedAccount, binding port.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
+func bind(by *consent.Capability, account *port.ApprovedAccount, binding turn.TurnBinding, selected string, model capability.CapturedModel) (capability.SendGuard, error) {
 	return by.Bind(capability.BindConversationCommand{Account: account, Original: binding, Selected: selected, Model: model})
 }
 
@@ -72,16 +74,16 @@ func TestAuthorizeFollowsOnlyTheSameConversation(t *testing.T) {
 	if err := c.Authorize(context.Background(), current{trace: &trace, live: successor}); err != nil {
 		t.Fatal("successor turn", err)
 	}
-	for name, cross := range map[string]func(*port.TurnBinding){
-		"profile":     func(b *port.TurnBinding) { b.ProfileID = "other" },
-		"backend":     func(b *port.TurnBinding) { b.BackendGeneration = "other" },
-		"owner":       func(b *port.TurnBinding) { b.OwnerID = "other" },
-		"session":     func(b *port.TurnBinding) { b.SessionID = "other" },
-		"task":        func(b *port.TurnBinding) { b.TaskID = "other" },
-		"epoch":       func(b *port.TurnBinding) { b.TaskEpoch = 2 },
-		"participant": func(b *port.TurnBinding) { b.ParticipantID = "other" },
-		"generation":  func(b *port.TurnBinding) { b.TurnGeneration = 1 },
-		"operation":   func(b *port.TurnBinding) { b.OperationID = original.OperationID },
+	for name, cross := range map[string]func(*turn.TurnBinding){
+		"profile":     func(b *turn.TurnBinding) { b.ProfileID = "other" },
+		"backend":     func(b *turn.TurnBinding) { b.BackendGeneration = "other" },
+		"owner":       func(b *turn.TurnBinding) { b.OwnerID = "other" },
+		"session":     func(b *turn.TurnBinding) { b.SessionID = "other" },
+		"task":        func(b *turn.TurnBinding) { b.TaskID = "other" },
+		"epoch":       func(b *turn.TurnBinding) { b.TaskEpoch = 2 },
+		"participant": func(b *turn.TurnBinding) { b.ParticipantID = "other" },
+		"generation":  func(b *turn.TurnBinding) { b.TurnGeneration = 1 },
+		"operation":   func(b *turn.TurnBinding) { b.OperationID = original.OperationID },
 	} {
 		live := successor
 		cross(&live)
@@ -142,17 +144,17 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 // step first: a step is what happens while the owner's gate is not yet held.
 type chatOwner struct {
 	current
-	observed port.AccountObservation
+	observed domainapproval.AccountObservation
 	steps    []func()
 	results  *[]error
 	answer   error
 }
 
-func (c chatOwner) AccountSnapshot(context.Context) (port.AccountObservation, error) {
+func (c chatOwner) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
 	return c.observed, nil
 }
 
-func (c chatOwner) WithCurrent(_ context.Context, inspect func(port.TurnBinding) error) error {
+func (c chatOwner) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) error) error {
 	for _, step := range c.steps {
 		step()
 		*c.results = append(*c.results, inspect(c.live))
@@ -243,7 +245,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	clocks := map[string]*clock{"first": {now: 1}, "second": {now: 2}}
 	captured := map[string]capability.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
-		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: port.ModelSelectionCapture{Selection: port.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
+		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: port.ModelSelectionCapture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
 		if err != nil {
 			t.Fatal(name, err)
 		}

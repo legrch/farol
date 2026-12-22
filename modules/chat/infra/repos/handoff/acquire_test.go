@@ -18,9 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	lifecycleapp "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -30,7 +31,7 @@ var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "
 
 // Raw fixture creation, never New/Publish/recovery. Retain the entire disposable
 // profile on failure. These authored tests do not inspect any owner's profile.
-func closedInspectionNativeFixture(t *testing.T) (Roots, port.JournalScope) {
+func closedInspectionNativeFixture(t *testing.T) (Roots, domainjournal.Scope) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
@@ -50,7 +51,7 @@ func closedInspectionNativeFixture(t *testing.T) (Roots, port.JournalScope) {
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
+		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
 	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	r := historyRecord(nativeBinding(roots), "empty-origin")
@@ -104,7 +105,7 @@ func TestClosedInspectionNativeHandoffClaimHeadAndReadOnly(t *testing.T) {
 	roots, scope := closedInspectionNativeFixture(t)
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
 	err := WithClosedInspection(context.Background(), roots, scope, func(v ClosedInspection) error {
-		if v.Head == nil || !v.Head.EmptyRetirementChain || v.Head.Record.Stage != port.HandoffConsumed || v.Head.Digest != v.HeadDigest {
+		if v.Head == nil || !v.Head.EmptyRetirementChain || v.Head.Record.Stage != handoff.Consumed || v.Head.Digest != v.HeadDigest {
 			t.Fatal("missing canonical internal head")
 		}
 		if d, err := openClosedInspectionDisk(context.Background(), roots); err == nil {
@@ -271,7 +272,7 @@ func TestInterruptedRetirementNativeHandoffClaimCopyAndReadOnly(t *testing.T) {
 		t.Skip("NOTRUN until explicit Lead native lane")
 	}
 	roots, expected, id := acknowledgedInspectionNativeFixture(t, 2)
-	scope := port.JournalScope{ProfileID: expected.ProfileID, BackendGeneration: expected.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: expected.ProfileID, BackendGeneration: expected.BackendGeneration}
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
 	if l, err := AcquireClosedInspection(context.Background(), roots, scope); l != nil || !errors.Is(err, Refused) {
 		if l != nil {
@@ -289,7 +290,7 @@ func TestInterruptedRetirementNativeHandoffClaimCopyAndReadOnly(t *testing.T) {
 		t.Fatal("claim was not retained")
 	}
 	v, err := l.Observation()
-	if err != nil || v.Head == nil || v.HeadStage != port.HandoffAcknowledged || v.Publication.Binding != expected || v.Publication.HandoffID != id || v.Head.Record.Terminal != nil || v.Head.Record.Consumption != nil {
+	if err != nil || v.Head == nil || v.HeadStage != handoff.Acknowledged || v.Publication.Binding != expected || v.Publication.HandoffID != id || v.Head.Record.Terminal != nil || v.Head.Record.Consumption != nil {
 		t.Fatal("interrupted observation differs", err)
 	}
 	v.Head.Record.ACK.Publication.HandoffID = "changed"
@@ -319,7 +320,7 @@ func TestInterruptedRetirementNativeHandoffLateChangesSticky(t *testing.T) {
 	for _, kind := range []string{"ACK-replacement", "relocation", "terminal-appended", "unknown-late", "cancelled"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, expected, _ := acknowledgedInspectionNativeFixture(t, 2)
-			scope := port.JournalScope{ProfileID: expected.ProfileID, BackendGeneration: expected.BackendGeneration}
+			scope := domainjournal.Scope{ProfileID: expected.ProfileID, BackendGeneration: expected.BackendGeneration}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			l, err := AcquireInterruptedRetirementInspection(ctx, roots, scope)
@@ -384,7 +385,7 @@ var acknowledgedInspectionNative = flag.Bool("chat-acknowledged-inspection-nativ
 // Reuse the retained raw-file fixture, never a store/service constructor or
 // runtime operation. Move later fixture steps outside Chat to leave exactly the
 // initial ACK prefix. All fixture bytes remain retained, including on failure.
-func acknowledgedInspectionNativeFixture(t *testing.T, steps int) (Roots, port.HandoffBinding, string) {
+func acknowledgedInspectionNativeFixture(t *testing.T, steps int) (Roots, handoff.Binding, string) {
 	t.Helper()
 	roots, _ := closedInspectionNativeFixture(t)
 	raw, err := os.ReadFile(filepath.Join(roots.Chat.Path, stepName(2, "attempt")))
@@ -422,11 +423,11 @@ func TestAcknowledgedInspectionNativeExactPrefixClaimAndReadOnly(t *testing.T) {
 		t.Fatal("existing claim not retained")
 	}
 	v := l.Observation()
-	if v == nil || v.Record.Stage != port.HandoffAcknowledged || v.Record.Publication.Binding != expected || v.Record.Publication.HandoffID != id || !v.EmptyRetirementChain || v.Record.Terminal != nil || v.Record.Consumption != nil {
+	if v == nil || v.Record.Stage != handoff.Acknowledged || v.Record.Publication.Binding != expected || v.Record.Publication.HandoffID != id || !v.EmptyRetirementChain || v.Record.Terminal != nil || v.Record.Consumption != nil {
 		t.Fatal("exact canonical ACK not observed")
 	}
 	v.Record.ACK.Publication.HandoffID = "caller-mutated"
-	v.Record.Receipt.Write.Turns = append(v.Record.Receipt.Write.Turns, port.RetirementTurn{})
+	v.Record.Receipt.Write.Turns = append(v.Record.Receipt.Write.Turns, domainjournal.RetirementTurn{})
 	if v := l.Observation(); v == nil || v.Record.ACK.Publication.HandoffID != id || len(v.Record.Receipt.Write.Turns) != 0 {
 		t.Fatal("observation aliases retained head")
 	}
@@ -618,7 +619,7 @@ func TestAcknowledgedInspectionNativeLateChangesSticky(t *testing.T) {
 // negative alike, for post-run evidence. Cleanup closes only owned descriptors;
 // it never recursively deletes or adopts a root. No installed profile, provider
 // or app is used.
-func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port.JournalScope) {
+func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, domainjournal.Scope) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(os.TempDir())
 	if err != nil {
@@ -638,11 +639,11 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
+		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 	}
 	roots := Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	b := nativeBinding(roots)
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	chatRoot := lifecyclerepo.Root{Path: chat, ProfileID: b.ProfileID, Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode, OwnerUID: b.ChatRoot.OwnerUID}
 	limits := lifecyclerepo.Limits{Bytes: 1048576, Records: 4096}
 	ctx := context.Background()
@@ -680,7 +681,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		if err != nil {
 			t.Fatal(err)
 		}
-		ack, err := acked(service, ctx, port.HandoffACK{Publication: *p})
+		ack, err := acked(service, ctx, handoff.ACK{Publication: *p})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -697,7 +698,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 			t.Fatal(err)
 		}
 		zero := 0
-		step, err := observed(service, ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+		step, err := observed(service, ctx, handoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -718,8 +719,8 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 			t.Fatal(err)
 		}
 		b = historyNextBinding(b, cycle+1)
-		scope = port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
-		successor, err := consumeOnce(service, ctx, *p, port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: b, AttemptID: "fixture-successor"})
+		scope = domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+		successor, err := consumeOnce(service, ctx, *p, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: b, AttemptID: "fixture-successor"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -771,7 +772,7 @@ func TestTerminatedRetirementInspectionNativeActualOwnersAndClaim(t *testing.T) 
 			if ancestor {
 				steps = 7
 			}
-			if err != nil || v.Scope != scope || v.HeadStage != port.HandoffTerminated || len(v.Stages) != steps || v.Head == nil || v.Head.Record.Consumption != nil || *v.Head.Record.Terminal.ExitCode != 0 {
+			if err != nil || v.Scope != scope || v.HeadStage != handoff.Terminated || len(v.Stages) != steps || v.Head == nil || v.Head.Record.Consumption != nil || *v.Head.Record.Terminal.ExitCode != 0 {
 				t.Fatal("actual terminated chain differs", err)
 			}
 			if other, err := AcquireTerminatedRetirementInspection(context.Background(), roots, scope); err == nil {
@@ -982,7 +983,7 @@ func TestTerminatedRetirementInspectionNativeFinalVerifyDetectsChanges(t *testin
 
 var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable handoff preservation-claim checks")
 
-func preservationNativeFixture(t *testing.T, count int) (Roots, port.JournalScope) {
+func preservationNativeFixture(t *testing.T, count int) (Roots, domainjournal.Scope) {
 	t.Helper()
 	roots, _ := closedInspectionNativeFixture(t)
 	for index := 1; index <= 4; index++ {

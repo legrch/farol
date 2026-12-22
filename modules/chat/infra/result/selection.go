@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -78,7 +79,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 			if unix.Fstatat(fd, name, &metadata, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultPhysical(metadata, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 				return false, Refused
 			}
-			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: port.JournalRoot{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
+			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
 			page, err := NewArchive(selected).observeArchive(ctx, port.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary port.ArchiveSummary) error {
 				original := summary.Key
 				summary.Key = retiredKey(name, original)

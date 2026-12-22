@@ -1,6 +1,13 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+)
 
 const HistoryPageSize = 32
 
@@ -9,7 +16,7 @@ const HistoryPageSize = 32
 // used by the owning service's private capability, never a wire credential.
 type HistoryAnchor struct {
 	HeadDigest  [32]byte
-	Consumption HandoffConsumption
+	Consumption handoff.Consumption
 }
 
 // HistoryKey selects a previously completed turn, not an active handle. Profile
@@ -22,9 +29,9 @@ type HistoryKey struct{ BackendGeneration, OperationID string }
 // returned; matching orphan storage bytes cannot supply this evidence.
 type HistoryMatch struct {
 	Anchor           HistoryAnchor
-	Origin           HandoffPublication
+	Origin           handoff.Publication
 	PreviousRevision uint64
-	Turn             RetirementTurn
+	Turn             journal.RetirementTurn
 }
 
 // Page order is consumed-chain order, then the original retirement's sorted
@@ -77,12 +84,12 @@ type HistoryReadLease interface {
 // current local read scope. It contains no payload, live handle or Send grant.
 // Copying this value preserves provenance only, never current read authority.
 type HistoryPredecessorView struct {
-	Binding                                                     TurnBinding
+	Binding                                                     turn.TurnBinding
 	ResultID                                                    string
 	ProviderConversationID, ProviderUserTurnID, ProviderReplyID string
-	Requested                                                   Selection
-	Observed                                                    SelectionFacts
-	Evidence                                                    SelectionEvidence
+	Requested                                                   selection.Selection
+	Observed                                                    selection.Facts
+	Evidence                                                    selection.Evidence
 	CurrentScope                                                HistoryReadScope
 }
 

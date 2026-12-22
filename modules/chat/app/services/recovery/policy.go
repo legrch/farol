@@ -4,6 +4,8 @@ package recovery
 
 import (
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -42,7 +44,7 @@ func Select(s port.EmptyRecoverySelection, o port.EmptyRecoveryObservation, vali
 		return nil, Refused
 	}
 	h := o.Head
-	if h.Record == nil || validator == nil || h.Digest != s.HeadDigest || !h.EmptyRetirementChain || validator.Validate(copyRecord(*h.Record)) != nil || h.Record.Stage != port.HandoffConsumed || h.Record.Consumption == nil || h.Record.Consumption.NextBinding != b || h.Record.Consumption.Next != o.Scope || o.Scope != (port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || o.RetirementPresent || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {
+	if h.Record == nil || validator == nil || h.Digest != s.HeadDigest || !h.EmptyRetirementChain || validator.Validate(copyRecord(*h.Record)) != nil || h.Record.Stage != handoff.Consumed || h.Record.Consumption == nil || h.Record.Consumption.NextBinding != b || h.Record.Consumption.Next != o.Scope || o.Scope != (domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || o.RetirementPresent || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {
 		return nil, Refused
 	}
 	// Preserve incarnation tombstones and refuse reuse even from an earlier
@@ -70,8 +72,8 @@ func (Planner) Select(s port.EmptyRecoverySelection, o port.EmptyRecoveryObserva
 	return Select(s, o, validator)
 }
 
-func copyRecord(r port.HandoffRecord) port.HandoffRecord {
-	r.Receipt.Write = port.CopyRetirement(r.Receipt.Write)
+func copyRecord(r handoff.Record) handoff.Record {
+	r.Receipt.Write = domainjournal.CopyRetirement(r.Receipt.Write)
 	if r.ACK != nil {
 		a := *r.ACK
 		r.ACK = &a

@@ -14,6 +14,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	inferencesvc "github.com/legrch/farol/modules/chat/app/services/inference"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -39,10 +40,10 @@ func (c *compositionClock) NowMillis() uint64 { return c.now }
 type selectedAccount struct {
 	sync.Mutex
 	selection   inference.Selection
-	observation chatport.AccountObservation
+	observation domainapproval.AccountObservation
 }
 
-func (s *selectedAccount) WithSelected(ctx context.Context, want inference.Selection, f func(chatport.AccountObservation) error) error {
+func (s *selectedAccount) WithSelected(ctx context.Context, want inference.Selection, f func(domainapproval.AccountObservation) error) error {
 	s.Lock()
 	defer s.Unlock()
 	if ctx.Err() != nil || s.selection != want {
@@ -178,7 +179,7 @@ func newComposed(t *testing.T) *composed {
 	c := &compositionClock{now: now}
 	f.clock = c
 	scope := chatport.AccountScope{ProfileID: "controlled-profile", BackendGeneration: "controlled-backend", OwnerID: "controlled-owner", SessionID: "controlled-session"}
-	observation := chatport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: now, ExpiresAtMillis: now + 60000}
+	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: now, ExpiresAtMillis: now + 60000}
 	var err error
 	f.owner, err = approval.New(scope, gate.New(), c)
 	if err != nil {
@@ -592,7 +593,7 @@ type scriptedGrant struct {
 
 func (g *scriptedGrant) Present() bool { return true }
 
-func (g *scriptedGrant) WithCurrent(_ context.Context, _ chatport.AccountScope, _ string, _ chatport.AccountObservation, f func(chatport.AccountApproval) error) error {
+func (g *scriptedGrant) WithCurrent(_ context.Context, _ chatport.AccountScope, _ string, _ domainapproval.AccountObservation, f func(chatport.AccountApproval) error) error {
 	err := g.result
 	for range g.calls {
 		if inner := f(chatport.AccountApproval{Revision: g.revision}); inner != nil && !g.swallow {

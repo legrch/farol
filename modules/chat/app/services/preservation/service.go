@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
@@ -90,7 +91,7 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 	if err != nil {
 		return err
 	}
-	in.Mutations = append([]port.ComputerOwnerRecord(nil), in.Mutations...)
+	in.Mutations = append([]recovery.ComputerOwnerRecord(nil), in.Mutations...)
 	if ctx.Err() != nil || !s.deps.Profiles.Valid(in.Profile) || !recovery.DevRoot(in.Profile.Root) || !s.deps.ValidID(in.OwnerID) || !s.deps.ValidID(in.ComputerID) || in.Selection.BuildID != s.deps.BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !s.deps.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > recovery.PreservedMutations {
 		return archive.Refused
 	}
@@ -112,15 +113,15 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 	if err != nil {
 		return err
 	}
-	identity := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
-	parent := port.JournalRoot{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
+	identity := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	parent := domainjournal.Root{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
 	if identity != in.Selection.Current.ChatRoot || parent != in.Selection.Current.ParentRoot {
 		return archive.Refused
 	}
 	scope := in.Selection.Current.Scope
 	computers := s.deps.Computers
 	return s.deps.Namespaces.WithTask(ctx, task, func() error {
-		return computers.InspectAccess(ctx, computer.Path, port.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access port.ComputerAccessInspection) (resultErr error) {
+		return computers.InspectAccess(ctx, computer.Path, recovery.ComputerAccessBinding{ProfileID: in.Profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID}, in.AccessDigest, func(access recovery.ComputerAccessInspection) (resultErr error) {
 			h, err := s.deps.Journals.Handoff(ctx, in.Profile, chat, scope)
 			if err != nil {
 				return err
@@ -212,14 +213,14 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 				}
 				return callbackErr
 			}
-			root := port.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
+			root := recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
 			if len(in.Mutations) == 0 {
-				return computers.InspectClosedEmpty(ctx, root, func(empty port.ComputerEmptyInspection) error {
+				return computers.InspectClosedEmpty(ctx, root, func(empty recovery.ComputerEmptyInspection) error {
 					value.EmptyMutations = &empty
 					return invoke()
 				})
 			}
-			return computers.InspectOwner(ctx, root, port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained port.ComputerOwnerInspection) error {
+			return computers.InspectOwner(ctx, root, port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained recovery.ComputerOwnerInspection) error {
 				value.Mutations = &retained
 				return invoke()
 			})

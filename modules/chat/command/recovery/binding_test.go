@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Only wire correlation is exercised here. Complete zero structs do not grant
@@ -99,7 +100,7 @@ func TestBindingsMatchKeepExactNumbersCountAndBudget(t *testing.T) {
 	if bindingsMatch(context.Background(), []byte(`{"Mutations":[]}`), selected) || bindingsMatch(context.Background(), []byte(`not json`), selected) {
 		t.Fatal("another mutation count admitted")
 	}
-	many := port.PreservedRecoveryInput{Mutations: make([]port.ComputerOwnerRecord, 129)}
+	many := port.PreservedRecoveryInput{Mutations: make([]recovery.ComputerOwnerRecord, 129)}
 	frame := `{"Mutations":[` + strings.TrimSuffix(strings.Repeat(`{"Binding":{}},`, 129), ",") + `]}`
 	if bindingsMatch(context.Background(), []byte(frame), many) {
 		t.Fatal("129 mutations admitted")

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Opening opens one physical journal in either of the two ways its handoff
@@ -21,7 +22,7 @@ func (o *Opening) Create(ctx context.Context) (err error) {
 	return err
 }
 
-func (o *Opening) Succeed(ctx context.Context, next port.JournalScope, origin port.CleanRetirement) (err error) {
+func (o *Opening) Succeed(ctx context.Context, next journal.Scope, origin port.CleanRetirement) (err error) {
 	o.Journal, err = NewAfterRetirement(ctx, o.Root, next, o.Limits, origin)
 	return err
 }

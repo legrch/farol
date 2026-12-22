@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -101,7 +102,7 @@ func Resolve(digests port.IntentDigester, policy port.ModelPolicy, requested por
 	if effort == "" {
 		return nil, EffortUnsupported
 	}
-	selection := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
+	selection := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
 	if !selection.Valid() || !p.Required.Valid(selection) {
 		return nil, ProfileInvalid
 	}
@@ -112,7 +113,7 @@ func Resolve(digests port.IntentDigester, policy port.ModelPolicy, requested por
 	if err != nil {
 		return nil, ConfigInvalid
 	}
-	resolution := port.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: selection, TranslationID: strings.Clone(p.ID)}
+	resolution := domainselection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: selection, TranslationID: strings.Clone(p.ID)}
 	digest, err := digests.Digest(identity)
 	if err != nil {
 		return nil, DigestUnavailable

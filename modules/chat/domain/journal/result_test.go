@@ -1,9 +1,11 @@
-package port
+package journal
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestResultPublicationRequiresClosedBoundedPhysicalIdentity(t *testing.T) {
-	valid := ResultPublication{Version: 1, Root: JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, StorageRoot: JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}, Digest: [32]byte{7}, EncodedBytes: MaxResultRecordBytes}
+	valid := ResultPublication{Version: 1, Root: Root{Device: 1, Inode: 2, OwnerUID: 501}, StorageRoot: Root{Device: 1, Inode: 3, OwnerUID: 501}, Digest: [32]byte{7}, EncodedBytes: MaxResultRecordBytes}
 	if !valid.Valid() || (ResultPublication{}).Valid() {
 		t.Fatal("wrong publication admission")
 	}

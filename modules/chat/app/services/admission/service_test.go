@@ -16,7 +16,7 @@ import (
 // This fixture is never constructed by boot or a production provider adapter.
 type ownerFixture struct {
 	mu        sync.Mutex
-	fixed     port.TurnBinding
+	fixed     turn.TurnBinding
 	current   *port.CurrentTurn
 	queue     *turn.Queue
 	before    error
@@ -28,7 +28,7 @@ type ownerFixture struct {
 
 func fixture(t *testing.T) (*ownerFixture, *Service) {
 	t.Helper()
-	fixed := port.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
+	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
 		TaskEpoch: 9, ParticipantID: "fixture-participant", TurnID: "fixture-turn",
 		OperationID: "fixture-operation", TurnGeneration: 7}
@@ -49,7 +49,7 @@ func fixture(t *testing.T) (*ownerFixture, *Service) {
 	return owner, service
 }
 
-func (o *ownerFixture) Binding() port.TurnBinding { return o.fixed }
+func (o *ownerFixture) Binding() turn.TurnBinding { return o.fixed }
 func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*port.CurrentTurn) error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()

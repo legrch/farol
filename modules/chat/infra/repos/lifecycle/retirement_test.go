@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
@@ -70,7 +71,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	return r, p, s, h
 }
 
-func successorFixture(p *physicalFixture, origin port.CleanRetirement, next port.JournalScope, limits Limits) (*Repository, error) {
+func successorFixture(p *physicalFixture, origin port.CleanRetirement, next journal.Scope, limits Limits) (*Repository, error) {
 	proof, err := captureProof(context.Background(), origin)
 	if err != nil || p.leased {
 		return nil, failure(Refused, false)
@@ -95,7 +96,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := decode(p.raw, r.owner.limits)
-	if err != nil || stored.Retirement == nil || !port.SameRetirement(*stored.Retirement, known.Write) {
+	if err != nil || stored.Retirement == nil || !journal.SameRetirement(*stored.Retirement, known.Write) {
 		t.Fatal("retirement publication mismatch", err)
 	}
 	e := known.Write.Turns[0].Quiescence
@@ -117,7 +118,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if _, err := claimFixture(t, p); !errors.Is(err, Refused) {
 		t.Fatal("generic reopen inferred authority", err)
 	}
-	next := port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}
+	next := journal.Scope{ProfileID: "profile", BackendGeneration: "next"}
 	newRepo, err := successorFixture(p, proof, next, r.owner.limits)
 	if err != nil {
 		t.Fatal(err)
@@ -150,13 +151,13 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := successorFixture(p, proof, port.JournalScope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
+	if _, err := successorFixture(p, proof, journal.Scope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
 		t.Fatal("proof reused concurrently", err)
 	}
 	if err := newRepo.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := successorFixture(p, proof, port.JournalScope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
+	if _, err := successorFixture(p, proof, journal.Scope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
 		t.Fatal("consumed publication proof reused", err)
 	}
 }
@@ -211,7 +212,7 @@ func TestRetirementCodecRequiresOriginalCommittedWitnessesAndCompleteRegistry(t 
 	}
 	for _, mutate := range []func(*record){
 		func(v *record) { v.Retirement.Turns = nil },
-		func(v *record) { v.Retirement.Turns = []port.RetirementTurn{} },
+		func(v *record) { v.Retirement.Turns = []journal.RetirementTurn{} },
 		func(v *record) { v.Retirement.PreviousRevision++ },
 		func(v *record) { v.Retirement.Root.Inode++ },
 		func(v *record) { v.Retirement.Scope.BackendGeneration = "crossed" },
@@ -247,7 +248,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}
+	next := journal.Scope{ProfileID: "profile", BackendGeneration: "next"}
 	newRepo, err := successorFixture(p, proof, next, r.owner.limits)
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +265,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 		t.Fatal("fresh unknown fence discarded", err)
 	}
 	p.replaceFault = false
-	if _, err := successorFixture(p, proof, port.JournalScope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
+	if _, err := successorFixture(p, proof, journal.Scope{ProfileID: "profile", BackendGeneration: "third"}, r.owner.limits); !errors.Is(err, Refused) {
 		t.Fatal("fresh scope cleared unknown publication", err)
 	}
 }
@@ -281,7 +282,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			next := port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}
+			next := journal.Scope{ProfileID: "profile", BackendGeneration: "next"}
 			switch mismatch {
 			case "root":
 				known.Write.Root.Inode++
@@ -311,7 +312,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		next := port.JournalScope{ProfileID: "profile", BackendGeneration: generation}
+		next := journal.Scope{ProfileID: "profile", BackendGeneration: generation}
 		r, err = successorFixture(p, proof, next, limits)
 		if err != nil {
 			t.Fatal(err)
@@ -325,7 +326,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := successorFixture(p, proof, port.JournalScope{ProfileID: "profile", BackendGeneration: "fourth"}, limits); !errors.Is(err, Refused) {
+	if _, err := successorFixture(p, proof, journal.Scope{ProfileID: "profile", BackendGeneration: "fourth"}, limits); !errors.Is(err, Refused) {
 		t.Fatal("tombstones evicted", err)
 	}
 	stored, err := decode(p.raw, limits)
@@ -336,7 +337,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 
 type invalidOrigin struct{ mode string }
 
-func (p invalidOrigin) WithRetirement(ctx context.Context, inspect func(*port.RetirementReceipt) error) error {
+func (p invalidOrigin) WithRetirement(ctx context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	switch p.mode {
 	case "unknown":
 		return Unknown
@@ -350,7 +351,7 @@ func (p invalidOrigin) WithRetirement(ctx context.Context, inspect func(*port.Re
 }
 
 func TestCheapReopenOriginValidationNeverCallsNativeIO(t *testing.T) {
-	next := port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}
+	next := journal.Scope{ProfileID: "profile", BackendGeneration: "next"}
 	root := Root{Path: "deliberately invalid", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}
 	for _, proof := range []port.CleanRetirement{nil, invalidOrigin{"unknown"}, invalidOrigin{"nil"}, invalidOrigin{"twice"}, invalidOrigin{"no-callback"}} {
 		if r, err := NewAfterRetirement(context.Background(), root, next, Limits{Bytes: 1024, Records: 3}, proof); r != nil || err == nil {
@@ -405,7 +406,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retiring := port.RetirementTurn{Binding: binding()}
+	retiring := journal.RetirementTurn{Binding: binding()}
 	for _, w := range stored.Writes {
 		retiring.Snapshot = w.Entry.After
 		switch w.Entry.Kind {
@@ -421,7 +422,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 		t.Fatal("fixture does not exhibit erased projection")
 	}
 	before := p.replaces
-	w := port.RetirementWrite{Scope: scope, Root: fixtureRoot, PreviousRevision: uint64(len(stored.Writes)), Revision: uint64(len(stored.Writes)) + 1, Turns: []port.RetirementTurn{retiring}}
+	w := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, PreviousRevision: uint64(len(stored.Writes)), Revision: uint64(len(stored.Writes)) + 1, Turns: []journal.RetirementTurn{retiring}}
 	if receipt, err := r.Retire(context.Background(), w); receipt != nil || !errors.Is(err, Refused) || p.replaces != before {
 		t.Fatal("codec forgot unresolved call", receipt, err)
 	}

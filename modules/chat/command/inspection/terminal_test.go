@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/transport/cli"
 )
 
@@ -248,7 +249,7 @@ func TestTerminalRecordsTheObservationAndRepliesOneLine(t *testing.T) {
 					t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
 				}
 				digest := strings.Repeat("ab", 32)
-				if c.Profile != (port.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
+				if c.Profile != (recovery.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/terminal-only", Device: 1, Inode: 9007199254740993}) ||
 					c.Observation != (port.TerminalObservation{HandoffID: "handoff", ReceiptDigest: digest, AckDigest: digest, BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", Signal: "SIGKILL", Forced: true}) {
 					t.Errorf("crossed record %+v", c)
 				}

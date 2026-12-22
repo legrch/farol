@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -32,7 +33,7 @@ func retiredFixture(t *testing.T) (Root, Root, *RetiredArchive) {
 	if err := unix.Lstat(parent, &meta); err != nil {
 		t.Fatal(err)
 	}
-	profile := Root{Path: parent, ProfileID: old.ProfileID, Identity: port.JournalRoot{Device: uint64(meta.Dev), Inode: uint64(meta.Ino), OwnerUID: meta.Uid}}
+	profile := Root{Path: parent, ProfileID: old.ProfileID, Identity: journal.Root{Device: uint64(meta.Dev), Inode: uint64(meta.Ino), OwnerUID: meta.Uid}}
 	return profile, old, NewRetiredArchive(profile)
 }
 
@@ -117,7 +118,7 @@ func TestRetiredArchiveRefusesUnsafeNamespaceAndChangedPinsWithoutRepair(t *test
 					t.Fatal(err)
 				}
 			case "device":
-				reader = NewRetiredArchive(Root{Path: profile.Path, ProfileID: profile.ProfileID, Identity: port.JournalRoot{Device: profile.Identity.Device + 1, Inode: profile.Identity.Inode, OwnerUID: profile.Identity.OwnerUID}})
+				reader = NewRetiredArchive(Root{Path: profile.Path, ProfileID: profile.ProfileID, Identity: journal.Root{Device: profile.Identity.Device + 1, Inode: profile.Identity.Inode, OwnerUID: profile.Identity.OwnerUID}})
 			case "stored-device":
 				// Model the observed durable-device mismatch without rewriting it
 				// during observation or granting a new identity to the old store.

@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
 func TestProfilesApplyThePackageRules(t *testing.T) {
-	for _, p := range []port.RecoveryProfile{{}, {ProfileID: "p1", Root: "/private/tmp/x", Device: 1, Inode: 2}, {ProfileID: "p1", Root: "relative", Device: 1, Inode: 2}, {ProfileID: "p1", Root: "/private/tmp/x"}} {
+	for _, p := range []recovery.RecoveryProfile{{}, {ProfileID: "p1", Root: "/private/tmp/x", Device: 1, Inode: 2}, {ProfileID: "p1", Root: "relative", Device: 1, Inode: 2}, {ProfileID: "p1", Root: "/private/tmp/x"}} {
 		if got, want := (Profiles{}).Valid(p), profile.ValidBinding(profile.Binding(p)); got != want {
 			t.Errorf("Valid(%+v) = %v, want %v", p, got, want)
 		}
@@ -20,7 +20,7 @@ func TestProfilesApplyThePackageRules(t *testing.T) {
 }
 
 func TestProfilesQualifyReturnsTheFailureUnchanged(t *testing.T) {
-	q, err := (Profiles{}).Qualify(port.RecoveryProfile{})
+	q, err := (Profiles{}).Qualify(recovery.RecoveryProfile{})
 	var failure *profile.Failure
 	if q != nil || !errors.As(err, &failure) || failure.Code != profile.Invalid {
 		t.Fatalf("Qualify = %v, %v", q, err)

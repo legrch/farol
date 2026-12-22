@@ -8,12 +8,13 @@ import (
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 var (
 	approval    = port.AccountApproval{ApprovalID: "approval", Revision: 1, PrincipalKey: "principal"}
-	observation = port.AccountObservation{PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	observation = domainapproval.AccountObservation{PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}
 )
 
 type grant struct {
@@ -22,7 +23,7 @@ type grant struct {
 	refuse   error
 }
 
-func (g grant) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ port.AccountObservation, inspect func(port.AccountApproval) error) error {
+func (g grant) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ domainapproval.AccountObservation, inspect func(port.AccountApproval) error) error {
 	*g.trace = append(*g.trace, "account+")
 	defer func() { *g.trace = append(*g.trace, "account-") }()
 	if g.refuse != nil {
@@ -49,13 +50,13 @@ type models struct {
 	expires uint64
 	// observed lists the observation of every correlation, rechecked the
 	// selection behind every final check.
-	observed  []port.AccountObservation
+	observed  []domainapproval.AccountObservation
 	rechecked []string
 }
 
 var errExpired = errors.New("expired observation")
 
-func (m *models) Correlate(capture port.ModelSelectionCapture, _ port.AccountApproval, observed port.AccountObservation, _ uint64) (port.BrowserModel, error) {
+func (m *models) Correlate(capture port.ModelSelectionCapture, _ port.AccountApproval, observed domainapproval.AccountObservation, _ uint64) (port.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
 	m.observed = append(m.observed, observed)
 	if m.refuse != nil || m.empty {

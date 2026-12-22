@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -62,10 +63,10 @@ func TestNotSentRetentionMetadataMismatchRemainsFenced(t *testing.T) {
 
 func TestConversationRetentionPreservesPartialFailureMetadata(t *testing.T) {
 	for _, terminal := range []struct {
-		kind    port.ObservationKind
+		kind    browser.ObservationKind
 		outcome turn.Outcome
 	}{
-		{port.Refused, turn.Refused}, {port.OutcomeUnknown, turn.UnknownOutcome},
+		{browser.Refused, turn.Refused}, {browser.OutcomeUnknown, turn.UnknownOutcome},
 	} {
 		t.Run(string(terminal.kind), func(t *testing.T) {
 			s, b, _, retained := conversationOwner(t)

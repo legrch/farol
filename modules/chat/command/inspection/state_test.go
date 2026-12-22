@@ -14,6 +14,8 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func stateArgs() []string {
@@ -70,7 +72,7 @@ func TestStateRetainsExactMetadataWithoutRecoveryAuthority(t *testing.T) {
 	d := dependencies()
 	d.State = func(ctx context.Context, q inspection.StateQuery) (*inspection.StateResult, error) {
 		calls++
-		if _, ok := ctx.Deadline(); !ok || q.Profile != (port.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/inspection-only", Device: 1, Inode: 9007199254740993}) {
+		if _, ok := ctx.Deadline(); !ok || q.Profile != (recovery.RecoveryProfile{ProfileID: "profile", Root: "/private/tmp/inspection-only", Device: 1, Inode: 9007199254740993}) {
 			t.Fatal("crossed binding or missing deadline", q.Profile)
 		}
 		return &inspection.StateResult{}, nil
@@ -113,10 +115,10 @@ func TestStateFailureDisclosesNoRawErrorAndNeverRepeats(t *testing.T) {
 // stateLine is a fully populated observation and its exact line.
 func stateLine(planCount int) (*inspection.StateResult, string) {
 	value := &inspection.StateResult{
-		Computer: port.RecoveryRoot{Path: "/private/computer", Device: 7, Inode: 8}, Chat: port.RecoveryRoot{Path: "/private/chat", Device: 2, Inode: 3},
-		Lifecycle: port.RecoveryLifecycleInspection{Scope: port.JournalScope{ProfileID: "profile", BackendGeneration: "generation"}, SnapshotDigest: [32]byte{0xab}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: planCount,
+		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 7, Inode: 8}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 2, Inode: 3},
+		Lifecycle: port.RecoveryLifecycleInspection{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, SnapshotDigest: [32]byte{0xab}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: planCount,
 			Incarnations: make([]string, 6), Retirement: &port.RecoveryLifecycleRetirement{}},
-		Mutations: port.ComputerEmptyInspection{MutationsDevice: 9, MutationsInode: 10, LockDevice: 11, LockInode: 12},
+		Mutations: recovery.ComputerEmptyInspection{MutationsDevice: 9, MutationsInode: 10, LockDevice: 11, LockInode: 12},
 	}
 	plan := ""
 	if planCount != 0 {

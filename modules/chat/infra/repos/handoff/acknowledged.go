@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -24,7 +25,7 @@ type AcknowledgedLease struct {
 // descriptors and the existing claim lock. It never creates, writes, syncs,
 // poisons or repairs storage. The caller supplies the exact original binding and
 // handoff ID; observation cannot recover either as runtime authority from bytes.
-func AcquireAcknowledgedInspection(ctx context.Context, roots Roots, expected port.HandoffBinding, handoffID string) (*AcknowledgedLease, error) {
+func AcquireAcknowledgedInspection(ctx context.Context, roots Roots, expected handoff.Binding, handoffID string) (*AcknowledgedLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
@@ -34,13 +35,13 @@ func AcquireAcknowledgedInspection(ctx context.Context, roots Roots, expected po
 	return acquireAcknowledgedInspection(ctx, roots, expected, handoffID)
 }
 
-func acknowledgedInspectionQualify(chain closedInspectionChain, expected port.HandoffBinding, handoffID string) error {
+func acknowledgedInspectionQualify(chain closedInspectionChain, expected handoff.Binding, handoffID string) error {
 	head := chain.head
-	if len(chain.stages) != 2 || chain.stages[0].Stage != port.HandoffCaptured || chain.stages[1].Stage != port.HandoffAcknowledged || head == nil || head.Record == nil || !head.EmptyRetirementChain {
+	if len(chain.stages) != 2 || chain.stages[0].Stage != handoff.Captured || chain.stages[1].Stage != handoff.Acknowledged || head == nil || head.Record == nil || !head.EmptyRetirementChain {
 		return fail(Refused, false)
 	}
 	r := head.Record
-	if r.Stage != port.HandoffAcknowledged || r.Publication.Binding != expected || r.Publication.HandoffID != handoffID || r.ACK == nil || r.Terminal != nil || r.Consumption != nil {
+	if r.Stage != handoff.Acknowledged || r.Publication.Binding != expected || r.Publication.HandoffID != handoffID || r.ACK == nil || r.Terminal != nil || r.Consumption != nil {
 		return fail(Refused, false)
 	}
 	return nil

@@ -13,12 +13,14 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	handoffpolicy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 	parent := recoveryRoot(t, "", "state")
 	root := filepath.Join(parent.Path, "go-core")
-	original := port.EmptyRecoveryInput{Profile: port.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
+	original := port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
 	raw, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +47,7 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 
 func TestArchivedRefusesAnAbsentOrForeignArchive(t *testing.T) {
 	parent := recoveryRoot(t, "", "go-core")
-	in := port.PreparedEmptyInput{Original: port.EmptyRecoveryInput{Profile: port.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: port.EmptyRecoverySelection{OperationID: "op", Current: port.HandoffBinding{ChatRoot: port.JournalRoot{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
+	in := port.PreparedEmptyInput{Original: port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: port.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
 	if files, err := archived(context.Background(), in, handoffpolicy.RecordValidator{}); files != nil || err == nil {
 		t.Fatal(files, err)
 	}

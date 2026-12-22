@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // PrepareCommand selects one trusted preparation. Host publishes the captured
@@ -15,7 +16,7 @@ import (
 // acknowledged; only that exact publication is ever acknowledged.
 type PrepareCommand struct {
 	Input port.EmptyRecoveryInput
-	Host  func(port.HandoffPublication) (port.HandoffPublication, error)
+	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
 // PrepareResult is the durable acknowledgement of the new handoff.
@@ -57,7 +58,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 			}
 		}()
 		chat := preserved.NewChat
-		root := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+		root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 		journal, err := s.deps.Stores.Journal(ctx, chat)
 		if err != nil {
 			return err
@@ -81,7 +82,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil {
 			return err
 		}
-		publication, err := owner.Capture(ctx, port.HandoffBinding{ProfileID: chat.ProfileID, BackendGeneration: in.Selection.Next.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.Selection.HostLifetimeID, ChildLaunchID: in.Selection.ChildLaunchID, ParentRoot: in.Selection.Current.ParentRoot, ChatRoot: root}, in.Selection.OperationID, origin)
+		publication, err := owner.Capture(ctx, handoff.Binding{ProfileID: chat.ProfileID, BackendGeneration: in.Selection.Next.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.Selection.HostLifetimeID, ChildLaunchID: in.Selection.ChildLaunchID, ParentRoot: in.Selection.Current.ParentRoot, ChatRoot: root}, in.Selection.OperationID, origin)
 		if err != nil {
 			return err
 		}
@@ -94,7 +95,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil || ctx.Err() != nil {
 			return errors.Join(handoff.Unknown, err, repo.Fence(context.WithoutCancel(ctx)))
 		}
-		head, err := owner.Acknowledge(ctx, port.HandoffACK{Publication: *publication})
+		head, err := owner.Acknowledge(ctx, handoff.ACK{Publication: *publication})
 		if err != nil {
 			return err
 		}

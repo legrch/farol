@@ -18,6 +18,9 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
@@ -31,7 +34,7 @@ type (
 	emptyRecoveryRecordValidator = handoff.RecordValidator
 	emptyRecoveryFile            = recoverynative.File
 	emptyRecoveryInspectionInput = chatport.EmptyRecoveryInput
-	emptyRecoveryProfile         = chatport.RecoveryProfile
+	emptyRecoveryProfile         = domainrecovery.RecoveryProfile
 	interruptedRetirementInput   = chatport.InterruptedRecovery
 	emptyRecoveryInspection      = chatport.EmptyRecoveryInspection
 )
@@ -70,10 +73,10 @@ func inspectEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, 
 
 // The host callback acknowledges the publication it was given; a nil callback
 // stays nil.
-func prepareEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
+func prepareEmptyRecovery(ctx context.Context, in emptyRecoveryInspectionInput, hostACK func(domainhandoff.Publication) error) (wire.CoreRetirementAcknowledged, error) {
 	cmd := recovery.PrepareCommand{Input: in}
 	if hostACK != nil {
-		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
+		cmd.Host = func(p domainhandoff.Publication) (domainhandoff.Publication, error) { return p, hostACK(p) }
 	}
 	result, err := chatRecovery().Prepare(ctx, cmd)
 	if err != nil {
@@ -125,10 +128,10 @@ func (inspectionCommandCloser) Close() error { return nil }
 // visitor values. Their JSON field names, order and shapes are pinned exactly,
 // and each input type still accepts only its canonical field spellings.
 func TestSeamRecoveryJSONGolden(t *testing.T) {
-	identity := chatport.ComputerMutationIdentity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
-	binding := chatport.ComputerMutationBinding{Identity: identity, WorkspaceID: "workspace", RequestDigest: "request", ComputerGeneration: 3, RelativePath: "note.md",
-		Connector: chatport.ComputerConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4, SessionID: "connector-session", TaskID: "connector-task", ParticipantID: "connector-participant", TurnID: "turn", CallID: "call", TaskEpoch: 5, Generation: 6, Operation: "write"},
-		Scratch:   chatport.ComputerScratchBinding{RunID: "run", Root: "/scratch", Leaf: "leaf", RootIdentity: chatport.ComputerDirectoryIdentity{Device: "8", Inode: "9"}, ExpectedInventory: "inventory"}}
+	identity := domainrecovery.ComputerMutationIdentity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
+	binding := domainrecovery.ComputerMutationBinding{Identity: identity, WorkspaceID: "workspace", RequestDigest: "request", ComputerGeneration: 3, RelativePath: "note.md",
+		Connector: domainrecovery.ComputerConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4, SessionID: "connector-session", TaskID: "connector-task", ParticipantID: "connector-participant", TurnID: "turn", CallID: "call", TaskEpoch: 5, Generation: 6, Operation: "write"},
+		Scratch:   domainrecovery.ComputerScratchBinding{RunID: "run", Root: "/scratch", Leaf: "leaf", RootIdentity: domainrecovery.ComputerDirectoryIdentity{Device: "8", Inode: "9"}, ExpectedInventory: "inventory"}}
 	const bindingJSON = `{"Identity":{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":3,"RelativePath":"note.md","Connector":{"BuildID":"build","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":4,"SessionID":"connector-session","TaskID":"connector-task","ParticipantID":"connector-participant","TurnID":"turn","CallID":"call","TaskEpoch":5,"Generation":6,"Operation":"write"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"8","Inode":"9"},"ExpectedInventory":"inventory"}}`
 	const identityJSON = `{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"}`
 	digest := [32]byte{1, 2, 3}
@@ -139,12 +142,12 @@ func TestSeamRecoveryJSONGolden(t *testing.T) {
 		target reflect.Type
 		want   string
 	}{
-		{"empty-settled", emptyRecoveryInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []chatport.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[emptyRecoveryInspectionInput](),
+		{"empty-settled", emptyRecoveryInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []domainrecovery.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[emptyRecoveryInspectionInput](),
 			`{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HeadDigest":` + zeroDigestJSON + `,"LifecycleDigest":` + zeroDigestJSON + `,"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":""},"OwnerID":"owner","ComputerID":"computer","AccessDigest":` + digestJSON + `,"Mutations":[{"Key":"settled","SHA256":"sha","Binding":` + bindingJSON + `}]}`},
-		{"empty-preserved", emptyRecoveryInspectionInput{InstalledPreserved: true, Preserved: []chatport.ComputerPreservedRecord{{Key: "chunk", SHA256: "sha", OutputParent: "parent", Identity: identity}, {Key: "result", SHA256: "sha", Identity: identity}}}, reflect.TypeFor[emptyRecoveryInspectionInput](),
+		{"empty-preserved", emptyRecoveryInspectionInput{InstalledPreserved: true, Preserved: []domainrecovery.ComputerPreservedRecord{{Key: "chunk", SHA256: "sha", OutputParent: "parent", Identity: identity}, {Key: "result", SHA256: "sha", Identity: identity}}}, reflect.TypeFor[emptyRecoveryInspectionInput](),
 			`{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HeadDigest":` + zeroDigestJSON + `,"LifecycleDigest":` + zeroDigestJSON + `,"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":""},"OwnerID":"","ComputerID":"","AccessDigest":` + zeroDigestJSON + `,"Mutations":null,"InstalledPreserved":true,"Preserved":[{"Key":"chunk","SHA256":"sha","OutputParent":"parent","Identity":` + identityJSON + `},{"Key":"result","SHA256":"sha","Identity":` + identityJSON + `}]}`},
-		{"preserved-owner", preservedProfileInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []chatport.ComputerOwnerRecord{{Key: "owner", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[preservedProfileInspectionInput](), `{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"Scope":{"ProfileID":"","BackendGeneration":""},"ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":"","HandoffDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"LifecycleDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"ResultsDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"OwnerID":"owner","ComputerID":"computer","AccessDigest":[1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"Mutations":[{"Key":"owner","SHA256":"sha","Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":3,"RelativePath":"note.md","Connector":{"BuildID":"build","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":4,"SessionID":"connector-session","TaskID":"connector-task","ParticipantID":"connector-participant","TurnID":"turn","CallID":"call","TaskEpoch":5,"Generation":6,"Operation":"write"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"8","Inode":"9"},"ExpectedInventory":"inventory"}}}]}`},
-		{"terminated-settled", terminatedProfileInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []chatport.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[terminatedProfileInspectionInput](), `{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Publication":{"Binding":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HandoffID":"","ReceiptDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"KnownACKDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"OwnerID":"owner","ComputerID":"computer","AccessDigest":[1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"Mutations":[{"Key":"settled","SHA256":"sha","Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":3,"RelativePath":"note.md","Connector":{"BuildID":"build","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":4,"SessionID":"connector-session","TaskID":"connector-task","ParticipantID":"connector-participant","TurnID":"turn","CallID":"call","TaskEpoch":5,"Generation":6,"Operation":"write"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"8","Inode":"9"},"ExpectedInventory":"inventory"}}}]}`},
+		{"preserved-owner", preservedProfileInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []domainrecovery.ComputerOwnerRecord{{Key: "owner", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[preservedProfileInspectionInput](), `{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"Scope":{"ProfileID":"","BackendGeneration":""},"ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":"","HandoffDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"LifecycleDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"ResultsDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"OwnerID":"owner","ComputerID":"computer","AccessDigest":[1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"Mutations":[{"Key":"owner","SHA256":"sha","Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":3,"RelativePath":"note.md","Connector":{"BuildID":"build","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":4,"SessionID":"connector-session","TaskID":"connector-task","ParticipantID":"connector-participant","TurnID":"turn","CallID":"call","TaskEpoch":5,"Generation":6,"Operation":"write"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"8","Inode":"9"},"ExpectedInventory":"inventory"}}}]}`},
+		{"terminated-settled", terminatedProfileInspectionInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []domainrecovery.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}}, reflect.TypeFor[terminatedProfileInspectionInput](), `{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Publication":{"Binding":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HandoffID":"","ReceiptDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"KnownACKDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"OwnerID":"owner","ComputerID":"computer","AccessDigest":[1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"Mutations":[{"Key":"settled","SHA256":"sha","Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","Scope":"external-connector","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":3,"RelativePath":"note.md","Connector":{"BuildID":"build","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":4,"SessionID":"connector-session","TaskID":"connector-task","ParticipantID":"connector-participant","TurnID":"turn","CallID":"call","TaskEpoch":5,"Generation":6,"Operation":"write"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"8","Inode":"9"},"ExpectedInventory":"inventory"}}}]}`},
 	}
 	for _, input := range inputs {
 		raw, err := json.Marshal(input.value)
@@ -164,17 +167,17 @@ func TestSeamRecoveryJSONGolden(t *testing.T) {
 			t.Fatalf("%s input round trip changed: %s", input.name, again)
 		}
 	}
-	root := chatport.ComputerRoot{Path: "/profile/computer", Device: 11, Inode: 12, OwnerUID: 501}
-	retained := chatport.ComputerRetainedRecord{Key: "settled", SHA256: "sha", Identity: identity}
-	owner := chatport.ComputerRetainedRecord{Key: "owner", SHA256: "sha", Identity: identity}
-	access := chatport.ComputerAccessInspection{Binding: chatport.ComputerAccessBinding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, Digest: digest, Status: chatport.ComputerAccessStatus{Revision: 2, Generation: 3, ApprovalPresent: true}}
+	root := domainrecovery.ComputerRoot{Path: "/profile/computer", Device: 11, Inode: 12, OwnerUID: 501}
+	retained := domainrecovery.ComputerRetainedRecord{Key: "settled", SHA256: "sha", Identity: identity}
+	owner := domainrecovery.ComputerRetainedRecord{Key: "owner", SHA256: "sha", Identity: identity}
+	access := domainrecovery.ComputerAccessInspection{Binding: domainrecovery.ComputerAccessBinding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, Digest: digest, Status: domainrecovery.ComputerAccessStatus{Revision: 2, Generation: 3, ApprovalPresent: true}}
 	empty := emptyRecoveryInspection{Access: access,
-		Retained:            chatport.ComputerSettledInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [2]chatport.ComputerRetainedRecord{retained, retained}},
-		InterruptedRetained: &chatport.ComputerInterruptedInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [5]chatport.ComputerRetainedRecord{retained}},
-		EmptyRetained:       &chatport.ComputerEmptyInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16},
-		PreservedRetained:   &chatport.ComputerPreservedInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: []chatport.ComputerRetainedRecord{retained}, ReservedProcesses: 1}}
+		Retained:            domainrecovery.ComputerSettledInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [2]domainrecovery.ComputerRetainedRecord{retained, retained}},
+		InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [5]domainrecovery.ComputerRetainedRecord{retained}},
+		EmptyRetained:       &domainrecovery.ComputerEmptyInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16},
+		PreservedRetained:   &domainrecovery.ComputerPreservedInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: []domainrecovery.ComputerRetainedRecord{retained}, ReservedProcesses: 1}}
 	terminated := terminatedProfileInspection{Access: access, Retained: empty.Retained}
-	preserved := preservedProfileInspection{Access: access, Mutations: &chatport.ComputerOwnerInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: []chatport.ComputerRetainedRecord{owner}}, EmptyMutations: empty.EmptyRetained}
+	preserved := preservedProfileInspection{Access: access, Mutations: &domainrecovery.ComputerOwnerInspection{Root: root, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: []domainrecovery.ComputerRetainedRecord{owner}}, EmptyMutations: empty.EmptyRetained}
 	observations := []struct {
 		name  string
 		value any
@@ -207,8 +210,8 @@ const zeroDigestJSON = `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 // creating anything. Fixture limits: no profile, claim or native state exists.
 func emptyRecoveryAdmissible(root string) emptyRecoveryInspectionInput {
 	profile := profile.Binding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
-	current := chatport.HandoffBinding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
-	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: chatport.JournalScope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	current := domainhandoff.Binding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
+	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 }
 
 const (
@@ -233,7 +236,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		edit(&in)
 		return in
 	}
-	preserved := []chatport.ComputerPreservedRecord{{Key: "result", SHA256: "sha"}}
+	preserved := []domainrecovery.ComputerPreservedRecord{{Key: "result", SHA256: "sha"}}
 	refused := []struct {
 		name string
 		ctx  context.Context
@@ -250,7 +253,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		})},
 		{"preserved-dev-root", nil, dev(func(in *emptyRecoveryInspectionInput) { in.InstalledPreserved, in.Preserved = true, preserved })},
 		{"preserved-mutations", nil, installed(func(in *emptyRecoveryInspectionInput) {
-			in.InstalledPreserved, in.Preserved, in.Mutations = true, preserved, make([]chatport.ComputerSettledRecord, 1)
+			in.InstalledPreserved, in.Preserved, in.Mutations = true, preserved, make([]domainrecovery.ComputerSettledRecord, 1)
 		})},
 		{"preserved-no-records", nil, installed(func(in *emptyRecoveryInspectionInput) { in.InstalledPreserved = true })},
 		{"cold-restart-not-preserved", nil, installed(func(in *emptyRecoveryInspectionInput) {
@@ -263,7 +266,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		})},
 		{"empty-dev-root", nil, dev(func(in *emptyRecoveryInspectionInput) { in.InstalledEmpty = true })},
 		{"empty-mutations", nil, installed(func(in *emptyRecoveryInspectionInput) {
-			in.InstalledEmpty, in.Mutations = true, make([]chatport.ComputerSettledRecord, 1)
+			in.InstalledEmpty, in.Mutations = true, make([]domainrecovery.ComputerSettledRecord, 1)
 		})},
 		{"unacknowledged-interrupted", nil, dev(func(in *emptyRecoveryInspectionInput) {
 			in.UnacknowledgedDev, in.Interrupted = true, &interruptedRetirementInput{}
@@ -288,7 +291,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 			if err != recovery.Refused {
 				t.Fatalf("inspection = %v, want exactly %v", err, recovery.Refused)
 			}
-			ack, err := prepareEmptyRecovery(ctx, row.in, func(chatport.HandoffPublication) error { t.Fatal("refused selection reached the host"); return nil })
+			ack, err := prepareEmptyRecovery(ctx, row.in, func(domainhandoff.Publication) error { t.Fatal("refused selection reached the host"); return nil })
 			if !errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
 				t.Fatalf("preparation = %v, %v; want emptyrecovery.Refused without UNKNOWN", ack, err)
 			}
@@ -314,7 +317,7 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 			if err == nil || errors.Is(err, recovery.Refused) || !errors.As(err, &failure) {
 				t.Fatalf("inspection = %v, want the profile qualification refusal", err)
 			}
-			_, err = prepareEmptyRecovery(context.Background(), row.in, func(chatport.HandoffPublication) error { t.Fatal("absent root reached the host"); return nil })
+			_, err = prepareEmptyRecovery(context.Background(), row.in, func(domainhandoff.Publication) error { t.Fatal("absent root reached the host"); return nil })
 			if err == nil || errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
 				t.Fatalf("preparation = %v, want the profile qualification refusal without UNKNOWN", err)
 			}
@@ -467,7 +470,7 @@ var malformedOwners = []string{"owner-omitted-parent", "owner-null-parent", "own
 
 // withMalformedOwner rewrites the OwnerUID of the named root's identity in an
 // exact ACK line for p.
-func withMalformedOwner(t *testing.T, raw string, p chatport.HandoffPublication, variant string) string {
+func withMalformedOwner(t *testing.T, raw string, p domainhandoff.Publication, variant string) string {
 	t.Helper()
 	key, identity := "ParentRoot", p.Binding.ParentRoot
 	if strings.HasSuffix(variant, "-chat") {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
@@ -43,11 +44,11 @@ func ValidPrepared(in port.PreparedEmptyInput, validID func(string) bool, profil
 
 // PreparedObservation checks the new Chat against the prepared selection and
 // projects the private diagnostic. observer is the inspecting build.
-func PreparedObservation(in port.PreparedEmptyInput, chat port.RecoveryRoot, head *port.HandoffHead, life *port.RecoveryLifecycleInspection, result port.RecoveryResultsObservation, files map[string]port.RecoveryFile, records port.EmptyRecoveryRecordValidator, observer string) (port.PreparedEmptyInspection, error) {
+func PreparedObservation(in port.PreparedEmptyInput, chat recovery.RecoveryRoot, head *port.HandoffHead, life *port.RecoveryLifecycleInspection, result port.RecoveryResultsObservation, files map[string]port.RecoveryFile, records port.EmptyRecoveryRecordValidator, observer string) (port.PreparedEmptyInspection, error) {
 	s := in.Original.Selection
-	root := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
-	expected := port.HandoffBinding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
-	if root == s.Current.ChatRoot || chat.ProfileID != expected.ProfileID || root.Device != expected.ParentRoot.Device || root.OwnerUID != expected.ParentRoot.OwnerUID || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != port.HandoffAcknowledged || head.Record.Publication.Binding != expected || head.Record.Publication.HandoffID != s.OperationID || records.Validate(*head.Record) != nil || life == nil {
+	root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	expected := handoff.Binding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
+	if root == s.Current.ChatRoot || chat.ProfileID != expected.ProfileID || root.Device != expected.ParentRoot.Device || root.OwnerUID != expected.ParentRoot.OwnerUID || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != handoff.Acknowledged || head.Record.Publication.Binding != expected || head.Record.Publication.HandoffID != s.OperationID || records.Validate(*head.Record) != nil || life == nil {
 		return port.PreparedEmptyInspection{}, handoff.Refused
 	}
 	w := head.Record.Receipt.Write
@@ -96,7 +97,7 @@ func (s *Service) inspectPrepared(ctx context.Context, in port.PreparedEmptyInpu
 	if ctx == nil || ctx.Err() != nil || visit == nil || !ValidPrepared(in, s.deps.ValidID, s.deps.Profiles) {
 		return handoff.Refused
 	}
-	in.Original.Mutations = append([]port.ComputerSettledRecord(nil), in.Original.Mutations...)
+	in.Original.Mutations = append([]recovery.ComputerSettledRecord(nil), in.Original.Mutations...)
 	o := in.Original
 	q, err := s.deps.Profiles.Qualify(o.Profile)
 	if err != nil {
@@ -108,14 +109,14 @@ func (s *Service) inspectPrepared(ctx context.Context, in port.PreparedEmptyInpu
 	if err != nil || taskErr != nil {
 		return errors.Join(err, taskErr)
 	}
-	newRoot := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	newRoot := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	if newRoot == o.Selection.Current.ChatRoot || newRoot.Device != o.Profile.Device || newRoot.OwnerUID != o.Selection.Current.ParentRoot.OwnerUID {
 		return handoff.Refused
 	}
 	computers := s.deps.Computers
 	return s.deps.Namespaces.WithTask(ctx, task, func() error {
-		return computers.InspectAccess(ctx, computer.Path, port.ComputerAccessBinding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(port.ComputerAccessInspection) (resultErr error) {
-			expected := port.HandoffBinding{ProfileID: o.Profile.ProfileID, BackendGeneration: o.Selection.Next.BackendGeneration, BuildID: o.Selection.BuildID, HostLifetimeID: o.Selection.HostLifetimeID, ChildLaunchID: o.Selection.ChildLaunchID, ParentRoot: o.Selection.Current.ParentRoot, ChatRoot: newRoot}
+		return computers.InspectAccess(ctx, computer.Path, recovery.ComputerAccessBinding{ProfileID: o.Profile.ProfileID, OwnerID: o.OwnerID, ComputerID: o.ComputerID}, o.AccessDigest, func(recovery.ComputerAccessInspection) (resultErr error) {
+			expected := handoff.Binding{ProfileID: o.Profile.ProfileID, BackendGeneration: o.Selection.Next.BackendGeneration, BuildID: o.Selection.BuildID, HostLifetimeID: o.Selection.HostLifetimeID, ChildLaunchID: o.Selection.ChildLaunchID, ParentRoot: o.Selection.Current.ParentRoot, ChatRoot: newRoot}
 			h, err := s.deps.Journals.Acknowledged(ctx, o.Profile, chat, expected, o.Selection.OperationID)
 			if err != nil {
 				return err
@@ -176,7 +177,7 @@ func (s *Service) inspectPrepared(ctx context.Context, in port.PreparedEmptyInpu
 				}
 				return nil
 			}
-			return computers.InspectSettled(ctx, port.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, port.ComputerSelection{OwnerID: o.OwnerID, ProfileID: o.Profile.ProfileID, ComputerID: o.ComputerID}, o.Mutations, func(port.ComputerSettledInspection) error {
+			return computers.InspectSettled(ctx, recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}, port.ComputerSelection{OwnerID: o.OwnerID, ProfileID: o.Profile.ProfileID, ComputerID: o.ComputerID}, o.Mutations, func(recovery.ComputerSettledInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}

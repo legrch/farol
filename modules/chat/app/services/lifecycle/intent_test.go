@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -24,7 +26,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		if w.Entry.Kind != "promote-conversation" || w.Entry.Binding != h.fixed || w.Entry.Before.Phase != turn.Admitted || w.Entry.After.Phase != turn.Pending {
 			t.Fatal("promotion is not one correlated transition", w)
 		}
-		if h.conversation != nil || h.prompt != "" || h.frames != nil || h.target != (port.ConversationTarget{}) || h.digest != intentDigest {
+		if h.conversation != nil || h.prompt != "" || h.frames != nil || h.target != (conversation.Target{}) || h.digest != intentDigest {
 			t.Fatal("conversation published before receipt")
 		}
 		expectUnavailable(t, h)
@@ -102,7 +104,7 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 		{"selection", func(i *port.ConversationInput) { i.Selection.ModelID = "other" }},
 		{"required", func(i *port.ConversationInput) { i.Required.Effort = false }},
 		{"resolution", func(i *port.ConversationInput) {
-			i.Resolution = port.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("b", 64), TranslationID: "configured"}
+			i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("b", 64), TranslationID: "configured"}
 		}},
 		{"binding", func(i *port.ConversationInput) { i.Binding.ParticipantID = "other" }},
 	} {
@@ -499,7 +501,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 
 // sendPermitted is the consumer check of a turn that may be sent.
 func sendPermitted(ctx context.Context, current port.SendCurrent) error {
-	return current.WithCurrent(ctx, func(port.TurnBinding) error { return nil })
+	return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 }
 
 // A consumer that never confirms its promotion leaves it outside the queue, so

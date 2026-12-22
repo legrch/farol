@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+)
 
 // TerminalObservation is the host's trusted terminal facts of one original
 // child, as record-native-terminal received them: digests and the exit code
@@ -17,7 +21,7 @@ type TerminalObservation struct {
 // publication as a provisional step, which the caller settles by whether the
 // host confirmed the reply.
 type HandoffRecorder interface {
-	ObserveTerminal(ctx context.Context, t HandoffTerminal) (HandoffPreparation, error)
+	ObserveTerminal(ctx context.Context, t handoff.Terminal) (HandoffPreparation, error)
 }
 
 // HandoffRecorders opens the handoff owner over an open store as a recorder.

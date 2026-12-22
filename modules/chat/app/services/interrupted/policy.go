@@ -5,6 +5,8 @@ package interrupted
 
 import (
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -64,19 +66,19 @@ func Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementO
 		return nil, Refused
 	}
 	b, h := s.Current, o.Head
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 	if h.Record == nil || h.Digest != s.HeadDigest || h.Digest != s.ExpectedACKDigest || !h.EmptyRetirementChain {
 		return nil, Refused
 	}
 	r := h.Record
-	if validator.Validate(copyRecord(*r)) != nil || r.Stage != port.HandoffAcknowledged || r.Origin != port.HandoffLiveOwner || r.Publication.Binding != b || r.Publication.HandoffID != s.OriginalHandoffID || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil {
+	if validator.Validate(copyRecord(*r)) != nil || r.Stage != handoff.Acknowledged || r.Origin != handoff.LiveOwner || r.Publication.Binding != b || r.Publication.HandoffID != s.OriginalHandoffID || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil {
 		return nil, Refused
 	}
 	if o.Scope != scope || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || !o.RetirementPresent || o.Retirement == nil || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {
 		return nil, Refused
 	}
 	w := o.Retirement
-	if w.Scope != scope || w.Root != b.ChatRoot || w.PreviousRevision != 0 || w.Revision != 1 || w.Turns == nil || len(w.Turns) != 0 || !port.SameRetirement(*w, r.Receipt.Write) || r.Receipt.PublicationDigest != o.LifecycleDigest || r.Publication.ReceiptDigest != o.LifecycleDigest || !incarnations(o.Incarnations, b.BackendGeneration, s.Next.BackendGeneration) {
+	if w.Scope != scope || w.Root != b.ChatRoot || w.PreviousRevision != 0 || w.Revision != 1 || w.Turns == nil || len(w.Turns) != 0 || !journal.SameRetirement(*w, r.Receipt.Write) || r.Receipt.PublicationDigest != o.LifecycleDigest || r.Publication.ReceiptDigest != o.LifecycleDigest || !incarnations(o.Incarnations, b.BackendGeneration, s.Next.BackendGeneration) {
 		return nil, Refused
 	}
 	return &port.EmptyRecoveryPlan{Selection: s.EmptyRecoverySelection, ArchiveName: "chat-retired-" + s.OperationID}, nil
@@ -84,8 +86,8 @@ func Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementO
 
 // The injected record owner receives independent values, never observation
 // pointers. No neighboring application service or second codec is imported.
-func copyRecord(r port.HandoffRecord) port.HandoffRecord {
-	r.Receipt.Write = port.CopyRetirement(r.Receipt.Write)
+func copyRecord(r handoff.Record) handoff.Record {
+	r.Receipt.Write = journal.CopyRetirement(r.Receipt.Write)
 	if r.ACK != nil {
 		a := *r.ACK
 		r.ACK = &a

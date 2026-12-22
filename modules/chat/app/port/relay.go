@@ -1,10 +1,15 @@
 package port
 
+import (
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+)
+
 // ComputerContext is a content-free observation of one actual admitted owner.
 // Values correlate a relay callback; they cannot create admission or a grant.
 type ComputerContext struct {
-	Binding             TurnBinding
-	Browser             BrowserBinding
+	Binding             turn.TurnBinding
+	Browser             browser.Binding
 	UserTurnID, ReplyID string
 	SourceSequence      uint64
 }

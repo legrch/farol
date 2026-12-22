@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/transport/desktop"
+	"golang.org/x/sys/unix"
 )
 
 // retiredCopyRuntime opens a normal owner whose profile holds one retired,
@@ -30,7 +30,7 @@ func retiredCopyRuntime(t *testing.T) (NativeLaunch, *NativeRuntime, chatport.Re
 	t.Helper()
 	launch, current := retirementStorageFixture(t, true)
 	oldLaunch, old := retirementStorageFixture(t, true)
-	q := chatport.RetainRequest{Binding: chatport.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
+	q := chatport.RetainRequest{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
 	if _, err := old.results.Retain(context.Background(), q); err != nil {
 		t.Fatal(err)
 	}
@@ -207,8 +207,8 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			store := &pausedStore{inner: result.NewRetiredArchive(result.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: uint32(os.Getuid())}}), reached: make(chan struct{}), resume: make(chan struct{})}
-			service, err := chatarchive.New(chatport.JournalScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, chatarchive.Dependencies{Authority: current.historyAuthority, Store: store})
+			store := &pausedStore{inner: result.NewRetiredArchive(result.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: uint32(os.Getuid())}}), reached: make(chan struct{}), resume: make(chan struct{})}
+			service, err := chatarchive.New(journal.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, chatarchive.Dependencies{Authority: current.historyAuthority, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}

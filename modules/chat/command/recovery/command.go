@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -70,21 +71,23 @@ func decode[T any](raw []byte, value *T) bool { return ipc.Decode(raw, value) }
 func line(out io.Writer, value any) error { return cli.Line(out, value) }
 
 // selected reports whether a decoded selection left its profile to the flags.
-func selected(in port.EmptyRecoveryInput) bool { return in.Profile == (port.RecoveryProfile{}) }
+func selected(in port.EmptyRecoveryInput) bool {
+	return in.Profile == (domainrecovery.RecoveryProfile{})
+}
 
 // acknowledge reads the host's acknowledgement line: at most 4096 bytes of
 // one canonical JSON value that gives exactly the publication, every field
 // present and every digest exactly its length. Any other line, or none, is
 // handoff.Unknown; the caller compares the publication with the one it
 // published.
-func acknowledge(reader *bufio.Reader) (port.HandoffPublication, error) {
+func acknowledge(reader *bufio.Reader) (handoff.Publication, error) {
 	raw, err := reader.ReadSlice('\n')
 	if err != nil || len(raw) > 4096 || ipc.ValidateJSON(raw) != nil {
-		return port.HandoffPublication{}, handoff.Unknown
+		return handoff.Publication{}, handoff.Unknown
 	}
-	var response struct{ Publication port.HandoffPublication }
+	var response struct{ Publication handoff.Publication }
 	if !decode(raw, &response) || !ipc.PresentFields(raw, reflect.TypeOf(response)) {
-		return port.HandoffPublication{}, handoff.Unknown
+		return handoff.Publication{}, handoff.Unknown
 	}
 	return response.Publication, nil
 }

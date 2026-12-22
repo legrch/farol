@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -13,11 +14,11 @@ type Inventory struct{}
 var _ port.RecoveryNamespaces = Inventory{}
 
 // WithTask applies WithTask.
-func (Inventory) WithTask(ctx context.Context, task port.RecoveryRoot, visit func() error) error {
+func (Inventory) WithTask(ctx context.Context, task recovery.RecoveryRoot, visit func() error) error {
 	return WithTask(ctx, profile.Root(task), visit)
 }
 
 // Namespaces applies Namespaces.
-func (Inventory) Namespaces(ctx context.Context, computer, chat, task port.RecoveryRoot, steps int) error {
+func (Inventory) Namespaces(ctx context.Context, computer, chat, task recovery.RecoveryRoot, steps int) error {
 	return Namespaces(ctx, profile.Root(computer), profile.Root(chat), profile.Root(task), steps)
 }

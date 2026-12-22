@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
 // planner records each selection the empty policy port receives.
@@ -27,8 +28,8 @@ func (p *planner) Select(s port.EmptyRecoverySelection, _ port.EmptyRecoveryObse
 func consumed() (port.PreservedRecoverySelection, port.PreservedRecoveryObservation, *port.HandoffHead) {
 	s := input().Selection
 	o := port.PreservedRecoveryObservation{Scope: scope, ParentRoot: parentID, ChatRoot: chatID, ResultsRoot: chatID, HandoffDigest: digests[0], LifecycleDigest: digests[1], ResultsDigest: digests[2], HandoffSteps: 2, Incarnations: []string{"current"}}
-	next := port.HandoffBinding{ProfileID: "p1", BackendGeneration: "current", ParentRoot: parentID, ChatRoot: chatID}
-	head := &port.HandoffHead{Digest: digests[0], Record: &port.HandoffRecord{Consumption: &port.HandoffConsumption{NextBinding: next}}}
+	next := handoff.Binding{ProfileID: "p1", BackendGeneration: "current", ParentRoot: parentID, ChatRoot: chatID}
+	head := &port.HandoffHead{Digest: digests[0], Record: &handoff.Record{Consumption: &handoff.Consumption{NextBinding: next}}}
 	return s, o, head
 }
 

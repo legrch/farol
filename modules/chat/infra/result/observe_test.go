@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -40,7 +41,7 @@ func archiveSyntheticRecord(t *testing.T, root Root, q port.RetainRequest) strin
 	if err := unix.Lstat(child, &meta); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := encodeResult(resultRecord{Version: 1, Root: root.Identity, StorageRoot: port.JournalRoot{Device: uint64(meta.Dev), Inode: uint64(meta.Ino), OwnerUID: meta.Uid}, Request: q})
+	raw, err := encodeResult(resultRecord{Version: 1, Root: root.Identity, StorageRoot: journal.Root{Device: uint64(meta.Dev), Inode: uint64(meta.Ino), OwnerUID: meta.Uid}, Request: q})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,13 +331,13 @@ func TestArchiveBudgetEndingMidReadIsUnavailableNotRefused(t *testing.T) {
 	}
 	defer func() { _ = disk.d.close() }()
 	// archiveFile checks the budget on entry and again after the read.
-	if _, err := archiveFile(&endsAfter{Context: context.Background(), n: 1}, disk.d, resultKey(q)+".attempt", port.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
+	if _, err := archiveFile(&endsAfter{Context: context.Background(), n: 1}, disk.d, resultKey(q)+".attempt", journal.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
 		t.Fatal("budget ending mid-read reported as", err)
 	}
 	if _, _, err := disk.record(&endsAfter{Context: context.Background(), n: 3}, resultKey(q)); !errors.Is(err, Unavailable) {
 		t.Fatal("budget ending during the commit read reported as", err)
 	}
-	if raw, err := archiveFile(context.Background(), disk.d, resultKey(q)+".attempt", port.MaxResultRecordBytes); err != nil || len(raw) == 0 {
+	if raw, err := archiveFile(context.Background(), disk.d, resultKey(q)+".attempt", journal.MaxResultRecordBytes); err != nil || len(raw) == 0 {
 		t.Fatal("live budget refused", err)
 	}
 	_ = root
@@ -369,7 +370,7 @@ func TestArchiveOpenFailuresSeparateUnavailableStoreFromRefusedNames(t *testing.
 		t.Fatal(err)
 	}
 	defer func() { _ = disk.d.close() }()
-	if _, err := archiveFile(context.Background(), disk.d, resultKey(q)+".missing", port.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
+	if _, err := archiveFile(context.Background(), disk.d, resultKey(q)+".missing", journal.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
 		t.Fatal("missing file reported as", err)
 	}
 	missing := root

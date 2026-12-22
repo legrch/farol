@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
@@ -78,14 +80,14 @@ func (f *fixtureStorage) close() error {
 	return nil
 }
 
-var fixtureRoot = port.JournalRoot{Device: 11, Inode: 23, OwnerUID: 501}
+var fixtureRoot = journal.Root{Device: 11, Inode: 23, OwnerUID: 501}
 
-var scope = port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+var scope = journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 
 const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func binding() port.TurnBinding {
-	return port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+func binding() turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
 }
 func admissionWrite(t *testing.T) port.JournalWrite {
 	t.Helper()
@@ -312,12 +314,12 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 type exactBrowser struct{}
 
 func (exactBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	return &port.PrepareResponse{Readiness: port.Ready, Binding: port.BrowserBinding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
+	return &port.PrepareResponse{Readiness: port.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
 }
 func (exactBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
 	return &port.SendResponse{Binding: r.Binding, Status: port.Submitted}, nil
 }
-func (exactBrowser) Observe(port.ObserveRequest) (*port.ObserveResponse, error) {
+func (exactBrowser) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	panic("unused fixture")
 }
 func (exactBrowser) Cancel(port.CancelRequest) (*port.CancelResponse, error) { panic("unused fixture") }
@@ -383,7 +385,7 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	}
 	// Validation reads can NEVER make an old journal fresh, even when all known
 	// results have been acknowledged and slots released. Reopen requires qualified retirement.
-	if _, err = r.OpenFresh(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "next"}); !errors.Is(err, Refused) {
+	if _, err = r.OpenFresh(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "next"}); !errors.Is(err, Refused) {
 		t.Fatal("implicit recovery invented", err)
 	}
 }
@@ -420,7 +422,7 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *app.Service, ctx context.Context, b port.TurnBinding, digest string) (*app.Handle, error) {
+func admitOn(s *app.Service, ctx context.Context, b turn.TurnBinding, digest string) (*app.Handle, error) {
 	r, err := s.Admit(ctx, app.AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -460,7 +462,7 @@ func sendOn(s *app.Service, ctx context.Context, h *app.Handle, prompt string, d
 	return &r.Turn, err
 }
 
-func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	r, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err

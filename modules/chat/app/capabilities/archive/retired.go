@@ -1,6 +1,10 @@
 package archive
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+)
 
 // RecordedEmptyRetirement contains independently inspected lifecycle metadata.
 // It supplies neither a CleanRetirement handle nor historical host drain.
@@ -20,8 +24,8 @@ func (Policy) SelectRetiredEmpty(s port.PreservedRecoverySelection, o port.Prese
 	r := head.Record
 	b := r.Publication.Binding
 	w := r.Receipt.Write
-	if r.Stage != port.HandoffTerminated || r.ACK == nil || r.Terminal == nil || r.Consumption != nil || r.ACK.Publication != r.Publication || r.Terminal.Publication != r.Publication || r.Terminal.KnownACKDigest == ([32]byte{}) || r.Terminal.Kind != port.HandoffNormalExit || r.Terminal.StopMode != port.HandoffGracefulStop || r.Terminal.ExitCode == nil || *r.Terminal.ExitCode != 0 || r.Terminal.Signal != "" ||
-		(port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != s.Current.Scope || b.ParentRoot != s.Current.ParentRoot || b.ChatRoot != s.Current.ChatRoot ||
+	if r.Stage != handoff.Terminated || r.ACK == nil || r.Terminal == nil || r.Consumption != nil || r.ACK.Publication != r.Publication || r.Terminal.Publication != r.Publication || r.Terminal.KnownACKDigest == ([32]byte{}) || r.Terminal.Kind != handoff.NormalExit || r.Terminal.StopMode != handoff.GracefulStop || r.Terminal.ExitCode == nil || *r.Terminal.ExitCode != 0 || r.Terminal.Signal != "" ||
+		(journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != s.Current.Scope || b.ParentRoot != s.Current.ParentRoot || b.ChatRoot != s.Current.ChatRoot ||
 		w.Scope != o.Scope || w.Root != o.ChatRoot || len(w.Turns) != 0 || w.PreviousRevision != retired.PreviousRevision || w.Revision != retired.Revision ||
 		s.HostLifetimeID == b.HostLifetimeID || s.ChildLaunchID == b.ChildLaunchID {
 		return nil, Refused

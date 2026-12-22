@@ -17,6 +17,7 @@ import (
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -573,7 +574,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newCloseFixture(t)
-		scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+		scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 		root, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
@@ -586,7 +587,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			t.Fatal(err)
 		}
 		st := info.Sys().(*syscall.Stat_t)
-		retained, err := result.NewNative(context.Background(), context.Background(), result.Root{Path: root, ProfileID: "profile", Identity: chatport.JournalRoot{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, result.TextLimits(), "create")
+		retained, err := result.NewNative(context.Background(), context.Background(), result.Root{Path: root, ProfileID: "profile", Identity: domainjournal.Root{Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}}, scope, result.TextLimits(), "create")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -661,7 +662,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	// A lost journal retirement leaves the Chat lifecycle unsettled.
 	chat := newNativeCodexReadFixture(t)
 	journal, _ := nativeReadEmptyRetirement(t, chat)
-	scope := chatport.JournalScope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
 	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
 	if err != nil {
 		t.Fatal(err)

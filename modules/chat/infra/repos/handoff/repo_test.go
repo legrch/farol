@@ -13,6 +13,8 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -114,8 +116,8 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, repo *Repository, expected [32]byte, r port.HandoffRecord) (*port.HandoffHead, error) {
-	if r.Stage != port.HandoffTerminated {
+func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*port.HandoffHead, error) {
+	if r.Stage != handoff.Terminated {
 		return repo.Publish(ctx, expected, r)
 	}
 	step, err := repo.Prepare(ctx, expected, r)
@@ -126,10 +128,10 @@ func advance(ctx context.Context, repo *Repository, expected [32]byte, r port.Ha
 }
 func (d *memoryDisk) close() error  { return nil }
 func (d *memoryDisk) poison() error { d.fenced = true; return nil }
-func recordFixture() port.HandoffRecord {
-	b := port.HandoffBinding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
-	receipt := port.RetirementReceipt{Write: port.RetirementWrite{Scope: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, Revision: 1, Turns: []port.RetirementTurn{}}, PublicationDigest: [32]byte{9}}
-	return port.HandoffRecord{Version: 1, Stage: port.HandoffCaptured, Origin: port.HandoffLiveOwner, Publication: port.HandoffPublication{Binding: b, HandoffID: "handoff-1", ReceiptDigest: receipt.PublicationDigest}, Receipt: receipt}
+func recordFixture() handoff.Record {
+	b := handoff.Binding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
+	receipt := journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, Revision: 1, Turns: []journal.RetirementTurn{}}, PublicationDigest: [32]byte{9}}
+	return handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner, Publication: handoff.Publication{Binding: b, HandoffID: "handoff-1", ReceiptDigest: receipt.PublicationDigest}, Receipt: receipt}
 }
 
 // canonicalRules are the handoff owner's real record rules, as the composition
@@ -137,11 +139,11 @@ func recordFixture() port.HandoffRecord {
 var canonicalRules = policy.RecordValidator{}
 
 // encode and decode are the store's codec under those rules.
-func encode(r port.HandoffRecord) ([]byte, error) {
+func encode(r handoff.Record) ([]byte, error) {
 	return (&owner{roots: Roots{Rules: canonicalRules}}).encode(r)
 }
 
-func decode(raw []byte) (port.HandoffRecord, error) {
+func decode(raw []byte) (handoff.Record, error) {
 	return (&owner{roots: Roots{Rules: canonicalRules}}).decode(raw)
 }
 
@@ -149,29 +151,29 @@ func repoFixture(d *memoryDisk) *Repository {
 	b := recordFixture().Publication.Binding
 	return &Repository{owner: &owner{roots: Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
-func nextRecord(t *testing.T, r port.HandoffRecord) port.HandoffRecord {
+func nextRecord(t *testing.T, r handoff.Record) handoff.Record {
 	t.Helper()
-	r = port.CopyHandoff(r)
+	r = handoff.CopyRecord(r)
 	switch r.Stage {
-	case port.HandoffCaptured:
-		r.Stage = port.HandoffAcknowledged
-		r.ACK = &port.HandoffACK{Publication: r.Publication}
-	case port.HandoffAcknowledged:
+	case handoff.Captured:
+		r.Stage = handoff.Acknowledged
+		r.ACK = &handoff.ACK{Publication: r.Publication}
+	case handoff.Acknowledged:
 		raw, err := encode(r)
 		d := sha256.Sum256(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
 		n := 0
-		r.Stage = port.HandoffTerminated
-		r.Terminal = &port.HandoffTerminal{Publication: r.Publication, KnownACKDigest: d, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &n}
-	case port.HandoffTerminated:
+		r.Stage = handoff.Terminated
+		r.Terminal = &handoff.Terminal{Publication: r.Publication, KnownACKDigest: d, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &n}
+	case handoff.Terminated:
 		b := r.Publication.Binding
 		b.BackendGeneration = "generation-2"
 		b.HostLifetimeID = "host-2"
 		b.ChildLaunchID = "child-2"
-		r.Stage = port.HandoffConsumed
-		r.Consumption = &port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, NextBinding: b, AttemptID: "attempt-2"}
+		r.Stage = handoff.Consumed
+		r.Consumption = &handoff.Consumption{PreviousHostDrainConfirmed: true, Next: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, NextBinding: b, AttemptID: "attempt-2"}
 	default:
 		t.Fatal("unexpected fixture stage")
 	}
@@ -204,18 +206,18 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 	}
 	reopened := repoFixture(d)
 	loaded, err := reopened.Load(ctx)
-	if err != nil || loaded.Digest != head.Digest || loaded.Record.Stage != port.HandoffConsumed {
+	if err != nil || loaded.Digest != head.Digest || loaded.Record.Stage != handoff.Consumed {
 		t.Fatal("consumed fence lost", err)
 	}
 }
 
-func cancelledRecordFixture() port.HandoffRecord {
+func cancelledRecordFixture() handoff.Record {
 	r := recordFixture()
 	b := r.Publication.Binding
-	fixed := port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
+	fixed := turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
 	i := turn.Identity{ProfileID: fixed.ProfileID, OwnerID: fixed.OwnerID, SessionID: fixed.SessionID, TaskID: fixed.TaskID, TurnID: fixed.TurnID, OperationID: fixed.OperationID, Generation: fixed.TurnGeneration}
 	r.Receipt.Write.PreviousRevision, r.Receipt.Write.Revision = 3, 4
-	r.Receipt.Write.Turns = []port.RetirementTurn{{Binding: fixed, AcknowledgedRevision: 3, Snapshot: turn.Snapshot{Identity: i, Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true}}}
+	r.Receipt.Write.Turns = []journal.RetirementTurn{{Binding: fixed, AcknowledgedRevision: 3, Snapshot: turn.Snapshot{Identity: i, Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true}}}
 	return r
 }
 
@@ -242,14 +244,14 @@ func TestRepositoryNeverDispatchedRoundtripAndReplay(t *testing.T) {
 	}
 }
 
-func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bool) {
+func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) {
 	t.Helper()
 	ctx := context.Background()
 	d := &memoryDisk{}
 	repo := repoFixture(d)
 	b := r.Publication.Binding
 	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
-	original := port.CopyRetirement(r.Receipt.Write)
+	original := journal.CopyRetirement(r.Receipt.Write)
 	head := &port.HandoffHead{}
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
@@ -262,7 +264,7 @@ func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bo
 		fresh := repoFixture(d)
 		fresh.owner.roots = repo.owner.roots
 		loaded, err := fresh.Load(ctx)
-		if err != nil || loaded.Digest != head.Digest || !port.SameRetirement(loaded.Record.Receipt.Write, original) {
+		if err != nil || loaded.Digest != head.Digest || !journal.SameRetirement(loaded.Record.Receipt.Write, original) {
 			t.Fatal("cancelled receipt changed in persisted chain", err)
 		}
 		if _, err := repo.Publish(ctx, previous, r); !errors.Is(err, Refused) {
@@ -280,7 +282,7 @@ func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bo
 			}
 		}
 	}
-	if d.calls != 4 || head.Record.Stage != port.HandoffConsumed {
+	if d.calls != 4 || head.Record.Stage != handoff.Consumed {
 		t.Fatal("missing single consumption")
 	}
 }
@@ -293,23 +295,23 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	id := strings.Repeat("<", 120)
 	b := &r.Publication.Binding
 	b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID = id, id, id, id, id
-	b.ParentRoot = port.JournalRoot{Device: math.MaxUint64, Inode: math.MaxUint64 - 1, OwnerUID: math.MaxUint32}
-	b.ChatRoot = port.JournalRoot{Device: math.MaxUint64, Inode: math.MaxUint64, OwnerUID: math.MaxUint32}
+	b.ParentRoot = journal.Root{Device: math.MaxUint64, Inode: math.MaxUint64 - 1, OwnerUID: math.MaxUint32}
+	b.ChatRoot = journal.Root{Device: math.MaxUint64, Inode: math.MaxUint64, OwnerUID: math.MaxUint32}
 	r.Publication.HandoffID = id
 	for index := range r.Publication.ReceiptDigest {
 		r.Publication.ReceiptDigest[index] = 255
 	}
 	r.Receipt.PublicationDigest = r.Publication.ReceiptDigest
 	w := &r.Receipt.Write
-	w.Scope = port.JournalScope{ProfileID: id, BackendGeneration: id}
+	w.Scope = journal.Scope{ProfileID: id, BackendGeneration: id}
 	w.Root = b.ChatRoot
 	w.PreviousRevision, w.Revision = math.MaxUint64-2, math.MaxUint64-1
 	seed := w.Turns[0]
-	seed.Binding = port.TurnBinding{ProfileID: id, BackendGeneration: id, OwnerID: id, SessionID: id, TaskID: id, TaskEpoch: math.MaxUint64, ParticipantID: id, TurnID: id, OperationID: id, TurnGeneration: math.MaxUint64}
+	seed.Binding = turn.TurnBinding{ProfileID: id, BackendGeneration: id, OwnerID: id, SessionID: id, TaskID: id, TaskEpoch: math.MaxUint64, ParticipantID: id, TurnID: id, OperationID: id, TurnGeneration: math.MaxUint64}
 	seed.Snapshot.Identity = turn.Identity{ProfileID: id, OwnerID: id, SessionID: id, TaskID: id, TurnID: id, OperationID: id, Generation: math.MaxUint64}
 	seed.Snapshot.Result.ID = id
 	w.Turns = nil
-	var oversized port.HandoffRecord
+	var oversized handoff.Record
 	for index := 0; index < turn.MaxRequests; index++ {
 		v := seed
 		unique := strings.Repeat("<", 116) + fmt.Sprintf("%04d", index)
@@ -322,7 +324,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(raw) > 1024*1024 {
-			oversized = port.CopyHandoff(r)
+			oversized = handoff.CopyRecord(r)
 			w.Turns = w.Turns[:len(w.Turns)-1]
 			break
 		}
@@ -439,7 +441,7 @@ func TestCodecRejectsNoncanonicalAndClosedUnknown(t *testing.T) {
 }
 func TestRepositoryRejectsHistoricalGenerationAndAttemptReuse(t *testing.T) {
 	r := recordFixture()
-	history := []port.HandoffRecord{}
+	history := []handoff.Record{}
 	for i := 0; i < 4; i++ {
 		history = append(history, r)
 		if i < 3 {
@@ -453,7 +455,7 @@ func TestRepositoryRejectsHistoricalGenerationAndAttemptReuse(t *testing.T) {
 	if reused(history, n) {
 		t.Fatal("fresh actual generation refused")
 	}
-	bad := port.CopyHandoff(n)
+	bad := handoff.CopyRecord(n)
 	bad.Publication.HandoffID = "handoff-1"
 	if !reused(history, bad) {
 		t.Fatal("old handoff ID reused")
@@ -521,7 +523,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 	}
 }
 
-func publishRetirementHead(t *testing.T, repo *Repository, record port.HandoffRecord) *port.HandoffHead {
+func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *port.HandoffHead {
 	t.Helper()
 	ctx := context.Background()
 	head, err := repo.Load(ctx)
@@ -540,7 +542,7 @@ func publishRetirementHead(t *testing.T, repo *Repository, record port.HandoffRe
 	return head
 }
 
-func nextBuildRecord(t *testing.T, record port.HandoffRecord, generation int, build string) port.HandoffRecord {
+func nextBuildRecord(t *testing.T, record handoff.Record, generation int, build string) handoff.Record {
 	t.Helper()
 	r := nextRecord(t, record)
 	c := r.Consumption
@@ -658,7 +660,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 
 // memoryTerminal publishes Captured and Acknowledged and returns the
 // Terminated record that may follow them.
-func memoryTerminal(t *testing.T, repo *Repository) (*port.HandoffHead, port.HandoffRecord) {
+func memoryTerminal(t *testing.T, repo *Repository) (*port.HandoffHead, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()
@@ -716,7 +718,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 		t.Fatal("preparation completed the stage", d.events, len(d.records))
 	}
 	done, err := step.Finalize(ctx)
-	if err != nil || done.Record.Stage != port.HandoffTerminated || !done.EmptyRetirementChain {
+	if err != nil || done.Record.Stage != handoff.Terminated || !done.EmptyRetirementChain {
 		t.Fatal("the prepared stage was not completed", err)
 	}
 	if strings.Join(d.events, ",") != "prepare,verify,commit" || d.released != 1 {
@@ -887,8 +889,8 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 	roots := RootsOf(profile.Binding{ProfileID: "profile", Root: "/p", Device: 1, Inode: 2},
 		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501}, canonicalRules)
 	want := Roots{ProfileID: "profile", Rules: canonicalRules,
-		Parent: Root{Path: "/p", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}},
-		Chat:   Root{Path: "/p/chat", Identity: port.JournalRoot{Device: 3, Inode: 4, OwnerUID: 501}}}
+		Parent: Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}},
+		Chat:   Root{Path: "/p/chat", Identity: journal.Root{Device: 3, Inode: 4, OwnerUID: 501}}}
 	if roots != want {
 		t.Fatalf("roots %+v", roots)
 	}
@@ -897,7 +899,7 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *policy.Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+func captured(s *policy.Service, ctx context.Context, binding handoff.Binding, id string, origin port.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -908,7 +910,7 @@ func captured(s *policy.Service, ctx context.Context, binding port.HandoffBindin
 	return &out.Publication, nil
 }
 
-func acked(s *policy.Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+func acked(s *policy.Service, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	out, err := s.Acknowledge(ctx, policy.AcknowledgeCommand{ACK: ack})
 	if (out == nil) == (err == nil) {
 		panic("acknowledgement result disagrees with its refusal")
@@ -919,7 +921,7 @@ func acked(s *policy.Service, ctx context.Context, ack port.HandoffACK) ([32]byt
 	return out.Digest, nil
 }
 
-func observed(s *policy.Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (port.HandoffPreparation, error) {
 	out, err := s.ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
@@ -930,7 +932,7 @@ func observed(s *policy.Service, ctx context.Context, terminal port.HandoffTermi
 	return out.Preparation, nil
 }
 
-func consumeOnce(s *policy.Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*policy.ConsumeResult, error) {
+func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*policy.ConsumeResult, error) {
 	out, err := s.Consume(ctx, policy.ConsumeCommand{Publication: publication, Consumption: consumption})
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")

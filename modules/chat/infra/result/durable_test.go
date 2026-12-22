@@ -10,12 +10,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // CPU storage only. It models publication/failed readback, not native filesystem
 // durability, physical identity, process ownership or current read authority.
 type resultStorageFixture struct {
-	child                                                 port.JournalRoot
+	child                                                 journal.Root
 	files                                                 map[string][]byte
 	appendErr, readErr, inventoryErr, poisonErr, closeErr error
 	poisonCalls, appendCalls, closeCalls                  int
@@ -25,7 +28,7 @@ type resultStorageFixture struct {
 	corruptRead                                           bool
 }
 
-func (s *resultStorageFixture) identity() port.JournalRoot { return s.child }
+func (s *resultStorageFixture) identity() journal.Root { return s.child }
 func (s *resultStorageFixture) inventory(context.Context) ([]string, error) {
 	if s.poisoned {
 		return nil, Unknown
@@ -80,15 +83,15 @@ func durableFixture(t *testing.T, limits Limits) (*Native, *resultStorageFixture
 	t.Helper()
 	life, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	root := Root{Path: "/fixture/chat", ProfileID: "profile", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 3}}
-	s := &resultStorageFixture{child: port.JournalRoot{Device: 1, Inode: 4, OwnerUID: 3}, files: make(map[string][]byte)}
+	root := Root{Path: "/fixture/chat", ProfileID: "profile", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}}
+	s := &resultStorageFixture{child: journal.Root{Device: 1, Inode: 4, OwnerUID: 3}, files: make(map[string][]byte)}
 	n, err := newResultOwner(context.Background(), life, root, scopeFixture(), limits, s)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return n, s, cancel
 }
-func reopenFixture(t *testing.T, n *Native, s *resultStorageFixture, scope port.JournalScope) *Native {
+func reopenFixture(t *testing.T, n *Native, s *resultStorageFixture, scope journal.Scope) *Native {
 	t.Helper()
 	next, err := newResultOwner(context.Background(), context.Background(), n.root, scope, n.limits, s)
 	if err != nil {
@@ -101,9 +104,9 @@ func resultReadFixture(r *port.RetainReceipt) port.ResultRead {
 }
 func conversationResultFixture() port.RetainRequest {
 	q := requestFixture()
-	s := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	f := (port.SelectionFacts{Model: port.ControlFact{Value: "model", Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	q.Conversation = port.RetainedConversation{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true, Evidence: port.SelectionEvidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	q.Conversation = conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true, Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
 	return q
 }
 func TestDurableResultExactPublicationHistoricalReadAndLiveDuplicates(t *testing.T) {
@@ -435,7 +438,7 @@ func TestDurableResultFinalReadbackMustStillContainExactPublication(t *testing.T
 	}
 }
 func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testing.T) {
-	root := Root{Path: "/fixture/chat", ProfileID: "profile", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 3}}
+	root := Root{Path: "/fixture/chat", ProfileID: "profile", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}}
 	ctx := context.Background()
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

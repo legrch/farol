@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
 	planledger "github.com/legrch/farol/modules/chat/infra/ledger"
 	"github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
@@ -86,7 +87,7 @@ func journalOriginal() *Prepared {
 func journalFixture(t *testing.T) (*JournalLedger, *Prepared, *journalCaptureFixture, *journalProtocolFixture) {
 	t.Helper()
 	original := journalOriginal()
-	c := &journalCaptureFixture{head: lifecycle.PlanHead{Scope: port.JournalScope{ProfileID: "profile", BackendGeneration: "generation"}, Revision: 7, PublicationDigest: strings.Repeat("e", 64)}}
+	c := &journalCaptureFixture{head: lifecycle.PlanHead{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, Revision: 7, PublicationDigest: strings.Repeat("e", 64)}}
 	p := &journalProtocolFixture{}
 	l, err := newJournalLedger(context.Background(), original, c.capture, func(capture planledger.Capture) (port.InferenceLedger, error) { p.capture = capture; return p, nil })
 	if err != nil {
@@ -320,7 +321,7 @@ func TestJournalConstructorRejectsUnqualifiedMissingCrossScopeOrCancelledInputs(
 	for _, variant := range []string{"cancelled", "head error", "cross profile", "cross incarnation", "invalid digest"} {
 		t.Run(variant, func(t *testing.T) {
 			ctx := context.Background()
-			c := &journalCaptureFixture{head: lifecycle.PlanHead{Scope: port.JournalScope{ProfileID: "profile", BackendGeneration: "generation"}, PublicationDigest: strings.Repeat("e", 64)}}
+			c := &journalCaptureFixture{head: lifecycle.PlanHead{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, PublicationDigest: strings.Repeat("e", 64)}}
 			switch variant {
 			case "cancelled":
 				cancelled, cancel := context.WithCancel(ctx)

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // CPU fixtures reuse the existing history authority, chain and durable-result
@@ -46,7 +48,7 @@ func TestHistoryPredecessorCapturesExactCompletionWithOneLease(t *testing.T) {
 	if raw, err := json.Marshal(p); err != nil || string(raw) != "{}" {
 		t.Fatal("opaque witness exposed state/payload", string(raw), err)
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("read witness consumed execution proof", err)
 	}
 }
@@ -86,7 +88,7 @@ func TestHistoryPredecessorRejectsCrossedTailBeforeResultIO(t *testing.T) {
 		"origin":         func(v *port.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
 		"unacknowledged": func(v *port.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
 		"unreleased":     func(v *port.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
-		"publication":    func(v *port.HistoryMatch) { v.Turn.ResultPublication = port.ResultPublication{} },
+		"publication":    func(v *port.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, store, _, results, _ := historyFixture(t)
@@ -130,7 +132,7 @@ func TestHistoryPredecessorSharesReadCorruptionChecks(t *testing.T) {
 			case "reply":
 				results.value.Conversation.ProviderReplyID = ""
 			case "generic":
-				results.value.Conversation = port.RetainedConversation{}
+				results.value.Conversation = conversation.Retained{}
 			case "incomplete":
 				results.value.Conversation.Complete = false
 			case "evidence":

@@ -1,6 +1,11 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+)
 
 // SendCurrent is a send-scoped capability issued by the actual Chat owner after
 // its exact dispatch is committed and controls verified. It is not an ordinary
@@ -9,8 +14,8 @@ import "context"
 type SendCurrent interface {
 	// AccountSnapshot reads only this dispatch's immutable witness, under the
 	// Chat gate. It neither refreshes the provider nor authorizes disclosure.
-	AccountSnapshot(context.Context) (AccountObservation, error)
-	WithCurrent(context.Context, func(TurnBinding) error) error
+	AccountSnapshot(context.Context) (approval.AccountObservation, error)
+	WithCurrent(context.Context, func(turn.TurnBinding) error) error
 }
 
 // SendAuthorization is captured once by trusted composition during promotion.

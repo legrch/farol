@@ -17,6 +17,8 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Test-only renames of the family's values that moved to Chat, so the
@@ -107,10 +109,10 @@ func discoverPreservedProfile(ctx context.Context, in preservedProfileInspection
 
 // The host callback acknowledges the publication it was given; a nil callback
 // stays nil.
-func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
+func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileInspectionInput, hostACK func(domainhandoff.Publication) error) (wire.CoreRetirementAcknowledged, error) {
 	cmd := preservation.PreserveCommand{Input: in}
 	if hostACK != nil {
-		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
+		cmd.Host = func(p domainhandoff.Publication) (domainhandoff.Publication, error) { return p, hostACK(p) }
 	}
 	result, err := chatPreservation().Preserve(ctx, cmd)
 	if err != nil {
@@ -314,7 +316,7 @@ var preservedCommandEntries = []struct {
 // connector false also drops each binding's Connector.
 func preservedOwnerBindingFrame(t *testing.T, n int, connector bool) string {
 	t.Helper()
-	canonical, err := json.Marshal(chatport.ComputerOwnerRecord{})
+	canonical, err := json.Marshal(domainrecovery.ComputerOwnerRecord{})
 	if err != nil {
 		t.Fatal(err)
 	}

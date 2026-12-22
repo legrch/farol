@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 	"golang.org/x/sys/unix"
@@ -118,7 +119,7 @@ func closedInspectionNoStaging(ctx context.Context, d *disk) error {
 	return nil
 }
 
-func withClosedInspection(ctx context.Context, roots Roots, scope port.JournalScope, inspect func(ClosedInspection) error) (err error) {
+func withClosedInspection(ctx context.Context, roots Roots, scope journal.Scope, inspect func(ClosedInspection) error) (err error) {
 	l, err := acquireClosedInspection(ctx, roots, scope)
 	if err != nil {
 		return err
@@ -131,7 +132,7 @@ func withClosedInspection(ctx context.Context, roots Roots, scope port.JournalSc
 	return closedInspectionCallback(ctx, l.value, l.Verify, inspect)
 }
 
-func acquireClosedInspection(ctx context.Context, roots Roots, scope port.JournalScope) (_ *ClosedLease, err error) {
+func acquireClosedInspection(ctx context.Context, roots Roots, scope journal.Scope) (_ *ClosedLease, err error) {
 	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
 		_, err := closedInspectionValue(roots, scope, chain)
 		return err
@@ -143,7 +144,7 @@ func acquireClosedInspection(ctx context.Context, roots Roots, scope port.Journa
 	return &ClosedLease{value: value, verify: verify, close: close}, nil
 }
 
-func acquireInterruptedRetirementInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*ClosedLease, error) {
+func acquireInterruptedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
 	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
 		_, err := interruptedRetirementInspectionValue(roots, scope, chain)
 		return err
@@ -155,7 +156,7 @@ func acquireInterruptedRetirementInspection(ctx context.Context, roots Roots, sc
 	return &ClosedLease{value: value, verify: verify, close: close}, nil
 }
 
-func acquireTerminatedRetirementInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*ClosedLease, error) {
+func acquireTerminatedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
 	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
 		_, err := terminatedRetirementInspectionValue(roots, scope, chain)
 		return err
@@ -167,7 +168,7 @@ func acquireTerminatedRetirementInspection(ctx context.Context, roots Roots, sco
 	return &ClosedLease{value: value, verify: verify, close: close}, nil
 }
 
-func acquireAcknowledgedInspection(ctx context.Context, roots Roots, expected port.HandoffBinding, handoffID string) (*AcknowledgedLease, error) {
+func acquireAcknowledgedInspection(ctx context.Context, roots Roots, expected handoff.Binding, handoffID string) (*AcknowledgedLease, error) {
 	chain, verify, close, err := acquireClosedInspectionChain(ctx, roots, func(chain closedInspectionChain) error {
 		return acknowledgedInspectionQualify(chain, expected, handoffID)
 	})
@@ -272,7 +273,7 @@ func acquireInspectionChain(ctx context.Context, roots Roots, scan func(context.
 	return value, recheck, d.close, nil
 }
 
-func acquirePreservationInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*PreservationLease, error) {
+func acquirePreservationInspection(ctx context.Context, roots Roots, scope journal.Scope) (*PreservationLease, error) {
 	chain, verify, close, err := acquireInspectionChain(ctx, roots, preservationChainScan, func(chain closedInspectionChain) error {
 		_, err := preservationValue(roots, scope, chain)
 		return err

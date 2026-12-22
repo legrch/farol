@@ -5,13 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // PlanHead is the exact original image and browser-source revision, captured
 // under this repository's existing owner. It is not account or delivery admission.
 type PlanHead struct {
-	Scope             port.JournalScope
+	Scope             journal.Scope
 	Revision          uint64
 	PublicationDigest string
 }
@@ -67,7 +68,7 @@ func validPlanOutcome(o PlanOutcome) bool {
 	return false
 }
 
-func validatePlans(value record, limits Limits, browser map[string]port.TurnBinding) error {
+func validatePlans(value record, limits Limits, browser map[string]turn.TurnBinding) error {
 	if len(value.Plans) == 0 {
 		return nil
 	}

@@ -9,6 +9,10 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -26,42 +30,42 @@ type providerCodecBrowser struct {
 }
 
 func (*providerCodecBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	b := port.BrowserBinding{ProviderState: port.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
-	saved := r.Target.Mode == port.OwnedSaved
+	b := domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = port.ProviderBound, r.Target.ConversationID
+		b.ProviderState, b.ConversationID = domainbrowser.ProviderBound, r.Target.ConversationID
 	}
 	return &port.PrepareResponse{Binding: b, Saved: saved, Readiness: port.Ready}, nil
 }
-func (*providerCodecBrowser) VerifySend(r port.VerifySendRequest) (*port.SendVerification, error) {
-	return &port.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: port.SelectionFacts{
+func (*providerCodecBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
-		Model:            port.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: port.FactPublicControl},
-		Effort:           port.ControlFact{Value: "low", Literal: "Low", Source: port.FactPublicControl},
+		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
+		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
 	}}, nil
 }
 func (b *providerCodecBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
 	b.sends++
 	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
-	e := port.BrowserObservation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+	e := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
-		e.Kind = port.Accepted
-		if r.Binding.ProviderState == port.ProviderHome {
+		e.Kind = domainbrowser.Accepted
+		if r.Binding.ProviderState == domainbrowser.ProviderHome {
 			e.ProviderConversationID = codecProviderCID
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = port.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = domainbrowser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
 	case 2:
-		e.Kind, e.ReplyID = port.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = domainbrowser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = port.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = domainbrowser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
 	default:
-		return &port.ObserveResponse{}, nil
+		return &domainbrowser.ObserveResponse{}, nil
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{e}}, nil
+	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
 
 func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, port.ConversationInput) {
@@ -77,13 +81,13 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := port.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderHome || prepared.ConversationID != "" {
+	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderHome || prepared.ConversationID != "" {
 		t.Fatal("new conversation did not prepare exact home", prepared, err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -147,7 +151,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderBound || prepared.ConversationID != codecProviderCID {
+	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderBound || prepared.ConversationID != codecProviderCID {
 		t.Fatal("followup lost adopted CID", prepared, err)
 	}
 	if err := second.Send(ctx, 100); err != nil {
@@ -312,7 +316,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := port.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -430,7 +434,7 @@ func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	publication := port.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: port.JournalRoot{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
+	publication := journal.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: journal.Root{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
 	var terminal int
 	for n, write := range original.Writes {
 		if write.Entry.Kind == "finish" {
@@ -445,15 +449,15 @@ func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing
 		t.Fatal("closed reference rejected", err)
 	}
 	for name, mutate := range map[string]func(*record){
-		"removed-terminal":   func(x *record) { x.Writes[terminal].Entry.ResultPublication = port.ResultPublication{} },
-		"removed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication = port.ResultPublication{} },
+		"removed-terminal":   func(x *record) { x.Writes[terminal].Entry.ResultPublication = journal.ResultPublication{} },
+		"removed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication = journal.ResultPublication{} },
 		"crossed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication.Digest[0]++ },
 		"wrong-root": func(x *record) {
 			x.Writes[terminal].Entry.ResultPublication.Root.Inode++
 			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
 		},
 		"missing-storage-root": func(x *record) {
-			x.Writes[terminal].Entry.ResultPublication.StorageRoot = port.JournalRoot{}
+			x.Writes[terminal].Entry.ResultPublication.StorageRoot = journal.Root{}
 			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
 		},
 		"not-terminal": func(x *record) { x.Writes[0].Entry.ResultPublication = publication },
@@ -488,7 +492,7 @@ func TestVersionTwoWithoutPublicationsKeepsCanonicalMeaning(t *testing.T) {
 		t.Fatal("legacy metadata was upgraded or reinterpreted", err)
 	}
 	for _, w := range old.Writes {
-		if w.Entry.ResultPublication != (port.ResultPublication{}) {
+		if w.Entry.ResultPublication != (journal.ResultPublication{}) {
 			t.Fatal("invented durable result")
 		}
 	}

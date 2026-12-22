@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/services/start"
+	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
@@ -39,7 +40,7 @@ func (s *steps) Resolve(port.ModelPolicy, port.ModelRequest, []port.BrowserModel
 	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
-	return &port.ModelSelectionCapture{Selection: port.Selection{ModelID: "model"}}, nil
+	return &port.ModelSelectionCapture{Selection: selection.Selection{ModelID: "model"}}, nil
 }
 
 func (s *steps) Open(port.AccountScope, port.AccountClock) (port.AccountOwner, error) {
@@ -49,7 +50,7 @@ func (s *steps) Open(port.AccountScope, port.AccountClock) (port.AccountOwner, e
 	return s, nil
 }
 
-func (s *steps) Approve(_ context.Context, id string, revision uint64, _ port.AccountObservation) (port.AccountGrant, error) {
+func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (port.AccountGrant, error) {
 	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
@@ -62,11 +63,11 @@ func (s *steps) Approve(_ context.Context, id string, revision uint64, _ port.Ac
 func (s *steps) Revision(context.Context) (uint64, error)       { return 0, nil }
 func (s *steps) Revoke(context.Context, uint64) (uint64, error) { return 0, nil }
 
-func (s *steps) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ port.AccountObservation, inspect func(port.AccountApproval) error) error {
+func (s *steps) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ approval.AccountObservation, inspect func(port.AccountApproval) error) error {
 	return inspect(port.AccountApproval{})
 }
 
-func (s *steps) Correlate(port.ModelSelectionCapture, port.AccountApproval, port.AccountObservation, uint64) (port.BrowserModel, error) {
+func (s *steps) Correlate(port.ModelSelectionCapture, port.AccountApproval, approval.AccountObservation, uint64) (port.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
@@ -162,7 +163,7 @@ func (s *silent) Capture(_ context.Context, cmd capability.CaptureModelCommand) 
 func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	s, consents := &steps{}, &silent{}
 	service := start.New(start.Dependencies{Resolver: s, Owners: s, Consent: consents, NewID: func() (string, error) { return "approval", nil }})
-	cmd := start.StartCommand{Scope: port.AccountScope{SessionID: "session"}, Observation: port.AccountObservation{PrincipalKey: "principal"}, Clock: s, Admission: s}
+	cmd := start.StartCommand{Scope: port.AccountScope{SessionID: "session"}, Observation: approval.AccountObservation{PrincipalKey: "principal"}, Clock: s, Admission: s}
 	out, err := service.Start(context.Background(), cmd)
 	var failure *start.Failure
 	if out != nil || err != start.ErrUnanswered || errors.As(err, &failure) || strings.Join(s.trace, " ") != "resolve open approve" {

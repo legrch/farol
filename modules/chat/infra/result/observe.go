@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 	"golang.org/x/sys/unix"
 )
@@ -67,7 +68,7 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if err != nil || !resultPhysical(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return nil, Refused
 	}
-	d.childIdentity = port.JournalRoot{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
+	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
 	if !validRoots(root.Identity, d.childIdentity) || d.checkRoots(true) != nil {
 		return nil, Refused
 	}
@@ -187,7 +188,7 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 }
 
 func (a *archiveDisk) record(ctx context.Context, key string) (*port.ArchivedReply, string, error) {
-	raw, err := archiveFile(ctx, a.d, key+".attempt", port.MaxResultRecordBytes)
+	raw, err := archiveFile(ctx, a.d, key+".attempt", journal.MaxResultRecordBytes)
 	if err != nil {
 		return nil, "", err
 	}

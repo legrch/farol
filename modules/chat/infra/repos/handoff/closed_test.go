@@ -12,6 +12,8 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // CPU-only fixtures reuse the normal codec and full-chain transition scanner.
@@ -27,7 +29,7 @@ func TestClosedInspectionPureHandoffEntireEmptyConsumedChain(t *testing.T) {
 			a = historyCycle(t, d, r, historyNextBinding(r.Publication.Binding, 3))
 		}
 		got, err := closedInspectionScan(context.Background(), roots, a.Consumption.Next, d.read)
-		if err != nil || got.Scope != a.Consumption.Next || got.NextBinding != a.Consumption.NextBinding || got.ParentRoot != roots.Parent.Identity || got.ChatRoot != roots.Chat.Identity || got.HeadDigest != a.HeadDigest || got.HeadStage != port.HandoffConsumed || len(got.Stages) != len(d.records) || d.fenced || d.calls != 0 {
+		if err != nil || got.Scope != a.Consumption.Next || got.NextBinding != a.Consumption.NextBinding || got.ParentRoot != roots.Parent.Identity || got.ChatRoot != roots.Chat.Identity || got.HeadDigest != a.HeadDigest || got.HeadStage != handoff.Consumed || len(got.Stages) != len(d.records) || d.fenced || d.calls != 0 {
 			t.Fatal("complete empty chain differs or storage mutated", got, err)
 		}
 		for index, raw := range d.records {
@@ -60,7 +62,7 @@ func TestClosedInspectionPureHandoffEntireEmptyConsumedChain(t *testing.T) {
 			v.Head.Digest[0]++
 			v.Head.EmptyRetirementChain = false
 			v.Head.Record.Publication.HandoffID = "changed"
-			v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, port.RetirementTurn{})
+			v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, journal.RetirementTurn{})
 			v.Head.Record.ACK.Publication.HandoffID = "changed"
 			v.Head.Record.Terminal.Publication.HandoffID = "changed"
 			*v.Head.Record.Terminal.ExitCode = 99
@@ -178,7 +180,7 @@ func TestClosedInspectionPureHandoffCallbackAndInput(t *testing.T) {
 			}
 		})
 	}
-	if err := WithClosedInspection(nil, Roots{}, port.JournalScope{}, nil); !errors.Is(err, Cancelled) {
+	if err := WithClosedInspection(nil, Roots{}, journal.Scope{}, nil); !errors.Is(err, Cancelled) {
 		t.Fatal("invalid input accepted", err)
 	}
 }
@@ -205,13 +207,13 @@ func TestInterruptedRetirementPureHandoffCompleteEmptyACKChain(t *testing.T) {
 			}
 		}
 		b := ack.Publication.Binding
-		scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+		scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 		chain, err := closedInspectionEmptyChainScan(context.Background(), roots, d.read)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, err := interruptedRetirementInspectionValue(roots, scope, chain)
-		if err != nil || got.Scope != scope || got.Publication != ack.Publication || got.HeadStage != port.HandoffAcknowledged || got.HeadDigest != sha256.Sum256(d.records[len(d.records)-1]) || len(got.Stages) != len(d.records) || got.Head == nil || got.Head.Record.Terminal != nil || got.Head.Record.Consumption != nil || got.NextBinding != (port.HandoffBinding{}) || got.AttemptID != "" || d.fenced || d.calls != 0 {
+		if err != nil || got.Scope != scope || got.Publication != ack.Publication || got.HeadStage != handoff.Acknowledged || got.HeadDigest != sha256.Sum256(d.records[len(d.records)-1]) || len(got.Stages) != len(d.records) || got.Head == nil || got.Head.Record.Terminal != nil || got.Head.Record.Consumption != nil || got.NextBinding != (handoff.Binding{}) || got.AttemptID != "" || d.fenced || d.calls != 0 {
 			t.Fatal("interrupted canonical chain differs", got, err)
 		}
 		if _, err := closedInspectionValue(roots, scope, chain); !errors.Is(err, Refused) {
@@ -223,7 +225,7 @@ func TestInterruptedRetirementPureHandoffCompleteEmptyACKChain(t *testing.T) {
 			t.Fatal(err)
 		}
 		v.Head.Record.ACK.Publication.HandoffID = "changed"
-		v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, port.RetirementTurn{})
+		v.Head.Record.Receipt.Write.Turns = append(v.Head.Record.Receipt.Write.Turns, journal.RetirementTurn{})
 		v.Stages[0].Digest[0]++
 		again, err := l.Observation()
 		if err != nil || !reflect.DeepEqual(again, got) || again.Head == got.Head || again.Head.Record == got.Head.Record || again.Head.Record.ACK == got.Head.Record.ACK {
@@ -240,7 +242,7 @@ func TestInterruptedRetirementPureHandoffRefusalsNeverPoison(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			d, roots, ack := acknowledgedInspectionPureFixture(t)
 			b := ack.Publication.Binding
-			scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+			scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
 			switch kind {
 			case "empty":
 				d.records = nil
@@ -278,7 +280,7 @@ func TestInterruptedRetirementPureHandoffRefusalsNeverPoison(t *testing.T) {
 						r = nextRecord(t, r)
 					}
 				}
-				scope = port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: a.Consumption.Next.BackendGeneration}
+				scope = journal.Scope{ProfileID: b.ProfileID, BackendGeneration: a.Consumption.Next.BackendGeneration}
 			case "malformed":
 				d.records[0] = []byte("{}")
 			case "noncanonical":
@@ -310,17 +312,17 @@ func TestInterruptedRetirementPureHandoffRefusalsNeverPoison(t *testing.T) {
 			}
 		})
 	}
-	if _, err := interruptedRetirementInspectionValue(Roots{}, port.JournalScope{}, closedInspectionChain{}); !errors.Is(err, Refused) {
+	if _, err := interruptedRetirementInspectionValue(Roots{}, journal.Scope{}, closedInspectionChain{}); !errors.Is(err, Refused) {
 		t.Fatal("nil chain accepted", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, c := range []context.Context{nil, ctx} {
-		if l, err := AcquireInterruptedRetirementInspection(c, Roots{}, port.JournalScope{}); l != nil || !errors.Is(err, Cancelled) {
+		if l, err := AcquireInterruptedRetirementInspection(c, Roots{}, journal.Scope{}); l != nil || !errors.Is(err, Cancelled) {
 			t.Fatal("cancelled input reached IO", err)
 		}
 	}
-	if l, err := AcquireInterruptedRetirementInspection(context.Background(), Roots{}, port.JournalScope{}); l != nil || !errors.Is(err, Invalid) {
+	if l, err := AcquireInterruptedRetirementInspection(context.Background(), Roots{}, journal.Scope{}); l != nil || !errors.Is(err, Invalid) {
 		t.Fatal("invalid input reached IO", err)
 	}
 }
@@ -332,7 +334,7 @@ func TestInterruptedRetirementPureHandoffLeaseFailureIsSticky(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := ack.Publication.Binding
-	got, err := interruptedRetirementInspectionValue(roots, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, chain)
+	got, err := interruptedRetirementInspectionValue(roots, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, chain)
 	if err != nil {
 		t.Fatal(err)
 	}

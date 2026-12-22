@@ -16,6 +16,9 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // selection is an admissible selection, its flags and its stdin bytes. These
@@ -23,11 +26,11 @@ import (
 // evidence.
 func selection(t *testing.T) ([]string, []byte, port.TerminatedProfileInput) {
 	t.Helper()
-	profile := port.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
-	parent := port.JournalRoot{Device: 11, Inode: 12, OwnerUID: 20}
-	root := port.JournalRoot{Device: 11, Inode: 13, OwnerUID: 20}
-	b := port.HandoffBinding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
-	selected := port.TerminatedProfileInput{Publication: port.HandoffPublication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]port.ComputerSettledRecord, 2)}
+	profile := recovery.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
+	parent := journal.Root{Device: 11, Inode: 12, OwnerUID: 20}
+	root := journal.Root{Device: 11, Inode: 13, OwnerUID: 20}
+	b := handoff.Binding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
+	selected := port.TerminatedProfileInput{Publication: handoff.Publication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
 	raw, err := json.Marshal(selected)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +188,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 					return errors.New("synthetic refusal")
 				}
 				if kind != "missing-visitor" {
-					v := port.TerminatedProfileInspection{Scope: port.JournalScope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
+					v := port.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
 					if err := visit(v); err != nil {
 						return err
 					}
@@ -223,10 +226,10 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 // observation is a fully populated visitor value and the exact line the
 // command writes for it under selected.
 func observation(selected port.TerminatedProfileInput) (port.TerminatedProfileInspection, string) {
-	v := port.TerminatedProfileInspection{Scope: port.JournalScope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
-		Computer: port.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: port.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: port.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
-		Access: port.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
-	v.Retained.Retained = [2]port.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
+	v := port.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
+		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: recovery.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
+		Access: recovery.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
+	v.Retained.Retained = [2]recovery.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
 	digest := func(b byte) string { return fmt.Sprintf("%02x", b) + strings.Repeat("00", 31) }
 	return v, `{"schema":"farol-terminated-profile-inspection/1","inspectionBuildId":` + strconv.Quote(build) + `,"profileId":` + strconv.Quote(selected.Profile.ProfileID) +
 		`,"profileRoot":{"device":"` + strconv.FormatUint(selected.Profile.Device, 10) + `","inode":"` + strconv.FormatUint(selected.Profile.Inode, 10) + `"}` +

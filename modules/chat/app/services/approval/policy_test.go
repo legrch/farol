@@ -22,7 +22,7 @@ type testClock struct {
 
 // The helpers keep each operation's values positional for the cases and refuse
 // a result that accompanies an error or is missing without one.
-func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen port.AccountObservation) (*Grant, error) {
+func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen domainapproval.AccountObservation) (*Grant, error) {
 	out, err := s.Approve(ctx, ApproveCommand{ApprovalID: id, ExpectedRevision: revision, Observation: seen})
 	if (err == nil) == (out == nil) {
 		panic("result and error")
@@ -70,8 +70,8 @@ type testGate struct {
 func (g *testGate) Lock()   { g.Mutex.Lock(); g.inside = true }
 func (g *testGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-func observation() port.AccountObservation {
-	return port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 10000, ExpiresAtMillis: 20000}
+func observation() domainapproval.AccountObservation {
+	return domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 10000, ExpiresAtMillis: 20000}
 }
 
 func fixture(t *testing.T) (*Service, *testGate, *testClock) {
@@ -101,7 +101,7 @@ func revision(t *testing.T, s *Service, want uint64) {
 	}
 }
 
-func refused(t *testing.T, g *Grant, ctx context.Context, scope port.AccountScope, id string, o port.AccountObservation, want error) {
+func refused(t *testing.T, g *Grant, ctx context.Context, scope port.AccountScope, id string, o domainapproval.AccountObservation, want error) {
 	t.Helper()
 	called := false
 	err := g.WithCurrent(ctx, scope, id, o, func(port.AccountApproval) error { called = true; return nil })
@@ -241,26 +241,28 @@ func TestFreshPrincipalEqualityAndNoImplicitRevocation(t *testing.T) {
 func TestInvalidAndStaleObservationsDoNotReplaceApproval(t *testing.T) {
 	cases := []struct {
 		name string
-		edit func(*port.AccountObservation)
+		edit func(*domainapproval.AccountObservation)
 		code domainapproval.Code
 	}{
-		{"unknown", func(o *port.AccountObservation) { o.State = "unknown" }, domainapproval.Unavailable},
-		{"unknown-empty", func(o *port.AccountObservation) { *o = port.AccountObservation{State: "unknown"} }, domainapproval.Unavailable},
-		{"state", func(o *port.AccountObservation) { o.State = "other" }, domainapproval.Invalid},
-		{"source", func(o *port.AccountObservation) { o.Source = "other" }, domainapproval.Invalid},
-		{"principal-short", func(o *port.AccountObservation) { o.PrincipalKey = "a" }, domainapproval.Invalid},
-		{"principal-uppercase", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, domainapproval.Invalid},
-		{"principal-nonhex", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, domainapproval.Invalid},
-		{"principal-unicode", func(o *port.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, domainapproval.Invalid},
-		{"zero", func(o *port.AccountObservation) { o.ObservedAtMillis = 0 }, domainapproval.Invalid},
-		{"unsafe-observed", func(o *port.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"unsafe-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"overflow", func(o *port.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = ^uint64(0)-1, ^uint64(0) }, domainapproval.Invalid},
-		{"same-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, domainapproval.Invalid},
-		{"zero-expiry", func(o *port.AccountObservation) { o.ExpiresAtMillis = 0 }, domainapproval.Invalid},
-		{"future", func(o *port.AccountObservation) { o.ObservedAtMillis++ }, domainapproval.Stale},
-		{"expired", func(o *port.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, domainapproval.Stale},
-		{"old", func(o *port.AccountObservation) { o.ObservedAtMillis = 4999 }, domainapproval.Stale},
+		{"unknown", func(o *domainapproval.AccountObservation) { o.State = "unknown" }, domainapproval.Unavailable},
+		{"unknown-empty", func(o *domainapproval.AccountObservation) { *o = domainapproval.AccountObservation{State: "unknown"} }, domainapproval.Unavailable},
+		{"state", func(o *domainapproval.AccountObservation) { o.State = "other" }, domainapproval.Invalid},
+		{"source", func(o *domainapproval.AccountObservation) { o.Source = "other" }, domainapproval.Invalid},
+		{"principal-short", func(o *domainapproval.AccountObservation) { o.PrincipalKey = "a" }, domainapproval.Invalid},
+		{"principal-uppercase", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, domainapproval.Invalid},
+		{"principal-nonhex", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, domainapproval.Invalid},
+		{"principal-unicode", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, domainapproval.Invalid},
+		{"zero", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 0 }, domainapproval.Invalid},
+		{"unsafe-observed", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
+		{"unsafe-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
+		{"overflow", func(o *domainapproval.AccountObservation) {
+			o.ObservedAtMillis, o.ExpiresAtMillis = ^uint64(0)-1, ^uint64(0)
+		}, domainapproval.Invalid},
+		{"same-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, domainapproval.Invalid},
+		{"zero-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = 0 }, domainapproval.Invalid},
+		{"future", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis++ }, domainapproval.Stale},
+		{"expired", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, domainapproval.Stale},
+		{"old", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 4999 }, domainapproval.Stale},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

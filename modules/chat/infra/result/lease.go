@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -20,7 +20,7 @@ type ClosedLease struct {
 	failure, closeErr error
 }
 
-func AcquireClosedInspection(ctx context.Context, root Root, scope port.JournalScope) (*ClosedLease, error) {
+func AcquireClosedInspection(ctx context.Context, root Root, scope journal.Scope) (*ClosedLease, error) {
 	if nilContext(ctx) || ctx.Err() != nil || !opaque.Valid(root.ProfileID) || !opaque.Valid(scope.BackendGeneration) || scope.ProfileID != root.ProfileID || root.Identity.Device == 0 || root.Identity.Inode == 0 {
 		return nil, Invalid
 	}

@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // journalOpenings records what the handoff owner asked the journal to do.
 type journalOpenings struct {
 	creates, succeeds int
-	scope             port.JournalScope
+	scope             journal.Scope
 	proof             port.CleanRetirement
 	fail              error
 }
@@ -21,7 +23,7 @@ func (j *journalOpenings) Create(context.Context) error {
 	return j.fail
 }
 
-func (j *journalOpenings) Succeed(_ context.Context, scope port.JournalScope, proof port.CleanRetirement) error {
+func (j *journalOpenings) Succeed(_ context.Context, scope journal.Scope, proof port.CleanRetirement) error {
 	j.succeeds++
 	j.scope, j.proof = scope, proof
 	return j.fail
@@ -128,7 +130,7 @@ func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 		t.Fatal("successor", out, err, journal.succeeds)
 	}
 	record := m.head.Record
-	if record.Stage != port.HandoffConsumed || *record.Consumption != consumption() || out.History == nil || out.History.anchor.HeadDigest != m.head.Digest {
+	if record.Stage != handoff.Consumed || *record.Consumption != consumption() || out.History == nil || out.History.anchor.HeadDigest != m.head.Digest {
 		t.Fatal("consumption or history lost", record.Stage, out.History)
 	}
 }

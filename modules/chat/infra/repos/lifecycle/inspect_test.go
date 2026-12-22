@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -64,7 +65,7 @@ func TestLifecycleInspectionCanonicalClassification(t *testing.T) {
 					wantWrites, wantTurns = 2, 2
 				}
 			case "empty_retirement":
-				value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 			case "terminal", "terminal_retirement":
 				r, p, owner, _ := liveFixture(t, false)
 				if name == "terminal_retirement" {
@@ -225,7 +226,7 @@ func TestLifecycleInspectionRejectsNoncanonicalScopeRootAndOverflow(t *testing.T
 		t.Fatal("retirement record overflow", got, err)
 	}
 	value = inspectionEmptyRecord()
-	value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+	value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 	value.Retirement.Revision++
 	// Bypass the encoder to challenge the production decoder's semantic checks.
 	raw, _ = json.Marshal(value)

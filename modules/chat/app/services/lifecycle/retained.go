@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -91,12 +95,12 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 	}
 	// The old record has no Required mask. A known effort observation cannot be
 	// weakened to optional; models without an effort control remain supported.
-	minimum := port.RequiredControls{Model: true, Effort: v.Observed.Effort.Known(), Mode: v.Requested.Mode != "", Connector: v.Requested.ToolsEnabled}
+	minimum := selection.RequiredControls{Model: true, Effort: v.Observed.Effort.Known(), Mode: v.Requested.Mode != "", Connector: v.Requested.ToolsEnabled}
 	if !v.Observed.Matches(v.Requested, minimum) || !input.Required.Valid(input.Selection) || (minimum.Effort && !input.Required.Effort) {
 		return nil, Mismatch
 	}
 	r := &retainedContinuation{witness: witness, view: v}
-	target := port.ConversationTarget{Mode: port.OwnedSaved, Required: input.Required, ConversationID: v.ProviderConversationID, PreviousUserTurnID: v.ProviderUserTurnID, PreviousReplyID: v.ProviderReplyID, Selection: input.Selection, Resolution: input.Resolution}
+	target := conversation.Target{Mode: conversation.OwnedSaved, Required: input.Required, ConversationID: v.ProviderConversationID, PreviousUserTurnID: v.ProviderUserTurnID, PreviousReplyID: v.ProviderReplyID, Selection: input.Selection, Resolution: input.Resolution}
 	guard := func(ctx context.Context, current port.SendCurrent) error {
 		if err := r.current(ctx); err != nil {
 			return err
@@ -119,14 +123,14 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 
 // Ordinary new/follow intent digests retain their existing representation.
 // Retained lineage is bound to the new turn without serializing its payload.
-func (s *Service) conversationDigest(binding port.TurnBinding, target port.ConversationTarget, prompt string, r *retainedContinuation) (string, error) {
+func (s *Service) conversationDigest(binding turn.TurnBinding, target conversation.Target, prompt string, r *retainedContinuation) (string, error) {
 	if r == nil {
 		return s.intentDigest(binding, target, prompt)
 	}
 	bytes, err := json.Marshal(struct {
 		Version     int
-		Binding     port.TurnBinding
-		Target      port.ConversationTarget
+		Binding     turn.TurnBinding
+		Target      conversation.Target
 		Prompt      string
 		Predecessor port.HistoryPredecessorView
 	}{2, binding, target, prompt, r.view})
@@ -176,19 +180,19 @@ func (c *retainedSendCurrent) inspect(ctx context.Context, callback func() error
 	return callbackErr
 }
 
-func (c *retainedSendCurrent) WithCurrent(ctx context.Context, inspect func(port.TurnBinding) error) error {
+func (c *retainedSendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
 	return c.inspect(ctx, func() error { return c.current.WithCurrent(ctx, inspect) })
 }
 
-func (c *retainedSendCurrent) AccountSnapshot(ctx context.Context) (port.AccountObservation, error) {
-	var out port.AccountObservation
+func (c *retainedSendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
+	var out approval.AccountObservation
 	err := c.inspect(ctx, func() error {
 		var err error
 		out, err = c.current.AccountSnapshot(ctx)
 		return err
 	})
 	if err != nil {
-		return port.AccountObservation{}, err
+		return approval.AccountObservation{}, err
 	}
 	return out, nil
 }

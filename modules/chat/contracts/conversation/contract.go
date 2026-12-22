@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/output"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
@@ -215,16 +216,16 @@ func (h *Handle) AcknowledgeFrame(ctx context.Context, sequence uint64) (string,
 func toInput(i Input) port.ConversationInput {
 	return port.ConversationInput{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
 }
-func toBinding(b Binding) port.TurnBinding {
-	return port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func toBinding(b Binding) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
-func fromBinding(b port.TurnBinding) Binding {
+func fromBinding(b turn.TurnBinding) Binding {
 	return Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
-func toSelection(s Selection) port.Selection {
-	return port.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
+func toSelection(s Selection) selection.Selection {
+	return selection.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
-func fromSelection(s port.Selection) Selection {
+func fromSelection(s selection.Selection) Selection {
 	return Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
 
@@ -275,10 +276,10 @@ type SelectionEvidence struct {
 	EvidenceID        string
 }
 
-func toResolution(r ModelResolution) port.ModelResolution {
-	return port.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: toSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+func toResolution(r ModelResolution) selection.ModelResolution {
+	return selection.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: toSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
 }
-func fromEvidence(e port.SelectionEvidence) SelectionEvidence {
+func fromEvidence(e selection.Evidence) SelectionEvidence {
 	r := e.Resolution
 	return SelectionEvidence{Requested: fromSelection(e.Requested), Resolution: ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: fromSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}, ResolutionSource: e.ResolutionSource, Admitted: fromSelection(e.Admitted), AdmissionSource: e.AdmissionSource, PinnedSource: e.PinnedSource, Observed: fromFacts(e.Observed), ObservationSource: e.ObservationSource, EvidenceID: e.EvidenceID}
 }
@@ -290,12 +291,12 @@ type SelectionFacts struct {
 	ObservedAtMillis               uint64
 }
 
-func toRequired(v RequiredControls) port.RequiredControls {
-	return port.RequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
+func toRequired(v RequiredControls) selection.RequiredControls {
+	return selection.RequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
 }
-func fromFact(v port.ControlFact) ControlFact {
+func fromFact(v selection.ControlFact) ControlFact {
 	return ControlFact{Value: v.Value, Literal: v.Literal, Source: string(v.Source)}
 }
-func fromFacts(v port.SelectionFacts) SelectionFacts {
+func fromFacts(v selection.Facts) SelectionFacts {
 	return SelectionFacts{Model: fromFact(v.Model), Effort: fromFact(v.Effort), Mode: fromFact(v.Mode), Connector: fromFact(v.Connector), ObservedAtMillis: v.ObservedAtMillis}
 }

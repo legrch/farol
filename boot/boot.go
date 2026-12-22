@@ -21,6 +21,7 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
@@ -199,7 +200,7 @@ func (r *NativeRuntime) compose(ctx context.Context, launch launchcommand.Launch
 	if _, _, err := r.profile.Roots(); err != nil {
 		return err
 	}
-	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
+	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
 	err = r.composeChat(ctx, lifetime, launch, chat, scope, peer, r.fresh.StoreMode(launch.StoreMode))
 	if err != nil {

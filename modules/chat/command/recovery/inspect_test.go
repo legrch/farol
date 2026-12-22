@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 const (
@@ -65,7 +66,7 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 			t.Fatalf("deadline %v, %v after %d reads", deadline, ok, c.reads)
 		}
 		got = cmd
-		v := port.EmptyRecoveryInspection{HandoffSteps: 2, Access: port.ComputerAccessInspection{Digest: [32]byte{1}}, InterruptedRetained: &port.ComputerInterruptedInspection{Retained: [5]port.ComputerRetainedRecord{{Key: "k", SHA256: "s"}}}}
+		v := port.EmptyRecoveryInspection{HandoffSteps: 2, Access: domainrecovery.ComputerAccessInspection{Digest: [32]byte{1}}, InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{{Key: "k", SHA256: "s"}}}}
 		v.Plan.Selection.Current.BackendGeneration = "g"
 		return &recovery.InspectResult{}, cmd.Visit(v)
 	}}
@@ -73,7 +74,7 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 	if code := RunInspect(d, flags(devRoot), bytes.NewBufferString(`{"OwnerID":"owner"}`), &out, &diagnostics); code != 0 || diagnostics.Len() != 0 {
 		t.Fatalf("Inspect = %d, %q", code, diagnostics.String())
 	}
-	if got.Input.OwnerID != "owner" || got.Input.Profile != (port.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
+	if got.Input.OwnerID != "owner" || got.Input.Profile != (domainrecovery.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
 		t.Fatalf("selection = %+v", got.Input)
 	}
 	want := `{"schema":"farol-empty-recovery-inspection/1","inspectionBuildId":"build-1","profileId":"p1","observedChatGeneration":"g","chatHandoffSha256":"0000000000000000000000000000000000000000000000000000000000000000","chatLifecycleSha256":"0000000000000000000000000000000000000000000000000000000000000000","computerAccessSha256":"0100000000000000000000000000000000000000000000000000000000000000","emptyHandoffSteps":2,"retainedMutationResults":[{"key":"k","sha256":"s"},{"key":"","sha256":""},{"key":"","sha256":""},{"key":"","sha256":""},{"key":"","sha256":""}],"recoveryAuthorized":false}` + "\n"
@@ -83,15 +84,15 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 }
 
 func TestInspectProjectsEachRetainedVariant(t *testing.T) {
-	record := port.ComputerRetainedRecord{Key: "a", SHA256: "1"}
+	record := domainrecovery.ComputerRetainedRecord{Key: "a", SHA256: "1"}
 	for name, c := range map[string]struct {
 		v     port.EmptyRecoveryInspection
 		count int
 	}{
-		"settled":     {port.EmptyRecoveryInspection{Retained: port.ComputerSettledInspection{Retained: [2]port.ComputerRetainedRecord{record}}}, 2},
-		"interrupted": {port.EmptyRecoveryInspection{InterruptedRetained: &port.ComputerInterruptedInspection{Retained: [5]port.ComputerRetainedRecord{record}}}, 5},
-		"preserved":   {port.EmptyRecoveryInspection{PreservedRetained: &port.ComputerPreservedInspection{Retained: []port.ComputerRetainedRecord{record}}}, 1},
-		"empty":       {port.EmptyRecoveryInspection{EmptyRetained: &port.ComputerEmptyInspection{}}, 0},
+		"settled":     {port.EmptyRecoveryInspection{Retained: domainrecovery.ComputerSettledInspection{Retained: [2]domainrecovery.ComputerRetainedRecord{record}}}, 2},
+		"interrupted": {port.EmptyRecoveryInspection{InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{record}}}, 5},
+		"preserved":   {port.EmptyRecoveryInspection{PreservedRetained: &domainrecovery.ComputerPreservedInspection{Retained: []domainrecovery.ComputerRetainedRecord{record}}}, 1},
+		"empty":       {port.EmptyRecoveryInspection{EmptyRetained: &domainrecovery.ComputerEmptyInspection{}}, 0},
 	} {
 		got := project(build, "p1", c.v).Retained
 		if len(got) != c.count || got == nil || c.count > 0 && got[0] != (retained{"a", "1"}) {

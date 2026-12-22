@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
@@ -39,7 +40,7 @@ func (s *Service) discover(ctx context.Context, in port.PreservedRecoveryInput, 
 		return err
 	}
 	// Capture the complete caller selection before any native observation.
-	in.Mutations = append([]port.ComputerOwnerRecord(nil), in.Mutations...)
+	in.Mutations = append([]recovery.ComputerOwnerRecord(nil), in.Mutations...)
 	scope, err := s.scope(ctx, in)
 	if err != nil || ctx.Err() != nil {
 		return errors.Join(err, ctx.Err())
@@ -63,7 +64,7 @@ func (s *Service) discoverable(in port.PreservedRecoveryInput) bool {
 // canonical observation. Only the existing lifecycle decoder derives the
 // generation. An unknown close, changed root or expired original budget
 // publishes no scope.
-func (s *Service) scope(ctx context.Context, in port.PreservedRecoveryInput) (scope port.JournalScope, result error) {
+func (s *Service) scope(ctx context.Context, in port.PreservedRecoveryInput) (scope domainjournal.Scope, result error) {
 	qualified, err := s.deps.Profiles.Qualify(in.Profile)
 	if err != nil {
 		return scope, err
@@ -78,8 +79,8 @@ func (s *Service) scope(ctx context.Context, in port.PreservedRecoveryInput) (sc
 	if err != nil {
 		return scope, err
 	}
-	parent := port.JournalRoot{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
-	identity := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	parent := domainjournal.Root{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
+	identity := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	if in.Selection.Current.ParentRoot != parent || in.Selection.Current.ChatRoot != identity {
 		return scope, archive.Refused
 	}

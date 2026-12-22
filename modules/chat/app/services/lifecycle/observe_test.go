@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 )
 
 func TestLateObservationCancellationCannotPublish(t *testing.T) {
@@ -14,7 +14,7 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
-	b.observeHook = func(port.ObserveRequest) {
+	b.observeHook = func(browser.ObserveRequest) {
 		if err := c.Cancel(context.Background()); err != Unsettled {
 			t.Fatalf("cancel=%v", err)
 		}

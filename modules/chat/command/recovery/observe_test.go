@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 const observeUnconfirmed = "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"
@@ -92,7 +93,7 @@ func TestInspectionWritesTheObservedSelectionAfterTheService(t *testing.T) {
 		if code != 0 || diagnostics != "" || calls != 1 || out.String() != want {
 			t.Fatalf("%s: exit %d, %q, %d calls, output %s", entry.name, code, diagnostics, calls, out.String())
 		}
-		if input.OwnerID != "owner" || input.Profile != (port.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
+		if input.OwnerID != "owner" || input.Profile != (recovery.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
 			t.Fatalf("%s: input %+v", entry.name, input)
 		}
 	}

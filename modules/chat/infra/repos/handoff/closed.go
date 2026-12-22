@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -14,13 +16,13 @@ import (
 // Persisted stage/binding data
 // is not live origin, drain, recovery, admission or replay authority.
 type ClosedInspection struct {
-	Scope       port.JournalScope
-	ParentRoot  port.JournalRoot
-	ChatRoot    port.JournalRoot
+	Scope       journal.Scope
+	ParentRoot  journal.Root
+	ChatRoot    journal.Root
 	HeadDigest  [32]byte
-	HeadStage   port.HandoffStage
-	Publication port.HandoffPublication
-	NextBinding port.HandoffBinding
+	HeadStage   handoff.Stage
+	Publication handoff.Publication
+	NextBinding handoff.Binding
 	AttemptID   string
 	Stages      []ClosedInspectionStage
 	// Head is the exact canonical empty record for the internal boot callback.
@@ -33,7 +35,7 @@ type ClosedInspection struct {
 // never a retirement receipt, Turn origin, prompt, result body or cleanup proof.
 type ClosedInspectionStage struct {
 	Index  int
-	Stage  port.HandoffStage
+	Stage  handoff.Stage
 	Digest [32]byte
 }
 
@@ -43,7 +45,7 @@ type ClosedInspectionStage struct {
 // creates, writes, deletes, syncs and poisons nothing. Metadata is provisional
 // until nil return. The callback must not mutate or relocate inspected storage;
 // no caller-supplied recheck or descriptor/relocation authority is exported.
-func WithClosedInspection(ctx context.Context, roots Roots, scope port.JournalScope, inspect func(ClosedInspection) error) error {
+func WithClosedInspection(ctx context.Context, roots Roots, scope journal.Scope, inspect func(ClosedInspection) error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail(Cancelled, false)
 	}
@@ -78,7 +80,7 @@ type closedInspectionChain struct {
 func closedInspectionEmptyChainScan(ctx context.Context, roots Roots, read func(context.Context, int) ([]byte, bool, error)) (closedInspectionChain, error) {
 	s := &owner{roots: roots, disk: closedInspectionReader{readRecord: read}}
 	stages := make([]ClosedInspectionStage, 0)
-	head, _, _, err := s.scanEach(ctx, func(r port.HandoffRecord) error {
+	head, _, _, err := s.scanEach(ctx, func(r handoff.Record) error {
 		if len(r.Receipt.Write.Turns) != 0 {
 			return fail(Refused, false)
 		}
@@ -98,7 +100,7 @@ func closedInspectionEmptyChainScan(ctx context.Context, roots Roots, read func(
 	return closedInspectionChain{head: head, stages: stages}, nil
 }
 
-func closedInspectionScan(ctx context.Context, roots Roots, scope port.JournalScope, read func(context.Context, int) ([]byte, bool, error)) (ClosedInspection, error) {
+func closedInspectionScan(ctx context.Context, roots Roots, scope journal.Scope, read func(context.Context, int) ([]byte, bool, error)) (ClosedInspection, error) {
 	chain, err := closedInspectionEmptyChainScan(ctx, roots, read)
 	if err != nil {
 		return ClosedInspection{}, err
@@ -106,9 +108,9 @@ func closedInspectionScan(ctx context.Context, roots Roots, scope port.JournalSc
 	return closedInspectionValue(roots, scope, chain)
 }
 
-func closedInspectionValue(roots Roots, scope port.JournalScope, chain closedInspectionChain) (ClosedInspection, error) {
+func closedInspectionValue(roots Roots, scope journal.Scope, chain closedInspectionChain) (ClosedInspection, error) {
 	head := chain.head
-	if head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != port.HandoffConsumed || head.Record.Consumption == nil || head.Record.Consumption.Next != scope {
+	if head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != handoff.Consumed || head.Record.Consumption == nil || head.Record.Consumption.Next != scope {
 		return ClosedInspection{}, fail(Refused, false)
 	}
 	c := head.Record.Consumption
@@ -117,14 +119,14 @@ func closedInspectionValue(roots Roots, scope port.JournalScope, chain closedIns
 		NextBinding: c.NextBinding, AttemptID: c.AttemptID, Stages: chain.stages, Head: copyClosedInspectionHead(head)}, nil
 }
 
-func interruptedRetirementInspectionValue(roots Roots, scope port.JournalScope, chain closedInspectionChain) (ClosedInspection, error) {
+func interruptedRetirementInspectionValue(roots Roots, scope journal.Scope, chain closedInspectionChain) (ClosedInspection, error) {
 	h := chain.head
 	if h == nil || h.Record == nil || !h.EmptyRetirementChain {
 		return ClosedInspection{}, fail(Refused, false)
 	}
 	r := h.Record
 	b := r.Publication.Binding
-	if r.Stage != port.HandoffAcknowledged || r.Origin != port.HandoffLiveOwner || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil || (port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope || b.ParentRoot != roots.Parent.Identity || b.ChatRoot != roots.Chat.Identity {
+	if r.Stage != handoff.Acknowledged || r.Origin != handoff.LiveOwner || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil || (journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope || b.ParentRoot != roots.Parent.Identity || b.ChatRoot != roots.Chat.Identity {
 		return ClosedInspection{}, fail(Refused, false)
 	}
 	return ClosedInspection{Scope: scope, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity,
@@ -138,7 +140,7 @@ func copyClosedInspectionHead(head *port.HandoffHead) *port.HandoffHead {
 	}
 	copy := *head
 	if head.Record != nil {
-		record := port.CopyHandoff(*head.Record)
+		record := handoff.CopyRecord(*head.Record)
 		copy.Record = &record
 	}
 	return &copy

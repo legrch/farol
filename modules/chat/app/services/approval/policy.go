@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 )
 
 const maxSafeMillis = uint64(1<<53 - 1)
@@ -21,7 +22,7 @@ const maxSafeMillis = uint64(1<<53 - 1)
 // its dedicated injected Gate; no concrete synchronization belongs to app.
 type Service struct {
 	scope    port.AccountScope
-	gate     port.Gate
+	gate     domainowner.Gate
 	clock    port.AccountClock
 	revision uint64
 	current  *Grant
@@ -36,7 +37,7 @@ type Grant struct {
 	approval port.AccountApproval
 }
 
-func New(scope port.AccountScope, gate port.Gate, clock port.AccountClock) (*Service, error) {
+func New(scope port.AccountScope, gate domainowner.Gate, clock port.AccountClock) (*Service, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
 		return nil, domainapproval.Invalid
 	}
@@ -72,7 +73,7 @@ func (s *Service) ready(ctx context.Context) error {
 // fresh samples a high-water clock; subtraction is safe only after ordering and
 // safe-integer checks. Rollback is refused, including between callback samples.
 // Failed observations may advance the clock watermark, never approval state.
-func (s *Service) fresh(observation port.AccountObservation) error {
+func (s *Service) fresh(observation domainapproval.AccountObservation) error {
 	switch observation.State {
 	case "unknown":
 		return domainapproval.Unavailable
@@ -100,7 +101,7 @@ func (s *Service) fresh(observation port.AccountObservation) error {
 type ApproveCommand struct {
 	ApprovalID       string
 	ExpectedRevision uint64
-	Observation      port.AccountObservation
+	Observation      domainapproval.AccountObservation
 }
 
 // ApproveResult holds the private grant; only its own service accepts it.
@@ -211,7 +212,7 @@ func (g *Grant) Present() bool { return g != nil }
 // it must not reacquire an earlier gate. This cannot attest later provider work.
 // Callback errors are classified, never disclose callback/input content, and
 // imply no success. Recheck cancellation/current/time even after callback failure.
-func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approvalID string, observation port.AccountObservation, inspect func(port.AccountApproval) error) error {
+func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approvalID string, observation domainapproval.AccountObservation, inspect func(port.AccountApproval) error) error {
 	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
 		return domainapproval.Invalid
 	}

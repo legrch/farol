@@ -15,6 +15,8 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -145,7 +147,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 		t.Fatal(err)
 	}
 	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner}
-	runtime.composeRetirement(nil, chatport.HandoffBinding{})
+	runtime.composeRetirement(nil, handoff.Binding{})
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)
@@ -318,7 +320,7 @@ type lostHandoffStore struct {
 	fences int
 }
 
-func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record chatport.HandoffRecord) (*chatport.HandoffHead, error) {
+func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*chatport.HandoffHead, error) {
 	if _, err := s.nativeReadHandoffStore.Publish(ctx, expected, record); err != nil {
 		return nil, err
 	}
@@ -333,7 +335,7 @@ func (s *lostHandoffStore) Fence(context.Context) error {
 // refusingRetirementJournal loses the retirement publication of the journal.
 type refusingRetirementJournal struct{ *nativeReadRetirementJournal }
 
-func (j refusingRetirementJournal) Retire(context.Context, chatport.RetirementWrite) (*chatport.RetirementReceipt, error) {
+func (j refusingRetirementJournal) Retire(context.Context, domainjournal.RetirementWrite) (*domainjournal.RetirementReceipt, error) {
 	j.retireCalls++
 	return nil, errors.New("retirement reply lost")
 }
@@ -375,7 +377,7 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
 	journal, store := nativeReadEmptyRetirement(t, f)
 	peer := f.source.publication.ingress.peer
-	scope := chatport.JournalScope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
 	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
 	if err != nil {
 		t.Fatal(err)
@@ -445,7 +447,7 @@ func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner, handoffRepo: &handoffrepo.Repository{}}
-	runtime.composeRetirement(nil, chatport.HandoffBinding{})
+	runtime.composeRetirement(nil, handoff.Binding{})
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)

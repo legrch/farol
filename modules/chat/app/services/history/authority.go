@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -22,7 +23,7 @@ import (
 // revokes all of them and every lease they issued.
 type Authority struct{ state *state }
 type state struct {
-	gate     port.Gate
+	gate     owner.Gate
 	lifetime context.Context
 	scope    port.HistoryReadScope
 	qualify  func() error
@@ -34,7 +35,7 @@ type lease struct{ owner *state }
 // adapter's physical qualification of the profile root; New runs it once and
 // every admission and inspection runs it again. The gate is dedicated to this
 // authority.
-func New(lifetime context.Context, scope port.HistoryReadScope, gate port.Gate, qualify func() error) (*Authority, error) {
+func New(lifetime context.Context, scope port.HistoryReadScope, gate owner.Gate, qualify func() error) (*Authority, error) {
 	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil || qualify == nil {
 		return nil, errors.New("chat_history_authority_invalid")
 	}

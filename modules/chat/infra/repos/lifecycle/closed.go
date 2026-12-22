@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -13,18 +13,18 @@ import (
 // retirement or permission to repeat an unknown operation. Incarnations includes
 // only the recorded generation history, not an inventory of the profile.
 type ClosedInspection struct {
-	Scope          port.JournalScope
-	Root           port.JournalRoot
+	Scope          journal.Scope
+	Root           journal.Root
 	SnapshotDigest [32]byte
 	Version        int
 	Revision       uint64
 	Incarnations   []string
-	Retirement     *port.RetirementWrite `json:"-"`
+	Retirement     *journal.RetirementWrite `json:"-"`
 }
 
 // Reuse the existing canonical decoder and inspection policy, then copy the
 // actual empty retirement write. Never reconstruct a receipt from diagnostics.
-func interruptedRetirementInspectionMetadata(raw []byte, root Root, scope port.JournalScope, limits Limits) (ClosedInspection, error) {
+func interruptedRetirementInspectionMetadata(raw []byte, root Root, scope journal.Scope, limits Limits) (ClosedInspection, error) {
 	value, err := inspectRecord(raw, root, limits)
 	if err != nil {
 		return ClosedInspection{}, err
@@ -40,7 +40,7 @@ func interruptedRetirementInspectionMetadata(raw []byte, root Root, scope port.J
 	if w == nil || w.Scope != scope || w.Root != value.Root || w.PreviousRevision != 0 || w.Revision != 1 || w.Turns == nil || len(w.Turns) != 0 {
 		return ClosedInspection{}, failure(Refused, false)
 	}
-	retirement := port.CopyRetirement(*w)
+	retirement := journal.CopyRetirement(*w)
 	return ClosedInspection{Scope: value.Scope, Root: value.Root, SnapshotDigest: value.SnapshotDigest,
 		Version: value.Version, Revision: w.Revision, Incarnations: append([]string(nil), value.Incarnations...), Retirement: &retirement}, nil
 }
@@ -48,7 +48,7 @@ func interruptedRetirementInspectionMetadata(raw []byte, root Root, scope port.J
 func copyClosedInspection(value ClosedInspection) ClosedInspection {
 	value.Incarnations = append([]string(nil), value.Incarnations...)
 	if value.Retirement != nil {
-		w := port.CopyRetirement(*value.Retirement)
+		w := journal.CopyRetirement(*value.Retirement)
 		value.Retirement = &w
 	}
 	return value
@@ -60,7 +60,7 @@ func copyClosedInspection(value ClosedInspection) ClosedInspection {
 // Callback metadata is provisional until this function returns nil, and conveys
 // no ongoing lock after return. The callback must not mutate inspected storage.
 // Limits cannot exceed the existing boot budget (1 MiB, 4096 records).
-func WithClosedInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits, inspect func(ClosedInspection) error) error {
+func WithClosedInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits, inspect func(ClosedInspection) error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return failure(Cancelled, false)
 	}
@@ -70,7 +70,7 @@ func WithClosedInspection(ctx context.Context, root Root, scope port.JournalScop
 	return withClosedInspection(ctx, root, scope, limits, inspect)
 }
 
-func closedInspectionMetadata(value *Inspection, scope port.JournalScope) (ClosedInspection, error) {
+func closedInspectionMetadata(value *Inspection, scope journal.Scope) (ClosedInspection, error) {
 	if value == nil || value.Scope != scope || value.WriteCount != 0 || value.TurnCount != 0 || value.PlanCount != 0 || value.Retirement != nil {
 		return ClosedInspection{}, failure(Refused, false)
 	}

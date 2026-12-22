@@ -17,17 +17,21 @@ import (
 	"testing"
 	"time"
 
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/pkg/profile"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -109,7 +113,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		}
 	}
 	peer := &retainedNativePeer{t: t, runtime: runtime}
-	input := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
+	input := chatport.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
 	ctx := context.Background()
 	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: input})
 	if err != nil {
@@ -165,7 +169,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation"}
+	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation"}
 	h, err := handoffrepo.AcquirePreservationInspection(bounded, handoffRoots(launch, chat), scope)
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +235,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		digest := sha256.Sum256(record)
 		expected = []mutationrepo.ExpectedOwnerRecord{{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: binding}}
 	}
-	in := preservedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]chatport.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
+	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
 	return in, workspace
 }
 
@@ -346,7 +350,7 @@ func TestPreservedProfileNativePreparationArchivesUnknownWithoutOldRetirement(t 
 		t.Fatal(err)
 	}
 	calls := 0
-	ack, err := preparePreservedProfileRecovery(ctx, in, func(p chatport.HandoffPublication) error {
+	ack, err := preparePreservedProfileRecovery(ctx, in, func(p handoff.Publication) error {
 		calls++
 		if p.Binding.BackendGeneration != in.Selection.Next.BackendGeneration || p.Binding.ChatRoot == in.Selection.Current.ChatRoot || p.Binding.HostLifetimeID != in.Selection.HostLifetimeID {
 			t.Fatal("new maintenance attributed to original lifetime")
@@ -366,7 +370,7 @@ func TestPreservedProfileNativePreparationArchivesUnknownWithoutOldRetirement(t 
 		t.Fatal("pending fence removed before real terminal", err)
 	}
 	before := recoverySnapshot(t, in.Profile.Root)
-	if _, err := preparePreservedProfileRecovery(ctx, in, func(chatport.HandoffPublication) error { t.Fatal("second maintenance initiated"); return nil }); err == nil {
+	if _, err := preparePreservedProfileRecovery(ctx, in, func(handoff.Publication) error { t.Fatal("second maintenance initiated"); return nil }); err == nil {
 		t.Fatal("original maintenance replayed")
 	}
 	if !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {
@@ -418,7 +422,7 @@ func TestPreservedProfileNativeUnconfirmedInitiatingACKKeepsFence(t *testing.T) 
 				t.Fatal(err)
 			}
 			calls := 0
-			ack, err := preparePreservedProfileRecovery(parent, in, func(chatport.HandoffPublication) error {
+			ack, err := preparePreservedProfileRecovery(parent, in, func(handoff.Publication) error {
 				calls++
 				if fault == "ack-lost" {
 					return errors.New("initiating ACK unavailable")
@@ -480,7 +484,7 @@ func TestPreservedProfileNativePriorArchiveAndMetadataStayExact(t *testing.T) {
 	if unix.Lstat(prior, &priorStat) != nil || unix.Lstat(metadata, &metaStat) != nil {
 		t.Fatal("prior custody observation failed")
 	}
-	ack, err := preparePreservedProfileRecovery(ctx, in, func(chatport.HandoffPublication) error { return nil })
+	ack, err := preparePreservedProfileRecovery(ctx, in, func(handoff.Publication) error { return nil })
 	if err != nil || ack.HandoffId == "" {
 		t.Fatal("prior immutable archive blocked qualified new preservation", err)
 	}

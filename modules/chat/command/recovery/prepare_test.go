@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 const installedRoot = "/private/tmp/io.github.legrch.farol/farol-state/go-core"
@@ -40,11 +41,11 @@ type untouched struct{ t *testing.T }
 func (u untouched) Read([]byte) (int, error)  { u.t.Fatal("read"); return 0, nil }
 func (u untouched) Write([]byte) (int, error) { u.t.Fatal("wrote"); return 0, nil }
 
-var prepared = port.HandoffPublication{HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
+var prepared = handoff.Publication{HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
 
-func ackLine(t *testing.T, p port.HandoffPublication) string {
+func ackLine(t *testing.T, p handoff.Publication) string {
 	t.Helper()
-	raw, err := json.Marshal(struct{ Publication port.HandoffPublication }{p})
+	raw, err := json.Marshal(struct{ Publication handoff.Publication }{p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,13 +54,13 @@ func ackLine(t *testing.T, p port.HandoffPublication) string {
 
 // run runs the Dev preparation over stdin with a service that publishes the
 // fixed publication and acknowledges exactly what the host returned.
-func run(t *testing.T, stdin string, out *stream, now time.Time) (code int, diagnostics string, host port.HandoffPublication, hostErr error) {
+func run(t *testing.T, stdin string, out *stream, now time.Time) (code int, diagnostics string, host handoff.Publication, hostErr error) {
 	t.Helper()
 	return runPublication(t, prepared, stdin, out, now)
 }
 
 // runPublication is run for a service that publishes publication.
-func runPublication(t *testing.T, prepared port.HandoffPublication, stdin string, out *stream, now time.Time) (code int, diagnostics string, host port.HandoffPublication, hostErr error) {
+func runPublication(t *testing.T, prepared handoff.Publication, stdin string, out *stream, now time.Time) (code int, diagnostics string, host handoff.Publication, hostErr error) {
 	t.Helper()
 	var read, write time.Time
 	in := &stream{Buffer: bytes.NewBufferString(stdin), read: &read, write: &write}
@@ -159,16 +160,16 @@ func TestPrepareReturnsTheHostsPublicationOrUnknown(t *testing.T) {
 	crossed.HandoffID = "other"
 	cases := map[string]struct {
 		stdin string
-		host  port.HandoffPublication
+		host  handoff.Publication
 		err   error
 	}{
 		"crossed":       {"{}\n" + ackLine(t, crossed), crossed, nil},
-		"eof":           {"{}\n", port.HandoffPublication{}, handoff.Unknown},
-		"no newline":    {"{}\n" + strings.TrimSuffix(ackLine(t, prepared), "\n"), port.HandoffPublication{}, handoff.Unknown},
-		"alias":         {"{}\n" + strings.Replace(ackLine(t, prepared), `"Publication"`, `"publication"`, 1), port.HandoffPublication{}, handoff.Unknown},
-		"unknown field": {"{}\n" + strings.Replace(ackLine(t, prepared), `{"Publication"`, `{"Other":1,"Publication"`, 1), port.HandoffPublication{}, handoff.Unknown},
-		"not json":      {"{}\nnot json\n", port.HandoffPublication{}, handoff.Unknown},
-		"oversize":      {"{}\n" + `{"Publication":{"HandoffID":"` + strings.Repeat("x", 4096) + `"}}` + "\n", port.HandoffPublication{}, handoff.Unknown},
+		"eof":           {"{}\n", handoff.Publication{}, handoff.Unknown},
+		"no newline":    {"{}\n" + strings.TrimSuffix(ackLine(t, prepared), "\n"), handoff.Publication{}, handoff.Unknown},
+		"alias":         {"{}\n" + strings.Replace(ackLine(t, prepared), `"Publication"`, `"publication"`, 1), handoff.Publication{}, handoff.Unknown},
+		"unknown field": {"{}\n" + strings.Replace(ackLine(t, prepared), `{"Publication"`, `{"Other":1,"Publication"`, 1), handoff.Publication{}, handoff.Unknown},
+		"not json":      {"{}\nnot json\n", handoff.Publication{}, handoff.Unknown},
+		"oversize":      {"{}\n" + `{"Publication":{"HandoffID":"` + strings.Repeat("x", 4096) + `"}}` + "\n", handoff.Publication{}, handoff.Unknown},
 	}
 	// A receipt digest that is not exactly 32 bytes is never the publication's.
 	exact := `"ReceiptDigest":` + digest(prepared.ReceiptDigest)
@@ -179,9 +180,9 @@ func TestPrepareReturnsTheHostsPublicationOrUnknown(t *testing.T) {
 		}
 		cases["receipt "+name] = struct {
 			stdin string
-			host  port.HandoffPublication
+			host  handoff.Publication
 			err   error
-		}{"{}\n" + strings.Replace(line, exact, `"ReceiptDigest":`+malformed, 1), port.HandoffPublication{}, handoff.Unknown}
+		}{"{}\n" + strings.Replace(line, exact, `"ReceiptDigest":`+malformed, 1), handoff.Publication{}, handoff.Unknown}
 	}
 	for name, c := range cases {
 		out := &stream{Buffer: &bytes.Buffer{}}
@@ -230,7 +231,7 @@ func TestPrepareCommandsAreDistinct(t *testing.T) {
 
 // rootOwned is a publication whose parent and Chat roots are owned by uid 0,
 // so its OwnerUID fields equal their zero value.
-var rootOwned = port.HandoffPublication{Binding: port.HandoffBinding{ProfileID: "p1", BackendGeneration: "next", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: port.JournalRoot{Device: 1, Inode: 2}, ChatRoot: port.JournalRoot{Device: 1, Inode: 3}}, HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
+var rootOwned = handoff.Publication{Binding: handoff.Binding{ProfileID: "p1", BackendGeneration: "next", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: journal.Root{Device: 1, Inode: 2}, ChatRoot: journal.Root{Device: 1, Inode: 3}}, HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
 
 func TestPrepareAcknowledgesARootOwnedPublicationOnlyWithItsOwner(t *testing.T) {
 	exact := ackLine(t, rootOwned)
@@ -252,7 +253,7 @@ func TestPrepareAcknowledgesARootOwnedPublicationOnlyWithItsOwner(t *testing.T) 
 			line := exact[:owner] + replacement + exact[owner+len(`,"OwnerUID":0}`):]
 			out := &stream{Buffer: &bytes.Buffer{}}
 			code, diagnostics, host, err := runPublication(t, rootOwned, "{}\n"+line, out, time.Now())
-			if code != 1 || diagnostics != "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" || host != (port.HandoffPublication{}) || err != handoff.Unknown || strings.Count(out.String(), "\n") != 1 {
+			if code != 1 || diagnostics != "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" || host != (handoff.Publication{}) || err != handoff.Unknown || strings.Count(out.String(), "\n") != 1 {
 				t.Errorf("%s %s OwnerUID: exit %d, %q, host %+v, %v, output %q", name, root, code, diagnostics, host, err, out.String())
 			}
 		}

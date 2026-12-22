@@ -22,7 +22,7 @@ const (
 // retained capture. Copying these values cannot create a private account Grant.
 type BrowserSource struct {
 	Approval    port.AccountApproval
-	Observation port.AccountObservation
+	Observation approval.AccountObservation
 }
 
 // BrowserCapture keeps the whole existing app mapping and account projection
@@ -38,7 +38,7 @@ type BrowserCapture struct {
 // Browser is CaptureBrowser behind the application's browser model port.
 type Browser struct{}
 
-func (Browser) Correlate(capture port.ModelSelectionCapture, approval port.AccountApproval, observation port.AccountObservation, nowMillis uint64) (port.BrowserModel, error) {
+func (Browser) Correlate(capture port.ModelSelectionCapture, approval port.AccountApproval, observation approval.AccountObservation, nowMillis uint64) (port.BrowserModel, error) {
 	original, err := CaptureBrowser(capture, BrowserSource{Approval: approval, Observation: observation}, nowMillis)
 	if err != nil {
 		return nil, err

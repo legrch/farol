@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 func TestUnsupportedPlatformNeverRetainsInspectsOrReads(t *testing.T) {
-	ctx, scope := context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	ctx, scope := context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	refused := func(name string, absent bool, err error, want Code) {
 		t.Helper()
 		if !absent || !errors.Is(err, want) {

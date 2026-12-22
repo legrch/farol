@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -28,13 +29,13 @@ func resultFailure(c Code, unknown bool) error { return &Failure{Code: c, Outcom
 // The adapter owns only its fixed chat-results child.
 type Root struct {
 	Path, ProfileID string
-	Identity        port.JournalRoot
+	Identity        journal.Root
 }
 
 // resultStorage is private: fixtures exercise codec/publication failure without
 // acquiring native roots, filesystem claims, processes or provider authority.
 type resultStorage interface {
-	identity() port.JournalRoot
+	identity() journal.Root
 	inventory(context.Context) ([]string, error)
 	read(context.Context, string) ([]byte, error)
 	append(context.Context, string, []byte) error
@@ -48,21 +49,21 @@ type Native struct {
 	mu                 sync.Mutex
 	lifetime           context.Context
 	root               Root
-	scope              port.JournalScope
+	scope              journal.Scope
 	limits             Limits
 	disk               resultStorage
-	known              map[string]port.ResultPublication
+	known              map[string]journal.ResultPublication
 	poisoned, closed   bool
 	fenceErr, closeErr error
 }
 
 var _ port.DurableResults = (*Native)(nil)
 
-func validResultComposition(ctx, lifetime context.Context, root Root, scope port.JournalScope, limits Limits, mode string) bool {
+func validResultComposition(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) bool {
 	return !nilContext(ctx) && !nilContext(lifetime) && ctx.Err() == nil && lifetime.Err() == nil && opaque.Valid(root.ProfileID) && root.ProfileID == scope.ProfileID && opaque.Valid(scope.BackendGeneration) && root.Identity.Device != 0 && root.Identity.Inode != 0 && (mode == "create" || mode == "open") && limits.Results > 0 && limits.Results <= MaxResults && limits.ResultBytes > 0 && limits.ResultBytes <= MaxResultBytes && limits.TotalBytes >= limits.ResultBytes && limits.TotalBytes <= MaxTotalBytes
 }
-func newResultOwner(ctx, lifetime context.Context, root Root, scope port.JournalScope, limits Limits, disk resultStorage) (*Native, error) {
-	n := &Native{lifetime: lifetime, root: root, scope: scope, limits: limits, disk: disk, known: make(map[string]port.ResultPublication)}
+func newResultOwner(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, disk resultStorage) (*Native, error) {
+	n := &Native{lifetime: lifetime, root: root, scope: scope, limits: limits, disk: disk, known: make(map[string]journal.ResultPublication)}
 	_, _, err := n.scan(ctx)
 	if err != nil {
 		_ = n.Close()
@@ -208,7 +209,7 @@ func (n *Native) Retain(ctx context.Context, q port.RetainRequest) (*port.Retain
 	n.known[key] = p
 	return resultReceipt(r, p), nil
 }
-func resultReceipt(r resultRecord, p port.ResultPublication) *port.RetainReceipt {
+func resultReceipt(r resultRecord, p journal.ResultPublication) *port.RetainReceipt {
 	return &port.RetainReceipt{Binding: r.Request.Binding, Result: r.Request.Result, Conversation: r.Request.Conversation, Bytes: len(r.Request.Payload), Publication: p}
 }
 

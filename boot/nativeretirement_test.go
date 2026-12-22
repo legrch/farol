@@ -27,6 +27,9 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
@@ -46,7 +49,7 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		}
 	}
-	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: chatport.RecoveryProfile(profile), Acknowledge: reply,
+	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile), Acknowledge: reply,
 		Observation: chatport.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
 			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
 	return err
@@ -412,7 +415,7 @@ func terminalHead(t *testing.T, launch NativeLaunch, generation string) handoffr
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation})
 	if err != nil {
 		t.Fatal("terminated head unavailable", err)
 	}
@@ -490,7 +493,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 				requireHandoffNames(t, launch, 3, "")
 				head := terminalHead(t, launch, exact.BackendGeneration)
 				terminal := head.Head.Record.Terminal
-				if head.HeadStage != chatport.HandoffTerminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != chatport.HandoffGracefulStop || terminal.Kind != chatport.HandoffNormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
+				if head.HeadStage != handoff.Terminated || terminal == nil || terminal.ExitCode == nil || *terminal.ExitCode != 0 || terminal.Signal != "" || terminal.StopMode != handoff.GracefulStop || terminal.Kind != handoff.NormalExit || hex.EncodeToString(terminal.KnownACKDigest[:]) != exact.AckDigest {
 					t.Fatal("terminal record not durable as observed", head.HeadStage)
 				}
 				replay := runTerminalCommand(t, launch, exact, "pipe", 0)
@@ -574,7 +577,7 @@ func (r stoppingRecorders) Open(store chatport.HandoffStore) (chatport.HandoffRe
 
 type stoppingRecorder struct{ chatport.HandoffRecorder }
 
-func (stoppingRecorder) ObserveTerminal(context.Context, chatport.HandoffTerminal) (chatport.HandoffPreparation, error) {
+func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal) (chatport.HandoffPreparation, error) {
 	terminalEntered()
 	return nil, chathandoff.Refused
 }
@@ -913,7 +916,7 @@ func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.
 		qualified.Close()
 		t.Fatal(err)
 	}
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, root), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration})
 	if lease != nil {
 		lease.Close()
 	}

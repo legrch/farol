@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -32,7 +33,7 @@ func New(models port.BrowserModels) *Capability { return &Capability{models: mod
 // account ID or observing a session cannot create the grant.
 type Conversation struct {
 	account  port.ApprovedAccount
-	original port.TurnBinding
+	original turn.TurnBinding
 	selected string
 	model    *Model
 }
@@ -91,7 +92,7 @@ func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) 
 				return err
 			}
 		}
-		return current.WithCurrent(ctx, func(live port.TurnBinding) error {
+		return current.WithCurrent(ctx, func(live turn.TurnBinding) error {
 			if !sameConversation(b, live) {
 				return errConversationCrossed
 			}
@@ -103,7 +104,7 @@ func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) 
 	})
 }
 
-func sameConversation(original, live port.TurnBinding) bool {
+func sameConversation(original, live turn.TurnBinding) bool {
 	if live == original {
 		return true
 	}

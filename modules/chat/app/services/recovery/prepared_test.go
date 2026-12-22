@@ -7,13 +7,14 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func preparedInput() port.PreparedEmptyInput {
 	in := input()
 	in.Interrupted = nil
 	in.AccessDigest = [32]byte{1}
-	in.Mutations = make([]port.ComputerSettledRecord, 2)
+	in.Mutations = make([]recovery.ComputerSettledRecord, 2)
 	s := &in.Selection
 	s.HeadDigest, s.LifecycleDigest = [32]byte{2}, [32]byte{3}
 	s.Current.BackendGeneration, s.Current.BuildID, s.Current.HostLifetimeID, s.Current.ChildLaunchID = "current", "build0", "host1", "child1"
@@ -23,9 +24,9 @@ func preparedInput() port.PreparedEmptyInput {
 
 type profiles struct{ valid bool }
 
-func (p profiles) Valid(port.RecoveryProfile) bool { return p.valid }
-func (profiles) ValidPath(string) bool             { return true }
-func (profiles) Qualify(port.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+func (p profiles) Valid(recovery.RecoveryProfile) bool { return p.valid }
+func (profiles) ValidPath(string) bool                 { return true }
+func (profiles) Qualify(recovery.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
 	return nil, errors.New("not qualified here")
 }
 

@@ -7,6 +7,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // ModelConsent is what the start of a conversation asks of consent. A start
@@ -46,14 +48,14 @@ type CaptureModelCommand struct {
 	Account     *port.ApprovedAccount
 	Capture     port.ModelSelectionCapture
 	Scope       port.AccountScope
-	Observation port.AccountObservation
+	Observation approval.AccountObservation
 	Clock       port.AccountClock
 }
 
 // BindConversationCommand names the conversation a guard belongs to.
 type BindConversationCommand struct {
 	Account  *port.ApprovedAccount
-	Original port.TurnBinding
+	Original turn.TurnBinding
 	Selected string
 	Model    CapturedModel
 }

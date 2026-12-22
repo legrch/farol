@@ -1,90 +1,14 @@
 package port
 
-import "context"
+import (
+	"context"
 
-// HandoffBinding is pinned by trusted boot/host before spawn. Roots identify
-// physical directories, not paths selected by a transport request.
-type HandoffBinding struct {
-	ProfileID, BackendGeneration, BuildID, HostLifetimeID, ChildLaunchID string
-	ParentRoot, ChatRoot                                                 JournalRoot
-}
-
-// HandoffPublication identifies the actual origin receipt independently of the
-// handoff ID and of the subsequent persistence head digest.
-type HandoffPublication struct {
-	Binding       HandoffBinding
-	HandoffID     string
-	ReceiptDigest [32]byte
-}
-
-type HandoffStage string
-
-const (
-	HandoffCaptured     HandoffStage = "ORIGIN_CAPTURED"
-	HandoffAcknowledged HandoffStage = "HOST_ACKNOWLEDGED"
-	HandoffTerminated   HandoffStage = "CHILD_TERMINATED"
-	HandoffConsumed     HandoffStage = "SUCCESSOR_CONSUMED"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 )
-
-type HandoffOrigin string
-
-const HandoffLiveOwner HandoffOrigin = "LIVE_OWNER_CALLBACK"
-
-// HandoffACK is a distinct explicit initiating-host acknowledgement. It is not
-// a result ACK, transport write, receipt read or descriptor-close observation.
-type HandoffACK struct{ Publication HandoffPublication }
-
-type HandoffStopMode string
-
-const (
-	HandoffGracefulStop HandoffStopMode = "GRACEFUL_STOP"
-	HandoffForcedStop   HandoffStopMode = "FORCED_STOP"
-)
-
-type HandoffTerminalKind string
-
-const HandoffNormalExit HandoffTerminalKind = "NORMAL_EXIT"
-
-// KnownACKDigest must be the head returned by durable Acknowledge, retained by
-// the initiating host before observing its exact child. EOF/PID absence have no
-// representation here. Only trusted host mechanics may supply this observation.
-type HandoffTerminal struct {
-	Publication    HandoffPublication
-	KnownACKDigest [32]byte
-	Kind           HandoffTerminalKind
-	StopMode       HandoffStopMode
-	ExitCode       *int
-	Signal         string
-}
-
-// PreviousHostDrainConfirmed is supplied only by the trusted host's independent
-// exact-profile drain witness. It means the preceding recorder reply AND exact
-// recorder child terminal were known successful before the host persisted clean
-// drain. It must never be inferred from this store's terminal bytes or Load.
-// Missing/crashed/unknown host completion is false, even with a valid terminal.
-type HandoffConsumption struct {
-	PreviousHostDrainConfirmed bool
-	Next                       JournalScope
-	NextBinding                HandoffBinding
-	AttemptID                  string
-}
-
-// HandoffRecord contains no credentials, provider content, clock or PID. Origin
-// provenance is established by Capture(actual CleanRetirement), never journal
-// replay. A persisted tag alone is not an origin proof.
-type HandoffRecord struct {
-	Version     int
-	Stage       HandoffStage
-	Origin      HandoffOrigin
-	Publication HandoffPublication
-	Receipt     RetirementReceipt
-	ACK         *HandoffACK
-	Terminal    *HandoffTerminal
-	Consumption *HandoffConsumption
-}
 
 type HandoffHead struct {
-	Record *HandoffRecord
+	Record *handoff.Record
 	Digest [32]byte
 	// EmptyRetirementChain is derived from the complete validated prefix ending
 	// at this exact Record/Digest, including its retirement. It is false without
@@ -92,36 +16,14 @@ type HandoffHead struct {
 	EmptyRetirementChain bool
 }
 
-// CopyHandoff owns every mutable value before IO or callbacks.
-func CopyHandoff(r HandoffRecord) HandoffRecord {
-	r.Receipt.Write = CopyRetirement(r.Receipt.Write)
-	if r.ACK != nil {
-		a := *r.ACK
-		r.ACK = &a
-	}
-	if r.Terminal != nil {
-		t := *r.Terminal
-		if t.ExitCode != nil {
-			n := *t.ExitCode
-			t.ExitCode = &n
-		}
-		r.Terminal = &t
-	}
-	if r.Consumption != nil {
-		c := *r.Consumption
-		r.Consumption = &c
-	}
-	return r
-}
-
 // HandoffRules are the handoff owner's canonical record rules. The composition
 // root gives them to the store, which judges no record or transition itself.
 type HandoffRules interface {
 	// Validate accepts one closed persisted record.
-	Validate(HandoffRecord) error
+	Validate(handoff.Record) error
 	// ValidateTransition accepts only the adjacent durable step after previous,
 	// which has previousDigest.
-	ValidateTransition(previous *HandoffRecord, previousDigest [32]byte, next HandoffRecord) error
+	ValidateTransition(previous *handoff.Record, previousDigest [32]byte, next handoff.Record) error
 }
 
 // HandoffStore is the consumer-owned persistence seam. Publish compares exact
@@ -138,17 +40,17 @@ type HandoffRules interface {
 // fixture is not native authority. Store IO occurs outside the origin's gate.
 type HandoffStore interface {
 	// Guard supplies dedicated service serialization, not the live origin gate.
-	Guard() Gate
+	Guard() owner.Gate
 	// Digest is deterministic, bounded and performs no IO or origin reentry.
-	Digest(HandoffRecord) ([32]byte, error)
+	Digest(handoff.Record) ([32]byte, error)
 	// Fence makes late/lost caller outcomes sticky across repository lifetimes.
 	// It is one-shot; failure grants no retry or alternate storage.
 	Fence(context.Context) error
 	Load(context.Context) (*HandoffHead, error)
-	Publish(context.Context, [32]byte, HandoffRecord) (*HandoffHead, error)
+	Publish(context.Context, [32]byte, handoff.Record) (*HandoffHead, error)
 	// Prepare compares exact prior bytes as Publish does and durably writes a
 	// Terminated transition as a provisional step, without completing it.
-	Prepare(context.Context, [32]byte, HandoffRecord) (HandoffPreparation, error)
+	Prepare(context.Context, [32]byte, handoff.Record) (HandoffPreparation, error)
 }
 
 // HandoffPreparation is one provisional Terminated step. Until it is finalized

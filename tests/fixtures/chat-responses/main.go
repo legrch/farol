@@ -21,6 +21,8 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -68,7 +70,7 @@ func (s *state) snapshot() receipt {
 	}
 	return r
 }
-func (s *state) OpenFresh(_ context.Context, scope port.JournalScope) (*port.JournalHead, error) {
+func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*port.JournalHead, error) {
 	return &port.JournalHead{Scope: scope}, nil
 }
 func (s *state) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
@@ -88,27 +90,27 @@ func (s *state) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalR
 type clock struct{}
 
 func (clock) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }
-func (s *state) Exchange(ctx context.Context, c browserport.Command) (browserport.Reply, error) {
+func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	switch r := c.(type) {
-	case browserport.PrepareCommand:
+	case bridge.PrepareCommand:
 		mode, cid := "home", ""
 		if r.Target.Mode == "owned-saved" {
 			mode, cid = "bound", r.Target.ConversationID
 		}
-		return browserport.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: browserport.Binding{ProviderState: mode, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browserport.VerifySendCommand:
-		fact := func(v string) browserport.ControlFact {
-			return browserport.ControlFact{Value: v, Literal: v, Source: "public-control"}
+		return bridge.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: bridge.Binding{ProviderState: mode, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case bridge.VerifySendCommand:
+		fact := func(v string) bridge.ControlFact {
+			return bridge.ControlFact{Value: v, Literal: v, Source: "public-control"}
 		}
-		connector := browserport.ControlFact{Source: "unknown"}
+		connector := bridge.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browserport.VerifiedReply{Verification: browserport.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browserport.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case browserport.SendCommand:
+		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case bridge.SendCommand:
 		s.mu.Lock()
 		s.receipt.PhysicalSendAttempts++
 		s.receipt.AcceptedSubmissions++
@@ -117,13 +119,13 @@ func (s *state) Exchange(ctx context.Context, c browserport.Command) (browserpor
 		if lost {
 			return nil, errors.New("fixture_reply_lost_after_accepted_send")
 		}
-		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browserport.ObserveCommand:
+		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case bridge.ObserveCommand:
 		s.mu.Lock()
 		s.receipt.Observations++
 		waitForTool := s.receipt.Scenario == "tool" && s.receipt.Commits["resolve-computer"] == 0
 		s.mu.Unlock()
-		e := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -134,7 +136,7 @@ func (s *state) Exchange(ctx context.Context, c browserport.Command) (browserpor
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "prefix", "Useful before tool. "
 		case 2:
 			if waitForTool {
-				return browserport.ObservedReply{}, nil
+				return bridge.ObservedReply{}, nil
 			}
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "suffix", "Continued after tool."
 		case 3:
@@ -142,9 +144,9 @@ func (s *state) Exchange(ctx context.Context, c browserport.Command) (browserpor
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return browserport.ObservedReply{}, nil
+			return bridge.ObservedReply{}, nil
 		}
-		return browserport.ObservedReply{Events: []browserport.Observation{e}}, nil
+		return bridge.ObservedReply{Events: []bridge.Observation{e}}, nil
 	default:
 		return nil, errors.New("fixture_command_unsupported")
 	}
@@ -154,7 +156,7 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 		return nil, nil, errors.New("fixture_scenario_invalid")
 	}
 	s := newState(scenario)
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	exchange, err := browserdesktop.New(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
 	if err != nil {
 		return nil, nil, err

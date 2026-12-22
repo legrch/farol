@@ -18,12 +18,12 @@ import (
 // provider admission, cross-module adapter or boot integration.
 type currentFixture struct {
 	mu    sync.Mutex
-	fixed port.TurnBinding
+	fixed turn.TurnBinding
 	view  *port.CurrentTurn
 	err   error
 }
 
-func (f *currentFixture) Binding() port.TurnBinding { return f.fixed }
+func (f *currentFixture) Binding() turn.TurnBinding { return f.fixed }
 func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*port.CurrentTurn) error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -39,7 +39,7 @@ func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*port.Curre
 
 func reader(t *testing.T) (*currentFixture, *admissionct.Current) {
 	t.Helper()
-	fixed := port.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
+	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
 		TaskEpoch: 17, ParticipantID: "fixture-participant", TurnID: "fixture-turn",
 		OperationID: "fixture-operation", TurnGeneration: 3}

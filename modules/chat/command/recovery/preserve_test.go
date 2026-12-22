@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 const preserveRefused = "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
@@ -23,19 +24,19 @@ const preserveRefused = "PRESERVED_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n"
 type preserved struct {
 	code        int
 	diagnostics string
-	host        port.HandoffPublication
+	host        handoff.Publication
 	hostErr     error
 	input       port.PreservedRecoveryInput
 	calls       int
 }
 
-func runPreserved(t *testing.T, publication port.HandoffPublication, stdin string, out *stream) preserved {
+func runPreserved(t *testing.T, publication handoff.Publication, stdin string, out *stream) preserved {
 	t.Helper()
 	return runPreservedTo(t, publication, stdin, out, out)
 }
 
 // runPreservedTo writes through w, whose deadlines are out's.
-func runPreservedTo(t *testing.T, publication port.HandoffPublication, stdin string, out *stream, w io.Writer) preserved {
+func runPreservedTo(t *testing.T, publication handoff.Publication, stdin string, out *stream, w io.Writer) preserved {
 	t.Helper()
 	var read, write time.Time
 	in := &stream{Buffer: bytes.NewBufferString(stdin), read: &read, write: &write}
@@ -75,7 +76,7 @@ func TestPreservePublishesReadsTheExactAcknowledgementAndAcknowledges(t *testing
 	if r.code != 0 || r.diagnostics != "" || r.hostErr != nil || r.host != prepared || r.calls != 1 {
 		t.Fatalf("Preserve = %+v", r)
 	}
-	if r.input.Profile != (port.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
+	if r.input.Profile != (recovery.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) {
 		t.Fatalf("profile = %+v", r.input.Profile)
 	}
 	publication, _ := json.Marshal(prepared)
@@ -195,7 +196,7 @@ func TestPreserveRefusesAPreservedACKMissingAFieldOrWithAShortDigest(t *testing.
 	for name, ack := range cases {
 		out := &stream{Buffer: &bytes.Buffer{}}
 		r := runPreserved(t, prepared, "{}\n"+ack, out)
-		if r.code != 1 || r.diagnostics != preserveRefused || r.host != (port.HandoffPublication{}) || r.hostErr != handoff.Unknown || strings.Count(out.String(), "\n") != 1 {
+		if r.code != 1 || r.diagnostics != preserveRefused || r.host != (handoff.Publication{}) || r.hostErr != handoff.Unknown || strings.Count(out.String(), "\n") != 1 {
 			t.Errorf("%s: %+v, output %q", name, r, out.String())
 		}
 	}

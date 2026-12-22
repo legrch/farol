@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 func observation() port.TerminalObservation {
@@ -47,13 +48,13 @@ func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
 		t.Fatalf("reply %+v", reply)
 	}
 	got := h.terminals[0]
-	binding := port.HandoffBinding{ProfileID: "profile", BackendGeneration: "generation", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child",
-		ParentRoot: port.JournalRoot{Device: 11, Inode: 12, OwnerUID: 20}, ChatRoot: port.JournalRoot{Device: 11, Inode: 13, OwnerUID: 20}}
+	binding := handoff.Binding{ProfileID: "profile", BackendGeneration: "generation", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child",
+		ParentRoot: journal.Root{Device: 11, Inode: 12, OwnerUID: 20}, ChatRoot: journal.Root{Device: 11, Inode: 13, OwnerUID: 20}}
 	var receipt, ack [32]byte
 	for i := range receipt {
 		receipt[i], ack[i] = 0xab, 0xcd
 	}
-	if got.Publication != (port.HandoffPublication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt}) || got.KnownACKDigest != ack || got.Kind != port.HandoffNormalExit || got.StopMode != port.HandoffGracefulStop || got.ExitCode == nil || *got.ExitCode != 0 || got.Signal != "" {
+	if got.Publication != (handoff.Publication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt}) || got.KnownACKDigest != ack || got.Kind != handoff.NormalExit || got.StopMode != handoff.GracefulStop || got.ExitCode == nil || *got.ExitCode != 0 || got.Signal != "" {
 		t.Fatalf("terminal %+v", got)
 	}
 }
@@ -65,7 +66,7 @@ func TestRecordKeepsTheObservedStopFacts(t *testing.T) {
 	if err := h.recordTerminal(context.Background(), in, func(port.RecoveryAcknowledgement) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.terminals[0]; got.StopMode != port.HandoffForcedStop || got.ExitCode != nil || got.Signal != "SIGKILL" {
+	if got := h.terminals[0]; got.StopMode != handoff.ForcedStop || got.ExitCode != nil || got.Signal != "SIGKILL" {
 		t.Fatalf("terminal %+v", got)
 	}
 }

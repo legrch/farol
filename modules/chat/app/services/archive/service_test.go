@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Pure consumer-port doubles only; no native storage/host/provider evidence.
@@ -58,7 +59,7 @@ func fixture(t *testing.T) (*Service, *authorityFixture, *storeFixture) {
 	a := &authorityFixture{scope: port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}}
 	summary := port.ArchiveSummary{Key: strings.Repeat("a", 64), ProfileID: "profile", OwnerID: "owner", BackendGeneration: "old", OperationID: "operation", ResultID: "result", ConversationID: "conversation", RecordedOutcome: "completed", Bytes: 6, Digest: [32]byte{1}}
 	s := &storeFixture{page: &port.ArchivePage{Entries: []port.ArchiveSummary{summary}, Unresolved: true}, reply: &port.ArchivedReply{Summary: summary, Text: "stored"}}
-	service, err := New(port.JournalScope{ProfileID: "profile", BackendGeneration: "current"}, Dependencies{Authority: a, Store: s})
+	service, err := New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, Dependencies{Authority: a, Store: s})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestNewDoesNotTouchAnOldArchive(t *testing.T) {
 		t.Fatal("constructor inspected old storage")
 	}
 	for _, deps := range []Dependencies{{}, {Authority: a}, {Store: s}} {
-		if v, err := New(port.JournalScope{ProfileID: "profile", BackendGeneration: "current"}, deps); v != nil || !errors.Is(err, Invalid) {
+		if v, err := New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, deps); v != nil || !errors.Is(err, Invalid) {
 			t.Fatal("incomplete composition accepted", err)
 		}
 	}

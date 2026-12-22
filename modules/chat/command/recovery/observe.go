@@ -87,10 +87,10 @@ func inspectPreserved(d Dependencies, args []string, in io.Reader, out, diagnost
 		return 1
 	}
 	var selected port.PreservedRecoveryInput
-	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (port.RecoveryProfile{}) {
+	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		return 2
 	}
-	selected.Profile = port.RecoveryProfile(binding)
+	selected.Profile = recovery.RecoveryProfile(binding)
 	var reply observation
 	// Publish only after repository visitors, physical rechecks and claim
 	// closes return. The host must also observe original normal close, not

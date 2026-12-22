@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 )
 
 type Code string
@@ -19,7 +20,7 @@ const (
 
 // Dependencies are the parts of one session's lifetime.
 type Dependencies struct {
-	Gate  port.Gate
+	Gate  owner.Gate
 	Claim port.SessionClaim
 	// Drain joins and freezes every owner of the lifetime in its order.
 	Drain func(context.Context) error

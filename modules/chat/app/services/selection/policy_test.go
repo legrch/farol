@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // All routes are synthetic. These tests prove configured/resolved values only,
@@ -48,9 +49,9 @@ func policy() port.ModelPolicy {
 
 func profiles() []port.BrowserModelProfile {
 	return []port.BrowserModelProfile{
-		{ID: "fixture-small-route", Executor: "browser", RuntimeModel: "fixture/small", ModelID: "fixture-small-control", DefaultEffort: "route-medium", Efforts: []port.BrowserModelEffort{{Requested: "medium", Resolved: "route-medium"}, {Requested: "xhigh", Resolved: "route-extra"}}, Required: port.RequiredControls{Model: true, Effort: true}},
-		{ID: "fixture-wide-route", Executor: "browser", RuntimeModel: "fixture/wide", ModelID: "fixture-wide-control", Mode: "pro", Efforts: []port.BrowserModelEffort{{Requested: "high", Resolved: "route-high"}, {Requested: "max", Resolved: "route-max"}, {Requested: "Ultra", Resolved: "route-max"}}, Required: port.RequiredControls{Model: true, Effort: true, Mode: true}},
-		{ID: "fixture-plain-route", Executor: "browser", RuntimeModel: "fixture/no-effort", ModelID: "fixture-plain-control", DefaultEffort: "route-default", Efforts: []port.BrowserModelEffort{{Requested: "fixture-default", Resolved: "route-default"}}, Required: port.RequiredControls{Model: true}},
+		{ID: "fixture-small-route", Executor: "browser", RuntimeModel: "fixture/small", ModelID: "fixture-small-control", DefaultEffort: "route-medium", Efforts: []port.BrowserModelEffort{{Requested: "medium", Resolved: "route-medium"}, {Requested: "xhigh", Resolved: "route-extra"}}, Required: domainselection.RequiredControls{Model: true, Effort: true}},
+		{ID: "fixture-wide-route", Executor: "browser", RuntimeModel: "fixture/wide", ModelID: "fixture-wide-control", Mode: "pro", Efforts: []port.BrowserModelEffort{{Requested: "high", Resolved: "route-high"}, {Requested: "max", Resolved: "route-max"}, {Requested: "Ultra", Resolved: "route-max"}}, Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true}},
+		{ID: "fixture-plain-route", Executor: "browser", RuntimeModel: "fixture/no-effort", ModelID: "fixture-plain-control", DefaultEffort: "route-default", Efforts: []port.BrowserModelEffort{{Requested: "fixture-default", Resolved: "route-default"}}, Required: domainselection.RequiredControls{Model: true}},
 	}
 }
 

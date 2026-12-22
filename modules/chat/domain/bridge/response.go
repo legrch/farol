@@ -1,4 +1,4 @@
-package browser
+package bridge
 
 type Reply interface{ browserReply() }
 
@@ -8,7 +8,9 @@ type PreparedReply struct {
 	Binding   Binding
 	Code      string
 }
+
 type VerifiedReply struct{ Verification Verification }
+
 type SentReply struct {
 	Binding                      Binding
 	VerificationID, Status, Code string
@@ -20,19 +22,26 @@ type ObservedReply struct {
 	Events []Observation
 	Gap    bool
 }
+
 type CancelledReply struct {
 	Binding      Binding
 	Status, Code string
 }
+
 type DisposedReply struct {
 	Lease     Lease
 	Confirmed bool
 	Code      string
 }
 
-func (PreparedReply) browserReply()  {}
-func (VerifiedReply) browserReply()  {}
-func (SentReply) browserReply()      {}
-func (ObservedReply) browserReply()  {}
+func (PreparedReply) browserReply() {}
+
+func (VerifiedReply) browserReply() {}
+
+func (SentReply) browserReply() {}
+
+func (ObservedReply) browserReply() {}
+
 func (CancelledReply) browserReply() {}
-func (DisposedReply) browserReply()  {}
+
+func (DisposedReply) browserReply() {}

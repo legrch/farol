@@ -32,7 +32,7 @@ type TaskBinding struct {
 
 type Service struct {
 	owner port.BoundTurn
-	fixed port.TurnBinding
+	fixed turn.TurnBinding
 }
 
 // New captures the owner handle and its immutable route correlation. Neither
@@ -139,13 +139,13 @@ func (s *Service) project(current *port.CurrentTurn) (*TaskBinding, error) {
 		ParticipantID: s.fixed.ParticipantID, TurnID: s.fixed.TurnID}, nil
 }
 
-func identity(binding port.TurnBinding) turn.Identity {
+func identity(binding turn.TurnBinding) turn.Identity {
 	return turn.Identity{ProfileID: binding.ProfileID, OwnerID: binding.OwnerID,
 		SessionID: binding.SessionID, TaskID: binding.TaskID, TurnID: binding.TurnID,
 		OperationID: binding.OperationID, Generation: binding.TurnGeneration}
 }
 
-func validBinding(binding port.TurnBinding) bool {
+func validBinding(binding turn.TurnBinding) bool {
 	for _, value := range []string{binding.ProfileID, binding.BackendGeneration,
 		binding.OwnerID, binding.SessionID, binding.TaskID, binding.ParticipantID,
 		binding.TurnID, binding.OperationID} {

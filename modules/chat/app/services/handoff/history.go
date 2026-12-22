@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -23,7 +25,7 @@ type HistoryDependencies struct {
 
 type HistoryReader struct {
 	origin *HistoryOrigin
-	scope  port.JournalScope
+	scope  journal.Scope
 	deps   HistoryDependencies
 	store  port.HandoffHistoryStore
 }
@@ -32,7 +34,7 @@ type HistoryReader struct {
 // payload, physical publication, live handle, admission or provider command.
 type HistorySummary struct {
 	Key                    port.HistoryKey
-	Binding                port.TurnBinding
+	Binding                turn.TurnBinding
 	ResultID               string
 	ProviderConversationID string
 }
@@ -75,7 +77,7 @@ func ComposeHistory(cmd HistorySelection) error {
 }
 
 func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*HistoryReader, error) {
-	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > port.MaxResultRecordBytes {
+	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, Invalid
 	}
 	store, ok := origin.owner.store.(port.HandoffHistoryStore)
@@ -89,7 +91,7 @@ func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*History
 // inspect storage or be upgraded to a successor reader. An open failure must
 // never fall back to this constructor. Current-lifetime answers remain live
 // conversation results; this catalogue contains consumed ancestors only.
-func NewEmptyHistoryReader(scope port.JournalScope, authority port.HistoryReadAuthority) (*HistoryReader, error) {
+func NewEmptyHistoryReader(scope journal.Scope, authority port.HistoryReadAuthority) (*HistoryReader, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || authority == nil {
 		return nil, Invalid
 	}
@@ -172,11 +174,11 @@ func (r *HistoryReader) match(v port.HistoryMatch, scope port.HistoryReadScope) 
 	current := r.origin.anchor.Consumption.NextBinding
 	return v.Anchor == r.origin.anchor && validBinding(b) && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
 		b.ProfileID == scope.ProfileID && b.BackendGeneration != scope.BackendGeneration && b.BuildID == current.BuildID && b.ParentRoot == current.ParentRoot && b.ChatRoot == current.ChatRoot &&
-		v.Turn.Binding.OwnerID == scope.OwnerID && completedRetained(v.Turn, port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
+		v.Turn.Binding.OwnerID == scope.OwnerID && completedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
 }
 
 func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListing, error) {
-	if offset > port.MaxRetainedResults {
+	if offset > journal.MaxRetainedResults {
 		return nil, Invalid
 	}
 	lease, scope, err := r.admit(ctx)
@@ -206,7 +208,7 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
-	if page == nil || page.Anchor != r.origin.anchor || page.Offset != offset || page.Total > port.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(port.HistoryPageSize), page.Total-offset)) {
+	if page == nil || page.Anchor != r.origin.anchor || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(port.HistoryPageSize), page.Total-offset)) {
 		return nil, Refused
 	}
 	out := &HistoryListing{Offset: offset, Total: page.Total, Entries: make([]HistorySummary, 0, len(page.Entries))}

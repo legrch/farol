@@ -21,6 +21,9 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -284,7 +287,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			}
 			hosted := in.Profile
 			request := in
-			request.Profile = chatport.RecoveryProfile{}
+			request.Profile = recovery.RecoveryProfile{}
 			raw, err := json.Marshal(request)
 			if err != nil {
 				t.Fatal(err)
@@ -364,9 +367,9 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				t.Fatal("prepared publication unavailable", err)
 			}
 			var prepared struct {
-				Schema      string                      `json:"schema"`
-				BuildID     string                      `json:"buildId"`
-				Publication chatport.HandoffPublication `json:"publication"`
+				Schema      string              `json:"schema"`
+				BuildID     string              `json:"buildId"`
+				Publication handoff.Publication `json:"publication"`
 			}
 			if json.Unmarshal(line, &prepared) != nil || prepared.Schema != "farol-preserved-recovery-prepared/1" || prepared.BuildID != BuildID {
 				t.Fatal("invalid prepared envelope")
@@ -377,7 +380,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 				t.Fatal("publication crossed selected identity")
 			}
 			var fresh unix.Stat_t
-			if unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh) != nil || binding.ChatRoot != (chatport.JournalRoot{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
+			if unix.Lstat(filepath.Join(hosted.Root, "chat"), &fresh) != nil || binding.ChatRoot != (journal.Root{Device: uint64(fresh.Dev), Inode: fresh.Ino, OwnerUID: fresh.Uid}) {
 				t.Fatal("publication did not name actual fresh Chat root")
 			}
 			if fault == "changed-digest" {
@@ -386,7 +389,7 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 			if fault == "changed-binding" {
 				publication.Binding.ChildLaunchID = "different-child"
 			}
-			ackRaw, err := json.Marshal(struct{ Publication chatport.HandoffPublication }{publication})
+			ackRaw, err := json.Marshal(struct{ Publication handoff.Publication }{publication})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -514,14 +517,14 @@ func TestPreservedProfileCommandNativeExchangeRetainsExactSelectionAndArchive(t 
 // command joined. A delivered host ACK leaves it open at HOST_ACKNOWLEDGED for
 // exactly the publication and its ACK, under a nonzero head digest, which it
 // returns.
-func requireHostAcknowledged(t *testing.T, profile profile.Binding, publication chatport.HandoffPublication) [32]byte {
+func requireHostAcknowledged(t *testing.T, profile profile.Binding, publication handoff.Publication) [32]byte {
 	t.Helper()
 	head, err := emptyRecoveryNewHead(t, profile)
 	if err != nil {
 		t.Fatal("a delivered ACK left no open handoff store", err)
 	}
 	r := head.Record
-	if r.Stage != chatport.HandoffAcknowledged || r.Publication != publication || r.ACK == nil || *r.ACK != (chatport.HandoffACK{Publication: publication}) || head.Digest == ([32]byte{}) {
+	if r.Stage != handoff.Acknowledged || r.Publication != publication || r.ACK == nil || *r.ACK != (handoff.ACK{Publication: publication}) || head.Digest == ([32]byte{}) {
 		t.Fatalf("fresh handoff head is %s for %+v with ACK %+v, digest %x", r.Stage, r.Publication, r.ACK, head.Digest)
 	}
 	return head.Digest
@@ -555,7 +558,7 @@ func preservedPendingExact(raw []byte, in preservedProfileInspectionInput) bool 
 // extra whitespace. The B-C2-HANDOFF case still selects with that field
 // omitted from its input; only the persisted intent must carry it.
 func TestPreservedPendingWitnessRequiresTheCompleteCanonicalEncoding(t *testing.T) {
-	in := preservedProfileInspectionInput{Profile: chatport.RecoveryProfile{ProfileID: "p1", Root: "/private/tmp/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{9}, Selection: chatport.PreservedRecoverySelection{OperationID: "operation", LifecycleDigest: [32]byte{2}, ResultsDigest: [32]byte{3}}}
+	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/private/tmp/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{9}, Selection: chatport.PreservedRecoverySelection{OperationID: "operation", LifecycleDigest: [32]byte{2}, ResultsDigest: [32]byte{3}}}
 	canonical, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
@@ -674,7 +677,7 @@ func TestPreservedProfileCommandNativeBlockedPublicationKeepsPendingAndArchive(t
 	p := newPreservedCommandPipe(t)
 	fillPreservedCommandPipe(t, p.output)
 	request := in
-	request.Profile = chatport.RecoveryProfile{}
+	request.Profile = recovery.RecoveryProfile{}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
@@ -699,7 +702,7 @@ func TestPreservedProfileCommandNativeRejectsChangedIndependentSelectionsWithout
 			in, _ := preservedProfileFixture(t, true)
 			before := recoverySnapshot(t, in.Profile.Root)
 			hosted := in.Profile
-			in.Profile = chatport.RecoveryProfile{}
+			in.Profile = recovery.RecoveryProfile{}
 			switch changed {
 			case "access-digest":
 				in.AccessDigest[0]++
@@ -735,12 +738,12 @@ func TestPreservedProfileCommandNativeRejectsNoncanonicalOwnerBindingsBeforeEffe
 	for _, fault := range []string{"omitted-connector", "empty-connector", "partial-connector"} {
 		t.Run(fault, func(t *testing.T) {
 			in, workspace := preservedProfileFixture(t, true)
-			if len(in.Mutations) != 1 || in.Mutations[0].Binding.Identity.Scope != domain.ScopeOwnerSettings || !reflect.DeepEqual(in.Mutations[0].Binding.Connector, chatport.ComputerConnectorOrigin{}) {
+			if len(in.Mutations) != 1 || in.Mutations[0].Binding.Identity.Scope != domain.ScopeOwnerSettings || !reflect.DeepEqual(in.Mutations[0].Binding.Connector, recovery.ComputerConnectorOrigin{}) {
 				t.Fatal("fixture did not retain its owner-settings mutation with zero Connector")
 			}
 			hosted := in.Profile
 			request := in
-			request.Profile = chatport.RecoveryProfile{}
+			request.Profile = recovery.RecoveryProfile{}
 			raw, err := json.Marshal(request)
 			if err != nil {
 				t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -54,9 +55,9 @@ type Repository struct{ owner *owner }
 type owner struct {
 	mu                       sync.Mutex
 	profile                  string
-	root                     port.JournalRoot
+	root                     journal.Root
 	predecessor              *record
-	expectedScope            port.JournalScope
+	expectedScope            journal.Scope
 	limits                   Limits
 	disk                     storage
 	current                  record
@@ -91,12 +92,12 @@ func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
 	}
 	return newOwner(root.ProfileID, limits, d, root.identity()), nil
 }
-func newOwner(profile string, limits Limits, d storage, root port.JournalRoot) *Repository {
+func newOwner(profile string, limits Limits, d storage, root journal.Root) *Repository {
 	return &Repository{owner: &owner{profile: profile, limits: limits, disk: d, root: root}}
 }
 func validLimits(l Limits) bool { return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0 }
 
-func (r *Repository) OpenFresh(ctx context.Context, scope port.JournalScope) (*port.JournalHead, error) {
+func (r *Repository) OpenFresh(ctx context.Context, scope journal.Scope) (*port.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}

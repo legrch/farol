@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestPendingMatchesOnlyTheExactCanonicalIntent(t *testing.T) {
-	original := port.EmptyRecoveryInput{Profile: port.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &port.InterruptedRecovery{OriginalHandoffID: "h"}}
+	original := port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &port.InterruptedRecovery{OriginalHandoffID: "h"}}
 	raw, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)

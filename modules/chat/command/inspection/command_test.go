@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -16,7 +16,7 @@ const build = "build-1"
 // rules are the service's admission rules over a local identifier rule; the
 // fixtures' identifiers are all valid, and an empty one is refused.
 var rules = inspection.Rules{
-	Valid:   func(p port.RecoveryProfile) bool { return profile.ValidBinding(profile.Binding(p)) },
+	Valid:   func(p recovery.RecoveryProfile) bool { return profile.ValidBinding(profile.Binding(p)) },
 	ValidID: func(id string) bool { return id != "" && strings.TrimSpace(id) == id },
 	BuildID: build,
 }

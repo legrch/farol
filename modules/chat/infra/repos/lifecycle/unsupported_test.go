@@ -7,11 +7,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 func TestUnsupportedPlatformNeverOpensWritesOrInspects(t *testing.T) {
-	ctx, root, scope, limits := context.Background(), Root{}, port.JournalScope{}, Limits{}
+	ctx, root, scope, limits := context.Background(), Root{}, journal.Scope{}, Limits{}
 	refused := func(name string, absent bool, err error) {
 		t.Helper()
 		var failed *Failure

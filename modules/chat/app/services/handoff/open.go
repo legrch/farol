@@ -4,13 +4,15 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // OpenCommand selects how the journal of one backend opens. Binding is that
 // backend's own, and the drain witness is the trusted host's.
 type OpenCommand struct {
 	Mode                       port.StoreMode
-	Binding                    port.HandoffBinding
+	Binding                    handoff.Binding
 	PreviousHostDrainConfirmed bool
 	NewAttempt                 func() (string, error)
 	Journal                    port.JournalOpening
@@ -53,8 +55,8 @@ func (s *Service) succeed(ctx context.Context, head *port.HandoffHead, cmd OpenC
 	if err != nil {
 		return nil, err
 	}
-	next := port.JournalScope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
-	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: port.HandoffConsumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
+	next := journal.Scope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
+	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
 	if err != nil {
 		return nil, err
 	}

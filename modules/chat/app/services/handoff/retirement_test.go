@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
 // retirementCells is the lifetime a Retirement runs in.
@@ -141,7 +142,7 @@ func TestRetirementAcknowledgesOnlyItsOwnPublication(t *testing.T) {
 	}
 	cells.release = nil
 	out, err := r.Acknowledge(context.Background(), exact)
-	if err != nil || out.Digest != m.head.Digest || m.head.Record.Stage != port.HandoffAcknowledged || m.calls != 2 || cells.gate.inside {
+	if err != nil || out.Digest != m.head.Digest || m.head.Record.Stage != handoff.Acknowledged || m.calls != 2 || cells.gate.inside {
 		t.Fatal("ACK", out, err, m.calls)
 	}
 	if out, err = r.Acknowledge(context.Background(), exact); out != nil || err != Refused || m.calls != 2 {

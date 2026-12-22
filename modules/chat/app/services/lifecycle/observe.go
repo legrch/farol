@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -30,7 +30,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return Busy
 	}
-	request := port.ObserveRequest{Binding: browserBinding(before.Binding), AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
+	request := browser.ObserveRequest{Binding: browserBinding(before.Binding), AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
@@ -38,7 +38,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	if err != nil {
 		return s.observationFailure(h)
 	}
-	if err := port.ValidateObserveResponse(request, reply); err != nil {
+	if err := browser.ValidateObserveResponse(request, reply); err != nil {
 		return s.observationFailure(h)
 	}
 	s.deps.Gate.Lock()
@@ -59,17 +59,17 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	// Stage the complete semantic/event candidate before journal IO. Overflow or
 	// changed content is sticky and never turns into retryable provider work.
 	switch event.Kind {
-	case port.Accepted:
+	case browser.Accepted:
 		state, duplicate, err = state.Accept(event.UserTurnID)
 		if err == nil && !duplicate {
 			err = createdFrames(h, frames)
 		}
-	case port.AnswerDelta:
+	case browser.AnswerDelta:
 		state, duplicate, err = state.Block(event.UserTurnID, event.ReplyID, event.SegmentID, event.Text)
 		if err == nil && !duplicate {
 			err = deltaFrames(h, state, event.Text, frames)
 		}
-	case port.Completed:
+	case browser.Completed:
 		duplicate = state.Complete && state.UserID == event.UserTurnID && state.ReplyID == event.ReplyID
 		if !duplicate {
 			state, err = state.Finish(event.UserTurnID, event.ReplyID)
@@ -77,22 +77,22 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		if err == nil && !duplicate {
 			err = completeFrames(h, state, frames)
 		}
-	case port.Quiescent:
+	case browser.Quiescent:
 		if !before.HasResult || event.UserTurnID != state.UserID || event.ReplyID != state.ReplyID {
 			err = Mismatch
 		}
-	case port.Refused, port.OutcomeUnknown:
+	case browser.Refused, browser.OutcomeUnknown:
 		if state.Accepted && (event.UserTurnID != state.UserID || (state.ReplyID != "" && event.ReplyID != state.ReplyID)) {
 			err = Mismatch
 			break
 		}
 		code := "PROVIDER_REFUSED"
-		if event.Kind == port.OutcomeUnknown {
+		if event.Kind == browser.OutcomeUnknown {
 			code = "PROVIDER_OUTCOME_UNKNOWN"
 		}
 		err = failureFrames(h, code, frames)
-	case port.AwaitingOwner:
-	case port.Status, port.Commentary:
+	case browser.AwaitingOwner:
+	case browser.Status, browser.Commentary:
 		// No fabricated reasoning/token/tool events or private Activity text.
 	default:
 		err = Invalid
@@ -102,7 +102,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	view := &before
 	switch event.Kind {
-	case port.Accepted:
+	case browser.Accepted:
 		if !duplicate {
 			if before.Binding.Document.EffectiveProviderState() == turn.ProviderHome {
 				view, err = s.acceptProvider(internal, h, before.Binding, event.ProviderConversationID)
@@ -110,29 +110,29 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 				view, err = s.transition(internal, h, Change{Action: Accept, Binding: before.Binding})
 			}
 		}
-	case port.AnswerDelta:
+	case browser.AnswerDelta:
 		if !duplicate {
 			view, err = s.transition(internal, h, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
 		}
-	case port.Completed:
+	case browser.Completed:
 		if !duplicate {
 			view, err = s.finish(internal, h, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, []byte(state.Text()), &state)
 		}
-	case port.Refused, port.OutcomeUnknown:
+	case browser.Refused, browser.OutcomeUnknown:
 		outcome, code := turn.Refused, "PROVIDER_REFUSED"
-		if event.Kind == port.OutcomeUnknown {
+		if event.Kind == browser.OutcomeUnknown {
 			outcome, code = turn.UnknownOutcome, "PROVIDER_OUTCOME_UNKNOWN"
 		}
 		view, err = s.finish(internal, h, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
-	case port.AwaitingOwner:
+	case browser.AwaitingOwner:
 		view, err = s.transition(internal, h, Change{Action: AwaitOwner, Binding: before.Binding})
-	case port.Quiescent:
+	case browser.Quiescent:
 		view, err = s.transition(internal, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}})
 	}
 	if err != nil {
 		return s.observationFailure(h)
 	}
-	if event.Kind == port.Quiescent {
+	if event.Kind == browser.Quiescent {
 		if err := s.releaseIfReady(internal, h, *view); err != nil {
 			return s.observationFailure(h)
 		}

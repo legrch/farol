@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 )
 
@@ -109,7 +111,7 @@ func TestCallerOrderedRoundResultReceiptAndSameHandleContinuation(t *testing.T) 
 	if call.output.Output != "" || relayView(t, s, c).OutstandingCallID != "" {
 		t.Fatal("settlement or private output retention")
 	}
-	b.events = append(b.events[:2], port.BrowserObservation{Kind: port.AnswerDelta, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID, SegmentID: "after-tool", Text: "continued"}, port.BrowserObservation{Kind: port.Completed, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID}, port.BrowserObservation{Kind: port.Quiescent, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID})
+	b.events = append(b.events[:2], browser.Observation{Kind: browser.AnswerDelta, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID, SegmentID: "after-tool", Text: "continued"}, browser.Observation{Kind: browser.Completed, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID}, browser.Observation{Kind: browser.Quiescent, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID})
 	observeOK(t, c)
 	observeOK(t, c)
 	result, err := c.Result(context.Background())
@@ -577,7 +579,7 @@ func TestCallerConcurrentReturnCommitsOnlyOriginalOnce(t *testing.T) {
 // This seam runs after the actual receipt guard unlocks, before original Resolve
 // stages its journal candidate. No host timing or external executor is involved.
 type callerUnlockGate struct {
-	port.Gate
+	domainowner.Gate
 	once func()
 }
 

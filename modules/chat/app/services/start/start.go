@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 // Account is what one authorized admission carries into the conversation.
@@ -29,7 +30,7 @@ type StartCommand struct {
 	Request      port.ModelRequest
 	Profiles     []port.BrowserModelProfile
 	PrincipalKey string
-	Observation  port.AccountObservation
+	Observation  approval.AccountObservation
 	Clock        port.AccountClock
 	Admission    Admission
 }

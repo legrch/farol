@@ -4,17 +4,17 @@ import (
 	"strings"
 	"testing"
 
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 )
 
-func pinnedCommands() []port.Command {
-	return []port.Command{
-		port.PrepareCommand{Target: port.Target{Required: port.RequiredControls{Effort: true, Connector: true}, Mode: "owned-saved", ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: pinnedSelection("target"), Resolution: port.Resolution{RequestedAlias: "requested-alias", RequestedExecutor: "requested-executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", Resolved: pinnedSelection("resolved"), ConfigSHA256: "config", TranslationID: "translation"}}, Lease: pinnedLease(), DeadlineMillis: 101},
-		port.VerifySendCommand{Required: port.RequiredControls{Model: true}, Binding: pinnedBinding(), Requested: pinnedSelection("requested"), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: strings.Repeat("b", 64), DeadlineMillis: 102},
-		port.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification(), IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text", DeadlineMillis: 103},
-		port.ObserveCommand{Binding: pinnedBinding(), AfterSequence: 9007199254740993, Limit: 128, DeadlineMillis: 104},
-		port.CancelCommand{Binding: pinnedBinding(), DeadlineMillis: 105},
-		port.DisposeCommand{Lease: pinnedLease(), DeadlineMillis: 106},
+func pinnedCommands() []bridge.Command {
+	return []bridge.Command{
+		bridge.PrepareCommand{Target: bridge.Target{Required: bridge.RequiredControls{Effort: true, Connector: true}, Mode: "owned-saved", ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: pinnedSelection("target"), Resolution: bridge.Resolution{RequestedAlias: "requested-alias", RequestedExecutor: "requested-executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", Resolved: pinnedSelection("resolved"), ConfigSHA256: "config", TranslationID: "translation"}}, Lease: pinnedLease(), DeadlineMillis: 101},
+		bridge.VerifySendCommand{Required: bridge.RequiredControls{Model: true}, Binding: pinnedBinding(), Requested: pinnedSelection("requested"), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: strings.Repeat("b", 64), DeadlineMillis: 102},
+		bridge.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification(), IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text", DeadlineMillis: 103},
+		bridge.ObserveCommand{Binding: pinnedBinding(), AfterSequence: 9007199254740993, Limit: 128, DeadlineMillis: 104},
+		bridge.CancelCommand{Binding: pinnedBinding(), DeadlineMillis: 105},
+		bridge.DisposeCommand{Lease: pinnedLease(), DeadlineMillis: 106},
 	}
 }
 
@@ -30,17 +30,17 @@ func TestBrowserExchangeCommandBytes(t *testing.T) {
 		}
 	}
 	for _, limit := range []int{0, 129} {
-		if _, _, _, err := encodeCommand(port.ObserveCommand{Binding: pinnedBinding(), Limit: limit}); err == nil || err.Error() != "browser_command_invalid" {
+		if _, _, _, err := encodeCommand(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: limit}); err == nil || err.Error() != "browser_command_invalid" {
 			t.Fatal("observe limit", limit, err)
 		}
 	}
-	if _, _, _, err := encodeCommand(port.ObserveCommand{Binding: pinnedBinding(), Limit: 1}); err != nil {
+	if _, _, _, err := encodeCommand(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := encodeCommand(nil); err == nil || err.Error() != "browser_command_invalid" {
 		t.Fatal("nil command", err)
 	}
-	if _, _, _, err := encodeCommand(port.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification()}); err == nil {
+	if _, _, _, err := encodeCommand(bridge.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification()}); err == nil {
 		t.Fatal("command outside the wire schema encoded")
 	}
 }

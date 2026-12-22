@@ -6,32 +6,34 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 type canonicalValidator struct{}
 
-func (canonicalValidator) Validate(r port.HandoffRecord) error { return handoff.ValidateRecord(r) }
+func (canonicalValidator) Validate(r domainhandoff.Record) error { return handoff.ValidateRecord(r) }
 
 // These are canonical metadata fixtures, never a stopped-child or live origin
 // proof. Native preservation and actual fresh retirement need separate tests.
 func fixture() (port.EmptyRecoverySelection, port.EmptyRecoveryObservation) {
-	parent := port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
-	chat := port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
-	original := port.HandoffBinding{ProfileID: "profile", BackendGeneration: "original", BuildID: "old-build", HostLifetimeID: "original-host", ChildLaunchID: "original-child", ParentRoot: parent, ChatRoot: chat}
+	parent := domainjournal.Root{Device: 1, Inode: 2, OwnerUID: 501}
+	chat := domainjournal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+	original := domainhandoff.Binding{ProfileID: "profile", BackendGeneration: "original", BuildID: "old-build", HostLifetimeID: "original-host", ChildLaunchID: "original-child", ParentRoot: parent, ChatRoot: chat}
 	current := original
 	current.BackendGeneration, current.HostLifetimeID, current.ChildLaunchID = "failed-current", "failed-host", "failed-child"
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: current.BackendGeneration}
-	p := port.HandoffPublication{Binding: original, HandoffID: "original-handoff", ReceiptDigest: [32]byte{1}}
+	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: current.BackendGeneration}
+	p := domainhandoff.Publication{Binding: original, HandoffID: "original-handoff", ReceiptDigest: [32]byte{1}}
 	zero := 0
-	r := port.HandoffRecord{Version: 1, Stage: port.HandoffConsumed, Origin: port.HandoffLiveOwner, Publication: p,
-		Receipt: port.RetirementReceipt{Write: port.RetirementWrite{Scope: port.JournalScope{ProfileID: "profile", BackendGeneration: "original"}, Root: chat, Revision: 1, Turns: []port.RetirementTurn{}}, PublicationDigest: p.ReceiptDigest},
-		ACK:     &port.HandoffACK{Publication: p}, Terminal: &port.HandoffTerminal{Publication: p, KnownACKDigest: [32]byte{2}, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero},
-		Consumption: &port.HandoffConsumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: current, AttemptID: "previous-consumption"}}
+	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Consumed, Origin: domainhandoff.LiveOwner, Publication: p,
+		Receipt: domainjournal.RetirementReceipt{Write: domainjournal.RetirementWrite{Scope: domainjournal.Scope{ProfileID: "profile", BackendGeneration: "original"}, Root: chat, Revision: 1, Turns: []domainjournal.RetirementTurn{}}, PublicationDigest: p.ReceiptDigest},
+		ACK:     &domainhandoff.ACK{Publication: p}, Terminal: &domainhandoff.Terminal{Publication: p, KnownACKDigest: [32]byte{2}, Kind: domainhandoff.NormalExit, StopMode: domainhandoff.GracefulStop, ExitCode: &zero},
+		Consumption: &domainhandoff.Consumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: current, AttemptID: "previous-consumption"}}
 	if err := handoff.ValidateRecord(r); err != nil {
 		panic(err)
 	}
-	s := port.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{3}, LifecycleDigest: [32]byte{4}, Next: port.JournalScope{ProfileID: "profile", BackendGeneration: "maintenance"}, BuildID: "current-build", HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}
-	o := port.EmptyRecoveryObservation{Head: port.HandoffHead{Record: &r, Digest: s.HeadDigest, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: s.LifecycleDigest, Incarnations: []string{"original", "failed-current"}, ResultsRoot: chat, ResultsStorageRoot: port.JournalRoot{Device: 1, Inode: 4, OwnerUID: 501}}
+	s := port.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{3}, LifecycleDigest: [32]byte{4}, Next: domainjournal.Scope{ProfileID: "profile", BackendGeneration: "maintenance"}, BuildID: "current-build", HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}
+	o := port.EmptyRecoveryObservation{Head: port.HandoffHead{Record: &r, Digest: s.HeadDigest, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: s.LifecycleDigest, Incarnations: []string{"original", "failed-current"}, ResultsRoot: chat, ResultsStorageRoot: domainjournal.Root{Device: 1, Inode: 4, OwnerUID: 501}}
 	return s, o
 }
 
@@ -44,7 +46,7 @@ func TestEmptyRecoverySelectionPreservesExactFailedBindingWithoutRetirement(t *t
 	if _, ok := any(p).(port.CleanRetirement); ok {
 		t.Fatal("maintenance projection became clean retirement")
 	}
-	if o.Head.Record.Stage != port.HandoffConsumed || o.RetirementPresent {
+	if o.Head.Record.Stage != domainhandoff.Consumed || o.RetirementPresent {
 		t.Fatal("selection mutated the old journal")
 	}
 }
@@ -68,7 +70,7 @@ func TestEmptyRecoveryRefusesNonemptyStaleUnknownOrReusedIncarnation(t *testing.
 		"ACK":              func(_ *port.EmptyRecoverySelection, o *port.EmptyRecoveryObservation) { o.Head.Record.ACK = nil },
 		"terminal unknown": func(_ *port.EmptyRecoverySelection, o *port.EmptyRecoveryObservation) { o.Head.Record.Terminal = nil },
 		"not consumed": func(_ *port.EmptyRecoverySelection, o *port.EmptyRecoveryObservation) {
-			o.Head.Record.Stage = port.HandoffTerminated
+			o.Head.Record.Stage = domainhandoff.Terminated
 			o.Head.Record.Consumption = nil
 		},
 		"consumption binding": func(_ *port.EmptyRecoverySelection, o *port.EmptyRecoveryObservation) {
@@ -110,7 +112,7 @@ func TestEmptyRecoveryRefusesNonemptyStaleUnknownOrReusedIncarnation(t *testing.
 		t.Run(name, func(t *testing.T) {
 			s, o := fixture()
 			change(&s, &o)
-			before := port.CopyHandoff(*fixtureRecord(&o))
+			before := domainhandoff.CopyRecord(*fixtureRecord(&o))
 			p, err := Select(s, o, canonicalValidator{})
 			if err != Refused || p != nil {
 				t.Fatal("unsafe selection", p, err)
@@ -129,9 +131,9 @@ func TestEmptyRecoveryMissingCanonicalOwnerRefuses(t *testing.T) {
 	}
 }
 
-func fixtureRecord(o *port.EmptyRecoveryObservation) *port.HandoffRecord {
+func fixtureRecord(o *port.EmptyRecoveryObservation) *domainhandoff.Record {
 	if o.Head.Record == nil {
-		return &port.HandoffRecord{}
+		return &domainhandoff.Record{}
 	}
 	return o.Head.Record
 }

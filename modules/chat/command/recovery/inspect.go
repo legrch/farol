@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -82,7 +83,7 @@ func RunInspect(d Dependencies, args []string, in io.Reader, out, diagnostics io
 	if err != nil || !decode(raw, &selection) || !selected(selection) {
 		return 2
 	}
-	selection.Profile = port.RecoveryProfile(binding)
+	selection.Profile = domainrecovery.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
 	_, err = d.Inspect(ctx, recovery.InspectCommand{Input: selection, Visit: func(v port.EmptyRecoveryInspection) error {

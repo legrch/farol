@@ -7,6 +7,8 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -37,25 +39,25 @@ func authorization(consent capability.ConversationConsent, account *chatport.App
 // application port. It adds no authority and keeps the contract's expiry.
 type sendCurrent struct{ live *conversation.SendCurrent }
 
-func (c sendCurrent) AccountSnapshot(ctx context.Context) (chatport.AccountObservation, error) {
+func (c sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
 	v, err := c.live.AccountSnapshot(ctx)
 	if err != nil || v == nil {
-		return chatport.AccountObservation{}, errors.New("chat_account_unavailable")
+		return approval.AccountObservation{}, errors.New("chat_account_unavailable")
 	}
-	return chatport.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
+	return approval.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
 }
 
 // A missing live binding reaches the guard as the zero binding, which crosses
 // every captured conversation.
-func (c sendCurrent) WithCurrent(ctx context.Context, inspect func(chatport.TurnBinding) error) error {
+func (c sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
 	return c.live.WithCurrent(ctx, func(live *conversation.Binding) error {
 		if live == nil {
-			return inspect(chatport.TurnBinding{})
+			return inspect(turn.TurnBinding{})
 		}
 		return inspect(turnBinding(*live))
 	})
 }
 
-func turnBinding(b conversation.Binding) chatport.TurnBinding {
-	return chatport.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func turnBinding(b conversation.Binding) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

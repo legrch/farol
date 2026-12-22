@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	inferencesvc "github.com/legrch/farol/modules/chat/app/services/inference"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
@@ -119,13 +120,13 @@ func (s *source) changeOmitted() {
 type selected struct {
 	mu          sync.Mutex
 	original    inference.Selection
-	observation chatport.AccountObservation
+	observation domainapproval.AccountObservation
 	cache       *catalogue.Cache
 	resolved    ms.Resolved
 	clock       *clock
 }
 
-func (s *selected) WithSelected(ctx context.Context, want inference.Selection, f func(chatport.AccountObservation) error) error {
+func (s *selected) WithSelected(ctx context.Context, want inference.Selection, f func(domainapproval.AccountObservation) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, err := s.cache.Current()
@@ -344,7 +345,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observation := chatport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: now, ExpiresAtMillis: now + 60000}
+	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: now, ExpiresAtMillis: now + 60000}
 	f.selected = &selected{original: selection, observation: observation, cache: cache, resolved: resolved, clock: f.clock}
 	accountScope := chatport.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 	owner, err := approval.New(accountScope, gate.New(), f.clock)

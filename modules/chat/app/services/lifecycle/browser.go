@@ -5,6 +5,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -12,7 +14,7 @@ import (
 // PrepareNextCommand bounds the one preparation of the next eligible route.
 type PrepareNextCommand struct{ DeadlineMillis uint64 }
 
-type PrepareNextResult struct{ Binding port.BrowserBinding }
+type PrepareNextResult struct{ Binding browser.Binding }
 
 // PrepareNext reserves only the queue's next eligible route. Ordinal is never
 // used as a route lookup. The journal records the exact lease before one Prepare;
@@ -75,11 +77,11 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		return nil, s.fail(m)
 	}
 	binding := reply.Binding
-	if (h.target.Mode == port.NewSaved && (reply.Saved || binding.ProviderState != port.ProviderHome || binding.ConversationID != "")) || (h.target.Mode == port.OwnedSaved && (!reply.Saved || binding.ProviderState != port.ProviderBound || binding.ConversationID != h.target.ConversationID)) {
+	if (h.target.Mode == conversation.NewSaved && (reply.Saved || binding.ProviderState != browser.ProviderHome || binding.ConversationID != "")) || (h.target.Mode == conversation.OwnedSaved && (!reply.Saved || binding.ProviderState != browser.ProviderBound || binding.ConversationID != h.target.ConversationID)) {
 		return nil, s.fail(m)
 	}
 	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
-		if h.target.Mode == port.OwnedSaved {
+		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
 			if !exists || !sameConversationOwner(owned, h.fixed) {
 				return port.JournalEntry{}, Mismatch
@@ -123,7 +125,7 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	if h == nil || h.owner != s {
 		return nil, Invalid
 	}
-	var target port.ConversationTarget
+	var target conversation.Target
 	var intentDigest string
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
 		// Promotion publishes these together under Gate. Validate and retain one
@@ -159,15 +161,15 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	s.deps.Gate.Lock()
 	h.prompt = ""
 	s.deps.Gate.Unlock()
-	var verification port.SendVerification
+	var verification browser.SendVerification
 	if target.Mode != "" {
 		verified, ok := s.deps.Browser.(port.VerifiedBrowser)
 		if !ok {
 			return nil, s.fail(m)
 		}
-		request := port.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
+		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := verified.VerifySend(request)
-		if err != nil || !port.ValidVerification(request, proof) {
+		if err != nil || !browser.ValidVerification(request, proof) {
 			return nil, s.fail(m)
 		}
 		s.deps.Gate.Lock()
@@ -274,23 +276,23 @@ func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Que
 	return s.commit(ctx, m, true)
 }
 
-func browserLease(r turn.Reservation) port.BrowserLease {
+func browserLease(r turn.Reservation) browser.Lease {
 	i := r.Identity
-	return port.BrowserLease{Identity: port.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}
+	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}
 }
-func browserBinding(b turn.Binding) port.BrowserBinding {
+func browserBinding(b turn.Binding) browser.Binding {
 	d := b.Document
-	return port.BrowserBinding{ProviderState: port.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
+	return browser.Binding{ProviderState: browser.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
 }
 
-func sameConversationOwner(a, b port.TurnBinding) bool {
+func sameConversationOwner(a, b turn.TurnBinding) bool {
 	return a.ProfileID == b.ProfileID && a.BackendGeneration == b.BackendGeneration && a.OwnerID == b.OwnerID && a.SessionID == b.SessionID && a.TaskID == b.TaskID && a.TaskEpoch == b.TaskEpoch && a.ParticipantID == b.ParticipantID
 }
 
 // PreparedOwnerQuery names the prepared browser route being asked about.
-type PreparedOwnerQuery struct{ Binding port.BrowserBinding }
+type PreparedOwnerQuery struct{ Binding browser.Binding }
 
-type PreparedOwnerResult struct{ Binding port.TurnBinding }
+type PreparedOwnerResult struct{ Binding turn.TurnBinding }
 
 // PreparedOwner returns only the exact current reservation's fixed caller
 // binding. The browser's DOM identity can never mint TaskEpoch/ParticipantID.

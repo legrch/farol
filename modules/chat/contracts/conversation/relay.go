@@ -7,6 +7,7 @@ import (
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/admission"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 )
 
 // ComputerContext is correlation, not caller authority. Root associates the
@@ -84,5 +85,5 @@ func fromComputerContext(c port.ComputerContext) ComputerContext {
 }
 func toComputerContext(c ComputerContext) port.ComputerContext {
 	p, b := c.Physical, toBinding(c.Binding)
-	return port.ComputerContext{Binding: b, Browser: port.BrowserBinding{ProviderState: port.ProviderState(p.ProviderState), Lease: port.BrowserLease{Identity: port.RequestIdentity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}, BackendGeneration: b.BackendGeneration, SlotOrdinal: p.SlotOrdinal, SlotGeneration: p.SlotGeneration}, ViewID: p.ViewID, ViewGeneration: p.ViewGeneration, DocumentGeneration: p.DocumentGeneration, ConversationID: p.ConversationID}, UserTurnID: c.UserTurnID, ReplyID: c.ReplyID, SourceSequence: c.SourceSequence}
+	return port.ComputerContext{Binding: b, Browser: browser.Binding{ProviderState: browser.ProviderState(p.ProviderState), Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}, BackendGeneration: b.BackendGeneration, SlotOrdinal: p.SlotOrdinal, SlotGeneration: p.SlotGeneration}, ViewID: p.ViewID, ViewGeneration: p.ViewGeneration, DocumentGeneration: p.DocumentGeneration, ConversationID: p.ConversationID}, UserTurnID: c.UserTurnID, ReplyID: c.ReplyID, SourceSequence: c.SourceSequence}
 }

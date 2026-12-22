@@ -9,7 +9,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -45,7 +45,7 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		call(next, live, "", `{"deadlineMillis":"1"}`, "unavailable", "browser_exchange_unavailable", "")
 		call(next, live, "", soon(), "ok", "", `{}`)
 
-		done := beginBrowserCall(b, live, port.DisposeCommand{Lease: command.Binding.Lease, DeadlineMillis: command.DeadlineMillis})
+		done := beginBrowserCall(b, live, bridge.DisposeCommand{Lease: command.Binding.Lease, DeadlineMillis: command.DeadlineMillis})
 		out, err := next.Handle(live, desktop.Request{Body: json.RawMessage(`{"deadlineMillis":"` + desktop.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)

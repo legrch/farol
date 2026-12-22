@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -89,12 +90,12 @@ func TestRelayDurableRequestReturnAndContinuedRetainedAnswer(t *testing.T) {
 	if _, err := c.Result(context.Background()); err == nil {
 		t.Fatal("host return fabricated provider completion")
 	}
-	b.events = []port.BrowserObservation{
-		{Kind: port.Accepted, UserTurnID: "fixture-user"},
-		{Kind: port.AnswerDelta, UserTurnID: "fixture-user", ReplyID: "fixture-reply", SegmentID: "segment-fixture-reply", Text: "useful before tool; "},
-		{Kind: port.AnswerDelta, UserTurnID: "fixture-user", ReplyID: "fixture-reply", SegmentID: "after-tool", Text: "continued after result"},
-		{Kind: port.Completed, UserTurnID: "fixture-user", ReplyID: "fixture-reply"},
-		{Kind: port.Quiescent, UserTurnID: "fixture-user", ReplyID: "fixture-reply"},
+	b.events = []browser.Observation{
+		{Kind: browser.Accepted, UserTurnID: "fixture-user"},
+		{Kind: browser.AnswerDelta, UserTurnID: "fixture-user", ReplyID: "fixture-reply", SegmentID: "segment-fixture-reply", Text: "useful before tool; "},
+		{Kind: browser.AnswerDelta, UserTurnID: "fixture-user", ReplyID: "fixture-reply", SegmentID: "after-tool", Text: "continued after result"},
+		{Kind: browser.Completed, UserTurnID: "fixture-user", ReplyID: "fixture-reply"},
+		{Kind: browser.Quiescent, UserTurnID: "fixture-user", ReplyID: "fixture-reply"},
 	}
 	observeOK(t, c)
 	observeOK(t, c)
@@ -134,7 +135,7 @@ func TestRelayRejectsChangedMissingAndForeignCorrelationBeforeWrite(t *testing.T
 		"turn-generation":  func(c *port.ComputerContext) { c.Binding.TurnGeneration++ },
 		"physical-owner":   func(c *port.ComputerContext) { c.Browser.Lease.Identity.OwnerID = "other" },
 		"physical-backend": func(c *port.ComputerContext) { c.Browser.Lease.BackendGeneration = "other" },
-		"provider-state":   func(c *port.ComputerContext) { c.Browser.ProviderState = port.ProviderHome },
+		"provider-state":   func(c *port.ComputerContext) { c.Browser.ProviderState = browser.ProviderHome },
 		"slot":             func(c *port.ComputerContext) { c.Browser.Lease.SlotOrdinal++ },
 		"slot-generation":  func(c *port.ComputerContext) { c.Browser.Lease.SlotGeneration++ },
 		"view":             func(c *port.ComputerContext) { c.Browser.ViewID = "other" },
@@ -201,7 +202,7 @@ func TestRelayLostReturnAckKeepsLeaseAndCannotReexecuteOrSend(t *testing.T) {
 		t.Fatal("lost ACK released/resolved/resent")
 	}
 	// Ordinary status can advance observation while preserving the captured ACK.
-	b.events = append(b.events[:2], port.BrowserObservation{Kind: port.Status})
+	b.events = append(b.events[:2], browser.Observation{Kind: browser.Status})
 	observeOK(t, c)
 	if err := call.AcknowledgeReturn(context.Background(), relayAck(correlation)); err != nil {
 		t.Fatal(err)

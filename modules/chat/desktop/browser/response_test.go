@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -15,14 +15,14 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 	verification.Observed.Effort.Source = "unknown"
 	replies := []struct {
 		kind string
-		want port.Reply
+		want bridge.Reply
 	}{
-		{"prepare", port.PreparedReply{Saved: true, Readiness: "ready", Binding: binding, Code: "PREPARED"}},
-		{"verify-send", port.VerifiedReply{Verification: verification}},
-		{"send", port.SentReply{Binding: binding, VerificationID: "evidence", Status: "not-sent", Code: "NOT_SENT"}},
-		{"observe", port.ObservedReply{Events: []port.Observation{{ProviderConversationID: "provider", Binding: binding, Sequence: 18, ObservedAtMillis: 19, Kind: "accepted", Text: "text", Code: "CODE", UserTurnID: "user", ReplyID: "reply", SegmentID: "segment"}}, Gap: true}},
-		{"cancel", port.CancelledReply{Binding: binding, Status: "requested", Code: "REQUESTED"}},
-		{"dispose", port.DisposedReply{Lease: binding.Lease, Confirmed: true, Code: "DISPOSED"}},
+		{"prepare", bridge.PreparedReply{Saved: true, Readiness: "ready", Binding: binding, Code: "PREPARED"}},
+		{"verify-send", bridge.VerifiedReply{Verification: verification}},
+		{"send", bridge.SentReply{Binding: binding, VerificationID: "evidence", Status: "not-sent", Code: "NOT_SENT"}},
+		{"observe", bridge.ObservedReply{Events: []bridge.Observation{{ProviderConversationID: "provider", Binding: binding, Sequence: 18, ObservedAtMillis: 19, Kind: "accepted", Text: "text", Code: "CODE", UserTurnID: "user", ReplyID: "reply", SegmentID: "segment"}}, Gap: true}},
+		{"cancel", bridge.CancelledReply{Binding: binding, Status: "requested", Code: "REQUESTED"}},
+		{"dispose", bridge.DisposedReply{Lease: binding.Lease, Confirmed: true, Code: "DISPOSED"}},
 	}
 	for i, reply := range replies {
 		body := pinnedReplyBytes[i]

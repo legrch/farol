@@ -15,11 +15,13 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
-	"github.com/legrch/farol/pkg/profile"
-
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Native stores and canonical consumed history; process closure, terminal and
@@ -91,10 +93,10 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 	if err != nil {
 		t.Fatal(err)
 	}
-	return preservedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: chatport.PreservedRecoverySelection{
+	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: chatport.PreservedRecoverySelection{
 		OperationID: freshEmptyRecoveryFixtureUUID(t),
-		Current:     chatport.PreservedRecoveryBinding{Scope: chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
-		Next:        chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
+		Current:     chatport.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Next:        journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
 	}}
 }
 
@@ -110,7 +112,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
 		calls++
 		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations, RetirementPresent: true}
-		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != chatport.HandoffTerminated {
+		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != handoff.Terminated {
 			t.Fatal("daily fixture lost original retired history")
 		}
 		if plan, err := (archivepolicy.Policy{}).Select(v.Plan.Selection, base); plan != nil || err == nil {
@@ -120,7 +122,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 			t.Run(fault, func(t *testing.T) {
 				s, o := v.Plan.Selection, base
 				h := *v.Handoff.EmptyHead
-				r := chatport.CopyHandoff(*h.Record)
+				r := handoff.CopyRecord(*h.Record)
 				h.Record = &r
 				head := &h
 				retired := &archivepolicy.RecordedEmptyRetirement{PreviousRevision: v.Lifecycle.Retirement.PreviousRevision, Revision: v.Lifecycle.Retirement.Revision, TurnCount: v.Lifecycle.Retirement.TurnCount}
@@ -293,7 +295,7 @@ func testPreservedEmptyPreparation(t *testing.T, retired bool) {
 			}
 			computer := snapshotPreservedObservationTree(t, filepath.Join(in.Profile.Root, "computer"))
 			calls := 0
-			ack, err := preparePreservedProfileRecovery(ctx, in, func(p chatport.HandoffPublication) error {
+			ack, err := preparePreservedProfileRecovery(ctx, in, func(p handoff.Publication) error {
 				calls++
 				if p.Binding.BackendGeneration != in.Selection.Next.BackendGeneration || p.Binding.ChatRoot == in.Selection.Current.ChatRoot || p.Binding.HostLifetimeID != in.Selection.HostLifetimeID {
 					t.Fatal("old lifetime reused")
@@ -317,7 +319,7 @@ func testPreservedEmptyPreparation(t *testing.T, retired bool) {
 				t.Fatal("pending fence lost before terminal", err)
 			}
 			before := recoverySnapshot(t, in.Profile.Root)
-			if _, err := preparePreservedProfileRecovery(ctx, in, func(chatport.HandoffPublication) error { t.Fatal("old operation repeated"); return nil }); err == nil {
+			if _, err := preparePreservedProfileRecovery(ctx, in, func(handoff.Publication) error { t.Fatal("old operation repeated"); return nil }); err == nil {
 				t.Fatal("preparation replayed")
 			}
 			if !reflect.DeepEqual(before, recoverySnapshot(t, in.Profile.Root)) {

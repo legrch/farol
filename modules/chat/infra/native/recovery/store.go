@@ -4,6 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/owner"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
@@ -21,7 +24,7 @@ func NewStores(rules port.HandoffRules) Stores { return Stores{rules: rules} }
 var _ port.RecoveryStores = Stores{}
 
 // Journal creates the new Chat's lifecycle journal.
-func (Stores) Journal(ctx context.Context, chat port.RecoveryRoot) (port.RecoveryJournal, error) {
+func (Stores) Journal(ctx context.Context, chat recovery.RecoveryRoot) (port.RecoveryJournal, error) {
 	journal, err := lifecyclerepo.New(ctx, lifecycleRoot(chat), limits)
 	if err != nil {
 		return nil, err
@@ -30,7 +33,7 @@ func (Stores) Journal(ctx context.Context, chat port.RecoveryRoot) (port.Recover
 }
 
 // Results creates the new Chat's text results store.
-func (Stores) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (interface{ Close() error }, error) {
+func (Stores) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (interface{ Close() error }, error) {
 	store, err := result.NewNative(ctx, ctx, resultsRoot(chat), scope, result.TextLimits(), "create")
 	if err != nil {
 		return nil, err
@@ -39,7 +42,7 @@ func (Stores) Results(ctx context.Context, chat port.RecoveryRoot, scope port.Jo
 }
 
 // Handoffs opens the new Chat's handoff store.
-func (s Stores) Handoffs(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot) (port.RecoveryHandoffStore, error) {
+func (s Stores) Handoffs(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot) (port.RecoveryHandoffStore, error) {
 	repo, err := handoffrepo.New(ctx, handoffRoots(p, chat, s.rules))
 	if err != nil {
 		return nil, err
@@ -48,4 +51,4 @@ func (s Stores) Handoffs(ctx context.Context, p port.RecoveryProfile, chat port.
 }
 
 // Gate is a fresh gate for one lifecycle owner.
-func (Stores) Gate() port.Gate { return gate.New() }
+func (Stores) Gate() owner.Gate { return gate.New() }

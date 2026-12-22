@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "run disposable closed Chat inspection on the Lead native lane")
@@ -134,7 +134,7 @@ func TestInterruptedRetirementNativeLifecycleClaimCopyAndReadOnly(t *testing.T) 
 		t.Fatal("retirement observation differs", err)
 	}
 	v.Retirement.Scope.BackendGeneration = "changed"
-	v.Retirement.Turns = append(v.Retirement.Turns, port.RetirementTurn{})
+	v.Retirement.Turns = append(v.Retirement.Turns, journal.RetirementTurn{})
 	again, err := l.Observation()
 	if err != nil || again.Retirement.Scope != scope || len(again.Retirement.Turns) != 0 || l.Verify() != nil {
 		t.Fatal("copy or final verification failed", err)

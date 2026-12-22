@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestInspectPreparedRefusesBeforeTheDeadline(t *testing.T) {
@@ -60,7 +61,7 @@ func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(Timeout)) {
 			t.Fatalf("deadline %v, %v", deadline, ok)
 		}
-		if cmd.Input.Original.Profile != (port.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) || cmd.Input.OriginalSteps != 3 {
+		if cmd.Input.Original.Profile != (domainrecovery.RecoveryProfile{ProfileID: "p1", Root: devRoot, Device: 1, Inode: 2}) || cmd.Input.OriginalSteps != 3 {
 			t.Fatalf("selection = %+v", cmd.Input)
 		}
 		if err := cmd.Visit(observed); err != nil || out.Len() != 0 {

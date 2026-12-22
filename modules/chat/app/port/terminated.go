@@ -1,6 +1,12 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
+)
 
 // TerminatedProfileInput is the trusted selection of one normally terminated,
 // empty Chat profile for inspect-terminated-profile. Trusted composition
@@ -10,22 +16,22 @@ import "context"
 // names, order and types are the command's input bytes. No field conveys host
 // closure or restore authority.
 type TerminatedProfileInput struct {
-	Profile             RecoveryProfile
-	Publication         HandoffPublication
+	Profile             recovery.RecoveryProfile
+	Publication         handoff.Publication
 	KnownACKDigest      [32]byte
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
-	Mutations           []ComputerSettledRecord
+	Mutations           []recovery.ComputerSettledRecord
 }
 
 // TerminatedProfileInspection is metadata only, valid while the inspection's
 // claims are held. Neither a retirement receipt, an origin proof, a successor
 // nor a process-drain assertion is exposed.
 type TerminatedProfileInspection struct {
-	Scope                JournalScope
-	Computer, Chat, Task RecoveryRoot
-	Access               ComputerAccessInspection
-	Retained             ComputerSettledInspection
+	Scope                journal.Scope
+	Computer, Chat, Task recovery.RecoveryRoot
+	Access               recovery.ComputerAccessInspection
+	Retained             recovery.ComputerSettledInspection
 	HandoffDigest        [32]byte
 	HandoffSteps         int
 	LifecycleDigest      [32]byte
@@ -35,12 +41,12 @@ type TerminatedProfileInspection struct {
 // TerminatedHandoffObservation is the held terminated-retirement handoff
 // claim's canonical observation; Steps counts its recorded stages.
 type TerminatedHandoffObservation struct {
-	Scope                JournalScope
-	ParentRoot, ChatRoot JournalRoot
+	Scope                journal.Scope
+	ParentRoot, ChatRoot journal.Root
 	HeadDigest           [32]byte
-	HeadStage            HandoffStage
-	Publication          HandoffPublication
-	NextBinding          HandoffBinding
+	HeadStage            handoff.Stage
+	Publication          handoff.Publication
+	NextBinding          handoff.Binding
 	AttemptID            string
 	Steps                int
 	Head                 *HandoffHead
@@ -56,5 +62,5 @@ type TerminatedHandoffClaim interface {
 
 // TerminatedHandoffs acquires the terminated-retirement handoff claim.
 type TerminatedHandoffs interface {
-	Handoff(ctx context.Context, profile RecoveryProfile, chat RecoveryRoot, scope JournalScope) (TerminatedHandoffClaim, error)
+	Handoff(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (TerminatedHandoffClaim, error)
 }

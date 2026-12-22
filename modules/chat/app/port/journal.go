@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/domain/journal"
+)
 
 // StoreMode is the closed choice of the trusted launcher between first
 // provisioning and an existing store. Open never falls back to create.
@@ -17,5 +21,5 @@ const (
 // falls back to the other.
 type JournalOpening interface {
 	Create(context.Context) error
-	Succeed(context.Context, JournalScope, CleanRetirement) error
+	Succeed(context.Context, journal.Scope, CleanRetirement) error
 }

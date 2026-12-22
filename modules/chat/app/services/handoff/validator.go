@@ -1,6 +1,9 @@
 package handoff
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+)
 
 // RecordValidator lends the canonical handoff record rules to the recovery
 // selections and the handoff store, which take them as their ports instead of
@@ -8,10 +11,10 @@ import "github.com/legrch/farol/modules/chat/app/port"
 type RecordValidator struct{}
 
 // Validate applies ValidateRecord unchanged.
-func (RecordValidator) Validate(r port.HandoffRecord) error { return ValidateRecord(r) }
+func (RecordValidator) Validate(r handoff.Record) error { return ValidateRecord(r) }
 
 // ValidateTransition applies ValidateTransition unchanged.
-func (RecordValidator) ValidateTransition(previous *port.HandoffRecord, previousDigest [32]byte, next port.HandoffRecord) error {
+func (RecordValidator) ValidateTransition(previous *handoff.Record, previousDigest [32]byte, next handoff.Record) error {
 	return ValidateTransition(previous, previousDigest, next)
 }
 

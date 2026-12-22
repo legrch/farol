@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/port"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -188,7 +189,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		t.Fatal("fresh profile lacks authorized empty history", err)
 	}
 	p := &retainedNativePeer{t: t, runtime: runtime}
-	i := port.ConversationInput{Binding: port.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: port.RequiredControls{Model: true}, Prompt: "Synthetic durable result test"}
+	i := port.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic durable result test"}
 	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: i})
 	if err != nil {
 		t.Fatal(err)

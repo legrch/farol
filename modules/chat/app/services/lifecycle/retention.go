@@ -2,7 +2,10 @@ package lifecycle
 
 import (
 	"context"
+
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/output"
 )
 
@@ -17,7 +20,7 @@ func (s *Service) retainResult(ctx context.Context, m *mutation, request port.Re
 	valid := err == nil && receipt != nil && receipt.Binding == request.Binding && receipt.Result == request.Result && receipt.Bytes == len(request.Payload) && receipt.Conversation == request.Conversation
 	if valid {
 		p := receipt.Publication
-		valid = (!persistent && p == (port.ResultPublication{})) || (persistent && p.Valid() && p.Root == s.root)
+		valid = (!persistent && p == (journal.ResultPublication{})) || (persistent && p.Valid() && p.Root == s.root)
 	}
 	if current != nil || !valid {
 		s.unknown = true
@@ -40,11 +43,11 @@ func (s *Service) retainResult(ctx context.Context, m *mutation, request port.Re
 
 // Called under the owner gate with the exact staged output, before terminal
 // publication. It excludes prompts, frame history and reusable Send witnesses.
-func retainedConversation(h *Handle, state output.State) port.RetainedConversation {
+func retainedConversation(h *Handle, state output.State) conversation.Retained {
 	if h.conversation == nil {
-		return port.RetainedConversation{}
+		return conversation.Retained{}
 	}
-	return port.RetainedConversation{
+	return conversation.Retained{
 		ProviderConversationID: h.conversation.providerID,
 		ProviderUserTurnID:     state.UserID, ProviderReplyID: state.ReplyID,
 		Requested: h.target.Selection, Observed: h.verification.Observed.Projection(),

@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
-
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 )
 
 const (
@@ -119,7 +119,7 @@ type credentialWitness struct{ Revision, Generation uint64 }
 // persists before refresh IO. Any possible rotation with no exact settlement
 // stays fenced both in the durable record and this live manager.
 type CredentialManager struct {
-	gate                     chatport.Gate
+	gate                     domainowner.Gate
 	clock                    chatport.InferenceClock
 	store                    CredentialStore
 	provider                 RefreshProvider
@@ -131,7 +131,7 @@ type CredentialManager struct {
 	lastClockMillis          uint64
 }
 
-func NewCredentialManager(gate chatport.Gate, clock chatport.InferenceClock, store CredentialStore, provider RefreshProvider, policy CredentialPolicy) (*CredentialManager, error) {
+func NewCredentialManager(gate domainowner.Gate, clock chatport.InferenceClock, store CredentialStore, provider RefreshProvider, policy CredentialPolicy) (*CredentialManager, error) {
 	if gate == nil || clock == nil || store == nil || provider == nil || policy == nil {
 		return nil, domaininference.Invalid
 	}

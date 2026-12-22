@@ -43,7 +43,7 @@ func (s *Ingress) start(ctx context.Context, operation string, in wire.ChatStart
 		Policy: policy, Profiles: profiles,
 		Request:      chatport.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
 		PrincipalKey: in.ConfirmedPrincipalKey,
-		Observation:  chatport.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: desktop.Uint(o.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(o.ExpiresAtMillis)},
+		Observation:  domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: desktop.Uint(o.ObservedAtMillis), ExpiresAtMillis: desktop.Uint(o.ExpiresAtMillis)},
 		Clock:        s.clock,
 		Admission:    admission,
 	})

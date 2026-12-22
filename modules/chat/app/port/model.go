@@ -1,5 +1,9 @@
 package port
 
+import (
+	"github.com/legrch/farol/modules/chat/domain/selection"
+)
+
 // ModelPolicy is a consumer-owned value mapping of existing settings.tasks.
 // Composition parses the strict configuration boundary before mapping it here;
 // Resolve also validates all names, bounds and default memberships. No defaults,
@@ -34,7 +38,7 @@ type BrowserModelProfile struct {
 	ID, Executor, RuntimeModel, ModelID string
 	DefaultEffort, Mode                 string
 	Efforts                             []BrowserModelEffort
-	Required                            RequiredControls
+	Required                            selection.RequiredControls
 }
 
 type BrowserModelEffort struct {
@@ -45,7 +49,7 @@ type BrowserModelEffort struct {
 // profile edits cannot change it. The owner pins its own value copy on the
 // original read intent; this capture supplies no execution or admission grant.
 type ModelSelectionCapture struct {
-	Selection  Selection
-	Resolution ModelResolution
-	Required   RequiredControls
+	Selection  selection.Selection
+	Resolution selection.ModelResolution
+	Required   selection.RequiredControls
 }

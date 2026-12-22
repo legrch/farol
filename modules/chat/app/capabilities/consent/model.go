@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 var (
@@ -22,7 +23,7 @@ type Model struct {
 	clock       port.AccountClock
 	capture     port.ModelSelectionCapture
 	approval    port.AccountApproval
-	observation port.AccountObservation
+	observation approval.AccountObservation
 	original    port.BrowserModel
 }
 
@@ -51,8 +52,8 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *Model) Approval() port.AccountApproval       { return m.approval }
-func (m *Model) Observation() port.AccountObservation { return m.observation }
+func (m *Model) Approval() port.AccountApproval           { return m.approval }
+func (m *Model) Observation() approval.AccountObservation { return m.observation }
 
 // Original is the mapping captured at admission.
 func (m *Model) Original() port.BrowserModel { return m.original }
@@ -61,7 +62,7 @@ func (m *Model) Original() port.BrowserModel { return m.original }
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *Model) Dispatch(approval port.AccountApproval, observation port.AccountObservation) (func() error, error) {
+func (m *Model) Dispatch(approval port.AccountApproval, observation approval.AccountObservation) (func() error, error) {
 	if m == nil || m.clock == nil || approval != m.approval {
 		return nil, errApprovalCrossed
 	}

@@ -7,13 +7,18 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
 
 // Constructed hostile-record fixtures do not establish live origin, storage,
 // actual browser cleanup, process terminal or host-drain evidence.
-func completedReceipt(b port.HandoffBinding) port.RetirementReceipt {
+func completedReceipt(b domainhandoff.Binding) journal.RetirementReceipt {
 	r := cancelledReceipt(b)
 	a := &r.Write.Turns[0]
 	slot := turn.Reservation{Identity: a.Snapshot.Identity, Ordinal: 1, Generation: 1, BackendGeneration: b.BackendGeneration}
@@ -21,44 +26,44 @@ func completedReceipt(b port.HandoffBinding) port.RetirementReceipt {
 	a.Snapshot = turn.Snapshot{Identity: slot.Identity, Phase: turn.Delivered, Reserved: true, Reservation: slot, Bound: true, Binding: physical, SendIntent: true, Accepted: true, DeltaCount: 1, LastSequence: 2, HasResult: true, Result: turn.Result{ID: a.Binding.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, DeliveryAcknowledged: true, LifecycleSettled: true}
 	a.AcknowledgedRevision, a.SettledRevision, a.ReleasedRevision = 10, 11, 12
 	a.Quiescence = turn.QuiescenceEvidence{Binding: physical, ResultID: a.Binding.OperationID, Sequence: 4, Confirmed: true}
-	a.ResultPublication = port.ResultPublication{Version: 1, Root: b.ChatRoot, StorageRoot: port.JournalRoot{Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode + 1, OwnerUID: b.ChatRoot.OwnerUID}, Digest: [32]byte{5}, EncodedBytes: 1024}
+	a.ResultPublication = journal.ResultPublication{Version: 1, Root: b.ChatRoot, StorageRoot: journal.Root{Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode + 1, OwnerUID: b.ChatRoot.OwnerUID}, Digest: [32]byte{5}, EncodedBytes: 1024}
 	r.Write.PreviousRevision, r.Write.Revision = 12, 13
 	return r
 }
 
 func TestCompletedHandoffRequiresEveryDurableDeliveryBoundary(t *testing.T) {
 	b := binding()
-	for name, mutate := range map[string]func(*port.RetirementTurn){
-		"valid":                       func(*port.RetirementTurn) {},
-		"missing-reference":           func(r *port.RetirementTurn) { r.ResultPublication = port.ResultPublication{} },
-		"crossed-root":                func(r *port.RetirementTurn) { r.ResultPublication.Root.Inode++ },
-		"missing-digest":              func(r *port.RetirementTurn) { r.ResultPublication.Digest = [32]byte{} },
-		"missing-storage":             func(r *port.RetirementTurn) { r.ResultPublication.StorageRoot = port.JournalRoot{} },
-		"wrong-backend":               func(r *port.RetirementTurn) { r.Binding.BackendGeneration = "other" },
-		"missing-epoch":               func(r *port.RetirementTurn) { r.Binding.TaskEpoch = 0 },
-		"no-send":                     func(r *port.RetirementTurn) { r.Snapshot.SendIntent = false },
-		"no-accept":                   func(r *port.RetirementTurn) { r.Snapshot.Accepted = false },
-		"no-delta":                    func(r *port.RetirementTurn) { r.Snapshot.DeltaCount = 0 },
-		"unknown":                     func(r *port.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
-		"refused":                     func(r *port.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Refused },
-		"wrong-result":                func(r *port.RetirementTurn) { r.Snapshot.Result.ID = "other" },
-		"wrong-code":                  func(r *port.RetirementTurn) { r.Snapshot.Result.Code = "COMPLETED" },
-		"not-delivered":               func(r *port.RetirementTurn) { r.Snapshot.Phase = turn.ResultReady },
-		"no-ack":                      func(r *port.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
-		"no-settlement":               func(r *port.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
-		"no-cleanup":                  func(r *port.RetirementTurn) { r.Quiescence.Confirmed = false },
-		"stale-cleanup":               func(r *port.RetirementTurn) { r.Quiescence.Sequence = r.Snapshot.LastSequence },
-		"crossed-cleanup":             func(r *port.RetirementTurn) { r.Quiescence.Binding.Document.DocumentGeneration++ },
-		"home":                        func(r *port.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
-		"legacy-unqualified-document": func(r *port.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = "" },
-		"crossed-reservation":         func(r *port.RetirementTurn) { r.Snapshot.Reservation.Ordinal = turn.Slots },
-		"outstanding-tool":            func(r *port.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
-		"missing-ack-revision":        func(r *port.RetirementTurn) { r.AcknowledgedRevision = 0 },
-		"crossed-ack-revision":        func(r *port.RetirementTurn) { r.AcknowledgedRevision = r.SettledRevision },
-		"release-before-ack":          func(r *port.RetirementTurn) { r.ReleasedRevision = r.AcknowledgedRevision },
-		"release-before-cleanup":      func(r *port.RetirementTurn) { r.ReleasedRevision = r.SettledRevision },
-		"release-after-retirement":    func(r *port.RetirementTurn) { r.ReleasedRevision++ },
-		"stale-disposal":              func(r *port.RetirementTurn) { r.Disposal.ResultID = "result" },
+	for name, mutate := range map[string]func(*journal.RetirementTurn){
+		"valid":                       func(*journal.RetirementTurn) {},
+		"missing-reference":           func(r *journal.RetirementTurn) { r.ResultPublication = journal.ResultPublication{} },
+		"crossed-root":                func(r *journal.RetirementTurn) { r.ResultPublication.Root.Inode++ },
+		"missing-digest":              func(r *journal.RetirementTurn) { r.ResultPublication.Digest = [32]byte{} },
+		"missing-storage":             func(r *journal.RetirementTurn) { r.ResultPublication.StorageRoot = journal.Root{} },
+		"wrong-backend":               func(r *journal.RetirementTurn) { r.Binding.BackendGeneration = "other" },
+		"missing-epoch":               func(r *journal.RetirementTurn) { r.Binding.TaskEpoch = 0 },
+		"no-send":                     func(r *journal.RetirementTurn) { r.Snapshot.SendIntent = false },
+		"no-accept":                   func(r *journal.RetirementTurn) { r.Snapshot.Accepted = false },
+		"no-delta":                    func(r *journal.RetirementTurn) { r.Snapshot.DeltaCount = 0 },
+		"unknown":                     func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
+		"refused":                     func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Refused },
+		"wrong-result":                func(r *journal.RetirementTurn) { r.Snapshot.Result.ID = "other" },
+		"wrong-code":                  func(r *journal.RetirementTurn) { r.Snapshot.Result.Code = "COMPLETED" },
+		"not-delivered":               func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.ResultReady },
+		"no-ack":                      func(r *journal.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
+		"no-settlement":               func(r *journal.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
+		"no-cleanup":                  func(r *journal.RetirementTurn) { r.Quiescence.Confirmed = false },
+		"stale-cleanup":               func(r *journal.RetirementTurn) { r.Quiescence.Sequence = r.Snapshot.LastSequence },
+		"crossed-cleanup":             func(r *journal.RetirementTurn) { r.Quiescence.Binding.Document.DocumentGeneration++ },
+		"home":                        func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
+		"legacy-unqualified-document": func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = "" },
+		"crossed-reservation":         func(r *journal.RetirementTurn) { r.Snapshot.Reservation.Ordinal = turn.Slots },
+		"outstanding-tool":            func(r *journal.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
+		"missing-ack-revision":        func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 0 },
+		"crossed-ack-revision":        func(r *journal.RetirementTurn) { r.AcknowledgedRevision = r.SettledRevision },
+		"release-before-ack":          func(r *journal.RetirementTurn) { r.ReleasedRevision = r.AcknowledgedRevision },
+		"release-before-cleanup":      func(r *journal.RetirementTurn) { r.ReleasedRevision = r.SettledRevision },
+		"release-after-retirement":    func(r *journal.RetirementTurn) { r.ReleasedRevision++ },
+		"stale-disposal":              func(r *journal.RetirementTurn) { r.Disposal.ResultID = "result" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := completedReceipt(b)
@@ -88,7 +93,7 @@ func TestCompletedAndNeverDispatchedRegistryKeepsDistinctCleanupRevisions(t *tes
 	r.Write.PreviousRevision, r.Write.Revision = 15, 16
 	for _, overlap := range []bool{false, true} {
 		copy := r
-		copy.Write = port.CopyRetirement(r.Write)
+		copy.Write = journal.CopyRetirement(r.Write)
 		if overlap {
 			copy.Write.Turns[1].AcknowledgedRevision = copy.Write.Turns[0].SettledRevision
 		}
@@ -130,16 +135,16 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 type completedBrowser struct{ sends int }
 
 func (*completedBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	b := port.BrowserBinding{ProviderState: port.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
-	saved := r.Target.Mode == port.OwnedSaved
+	b := browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = port.ProviderBound, r.Target.ConversationID
+		b.ProviderState, b.ConversationID = browser.ProviderBound, r.Target.ConversationID
 	}
 	return &port.PrepareResponse{Binding: b, Readiness: port.Ready, Saved: saved}, nil
 }
 
-func (*completedBrowser) VerifySend(r port.VerifySendRequest) (*port.SendVerification, error) {
-	return &port.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID, Observed: port.SelectionFacts{Model: port.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}}, nil
+func (*completedBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
 }
 
 func (b *completedBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
@@ -147,24 +152,24 @@ func (b *completedBrowser) Send(r port.SendRequest) (*port.SendResponse, error) 
 	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
 }
 
-func (*completedBrowser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
-	e := port.BrowserObservation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
-		e.Kind = port.Accepted
-		if r.Binding.ProviderState == port.ProviderHome {
+		e.Kind = browser.Accepted
+		if r.Binding.ProviderState == browser.ProviderHome {
 			e.ProviderConversationID = "provider-conversation"
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = port.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "segment", "retained answer"
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "segment", "retained answer"
 	case 2:
-		e.Kind, e.ReplyID = port.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = port.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
 	default:
-		return &port.ObserveResponse{}, nil
+		return &browser.ObserveResponse{}, nil
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{e}}, nil
+	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
 func (*completedBrowser) Cancel(port.CancelRequest) (*port.CancelResponse, error) {
@@ -176,15 +181,15 @@ func (*completedBrowser) Dispose(port.DisposeRequest) (*port.DisposeResponse, er
 }
 
 type completedResults struct {
-	root         port.JournalRoot
+	root         journal.Root
 	records      map[string]port.RetainRequest
-	publications map[string]port.ResultPublication
+	publications map[string]journal.ResultPublication
 	reads        int
 }
 
 func (s *completedResults) Retain(_ context.Context, r port.RetainRequest) (*port.RetainReceipt, error) {
 	key := r.Binding.OperationID
-	p := port.ResultPublication{Version: 1, Root: s.root, StorageRoot: port.JournalRoot{Device: s.root.Device, Inode: s.root.Inode + 1, OwnerUID: s.root.OwnerUID}, Digest: [32]byte{byte(len(s.records) + 1)}, EncodedBytes: 1024}
+	p := journal.ResultPublication{Version: 1, Root: s.root, StorageRoot: journal.Root{Device: s.root.Device, Inode: s.root.Inode + 1, OwnerUID: s.root.OwnerUID}, Digest: [32]byte{byte(len(s.records) + 1)}, EncodedBytes: 1024}
 	r.Payload = append([]byte(nil), r.Payload...)
 	s.records[key], s.publications[key] = r, p
 	return &port.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
@@ -207,12 +212,12 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	bound := binding()
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
-	results := &completedResults{root: bound.ChatRoot, records: make(map[string]port.RetainRequest), publications: make(map[string]port.ResultPublication)}
+	results := &completedResults{root: bound.ChatRoot, records: make(map[string]port.RetainRequest), publications: make(map[string]journal.ResultPublication)}
 	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: port.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
+	i := port.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +266,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := port.CopyRetirement(store.head.Record.Receipt.Write)
+	want := journal.CopyRetirement(store.head.Record.Receipt.Write)
 	if len(want.Turns) != 2 {
 		t.Fatal("incomplete retired registry")
 	}
@@ -270,7 +275,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 			t.Fatal("original publication or cleanup revision lost")
 		}
 	}
-	ack, err := acked(handoff, ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(handoff, ctx, domainhandoff.ACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,8 +286,8 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := next.Proof.WithRetirement(ctx, func(r *port.RetirementReceipt) error {
-		if !port.SameRetirement(r.Write, want) {
+	if err := next.Proof.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+		if !journal.SameRetirement(r.Write, want) {
 			t.Fatal("consumed proof changed results")
 		}
 		return nil

@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // SendCurrent wraps one private live dispatch capability, with independent DTOs.
@@ -21,7 +22,7 @@ func (c *SendCurrent) WithCurrent(ctx context.Context, inspect func(*Binding) er
 		return failure(c.current.WithCurrent(ctx, nil))
 	}
 	var inspected error
-	err := c.current.WithCurrent(ctx, func(b port.TurnBinding) error {
+	err := c.current.WithCurrent(ctx, func(b turn.TurnBinding) error {
 		out := fromBinding(b)
 		inspected = inspect(&out)
 		return inspected

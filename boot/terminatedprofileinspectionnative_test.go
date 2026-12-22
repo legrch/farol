@@ -18,7 +18,8 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -136,7 +137,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: last.BackendGeneration})
+	h, err := handoffrepo.AcquireTerminatedRetirementInspection(context.Background(), handoffRoots(launch, chat), journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: last.BackendGeneration})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 	if err != nil || len(ackRaw) != 32 {
 		t.Fatal("original ACK digest malformed", err)
 	}
-	in := terminatedProfileInspectionInput{Profile: chatport.RecoveryProfile(launch.Profile), Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
+	in := terminatedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), Publication: hv.Publication, KnownACKDigest: [32]byte(ackRaw), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}
 	m, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +200,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 			t.Fatal(err)
 		}
 		digest := sha256.Sum256(raw)
-		in.Mutations = append(in.Mutations, chatport.ComputerSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: seamConvert[chatport.ComputerMutationBinding](t, b)})
+		in.Mutations = append(in.Mutations, recovery.ComputerSettledRecord{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: seamConvert[recovery.ComputerMutationBinding](t, b)})
 	}
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
@@ -269,7 +270,7 @@ func TestNativeTerminatedProfileInspectionOriginalOwnersAndExactClaims(t *testin
 				if ancestor {
 					steps = 7
 				}
-				if v.Scope != (chatport.JournalScope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Publication.Binding.BackendGeneration}) || v.HandoffSteps != steps || v.LifecycleDigest != in.Publication.ReceiptDigest || v.Access.Digest != in.AccessDigest || v.HandoffDigest == ([32]byte{}) || len(v.Retained.Retained) != 2 {
+				if v.Scope != (journal.Scope{ProfileID: in.Profile.ProfileID, BackendGeneration: in.Publication.Binding.BackendGeneration}) || v.HandoffSteps != steps || v.LifecycleDigest != in.Publication.ReceiptDigest || v.Access.Digest != in.AccessDigest || v.HandoffDigest == ([32]byte{}) || len(v.Retained.Retained) != 2 {
 					t.Fatal("joined metadata differs")
 				}
 				if err := accessrepo.WithClosedInspection(context.Background(), v.Computer.Path, accessrepo.Binding(v.Access.Binding), in.AccessDigest, func(accessrepo.ClosedInspection) error { t.Fatal("visitor lost access lock"); return nil }); err == nil {
@@ -387,7 +388,7 @@ func TestNativeSeamTerminatedProfileObservationAndOutputBytes(t *testing.T) {
 		t.Fatalf("mutation observation bytes changed:\n got %s\nwant %s", retained, want)
 	}
 	profile := in.Profile
-	in.Profile = chatport.RecoveryProfile{}
+	in.Profile = recovery.RecoveryProfile{}
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
@@ -486,7 +487,7 @@ func TestNativeTerminatedProfileCommandDescriptorsAndCrossedACK(t *testing.T) {
 				}
 			}
 			profile := in.Profile
-			in.Profile = chatport.RecoveryProfile{}
+			in.Profile = recovery.RecoveryProfile{}
 			raw, err := json.Marshal(in)
 			if err != nil {
 				t.Fatal(err)

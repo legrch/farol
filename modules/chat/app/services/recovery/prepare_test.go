@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
-func (h *harness) prepare(t *testing.T, host func(port.HandoffPublication) (port.HandoffPublication, error)) (*PrepareResult, error) {
+func (h *harness) prepare(t *testing.T, host func(handoff.Publication) (handoff.Publication, error)) (*PrepareResult, error) {
 	t.Helper()
-	return h.service().Prepare(context.Background(), PrepareCommand{Input: input(), Host: func(p port.HandoffPublication) (port.HandoffPublication, error) {
+	return h.service().Prepare(context.Background(), PrepareCommand{Input: input(), Host: func(p handoff.Publication) (handoff.Publication, error) {
 		h.record("host")
 		return host(p)
 	}})
@@ -26,7 +26,7 @@ var release = join(sequence("handoff store close", "results store close", "journ
 
 func TestPrepareAcknowledgesOnlyAfterTheExactHostAcknowledgement(t *testing.T) {
 	h := &harness{}
-	result, err := h.prepare(t, func(p port.HandoffPublication) (port.HandoffPublication, error) { return p, nil })
+	result, err := h.prepare(t, func(p handoff.Publication) (handoff.Publication, error) { return p, nil })
 	if err != nil || result == nil {
 		t.Fatalf("Prepare = %v, %v", result, err)
 	}
@@ -41,14 +41,14 @@ func TestPrepareNeverDeliversAMissingOrCrossedAcknowledgement(t *testing.T) {
 	missing := errors.New("no acknowledgement line")
 	crossed := publication
 	crossed.ReceiptDigest[0]++
-	for name, host := range map[string]func(port.HandoffPublication) (port.HandoffPublication, error){
-		"missing": func(port.HandoffPublication) (port.HandoffPublication, error) {
-			return port.HandoffPublication{}, missing
+	for name, host := range map[string]func(handoff.Publication) (handoff.Publication, error){
+		"missing": func(handoff.Publication) (handoff.Publication, error) {
+			return handoff.Publication{}, missing
 		},
-		"crossed": func(port.HandoffPublication) (port.HandoffPublication, error) { return crossed, nil },
-		"empty":   func(port.HandoffPublication) (port.HandoffPublication, error) { return port.HandoffPublication{}, nil },
-		"unknown": func(port.HandoffPublication) (port.HandoffPublication, error) {
-			return port.HandoffPublication{}, handoff.Unknown
+		"crossed": func(handoff.Publication) (handoff.Publication, error) { return crossed, nil },
+		"empty":   func(handoff.Publication) (handoff.Publication, error) { return handoff.Publication{}, nil },
+		"unknown": func(handoff.Publication) (handoff.Publication, error) {
+			return handoff.Publication{}, handoff.Unknown
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestPrepareRefusesWithoutAHost(t *testing.T) {
 func TestPrepareKeepsThePreservationFailureAndNeverClaimsAnOwner(t *testing.T) {
 	failure := errors.New("intent exists")
 	h := &harness{fail: map[string]error{"preserve": failure}}
-	result, err := h.prepare(t, func(p port.HandoffPublication) (port.HandoffPublication, error) { t.Fatal("published"); return p, nil })
+	result, err := h.prepare(t, func(p handoff.Publication) (handoff.Publication, error) { t.Fatal("published"); return p, nil })
 	if result != nil || !errors.Is(err, failure) || errors.Is(err, handoff.Unknown) {
 		t.Fatalf("Prepare = %v, %v", result, err)
 	}
@@ -85,7 +85,7 @@ func TestPrepareKeepsThePreservationFailureAndNeverClaimsAnOwner(t *testing.T) {
 func TestPrepareTurnsEveryLaterFailureUnknown(t *testing.T) {
 	failure := errors.New("retire failed")
 	h := &harness{fail: map[string]error{"retire": failure}}
-	result, err := h.prepare(t, func(p port.HandoffPublication) (port.HandoffPublication, error) { t.Fatal("published"); return p, nil })
+	result, err := h.prepare(t, func(p handoff.Publication) (handoff.Publication, error) { t.Fatal("published"); return p, nil })
 	if result != nil || !errors.Is(err, failure) || !errors.Is(err, handoff.Unknown) {
 		t.Fatalf("Prepare = %v, %v", result, err)
 	}

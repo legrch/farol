@@ -4,6 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -23,25 +26,25 @@ func NewJournals(rules port.HandoffRules) Journals { return Journals{rules: rule
 var _ port.RecoveryJournals = Journals{}
 
 // handoffRoots binds the selected parent and the Chat root of a handoff store.
-func handoffRoots(p port.RecoveryProfile, chat port.RecoveryRoot, rules port.HandoffRules) handoffrepo.Roots {
+func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot, rules port.HandoffRules) handoffrepo.Roots {
 	return handoffrepo.Roots{
 		Rules:     rules,
 		ProfileID: p.ProfileID,
-		Parent:    handoffrepo.Root{Path: p.Root, Identity: port.JournalRoot{Device: p.Device, Inode: p.Inode, OwnerUID: chat.OwnerUID}},
-		Chat:      handoffrepo.Root{Path: chat.Path, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Parent:    handoffrepo.Root{Path: p.Root, Identity: journal.Root{Device: p.Device, Inode: p.Inode, OwnerUID: chat.OwnerUID}},
+		Chat:      handoffrepo.Root{Path: chat.Path, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
 	}
 }
 
-func lifecycleRoot(chat port.RecoveryRoot) lifecyclerepo.Root {
+func lifecycleRoot(chat recovery.RecoveryRoot) lifecyclerepo.Root {
 	return lifecyclerepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 }
 
-func resultsRoot(chat port.RecoveryRoot) result.Root {
-	return result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+func resultsRoot(chat recovery.RecoveryRoot) result.Root {
+	return result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
 }
 
 // Handoff acquires the closed, or the interrupted-retirement, handoff claim.
-func (j Journals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope, interrupted bool) (port.RecoveryHandoffClaim, error) {
+func (j Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (port.RecoveryHandoffClaim, error) {
 	acquire := handoffrepo.AcquireClosedInspection
 	if interrupted {
 		acquire = handoffrepo.AcquireInterruptedRetirementInspection
@@ -54,7 +57,7 @@ func (j Journals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port
 }
 
 // Lifecycle acquires the closed, or the interrupted-retirement, lifecycle claim.
-func (Journals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope, interrupted bool) (port.RecoveryLifecycleClaim, error) {
+func (Journals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (port.RecoveryLifecycleClaim, error) {
 	acquire := lifecyclerepo.AcquireClosedInspection
 	if interrupted {
 		acquire = lifecyclerepo.AcquireInterruptedRetirementInspection
@@ -67,7 +70,7 @@ func (Journals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, scope por
 }
 
 // Results acquires the closed results claim.
-func (Journals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.RecoveryResultsClaim, error) {
+func (Journals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.RecoveryResultsClaim, error) {
 	lease, err := result.AcquireClosedInspection(ctx, resultsRoot(chat), scope)
 	if err != nil {
 		return nil, err
@@ -76,7 +79,7 @@ func (Journals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.
 }
 
 // Acknowledged acquires the acknowledged handoff claim of handoffID.
-func (j Journals) Acknowledged(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, expected port.HandoffBinding, handoffID string) (port.RecoveryAcknowledgedClaim, error) {
+func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (port.RecoveryAcknowledgedClaim, error) {
 	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat, j.rules), expected, handoffID)
 	if err != nil {
 		return nil, err
@@ -85,7 +88,7 @@ func (j Journals) Acknowledged(ctx context.Context, p port.RecoveryProfile, chat
 }
 
 // Inspect reads the lifecycle snapshot with the existing read-only inspector.
-func (Journals) Inspect(ctx context.Context, chat port.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+func (Journals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
 	life, err := lifecyclerepo.Inspect(ctx, lifecycleRoot(chat), limits)
 	if err != nil || life == nil {
 		return nil, err
@@ -131,7 +134,7 @@ func NewPreservedJournals(rules port.HandoffRules) PreservedJournals {
 var _ port.PreservedJournals = PreservedJournals{}
 
 // Handoff acquires the handoff preservation claim.
-func (j PreservedJournals) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedHandoffClaim, error) {
+func (j PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedHandoffClaim, error) {
 	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat, j.rules), scope)
 	if err != nil {
 		return nil, err
@@ -140,7 +143,7 @@ func (j PreservedJournals) Handoff(ctx context.Context, p port.RecoveryProfile, 
 }
 
 // Lifecycle acquires the lifecycle preservation claim.
-func (PreservedJournals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedLifecycleClaim, error) {
+func (PreservedJournals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedLifecycleClaim, error) {
 	lease, err := lifecyclerepo.AcquirePreservationInspection(ctx, lifecycleRoot(chat), scope, limits)
 	if err != nil {
 		return nil, err
@@ -149,7 +152,7 @@ func (PreservedJournals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, 
 }
 
 // Results acquires the results preservation claim.
-func (PreservedJournals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedResultsClaim, error) {
+func (PreservedJournals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedResultsClaim, error) {
 	lease, err := result.AcquirePreservationInspection(ctx, resultsRoot(chat), scope, result.TextLimits())
 	if err != nil {
 		return nil, err
@@ -158,7 +161,7 @@ func (PreservedJournals) Results(ctx context.Context, chat port.RecoveryRoot, sc
 }
 
 // Inspect reads the lifecycle snapshot as Journals does.
-func (PreservedJournals) Inspect(ctx context.Context, chat port.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+func (PreservedJournals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
 	return Journals{}.Inspect(ctx, chat)
 }
 

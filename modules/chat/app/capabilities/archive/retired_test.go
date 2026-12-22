@@ -6,11 +6,13 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 type recordValidator struct{ err error }
 
-func (v recordValidator) Validate(port.HandoffRecord) error { return v.err }
+func (v recordValidator) Validate(handoff.Record) error { return v.err }
 
 type retiredInput struct {
 	selection port.PreservedRecoverySelection
@@ -26,17 +28,17 @@ func retiredFixture() retiredInput {
 	s, o := fixture()
 	s.HandoffDigest, o.HandoffDigest, o.HandoffSteps = [32]byte{3}, [32]byte{3}, 3
 	o.RetirementPresent, o.WriteCount = true, 0
-	publication := port.HandoffPublication{Binding: port.HandoffBinding{
+	publication := handoff.Publication{Binding: handoff.Binding{
 		ProfileID: s.Current.Scope.ProfileID, BackendGeneration: s.Current.Scope.BackendGeneration,
 		ParentRoot: s.Current.ParentRoot, ChatRoot: s.Current.ChatRoot,
 		HostLifetimeID: "retired-host", ChildLaunchID: "retired-child",
 	}}
 	exit := 0
-	record := &port.HandoffRecord{
-		Stage: port.HandoffTerminated, Publication: publication,
-		Receipt:  port.RetirementReceipt{Write: port.RetirementWrite{Scope: o.Scope, Root: o.ChatRoot, PreviousRevision: 4, Revision: 5}},
-		ACK:      &port.HandoffACK{Publication: publication},
-		Terminal: &port.HandoffTerminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &exit},
+	record := &handoff.Record{
+		Stage: handoff.Terminated, Publication: publication,
+		Receipt:  journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: o.Scope, Root: o.ChatRoot, PreviousRevision: 4, Revision: 5}},
+		ACK:      &handoff.ACK{Publication: publication},
+		Terminal: &handoff.Terminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &exit},
 	}
 	return retiredInput{s, o, &port.HandoffHead{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &archive.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
 }
@@ -70,14 +72,14 @@ func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {
 		"not terminated":     func(in *retiredInput) { in.head.Record.Stage = "other" },
 		"no acknowledgement": func(in *retiredInput) { in.head.Record.ACK = nil },
 		"no terminal":        func(in *retiredInput) { in.head.Record.Terminal = nil },
-		"consumed":           func(in *retiredInput) { in.head.Record.Consumption = &port.HandoffConsumption{} },
+		"consumed":           func(in *retiredInput) { in.head.Record.Consumption = &handoff.Consumption{} },
 		"crossed ack":        func(in *retiredInput) { in.head.Record.ACK.Publication.Binding.ChildLaunchID = "other" },
 		"unknown ack":        func(in *retiredInput) { in.head.Record.Terminal.KnownACKDigest = [32]byte{} },
 		"failed exit":        func(in *retiredInput) { in.head.Record.Terminal.ExitCode = &failed },
 		"no exit code":       func(in *retiredInput) { in.head.Record.Terminal.ExitCode = nil },
 		"signal":             func(in *retiredInput) { in.head.Record.Terminal.Signal = "SIGKILL" },
 		"crossed root":       func(in *retiredInput) { in.head.Record.Receipt.Write.Root.Inode++ },
-		"written turns":      func(in *retiredInput) { in.head.Record.Receipt.Write.Turns = []port.RetirementTurn{{}} },
+		"written turns":      func(in *retiredInput) { in.head.Record.Receipt.Write.Turns = []journal.RetirementTurn{{}} },
 		"crossed revision":   func(in *retiredInput) { in.retired.Revision++ },
 		"crossed previous":   func(in *retiredInput) { in.retired.PreviousRevision++ },
 		"same host":          func(in *retiredInput) { in.selection.HostLifetimeID = "retired-host" },

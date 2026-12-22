@@ -5,15 +5,16 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
 // RetirementDependencies are one backend's handoff owner and the parts of its
 // lifetime.
 type RetirementDependencies struct {
-	Gate    port.Gate
+	Gate    domainowner.Gate
 	Owner   *Service
-	Binding port.HandoffBinding
+	Binding domainhandoff.Binding
 	// Freeze joins and freezes every owner of the lifetime in its order and
 	// returns the clean retirement of the retiring one.
 	Freeze func(context.Context) (port.CleanRetirement, error)
@@ -34,7 +35,7 @@ type Retirement struct {
 // a second attempt; composition builds the original once.
 type retirementAttempt struct {
 	attempted   bool
-	publication *port.HandoffPublication
+	publication *domainhandoff.Publication
 }
 
 func NewRetirement(deps RetirementDependencies) *Retirement {
@@ -43,7 +44,7 @@ func NewRetirement(deps RetirementDependencies) *Retirement {
 
 type PrepareCommand struct{ HandoffID string }
 
-type PrepareResult struct{ Publication port.HandoffPublication }
+type PrepareResult struct{ Publication domainhandoff.Publication }
 
 // Prepare claims the one attempt before the first freeze step, so no failure
 // makes it available again.
@@ -93,7 +94,7 @@ func (r *Retirement) Acknowledge(ctx context.Context, cmd RetirementAcknowledgeC
 	if err := d.Release(); err != nil {
 		return nil, err
 	}
-	ack, err := d.Owner.Acknowledge(ctx, AcknowledgeCommand{ACK: port.HandoffACK{Publication: *published}})
+	ack, err := d.Owner.Acknowledge(ctx, AcknowledgeCommand{ACK: domainhandoff.ACK{Publication: *published}})
 	if err != nil {
 		return nil, err
 	}

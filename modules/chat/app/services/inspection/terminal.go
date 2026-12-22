@@ -6,6 +6,8 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // RecordCommand records the trusted host's terminal facts of one original
@@ -13,7 +15,7 @@ import (
 // only once the host has confirmed exactly that reply; the store stays open,
 // and the record incomplete, until it returns.
 type RecordCommand struct {
-	Profile     port.RecoveryProfile
+	Profile     recovery.RecoveryProfile
 	Observation port.TerminalObservation
 	Acknowledge func(port.RecoveryAcknowledgement) error
 }
@@ -73,15 +75,15 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if err != nil {
 		return err
 	}
-	mode := port.HandoffGracefulStop
+	mode := handoff.GracefulStop
 	if in.Forced {
-		mode = port.HandoffForcedStop
+		mode = handoff.ForcedStop
 	}
-	binding := port.HandoffBinding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
-		ParentRoot: port.JournalRoot{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
-	step, err := recorder.ObserveTerminal(ctx, port.HandoffTerminal{
-		Publication:    port.HandoffPublication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
-		KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: mode,
+	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
+		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+	step, err := recorder.ObserveTerminal(ctx, handoff.Terminal{
+		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
+		KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: mode,
 		ExitCode: code, Signal: in.Signal,
 	})
 	if err != nil {

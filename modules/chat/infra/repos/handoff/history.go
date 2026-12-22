@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -20,7 +22,7 @@ func validHistoryAnchor(a port.HistoryAnchor) bool {
 		}
 	}
 	return a.HeadDigest != ([32]byte{}) && c.PreviousHostDrainConfirmed &&
-		c.Next == (port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) &&
+		c.Next == (journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) &&
 		b.ParentRoot.Device != 0 && b.ParentRoot.Inode != 0 && b.ChatRoot.Inode != 0 &&
 		b.ChatRoot.Device == b.ParentRoot.Device && b.ChatRoot.OwnerUID == b.ParentRoot.OwnerUID &&
 		b.ChatRoot != b.ParentRoot
@@ -47,8 +49,8 @@ func (s *owner) historyScan(ctx context.Context, a port.HistoryAnchor, ownerID s
 	}
 	keys := make(map[port.HistoryKey]struct{})
 	var total uint32
-	head, _, _, err := s.scanEach(ctx, func(r port.HandoffRecord) error {
-		if r.Stage != port.HandoffConsumed {
+	head, _, _, err := s.scanEach(ctx, func(r handoff.Record) error {
+		if r.Stage != handoff.Consumed {
 			return nil
 		}
 		for _, v := range r.Receipt.Write.Turns {
@@ -56,7 +58,7 @@ func (s *owner) historyScan(ctx context.Context, a port.HistoryAnchor, ownerID s
 				continue
 			}
 			key := port.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
-			if _, duplicate := keys[key]; duplicate || len(keys) >= port.MaxRetainedResults {
+			if _, duplicate := keys[key]; duplicate || len(keys) >= journal.MaxRetainedResults {
 				return s.uncertain()
 			}
 			keys[key] = struct{}{}
@@ -74,7 +76,7 @@ func (s *owner) historyScan(ctx context.Context, a port.HistoryAnchor, ownerID s
 	if ctx.Err() != nil {
 		return 0, s.uncertain()
 	}
-	if head.Record == nil || head.Digest != a.HeadDigest || head.Record.Stage != port.HandoffConsumed ||
+	if head.Record == nil || head.Digest != a.HeadDigest || head.Record.Stage != handoff.Consumed ||
 		head.Record.Consumption == nil || *head.Record.Consumption != a.Consumption {
 		return 0, fail(Refused, false)
 	}
@@ -87,7 +89,7 @@ func (r *Repository) HistoryPage(ctx context.Context, a port.HistoryAnchor, owne
 	if err := r.historyInput(ctx, a, ownerID); err != nil {
 		return nil, err
 	}
-	if offset > port.MaxRetainedResults {
+	if offset > journal.MaxRetainedResults {
 		return nil, fail(Refused, false)
 	}
 	s := r.owner

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -28,13 +29,13 @@ type Dependencies struct {
 }
 
 type Service struct {
-	scope port.JournalScope
+	scope journal.Scope
 	deps  Dependencies
 }
 
 // New performs no archive IO. A busy/corrupt/large old result namespace cannot
 // prevent the independent Settings/read composition from starting.
-func New(scope port.JournalScope, deps Dependencies) (*Service, error) {
+func New(scope journal.Scope, deps Dependencies) (*Service, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil || deps.Store == nil {
 		return nil, Invalid
 	}

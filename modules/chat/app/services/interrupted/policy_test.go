@@ -9,23 +9,25 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 type canonicalValidator struct{}
 
-func (canonicalValidator) Validate(r port.HandoffRecord) error { return handoff.ValidateRecord(r) }
+func (canonicalValidator) Validate(r domainhandoff.Record) error { return handoff.ValidateRecord(r) }
 
 // Metadata fixtures only. These prove no profile/process closure, native claim,
 // original runtime ACK, archive effect or fresh live-owner retirement.
 func fixture() (port.InterruptedRetirementSelection, port.InterruptedRetirementObservation) {
-	parent := port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}
-	chat := port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
-	b := port.HandoffBinding{ProfileID: "profile", BackendGeneration: "d46bfba7", BuildID: "original-build", HostLifetimeID: "original-host", ChildLaunchID: "original-child", ParentRoot: parent, ChatRoot: chat}
-	scope := port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
-	w := port.RetirementWrite{Scope: scope, Root: chat, Revision: 1, Turns: []port.RetirementTurn{}}
+	parent := journal.Root{Device: 1, Inode: 2, OwnerUID: 501}
+	chat := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+	b := domainhandoff.Binding{ProfileID: "profile", BackendGeneration: "d46bfba7", BuildID: "original-build", HostLifetimeID: "original-host", ChildLaunchID: "original-child", ParentRoot: parent, ChatRoot: chat}
+	scope := journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}
+	w := journal.RetirementWrite{Scope: scope, Root: chat, Revision: 1, Turns: []journal.RetirementTurn{}}
 	d := sha256.Sum256([]byte("canonical empty retired lifecycle fixture"))
-	p := port.HandoffPublication{Binding: b, HandoffID: "original-handoff", ReceiptDigest: d}
-	r := port.HandoffRecord{Version: 1, Stage: port.HandoffAcknowledged, Origin: port.HandoffLiveOwner, Publication: p, Receipt: port.RetirementReceipt{Write: w, PublicationDigest: d}, ACK: &port.HandoffACK{Publication: p}}
+	p := domainhandoff.Publication{Binding: b, HandoffID: "original-handoff", ReceiptDigest: d}
+	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Acknowledged, Origin: domainhandoff.LiveOwner, Publication: p, Receipt: journal.RetirementReceipt{Write: w, PublicationDigest: d}, ACK: &domainhandoff.ACK{Publication: p}}
 	if err := handoff.ValidateRecord(r); err != nil {
 		panic(err)
 	}
@@ -34,14 +36,14 @@ func fixture() (port.InterruptedRetirementSelection, port.InterruptedRetirementO
 		panic(err)
 	}
 	h := sha256.Sum256(raw)
-	s := port.InterruptedRetirementSelection{EmptyRecoverySelection: port.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: b, HeadDigest: h, LifecycleDigest: d, Next: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: "fresh"}, BuildID: "fresh-build", HostLifetimeID: "fresh-host", ChildLaunchID: "fresh-child"}, OriginalHandoffID: p.HandoffID, ExpectedACKDigest: h}
-	o := port.InterruptedRetirementObservation{EmptyRecoveryObservation: port.EmptyRecoveryObservation{Head: port.HandoffHead{Record: &r, Digest: h, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: d, Incarnations: []string{"7e8cad", b.BackendGeneration}, RetirementPresent: true, ResultsRoot: chat, ResultsStorageRoot: port.JournalRoot{Device: 1, Inode: 4, OwnerUID: 501}}, Retirement: &w}
+	s := port.InterruptedRetirementSelection{EmptyRecoverySelection: port.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: b, HeadDigest: h, LifecycleDigest: d, Next: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: "fresh"}, BuildID: "fresh-build", HostLifetimeID: "fresh-host", ChildLaunchID: "fresh-child"}, OriginalHandoffID: p.HandoffID, ExpectedACKDigest: h}
+	o := port.InterruptedRetirementObservation{EmptyRecoveryObservation: port.EmptyRecoveryObservation{Head: port.HandoffHead{Record: &r, Digest: h, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: d, Incarnations: []string{"7e8cad", b.BackendGeneration}, RetirementPresent: true, ResultsRoot: chat, ResultsStorageRoot: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}, Retirement: &w}
 	return s, o
 }
 
 func TestSelectPreservesExactInterruptedRetirementWithoutCleanProof(t *testing.T) {
 	s, o := fixture()
-	before := port.CopyHandoff(*o.Head.Record)
+	before := domainhandoff.CopyRecord(*o.Head.Record)
 	p, err := Select(s, o, canonicalValidator{})
 	if err != nil || p == nil || p.Selection != s.EmptyRecoverySelection || p.ArchiveName != "chat-retired-"+s.OperationID {
 		t.Fatal(p, err)
@@ -96,20 +98,20 @@ func TestSelectRefusesStaleCrossedNonemptyOrInventedClosure(t *testing.T) {
 			o.Head.EmptyRetirementChain = false
 		},
 		"captured stage": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Head.Record.Stage = port.HandoffCaptured
+			o.Head.Record.Stage = domainhandoff.Captured
 			o.Head.Record.ACK = nil
 		},
 		"terminal stage": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Head.Record.Stage = port.HandoffTerminated
+			o.Head.Record.Stage = domainhandoff.Terminated
 		},
 		"consumed stage": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Head.Record.Stage = port.HandoffConsumed
+			o.Head.Record.Stage = domainhandoff.Consumed
 		},
 		"invented terminal": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Head.Record.Terminal = &port.HandoffTerminal{}
+			o.Head.Record.Terminal = &domainhandoff.Terminal{}
 		},
 		"invented consumption": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Head.Record.Consumption = &port.HandoffConsumption{}
+			o.Head.Record.Consumption = &domainhandoff.Consumption{}
 		},
 		"not live origin": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
 			o.Head.Record.Origin = ""
@@ -216,7 +218,7 @@ func TestSelectRefusesStaleCrossedNonemptyOrInventedClosure(t *testing.T) {
 			o.Retirement.Turns = nil
 		},
 		"nonempty retirement": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
-			o.Retirement.Turns = []port.RetirementTurn{{}}
+			o.Retirement.Turns = []journal.RetirementTurn{{}}
 		},
 		"results": func(_ *port.InterruptedRetirementSelection, o *port.InterruptedRetirementObservation) {
 			o.ResultCount = 1
@@ -303,24 +305,24 @@ func TestSelectRefusesOriginalHandoffAsMaintenanceOperation(t *testing.T) {
 	}
 }
 
-type validatorFunc func(port.HandoffRecord) error
+type validatorFunc func(domainhandoff.Record) error
 
-func (f validatorFunc) Validate(r port.HandoffRecord) error { return f(r) }
+func (f validatorFunc) Validate(r domainhandoff.Record) error { return f(r) }
 
 func TestSelectRequiresCanonicalOwnerAndCopiesValidatorInput(t *testing.T) {
 	s, o := fixture()
-	for _, validator := range []port.EmptyRecoveryRecordValidator{nil, validatorFunc(func(port.HandoffRecord) error { return handoff.Invalid })} {
+	for _, validator := range []port.EmptyRecoveryRecordValidator{nil, validatorFunc(func(domainhandoff.Record) error { return handoff.Invalid })} {
 		if p, err := Select(s, o, validator); p != nil || err != Refused {
 			t.Fatal("missing/rejecting canonical validator accepted", p, err)
 		}
 	}
-	before := port.CopyHandoff(*o.Head.Record)
-	validator := validatorFunc(func(r port.HandoffRecord) error {
+	before := domainhandoff.CopyRecord(*o.Head.Record)
+	validator := validatorFunc(func(r domainhandoff.Record) error {
 		if err := handoff.ValidateRecord(r); err != nil {
 			return err
 		}
 		r.ACK.Publication.HandoffID = "changed"
-		r.Receipt.Write.Turns = append(r.Receipt.Write.Turns, port.RetirementTurn{})
+		r.Receipt.Write.Turns = append(r.Receipt.Write.Turns, journal.RetirementTurn{})
 		return nil
 	})
 	if p, err := Select(s, o, validator); p == nil || err != nil || !reflect.DeepEqual(before, *o.Head.Record) {

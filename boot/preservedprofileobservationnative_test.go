@@ -17,7 +17,8 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -93,7 +94,7 @@ func TestPreservedProfileObservationNativeCanonicalMetadataWithoutAuthority(t *t
 		// Discovery is not a preparation flag: zero digests cannot be admitted by
 		// the original preparation path even after discovery has succeeded.
 		ackCalled := false
-		if _, err := preparePreservedProfileRecovery(ctx, request, func(chatport.HandoffPublication) error { ackCalled = true; return nil }); err == nil || ackCalled {
+		if _, err := preparePreservedProfileRecovery(ctx, request, func(handoff.Publication) error { ackCalled = true; return nil }); err == nil || ackCalled {
 			t.Fatal("zero-digest preparation admitted")
 		}
 		unchangedPreservedObservationTree(t, in.Profile.Root, before)
@@ -110,7 +111,7 @@ func TestPreservedProfileObservationNativeCommandPublishesOnlyCompletedMetadata(
 			in, _ := preservedProfileFixture(t, true)
 			before := snapshotPreservedObservationTree(t, in.Profile.Root)
 			selected := in
-			selected.Profile = chatport.RecoveryProfile{}
+			selected.Profile = recovery.RecoveryProfile{}
 			selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			if discover {
 				selected.Selection.Current.Scope.BackendGeneration = ""
@@ -202,7 +203,7 @@ func TestPreservedProfileObservationNativeOriginalPipeDeadlines(t *testing.T) {
 			in, _ := preservedProfileFixture(t, true)
 			before := snapshotPreservedObservationTree(t, in.Profile.Root)
 			request := in
-			request.Profile = chatport.RecoveryProfile{}
+			request.Profile = recovery.RecoveryProfile{}
 			request.Selection.HandoffDigest, request.Selection.LifecycleDigest, request.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			raw, err := json.Marshal(request)
 			if err != nil {
@@ -313,7 +314,7 @@ func TestPreservedProfileCommandTableTellsDiscoveryAndObservationApart(t *testin
 	in, _ := preservedProfileFixture(t, true)
 	before := snapshotPreservedObservationTree(t, in.Profile.Root)
 	selected := in
-	selected.Profile = chatport.RecoveryProfile{}
+	selected.Profile = recovery.RecoveryProfile{}
 	selected.Selection.HandoffDigest, selected.Selection.LifecycleDigest, selected.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 	original := selected
 	empty := selected

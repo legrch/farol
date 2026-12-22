@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/cli"
@@ -54,7 +55,7 @@ type terminated struct {
 	RecoveryAuthorized bool       `json:"recoveryAuthorized"`
 }
 
-func projectTerminated(buildID string, binding port.RecoveryProfile, v port.TerminatedProfileInspection) terminated {
+func projectTerminated(buildID string, binding recovery.RecoveryProfile, v port.TerminatedProfileInspection) terminated {
 	value := terminated{
 		Schema: "farol-terminated-profile-inspection/1", BuildID: buildID, ProfileID: binding.ProfileID,
 		ProfileRoot:  physical(binding.Device, binding.Inode),
@@ -88,11 +89,11 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	}
 	raw, err := limit.Read(in, 65536)
 	var selected port.TerminatedProfileInput
-	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (port.RecoveryProfile{}) {
+	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
 	}
-	profile := port.RecoveryProfile(binding)
+	profile := recovery.RecoveryProfile(binding)
 	selected.Profile = profile
 	if !d.Admissible(selected) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")

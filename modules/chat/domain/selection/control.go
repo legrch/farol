@@ -1,4 +1,4 @@
-package port
+package selection
 
 import (
 	"strings"
@@ -20,16 +20,20 @@ type ControlFact struct {
 	Value, Literal string
 	Source         FactSource
 }
-type SelectionFacts struct {
+
+type Facts struct {
 	Model, Effort, Mode, Connector ControlFact
 	ObservedAtMillis               uint64
 }
+
 type RequiredControls struct{ Model, Effort, Mode, Connector bool }
 
 func (r RequiredControls) Valid(s Selection) bool {
 	return r.Model && (!r.Mode || s.Mode != "") && (s.Mode == "" || r.Mode) && r.Connector == s.ToolsEnabled
 }
+
 func (f ControlFact) Known() bool { return f.Source == FactPublicControl }
+
 func (f ControlFact) Valid() bool {
 	if f.Source == "" || f.Source == FactUnknown {
 		return f.Value == "" && f.Literal == ""
@@ -44,7 +48,8 @@ func (f ControlFact) Valid() bool {
 	}
 	return true
 }
-func (f SelectionFacts) Matches(s Selection, r RequiredControls) bool {
+
+func (f Facts) Matches(s Selection, r RequiredControls) bool {
 	if !r.Valid(s) || f.ObservedAtMillis == 0 {
 		return false
 	}
@@ -62,7 +67,8 @@ func (f SelectionFacts) Matches(s Selection, r RequiredControls) bool {
 	}
 	return true
 }
-func (f SelectionFacts) Projection() SelectionFacts {
+
+func (f Facts) Projection() Facts {
 	for _, x := range []*ControlFact{&f.Model, &f.Effort, &f.Mode, &f.Connector} {
 		if x.Source == "" {
 			x.Source = FactUnknown

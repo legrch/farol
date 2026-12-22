@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -43,13 +45,13 @@ func retainedFixture() *retainedWitnessFixture {
 	facts := fixtureFacts(i.Selection)
 	return &retainedWitnessFixture{view: port.HistoryPredecessorView{
 		Binding: old, ResultID: "old-result", ProviderConversationID: "fixture-conversation", ProviderUserTurnID: "old-user", ProviderReplyID: "old-reply",
-		Requested: i.Selection, Observed: facts, Evidence: port.SelectionEvidence{Requested: i.Selection, Observed: facts},
+		Requested: i.Selection, Observed: facts, Evidence: selection.Evidence{Requested: i.Selection, Observed: facts},
 		CurrentScope: port.HistoryReadScope{ProfileID: i.Binding.ProfileID, BackendGeneration: i.Binding.BackendGeneration, OwnerID: i.Binding.OwnerID},
 	}}
 }
 
 func retainedGuard(ctx context.Context, c port.SendCurrent) error {
-	return c.WithCurrent(ctx, func(port.TurnBinding) error { return nil })
+	return c.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 }
 
 // refusingWitness refuses one numbered read and answers every other.
@@ -107,14 +109,14 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			i, w := input("1"), retainedFixture()
-			configured := port.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
+			configured := selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
 			original := configured
 			if change == "zero" || change == "zero-to-invented" {
-				original = port.ModelResolution{}
+				original = selection.ModelResolution{}
 			}
 			w.view.Evidence.Resolution = original
 			w.view.Evidence.ResolutionSource = "configured"
-			if original == (port.ModelResolution{}) {
+			if original == (selection.ModelResolution{}) {
 				w.view.Evidence.ResolutionSource = "unknown"
 			}
 			i.Resolution = original
@@ -126,7 +128,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			case "requested-effort":
 				i.Resolution.RequestedEffort = "high"
 			case "configured-to-zero":
-				i.Resolution = port.ModelResolution{}
+				i.Resolution = selection.ModelResolution{}
 			case "zero-to-invented":
 				i.Resolution = configured
 			}
@@ -142,7 +144,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			}
 			evidence := selectionEvidence(c.handle)
 			wantSource := "configured"
-			if original == (port.ModelResolution{}) {
+			if original == (selection.ModelResolution{}) {
 				wantSource = "unknown"
 			}
 			if evidence.Resolution != original || evidence.ResolutionSource != wantSource || len(b.prepares) != 0 || len(b.sent) != 0 {
@@ -313,7 +315,7 @@ func TestRetainedContinuationCannotReplaceCurrentOwnerOrRenewOldWitness(t *testi
 func TestRetainedContinuationSupportsUnavailableHistoricalEffortControl(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	w, i := retainedFixture(), input("1")
-	w.view.Observed.Effort = port.ControlFact{Source: port.FactUnknown}
+	w.view.Observed.Effort = selection.ControlFact{Source: selection.FactUnknown}
 	w.view.Evidence.Observed = w.view.Observed
 	i.Required.Effort = false
 	c, err := continued(s, context.Background(), w, i, retainedGuard)
@@ -383,7 +385,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				if where == "authorize-wait" {
 					w.withdrawn.Store(true)
 				}
-				return c.WithCurrent(ctx, func(port.TurnBinding) error {
+				return c.WithCurrent(ctx, func(turn.TurnBinding) error {
 					if where == "guard-callback" {
 						w.withdrawn.Store(true)
 					}
@@ -421,7 +423,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				t.Fatal(err)
 			}
 			if where == "verify" {
-				b.verifyHook = func(*port.SendVerification) { w.withdrawn.Store(true) }
+				b.verifyHook = func(*browser.SendVerification) { w.withdrawn.Store(true) }
 			}
 			if where == "tail" {
 				b.verifyFault = "reply"
@@ -443,7 +445,7 @@ func TestRetainedContinuationWithdrawalAfterFinalGuardPreventsSend(t *testing.T)
 	s, b, _, _ := conversationOwner(t)
 	ctx, w := context.Background(), retainedFixture()
 	guard := func(ctx context.Context, current port.SendCurrent) error {
-		if err := current.WithCurrent(ctx, func(port.TurnBinding) error { return nil }); err != nil {
+		if err := current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil }); err != nil {
 			return err
 		}
 		// The read lease is withdrawn before the consumer authorizer returns.
@@ -488,7 +490,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 				if kind == "refuse" {
 					return Unavailable
 				}
-				inspect := func(port.TurnBinding) error { return nil }
+				inspect := func(turn.TurnBinding) error { return nil }
 				if err := current.WithCurrent(ctx, inspect); err != nil {
 					return err
 				}
@@ -516,7 +518,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 					_, err := current.AccountSnapshot(ctx)
 					return err
 				default:
-					_ = current.WithCurrent(ctx, func(port.TurnBinding) error { return Unavailable })
+					_ = current.WithCurrent(ctx, func(turn.TurnBinding) error { return Unavailable })
 				}
 				return nil // Deliberately ignore the later capability refusal.
 			}

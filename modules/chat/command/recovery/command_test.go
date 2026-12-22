@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestDecodeIsStrictAndCanonical(t *testing.T) {
@@ -27,7 +28,7 @@ func TestDecodeIsStrictAndCanonical(t *testing.T) {
 			t.Errorf("decode(%s) accepted", raw)
 		}
 	}
-	if !selected(port.EmptyRecoveryInput{}) || selected(port.EmptyRecoveryInput{Profile: port.RecoveryProfile{Root: "/p"}}) {
+	if !selected(port.EmptyRecoveryInput{}) || selected(port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{Root: "/p"}}) {
 		t.Fatal("a selection must leave its profile to the flags")
 	}
 }
@@ -117,7 +118,7 @@ func malformedSelections(fields []string) map[string]string {
 // the publication the host step returns and its error.
 func acknowledgementCases(t *testing.T) map[string]struct {
 	line string
-	host port.HandoffPublication
+	host handoff.Publication
 	err  error
 } {
 	t.Helper()
@@ -128,10 +129,10 @@ func acknowledgementCases(t *testing.T) map[string]struct {
 	if !strings.Contains(exact, digestField) || !strings.Contains(exact, `"HandoffID":"handoff",`) {
 		t.Fatal("publication encoding changed")
 	}
-	unknown := port.HandoffPublication{}
+	unknown := handoff.Publication{}
 	return map[string]struct {
 		line string
-		host port.HandoffPublication
+		host handoff.Publication
 		err  error
 	}{
 		"exact":         {exact, prepared, nil},
@@ -152,7 +153,7 @@ func TestAcknowledgeReadsOnlyAnExactCompleteLine(t *testing.T) {
 		}
 	}
 	for name, raw := range map[string]string{"eof": "", "no newline": strings.TrimSuffix(ackLine(t, prepared), "\n"), "not json": "not json\n", "alias": strings.Replace(ackLine(t, prepared), `"Publication"`, `"publication"`, 1)} {
-		if got, err := acknowledge(bufio.NewReader(strings.NewReader(raw))); got != (port.HandoffPublication{}) || err != handoff.Unknown {
+		if got, err := acknowledge(bufio.NewReader(strings.NewReader(raw))); got != (handoff.Publication{}) || err != handoff.Unknown {
 			t.Errorf("%s: acknowledge = %+v, %v", name, got, err)
 		}
 	}

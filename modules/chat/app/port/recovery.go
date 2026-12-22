@@ -1,42 +1,28 @@
 package port
 
-import "context"
+import (
+	"context"
 
-// RecoveryProfile is the selected native profile of a closed-profile recovery
-// command. Its fields and their JSON spellings are those of the profile
-// binding the command parses, so a selection and its pending intent keep their
-// exact bytes.
-type RecoveryProfile struct {
-	ProfileID string
-	Root      string
-	Device    uint64
-	Inode     uint64
-}
-
-// RecoveryRoot is one qualified native root of the selected profile.
-type RecoveryRoot struct {
-	Path      string
-	ProfileID string
-	Device    uint64
-	Inode     uint64
-	OwnerUID  uint32
-	Mode      uint32
-}
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/owner"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
+)
 
 // EmptyRecoveryInput is the exact owner selection of one empty-profile
 // recovery. The command supplies Profile from its flags; the JSON carries it
 // zero.
 type EmptyRecoveryInput struct {
-	Profile             RecoveryProfile
+	Profile             recovery.RecoveryProfile
 	Selection           EmptyRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
-	Mutations           []ComputerSettledRecord
-	Interrupted         *InterruptedRecovery      `json:",omitempty"`
-	UnacknowledgedDev   bool                      `json:",omitempty"`
-	InstalledEmpty      bool                      `json:",omitempty"`
-	InstalledPreserved  bool                      `json:",omitempty"`
-	Preserved           []ComputerPreservedRecord `json:",omitempty"`
+	Mutations           []recovery.ComputerSettledRecord
+	Interrupted         *InterruptedRecovery               `json:",omitempty"`
+	UnacknowledgedDev   bool                               `json:",omitempty"`
+	InstalledEmpty      bool                               `json:",omitempty"`
+	InstalledPreserved  bool                               `json:",omitempty"`
+	Preserved           []recovery.ComputerPreservedRecord `json:",omitempty"`
 	// Trusted owner maintenance only; the host verifies its pinned before-boot plan.
 	ColdRestartBeforeBootSession string `json:",omitempty"`
 }
@@ -52,12 +38,12 @@ type InterruptedRecovery struct {
 // while its claims are held.
 type EmptyRecoveryInspection struct {
 	Plan                 EmptyRecoveryPlan
-	Computer, Chat, Task RecoveryRoot
-	Access               ComputerAccessInspection
-	Retained             ComputerSettledInspection
-	InterruptedRetained  *ComputerInterruptedInspection
-	EmptyRetained        *ComputerEmptyInspection
-	PreservedRetained    *ComputerPreservedInspection
+	Computer, Chat, Task recovery.RecoveryRoot
+	Access               recovery.ComputerAccessInspection
+	Retained             recovery.ComputerSettledInspection
+	InterruptedRetained  *recovery.ComputerInterruptedInspection
+	EmptyRetained        *recovery.ComputerEmptyInspection
+	PreservedRetained    *recovery.ComputerPreservedInspection
 	HandoffSteps         int
 }
 
@@ -83,11 +69,11 @@ type PreparedEmptyInspection struct {
 	Schema          string                  `json:"schema"`
 	ObserverBuildID string                  `json:"observerBuildId"`
 	ProfileID       string                  `json:"profileId"`
-	Publication     HandoffPublication      `json:"publication"`
+	Publication     handoff.Publication     `json:"publication"`
 	Acknowledgement RecoveryAcknowledgement `json:"acknowledgement"`
 	LifecycleSHA    string                  `json:"lifecycleSHA"`
 	ArchiveDigest   string                  `json:"archiveInventoryDigest"`
-	NewChatRoot     JournalRoot             `json:"newChatRoot"`
+	NewChatRoot     journal.Root            `json:"newChatRoot"`
 }
 
 // RecoveryFile is the exact identity of one preserved entry.
@@ -99,8 +85,8 @@ type RecoveryFile struct {
 
 // RecoveryPreservation is the evidence of one preserved Chat.
 type RecoveryPreservation struct {
-	Archive         RecoveryRoot
-	NewChat         RecoveryRoot
+	Archive         recovery.RecoveryRoot
+	NewChat         recovery.RecoveryRoot
 	Files           map[string]RecoveryFile
 	PendingDigest   [32]byte
 	PendingIdentity RecoveryFile
@@ -113,22 +99,22 @@ type RecoveryRechecks struct {
 
 // RecoveryProfiles qualifies the selected profile and judges its spelling.
 type RecoveryProfiles interface {
-	Valid(RecoveryProfile) bool
+	Valid(recovery.RecoveryProfile) bool
 	ValidPath(root string) bool
-	Qualify(RecoveryProfile) (QualifiedRecoveryProfile, error)
+	Qualify(recovery.RecoveryProfile) (QualifiedRecoveryProfile, error)
 }
 
 // QualifiedRecoveryProfile retains one qualified profile until Close.
 type QualifiedRecoveryProfile interface {
-	Roots() (computer, chat RecoveryRoot, err error)
-	TaskRoot() (RecoveryRoot, error)
+	Roots() (computer, chat recovery.RecoveryRoot, err error)
+	TaskRoot() (recovery.RecoveryRoot, error)
 	Close() error
 }
 
 // RecoveryNamespaces holds the Task directory and inventories the three roots.
 type RecoveryNamespaces interface {
-	WithTask(ctx context.Context, task RecoveryRoot, visit func() error) error
-	Namespaces(ctx context.Context, computer, chat, task RecoveryRoot, steps int) error
+	WithTask(ctx context.Context, task recovery.RecoveryRoot, visit func() error) error
+	Namespaces(ctx context.Context, computer, chat, task recovery.RecoveryRoot, steps int) error
 }
 
 // RecoveryHandoffObservation is the held handoff claim's observation.
@@ -139,26 +125,26 @@ type RecoveryHandoffObservation struct {
 
 // RecoveryLifecycleObservation is the held lifecycle claim's observation.
 type RecoveryLifecycleObservation struct {
-	Scope          JournalScope
-	Root           JournalRoot
+	Scope          journal.Scope
+	Root           journal.Root
 	SnapshotDigest [32]byte
 	Revision       uint64
 	Incarnations   []string
-	Retirement     *RetirementWrite
+	Retirement     *journal.RetirementWrite
 }
 
 // RecoveryResultsObservation is the held results claim's observation.
 type RecoveryResultsObservation struct {
-	Scope             JournalScope
-	Root, StorageRoot JournalRoot
+	Scope             journal.Scope
+	Root, StorageRoot journal.Root
 	ClaimDigest       [32]byte
 	ResultCount       int
 }
 
 // RecoveryLifecycleInspection is one read-only lifecycle snapshot.
 type RecoveryLifecycleInspection struct {
-	Scope                 JournalScope
-	Root                  JournalRoot
+	Scope                 journal.Scope
+	Root                  journal.Root
 	SnapshotDigest        [32]byte
 	Version               int
 	WriteCount, TurnCount int
@@ -204,17 +190,17 @@ type RecoveryAcknowledgedClaim interface {
 // RecoveryJournals acquires the Chat journal claims a recovery holds. Each
 // interrupted flag selects the interrupted-retirement inspection.
 type RecoveryJournals interface {
-	Handoff(ctx context.Context, profile RecoveryProfile, chat RecoveryRoot, scope JournalScope, interrupted bool) (RecoveryHandoffClaim, error)
-	Lifecycle(ctx context.Context, chat RecoveryRoot, scope JournalScope, interrupted bool) (RecoveryLifecycleClaim, error)
-	Results(ctx context.Context, chat RecoveryRoot, scope JournalScope) (RecoveryResultsClaim, error)
-	Acknowledged(ctx context.Context, profile RecoveryProfile, chat RecoveryRoot, expected HandoffBinding, handoffID string) (RecoveryAcknowledgedClaim, error)
-	Inspect(ctx context.Context, chat RecoveryRoot) (*RecoveryLifecycleInspection, error)
+	Handoff(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (RecoveryHandoffClaim, error)
+	Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (RecoveryLifecycleClaim, error)
+	Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (RecoveryResultsClaim, error)
+	Acknowledged(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (RecoveryAcknowledgedClaim, error)
+	Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*RecoveryLifecycleInspection, error)
 }
 
 // RecoveryArchive preserves an empty Chat and reads the preserved evidence.
 type RecoveryArchive interface {
 	Preserve(ctx context.Context, in EmptyRecoveryInput, v EmptyRecoveryInspection, rechecks RecoveryRechecks) (*RecoveryPreservation, error)
-	Verify(ctx context.Context, profile RecoveryProfile, computer, task RecoveryRoot, p *RecoveryPreservation) error
+	Verify(ctx context.Context, profile recovery.RecoveryProfile, computer, task recovery.RecoveryRoot, p *RecoveryPreservation) error
 	Pending(in PreparedEmptyInput) (RecoveryFile, error)
 	Archived(ctx context.Context, in PreparedEmptyInput) (map[string]RecoveryFile, error)
 }
@@ -234,21 +220,21 @@ type RecoveryHandoffStore interface {
 
 // RecoveryStores creates the fresh Chat owners of a prepared recovery.
 type RecoveryStores interface {
-	Journal(ctx context.Context, chat RecoveryRoot) (RecoveryJournal, error)
-	Results(ctx context.Context, chat RecoveryRoot, scope JournalScope) (interface{ Close() error }, error)
-	Handoffs(ctx context.Context, profile RecoveryProfile, chat RecoveryRoot) (RecoveryHandoffStore, error)
-	Gate() Gate
+	Journal(ctx context.Context, chat recovery.RecoveryRoot) (RecoveryJournal, error)
+	Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (interface{ Close() error }, error)
+	Handoffs(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot) (RecoveryHandoffStore, error)
+	Gate() owner.Gate
 }
 
 // RecoveryRetirement retires a fresh lifecycle owner.
 type RecoveryRetirement interface {
-	Retire(ctx context.Context, scope JournalScope, gate Gate, journal Journal) (CleanRetirement, error)
+	Retire(ctx context.Context, scope journal.Scope, gate owner.Gate, journal Journal) (CleanRetirement, error)
 }
 
 // RecoveryHandoff captures and acknowledges one handoff publication.
 type RecoveryHandoff interface {
-	Capture(ctx context.Context, b HandoffBinding, id string, origin CleanRetirement) (*HandoffPublication, error)
-	Acknowledge(ctx context.Context, a HandoffACK) ([32]byte, error)
+	Capture(ctx context.Context, b handoff.Binding, id string, origin CleanRetirement) (*handoff.Publication, error)
+	Acknowledge(ctx context.Context, a handoff.ACK) ([32]byte, error)
 }
 
 // RecoveryHandoffs opens the handoff owner over a store.

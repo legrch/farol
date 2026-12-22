@@ -6,16 +6,6 @@ type AccountScope struct {
 	ProfileID, BackendGeneration, OwnerID, SessionID string
 }
 
-// AccountObservation is snapshot evidence, never approval authority. Observed
-// requires provider-session-v1, a 64-character lowercase hex principal key, and
-// positive JavaScript-safe millisecond times. Unknown carries no principal or
-// time authority, even if those fields are populated. The trusted observer hashes
-// BOTH provider user and account identity outside this policy.
-type AccountObservation struct {
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis uint64
-}
-
 // AccountClock is injected and sampled under the owner's Gate. Implementations
 // must perform no IO and must not reenter the owner.
 type AccountClock interface {

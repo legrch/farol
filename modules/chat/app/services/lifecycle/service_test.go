@@ -13,6 +13,9 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	admissioncontract "github.com/legrch/farol/modules/chat/contracts/admission"
+	"github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
@@ -22,21 +25,21 @@ import (
 type journalFixture struct {
 	mu        sync.Mutex
 	opened    bool
-	scope     port.JournalScope
+	scope     journal.Scope
 	writes    []port.JournalWrite
 	hook      func(port.JournalWrite)
 	fault     string
 	openFault string
 }
 
-func (j *journalFixture) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
+func (j *journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*port.JournalHead, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.opened {
 		return nil, errors.New("fixture already owned")
 	}
 	j.opened, j.scope = true, s
-	head := &port.JournalHead{Scope: s, Root: port.JournalRoot{Device: 11, Inode: 23, OwnerUID: 501}}
+	head := &port.JournalHead{Scope: s, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}}
 	switch j.openFault {
 	case "error":
 		return nil, errors.New("private fresh journal failure")
@@ -93,7 +96,7 @@ func (b *browserFixture) Prepare(r port.PrepareRequest) (*port.PrepareResponse, 
 	if b.prepareHook != nil {
 		b.prepareHook(r)
 	}
-	reply := &port.PrepareResponse{Readiness: port.Ready, Binding: port.BrowserBinding{Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}
+	reply := &port.PrepareResponse{Readiness: port.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}
 	switch b.prepareFault {
 	case "error":
 		return nil, errors.New("private browser error")
@@ -136,7 +139,7 @@ func (b *browserFixture) Send(r port.SendRequest) (*port.SendResponse, error) {
 	}
 	return reply, nil
 }
-func (*browserFixture) Observe(port.ObserveRequest) (*port.ObserveResponse, error) {
+func (*browserFixture) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	panic("unused fixture capability")
 }
 func (*browserFixture) Cancel(port.CancelRequest) (*port.CancelResponse, error) {
@@ -179,20 +182,20 @@ func (r *resultFixture) Retain(_ context.Context, request port.RetainRequest) (*
 	case "conversation":
 		reply.Conversation.ProviderReplyID = "other"
 	case "conversation-missing":
-		reply.Conversation = port.RetainedConversation{}
+		reply.Conversation = conversation.Retained{}
 	}
 	return reply, nil
 }
 
 const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func route(n string) port.TurnBinding {
-	return port.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
+func route(n string) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
 }
 func owner(t *testing.T) (*Service, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), port.JournalScope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -827,7 +830,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 }
 
 func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
 	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: gate.New()}, {Gate: gate.New(), Journal: j, Results: &resultFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}}} {
 		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, Invalid) {
@@ -877,7 +880,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "scope", "revision"} {
 		t.Run(fault, func(t *testing.T) {
 			j := &journalFixture{openFault: fault}
-			s, err := New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: gate.New(), Journal: j})
+			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: gate.New(), Journal: j})
 			if s != nil || !errors.Is(err, Unsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)
 			}
@@ -885,7 +888,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 	}
 }
 
-func admitOn(s *Service, ctx context.Context, b port.TurnBinding, digest string) (*Handle, error) {
+func admitOn(s *Service, ctx context.Context, b turn.TurnBinding, digest string) (*Handle, error) {
 	r, err := s.Admit(ctx, AdmitCommand{Binding: b, Digest: digest})
 	if r == nil {
 		return nil, err
@@ -925,7 +928,7 @@ func sendOn(s *Service, ctx context.Context, h *Handle, prompt string, deadline 
 	return &r.Turn, err
 }
 
-func prepareOn(s *Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	r, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err
@@ -933,10 +936,10 @@ func prepareOn(s *Service, ctx context.Context, deadline uint64) (*port.BrowserB
 	return &r.Binding, err
 }
 
-func ownerOn(s *Service, ctx context.Context, binding port.BrowserBinding) (port.TurnBinding, error) {
+func ownerOn(s *Service, ctx context.Context, binding browser.Binding) (turn.TurnBinding, error) {
 	r, err := s.PreparedOwner(ctx, PreparedOwnerQuery{Binding: binding})
 	if r == nil {
-		return port.TurnBinding{}, err
+		return turn.TurnBinding{}, err
 	}
 	return r.Binding, err
 }

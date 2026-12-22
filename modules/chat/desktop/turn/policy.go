@@ -5,6 +5,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // ModelPolicy maps the wire arrays into the existing policy's maps. Wire arrays
@@ -38,7 +39,7 @@ func ModelPolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserM
 		for _, pair := range profile.Efforts {
 			pairs = append(pairs, chatport.BrowserModelEffort{Requested: pair.Requested, Resolved: pair.Resolved})
 		}
-		profiles = append(profiles, chatport.BrowserModelProfile{ID: profile.Id, Executor: profile.Executor, RuntimeModel: profile.RuntimeModel, ModelID: profile.ModelId, DefaultEffort: profile.DefaultEffort, Mode: profile.Mode, Efforts: pairs, Required: chatport.RequiredControls{Model: profile.Required.Model, Effort: profile.Required.Effort, Mode: profile.Required.Mode, Connector: profile.Required.Connector}})
+		profiles = append(profiles, chatport.BrowserModelProfile{ID: profile.Id, Executor: profile.Executor, RuntimeModel: profile.RuntimeModel, ModelID: profile.ModelId, DefaultEffort: profile.DefaultEffort, Mode: profile.Mode, Efforts: pairs, Required: selection.RequiredControls{Model: profile.Required.Model, Effort: profile.Required.Effort, Mode: profile.Required.Mode, Connector: profile.Required.Connector}})
 	}
 	return p, profiles, nil
 }

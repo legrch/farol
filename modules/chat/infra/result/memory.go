@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -46,7 +47,7 @@ type retained struct {
 type Memory struct {
 	mu        sync.Mutex
 	lifetime  context.Context
-	scope     port.JournalScope
+	scope     journal.Scope
 	limits    Limits
 	entries   map[string]retained
 	usedBytes int
@@ -55,7 +56,7 @@ type Memory struct {
 
 var _ port.ResultRetention = (*Memory)(nil)
 
-func NewMemory(lifetime context.Context, scope port.JournalScope, limits Limits) (*Memory, error) {
+func NewMemory(lifetime context.Context, scope journal.Scope, limits Limits) (*Memory, error) {
 	if nilContext(lifetime) || lifetime.Err() != nil || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
 		limits.Results < 1 || limits.Results > MaxResults || limits.ResultBytes < 1 || limits.ResultBytes > MaxResultBytes ||
 		limits.TotalBytes < limits.ResultBytes || limits.TotalBytes > MaxTotalBytes {
@@ -123,7 +124,7 @@ func (m *Memory) Close() error {
 	return nil
 }
 
-func validBinding(b port.TurnBinding) bool {
+func validBinding(b turn.TurnBinding) bool {
 	for _, s := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
 		if !opaque.Valid(s) {
 			return false

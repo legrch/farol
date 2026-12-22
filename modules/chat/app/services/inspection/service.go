@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Rules are the pure admission rules the commands share with their adapter,
 // which refuses an inadmissible selection before any native effect.
 type Rules struct {
 	// Valid is the profile binding rule.
-	Valid func(port.RecoveryProfile) bool
+	Valid func(recovery.RecoveryProfile) bool
 	// ValidID is the desktop wire's identifier rule.
 	ValidID func(string) bool
 	// BuildID is the running build. A terminated selection must name it, and

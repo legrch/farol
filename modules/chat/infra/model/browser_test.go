@@ -40,7 +40,7 @@ func existingOwners(t *testing.T) fixture {
 	}}
 	profiles := []port.BrowserModelProfile{{ID: "controlled-fixture-v1", Executor: "browser", RuntimeModel: "controlled-model",
 		ModelID: "controlled-model", DefaultEffort: "low", Efforts: []port.BrowserModelEffort{{Requested: "low", Resolved: "low"}},
-		Required: port.RequiredControls{Model: true, Effort: true}}}
+		Required: selection.RequiredControls{Model: true, Effort: true}}}
 	principal := strings.Repeat("a", 64)
 	capture, err := appmodel.Resolve(intent.SHA256{}, policy, port.ModelRequest{Effort: &low}, profiles, principal)
 	if err != nil {
@@ -52,7 +52,7 @@ func existingOwners(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observation := port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
+	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
 	minted, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "approval", ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestNoSourceDefaultsOrAuthorityFabrication(t *testing.T) {
 	}{
 		{"empty mapping", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) { *c = port.ModelSelectionCapture{} }},
 		{"legacy no resolution", func(c *port.ModelSelectionCapture, _ *modelruntime.BrowserSource) {
-			c.Resolution = port.ModelResolution{}
+			c.Resolution = selection.ModelResolution{}
 		}},
 		{"unknown account", func(_ *port.ModelSelectionCapture, s *modelruntime.BrowserSource) { s.Observation.State = "unknown" }},
 		{"opaque nonprincipal", func(c *port.ModelSelectionCapture, s *modelruntime.BrowserSource) {
@@ -319,7 +319,7 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 		}},
 	}}
 	profile := port.BrowserModelProfile{ID: "no-effort-profile", Executor: "browser", RuntimeModel: "controlled-model",
-		ModelID: "controlled-model", Required: port.RequiredControls{Model: true}}
+		ModelID: "controlled-model", Required: selection.RequiredControls{Model: true}}
 	for _, efforts := range [][]port.BrowserModelEffort{nil, {}} {
 		profile.Efforts = efforts
 		capture, err := appmodel.Resolve(intent.SHA256{}, policy, port.ModelRequest{}, []port.BrowserModelProfile{profile}, strings.Repeat("a", 64))

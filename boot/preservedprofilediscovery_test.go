@@ -8,6 +8,8 @@ import (
 
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // This syntactically valid selection deliberately names no native fixture. Its
@@ -17,16 +19,16 @@ import (
 // a valid selection with a live budget does reach qualification.
 func preservedProfileDiscoveryUnopenedInput() preservedProfileInspectionInput {
 	return preservedProfileInspectionInput{
-		Profile: chatport.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened/Farol Dev/farol-state/go-core", Device: 7, Inode: 11},
+		Profile: recovery.RecoveryProfile{ProfileID: "selected-profile", Root: "/farol-discovery-unopened/Farol Dev/farol-state/go-core", Device: 7, Inode: 11},
 		OwnerID: "selected-owner", ComputerID: "selected-computer", AccessDigest: [32]byte{1},
 		Selection: chatport.PreservedRecoverySelection{
 			OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c",
 			Current: chatport.PreservedRecoveryBinding{
-				Scope:      chatport.JournalScope{ProfileID: "selected-profile"},
-				ParentRoot: chatport.JournalRoot{Device: 7, Inode: 11},
-				ChatRoot:   chatport.JournalRoot{Device: 7, Inode: 12},
+				Scope:      journal.Scope{ProfileID: "selected-profile"},
+				ParentRoot: journal.Root{Device: 7, Inode: 11},
+				ChatRoot:   journal.Root{Device: 7, Inode: 12},
 			},
-			Next:    chatport.JournalScope{ProfileID: "selected-profile", BackendGeneration: "future-generation"},
+			Next:    journal.Scope{ProfileID: "selected-profile", BackendGeneration: "future-generation"},
 			BuildID: BuildID, HostLifetimeID: "future-host", ChildLaunchID: "future-child",
 		},
 	}

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -14,7 +14,7 @@ func TestRefusalAfterDeltaRetainsIncompleteMessage(t *testing.T) {
 	c, _ := createPrepared(t, s)
 	ctx := context.Background()
 	events := observations("user-1", "reply-1", "partial")
-	events[2].Kind = port.Refused
+	events[2].Kind = browser.Refused
 	b.events = events
 	if err := c.Send(ctx, 100); err != nil {
 		t.Fatal(err)

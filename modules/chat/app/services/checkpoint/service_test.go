@@ -14,6 +14,7 @@ import (
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -144,7 +145,7 @@ func compose(t *testing.T, rounds int) *fixture {
 	t.Helper()
 	ctx := context.Background()
 	s := source(rounds)
-	mem, err := result.NewMemory(ctx, port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, result.TextLimits())
+	mem, err := result.NewMemory(ctx, journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func compose(t *testing.T, rounds int) *fixture {
 			continue
 		}
 		tr := e.Turn
-		b := port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: tr.SessionID, TaskID: tr.TaskID, TaskEpoch: tr.TaskEpoch, ParticipantID: tr.ParticipantID, TurnID: tr.TurnID, OperationID: tr.OperationID, TurnGeneration: tr.TurnGeneration}
+		b := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: tr.SessionID, TaskID: tr.TaskID, TaskEpoch: tr.TaskEpoch, ParticipantID: tr.ParticipantID, TurnID: tr.TurnID, OperationID: tr.OperationID, TurnGeneration: tr.TurnGeneration}
 		q := port.RetainRequest{Binding: b, Result: turn.Result{ID: "reply-" + e.ID, Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Original retained answer " + strings.Repeat("answer 🙂; ", 20)), Conversation: retainedMetadata()}
 		receipt, err := mem.Retain(ctx, q)
 		if err != nil {
