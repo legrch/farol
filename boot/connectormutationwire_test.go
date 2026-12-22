@@ -544,7 +544,7 @@ func TestConnectorMutationWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
 		}
 	}
 	probing := &mutationAdmissionProbe{chatMutationJournal: journal, probe: record}
-	s.mutations.dependencies.repository = probing
+	s.mutations.dependencies.Repository = probing
 	probes = nil
 	out, err := connectorMutationWireHandle(context.Background(), methods, connectorMutationWireRequests(execution, "unseen")[3])
 	if err != nil || out == nil || probing.loads == 0 {

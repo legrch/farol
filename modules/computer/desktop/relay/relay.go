@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -19,6 +20,22 @@ type Owner interface {
 	Mutate(context.Context, relaysvc.MutateCommand) (*relaysvc.MutateResult, error)
 	Observe(context.Context, relaysvc.ObserveQuery) (*relaysvc.ObserveResult, error)
 	Acknowledge(context.Context, relaysvc.AcknowledgeCommand) (*relaysvc.AcknowledgeResult, error)
+}
+
+// Host is what the relay reads of the Chat host it is served to.
+type Host struct {
+	Facade bool
+	Peer   wire.Context
+	Owner  string
+}
+
+// Serves refuses a Chat host without its facade, or one of another backend or
+// owner than the Computer root.
+func (h Host) Serves(peer wire.Context, owner string) error {
+	if !h.Facade || h.Peer != peer || h.Owner != owner {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
 }
 
 // Adapter serves the relay methods over one Owner for one host.

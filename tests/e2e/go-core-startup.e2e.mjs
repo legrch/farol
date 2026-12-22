@@ -2357,7 +2357,6 @@ async function native(selected, inputs, report, save) {
                 "modules/computer/app/services/edit/edit.go",
                 "modules/computer/app/services/edit/observe.go",
                 "modules/computer/app/services/operation/registry.go",
-                "boot/settingsdelivery.go",
                 "modules/computer/desktop/settings/exchange.go",
                 "modules/computer/desktop/settings/polling.go",
                 "modules/computer/desktop/settings/mapping.go",

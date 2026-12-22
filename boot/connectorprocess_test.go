@@ -258,7 +258,7 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	s.root.known().Approval = access.approval.Clone()
 	deps, journal, _ := chatMutationDependencies()
 	j := &connectorProcessJournalDouble{chatMutationJournal: journal}
-	deps.repository = j
+	deps.Repository = j
 	var err error
 	s.mutations, err = settingsMutationIngress(s.root, deps)
 	if err != nil {

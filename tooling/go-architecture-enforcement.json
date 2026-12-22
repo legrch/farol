@@ -25,16 +25,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatcomputerrelay.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chatingress.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -46,26 +36,6 @@
     {
       "code": "GO_BOOT_FILE",
       "file": "boot/computerconnector.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computeringress.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computeringressmethods.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computerrenewal.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/computersettings.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -95,17 +65,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsdelivery.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/settingsmutation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -161,51 +121,15 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/chatcomputerrelay.go",
-      "detail": "conditions other than err != nil",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computer.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringress.go",
-      "detail": "conditions other than err != nil",
-      "amount": 14
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computeringress.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerrenewal.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computersettings.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -263,15 +187,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsdelivery.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
-      "amount": 6
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1118,16 +1036,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/chatcomputermutation.go",
-      "detail": "File name outside the admitted vocabulary: chatcomputermutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatcomputerrelay.go",
-      "detail": "File name outside the admitted vocabulary: chatcomputerrelay"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/chatingress.go",
       "detail": "File name outside the admitted vocabulary: chatingress"
     },
@@ -1140,26 +1048,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computerconnector.go",
       "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computeringress.go",
-      "detail": "File name outside the admitted vocabulary: computeringress"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computeringressmethods.go",
-      "detail": "File name outside the admitted vocabulary: computeringressmethods"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computerrenewal.go",
-      "detail": "File name outside the admitted vocabulary: computerrenewal"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computersettings.go",
-      "detail": "File name outside the admitted vocabulary: computersettings"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1183,18 +1071,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/settingsdelivery.go",
-      "detail": "File name outside the admitted vocabulary: settingsdelivery"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/settingsmutation.go",
       "detail": "File name outside the admitted vocabulary: settingsmutation"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/shelllaunch.go",
-      "detail": "File name outside the admitted vocabulary: shelllaunch"
     },
     {
       "code": "GO_FILE_WORD",

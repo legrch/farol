@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -239,7 +241,7 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(held.release) })
 	defer release()
-	s.dependencies.native = held
+	s.dependencies.Native = held
 	methods := s.computer.Methods()
 	maps.Copy(methods, root.Methods())
 	p := taskWireTestConnectMethods(t, methods, s.computer.peer)
@@ -407,6 +409,11 @@ func (s *ComputerIngress) rootState() publication.Fixture { return publication.F
 // withRenewalCurrent runs inspect while scope is current, as a refresh does.
 func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
 	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
+}
+
+// poison marks the root unknown, as a Store effect of unknown outcome does.
+func (s *ComputerIngress) poison() {
+	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
 }
 
 // revoked reads the root's revocation as its claim set does.
@@ -687,4 +694,59 @@ func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The mutation owner is composed only over an identified root and complete
+// write owners.
+func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
+	complete, _, _ := chatMutationDependencies()
+	identified := func() *ComputerIngress {
+		return withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
+	}
+	for name, edit := range map[string]func(**ComputerIngress, *computerMutationDependencies){
+		"root":       func(s **ComputerIngress, _ *computerMutationDependencies) { *s = nil },
+		"profile":    func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).peer.ProfileId = "" },
+		"owner":      func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).ownerID = "" },
+		"computer":   func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).computerID = "" },
+		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.Repository = nil },
+		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.Native = nil },
+		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.Digester = nil },
+	} {
+		root, deps := identified(), complete
+		edit(&root, &deps)
+		if out, err := settingsMutationIngress(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, out, err)
+		}
+	}
+	if out, err := settingsMutationIngress(identified(), complete); out == nil || err != nil {
+		t.Fatal(out, err)
+	}
+	var absent *SettingsMutationIngress
+	if err := absent.freezeForRetirement(); err != nil {
+		t.Fatal("a runtime without a mutation owner has nothing to retire", err)
+	}
+	if _, err := absent.edit(context.Background(), "operation", wire.ComputerSettingsEditRequest{}); err == nil {
+		t.Fatal("an absent owner edited")
+	}
+}
+
+// A publication whose Store status cannot confirm the write is unknown under
+// its own code and poisons the root.
+func TestPublicationWithoutConfirmedStoreStateIsUnknown(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	p.ingress.store = unconfirmedPublicationStore{p.store}
+	out, err := p.publishOnce(t, "unconfirmed", nil)
+	if out != nil || err == nil || err.Error() != "COMPUTER_PUBLICATION_UNKNOWN" || p.store.updates != 1 || !p.ingress.rootState().Unknown() {
+		t.Fatal(out, err, p.store.updates)
+	}
+}
+
+type unconfirmedPublicationStore struct{ *taskPublicationStore }
+
+func (s unconfirmedPublicationStore) Status(ctx context.Context) (accessrepo.Status, error) {
+	status, err := s.taskPublicationStore.Status(ctx)
+	if s.updates > 0 {
+		status.Revision++
+	}
+	return status, err
 }

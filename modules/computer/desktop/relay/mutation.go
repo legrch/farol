@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 )
 
 // Mutation is one requested mutation over the published contract. It keeps its
@@ -114,4 +115,18 @@ func (o Outcome) Published() (string, string) {
 		return "", ""
 	}
 	return o.Response.Phase, o.Response.Publication
+}
+
+// Qualified refuses write owners that lack one of the three ports. A relay
+// without write owners is composed with none at all, not with some of them.
+func Qualified(owners port.RelayMutations) error {
+	if owners.Repository == nil || owners.Native == nil || owners.Digester == nil {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
+}
+
+// Invalid is the refusal of a mutation request outside the contract.
+func Invalid() error {
+	return &mutationct.Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
 }

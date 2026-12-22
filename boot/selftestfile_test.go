@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -38,7 +39,7 @@ func (n *selfTestFileNative) MutateScratch(ctx context.Context, request port.Mut
 	n.bound++
 	n.binding = binding
 	if n.bound == 2 && (request.ScratchExpectedFile == nil || request.ScratchExpectedFile.Inode != "20") {
-		return nil, mutationInvalid()
+		return nil, relaydesktop.Invalid()
 	}
 	out, err := n.chatMutationNative.Mutate(ctx, request)
 	if err == nil && out != nil {
@@ -122,7 +123,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 	t.Helper()
 	s, _, journal, rawNative, _ := connectorMutationFixture(t)
 	native := &selfTestFileNative{chatMutationNative: rawNative}
-	s.mutations.dependencies.native = native
+	s.mutations.dependencies.Native = native
 	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := s.mutations.beginSelfTestRun(context.Background(), id, "work")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -29,6 +30,16 @@ func (f *continuityReadFixture) TransitionEffectSnapshot(_ context.Context, id s
 func (f *continuityReadFixture) Status(context.Context) (accessrepo.Status, error) {
 	f.statuses++
 	return accessrepo.Status{}, workspacect.StoreUnavailable() // ordinary WAL-fenced read
+}
+
+// withdrawForContinuity is the root's native withdrawal as the trusted
+// continuity owner reaches it; no desktop method is registered.
+func (s *ComputerIngress) withdrawForContinuity(ctx context.Context, original string, planned journal.Receipt) (journal.Receipt, error) {
+	out, err := s.root.WithdrawForContinuity(ctx, publication.WithdrawForContinuityCommand{Original: original, Planned: planned})
+	if err != nil {
+		return journal.Receipt{}, err
+	}
+	return out.Receipt, nil
 }
 
 func TestContinuityWithdrawalMustUseOriginalProtectedIntentNotOrdinaryStatus(t *testing.T) {

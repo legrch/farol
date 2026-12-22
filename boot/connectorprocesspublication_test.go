@@ -16,7 +16,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	s, access, journal, child, input := connectorProcessFixture(t)
 	originalSlot := connectorSlotHandle(t, s)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	intent, scope := journal.intent, journal.scope
 	child.terminal, child.supervisor = true, processsvc.SupervisorExited
@@ -76,7 +76,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 		t.Run(change, func(t *testing.T) {
 			s, access, journal, child, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			intent, scope := journal.intent, journal.scope
 			child.terminal, child.supervisor = true, processsvc.SupervisorExited

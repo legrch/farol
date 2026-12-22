@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"slices"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -38,6 +39,23 @@ func NewRoute(access port.AccessRepository, current port.CurrentTaskAdmission, s
 		return nil, RouteFailure(err)
 	}
 	return &Route{Issuer: issuer, Sealed: seal.Approval.Clone(), Workspace: native, Clock: clock}, nil
+}
+
+// Owned refuses a composition that lacks one of its concrete owners.
+// Composition reports each one's presence before it is boxed into a port.
+func Owned(present ...bool) error {
+	if slices.Contains(present, false) {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
+}
+
+// Usable is the installed route of a known root. An unknown root serves none.
+func Usable(unknown bool, installed *Route) (*Route, error) {
+	if unknown || installed == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return installed, nil
 }
 
 // RouteFailure is a route's refusal in the workspace vocabulary. No

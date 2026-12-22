@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -89,5 +90,33 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	methods = Selected(wire.Context{}, func() (*Route, error) { return &Route{}, nil })
 	if out, err := methods["computer.workspace.list"].Handle(context.Background(), desktop.Request{Body: []byte("{")}); err != nil || out.Code != "invalid_list_request" {
 		t.Fatal("selected route", out, err)
+	}
+}
+
+func TestOwnedNeedsEveryOwner(t *testing.T) {
+	if err := Owned(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Owned(true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Owned(true, false); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(err)
+	}
+}
+
+// An unknown root serves no route even while one is installed.
+func TestUsableServesOnlyAKnownInstalledRoute(t *testing.T) {
+	installed := &Route{}
+	if out, err := Usable(false, installed); out != installed || err != nil {
+		t.Fatal(out, err)
+	}
+	for name, call := range map[string]struct {
+		unknown bool
+		route   *Route
+	}{"unknown": {true, installed}, "none": {false, nil}} {
+		if out, err := Usable(call.unknown, call.route); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, out, err)
+		}
 	}
 }

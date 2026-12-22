@@ -2,10 +2,15 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -163,5 +168,85 @@ func TestExecutionObserverHoldsNoEditText(t *testing.T) {
 		request: mutationct.OwnerRequest{WorkspaceID: "work", Operation: mutationct.Edit{RelativePath: "note.md", Edits: []mutationct.TextEdit{{OldText: "old", NewText: "new"}}}}}
 	if got, ok := e.Observer().(retained); !ok || got != (retained{contract: contract}) {
 		t.Fatalf("%#v", e.Observer())
+	}
+}
+
+func TestQualifiedNeedsAnIdentifiedRootAndEveryWriteOwner(t *testing.T) {
+	complete := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	if err := Qualified("profile", "owner", "computer", complete); err != nil {
+		t.Fatal(err)
+	}
+	repository, native, digester := complete, complete, complete
+	repository.Repository, native.Native, digester.Digester = nil, nil, nil
+	for name, err := range map[string]error{
+		"profile":    Qualified("", "owner", "computer", complete),
+		"owner":      Qualified("profile", "", "computer", complete),
+		"computer":   Qualified("profile", "owner", "", complete),
+		"repository": Qualified("profile", "owner", "computer", repository),
+		"native":     Qualified("profile", "owner", "computer", native),
+		"digester":   Qualified("profile", "owner", "computer", digester),
+	} {
+		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, err)
+		}
+	}
+}
+
+type retiringOwner struct {
+	busy  bool
+	cause error
+	steps []string
+}
+
+func (o *retiringOwner) FreezeParent(context.Context, selftestsvc.FreezeParentCommand) (*selftestsvc.FreezeParentResult, error) {
+	o.steps = append(o.steps, "parent")
+	return &selftestsvc.FreezeParentResult{Busy: o.busy}, nil
+}
+
+func (o *retiringOwner) Freeze(_ context.Context, cmd operationsvc.FreezeCommand) (*operationsvc.FreezeResult, error) {
+	o.steps = append(o.steps, "ledger")
+	if o.cause != nil {
+		return nil, o.cause
+	}
+	if cmd.Unconfirmed {
+		return &operationsvc.FreezeResult{Retired: cmd.Unknown}, nil
+	}
+	return &operationsvc.FreezeResult{}, nil
+}
+
+type unconfirmedParent struct {
+	err error
+	out *selftestsvc.FreezeParentResult
+}
+
+func (p unconfirmedParent) FreezeParent(context.Context, selftestsvc.FreezeParentCommand) (*selftestsvc.FreezeParentResult, error) {
+	return p.out, p.err
+}
+
+// The parent admission closes before the ledger is judged, a busy parent keeps
+// the outcome unknown under its own code and a ledger refusal comes back.
+func TestRetireClosesTheParentBeforeTheLedger(t *testing.T) {
+	ctx := context.Background()
+	idle := &retiringOwner{}
+	if err := Retire(ctx, idle, idle); err != nil || !reflect.DeepEqual(idle.steps, []string{"parent", "ledger"}) {
+		t.Fatal(err, idle.steps)
+	}
+	busy := &retiringOwner{busy: true}
+	var failure *mutationct.Failure
+	if err := Retire(ctx, busy, busy); !errors.As(err, &failure) || *failure != (mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		t.Fatal(err)
+	}
+	broken := &retiringOwner{cause: errors.New("cause")}
+	if err := Retire(ctx, broken, broken); err != broken.cause {
+		t.Fatal(err)
+	}
+	// A parent that did not confirm its closure never retires clean, and the
+	// ledger still closes.
+	for name, parent := range map[string]unconfirmedParent{"no answer": {}, "failed": {errors.New("cause"), nil},
+		"failed idle": {errors.New("cause"), &selftestsvc.FreezeParentResult{}}} {
+		ledger := &retiringOwner{}
+		if err := Retire(ctx, parent, ledger); !errors.As(err, &failure) || !reflect.DeepEqual(ledger.steps, []string{"ledger"}) {
+			t.Fatal(name, err, ledger.steps)
+		}
 	}
 }

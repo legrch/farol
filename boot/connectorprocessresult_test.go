@@ -67,7 +67,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	input.RuntimeId, input.ConnectorGeneration = "successor-runtime", "9007199254740994"
 	selectConnectorProcessSlot(t, s, access, input, "successor")
 	reader := &storedProcessDouble{connectorProcessJournalDouble: journal, s: s, value: value}
-	s.mutations.dependencies.repository = reader
+	s.mutations.dependencies.Repository = reader
 	selected, err := s.processObservation(context.Background(), connectorSlotHandle(t, s))
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, err: errors.New("controlled lost publication ACK")}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
 	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); err == nil {
@@ -177,7 +177,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			if when == "known-during-child" {
 				publisher.err = nil
 			}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
 			slot := connectorSlotHandle(t, s)
@@ -226,7 +226,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			if fault == "lost-ack" {
 				publisher.err = errors.New("controlled original publication ACK loss")
 			}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
 			close(child.completed)

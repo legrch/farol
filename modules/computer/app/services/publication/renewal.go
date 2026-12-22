@@ -99,7 +99,8 @@ func (s *Service) DetachRenewal(_ context.Context, cmd DetachRenewalCommand) (*D
 // RefreshCommand renews the record's approval once for one connector
 // slot's Renewal, for the renewal attached when it starts if Attached is set,
 // or for the owner's own publication when neither names one. A positive Bound
-// ends the whole refresh after it.
+// ends the whole refresh after it, and marks it the proactive poll, whose wait
+// for the effects and projection gates ends with it and with its caller.
 type RefreshCommand struct {
 	Renewal  *Renewal
 	Attached bool
@@ -107,7 +108,9 @@ type RefreshCommand struct {
 }
 
 // RefreshResult reports a refresh that published or found nothing to do.
-type RefreshResult struct{}
+// NotAttempted reports instead a poll that ended first: it claimed and wrote
+// nothing, and a later poll may renew.
+type RefreshResult struct{ NotAttempted bool }
 
 // Refresh occurs only before the admission of a new operation, or in the
 // bounded proactive poll. It never touches an issued lease, an old intent or
@@ -122,10 +125,11 @@ func (s *Service) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResu
 	if cmd.Attached {
 		scope = s.attached()
 	}
-	if err := s.refresh(ctx, scope); err != nil {
+	out := &RefreshResult{}
+	if err := s.refresh(ctx, scope, cmd.Bound > 0, out); err != nil {
 		return nil, err
 	}
-	return &RefreshResult{}, nil
+	return out, nil
 }
 
 // attached reads the attached renewal under R.
@@ -140,19 +144,33 @@ func (s *Service) attached() *Renewal {
 // renewable or current proof, and the original Settings receipt and the
 // connector participant and launch stay immutable. Every error returned before
 // the claim is a Refusal, and every error of an unknown root is Uncertain.
-func (s *Service) refresh(ctx context.Context, scope *Renewal) (err error) {
-	claimed := false
+// A poll that ends after it started and before its claim, on a known root, is no
+// failure: it marks out and returns no error, because an error ends the slot's
+// renewal. A real refusal that coincides with that end is met again by the next
+// poll. A poll that had ended before it started is refused.
+func (s *Service) refresh(ctx context.Context, scope *Renewal, poll bool, out *RefreshResult) (err error) {
+	claimed, started := false, false
 	// Deferred first, so it runs after E and P are released.
-	defer func() { err = s.disclosed(claimed, err) }()
+	defer func() {
+		err = s.disclosed(claimed, err)
+		if _, refused := err.(*Refusal); refused && poll && started && ctx.Err() != nil {
+			out.NotAttempted, err = true, nil
+		}
+	}()
 	if ctx == nil || ctx.Err() != nil {
 		return s.unavailable()
 	}
-	s.effects.Lock()
+	started = true
+	if !s.enter(ctx, s.effects, poll) {
+		return s.unavailable()
+	}
 	defer s.effects.Unlock()
 	if s.retiring || ctx.Err() != nil {
 		return s.unavailable()
 	}
-	s.projection.Lock()
+	if !s.enter(ctx, s.projection, poll) {
+		return s.unavailable()
+	}
 	defer s.projection.Unlock()
 	clock := s.clock()
 	var observedAt time.Time

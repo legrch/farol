@@ -75,7 +75,7 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.repository = publisher
+	s.mutations.dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, native)
 	// A running capture is read-only and does not consume a publication attempt.
 	if digest, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); digest != "" || err == nil || publisher.publishes != 0 {
@@ -99,7 +99,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.repository = publisher
+			s.mutations.dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, native)
 			native.terminal = true
 			ctx, cancel := context.WithCancel(context.Background())
