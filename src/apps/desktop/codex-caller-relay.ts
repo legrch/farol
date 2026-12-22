@@ -295,7 +295,14 @@ export async function startCodexCallerRelay(
     record: OperationRecord,
     reason: CodexCallerRelayImpossibleReason,
   ) => {
-    if (!record.owned) return;
+    // An arrived receipt owns the outcome; a late socket or close failure
+    // changes nothing.
+    if (
+      !record.owned ||
+      record.receiptState === "receiving" ||
+      record.receiptState === "acknowledged"
+    )
+      return;
     record.receiptState = "unknown";
     try {
       takeImpossible(record)?.(reason);
