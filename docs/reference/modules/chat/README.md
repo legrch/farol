@@ -32,6 +32,40 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Route B turn records
+
+`infra/repos/admission` implements the passive `TurnAdmissionStore` port
+(`app/ports/repo/admission.go`): the durable guard against submitting one Route B
+turn twice. Nothing opens it yet; the TypeScript provider
+(`apps/desktop/provider/journal.ts`) still admits every turn. It keeps the same
+directory, file names, bytes and modes, so each side reads the other's records
+and a rollback keeps every one of them.
+`tests/fixtures/provider-turn-records.json` states that format.
+
+The caller canonicalizes and hashes the turn identity and its intent; the store
+takes the two digests only. `Admit` answers exactly one of `admitted`,
+`replayed`, `conflict`, `unknown` (a record exists but cannot be read back, or
+this call may have created one and could not make it durable) and `unavailable`
+(this call certainly created nothing). Only `admitted` permits submission, and a
+record is never removed because a sync failed. `Release` answers `released`,
+`unknown` or `unavailable`, and is called only for a turn that provably never
+reached the provider.
+
+The record directory must be an absolute path to a private directory of the
+current user; another mode is repaired, and a directory swapped during a call is
+noticed. At its first admission a repository removes regular record files whose
+modification time is strictly older than 30 days.
+
+Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
+opened directory, the sweep included, so that repositories in one process or in
+several cannot remove each other's new records. A call waits for it for at most
+two seconds, or until its context ends, and then answers `unavailable`; there is
+no lock file. The TypeScript provider does not take the lock, so only one of the
+two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+nothing. As in the TypeScript journal, the entry of a newly created record
+directory in its parent is not synced. The tests inject faults and kill
+processes; they are no power-loss or installed evidence.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and
