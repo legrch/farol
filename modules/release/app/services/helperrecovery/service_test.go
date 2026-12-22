@@ -249,7 +249,7 @@ func TestOriginalPythonBranchPhasePairMatrix(t *testing.T) {
 				s := bind(t, r, f)
 				want, result := fixture.Outcomes[inspections[i]], ""
 				if method == "inspect" {
-					result = outcome("", s.Inspect(context.Background()))
+					result = outcome("", inspect(s, context.Background()))
 					for _, call := range f.trace {
 						if isEffect(call) || call == "fence" {
 							t.Fatal("Inspect effected or fenced", call)
@@ -257,7 +257,7 @@ func TestOriginalPythonBranchPhasePairMatrix(t *testing.T) {
 					}
 				} else {
 					want = fixture.Outcomes[reconciliations[i]]
-					p, err := s.Reconcile(context.Background())
+					p, err := reconcile(s, context.Background())
 					result = outcome(p, err)
 				}
 				if result != want {
@@ -309,7 +309,7 @@ func TestExactEffectAndJournalOrder(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			f.ctx = ctx
-			p, err := s.Reconcile(ctx)
+			p, err := reconcile(s, ctx)
 			if err != nil || p != c.result || !reflect.DeepEqual(f.trace, c.trace) {
 				t.Fatal(p, err, f.trace, "want", c.trace)
 			}
@@ -323,7 +323,7 @@ func TestDiagnosticHistoryBoundaryRetainsVerifiedTarget(t *testing.T) {
 	r.Target.Version = "0.5.8"
 	f := newRuntime(t, r, "rollback_started", "t-s-")
 	s := bind(t, r, f)
-	phase, err := s.Reconcile(context.Background())
+	phase, err := reconcile(s, context.Background())
 	want := []string{"phase", "entries", "entries", "matches:app:t", "matches:previous:s", "fence", "entries", "matches:app:t", "matches:previous:s", "write:verified"}
 	if err != nil || phase != "verified" || !reflect.DeepEqual(f.trace, want) {
 		t.Fatal(phase, err, f.trace, "want", want)
@@ -338,7 +338,7 @@ func TestDiagnosticHistoryBoundaryRefusesUnsafeRecoveryPairs(t *testing.T) {
 			r.Target.Version = "0.5.8"
 			f := newRuntime(t, r, "rollback_started", pattern)
 			s := bind(t, r, f)
-			_, err := s.Reconcile(context.Background())
+			_, err := reconcile(s, context.Background())
 			requireFailure(t, err, "predecessor_state_unqualified", "refused", false, false)
 			for _, call := range f.trace {
 				if isEffect(call) {
@@ -360,7 +360,7 @@ func TestInspectExactPortOrderAndFailures(t *testing.T) {
 	}
 	for _, c := range cases {
 		s, f := fixtureCase(t, c)
-		if err := s.Inspect(context.Background()); err != nil || !reflect.DeepEqual(f.trace, c.trace) {
+		if err := inspect(s, context.Background()); err != nil || !reflect.DeepEqual(f.trace, c.trace) {
 			t.Fatal(c.name, err, f.trace)
 		}
 		for stop := range c.trace {
@@ -377,7 +377,7 @@ func TestInspectExactPortOrderAndFailures(t *testing.T) {
 					}
 					return nil
 				}
-				err := s.Inspect(ctx)
+				err := inspect(s, ctx)
 				code := "internal"
 				if cancelOnly {
 					code = "canceled"
@@ -414,7 +414,7 @@ func TestWrappedUnknownAndConcurrentDeadlineKeepBothCauses(t *testing.T) {
 	native := &port.HelperRecoveryFailure{Code: "move_uncertain", Phase: "refused", Uncertain: true, Cause: syscall.EIO}
 	wrapped := fmt.Errorf("private dependency wrapper: %w", native)
 	f.hook = func(string) error { ctx.err = context.DeadlineExceeded; return wrapped }
-	_, err := s.Reconcile(ctx)
+	_, err := reconcile(s, ctx)
 	requireFailure(t, err, "internal", "refused", true, true)
 	for _, cause := range []error{wrapped, native, syscall.EIO, context.DeadlineExceeded} {
 		if !errors.Is(err, cause) {
@@ -478,10 +478,10 @@ func TestFinalSuccessGuardAndOpaqueClassifiedJoins(t *testing.T) {
 		}
 		var err error
 		if method == "inspect" {
-			err = s.Inspect(ctx)
+			err = inspect(s, ctx)
 		} else {
 			var phase string
-			phase, err = s.Reconcile(ctx)
+			phase, err = reconcile(s, ctx)
 			if phase != "" {
 				t.Fatal("late success published")
 			}
@@ -491,7 +491,7 @@ func TestFinalSuccessGuardAndOpaqueClassifiedJoins(t *testing.T) {
 	s, f := fixtureCase(t, traceCases[0])
 	cause := errors.Join(nativeRefusal("path_type"), syscall.EIO, context.Canceled)
 	f.hook = func(string) error { return cause }
-	_, err := s.Reconcile(context.Background())
+	_, err := reconcile(s, context.Background())
 	requireFailure(t, err, "internal", "refused", true, false)
 	if !errors.Is(err, syscall.EIO) || !errors.Is(err, cause) {
 		t.Fatal("opaque joined internal error downgraded")
@@ -503,7 +503,7 @@ func TestFinalSuccessGuardAndOpaqueClassifiedJoins(t *testing.T) {
 	} {
 		s, f := fixtureCase(t, traceCases[0])
 		f.hook = func(string) error { return cause }
-		_, err := s.Reconcile(context.Background())
+		_, err := reconcile(s, context.Background())
 		requireFailure(t, err, "internal", "refused", true, true)
 		if !errors.Is(err, cause) || !errors.Is(err, syscall.EIO) {
 			t.Fatal("unknown provenance lost")
@@ -551,7 +551,7 @@ func TestCanceledCyclicAndHugeDependencyGraphsCompleteConservatively(t *testing.
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			runtime.hook = func(string) error { cancel(); return cause }
-			phase, err := s.Reconcile(ctx)
+			phase, err := reconcile(s, ctx)
 			failure := requireFailure(t, err, "internal", "refused", true, true)
 			if phase != "" || !reflect.DeepEqual(runtime.trace, []string{"phase"}) {
 				t.Fatal("failed dependency continued")
@@ -576,12 +576,12 @@ func TestEveryHistoricalLaunchPhasePreservesPhaseWithoutReplay(t *testing.T) {
 		f := newRuntime(t, r, c.phase, c.pair)
 		s := bind(t, r, f)
 		for range 2 {
-			if err := s.Inspect(context.Background()); err != nil {
+			if err := inspect(s, context.Background()); err != nil {
 				t.Fatal(c.phase, err)
 			}
 		}
 		f.trace = nil
-		p, err := s.Reconcile(context.Background())
+		p, err := reconcile(s, context.Background())
 		if p != c.phase || err != nil {
 			t.Fatal(c.phase, p, err)
 		}
@@ -605,7 +605,7 @@ func TestFailureAtEveryPortRetainsCauseAndStops(t *testing.T) {
 					}
 					return nil
 				}
-				p, err := s.Reconcile(context.Background())
+				p, err := reconcile(s, context.Background())
 				uncertain := false
 				for _, call := range c.trace[:stop+1] {
 					uncertain = uncertain || isEffect(call)
@@ -614,7 +614,7 @@ func TestFailureAtEveryPortRetainsCauseAndStops(t *testing.T) {
 				if p != "" || !errors.Is(err, cause) || !reflect.DeepEqual(f.trace, c.trace[:stop+1]) {
 					t.Fatal("failure lost or continued", p, err, f.trace)
 				}
-				_, err = s.Reconcile(context.Background())
+				_, err = reconcile(s, context.Background())
 				requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
 			})
 		}
@@ -635,7 +635,7 @@ func TestCancellationAtEveryPortAndFinalSuccess(t *testing.T) {
 					}
 					return nil
 				}
-				p, err := s.Reconcile(ctx)
+				p, err := reconcile(s, ctx)
 				uncertain := false
 				for _, call := range c.trace[:stop+1] {
 					uncertain = uncertain || isEffect(call)
@@ -669,7 +669,7 @@ func TestDependencyErrorsWinConcurrentCancellation(t *testing.T) {
 						}
 						return nil
 					}
-					_, err := s.Reconcile(ctx)
+					_, err := reconcile(s, ctx)
 					uncertain := kind == "unknown"
 					for _, call := range c.trace[:stop+1] {
 						uncertain = uncertain || isEffect(call)
@@ -695,7 +695,7 @@ func TestFenceMutationsCannotUsePreflightAsAuthority(t *testing.T) {
 	for _, mutate := range []string{"app", "previous", "staged", "failed", "rejected"} {
 		t.Run("forward/"+mutate, func(t *testing.T) {
 			s, f := fixtureCase(t, traceCases[8])
-			if err := s.Inspect(context.Background()); err != nil {
+			if err := inspect(s, context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			f.trace = nil
@@ -716,7 +716,7 @@ func TestFenceMutationsCannotUsePreflightAsAuthority(t *testing.T) {
 				}
 				return nil
 			}
-			_, err := s.Reconcile(context.Background())
+			_, err := reconcile(s, context.Background())
 			requireFailure(t, err, "predecessor_state_unqualified", "refused", false, false)
 			for _, call := range f.trace {
 				if isEffect(call) {
@@ -736,7 +736,7 @@ func TestFenceMutationsCannotUsePreflightAsAuthority(t *testing.T) {
 				}
 				return nil
 			}
-			_, err := s.Reconcile(context.Background())
+			_, err := reconcile(s, context.Background())
 			code := "source_replaced"
 			if c.name == "finish preexchange rollback" {
 				code = "exchange_precondition"
@@ -759,7 +759,7 @@ func TestFailedBytesNeedOnlyOwnedDirectoryInSettledRollback(t *testing.T) {
 				f := newRuntime(t, r, phase, "s--x")
 				f.entries[3].meta.Directory, f.entries[3].meta.OwnedByEffectiveUser = directory, owned
 				s := bind(t, r, f)
-				err := s.Inspect(context.Background())
+				err := inspect(s, context.Background())
 				if directory && owned {
 					if err != nil {
 						t.Fatal(err)
@@ -767,7 +767,7 @@ func TestFailedBytesNeedOnlyOwnedDirectoryInSettledRollback(t *testing.T) {
 				} else {
 					requireFailure(t, err, "recovery_pair", phase, false, false)
 				}
-				p, err := s.Reconcile(context.Background())
+				p, err := reconcile(s, context.Background())
 				if directory && owned {
 					if err != nil || p == "" {
 						t.Fatal(p, err)
@@ -812,7 +812,7 @@ func TestBindingCopiesInputAndEveryOptionalRequestValue(t *testing.T) {
 	r.LeaseIdentity.Inode = "999"
 	r.Source.Version = "changed"
 	for range 2 {
-		got, err := s.Request(context.Background())
+		got, err := boundRequest(s, context.Background())
 		if err != nil || !reflect.DeepEqual(got, original) {
 			t.Fatal("bound values drifted", got, err)
 		}
@@ -821,7 +821,7 @@ func TestBindingCopiesInputAndEveryOptionalRequestValue(t *testing.T) {
 		got.Predecessor.Kind = "changed"
 		got.LeaseIdentity.Inode = "changed"
 	}
-	if _, err := s.Reconcile(context.Background()); err != nil {
+	if _, err := reconcile(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -840,10 +840,10 @@ func TestOneAttemptSharedAcrossCopiesAndConcurrentCalls(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(1)
 	var first error
-	go func() { defer wg.Done(); _, first = s.Reconcile(context.Background()) }()
+	go func() { defer wg.Done(); _, first = reconcile(s, context.Background()) }()
 	<-entered
 	for range 16 {
-		_, err := copied.Reconcile(context.Background())
+		_, err := reconcile(&copied, context.Background())
 		requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
 	}
 	close(release)
@@ -851,16 +851,16 @@ func TestOneAttemptSharedAcrossCopiesAndConcurrentCalls(t *testing.T) {
 	if first != nil || !reflect.DeepEqual(f.trace, traceCases[0].trace) {
 		t.Fatal(first, f.trace)
 	}
-	_, err := s.Reconcile(context.Background())
+	_, err := reconcile(s, context.Background())
 	requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
 	// Even a pre-canceled call consumes the attempt before checking cancellation.
 	s, f = fixtureCase(t, traceCases[0])
 	copied = *s
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = s.Reconcile(ctx)
+	_, err = reconcile(s, ctx)
 	requireFailure(t, err, "canceled", "refused", false, false)
-	_, err = copied.Reconcile(context.Background())
+	_, err = reconcile(&copied, context.Background())
 	requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
 	if len(f.trace) != 0 {
 		t.Fatal("canceled call reached port", f.trace)
@@ -870,9 +870,9 @@ func TestOneAttemptSharedAcrossCopiesAndConcurrentCalls(t *testing.T) {
 func TestInspectRefusalsDoNotConsumeAttemptOrDispatch(t *testing.T) {
 	s, _ := fixtureCase(t, traceCases[6])
 	for range 2 {
-		requireFailure(t, s.Inspect(context.Background()), "recovery_pair", "predecessor_saved", false, false)
+		requireFailure(t, inspect(s, context.Background()), "recovery_pair", "predecessor_saved", false, false)
 	}
-	p, err := s.Reconcile(context.Background())
+	p, err := reconcile(s, context.Background())
 	if p != "rolled_back" || err != nil {
 		t.Fatal(p, err)
 	}
@@ -904,7 +904,7 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 	} {
 		s, f := fixtureCase(t, traceCases[0])
 		f.hook = func(string) error { return malformed }
-		_, err := s.Reconcile(context.Background())
+		_, err := reconcile(s, context.Background())
 		requireFailure(t, err, "internal", "refused", true, false)
 		if !errors.Is(err, malformed) {
 			t.Fatal("malformed dependency cause lost")
@@ -917,7 +917,7 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 		r := requestFixture()
 		f := newRuntime(t, r, phase, "st--")
 		s := bind(t, r, f)
-		_, err := s.Reconcile(context.Background())
+		_, err := reconcile(s, context.Background())
 		requireFailure(t, err, "internal", "refused", true, false)
 		if !reflect.DeepEqual(f.trace, []string{"phase"}) {
 			t.Fatal("invalid phase continued")
@@ -963,9 +963,6 @@ func TestPoliciesAdaptTheOriginalOwner(t *testing.T) {
 	if err != nil || inspection == nil {
 		t.Fatal(inspection, err)
 	}
-	if _, ok := inspection.(*Service); !ok {
-		t.Fatalf("inspection %T", inspection)
-	}
 	reconciliation, err := Policies{}.Bind(ctx, r, runtime)
 	if err != nil || reconciliation == nil {
 		t.Fatal(reconciliation, err)
@@ -1010,7 +1007,7 @@ func TestCapturedObservationCannotBecomeRecoveryWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		phase, err := service.Reconcile(context.Background())
+		phase, err := reconcile(service, context.Background())
 		if phase != "" || err == nil || observer.calls != 0 {
 			t.Fatal("read-only observer supplied mutation", phase, err, observer.calls)
 		}
@@ -1029,7 +1026,7 @@ func TestPoliciesOwnersInspectAndReconcileThroughThePorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err, wantErr := inspection.Inspect(ctx), direct.Inspect(ctx); outcome("", err) != outcome("", wantErr) || !reflect.DeepEqual(runtime.trace, want.trace) {
+	if err, wantErr := inspection.Inspect(ctx), inspect(direct, ctx); outcome("", err) != outcome("", wantErr) || !reflect.DeepEqual(runtime.trace, want.trace) {
 		t.Fatal(err, wantErr, runtime.trace, want.trace)
 	}
 	runtime, want = newRuntime(t, r, "prepared", "st---"), newRuntime(t, r, "prepared", "st---")
@@ -1039,7 +1036,7 @@ func TestPoliciesOwnersInspectAndReconcileThroughThePorts(t *testing.T) {
 	}
 	direct = bind(t, r, want)
 	phase, err := reconciliation.Reconcile(ctx)
-	wantPhase, wantErr := direct.Reconcile(ctx)
+	wantPhase, wantErr := reconcile(direct, ctx)
 	if phase != "cancelled" || phase != wantPhase || outcome(phase, err) != outcome(wantPhase, wantErr) || !reflect.DeepEqual(runtime.trace, want.trace) {
 		t.Fatal(phase, err, wantPhase, wantErr, runtime.trace, want.trace)
 	}
@@ -1048,4 +1045,34 @@ func TestPoliciesOwnersInspectAndReconcileThroughThePorts(t *testing.T) {
 		t.Fatal("a consumed attempt returned a phase", phase)
 	}
 	requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
+}
+
+func boundRequest(s *Service, ctx context.Context) (port.HelperRequest, error) {
+	result, err := s.Request(ctx, RequestQuery{})
+	if (result == nil) == (err == nil) {
+		panic("request result and error disagree")
+	}
+	if err != nil {
+		return port.HelperRequest{}, err
+	}
+	return result.Request, nil
+}
+
+func inspect(s *Service, ctx context.Context) error {
+	result, err := s.Inspect(ctx, InspectQuery{})
+	if (result == nil) == (err == nil) {
+		panic("inspection result and error disagree")
+	}
+	return err
+}
+
+func reconcile(s *Service, ctx context.Context) (string, error) {
+	result, err := s.Reconcile(ctx, ReconcileCommand{})
+	if (result == nil) == (err == nil) {
+		panic("reconciliation result and error disagree")
+	}
+	if err != nil {
+		return "", err
+	}
+	return result.Phase, nil
 }

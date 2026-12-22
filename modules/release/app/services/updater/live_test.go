@@ -691,7 +691,7 @@ func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 	// Precondition: the owner itself classifies this as internal.
 	service, err := helperrecovery.ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
 	var owned *helperrecovery.Failure
-	if err != nil || !errors.As(service.Inspect(context.Background()), &owned) || !(owned.Internal || owned.Uncertain) {
+	if err != nil || !errors.As(inspectRecovery(service), &owned) || !(owned.Internal || owned.Uncertain) {
 		t.Fatal("the owner no longer classifies an opaque read failure as internal", owned)
 	}
 	deps.ready = recoverReady(f, script)
@@ -1085,4 +1085,9 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			requireRecords(t, files, tc.want...)
 		})
 	}
+}
+
+func inspectRecovery(service *helperrecovery.Service) error {
+	_, err := service.Inspect(context.Background(), helperrecovery.InspectQuery{})
+	return err
 }

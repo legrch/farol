@@ -1150,11 +1150,15 @@ func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 		if err != nil {
 			return err
 		}
-		if err := s.Inspect(context.Background()); err != nil {
+		if _, err := s.Inspect(context.Background(), helperrecovery.InspectQuery{}); err != nil {
 			return err
 		}
-		phase, err = s.Reconcile(context.Background())
-		return err
+		result, err := s.Reconcile(context.Background(), helperrecovery.ReconcileCommand{})
+		if err != nil {
+			return err
+		}
+		phase = result.Phase
+		return nil
 	})
 	return
 }
@@ -1648,10 +1652,10 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 type recoverPolicies struct{}
 
 func (recoverPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
-	return helperrecovery.ObserveCaptured(ctx, r, o)
+	return helperrecovery.Policies{}.Observe(ctx, r, o)
 }
 func (recoverPolicies) Bind(ctx context.Context, r port.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
-	return helperrecovery.NewCaptured(ctx, r, n)
+	return helperrecovery.Policies{}.Bind(ctx, r, n)
 }
 
 // stage constructs a journal/tree state through the runtime's own effects.
