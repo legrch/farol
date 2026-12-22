@@ -189,28 +189,42 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
       state === "outcome_unknown" ? "outcome_unknown" : "completed",
     );
   };
-  const atQuit: RouteBSurfaceAdmission = {
+  const notSubmitted: RouteBSurfaceAdmission = {
     ok: false,
     code: "TASK_ROUTE_UNAVAILABLE",
+  };
+  // Whether the owner took the turn: only then may it be submitted. A turn of
+  // no task, and a launch that is refused, unanswered or thrown, are not taken.
+  const launch = async (
+    threadId: string,
+    task: TaskRef | null,
+  ): Promise<boolean> => {
+    if (!task) return false;
+    const epoch = ports.epoch(threadId) ?? 0;
+    launched.set(threadId, { task, epoch });
+    try {
+      return (await ports.owner.launch(task, epoch)).status === "done";
+    } catch {
+      return false;
+    }
   };
   return {
     surfaces: {
       surfaceFor: async (threadId) => {
-        if (closing) return atQuit;
+        if (closing) return notSubmitted;
         unended.add(threadId);
         let admitted: RouteBSurfaceAdmission | undefined;
         try {
           // Of the task the turn is for; a thread's first admits it.
           const held = ports.owner.ref(threadId);
           admitted = await ports.surfaceFor(threadId);
-          if (admitted.ok) {
-            const task = held ?? ports.owner.ref(threadId);
-            const epoch = ports.epoch(threadId) ?? 0;
-            if (task) {
-              launched.set(threadId, { task, epoch });
-              void ports.owner.launch(task, epoch);
-            }
-          } else ports.endAdmission(threadId);
+          if (!admitted.ok) ports.endAdmission(threadId);
+          else if (
+            !(await launch(threadId, held ?? ports.owner.ref(threadId)))
+          ) {
+            settle(threadId, "failed_before_submit");
+            admitted = notSubmitted;
+          }
           // Quit began during this admission, so the turn is never submitted
           // and its task is written so now. A first turn whose surface Quit
           // would not open was saved as running as well.
@@ -219,7 +233,7 @@ export function createTurnLifecycle(ports: TurnLifecyclePorts): TurnLifecycle {
             (admitted.ok || admitted.code === "TASK_SURFACE_UNREACHABLE")
           ) {
             settle(threadId, "failed_before_submit");
-            admitted = atQuit;
+            admitted = notSubmitted;
           }
           return admitted;
         } finally {
