@@ -111,6 +111,28 @@ the change is docs-only, and then all three must be exactly `skipped`. A success
 check is source evidence; it does not establish native qualification, package
 acceptance, installation, or live behavior.
 
+## On-demand Linux run
+
+`.github/workflows/linux.yml` runs the Linux checks for any pushed branch, so
+full suites do not have to run on a developer Mac. It starts only by
+`workflow_dispatch`:
+
+```
+gh workflow run linux.yml --ref <branch> -f scope=all
+```
+
+`scope` is one of `all`, `checks`, `portable` and `core`. The jobs
+`linux-dev checks`, `linux-dev portable` and `linux-dev core` run the same steps
+as `checks`, `portable` and `portable_core` above, in parallel; the delivery
+policy fails if they differ. A new run on the same ref cancels the previous one,
+whatever its scope. GitHub offers the workflow once the file is on `main`, and
+runs the copy on the selected ref.
+
+This is development feedback, **not acceptance**. It has no `required` job, its
+job names differ from every pull request check, and a green run does not replace
+any check of the pull request, which tests the candidate again. It reads the
+repository only and uses no secrets.
+
 ## Tagged release flow
 
 `.github/workflows/release.yml` accepts `v*` tag pushes and explicit

@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
+  assertLinuxPolicy,
   assertUnstablePolicy,
   graphCommands,
   readWorkflow,
@@ -18,6 +19,7 @@ const pr = readWorkflow(".github/workflows/pr.yml");
 const release = readWorkflow(".github/workflows/release.yml");
 const setup = readWorkflow(".github/actions/setup-ci/action.yml");
 const unstable = readWorkflow(".github/workflows/unstable.yml");
+const linux = readWorkflow(".github/workflows/linux.yml");
 const taskfile = readWorkflow("Taskfile.yml");
 
 describe("repository delivery policy", () => {
@@ -33,12 +35,14 @@ describe("repository delivery policy", () => {
 
   it("parses the complete workflows and matches the checked-in delivery contract", () => {
     expect(fs.readdirSync(".github/workflows").sort()).toEqual([
+      "linux.yml",
       "pr.yml",
       "release.yml",
       "unstable.yml",
     ]);
     assertDeliveryPolicy(policy, pr, release, setup, taskfile);
     assertUnstablePolicy(unstable);
+    assertLinuxPolicy(linux);
     for (const name of ["ci", "ci:cloud:portable"])
       expect(taskfile.tasks[name].cmds).toContainEqual({
         task: "scan:secrets",
@@ -165,6 +169,127 @@ it.each([true, false])(
     ).toThrow();
   },
 );
+
+describe("on-demand Linux workflow", () => {
+  it("cannot be taken for a pull request check", () => {
+    const names = Object.entries(linux.jobs).flatMap(([id, job]) => [
+      id,
+      job.name,
+    ]);
+    for (const check of policy.requiredChecks)
+      expect(names).not.toContain(check);
+    for (const id of Object.keys(pr.jobs)) expect(names).not.toContain(id);
+  });
+
+  it.each([
+    [
+      "push trigger",
+      (l) => {
+        l.on.push = { branches: ["main"] };
+      },
+    ],
+    [
+      "pull request trigger",
+      (l) => {
+        l.on.pull_request = { types: ["opened"] };
+      },
+    ],
+    [
+      "schedule trigger",
+      (l) => {
+        l.on.schedule = [{ cron: "0 1 * * *" }];
+      },
+    ],
+    [
+      "open text input",
+      (l) => {
+        l.on.workflow_dispatch.inputs.command = { type: "string" };
+      },
+    ],
+    [
+      "free choice",
+      (l) => {
+        l.on.workflow_dispatch.inputs.scope.type = "string";
+      },
+    ],
+    [
+      "write permission",
+      (l) => {
+        l.permissions.contents = "write";
+      },
+    ],
+    [
+      "write-capable job",
+      (l) => {
+        l.jobs.linux_dev_core.permissions = { contents: "write" };
+      },
+    ],
+    [
+      "Mac runner",
+      (l) => {
+        l.jobs.linux_dev_core["runs-on"] = "macos-26";
+      },
+    ],
+    [
+      "interpolated input",
+      (l) => {
+        l.jobs.linux_dev_core.steps.at(-2).run = "task ${{ inputs.scope }}";
+      },
+    ],
+    [
+      "own command list",
+      (l) => {
+        l.jobs.linux_dev_core.steps.at(-2).run = "go test ./...";
+      },
+    ],
+    [
+      "secret use",
+      (l) => {
+        l.jobs.linux_dev_portable.steps[3].env = { KEY: "${{ secrets.KEY }}" };
+      },
+    ],
+    [
+      "unpinned action",
+      (l) => {
+        l.jobs.linux_dev_checks.steps[0].uses = "actions/checkout@v4";
+      },
+    ],
+    [
+      "required job",
+      (l) => {
+        l.jobs.required = structuredClone(l.jobs.linux_dev_checks);
+      },
+    ],
+    [
+      "pull request check name",
+      (l) => {
+        l.jobs.linux_dev_core.name = "portable_core";
+      },
+    ],
+    [
+      "no timeout",
+      (l) => {
+        delete l.jobs.linux_dev_portable["timeout-minutes"];
+      },
+    ],
+    [
+      "no cancellation",
+      (l) => {
+        l.concurrency["cancel-in-progress"] = false;
+      },
+    ],
+    [
+      "workflow environment",
+      (l) => {
+        l.env = { GOFLAGS: "-run=NONE" };
+      },
+    ],
+  ])("rejects drift: %s", (_name, mutate) => {
+    const l = structuredClone(linux);
+    mutate(l);
+    expect(() => assertLinuxPolicy(l)).toThrow();
+  });
+});
 
 describe("dry unstable build workflow", () => {
   it.each([

@@ -630,3 +630,58 @@ export function assertUnstablePolicy(unstable) {
     "version",
   ]);
 }
+
+// The on-demand Linux run: development feedback for a pushed branch, never a
+// pull request check. Each job is the reviewed pull request job without its
+// place in that graph, so the two cannot run different commands.
+// Job id to its choice input and the pull request job it repeats.
+const LINUX_JOBS = {
+  linux_dev_checks: { scope: "checks", source: "checks" },
+  linux_dev_portable: { scope: "portable", source: "portable" },
+  linux_dev_core: { scope: "core", source: "portable_core" },
+};
+
+export function assertLinuxPolicy(linux) {
+  assert.deepEqual(Object.keys(linux), WORKFLOW_KEYS, "linux workflow keys");
+  assert.deepEqual(
+    linux.on,
+    {
+      workflow_dispatch: {
+        inputs: {
+          scope: {
+            description: "Which Linux checks to run",
+            required: true,
+            type: "choice",
+            options: ["all", "portable", "core", "checks"],
+            default: "all",
+          },
+        },
+      },
+    },
+    "linux trigger",
+  );
+  assert.deepEqual(linux.permissions, { contents: "read" });
+  assert.deepEqual(linux.concurrency, {
+    group: "linux-dev-${{ github.ref }}",
+    "cancel-in-progress": true,
+  });
+  assert.deepEqual(Object.keys(linux.jobs), Object.keys(LINUX_JOBS), "job set");
+  for (const [id, { scope, source }] of Object.entries(LINUX_JOBS)) {
+    const reviewed = { ...REVIEWED_JOBS[source] };
+    delete reviewed.needs;
+    assert.deepEqual(
+      linux.jobs[id],
+      {
+        ...reviewed,
+        name: `linux-dev ${scope}`,
+        if: `inputs.scope == 'all' || inputs.scope == '${scope}'`,
+      },
+      `${id} definition`,
+    );
+    assert.equal(linux.jobs[id]["runs-on"], "ubuntu-24.04", `${id} runner`);
+  }
+  assert.doesNotMatch(
+    JSON.stringify(linux),
+    /secrets\.|pull_request|workflow_run|"write"/u,
+  );
+}
