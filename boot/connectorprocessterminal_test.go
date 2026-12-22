@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 )
 
 // Existing root and current connector owners, with an explicit publication
@@ -23,7 +24,7 @@ type connectorProcessPublisherDouble struct {
 
 // Explicit guarded capture is a test-only interleaving driver. Production uses
 // the started child's lifecycle collector; external Read never publishes.
-func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorSlot, operation string) (string, error) {
+func (s *computerConnector) retainProcess(ctx context.Context, slot *connectordesktop.Slot, operation string) (string, error) {
 	current, err := s.processObservation(ctx, slot)
 	if err != nil {
 		return "", err
@@ -117,7 +118,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 					}
 				}
 			case "withdraw-before-capture":
-				connectorSlotHandle(t, s).Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().Guard.Close()
 			}
 			digest, err := s.retainProcess(ctx, connectorSlotHandle(t, s), start.OperationID)
 			if digest != "" || err == nil {

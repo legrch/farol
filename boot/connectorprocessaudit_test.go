@@ -42,7 +42,7 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 
 func TestProcessAuditHostMethodDoesNotDiscloseRawOutput(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	s.auditFilter = nil // Explicitly exercise the unavailable-filter path.
+	s.AuditFilter = nil // Explicitly exercise the unavailable-filter path.
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
@@ -55,7 +55,7 @@ func TestProcessAuditHostMethodDoesNotDiscloseRawOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
+	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
 	if err != nil || out.Status != "ok" || wire.Validate("ComputerProcessAuditResult", out.Data) != nil || strings.Contains(string(out.Data), `"text":"saved"`) || strings.Contains(string(out.Data), `"text":"err"`) {
 		t.Fatal("invalid audit response or disclosure", err)
 	}
@@ -65,7 +65,7 @@ func TestProcessAuditHostMethodDoesNotDiscloseRawOutput(t *testing.T) {
 	}
 	request.RuntimeId = "other"
 	body, _ = json.Marshal(request)
-	out, err = s.processAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
+	out, err = s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
 	result = wire.ComputerProcessAuditResult{}
 	if err != nil || json.Unmarshal(out.Data, &result) != nil || result.State != "not_observed" || result.Fact != nil {
 		t.Fatal("foreign runtime was disclosed")
@@ -91,8 +91,8 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	calls := 0
-	s.auditFilter = func(value string) (string, error) { calls++; return value, nil }
-	command := processsvc.ProjectAuditCommand("git status", s.auditFilter)
+	s.AuditFilter = func(value string) (string, error) { calls++; return value, nil }
+	command := processsvc.ProjectAuditCommand("git status", s.AuditFilter)
 	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-process", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
@@ -120,7 +120,7 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	gate := make(chan struct{})
-	s.auditFilter = func(value string) (string, error) { <-gate; return value, nil }
+	s.AuditFilter = func(value string) (string, error) { <-gate; return value, nil }
 	closed := false
 	t.Cleanup(func() {
 		if !closed {
@@ -170,9 +170,9 @@ func TestAuditHostMethodNeverTransportsRawProcessSecrets(t *testing.T) {
 		s.mutations.dependencies.repository = publisher
 		child.stdoutData, child.stderrData = []byte("password=PRIVATE-STDOUT"), []byte("token=PRIVATE-STDERR")
 		if !filterAvailable {
-			s.auditFilter = nil
+			s.AuditFilter = nil
 		}
-		command := processsvc.ProjectAuditCommand("password=PRIVATE-COMMAND", s.auditFilter)
+		command := processsvc.ProjectAuditCommand("password=PRIVATE-COMMAND", s.AuditFilter)
 		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "secret-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
@@ -185,7 +185,7 @@ func TestAuditHostMethodNeverTransportsRawProcessSecrets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
+		result, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
 		if err != nil || result.Status != "ok" || wire.Validate("ComputerProcessAuditResult", result.Data) != nil || strings.Contains(string(result.Data), "PRIVATE-") {
 			t.Fatal("audit transport exposed source material")
 		}
@@ -211,7 +211,7 @@ func TestProductionAuditHostMethodMasksLibraryCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
+	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
 	var result wire.ComputerProcessAuditResult
 	if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &result) != nil || result.Fact == nil || result.Fact.AuditDetails == nil {
 		t.Fatal("original terminal audit unavailable")
@@ -241,7 +241,7 @@ func TestAuditHostMasksCredentialArgumentsBeforeTransport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
+		out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{Body: body})
 		if err != nil || out.Status != "ok" || strings.Contains(string(out.Data), "FAKE_SECRET") || !strings.Contains(string(out.Data), "[REDACTED]") {
 			t.Fatal("credential escaped audit transport", err)
 		}
@@ -257,7 +257,7 @@ func processAuditInvoke(t *testing.T, s *computerConnector, operation string, bo
 			t.Fatal(err)
 		}
 	}
-	out, err := s.processAuditMethod().Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+	out, err := s.ProcessAuditMethod().Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
 	if err != nil || out == nil {
 		t.Fatal(out, err)
 	}
@@ -272,9 +272,9 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
-	s.auditFilter = func(value string) (string, error) { return value, nil }
+	s.AuditFilter = func(value string) (string, error) { return value, nil }
 	child.stdoutData, child.stderrData = []byte("alpha-out"), []byte("alpha-err")
-	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, processsvc.ProjectAuditCommand("git status", s.auditFilter))
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, processsvc.ProjectAuditCommand("git status", s.AuditFilter))
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}
@@ -295,7 +295,7 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 	result.Observation.ExitCode = &code
 	s.mutations.fixture().Put("audit-b", &settingsMutationOperation{ConnectorScope: true, Settled: true, Process: processsvc.Fixture{
 		Origin: processsvc.Inspect(first).Origin, Result: &result, Publication: strings.Repeat("b", 64), CollectionDone: processsvc.Inspect(first).CollectionDone,
-		AuditCommand: processsvc.ProjectAuditCommand("ls -la", s.auditFilter)}.Attempt()})
+		AuditCommand: processsvc.ProjectAuditCommand("ls -la", s.AuditFilter)}.Attempt()})
 	s.mutations.fixture().Gate().Unlock()
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
 	fact := func(id, exit, command, stdout, stderr string) string {
@@ -329,7 +329,7 @@ func TestProcessAuditHostMethodExactBytesPerOperation(t *testing.T) {
 // every excerpt unavailable, in exact bytes.
 func TestProcessAuditHostMethodExactBytesWithoutFilter(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	s.auditFilter = nil
+	s.AuditFilter = nil
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
 	start := startConnectorProcessFixture(t, s, child)

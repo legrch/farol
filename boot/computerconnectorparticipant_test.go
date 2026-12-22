@@ -298,7 +298,7 @@ func (j *resumableJournalFixture) WithdrawConnector(ctx context.Context, id stri
 func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
 	r := &resumableJournalFixture{connectorJournalFixture: j}
-	s.journal = r
+	s.Journal = r
 	out, err := s.Open(context.Background(), "open", in)
 	if err != nil {
 		t.Fatal(err)
@@ -444,7 +444,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
 				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
 			// Process observation reads the same lease snapshot (observe.go).
-			lease, leaseErr := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List)
+			lease, leaseErr := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
 				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v port.AccessSnapshot) error {
@@ -567,7 +567,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 		t.Run(mode, func(t *testing.T) {
 			s, j, _, _, in := newConnectorFixture(t)
 			probe := &retainedJournalProbe{resumableJournalFixture: &resumableJournalFixture{connectorJournalFixture: j}, s: s}
-			s.journal = probe
+			s.Journal = probe
 			first, err := s.Open(context.Background(), "first", in)
 			if err != nil {
 				t.Fatal(err)

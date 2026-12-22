@@ -7,6 +7,7 @@ import (
 	"time"
 
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -69,7 +70,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 			case "traversal":
 				path = "../note.md"
 			case "withdrawn":
-				connectorSlotHandle(t, s).Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().Guard.Close()
 			case "revoked":
 				journal.RevokeParticipant(connectorEndpointOf(t, s).opened(t).Execution.ParticipantID)
 			case "excluded":
@@ -125,7 +126,7 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 		}
 		records := &connectorObservationRecordFixture{record: completed}
 		if withdraw {
-			records.after = connectorSlotHandle(t, s).Attachment().guard.Close
+			records.after = connectorSlotHandle(t, s).Attachment().Guard.Close
 		}
 		reader, err := mutationsvc.NewConnectorObserver(mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, records, guard)
 		if err != nil {
@@ -147,8 +148,8 @@ func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 
 // mutationObservation admits one READ lease on the live slot, as the
 // self-test observations wire it.
-func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (*mutationsvc.Observation, error) {
-	out, err := s.mutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.processSlot(slot)})
+func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectordesktop.Slot) (*mutationsvc.Observation, error) {
+	out, err := s.MutationConnector().Observation(ctx, mutationsvc.ObservationQuery{Slot: s.SlotPort(slot)})
 	if err != nil {
 		return nil, err
 	}

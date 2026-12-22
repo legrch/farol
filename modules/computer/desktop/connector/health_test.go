@@ -178,3 +178,12 @@ func TestHealthOfCopiesTheOwnerObservation(t *testing.T) {
 		t.Fatalf("health = %+v; want %+v", got, want)
 	}
 }
+
+func TestOwnerStoppedHealthNeedsAnOwner(t *testing.T) {
+	c := &Connector{}
+	for _, parts := range []*Parts{nil, {}} {
+		if out, err := c.ObserveOwnerStoppedHealth(context.Background(), parts, "instance"); out != nil || err == nil {
+			t.Fatal(out, err)
+		}
+	}
+}

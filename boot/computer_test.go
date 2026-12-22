@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -123,7 +124,7 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	access.PutParticipant(*participant)
 	current := &computerCurrentFixture{binding: &binding}
 	native := &computerWorkspaceFixture{}
-	route, err := computerRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
+	route, err := connectordesktop.NewRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
 	if err != nil {
 		t.Fatal(err)
 	}

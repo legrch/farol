@@ -1,0 +1,144 @@
+package connector
+
+import (
+	"context"
+	"maps"
+	"sync"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/execution"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Parts are the parts of one slot the session service never inspects: the host
+// guard and concrete owner, the route with its socket methods and built renewal
+// scope, and the renewal scope once the slot started. The ports write each
+// field once, in that order.
+type Parts struct {
+	Guard   *publication.Guard
+	Owner   *connectorsvc.Service
+	Route   *Route
+	Methods map[string]desktop.Method
+	Built   *publication.Renewal
+	Renewal *publication.Renewal
+}
+
+// Slot is one connector incarnation. Its pointer is its identity.
+type Slot = session.Slot[*Parts]
+
+// SlotPort is one live slot of this root as the connector operations use it. It
+// is comparable: two values are the same connector incarnation exactly when
+// they are equal.
+type SlotPort struct {
+	slot *Slot
+	home *Connector
+}
+
+// SlotPort is slot as the connector operations use it. A nil connector gives a
+// slot without a root, which is never ready.
+func (c *Connector) SlotPort(slot *Slot) SlotPort { return SlotPort{slot: slot, home: c} }
+
+// Present, Guarded and Attached are the slot's presence facts the self-test
+// reads.
+func (p SlotPort) Present() bool  { return p.slot != nil }
+func (p SlotPort) Guarded() bool  { return p.slot != nil && p.slot.Attachment().Guard != nil }
+func (p SlotPort) Attached() bool { return p.slot != nil && p.slot.Attachment().Route != nil }
+
+func (p SlotPort) Host() port.ConnectorHost        { return p.slot.Host() }
+func (p SlotPort) Publication() domain.Publication { return p.slot.Publication() }
+func (p SlotPort) Execution() domain.Execution     { return p.slot.Execution() }
+func (p SlotPort) Binding() domain.Binding         { return p.slot.Binding() }
+func (p SlotPort) Sealed() authority.Approval      { return p.slot.Attachment().Route.Sealed }
+
+// Routed reports a slot of a root whose route can admit.
+func (p SlotPort) Routed() bool {
+	return p.slot != nil && p.home != nil && p.home.Publications != nil && p.slot.Attachment().Route != nil && p.slot.Attachment().Route.Issuer != nil
+}
+
+// Ready reports a routed slot whose guard joins this root and whose root has
+// its own mutation owner.
+func (p SlotPort) Ready() bool {
+	if p.slot == nil || p.home == nil || p.home.Publications == nil {
+		return false
+	}
+	w := p.home.writer()
+	return w.Records != nil && w.Joined &&
+		p.slot.Attachment().Guard != nil && p.slot.Attachment().Guard.Joins(p.home.Publications) && p.slot.Attachment().Route != nil && p.slot.Attachment().Route.Issuer != nil
+}
+
+// Admit admits one lease on the slot's route.
+func (p SlotPort) Admit(ctx context.Context, kind authority.Capability) (port.Execution, error) {
+	lease, err := p.slot.Attachment().Route.Admit(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	return lease, nil
+}
+
+// Current runs inspect while the slot's host is current.
+func (p SlotPort) Current(ctx context.Context, inspect func(bool) error) error {
+	return p.slot.Attachment().Guard.WithConnectorCurrent(ctx, p.slot.Host(), inspect)
+}
+
+// Guard builds the slot's host guard; the slot's parts hold it from here on.
+func (c *Connector) Guard(host port.ConnectorHost, bound domain.Publication, fence uint64) (*Parts, port.ConnectorRevocation) {
+	guard := publication.NewGuard(c.Publications, &sync.Mutex{}, c.Lifetime, host, bound, fence)
+	return &Parts{Guard: guard}, guard
+}
+
+// Owner builds the slot's participant owner over its guard.
+func (c *Connector) Owner(parts *Parts, launch port.ConnectorLaunch) (port.ConnectorParticipant, error) {
+	owner, err := connectorsvc.New(&sync.Mutex{}, c.Journal, parts.Guard, c.Clock, launch)
+	if err != nil {
+		return nil, err
+	}
+	parts.Owner = owner
+	return owner, nil
+}
+
+// Route builds the slot's execution route and socket methods. The handlers are
+// bound to the slot.
+func (c *Connector) Route(parts *Parts, slot *Slot, ceiling port.ConnectorExecutionCeiling) (*domain.CodexRead, error) {
+	route, err := NewRoute(c.Journal, parts.Owner, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
+	if err != nil {
+		return nil, err
+	}
+	parts.Route = route
+	id := c.Identify()
+	methods := route.Methods(peerOf(id))
+	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
+	route.BeforeAdmission = func(ctx context.Context) error {
+		return c.refresh(ctx, publication.RefreshCommand{Renewal: renewal})
+	}
+	maps.Copy(methods, c.sessionMethods().SlotMethods(slot))
+	var read *domain.CodexRead
+	if c.Reads != nil {
+		added, selection := c.Reads(slot)
+		maps.Copy(methods, added)
+		read = selection
+	}
+	if c.writer().Records != nil {
+		maps.Copy(methods, c.mutationMethods(slot))
+		if selected := c.Shell(); selected != nil {
+			maps.Copy(methods, c.processMethods(slot, selected))
+		}
+	}
+	parts.Methods, parts.Built = methods, renewal
+	return read, nil
+}
+
+// Start starts the slot's endpoint with its socket methods.
+func (c *Connector) Start(lifetime context.Context, parts *Parts, binding domain.Binding) (port.ConnectorTransport, error) {
+	return c.Dial(lifetime, BindingToWire(binding), parts.Methods)
+}
+
+// peerOf is the ingress context of a connector identity.
+func peerOf(id port.ConnectorIdentity) wire.Context {
+	return wire.Context{ProfileId: id.ProfileID, BackendGeneration: id.BackendGeneration}
+}

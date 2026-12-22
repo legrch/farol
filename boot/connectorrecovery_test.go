@@ -127,9 +127,9 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	if disposition != "settled" || processsvc.Inspect(original).Publication != publisher.digest {
 		t.Fatal("known process result did not settle Close", disposition)
 	}
-	start := s.start
+	start := s.Dial
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		close(entered)
 		<-release
 		return start(ctx, binding, methods)
@@ -315,9 +315,9 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 	if disposition != "settled" {
 		t.Fatal(disposition)
 	}
-	start := s.start
+	start := s.Dial
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		if !s.mutations.fixture().TryLock() {
 			return nil, errors.New("endpoint IO under ledger mutex")
 		}
@@ -365,8 +365,8 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
 			in, _ = closeRecoveryFixture(t, s, in)
 			starts := 0
-			start := s.start
-			s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+			start := s.Dial
+			s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 				starts++
 				_, _ = s.root.rootState().Withdraw()
 				return start(ctx, binding, methods)
@@ -651,7 +651,7 @@ func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.
 }
 
 // connectorRecoveryOrigin is the closed origin the session service keeps.
-type connectorRecoveryOrigin = session.Closed[*connectorParts]
+type connectorRecoveryOrigin = session.Closed[*connectordesktop.Parts]
 
 // recoveryOrigin is the recovery origin of the endpoint's last closed slot,
 // built from its kept wire Open result as the Close built it.
@@ -825,11 +825,11 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 		if disposition != "settled" {
 			t.Fatal(disposition)
 		}
-		start := s.start
+		start := s.Dial
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		entered := make(chan bool, 1)
-		s.start = func(startCtx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		s.Dial = func(startCtx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 			entered <- ledgerRecoveryReserved(s.mutations)
 			cancel()
 			return start(startCtx, binding, methods)
@@ -955,9 +955,9 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := s.start
+	start := s.Dial
 	reserved := false
-	s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		reserved = ledgerRecoveryReserved(original)
 		s.mutations = replacement
 		return start(ctx, binding, methods)

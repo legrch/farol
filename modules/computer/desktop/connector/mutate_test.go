@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -49,5 +50,21 @@ func TestMutationMethodsNeedTheirParts(t *testing.T) {
 	}
 	if _, err := MutationResult(slotStub{}, "call", "op", "work", "note.md", nil, nil); err == nil {
 		t.Fatal("empty result accepted")
+	}
+}
+
+// Without this root's own ledger the operations have no dependencies that
+// could admit an effect.
+func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
+	var missing *Connector
+	for name, c := range map[string]*Connector{
+		"no connector": missing,
+		"no owner":     {Dependencies: Dependencies{Identify: func() port.ConnectorIdentity { return port.ConnectorIdentity{} }}},
+		"foreign": {Dependencies: Dependencies{Identify: func() port.ConnectorIdentity { return port.ConnectorIdentity{OwnerID: "owner"} },
+			Writer: func() Writer { return Writer{Records: connectorRecords{}} }}},
+	} {
+		if d := c.mutationDependencies(); d.Ledger != nil || d.Gate != nil || d.Repository != nil || d.Valid == nil || d.Unavailable == nil {
+			t.Fatal(name, d)
+		}
 	}
 }

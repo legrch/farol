@@ -220,20 +220,20 @@ func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
 // intentRoute selects the native route of one admission; Install publishes it
 // inside the admission's commit.
 func (s *ComputerIngress) intentRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.IntentRoute, error) {
-	route, err := computerRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
+	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
 	if err != nil {
 		return computerport.IntentRoute{}, err
 	}
-	return computerport.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.issuer), Clock: route.clock, Install: func() { s.route = route }}, nil
+	return computerport.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route = route }}, nil
 }
 
 // relayRoute selects the native route of one Chat attachment.
 func (s *ComputerIngress) relayRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.RelayRoute, error) {
-	route, err := computerRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
+	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
 	if err != nil {
 		return nil, err
 	}
-	return &relaydesktop.Route{Contract: route.selectContract, Issuer: route.issuer, Clock: route.clock, Failure: computerFailure}, nil
+	return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
 }
 
 func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {

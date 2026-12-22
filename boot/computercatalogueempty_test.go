@@ -28,7 +28,7 @@ func TestComputerEmptyCatalogueKeepsFileAccessDenied(t *testing.T) {
 		t.Fatalf("expected explicit empty catalogue: %s", out.Data)
 	}
 	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse} {
-		if lease, err := route.admit(context.Background(), kind); err == nil || lease != nil {
+		if lease, err := route.Admit(context.Background(), kind); err == nil || lease != nil {
 			t.Fatalf("catalogue granted %s", kind)
 		}
 	}
@@ -52,7 +52,7 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 			case "wrong turn":
 				request.TurnId = "other"
 			case "refresh refused":
-				route.beforeAdmission = func(context.Context) error { return workspacect.StoreUnavailable() }
+				route.BeforeAdmission = func(context.Context) error { return workspacect.StoreUnavailable() }
 			}
 			out := computerInvoke(t, route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.catalogue"], request)
 			if out.Status != "refused" || native.calls != 0 {

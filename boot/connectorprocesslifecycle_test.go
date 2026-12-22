@@ -13,6 +13,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -97,7 +98,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations.dependencies.repository = publisher
-	child.afterSpawn = connectorSlotHandle(t, s).Attachment().guard.Close
+	child.afterSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 	start, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", child.selectLaunch)
 	if start != nil || err == nil || child.spawns != 1 {
 		t.Fatal("fixture did not lose original disclosure")
@@ -106,7 +107,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
 		t.Fatal("dispatched process was classified as refused", err)
 	}
-	outcome, outcomeErr := connectorProcessOutcome(nil, err)
+	outcome, outcomeErr := connectordesktop.ProcessOutcome(nil, err)
 	if outcomeErr != nil || outcome.Status != "unknown" || outcome.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("wire lost the original execution uncertainty", outcome, outcomeErr)
 	}
@@ -135,7 +136,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			case "lost-ack":
 				publisher.err = errors.New("saved bytes with lost ACK")
 			case "late-lifetime":
-				publisher.after = s.cancel
+				publisher.after = s.Cancel
 			case "bad-digest":
 				publisher.digest = "invalid"
 			}
@@ -361,7 +362,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			awaitProcessCollectionDone(t, done)
 			want := desktop.Outcome{Status: "refused", Code: "PROCESS_ALREADY_EXITED"}
 			if mode == "withdrawn" {
-				connectorSlotHandle(t, s).Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().Guard.Close()
 				want.Code = "PROCESS_UNAVAILABLE"
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
