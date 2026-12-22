@@ -1,6 +1,7 @@
 package process
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -23,5 +24,29 @@ func TestOpenAdaptsOnlyAnOpenedContract(t *testing.T) {
 	c, err := Open(Lease{Open: func() (*computer.Contract, error) { return new(computer.Contract), nil }}, s)
 	if err != nil || c.Selection() != s {
 		t.Fatal(c, err)
+	}
+}
+
+type scriptedAdmission struct {
+	out *computer.Lease
+	err error
+}
+
+func (a scriptedAdmission) Admit(context.Context) (*computer.Lease, error) { return a.out, a.err }
+
+func TestAdmitMapsEveryValueAndOpensThePublishedLease(t *testing.T) {
+	refused := errors.New("controlled admission refusal")
+	if lease, err := Admit(scriptedAdmission{err: refused})(context.Background()); err != refused || lease.Open != nil || lease.AuthorityID != "" || lease.Scope != (task.AdmissionBinding{}) {
+		t.Fatal(lease, err)
+	}
+	contract, opened := new(computer.Contract), 0
+	lease, err := Admit(scriptedAdmission{out: &computer.Lease{AuthorityID: "authority", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4, ParticipantID: "participant", TurnID: "turn",
+		Open: func() (*computer.Contract, error) { opened++; return contract, nil }}})(context.Background())
+	want := task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4, ParticipantID: "participant", TurnID: "turn"}
+	if err != nil || lease.AuthorityID != "authority" || lease.Scope != want || opened != 0 {
+		t.Fatal(lease, err)
+	}
+	if out, err := lease.Open(); err != nil || out != contract || opened != 1 {
+		t.Fatal(out, err)
 	}
 }

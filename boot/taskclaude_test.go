@@ -349,6 +349,21 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 	}
 }
 
+// ClaudeProcessInputs holds the composition's arguments as these tests vary
+// them one at a time.
+type ClaudeProcessInputs struct {
+	Issuer       *execution.Service
+	Preparer     processsvc.InvocationPreparer
+	Reservations processsvc.Reservation
+	Clock        computerport.Clock
+	Recheck      func(context.Context, claude.Selection) (task.Capabilities, error)
+	Output       func(context.Context, task.Reference, string) error
+}
+
+func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation string, route port.SelectedJournal) (port.Provider, error) {
+	return NewClaudeHost(h.Issuer, h.Preparer, h.Reservations, h.Clock, h.Recheck, h.Output).Provider(selected, operation, route)
+}
+
 // newTaskClaudeProvider builds the deferred provider over the operation's own
 // native host. Its reservation is explicit, so no route is read.
 func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {

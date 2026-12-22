@@ -8,6 +8,14 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
+	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
+	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/modules/task/app/port"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
 	sourceapp "github.com/legrch/farol/modules/task/app/services/currentsource"
@@ -19,17 +27,22 @@ import (
 	settingsct "github.com/legrch/farol/modules/task/contracts/currentsettings"
 	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
 	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/desktop/model"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/desktop/settings"
+	"github.com/legrch/farol/modules/task/domain/task"
+	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	settingsnative "github.com/legrch/farol/modules/task/infra/currentsettings"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
+	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
@@ -72,6 +85,64 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 		return nil, err
 	}
 	return delegation.New(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
+}
+
+// NewClaudeHost is Task's deferred Claude host over one Computer execution. Nil
+// reservations select the durable one of the turn's route. The issuer captures
+// the SAME Task admission facade and Computer ceiling; production must supply
+// qualified native preparation and a fresh route-specific recheck, and composes
+// no host yet.
+func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
+	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
+	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: taskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
+		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (port.Provider, error) {
+			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
+				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
+		}}
+}
+
+// taskReservation is the durable launch reservation of the selected route.
+func taskReservation(route port.SelectedReservation) (processsvc.Reservation, error) {
+	selected, err := reservationct.New(route)
+	published, err := reservationpeer.New(selected, err, delegation.Refuse)
+	if err != nil {
+		return nil, err
+	}
+	return processct.NewReservation(published), nil
+}
+
+// publishedGrant is the grant a Task source is joined with, out of the approval
+// of the same publication.
+func publishedGrant(approval authority.Approval) port.TaskGrant {
+	return approvalpeer.Grant(approvalct.Project(approval))
+}
+
+// currentCodexPublication reads both projections of this root's publication in
+// one visit for Task.
+func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
+	return taskpublication.Current(ctx, s != nil, hostID, scratch, func(inspect func(taskpublication.Found[codexclient.AuthoritySnapshot]) error) error {
+		return s.withCurrent(func(held publication.Current) error {
+			selected := selectionOf(held.Known)
+			fence, published := held.Known.Fence()
+			return inspect(taskpublication.Found[codexclient.AuthoritySnapshot]{Snapshot: selected.codex, Read: selected.read,
+				Visit: taskpublication.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Published: published, Fence: fence, Revision: held.Revision}})
+		})
+	})
+}
+
+// currentCodexReadAuthority returns only the exact pair in the same guarded
+// publication as the snapshot. This metadata does not prove native/provider
+// membership or authority and activates no external read route.
+func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	a, read, err := s.currentCodexPublication(ctx, hostID, scratch)
+	if err != nil {
+		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
+	}
+	ref, err := taskpublication.Reference(read)
+	if err != nil {
+		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
+	}
+	return a, ref, nil
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,
