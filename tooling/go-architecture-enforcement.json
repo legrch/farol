@@ -100,11 +100,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/computerchecknative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/computerconnector.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -563,21 +558,15 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerchecknative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "conditions other than err != nil",
-      "amount": 14
+      "amount": 9
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerconnector.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 5
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -655,7 +644,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerverification.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -679,7 +668,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/connectorrecovery.go",
       "detail": "conditions other than err != nil",
-      "amount": 10
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1979,11 +1968,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computerapproval.go",
       "detail": "File name outside the admitted vocabulary: computerapproval"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/computerchecknative.go",
-      "detail": "File name outside the admitted vocabulary: computerchecknative"
     },
     {
       "code": "GO_FILE_WORD",
