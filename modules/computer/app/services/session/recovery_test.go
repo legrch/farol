@@ -119,11 +119,17 @@ func TestRecoveryLedgerAnswers(t *testing.T) {
 		t.Fatal("a failed reservation was taken", err)
 	}
 	h.ports.reserveErr = nil
+	if err := h.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("a recheck passed without the reservation", err)
+	}
+	if err := h.service.reserveRecovery(ctx, origin); err != nil {
+		t.Fatal(err)
+	}
 	h.calls.take()
 	if err := h.service.recheckRecovery(ctx, origin); err != nil {
 		t.Fatal(err)
 	}
-	requireCalls(t, h.calls.take(), "approval 1", "check 2 runtime")
+	requireCalls(t, h.calls.take(), "approval 1", "check 3 runtime")
 	if err := h.service.checkRecovery(ctx, &Closed[parts]{Binding: connector.Binding{}, Publication: origin.Publication}); !errors.Is(err, errUnavailable) {
 		t.Fatal("another origin passed the recheck", err)
 	}

@@ -29,8 +29,9 @@ func NewGuard(root *Service, gate Gate, lifetime context.Context, host port.Conn
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,
 // holding the guard's gate, then F, then R. The fence's active bit is not
-// part of it. inspect takes none of those gates again, reads no record through
-// the Service and performs no effect.
+// part of it. inspect takes none of those gates again. It performs no IO but
+// the bounded final publications port.CurrentConnectorGuard names; a renewal's
+// check reads the record under the gates already held.
 func (g *Guard) WithConnectorCurrent(ctx context.Context, host port.ConnectorHost, inspect func(bool) error) error {
 	if ctx == nil || inspect == nil {
 		return g.root.unavailable()
