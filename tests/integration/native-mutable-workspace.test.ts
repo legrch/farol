@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import type {
   WorkspaceMutationOperation,
   WorkspaceMutationRequest,
@@ -12,6 +19,7 @@ import {
   SAFE_OPEN_HELPER,
 } from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
+import { foreignRoot } from "../support/foreign";
 import { helperInterpreter } from "../support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");
@@ -269,9 +277,10 @@ describe("native mutable Computer workspace", () => {
   );
 
   it("still refuses to write or edit in a root owned by another user", async () => {
-    // A system folder is owned by root, not by the user running the helper;
-    // both operations are refused before anything is opened beneath it.
-    const foreign = process.platform === "darwin" ? "/Library" : "/usr";
+    // Both operations are refused before anything is opened beneath a root
+    // the user running the helper does not own.
+    const { root: foreign, dispose } = await foreignRoot();
+    onTestFinished(dispose);
     const before = await fs.readdir(foreign);
     const descriptor = {
       workspaceId: "foreign",

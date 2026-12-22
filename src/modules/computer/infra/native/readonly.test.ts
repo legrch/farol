@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +17,7 @@ import {
 } from "./readonly";
 import type { ReadonlyWorkspaceRequest } from "../../app/port/readonly";
 import { approvedRootOf } from "../../../../../tests/fixtures/root-identity";
+import { foreignRoot } from "../../../../../tests/support/foreign";
 import { helperInterpreter } from "../../../../../tests/support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
@@ -523,8 +531,8 @@ describe("native readonly Computer workspace", () => {
   );
 
   it("still refuses a root owned by another user", async () => {
-    // A system folder is owned by root, not by the user running the helper.
-    const foreign = process.platform === "darwin" ? "/Library" : "/usr";
+    const { root: foreign, dispose } = await foreignRoot();
+    onTestFinished(dispose);
     await expect(
       reader().execute({
         workspace: {
