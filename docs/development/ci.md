@@ -111,6 +111,13 @@ the change is docs-only, and then all three must be exactly `skipped`. A success
 check is source evidence; it does not establish native qualification, package
 acceptance, installation, or live behavior.
 
+## Linux Go adapters
+
+Linux is a test target, not a supported product platform: some Go adapters are
+also built for Linux so that `portable_core` can test them there, and nothing
+ships from that build. Where the Linux call gives less than the Darwin one, the
+adapter says so beside the call and its Darwin test remains required.
+
 ## Tagged release flow
 
 `.github/workflows/release.yml` accepts `v*` tag pushes and explicit
