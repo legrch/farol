@@ -225,7 +225,13 @@ describe("ChatReadonly bounded component", () => {
     });
     expect(
       h.calls().filter((c) => c.kind === "chatgpt.submit-readonly-task"),
-    ).toEqual([{ kind: "chatgpt.submit-readonly-task", operationId }]);
+    ).toEqual([
+      {
+        kind: "chatgpt.submit-readonly-task",
+        operationId,
+        attemptId: expect.any(String),
+      },
+    ]);
     expect(h.host.textContent).toContain("Submission is pending");
     expect(h.host.textContent).not.toContain("Nothing has been sent");
     await act(async () =>
@@ -361,6 +367,82 @@ describe("ChatReadonly bounded component", () => {
     expect(
       h.calls().filter((c) => c.kind === "chatgpt.submit-readonly-task"),
     ).toHaveLength(1);
+  });
+  async function approvedPreview() {
+    const metadata = preview({ sendAvailable: true });
+    const h = await mount(configured(), metadata);
+    await h.select();
+    await h.click("Choose file…");
+    const confirmationId = "77777777-7777-4777-8777-777777777777";
+    for (const [state, button] of [
+      ["observed", "Inspect current account"],
+      ["approved", "Use this account"],
+    ] as const) {
+      vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+        ok: true,
+        snapshot: h.configuration,
+        evidence: { ...metadata, account: { confirmationId, state } },
+      });
+      await h.click(button);
+    }
+    const attempts = () =>
+      h
+        .calls()
+        .flatMap((c) =>
+          c.kind === "chatgpt.submit-readonly-task" ? [c.attemptId] : [],
+        );
+    const answer = (error: string) =>
+      vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+        ok: false,
+        error,
+        snapshot: h.configuration,
+      });
+    return { ...h, attempts, answer };
+  }
+  const BUSY =
+    "ChatGPT is busy with another request. Nothing was sent. You can send this preview again.";
+  it("offers the same preview again after a confirmed busy Chat, including remount", async () => {
+    const h = await approvedPreview();
+    h.answer("CHATGPT_CONVERSATION_BUSY");
+    await h.click("Send to ChatGPT");
+    expect(h.host.textContent?.split(BUSY)).toHaveLength(2);
+    expect(h.button("Send to ChatGPT").disabled).toBe(false);
+    await h.render("busy-remount");
+    expect(h.host.textContent).toContain(BUSY);
+    expect(h.host.textContent).not.toContain("Submission was attempted");
+    expect(h.button("Send to ChatGPT").disabled).toBe(false);
+    expect(h.attempts()).toHaveLength(1);
+    const reply = deferred<unknown>();
+    vi.mocked(h.f.api.configure).mockReturnValueOnce(reply.promise);
+    await act(async () => {
+      h.button("Send to ChatGPT").click();
+      h.button("Send to ChatGPT").click();
+    });
+    expect(h.attempts()).toHaveLength(2);
+    expect(h.attempts()[1]).not.toBe(h.attempts()[0]);
+    expect(h.host.textContent).toContain("Submission is pending");
+    expect(h.host.textContent).not.toContain(BUSY);
+    await act(async () => reply.reject(new Error("reply lost")));
+    await h.render("lost-second-remount");
+    expect(h.host.textContent).toContain("Submission was attempted");
+    expect(h.host.textContent).not.toContain(BUSY);
+    expect(h.button("Send to ChatGPT").disabled).toBe(true);
+    await h.click("Send to ChatGPT");
+    expect(h.attempts()).toHaveLength(2);
+  });
+  it.each([
+    "CHATGPT_CONVERSATION_REFUSED",
+    "CHATGPT_CONVERSATION_UNCONFIRMED",
+    "CHATGPT_TASK_IN_PROGRESS",
+  ])("keeps Send disabled after %s, including remount", async (error) => {
+    const h = await approvedPreview();
+    h.answer(error);
+    await h.click("Send to ChatGPT");
+    await h.render("refused-remount");
+    expect(h.host.textContent).not.toContain(BUSY);
+    expect(h.button("Send to ChatGPT").disabled).toBe(true);
+    await h.click("Send to ChatGPT");
+    expect(h.attempts()).toHaveLength(1);
   });
   it("does not dispatch on StrictMode mount, rerender or remount; requires explicit folder selection", async () => {
     const h = await mount();
