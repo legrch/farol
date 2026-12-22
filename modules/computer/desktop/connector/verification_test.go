@@ -7,12 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -246,4 +248,25 @@ func TestVerificationOwnerNeedsAnOwner(t *testing.T) {
 	if c.VerificationOwner(nil) != nil || c.VerificationOwner(&Parts{}) != nil {
 		t.Fatal("a slot without an owner verified")
 	}
+}
+
+// The proof digest covers exactly these bytes, byte arrays as number lists.
+func TestProofDigestInputBytes(t *testing.T) {
+	const want = `{"Host":{"ProfileID":"profile","BackendGeneration":"backend","BuildID":"build","RuntimeID":"runtime","LaunchDigest":"launch","ConnectorGeneration":18446744073709551615},"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"a\u003cb\u003e\u0026c\u2028ж","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn"},"ChallengeDigest":[1,2,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"work","CallID":"call","EntryCount":4294967295,"Truncated":true,"Catalogue":false}`
+	proof := capability.ConnectorVerification{
+		Host:            repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "launch", ConnectorGeneration: 18446744073709551615},
+		Binding:         peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "a<b>&c\u2028ж", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"},
+		ChallengeDigest: [32]byte{1, 2, 255}, WorkspaceID: "work", CallID: "call", EntryCount: 4294967295, Truncated: true,
+	}
+	digests := func(proof capability.ConnectorVerification, want string) {
+		t.Helper()
+		sum := sha256.Sum256([]byte(want))
+		if got, err := (&Connector{}).ProofDigest(proof); err != nil || got != hex.EncodeToString(sum[:]) {
+			t.Fatalf("proof digest %s %v is not the digest of %s", got, err, want)
+		}
+	}
+	digests(proof, want)
+	// The fields the vector above leaves empty count as well.
+	proof.Truncated, proof.Catalogue = false, true
+	digests(proof, strings.Replace(want, `"Truncated":true,"Catalogue":false`, `"Truncated":false,"Catalogue":true`, 1))
 }

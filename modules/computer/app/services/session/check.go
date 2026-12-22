@@ -2,9 +2,7 @@ package session
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -57,7 +55,7 @@ func (s *Service[A]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*Cu
 		return nil, err
 	}
 	if proof != nil {
-		digest, ok := proofDigest(proof)
+		digest, ok := s.proofDigest(proof)
 		if !ok {
 			return nil, s.unavailable()
 		}
@@ -117,7 +115,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 		if proof == nil || cmd.CheckID == "" || scope.AttachmentDigest == "" {
 			return nil, s.unavailable()
 		}
-		digest, ok := proofDigest(proof)
+		digest, ok := s.proofDigest(proof)
 		if !ok || digest != scope.AttachmentDigest || proof.WorkspaceID != scope.WorkspaceID ||
 			hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
 			return nil, s.unavailable()
@@ -222,7 +220,7 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	if proof.WorkspaceID != scope.WorkspaceID || hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
 		return nil, s.unavailable()
 	}
-	digest, ok := proofDigest(proof)
+	digest, ok := s.proofDigest(proof)
 	if !ok {
 		return nil, s.unavailable()
 	}
@@ -306,12 +304,9 @@ func (s *Service[A]) approvalGeneration(ctx context.Context) (string, bool) {
 	return strconv.FormatUint(generation, 10), true
 }
 
-// proofDigest is the SHA-256 of the proof's JSON.
-func proofDigest(proof *capability.ConnectorVerification) (string, bool) {
-	raw, err := json.Marshal(proof)
-	if err != nil {
-		return "", false
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), true
+// proofDigest is the verifier's digest of a proof. A proof comes only from a
+// slot's owner, so the verifier that gave the owner is there.
+func (s *Service[A]) proofDigest(proof *capability.ConnectorVerification) (string, bool) {
+	digest, err := s.verifier.ProofDigest(*proof)
+	return digest, err == nil
 }

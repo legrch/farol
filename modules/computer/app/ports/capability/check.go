@@ -55,13 +55,15 @@ type VerificationInspected struct {
 // one inspection under the lease and refuses an answer to another request.
 // Disclose builds the slot's
 // verification state for binding and execution from the owner's current
-// proof and passes it through the lease's final disclosure.
+// proof and passes it through the lease's final disclosure. ProofDigest is the
+// digest that names one proof in a connection check's scope and receipt.
 type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
 	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
 	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
 	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (client.VerificationDisclosure, error)
+	ProofDigest(ConnectorVerification) (string, error)
 }
 
 // ConnectorVerification is one content-free observation from this exact live

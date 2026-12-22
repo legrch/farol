@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"reflect"
 	"testing"
 
@@ -49,6 +47,7 @@ type verifierDouble struct {
 	discloseErr error
 	refreshErr  error
 	inspectErr  error
+	digestErr   error
 	inspected   *capability.VerificationInspected
 }
 
@@ -96,6 +95,17 @@ func (v *verifierDouble) Disclose(_ context.Context, a parts, lease capability.V
 		return nil, v.discloseErr
 	}
 	return disclosureDouble("state of " + binding.RuntimeID + " " + e.TurnID), nil
+}
+
+// ProofDigest digests the proof as it stands, so a test names the digest of
+// the proof it holds and any other proof differs.
+func (v *verifierDouble) ProofDigest(proof capability.ConnectorVerification) (string, error) {
+	if v.digestErr != nil {
+		return "", v.digestErr
+	}
+	raw, err := json.Marshal(proof)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), err
 }
 
 func (v *verifierDouble) VerificationOwner(parts) capability.VerificationOwner {
@@ -321,6 +331,15 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 			}
 			requireCalls(t, c.calls.take(), row.calls...)
 		})
+	}
+}
+
+// A proof that cannot be named by a digest is reported by no check.
+func TestCurrentCheckRefusesAProofWithoutADigest(t *testing.T) {
+	c := newCheckHarness(t, true)
+	c.verifier.digestErr = errors.New("digest")
+	if out, err := c.service.CurrentCheck(context.Background(), CurrentCheckQuery{}); err == nil || out != nil {
+		t.Fatal("observed a proof without its digest", out)
 	}
 }
 
@@ -764,20 +783,5 @@ func TestNewKeepsTheCheckPorts(t *testing.T) {
 	s, err := New(d)
 	if err != nil || s.checks != store || s.verifier != verifier {
 		t.Fatal("check ports", err)
-	}
-}
-
-// The proof digest covers exactly these bytes, byte arrays as number lists.
-func TestProofDigestInputBytes(t *testing.T) {
-	const want = `{"Host":{"ProfileID":"profile","BackendGeneration":"backend","BuildID":"build","RuntimeID":"runtime","LaunchDigest":"launch","ConnectorGeneration":18446744073709551615},"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"a\u003cb\u003e\u0026c\u2028ж","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn"},"ChallengeDigest":[1,2,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"work","CallID":"call","EntryCount":4294967295,"Truncated":true,"Catalogue":false}`
-	proof := &capability.ConnectorVerification{
-		Host:            repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "launch", ConnectorGeneration: 18446744073709551615},
-		Binding:         peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "a<b>&c\u2028ж", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"},
-		ChallengeDigest: [32]byte{1, 2, 255}, WorkspaceID: "work", CallID: "call", EntryCount: 4294967295, Truncated: true,
-	}
-	sum := sha256.Sum256([]byte(want))
-	if got, ok := proofDigest(proof); !ok || got != hex.EncodeToString(sum[:]) {
-		raw, _ := json.Marshal(proof)
-		t.Fatalf("changed bytes: ProofInput %s %s", raw, got)
 	}
 }
