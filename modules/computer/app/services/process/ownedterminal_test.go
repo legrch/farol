@@ -210,6 +210,37 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 	}
 }
 
+// A failed notification answers every later call with the same code, without
+// another wait.
+func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
+	for _, c := range []struct {
+		fault, code string
+		wait        func(context.CancelFunc) error
+	}{
+		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
+		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &NativeFailure{Unknown: true} }},
+		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &NativeFailure{} }},
+		{"late-cancel", "PROCESS_CANCELLED", func(cancel context.CancelFunc) error { cancel(); return nil }},
+	} {
+		t.Run(c.fault, func(t *testing.T) {
+			f := newOwnedFixture(t, nil, nil, false)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if c.wait == nil {
+				f.launch.child = f.child.terminalChildDouble
+			} else {
+				f.child.wait = func(context.Context) error { return c.wait(cancel) }
+			}
+			start(t, f.s)
+			for _, call := range []context.Context{ctx, context.Background()} {
+				if err := f.s.WaitForCompletion(call); err == nil || err.Error() != c.code {
+					t.Fatal(c.code, err)
+				}
+			}
+		})
+	}
+}
+
 func TestOwnedCompletionPendingDoesNotStartAnotherWait(t *testing.T) {
 	f := newOwnedFixture(t, nil, nil, true)
 	entered, release := make(chan struct{}), make(chan struct{})

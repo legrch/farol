@@ -376,6 +376,13 @@ func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspe
 
 func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 	s, c, original, _, _ := setup(t)
+	var none *Service
+	if out, err := none.Observer(original, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+		t.Fatal("observer of no process", out, err)
+	}
+	if out, err := none.ConnectorObserver(nil, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+		t.Fatal("connector observer of no process", out, err)
+	}
 	if out, err := s.Observer(nil, workspaceFixture(s, original)); out != nil || err == nil {
 		t.Fatal("nil authority accepted")
 	}
