@@ -54,10 +54,8 @@ type Settlement struct {
 
 // Settle ends the page run of a turn and frees its thread.
 //
-// The task follows the page's own state, while the host, the record and the
-// acknowledgement follow the checked result: a page that claims a completion its
-// stream does not support leaves the task idle and the turn unknown. That is
-// today's behaviour, marked KNOWN in the shared table.
+// The task, the host, the record and the acknowledgement all follow the checked
+// result: a claim the turn does not support is unknown for each of them.
 func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 	e := r.turns[id]
 	if e.stage != started {
@@ -84,7 +82,7 @@ func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 		// A grant reported as possibly sent outweighs a page that says it was not.
 		Release:     final == PageNotSubmitted && e.send != sendPossible,
 		Acknowledge: final == PageCompleted,
-		Task:        r.threads[e.thread].lifecycle(page.State),
+		Task:        r.threads[e.thread].lifecycle(final),
 	}
 	next := r.clone()
 	e.stage = returned
@@ -103,8 +101,9 @@ func (r Route) Settle(id ID, page Page) (Route, Settlement) {
 	return next, answer
 }
 
-// lifecycle is what a settled page leaves on the task. A proven Stop stands, and
-// after an unproven one the page can no longer say the turn ended normally.
+// lifecycle is what the checked end of a page run leaves on the task. A proven
+// Stop stands, and after an unproven one the page can no longer say the turn
+// ended normally.
 func (l lane) lifecycle(state PageState) Write {
 	switch {
 	case l.stop == StopCancelled:

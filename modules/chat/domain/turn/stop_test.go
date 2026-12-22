@@ -169,7 +169,8 @@ func TestAStopOutAtSettleStaysUntilTheNextTurn(t *testing.T) {
 	route, id, epoch := sentTurn(t)
 	asked, request := cancel(t, route, epoch, StopAsk, TaskUntouched)
 	settled, settlement := asked.Settle(id, Page{State: PageCompleted})
-	if settlement.Task != TaskIdle {
+	// A completion with no answer delivered is not believed.
+	if settlement.Task != TaskUnknown {
 		t.Fatal(settlement)
 	}
 	// The page's canceller still runs: a second Cancel shares its answer.

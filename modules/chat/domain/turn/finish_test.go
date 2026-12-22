@@ -60,6 +60,31 @@ func TestSettleWithoutProofKeepsTheRecord(t *testing.T) {
 	}
 }
 
+// The task is told what the turn supports, not what the page claims.
+func TestSettleTaskFollowsTheCheckedResult(t *testing.T) {
+	running, id, epoch := runningTurn(t, "t", "a")
+	answered, _ := running.Deliver(id, true)
+	broken, _ := answered.Break(id)
+	stopped, _ := running.Cancel("t", epoch)
+	for name, test := range map[string]struct {
+		route Route
+		page  Page
+		want  Write
+	}{
+		"completed":             {answered, Page{State: PageCompleted, Matches: true}, TaskIdle},
+		"another answer":        {answered, Page{State: PageCompleted}, TaskUnknown},
+		"no answer":             {running, Page{State: PageCompleted, Matches: true}, TaskUnknown},
+		"broken stream":         {broken, Page{State: PageCompleted, Matches: true}, TaskUnknown},
+		"submitted all along":   {answered, Page{State: PageNotSubmitted}, TaskUnknown},
+		"not submitted":         {running, Page{State: PageNotSubmitted}, TaskIdle},
+		"cancelled before this": {stopped, Page{State: PageCompleted}, TaskUntouched},
+	} {
+		if _, settlement := test.route.Settle(id, test.page); settlement.Task != test.want {
+			t.Error(name, settlement)
+		}
+	}
+}
+
 func TestSettleNeedsARunningPageOnce(t *testing.T) {
 	running, id, _ := runningTurn(t, "t", "a")
 	ended, _ := running.Settle(id, Page{State: PageUnknown})

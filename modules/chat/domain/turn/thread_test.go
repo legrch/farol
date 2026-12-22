@@ -196,6 +196,10 @@ func (w *walk) settle(id ID) {
 		next, settlement := w.route.Settle(id, page)
 		w.take(next)
 		w.released(id, settlement.Release)
+		// Idle takes a checked completion or a proven non-submission.
+		if settlement.Task == TaskIdle && !settlement.Acknowledge && !settlement.Release {
+			w.t.Fatal("an unchecked result left the task idle", id)
+		}
 		w.wrote(on.thread, settlement.Task, false)
 		if on.stage == started && page.State == PageUnknown {
 			w.unfenced(on.thread)

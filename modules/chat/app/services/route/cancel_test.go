@@ -116,7 +116,7 @@ func TestJoinedCancelsGetTheOneAnswer(t *testing.T) {
 		}
 	}
 	w.close()
-	if w.page.asked() != 1 || w.tasks.wrote("t") != "idle,cancelled" {
+	if w.page.asked() != 1 || w.tasks.wrote("t") != "outcome_unknown,cancelled" {
 		t.Fatal(w.page.asked(), w.tasks.wrote("t"))
 	}
 }

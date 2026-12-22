@@ -100,6 +100,66 @@ func table(t *testing.T) tableFile {
 	if len(table.Turns) == 0 || len(table.Settle.Rows) == 0 {
 		t.Fatal("the table is empty")
 	}
+	// Where this owner differs on purpose; domain/turn holds the list to the
+	// table and this replay does the same.
+	list, err := os.ReadFile("../../../../../tests/fixtures/route-turn-stricter.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stricter struct {
+		Note   string `json:"note"`
+		Settle struct {
+			Reason string `json:"reason"`
+			Rows   []struct {
+				Page   string              `json:"page"`
+				Stream string              `json:"stream"`
+				Was    map[string][]string `json:"was"`
+				Now    map[string][]string `json:"now"`
+			} `json:"rows"`
+		} `json:"settle"`
+		Turns []struct {
+			Name   string         `json:"name"`
+			Event  int            `json:"event"`
+			Reason string         `json:"reason"`
+			Was    map[string]any `json:"was"`
+			Now    map[string]any `json:"now"`
+		} `json:"turns"`
+	}
+	strict(list, &stricter)
+	for _, entry := range stricter.Settle.Rows {
+		found := false
+		for n, row := range table.Settle.Rows {
+			if row.Page != entry.Page || row.Stream != entry.Stream {
+				continue
+			}
+			found = true
+			for cancel, was := range entry.Was {
+				if !slices.Equal(row.Task[cancel], was) || slices.Equal(was, entry.Now[cancel]) {
+					t.Fatal("stale difference", entry.Page, entry.Stream, cancel)
+				}
+				table.Settle.Rows[n].Task[cancel] = entry.Now[cancel]
+			}
+		}
+		if !found {
+			t.Fatal("no such row", entry.Page, entry.Stream)
+		}
+	}
+	for _, entry := range stricter.Turns {
+		found := false
+		for _, turns := range table.Turns {
+			if turns.Name != entry.Name || entry.Event >= len(turns.Events) {
+				continue
+			}
+			step := &turns.Events[entry.Event]
+			if !reflect.DeepEqual(step.Expect, entry.Was) || reflect.DeepEqual(entry.Was, entry.Now) {
+				t.Fatal("stale difference", entry.Name, entry.Event)
+			}
+			step.Expect, found = entry.Now, true
+		}
+		if !found {
+			t.Fatal("no such event", entry.Name, entry.Event)
+		}
+	}
 	return table
 }
 
