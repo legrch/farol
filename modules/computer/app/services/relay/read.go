@@ -8,6 +8,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
+var (
+	errResultUnknown = errors.New("chat_computer_result_unknown")
+	errResultCrossed = errors.New("chat_computer_result_crossed")
+)
+
 // ReadCommand asks for one file read of one relay call. Seal encodes the result
 // and issues its receipt under the given receipt identity.
 type ReadCommand struct {
@@ -39,10 +44,10 @@ func (s *Service) Read(ctx context.Context, cmd ReadCommand) (*ReadResult, error
 		return nil, err
 	}
 	if content == nil || call == nil || ctx.Err() != nil {
-		return nil, errors.New("chat_computer_result_unknown")
+		return nil, errResultUnknown
 	}
 	if content.OwnerID != binding.OwnerID || content.SessionID != binding.SessionID || content.TaskID != binding.TaskID || content.TaskEpoch != binding.TaskEpoch || content.ParticipantID != binding.ParticipantID || content.TurnID != binding.TurnID || content.Generation != binding.TurnGeneration || content.CallID != cmd.CallID || content.WorkspaceID != cmd.WorkspaceID || content.RelativePath != cmd.RelativePath || content.Paged {
-		return nil, errors.New("chat_computer_result_crossed")
+		return nil, errResultCrossed
 	}
 	receipt, err := cmd.Seal(*content, id)
 	if err != nil {

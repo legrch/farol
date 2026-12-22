@@ -5,6 +5,8 @@ import (
 	"errors"
 )
 
+var errRuntimeUnavailable = errors.New("native_runtime_unavailable")
+
 // Application is the native application of one trusted launch: the method set
 // it serves and the release of everything it owns.
 type Application[M any] interface {
@@ -38,7 +40,7 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 func Offer[A, M any](application *A, ready func(*A) bool, methods func(*A) (M, error)) (M, error) {
 	var none M
 	if application == nil || !ready(application) {
-		return none, errors.New("native_runtime_unavailable")
+		return none, errRuntimeUnavailable
 	}
 	return methods(application)
 }

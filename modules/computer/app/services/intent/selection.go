@@ -8,6 +8,8 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
+var errSelectionUnconfirmed = errors.New("read_intent_selection_unconfirmed")
+
 // ResolveCommand resolves one preview's model. Digest is that of the whole
 // request. Catalogue reads the host's configured models and Valid checks that a
 // capture can be returned; both run under the effects gate. Neither is an
@@ -78,7 +80,7 @@ func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResu
 	active := s.deps.Root.Active(c.fence)
 	if ctx.Err() != nil || !active {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_selection_unconfirmed")
+		return nil, errSelectionUnconfirmed
 	}
 	return &ResolveResult{Capture: out}, nil
 }

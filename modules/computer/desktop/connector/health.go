@@ -17,6 +17,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errHealthSeconds = errors.New("invalid connector health seconds")
+
 // Inherited host pipe only. Health observations do not publish authority, renew
 // approval, verify a connector or change an unknown effect or its lifetime.
 func (a Session) healthMethod() desktop.Method {
@@ -149,7 +151,7 @@ func HealthSnapshotFromWire(input *wire.ComputerConnectorHealthSnapshot) (*domai
 	for _, field := range seconds {
 		value, err := strconv.ParseFloat(field.input, 64)
 		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-			return nil, errors.New("invalid connector health seconds")
+			return nil, errHealthSeconds
 		}
 		*field.output = value
 	}

@@ -8,6 +8,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
+var (
+	errMutationUnknown   = errors.New("chat_computer_mutation_result_unknown")
+	errMutationUnsettled = errors.New("chat_computer_mutation_result_unsettled")
+)
+
 // MutateCommand asks for one mutation of one relay call. Verify maps the outcome
 // and refuses one that does not answer its attempt; Seal then encodes what
 // Verify mapped and issues its receipt under the given receipt identity.
@@ -48,7 +53,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, err
 	}
 	if joined == nil || joined.call == nil || ctx.Err() != nil {
-		return nil, errors.New("chat_computer_mutation_result_unknown")
+		return nil, errMutationUnknown
 	}
 	if err = cmd.Verify(joined.operation, joined.outcome); err != nil {
 		return nil, err
@@ -57,7 +62,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	// Publication-unknown, prepared and native-unknown stay closed without a
 	// receipt.
 	if phase, publication := joined.outcome.Published(); publication != "durable" || phase == "outcome_unknown" {
-		return nil, errors.New("chat_computer_mutation_result_unsettled")
+		return nil, errMutationUnsettled
 	}
 	receipt, err := cmd.Seal(id)
 	if err != nil {

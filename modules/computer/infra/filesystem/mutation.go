@@ -13,6 +13,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errIdentity = errors.New("invalid identity")
+
 // Mutable is an independent native producer. Its private syscall seam exists
 // only for hermetic package tests; production always selects the platform adapter.
 type Mutable struct {
@@ -155,11 +157,11 @@ func (m *Mutable) root(d store.MutationDescriptor) (*mutationWalk, int, error) {
 	}
 	parse := func(s string) (uint64, error) {
 		if len(s) == 0 || len(s) > 20 {
-			return 0, errors.New("invalid identity")
+			return 0, errIdentity
 		}
 		for _, r := range s {
 			if r < '0' || r > '9' {
-				return 0, errors.New("invalid identity")
+				return 0, errIdentity
 			}
 		}
 		return strconv.ParseUint(s, 10, 64)
