@@ -1,0 +1,236 @@
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  runMarkerPath,
+  writeRunMarker,
+} from "../../../src/apps/desktop/run-marker";
+import { createCell } from "./cell";
+import { assembleQuit, type QuitPorts } from "./quit";
+
+vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
+
+// The assembly over recording owners and a real private state root: the drain,
+// the claim, collect and record steps and the exit are the production ones.
+// Electron, the launcher and the process are fakes; no window is shown and
+// nothing is killed.
+
+const PID = 4_242;
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
+});
+
+async function fixture(
+  options: Readonly<{
+    announce?: boolean;
+    routeClose?: () => Promise<void>;
+  }> = {},
+) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "farol-quit-"));
+  roots.push(root);
+  await writeRunMarker(root, {
+    pid: PID,
+    now: 0,
+    bootTime: null,
+    processStart: null,
+  });
+  const log: string[] = [];
+  let listener: ((event: { preventDefault(): void }) => void) | undefined;
+  const mark = (name: string) => () => void log.push(name);
+  const flushable = (name: string) =>
+    ({
+      flushStorageData: mark(`flush:${name}`),
+      cookies: { flushStore: async () => {} },
+    }) as never;
+  const routeB = createCell<{ close: () => Promise<void> } | null>({
+    close:
+      options.routeClose ??
+      (async () => {
+        log.push("close:route-b");
+      }),
+  });
+  const relay = createCell<{ close: () => Promise<void> } | null>({
+    close: async () => void log.push("close:relay"),
+  });
+  const drained = createCell(false);
+  const take = (name: string) => () => {
+    log.push(`take:${name}`);
+    return null;
+  };
+  const ports: QuitPorts = {
+    app: {
+      on: (event, value) => {
+        log.push(`on:${event}`);
+        listener = value;
+      },
+      exit: (code) => void log.push(`exit:${code}`),
+    },
+    process: {
+      pid: PID,
+      kill: (pid, signal) => {
+        log.push(`kill:${pid}:${String(signal)}`);
+        return true;
+      },
+      removeAllListeners: () => process,
+    },
+    session: {
+      defaultSession: flushable("default"),
+      fromPartition: (partition) => flushable(partition),
+    },
+    activeDesktopIdentity: {
+      chatGptPartition: "chatgpt",
+      runtimePartition: "runtime",
+    },
+    statePaths: () => ({
+      state: root,
+      attachmentStaging: path.join(root, "staging"),
+    }),
+    windowMode: "hidden",
+    selectedVisibleTestPlacement: () => {
+      throw new Error("no window in a hidden run");
+    },
+    trace: () => null,
+    drained,
+    announce: () => {
+      log.push("announce");
+      return options.announce ?? true;
+    },
+    drainedExit: mark("drained-exit"),
+    disposeMenuBar: mark("dispose-menu"),
+    desktopAdmission: { beginQuit: mark("claim") },
+    cancelConnectorResume: mark("cancel-resume"),
+    connectorStartCancellation: () => null,
+    processAuditObserver: () => undefined,
+    connectorTransportWatch: { current: null },
+    connectorTransportTimer: { current: null },
+    connectorConnection: { close: mark("close:connection") },
+    isolatedE2EHome: undefined,
+    connectorStatusTimer: { current: null },
+    installedUpdates: {
+      close: async () => void log.push("close:updater"),
+      stopTimer: mark("stop-update-timer"),
+      quitPreparation: { prepare: async () => ({ status: "skipped" }) },
+    },
+    operationsLog: () => undefined,
+    processAuditCollector: () => undefined,
+    takeAttachmentTask: take("attachment"),
+    takeAgentCheck: take("agent-check"),
+    takeProductAgent: take("product-agent"),
+    takePersistedProductAgentExpiry: take("expiry"),
+    hostCheckClients: [],
+    secureMcpConnectorRuntime: () => null,
+    desktopGoCore: () => null,
+    savedBridge: { get: () => null, set: () => {} },
+    connectorStartInFlight: () => null,
+    startupConnectionChecking: () => false,
+    stopAndConfirmComputerMcp: async () => {},
+    operationsStore: () => {
+      throw new Error("no core to observe");
+    },
+    takeModelLifecycle: take("model"),
+    routeB,
+    relay,
+    disposeChatGptRoutes: mark("dispose-routes"),
+    disposeRuntimeTaskViews: mark("dispose-views"),
+    ownedLocalRuntimes: [],
+    stopRuntime: mark("stop-runtime"),
+  };
+  const quit = () => {
+    let prevented = false;
+    listener!({
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    return prevented;
+  };
+  const receipt = async () =>
+    JSON.parse(await readFile(path.join(root, "last-quit.json"), "utf8"));
+  const marked = () =>
+    stat(runMarkerPath(root)).then(
+      () => true,
+      () => false,
+    );
+  return { ports, log, quit, receipt, marked, drained, routeB, relay };
+}
+
+const ended = (log: string[]) =>
+  vi.waitFor(() =>
+    expect(log.some((entry) => /^(exit|kill):/.test(entry))).toBe(true),
+  );
+
+describe("quit assembly", () => {
+  it("only listens when built", async () => {
+    const f = await fixture();
+    assembleQuit(f.ports);
+    expect(f.log).toEqual(["on:before-quit"]);
+    expect(f.routeB.get()).not.toBeNull();
+    expect(f.relay.get()).not.toBeNull();
+  });
+
+  it("drains, records and ends a fully recorded Quit through the terminal", async () => {
+    const f = await fixture();
+    assembleQuit(f.ports);
+    expect(f.quit()).toBe(true);
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+    expect(f.drained.get()).toBe(true);
+    expect(f.routeB.get()).toBeNull();
+    expect(f.relay.get()).toBeNull();
+    const at = (entry: string) => f.log.indexOf(entry);
+    expect(at("claim")).toBeGreaterThan(0);
+    expect(at("claim")).toBeLessThan(at("take:attachment"));
+    expect(at("take:attachment")).toBeLessThan(at("stop-runtime"));
+    expect(at("dispose-menu")).toBeLessThan(at("announce"));
+    expect(f.log).toEqual(
+      expect.arrayContaining([
+        "close:updater",
+        "close:route-b",
+        "close:relay",
+        "flush:default",
+        "flush:chatgpt",
+        "flush:runtime",
+        "drained-exit",
+      ]),
+    );
+    expect(f.log.at(-1)).toBe(`kill:${PID}:SIGKILL`);
+    expect(f.log).not.toContain("exit:0");
+    // The terminal started: a further Quit is held, not torn down beside it.
+    expect(f.quit()).toBe(true);
+  });
+
+  it("keeps the graceful exit when the launcher was not told", async () => {
+    const f = await fixture({ announce: false });
+    assembleQuit(f.ports);
+    f.quit();
+    await ended(f.log);
+    expect(f.log.at(-1)).toBe("exit:0");
+    expect(f.log).not.toContain("drained-exit");
+    expect(f.quit()).toBe(true);
+  });
+
+  it("records an unconfirmed close and keeps the run marker", async () => {
+    const f = await fixture({
+      routeClose: async () => {
+        throw new Error("still running");
+      },
+    });
+    assembleQuit(f.ports);
+    f.quit();
+    await ended(f.log);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["route-b"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(f.drained.get()).toBe(false);
+    expect(f.log).not.toContain("announce");
+    expect(f.log.at(-1)).toBe("exit:0");
+  });
+});

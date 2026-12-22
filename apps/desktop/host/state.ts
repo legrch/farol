@@ -1,0 +1,89 @@
+import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type {
+  ChatGptConversationRecord,
+  PrivateChatGptConversationStore,
+} from "../../../src/apps/desktop/chatgpt-conversation-store";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt-task-journal";
+import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt-route";
+import type { QuitTrace, QuitTracePhase } from "../quit/trace";
+import { createCell, type Cell } from "./cell";
+
+// Mutable host state, one factory per group of values that change together,
+// never one bag for all of them. Main creates a group, hands `set` only to the
+// group's writers and lends every reader a getter, so a later write is seen at
+// the moment of the read. Nothing here observes, validates or copies a value.
+
+/** A cell that may be empty and can be claimed once. */
+export type Slot<T> = Cell<T | null> &
+  Readonly<{
+    /** Reads and clears in one synchronous step. */
+    take: () => T | null;
+  }>;
+
+export function createSlot<T>(): Slot<T> {
+  const cell = createCell<T | null>(null);
+  return {
+    ...cell,
+    take: () => {
+      const value = cell.get();
+      cell.set(null);
+      return value;
+    },
+  };
+}
+
+/** Quit's diagnostic trace, the phase it reports, and the drain's verdict. */
+export function quitCells() {
+  return {
+    /** Diagnostic only: the last stage a Quit reached, never authority. */
+    trace: createCell<QuitTrace | null>(null),
+    tracePhase: createCell<QuitTracePhase>("startup"),
+    /**
+     * Set once the drain receipt says nothing is left; lets the launcher end an
+     * exit teardown that hangs (Electron 44, 2026-11-23).
+     */
+    drained: createCell(false),
+  };
+}
+
+/** The ChatGPT sign-in attempt and what Setup observed; none of it durable. */
+export function signInCells() {
+  return {
+    /**
+     * Why the LAST sign-in outcome came out the way it did (S35-R7), content
+     * free: a fixed reason token, the classified page state, the duration and
+     * the trigger, never a URL, page text or error message. Cleared when a new
+     * sign-in surface opens, so a stale explanation is never read as this
+     * attempt's. It explains an outcome; it never changes one, and recording
+     * an outcome still writes nothing for "unknown".
+     */
+    outcome: createCell<ChatGptSignInOutcomeDiagnostic | null>(null),
+    /** Explicit Setup check for the current build and browser document. */
+    check: createCell<SetupCompletionContext["signInCheck"]>(null),
+    /**
+     * Each sign-in attempt gets the next number and its published outcome
+     * carries it (S35-TA-16), so a delayed return reports the OLDER
+     * generation and is told from a current one without guessing from timing.
+     */
+    generation: createCell(0),
+    /** The attempt whose surface is open; its close takes the number. */
+    openGeneration: createSlot<number>(),
+  };
+}
+
+/**
+ * What startup recovery read back and later commands settle: the unfinished
+ * task, the deep tests and the retained conversation.
+ */
+export function recoveryCells() {
+  return {
+    task: createCell<ChatGptTaskJournalRecord | null>(null),
+    /** Whether that task's observation reached the saved settings. */
+    observationPersisted: createCell(false),
+    deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
+    /** False until the recorded deep tests were read back successfully. */
+    deepTestsReady: createCell(false),
+    conversation: createCell<ChatGptConversationRecord | null>(null),
+    conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
+  };
+}

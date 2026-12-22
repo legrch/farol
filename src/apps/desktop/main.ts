@@ -54,7 +54,6 @@ import type {
 } from "../../../apps/desktop/operations/process-audit-collector";
 import { observeOperation } from "../../../apps/desktop/operations/observe";
 import { startProcessAudit } from "../../../apps/desktop/operations/audit";
-import { type SetupCompletionContext } from "../../ui/setup-completion";
 
 import { UPDATES_PANEL_SIZE } from "../../../apps/desktop/updates-panel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/connector-uncertainty";
@@ -74,7 +73,12 @@ import {
 import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
-import { quitCollect } from "../../../apps/desktop/host/collect";
+import { assembleQuit } from "../../../apps/desktop/host/quit";
+import {
+  quitCells,
+  recoveryCells,
+  signInCells,
+} from "../../../apps/desktop/host/state";
 import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
 import {
   connectorAppBindingCurrent,
@@ -239,7 +243,6 @@ import {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
   type ChatGptRouteOptions,
-  type ChatGptSignInOutcomeDiagnostic,
 } from "./chatgpt-route";
 import { startSavedChatBridge } from "./saved-chat-bridge";
 import { PrivateLiveTaskStore } from "./live-task-store";
@@ -282,30 +285,11 @@ import {
   createConfigurationReplyFault,
   e2eBudget,
 } from "./configuration-reply-fault";
-import { createQuitDrain, type QuitDrainReceipt } from "./quit-drain";
 import {
   createGracefulQuitSignals,
   type GracefulQuitSignals,
 } from "./quit-signal";
-import { writeQuitReceipt } from "./quit-receipt-store";
-import {
-  createQuitTrace,
-  type QuitTrace,
-  type QuitTracePhase,
-} from "../../../apps/desktop/quit/trace";
-import {
-  QUIT_PANEL_SIZE,
-  createQuitProgressWindow,
-} from "../../../apps/desktop/quit/panel";
-import { createForceQuit } from "../../../apps/desktop/quit/force";
-import { createQuitExit } from "../../../apps/desktop/quit/exit";
-import { createStorageFlush } from "../../../apps/desktop/quit/flush";
-import { createBeforeQuit } from "../../../apps/desktop/quit/before";
-import { createQuitTerminal } from "../../../apps/desktop/quit/terminal";
-import { createRecordGate } from "../../../apps/desktop/quit/gate";
-import { removeRunMarker } from "./run-marker";
-import { quitClaim } from "../../../apps/desktop/host/claim";
-import { recordQuit } from "../../../apps/desktop/host/record";
+import { createQuitTrace } from "../../../apps/desktop/quit/trace";
 import { computerConnectorAdmission } from "./summary-fence-recovery";
 import { deleteTaskContext } from "./task-context-cleanup";
 import { createRouteBTaskLifecycle } from "./route-b-task-lifecycle";
@@ -701,23 +685,7 @@ let chatGptRoute: ChatGptRoute | null = null;
 // clean, so a stale block from a previous attempt is never shown as current
 // (UX34-07); the rule itself is unit-tested with the ledger.
 const chatGptSignInBlocked = new ChatGptSignInBlockLedger();
-// S35-R7: why the LAST sign-in outcome came out the way it did — the same
-// content-free contract as the block above (a fixed reason token, the page
-// state the read classified, how long it ran, which trigger started it;
-// never a URL, page text or error message). Kept only in memory and
-// cleared when a new sign-in surface is opened, so a stale explanation is
-// never read as this attempt's. It explains an outcome; it never changes
-// one, and `recordChatGptSignInOutcome` still writes nothing for
-// "unknown".
-let chatGptSignInOutcome: ChatGptSignInOutcomeDiagnostic | null = null;
-// Explicit Setup check for the current build and browser document; never durable.
-let setupSignInCheck: SetupCompletionContext["signInCheck"] = null;
-// S35-TA-16 (U1 seam): each sign-in attempt gets the next number, and the
-// published outcome carries that attempt's number. A delayed return therefore
-// reports the OLDER generation, which is how a recipient tells a late event
-// from a current one without guessing from timing.
-let chatGptSignInGeneration = 0;
-let chatGptSignInOpenGeneration: number | null = null;
+const signIn = signInCells();
 // Live counters are cleared when the runtime exits; a support report made
 // after that uses the counts taken just before the exit.
 let taskCountsBeforeRuntimeExit: Readonly<{
@@ -885,9 +853,7 @@ const readonlyDiscardAttempts = new WeakMap<
 let pendingChatGptAttachmentTask: PendingChatGptAttachmentTask | null = null;
 let attachmentStagingReady = true;
 let chatGptTaskJournal: PrivateChatGptTaskJournal | null = null;
-let recoverableChatGptTask: ChatGptTaskJournalRecord | null = null;
-let recoverableDeepTests: readonly ChatGptTaskJournalRecord[] = [];
-let deepTestRecoveryReady = false;
+const recovery = recoveryCells();
 const deepTestRequests = new Map<
   string,
   {
@@ -900,9 +866,6 @@ const deepTestAcknowledgements = new Map<
   string,
   Promise<ProductConfigurationResult>
 >();
-let recoverableChatGptObservationPersisted = false;
-let chatGptConversationStore: PrivateChatGptConversationStore | null = null;
-let chatGptConversation: ChatGptConversationRecord | null = null;
 let pendingWorkspaceEdit: PendingWorkspaceEdit | null = null;
 let windowPresentationReady = false;
 let activeCodexAgentCheck: ActiveCodexAgentCheck | null = null;
@@ -1085,8 +1048,8 @@ function runtimeStatus() {
     selectedTaskId: () => selectedTaskId,
     chatGptRoute: () => chatGptRoute,
     liveTaskRoutes,
-    recoverableChatGptTask: () => recoverableChatGptTask,
-    chatGptSignInOutcome: () => chatGptSignInOutcome,
+    recoverableChatGptTask: recovery.task.get,
+    chatGptSignInOutcome: signIn.outcome.get,
     chatGptSignInBlocked,
     nativeImage,
     fetch: (input, init) => fetch(input, init),
@@ -1293,41 +1256,7 @@ const contextHost = createContextHost({
   startRouteBRuntime,
 });
 
-// Includes the bounded Go retirement/ACK, exact child exit and terminal recorder.
-const QUIT_DRAIN_DEADLINE_MS = 60_000;
-const QUIT_PREPARATION_MS = 10_000;
-const QUIT_RECORD_RESERVE_MS = 2_000;
-// Leave at least 40 seconds of the normal post-preparation drain for Go core
-// and recording. This bounds the whole dependent close, not a renewed budget.
-const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
-
-// The outcome of the last quit's drain: F3-3's reader (the tooling-side
-// `promotion-obligations.mjs` and its `promotion-lease.ts` counterpart) both
-// insist on a private regular file with no symlink standing in for it.
-//
-// S35-TA-8: that discipline now lives in `quit-receipt-store.ts`, where it
-// can be tested. The version here claimed parity with `live-task-store.ts`
-// in a comment while skipping three of the things the store does — the
-// private-root check, the replaceable-target check and the directory sync
-// after the rename — and nothing could catch that, because `main.ts` exports
-// nothing and no test loads it. The bytes still come from the shared
-// `quit-receipt.ts` contract, so writer and reader cannot disagree about a
-// field the way they once did about `at`.
-// Diagnostic only: the last stage a Quit reached, never authority.
-let quitTrace: QuitTrace | null = null;
-let quitTracePhase: QuitTracePhase = "startup";
-// Set once the drain receipt says nothing is left; lets the launcher end an
-// exit teardown that hangs (Electron 44, 2026-11-23).
-let quitDrained = false;
-// Whether the whole record phase of a drained Quit succeeded in time (record-end
-// "recorded" and the run marker removed); the hard exit needs it, not just
-// `quitDrained`.
-const quitRecordGate = createRecordGate();
-
-async function recordQuitReceipt(receipt: QuitDrainReceipt): Promise<void> {
-  await writeQuitReceipt(statePaths().state, receipt, new Date().toISOString());
-}
-
+const quit = quitCells();
 async function initializeLiveTaskState(): Promise<void> {
   return taskPersist().initialize();
 }
@@ -1736,14 +1665,10 @@ let taskSurfaceCache: ReturnType<
 function chatGptSession() {
   return (chatGptSessionCache ??=
     createChatGptSession<ProductConfigurationResult>({
-      chatGptConversationStore: () => chatGptConversationStore,
-      setChatGptConversationStore: (value) => {
-        chatGptConversationStore = value;
-      },
-      chatGptConversation: () => chatGptConversation,
-      setChatGptConversation: (value) => {
-        chatGptConversation = value;
-      },
+      chatGptConversationStore: recovery.conversationStore.get,
+      setChatGptConversationStore: recovery.conversationStore.set,
+      chatGptConversation: recovery.conversation.get,
+      setChatGptConversation: recovery.conversation.set,
       chatGptRoute: () => chatGptRoute,
       goReadonlyConversation: () => goReadonlyConversation,
       directChatStart: () => directChatStart,
@@ -2257,7 +2182,7 @@ function configurationSupport() {
     pendingComputer,
     taskSurfaceFailures,
     chatGptRoute: () => chatGptRoute,
-    setupSignInCheck: () => setupSignInCheck,
+    setupSignInCheck: signIn.check.get,
     desktopAdmission,
     activeAuthorityChangeKind: () => activeAuthorityChangeKind,
   }));
@@ -2280,17 +2205,13 @@ function configurationDeep() {
     setBrowserHomeSurfaceOpen: (value) => {
       browserHomeSurfaceOpen = value;
     },
-    deepTestRecoveryReady: () => deepTestRecoveryReady,
-    setDeepTestRecoveryReady: (value) => {
-      deepTestRecoveryReady = value;
-    },
-    recoverableDeepTests: () => recoverableDeepTests,
-    setRecoverableDeepTests: (value) => {
-      recoverableDeepTests = value;
-    },
+    deepTestRecoveryReady: recovery.deepTestsReady.get,
+    setDeepTestRecoveryReady: recovery.deepTestsReady.set,
+    recoverableDeepTests: recovery.deepTests.get,
+    setRecoverableDeepTests: recovery.deepTests.set,
     pendingChatGptReadonlyTask: () => pendingChatGptReadonlyTask,
     pendingChatGptAttachmentTask: () => pendingChatGptAttachmentTask,
-    recoverableChatGptTask: () => recoverableChatGptTask,
+    recoverableChatGptTask: recovery.task.get,
     connectorStartInFlight: () => connectorStartInFlight,
     summaryFenceRecovery: () => contextHost.recovery.get(),
     desktopAdmission,
@@ -2334,39 +2255,25 @@ function configurationChatgpt() {
     setPendingChatGptAttachmentTask: (value) => {
       pendingChatGptAttachmentTask = value;
     },
-    recoverableChatGptTask: () => recoverableChatGptTask,
-    setRecoverableChatGptTask: (value) => {
-      recoverableChatGptTask = value;
-    },
-    recoverableChatGptObservationPersisted: () =>
-      recoverableChatGptObservationPersisted,
-    setRecoverableChatGptObservationPersisted: (value) => {
-      recoverableChatGptObservationPersisted = value;
-    },
-    chatGptConversationStore: () => chatGptConversationStore,
-    setChatGptConversation: (value) => {
-      chatGptConversation = value;
-    },
+    recoverableChatGptTask: recovery.task.get,
+    setRecoverableChatGptTask: recovery.task.set,
+    recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
+    setRecoverableChatGptObservationPersisted:
+      recovery.observationPersisted.set,
+    chatGptConversationStore: recovery.conversationStore.get,
+    setChatGptConversation: recovery.conversation.set,
     chatGptTaskJournal: () => chatGptTaskJournal,
-    chatGptSignInGeneration: () => chatGptSignInGeneration,
-    setChatGptSignInGeneration: (value) => {
-      chatGptSignInGeneration = value;
-    },
-    chatGptSignInOpenGeneration: () => chatGptSignInOpenGeneration,
-    setChatGptSignInOpenGeneration: (value) => {
-      chatGptSignInOpenGeneration = value;
-    },
-    setChatGptSignInOutcome: (value) => {
-      chatGptSignInOutcome = value;
-    },
+    chatGptSignInGeneration: signIn.generation.get,
+    setChatGptSignInGeneration: signIn.generation.set,
+    chatGptSignInOpenGeneration: signIn.openGeneration.get,
+    setChatGptSignInOpenGeneration: signIn.openGeneration.set,
+    setChatGptSignInOutcome: signIn.outcome.set,
     selectedTaskId: () => selectedTaskId,
     browserHomeSurfaceOpen: () => browserHomeSurfaceOpen,
     setBrowserHomeSurfaceOpen: (value) => {
       browserHomeSurfaceOpen = value;
     },
-    setSetupSignInCheck: (value) => {
-      setupSignInCheck = value;
-    },
+    setSetupSignInCheck: signIn.check.set,
     attachmentStagingReady: () => attachmentStagingReady,
     setAttachmentStagingReady: (value) => {
       attachmentStagingReady = value;
@@ -2638,15 +2545,19 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // First listener of the process, so startup and recovery Quits are traced
   // too. Observational: it never prevents, delays or changes a Quit.
   try {
-    quitTrace = createQuitTrace({
-      directory: statePaths().state,
-      pid: process.pid,
-    });
+    quit.trace.set(
+      createQuitTrace({
+        directory: statePaths().state,
+        pid: process.pid,
+      }),
+    );
     app.prependListener("before-quit", () =>
-      quitTrace?.record({ stage: "before-quit", during: quitTracePhase }),
+      quit.trace
+        .get()
+        ?.record({ stage: "before-quit", during: quit.tracePhase.get() }),
     );
   } catch {
-    quitTrace = null;
+    quit.trace.set(null);
   }
   instance().listenForSecondInstance();
   const observeUpdateRelaunch = createUpdateRelaunchObserver({
@@ -2885,20 +2796,16 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     setJournal: (value) => {
       chatGptTaskJournal = value;
     },
-    setRecoverableTask: (value) => {
-      recoverableChatGptTask = value;
-    },
-    setObservationPersisted: (value) => {
-      recoverableChatGptObservationPersisted = value;
-    },
+    setRecoverableTask: recovery.task.set,
+    setObservationPersisted: recovery.observationPersisted.set,
   });
   const deepTests = await recoverDeepTests(() =>
     recoverDeepTestAttempts(statePaths().state, (work) =>
       journalUnderPromotionLease(liveTaskRegistry, work),
     ),
   );
-  if (deepTests.ready) recoverableDeepTests = deepTests.tests;
-  deepTestRecoveryReady = deepTests.ready;
+  if (deepTests.ready) recovery.deepTests.set(deepTests.tests);
+  recovery.deepTestsReady.set(deepTests.ready);
   const retainedConversation = await recoverChatGptConversation<
     PrivateChatGptConversationStore,
     ChatGptConversationRecord
@@ -2909,12 +2816,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       }),
     canonicalUrl: (url) =>
       canonicalChatGptConversationUrl(url, e2eChatGptOrigin),
-    setStore: (value) => {
-      chatGptConversationStore = value;
-    },
-    setConversation: (value) => {
-      chatGptConversation = value;
-    },
+    setStore: recovery.conversationStore.set,
+    setConversation: recovery.conversation.set,
   });
   const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;
   chatGptRoute = createManagedChatGptRoute({
@@ -2935,9 +2838,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       ? { taskTimeoutMs: 5_000, taskPollMs: 50 }
       : {}),
     onSignInOutcome: (status, diagnostic) => {
-      chatGptSignInOutcome = diagnostic;
-      const closing = chatGptSignInOpenGeneration;
-      chatGptSignInOpenGeneration = null;
+      signIn.outcome.set(diagnostic);
+      const closing = signIn.openGeneration.take();
       void recordChatGptSignInOutcome(closing, status);
     },
     onSignInBlocked: (diagnostic) => {
@@ -3043,190 +2945,74 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   screen.on("display-removed", reconcileVisibleTestDisplay);
   screen.on("display-metrics-changed", reconcileVisibleTestDisplay);
   app.on("activate", reopenWindow);
-  // Ends this process now without any teardown. Force Quit uses it like a Force
-  // Quit from the Dock (no receipt, the run marker stays, the next start checks
-  // what was left); a fully recorded drained Quit uses it to skip Electron's
-  // exit teardown.
-  const terminateNow = () => {
-    try {
-      process.kill(process.pid, "SIGKILL");
-    } catch {
-      app.exit(1);
-    }
-  };
-  // Browser storage held in memory is written first, within the same bound.
-  const flushStorage = createStorageFlush({
-    sessions: () => [
-      // The main window's default session holds renderer preferences.
-      () => session.defaultSession,
-      () => session.fromPartition(activeDesktopIdentity.chatGptPartition),
-      () => session.fromPartition(activeDesktopIdentity.runtimePartition),
-    ],
-  });
-  // The one terminal owner: the drained hard exit and Force Quit both end the
-  // process through it, once; the graceful exit stands down after it starts.
-  const quitTerminal = createQuitTerminal({
-    trace: () => quitTrace,
-    drained: () => quitDrained,
-    flushStorage,
-    // The drained hard exit skips Electron's quit and Node's exit events, so
-    // the E2E window observer (when installed) is told here; Force Quit is not
-    // a clean end and publishes nothing.
-    beforeTerminate: (reason) => {
-      if (reason === "drained-exit") e2eDrainedExitObservation()?.();
-    },
-    terminate: terminateNow,
-  });
-  const forceQuit = createForceQuit({ terminal: quitTerminal });
-  // Set when the drain hands over to the final exit; further quits are prevented.
-  let quitExiting = false;
-  // A fully recorded drained Quit ends at once when the launcher was told,
-  // instead of entering Electron's exit teardown, which can hang.
-  const quitExit = createQuitExit({
-    trace: () => quitTrace,
-    drained: () => quitDrained,
-    recorded: () => quitRecordGate.complete(),
+  assembleQuit({
+    app,
+    process,
+    session,
+    activeDesktopIdentity,
+    statePaths,
+    windowMode,
+    selectedVisibleTestPlacement,
+    trace: quit.trace.get,
+    drained: quit.drained,
     announce: () => announceDrainedQuit(),
-    gracefulExit: () => app.exit(0),
-    terminal: quitTerminal,
-  });
-  const quitProgress = createQuitProgressWindow({
-    onForce: forceQuit,
-    visible: () => windowMode !== "hidden",
-    ...(windowMode === "secondary-visible"
-      ? {
-          placement: () =>
-            selectedVisibleTestPlacement({ ...QUIT_PANEL_SIZE }).bounds,
-        }
-      : {}),
-  });
-  // Quit waits, up to one deadline, for every owned child to confirm it
-  // stopped, then quits for real; what did not confirm is recorded instead
-  // of being reported as drained.
-  const quitDrain = createQuitDrain({
-    deadlineMs: QUIT_DRAIN_DEADLINE_MS,
-    observe: (stage) => {
-      quitTrace?.record(stage);
-      quitRecordGate.observe(stage);
-      quitProgress.observe(stage);
+    drainedExit: () => e2eDrainedExitObservation()?.(),
+    disposeMenuBar: () => disposeMenuBarOnQuit?.(),
+    desktopAdmission,
+    cancelConnectorResume: () => {
+      startupConnectorResumeCancelled = true;
     },
-    // Latched once, after the attempt is claimed and before the first
-    // synchronous preparation step: the updater's effect fence and every
-    // closer then see Quit in progress. A throwing step is an unconfirmed
-    // stop, never a skipped drain.
-    onClaim: quitClaim({
-      desktopAdmission,
-      cancelConnectorResume: () => {
-        startupConnectorResumeCancelled = true;
-      },
-      connectorStartCancellation: () => connectorStartCancellation,
-      processAuditObserver: () => processAuditObserver,
-      connectorTransportWatch,
-      connectorTransportTimer,
-      connectorConnection,
-      isolatedE2EHome,
-      process,
-      connectorStatusTimer,
-      installedUpdates,
-    }),
-    preparationMs: QUIT_PREPARATION_MS,
-    recordReserveMs: QUIT_RECORD_RESERVE_MS,
-    prepare: installedUpdates.quitPreparation.prepare,
-    // The receipt first, then — only for a confirmed drain — the run marker
-    // written at start (N03/D2); see apps/desktop/host/record.
-    record: recordQuit({
-      operationsLog: openedOperationsStore,
-      processAuditCollector: () => processAuditCollector,
-      recordReserveMs: QUIT_RECORD_RESERVE_MS,
-      warn: (message) => console.warn(message),
-      recordQuitReceipt,
-      setQuitDrained: (drained) => {
-        quitDrained = drained;
-      },
-      setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
-      removeMarker: () => removeRunMarker(statePaths().state, process.pid),
-      quitTrace: () => quitTrace,
-    }),
-    // QuitDrain has already waited for owned children and recorded the result.
-    // A second soft Quit can remain held by Electron windows/native handlers;
-    // finish this exact attempt without reopening the drain or another update.
-    quit: () => {
-      try {
-        // app.exit skips will-quit; release the owned tray explicitly. The
-        // progress window is destroyed by the terminal exit itself.
-        disposeMenuBarOnQuit?.();
-      } finally {
-        quitExiting = true;
-        quitExit();
-      }
+    connectorStartCancellation: () => connectorStartCancellation,
+    processAuditObserver: () => processAuditObserver,
+    connectorTransportWatch,
+    connectorTransportTimer,
+    connectorConnection,
+    isolatedE2EHome,
+    connectorStatusTimer,
+    installedUpdates,
+    operationsLog: openedOperationsStore,
+    processAuditCollector: () => processAuditCollector,
+    takeAttachmentTask: () => {
+      const task = pendingChatGptAttachmentTask;
+      pendingChatGptAttachmentTask = null;
+      return task;
     },
-    collect: quitCollect({
-      installedUpdates,
-      statePaths,
-      takeAttachmentTask: () => {
-        const task = pendingChatGptAttachmentTask;
-        pendingChatGptAttachmentTask = null;
-        return task;
-      },
-      takeAgentCheck: () => {
-        const check = activeCodexAgentCheck;
-        activeCodexAgentCheck = null;
-        return check;
-      },
-      takeProductAgent: () => {
-        const session = activeProductAgentSession;
-        activeProductAgentSession = null;
-        return session;
-      },
-      takePersistedProductAgentExpiry: () => {
-        const expiry = persistedProductAgentExpiry;
-        persistedProductAgentExpiry = null;
-        return expiry;
-      },
-      hostCheckClients,
-      secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-      desktopGoCore: () => desktopGoCore,
-      savedBridge: bridge.saved,
-      connectorStartInFlight: () => connectorStartInFlight,
-      startupConnectionChecking: () => startupConnectionChecking,
-      connectorStartCancellation: () => connectorStartCancellation,
-      connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
-      stopAndConfirmComputerMcp,
-      operationsStore,
-      takeModelLifecycle: () => {
-        const model = modelLifecycle;
-        modelLifecycle = null;
-        return model;
-      },
-      takeRouteB: () => {
-        const routeB = contextHost.routeB.get();
-        contextHost.routeB.set(null);
-        return routeB;
-      },
-      takeRelay: () => {
-        const relay = bridge.relay.get();
-        bridge.relay.set(null);
-        return relay;
-      },
-      disposeChatGptRoutes,
-      disposeRuntimeTaskViews: () => disposeTaskViews("runtime"),
-      ownedLocalRuntimes,
-      stopRuntime,
-      now: () => Date.now(),
-    }),
+    takeAgentCheck: () => {
+      const check = activeCodexAgentCheck;
+      activeCodexAgentCheck = null;
+      return check;
+    },
+    takeProductAgent: () => {
+      const session = activeProductAgentSession;
+      activeProductAgentSession = null;
+      return session;
+    },
+    takePersistedProductAgentExpiry: () => {
+      const expiry = persistedProductAgentExpiry;
+      persistedProductAgentExpiry = null;
+      return expiry;
+    },
+    hostCheckClients,
+    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+    desktopGoCore: () => desktopGoCore,
+    savedBridge: bridge.saved,
+    connectorStartInFlight: () => connectorStartInFlight,
+    startupConnectionChecking: () => startupConnectionChecking,
+    stopAndConfirmComputerMcp,
+    operationsStore,
+    takeModelLifecycle: () => {
+      const model = modelLifecycle;
+      modelLifecycle = null;
+      return model;
+    },
+    routeB: contextHost.routeB,
+    relay: bridge.relay,
+    disposeChatGptRoutes,
+    disposeRuntimeTaskViews: () => disposeTaskViews("runtime"),
+    ownedLocalRuntimes,
+    stopRuntime,
   });
-  // The pre-drain steps run once as the drain's claim steps, before
-  // preparation can wait (see onClaim above). Abort is idempotent;
-  // re-entrant Quit cannot create a new start, Stop, drain or cancellation.
-  app.on(
-    "before-quit",
-    createBeforeQuit({
-      drain: quitDrain,
-      terminalStarted: () => quitTerminal.started(),
-      exiting: () => quitExiting,
-    }),
-  );
-  quitTracePhase = "running";
+  quit.tracePhase.set("running");
   app.on("window-all-closed", () => {
     if (windowAllClosedAction(process.platform) === "quit") app.quit();
   });
@@ -3277,7 +3063,7 @@ runPrimaryStartup({
         requestQuit: () => app.quit(),
         isQuitting: () => desktopAdmission.quitInProgress,
         observe: (signal, ignored) =>
-          quitTrace?.record({ stage: "signal", signal, ignored }),
+          quit.trace.get()?.record({ stage: "signal", signal, ignored }),
       }),
     ),
   primaryStartup,
