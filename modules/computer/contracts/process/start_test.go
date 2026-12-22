@@ -70,7 +70,7 @@ func (n *preparationNative) Invocation() processsvc.Invocation { return n.captur
 func (n *preparationNative) Seal() processsvc.Seal {
 	return processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: n.scope.WorkspaceID, Root: n.scope.Root, Cwd: n.scope.Cwd, RootIdentity: n.scope.RootIdentity, Write: n.scope.Write}
 }
-func (n *preparationNative) Spawn(ctx context.Context, r processsvc.Spawn) (processsvc.Child, error) {
+func (n *preparationNative) Spawn(ctx context.Context, r processsvc.SpawnRequest) (processsvc.Child, error) {
 	n.spawned++
 	if err := r.Check(ctx); err != nil {
 		return nil, err

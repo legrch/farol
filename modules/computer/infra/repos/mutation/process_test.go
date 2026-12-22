@@ -394,7 +394,7 @@ func (p *processTestSelected) Seal() processsvc.Seal { return p.seal }
 func (p *processTestSelected) Invocation() processsvc.Invocation {
 	return processsvc.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
 }
-func (p *processTestSelected) Spawn(ctx context.Context, req processsvc.Spawn) (processsvc.Child, error) {
+func (p *processTestSelected) Spawn(ctx context.Context, req processsvc.SpawnRequest) (processsvc.Child, error) {
 	p.calls++
 	p.deadline = req.Deadline
 	if err := req.Check(ctx); err != nil {

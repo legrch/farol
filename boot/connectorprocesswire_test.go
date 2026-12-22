@@ -42,7 +42,7 @@ func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Ex
 	_, _, err := n.selectLaunch(ctx, lease)
 	return n, n, err
 }
-func (n *processWireNative) Spawn(ctx context.Context, request processsvc.Spawn) (processsvc.Child, error) {
+func (n *processWireNative) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
 	if _, err := n.connectorProcessNativeDouble.Spawn(ctx, request); err != nil {
 		return nil, err
 	}

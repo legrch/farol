@@ -43,7 +43,7 @@ type observationPrepared struct {
 }
 
 func (p *observationPrepared) Seal() processsvc.Seal { return p.seal }
-func (p *observationPrepared) Spawn(ctx context.Context, r processsvc.Spawn) (processsvc.Child, error) {
+func (p *observationPrepared) Spawn(ctx context.Context, r processsvc.SpawnRequest) (processsvc.Child, error) {
 	p.spawns++
 	if err := r.Check(ctx); err != nil {
 		return nil, err

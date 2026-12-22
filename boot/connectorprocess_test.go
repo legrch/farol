@@ -174,7 +174,7 @@ func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease pro
 
 func (n *connectorProcessNativeDouble) Seal() processsvc.Seal { return n.seal }
 func (n *connectorProcessNativeDouble) Handle() string        { return "retained-child" }
-func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request processsvc.Spawn) (processsvc.Child, error) {
+func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
 	if n.journal.reserves != 1 || !request.Deadline.Equal(n.journal.intent.Deadline) {
 		return nil, &processsvc.NativeFailure{Unknown: true}
 	}

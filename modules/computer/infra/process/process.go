@@ -64,7 +64,7 @@ type boundary interface {
 	Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error)
 }
 type leaseBoundary interface {
-	StartLease(context.Context, Command, processsvc.Spawn, io.Writer, io.Writer) (owned, error)
+	StartLease(context.Context, Command, processsvc.SpawnRequest, io.Writer, io.Writer) (owned, error)
 }
 
 type Prepared struct {
@@ -172,7 +172,7 @@ func validCommand(c Command) bool {
 	return bytes <= 64*1024
 }
 func (p *Prepared) Seal() processsvc.Seal { return p.seal }
-func (p *Prepared) Spawn(ctx context.Context, request processsvc.Spawn) (processsvc.Child, error) {
+func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {
 	p.mutex.Lock()
 	if p.attempted {
 		p.mutex.Unlock()
