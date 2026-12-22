@@ -86,7 +86,7 @@ func successorFixture(p *physicalFixture, origin port.CleanRetirement, next port
 
 func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	r, p, s, old := liveFixture(t, true)
-	proof, err := s.Retire(context.Background())
+	proof, err := retired(s, context.Background())
 	if err != nil || proof == nil {
 		t.Fatal(proof, err)
 	}
@@ -175,7 +175,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			case "close":
 				p.closeFault = true
 			}
-			if proof, err := s.Retire(ctx); proof != nil || !errors.Is(err, app.Unsettled) {
+			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, app.Unsettled) {
 				t.Fatal("unknown retirement minted proof", proof, err)
 			}
 			stored, err := decode(p.raw, r.owner.limits)
@@ -186,7 +186,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			if _, err := r.Retire(context.Background(), *stored.Retirement); !errors.Is(err, Unknown) || p.replaces != replaces {
 				t.Fatal("retirement replay", err)
 			}
-			if _, err := s.Retire(context.Background()); !errors.Is(err, app.Unsettled) || p.replaces != replaces {
+			if _, err := retired(s, context.Background()); !errors.Is(err, app.Unsettled) || p.replaces != replaces {
 				t.Fatal("owner retry", err)
 			}
 			if _, err := claimFixture(t, p); !errors.Is(err, Refused) {
@@ -206,7 +206,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 
 func TestRetirementCodecRequiresOriginalCommittedWitnessesAndCompleteRegistry(t *testing.T) {
 	r, p, s, _ := liveFixture(t, true)
-	if _, err := s.Retire(context.Background()); err != nil {
+	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for _, mutate := range []func(*record){
@@ -243,7 +243,7 @@ func TestRetirementCodecRequiresOriginalCommittedWitnessesAndCompleteRegistry(t 
 
 func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 	r, p, s, _ := liveFixture(t, false)
-	proof, err := s.Retire(context.Background())
+	proof, err := retired(s, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 	for _, mismatch := range []string{"root", "digest", "scope", "same-incarnation"} {
 		t.Run(mismatch, func(t *testing.T) {
 			r, p, s, _ := liveFixture(t, false)
-			proof, err := s.Retire(context.Background())
+			proof, err := retired(s, context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -307,7 +307,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 		t.Fatal(err)
 	}
 	for _, generation := range []string{"second", "third"} {
-		proof, err := s.Retire(context.Background())
+		proof, err := retired(s, context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -321,7 +321,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	proof, err := s.Retire(context.Background())
+	proof, err := retired(s, context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	apply(app.Change{Action: app.Acknowledge, ResultID: "failure"})
 	apply(app.Change{Action: app.Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "failure", Sequence: 12, Confirmed: true}})
 	apply(app.Change{Action: app.Release, Reservation: b.Reservation})
-	if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
 		t.Fatal("unresolved actual owner retired", err)
 	}
 	stored, err := decode(p.raw, r.owner.limits)
@@ -425,4 +425,17 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	if receipt, err := r.Retire(context.Background(), w); receipt != nil || !errors.Is(err, Refused) || p.replaces != before {
 		t.Fatal("codec forgot unresolved call", receipt, err)
 	}
+}
+
+// retired keeps the operation's value shape for the cases and holds its
+// contract: a refusal has no result, anything else has a retirement.
+func retired(s *app.Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, app.RetireCommand{})
+	if (out == nil) == (err == nil) {
+		panic("retirement result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

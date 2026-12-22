@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -130,13 +131,27 @@ func recordFixture() port.HandoffRecord {
 	receipt := port.RetirementReceipt{Write: port.RetirementWrite{Scope: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, Revision: 1, Turns: []port.RetirementTurn{}}, PublicationDigest: [32]byte{9}}
 	return port.HandoffRecord{Version: 1, Stage: port.HandoffCaptured, Origin: port.HandoffLiveOwner, Publication: port.HandoffPublication{Binding: b, HandoffID: "handoff-1", ReceiptDigest: receipt.PublicationDigest}, Receipt: receipt}
 }
+
+// canonicalRules are the handoff owner's real record rules, as the composition
+// root gives them to the store.
+var canonicalRules = policy.RecordValidator{}
+
+// encode and decode are the store's codec under those rules.
+func encode(r port.HandoffRecord) ([]byte, error) {
+	return (&owner{roots: Roots{Rules: canonicalRules}}).encode(r)
+}
+
+func decode(raw []byte) (port.HandoffRecord, error) {
+	return (&owner{roots: Roots{Rules: canonicalRules}}).decode(raw)
+}
+
 func repoFixture(d *memoryDisk) *Repository {
 	b := recordFixture().Publication.Binding
-	return &Repository{owner: &owner{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
+	return &Repository{owner: &owner{roots: Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
 func nextRecord(t *testing.T, r port.HandoffRecord) port.HandoffRecord {
 	t.Helper()
-	r = policy.Copy(r)
+	r = port.CopyHandoff(r)
 	switch r.Stage {
 	case port.HandoffCaptured:
 		r.Stage = port.HandoffAcknowledged
@@ -233,7 +248,7 @@ func repositoryRoundtrip(t *testing.T, r port.HandoffRecord, maximalSuccessor bo
 	d := &memoryDisk{}
 	repo := repoFixture(d)
 	b := r.Publication.Binding
-	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := port.CopyRetirement(r.Receipt.Write)
 	head := &port.HandoffHead{}
 	for step := 0; step < 4; step++ {
@@ -307,7 +322,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(raw) > 1024*1024 {
-			oversized = policy.Copy(r)
+			oversized = port.CopyHandoff(r)
 			w.Turns = w.Turns[:len(w.Turns)-1]
 			break
 		}
@@ -322,7 +337,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	repositoryRoundtrip(t, r, true)
 	d := &memoryDisk{}
 	repo := repoFixture(d)
-	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	if _, err := repo.Digest(oversized); !errors.Is(err, Invalid) {
 		t.Fatal("oversize digest admitted", err)
 	}
@@ -438,7 +453,7 @@ func TestRepositoryRejectsHistoricalGenerationAndAttemptReuse(t *testing.T) {
 	if reused(history, n) {
 		t.Fatal("fresh actual generation refused")
 	}
-	bad := policy.Copy(n)
+	bad := port.CopyHandoff(n)
 	bad.Publication.HandoffID = "handoff-1"
 	if !reused(history, bad) {
 		t.Fatal("old handoff ID reused")
@@ -588,7 +603,7 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 			next := nextBuildRecord(t, *head.Record, 3, "new-build")
 			calls, count, digest := d.calls, len(d.records), head.Digest
 			service, _ := policy.New(repo)
-			if got, err := service.Consume(ctx, head.Record.Publication, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
+			if got, err := consumeOnce(service, ctx, head.Record.Publication, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
@@ -870,11 +885,68 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 
 func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 	roots := RootsOf(profile.Binding{ProfileID: "profile", Root: "/p", Device: 1, Inode: 2},
-		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501})
-	want := Roots{ProfileID: "profile",
+		profile.Root{Path: "/p/chat", ProfileID: "other", Device: 3, Inode: 4, OwnerUID: 501}, canonicalRules)
+	want := Roots{ProfileID: "profile", Rules: canonicalRules,
 		Parent: Root{Path: "/p", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}},
 		Chat:   Root{Path: "/p/chat", Identity: port.JournalRoot{Device: 3, Inode: 4, OwnerUID: 501}}}
 	if roots != want {
 		t.Fatalf("roots %+v", roots)
 	}
+}
+
+// The helpers below keep each operation's value shape for the cases and hold the
+// operation contract: a refusal has no result, anything else has one.
+
+func captured(s *policy.Service, ctx context.Context, binding port.HandoffBinding, id string, origin port.CleanRetirement) (*port.HandoffPublication, error) {
+	out, err := s.Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	if (out == nil) == (err == nil) {
+		panic("capture result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out.Publication, nil
+}
+
+func acked(s *policy.Service, ctx context.Context, ack port.HandoffACK) ([32]byte, error) {
+	out, err := s.Acknowledge(ctx, policy.AcknowledgeCommand{ACK: ack})
+	if (out == nil) == (err == nil) {
+		panic("acknowledgement result disagrees with its refusal")
+	}
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return out.Digest, nil
+}
+
+func observed(s *policy.Service, ctx context.Context, terminal port.HandoffTerminal) (port.HandoffPreparation, error) {
+	out, err := s.ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
+	if (out == nil) == (err == nil) {
+		panic("observation result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Preparation, nil
+}
+
+func consumeOnce(s *policy.Service, ctx context.Context, publication port.HandoffPublication, consumption port.HandoffConsumption) (*policy.ConsumeResult, error) {
+	out, err := s.Consume(ctx, policy.ConsumeCommand{Publication: publication, Consumption: consumption})
+	if (out == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
+	}
+	return out, err
+}
+
+// retired keeps the operation's value shape for the cases and holds its
+// contract: a refusal has no result, anything else has a retirement.
+func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	if (out == nil) == (err == nil) {
+		panic("retirement result disagrees with its refusal")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

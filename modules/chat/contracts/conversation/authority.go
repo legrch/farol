@@ -64,11 +64,11 @@ func (f *Facade) CreateAuthorized(ctx context.Context, input Input, authorizatio
 	if f == nil || f.service == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	c, err := f.service.CreateConversationAuthorized(ctx, toInput(input), mapSendAuthorization(authorization))
-	if c == nil {
+	out, err := f.service.CreateConversationAuthorized(ctx, lifecycle.CreateConversationAuthorizedCommand{Input: toInput(input), Authorization: mapSendAuthorization(authorization)})
+	if out == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: c}, failure(err)
+	return &Handle{facade: f, current: out.Conversation}, failure(err)
 }
 
 // StageReadIntent promotes a preview for a consumer that has checks of its own

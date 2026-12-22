@@ -9,14 +9,14 @@ quality, subscription entitlement, shipping activation or native qualification.
 
 ## Route map
 
-| Existing path                                                                                              | Decision                                                                                                                             |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `modules/chat/app/services/lifecycle`, `modules/chat/infra/browser`, `modules/chat/app/services/start`     | KEEP the existing Browser conversation, Turn, five-slot queue and journal.                                                           |
-| `apps/desktop/chat/responses.ts`, `modules/chat/infra/sse/sse.go`, `modules/chat/desktop/turn/delivery.go` | KEEP inbound Responses serving and frame encoding. These serve another client; they are not outbound OpenAI inference.               |
-| `modules/chat/app/services/approval`, `modules/chat/app/port/approval.go`                                  | ADAPT the existing private grant through `openai.ConsentFence`; token scopes cannot mint this grant.                                 |
-| `modules/chat/app/services/selection`, `modules/chat/app/port/model.go`                                    | KEEP current Browser settings resolution. Account-scoped direct model capabilities are a distinct mapped consumer value.             |
-| `modules/task/infra/clients/codex`                                                                         | KEEP the selected App Server proxy client, Task intent, lineage and parent delivery. No second client or agent engine is introduced. |
-| `modules/chat/app/services/inference`, `modules/chat/infra/clients/openai`                                 | ADD bounded outbound no-tools inference through explicitly injected owner capabilities.                                              |
+| Existing path                                                                                               | Decision                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `modules/chat/app/services/lifecycle`, `modules/chat/infra/browser`, `modules/chat/app/services/start`      | KEEP the existing Browser conversation, Turn, five-slot queue and journal.                                                           |
+| `apps/desktop/chat/responses.ts`, `modules/chat/infra/sse/sse.go`, `modules/chat/desktop/turn/delivery.go`  | KEEP inbound Responses serving and frame encoding. These serve another client; they are not outbound OpenAI inference.               |
+| `modules/chat/app/services/approval`, `modules/chat/app/port/approval.go`                                   | ADAPT the existing private grant through `openai.ConsentFence`; token scopes cannot mint this grant.                                 |
+| `modules/chat/app/services/selection`, `modules/chat/app/port/model.go`                                     | KEEP current Browser settings resolution. Account-scoped direct model capabilities are a distinct mapped consumer value.             |
+| `modules/task/infra/clients/codex`                                                                          | KEEP the selected App Server proxy client, Task intent, lineage and parent delivery. No second client or agent engine is introduced. |
+| `modules/chat/app/services/inference`, `modules/chat/domain/inference`, `modules/chat/infra/clients/openai` | ADD bounded outbound no-tools inference through explicitly injected owner capabilities.                                              |
 
 The permanent `provider=farol`, `model=chatgpt` route remains intact. Direct plan
 inference does not create a conversation visible on chatgpt.com, allocate a
@@ -124,8 +124,8 @@ current Task proxy client targets a selected existing host.
 From a checkout with the declared Go 1.27.3 and Node/npm toolchain:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout 60s ./modules/chat/app/services/inference ./modules/chat/infra/clients/openai
-GOTOOLCHAIN=local GOPROXY=off go vet ./modules/chat/app/services/inference ./modules/chat/infra/clients/openai
+GOTOOLCHAIN=local GOPROXY=off go test -race -count=1 -timeout 60s ./modules/chat/app/services/inference ./modules/chat/domain/inference ./modules/chat/infra/clients/openai
+GOTOOLCHAIN=local GOPROXY=off go vet ./modules/chat/app/services/inference ./modules/chat/domain/inference ./modules/chat/infra/clients/openai
 node tooling/check-go-architecture.mjs
 node tooling/generate-desktop-wire.mjs --check
 git diff --check

@@ -674,7 +674,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := unsettled.Retire(context.Background()); err == nil {
+	if _, err := retired(unsettled, context.Background()); err == nil {
 		t.Fatal("retirement settled")
 	}
 
@@ -771,4 +771,13 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	if a == nil || a != b || rt.Close() != a {
 		t.Fatal("callers did not share the one close error", a, b)
 	}
+}
+
+// retired keeps the retirement operation's value shape for the cases.
+func retired(s *chatlifecycle.Service, ctx context.Context) (chatport.CleanRetirement, error) {
+	out, err := s.Retire(ctx, chatlifecycle.RetireCommand{})
+	if err != nil {
+		return nil, err
+	}
+	return out.Retirement, nil
 }

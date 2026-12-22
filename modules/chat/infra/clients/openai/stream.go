@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 const (

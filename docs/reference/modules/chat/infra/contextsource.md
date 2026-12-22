@@ -1,7 +1,7 @@
 # Original live Chat context source
 
 `Source` adapts the existing `lifecycle.Conversation.CaptureContext` lease into
-`checkpoint.Source`. This adds neither a conversation engine nor a
+`port.CheckpointSource`. This adds neither a conversation engine nor a
 permanent transcript store. Boot must supply the **original** selected-account
 `DisclosureLease`; matching opaque IDs do not grant disclosure permission.
 

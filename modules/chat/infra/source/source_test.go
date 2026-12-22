@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -289,6 +290,20 @@ func TestSourceRefusesCrossedSelectionBeforeDisclosure(t *testing.T) {
 	lease, err := c.CaptureContext(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	// An absent original lease is refused, including a typed nil one.
+	var absent *lifecycle.ContextLease
+	for _, got := range []func() (*source.Source, error){
+		func() (*source.Source, error) {
+			return source.New(context.Background(), nil, &disclosure{binding: binding}, binding, intent.SHA256{})
+		},
+		func() (*source.Source, error) {
+			return source.New(context.Background(), absent, &disclosure{binding: binding}, binding, intent.SHA256{})
+		},
+	} {
+		if s, err := got(); s != nil || err != domaincheckpoint.Invalid {
+			t.Fatal("absent lease accepted", s, err)
+		}
 	}
 	for _, change := range []string{"profile", "backend", "owner", "account", "provider", "model", "effort"} {
 		t.Run(change, func(t *testing.T) {

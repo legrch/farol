@@ -79,7 +79,7 @@ func TestIndependentProducerAndObserverVectors(t *testing.T) {
 				t.Fatal("invalid golden size")
 			}
 			if !v.Accepted {
-				if err == nil || err.Error() != "helper_protocol_size" || got != nil {
+				if err != port.ErrHelperSize || got != nil {
 					t.Fatalf("oversized handoff = %d bytes, %v", len(got), err)
 				}
 			} else {
@@ -98,7 +98,7 @@ func TestIndependentProducerAndObserverVectors(t *testing.T) {
 			}
 			continued, err := codec.Continue([]byte(v.Continue))
 			if len(v.Continue) > 4096 {
-				if err == nil || err.Error() != "helper_protocol_size" || !reflect.DeepEqual(continued, port.HelperContinueFrame{}) {
+				if err != port.ErrHelperSize || !reflect.DeepEqual(continued, port.HelperContinueFrame{}) {
 					t.Fatal("oversized continue accepted")
 				}
 			} else if err != nil || continued.Schema != "farol.installed-update-continue/1" || !reflect.DeepEqual(continued.Correlation, v.Request) {
@@ -139,7 +139,8 @@ func TestContinueRejectsIndependentMalformedFrames(t *testing.T) {
 		"unknown": withOptional("unexpected", `"secret"`),
 		"phase":   withOptional("phase", `"waiting_for_exit"`), "error": withOptional("error", `"refused"`),
 		"duplicate": withOptional("schema", `"other"`), "escaped-duplicate": withOptional(`\u0073chema`, `"other"`),
-		"null-predecessor": withOptional("predecessor", "null"), "null-lease": withOptional("leaseIdentity", "null"),
+		"number-presentation": withOptional("relaunchPresentation", "1"),
+		"null-predecessor":    withOptional("predecessor", "null"), "null-lease": withOptional("leaseIdentity", "null"),
 		"array-predecessor": withOptional("predecessor", "[]"), "string-lease": withOptional("leaseIdentity", `"x"`),
 		"high-surrogate": strings.Replace(simple, `"operation"`, `"\ud800"`, 1),
 		"low-surrogate":  strings.Replace(simple, `"operation"`, `"\udfff"`, 1),
@@ -199,7 +200,7 @@ func TestContinueRejectsIndependentMalformedFrames(t *testing.T) {
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
 			got, err := (protocol.JSONCodec{}).Continue([]byte(input))
-			if err == nil || err.Error() != "helper_protocol_input" || !reflect.DeepEqual(got, port.HelperContinueFrame{}) {
+			if err != port.ErrHelperInput || !reflect.DeepEqual(got, port.HelperContinueFrame{}) {
 				t.Fatalf("malformed frame returned %#v, %v", got, err)
 			}
 		})
@@ -233,7 +234,7 @@ func TestContinueStructuralBoundaryAndOwnership(t *testing.T) {
 		if (err == nil) != (size <= 4096) {
 			t.Fatalf("continue size %d: %v", size, err)
 		}
-		if size > 4096 && err.Error() != "helper_protocol_size" {
+		if size > 4096 && err != port.ErrHelperSize {
 			t.Fatal("incorrect size classification", err)
 		}
 	}
@@ -270,11 +271,11 @@ func TestHandoffRejectsMalformedStringsInEveryPosition(t *testing.T) {
 			for _, invalid := range []string{string([]byte{0xff}), strings.Repeat("x", 4097)} {
 				*fields[i] = invalid
 				got, err := (protocol.JSONCodec{}).Handoff(f)
-				want := "helper_protocol_encoding"
+				want := port.ErrHelperEncoding
 				if len(invalid) > 4096 {
-					want = "helper_protocol_size"
+					want = port.ErrHelperSize
 				}
-				if got != nil || err == nil || err.Error() != want {
+				if got != nil || err != want {
 					t.Fatalf("invalid string returned %d bytes, %v", len(got), err)
 				}
 			}
@@ -298,5 +299,14 @@ func TestHandoffDoesNotApplyPolicyOrRetainAliases(t *testing.T) {
 	again, err := codec.Handoff(f)
 	if err != nil || string(again) != want {
 		t.Fatal("shared output buffer")
+	}
+}
+
+// The closed codec failures keep the helper's published texts.
+func TestCodecFailureTextsAreUnchanged(t *testing.T) {
+	for want, err := range map[string]error{"helper_protocol_size": port.ErrHelperSize, "helper_protocol_input": port.ErrHelperInput, "helper_protocol_encoding": port.ErrHelperEncoding} {
+		if err.Error() != want {
+			t.Fatalf("%v, want %s", err, want)
+		}
 	}
 }

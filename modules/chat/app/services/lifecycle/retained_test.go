@@ -76,11 +76,11 @@ func TestRetainedContinuationReplayKeepsTheRefusedCheck(t *testing.T) {
 	ctx, i := context.Background(), input("1")
 	// The reads before it belong to ContinueConversation and the admission.
 	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
-	c, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	c, err := continued(s, ctx, w, i, retainedGuard)
 	if c == nil || err != Unavailable || j.count() != 1 {
 		t.Fatal("refused check lost its admitted turn", c, err, j.count())
 	}
-	again, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	again, err := continued(s, ctx, w, i, retainedGuard)
 	if again != c || err != Unavailable || j.count() != 1 || len(b.prepares) != 0 || len(b.sent) != 0 {
 		t.Fatal("replay of an unqueued turn changed its answer", again == c, err, j.count())
 	}
@@ -93,11 +93,11 @@ func TestRetainedContinuationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 	ctx, i := context.Background(), input("1")
 	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
 	w.before = func() { applyOK(t, s, s.handles[i.Binding.OperationID], Change{Action: Enqueue}) }
-	c, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	c, err := continued(s, ctx, w, i, retainedGuard)
 	if c == nil || err != Unavailable || j.count() != 2 {
 		t.Fatal("creator lost its own refusal", c, err, j.count())
 	}
-	if again, err := s.ContinueConversation(ctx, w, i, retainedGuard); again != c || err != nil || j.count() != 2 {
+	if again, err := continued(s, ctx, w, i, retainedGuard); again != c || err != nil || j.count() != 2 {
 		t.Fatal("queued turn reported as refused", again == c, err)
 	}
 }
@@ -130,7 +130,7 @@ func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 			case "zero-to-invented":
 				i.Resolution = configured
 			}
-			c, err := s.ContinueConversation(context.Background(), w, i, retainedGuard)
+			c, err := continued(s, context.Background(), w, i, retainedGuard)
 			if change != "configured" && change != "zero" {
 				if !errors.Is(err, Mismatch) || c != nil || j.count() != 0 || len(b.prepares) != 0 || len(b.sent) != 0 {
 					t.Fatal("changed historical resolution admitted work", c, err)
@@ -158,7 +158,7 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	i.Prompt = "A new explicit follow-up."
 	calls, replacements := 0, 0
 	guard := func(ctx context.Context, c port.SendCurrent) error { calls++; return retainedGuard(ctx, c) }
-	c, err := s.ContinueConversation(ctx, w, i, guard)
+	c, err := continued(s, ctx, w, i, guard)
 	if err != nil || c == nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 		t.Fatal("claim missing after durable admission")
 	}
 	writes := j.count()
-	replayed, err := s.ContinueConversation(ctx, retainedFixture(), i, func(ctx context.Context, c port.SendCurrent) error { replacements++; return retainedGuard(ctx, c) })
+	replayed, err := continued(s, ctx, retainedFixture(), i, func(ctx context.Context, c port.SendCurrent) error { replacements++; return retainedGuard(ctx, c) })
 	if err != nil || replayed != c || j.count() != writes {
 		t.Fatal("replay made a replacement", err)
 	}
@@ -251,7 +251,7 @@ func TestRetainedContinuationRejectsInvalidProvenanceBeforeAdmission(t *testing.
 			default:
 				w.fault = fault
 			}
-			c, err := s.ContinueConversation(context.Background(), w, i, guard)
+			c, err := continued(s, context.Background(), w, i, guard)
 			if err == nil || c != nil || j.count() != 0 || len(b.prepares) != 0 || len(b.sent) != 0 {
 				t.Fatal("invalid evidence admitted", c, err)
 			}
@@ -262,7 +262,7 @@ func TestRetainedContinuationRejectsInvalidProvenanceBeforeAdmission(t *testing.
 func TestRetainedContinuationBindsProvenanceAndClaimsOneCID(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	ctx, i, w := context.Background(), input("1"), retainedFixture()
-	if _, err := s.ContinueConversation(ctx, w, i, retainedGuard); err != nil {
+	if _, err := continued(s, ctx, w, i, retainedGuard); err != nil {
 		t.Fatal(err)
 	}
 	writes := j.count()
@@ -276,7 +276,7 @@ func TestRetainedContinuationBindsProvenanceAndClaimsOneCID(t *testing.T) {
 		case "other-root":
 			next = input("2")
 		}
-		if c, err := s.ContinueConversation(ctx, proof, next, retainedGuard); !errors.Is(err, turn.Conflict) || c != nil || j.count() != writes {
+		if c, err := continued(s, ctx, proof, next, retainedGuard); !errors.Is(err, turn.Conflict) || c != nil || j.count() != writes {
 			t.Fatal(kind, c, err)
 		}
 	}
@@ -287,20 +287,20 @@ func TestRetainedContinuationCannotReplaceCurrentOwnerOrRenewOldWitness(t *testi
 		s, b, j, _ := conversationOwner(t)
 		completedFirst(t, s, b)
 		before := j.count()
-		if c, err := s.ContinueConversation(context.Background(), retainedFixture(), input("2"), retainedGuard); !errors.Is(err, turn.Conflict) || c != nil || j.count() != before {
+		if c, err := continued(s, context.Background(), retainedFixture(), input("2"), retainedGuard); !errors.Is(err, turn.Conflict) || c != nil || j.count() != before {
 			t.Fatal("existing live CID owner overwritten", c, err)
 		}
 	})
 	t.Run("exact-replay-keeps-withdrawn-witness", func(t *testing.T) {
 		s, b, j, _ := conversationOwner(t)
 		ctx, w, i := context.Background(), retainedFixture(), input("1")
-		c, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+		c, err := continued(s, ctx, w, i, retainedGuard)
 		if err != nil {
 			t.Fatal(err)
 		}
 		w.withdrawn.Store(true)
 		before := j.count()
-		replayed, err := s.ContinueConversation(ctx, retainedFixture(), i, retainedGuard)
+		replayed, err := continued(s, ctx, retainedFixture(), i, retainedGuard)
 		if err != nil || replayed != c || j.count() != before {
 			t.Fatal("replay replaced source", err)
 		}
@@ -316,7 +316,7 @@ func TestRetainedContinuationSupportsUnavailableHistoricalEffortControl(t *testi
 	w.view.Observed.Effort = port.ControlFact{Source: port.FactUnknown}
 	w.view.Evidence.Observed = w.view.Observed
 	i.Required.Effort = false
-	c, err := s.ContinueConversation(context.Background(), w, i, retainedGuard)
+	c, err := continued(s, context.Background(), w, i, retainedGuard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,11 +343,11 @@ func TestRetainedContinuationConcurrentClaimAndUnknownJournal(t *testing.T) {
 				j.fault = "nil"
 			}
 			go func() {
-				_, err := s.ContinueConversation(context.Background(), retainedFixture(), input("1"), retainedGuard)
+				_, err := continued(s, context.Background(), retainedFixture(), input("1"), retainedGuard)
 				done <- err
 			}()
 			<-entered
-			if c, err := s.ContinueConversation(context.Background(), retainedFixture(), input("2"), retainedGuard); err != Busy || c != nil {
+			if c, err := continued(s, context.Background(), retainedFixture(), input("2"), retainedGuard); err != Busy || c != nil {
 				t.Fatal("parallel claim", c, err)
 			}
 			close(release)
@@ -357,7 +357,7 @@ func TestRetainedContinuationConcurrentClaimAndUnknownJournal(t *testing.T) {
 			}
 			j.hook = nil
 			before := j.count()
-			if c, err := s.ContinueConversation(context.Background(), retainedFixture(), input("2"), retainedGuard); err == nil || c != nil || j.count() != before || len(b.prepares) != 0 {
+			if c, err := continued(s, context.Background(), retainedFixture(), input("2"), retainedGuard); err == nil || c != nil || j.count() != before || len(b.prepares) != 0 {
 				t.Fatal("claim replayed", c, err)
 			}
 			if unknown && (s.pending == nil || s.pending.handle.fixed.OperationID != input("1").Binding.OperationID) {
@@ -390,7 +390,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 					return nil
 				})
 			}
-			c, err := s.ContinueConversation(ctx, w, input("1"), guard)
+			c, err := continued(s, ctx, w, input("1"), guard)
 			if where == "admit-io" {
 				if c == nil || err == nil || len(b.prepares) != 0 {
 					t.Fatal(c, err)
@@ -450,7 +450,7 @@ func TestRetainedContinuationWithdrawalAfterFinalGuardPreventsSend(t *testing.T)
 		w.withdrawn.Store(true)
 		return nil
 	}
-	c, err := s.ContinueConversation(ctx, w, input("1"), guard)
+	c, err := continued(s, ctx, w, input("1"), guard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -520,7 +520,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 				}
 				return nil // Deliberately ignore the later capability refusal.
 			}
-			c, err := s.ContinueConversation(ctx, witness, input("1"), authorize)
+			c, err := continued(s, ctx, witness, input("1"), authorize)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -549,4 +549,20 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+// continued keeps the operation's value shape for the cases: a refused queueing
+// still owns its conversation.
+func continued(s *Service, ctx context.Context, witness port.HistoryPredecessor, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+	out, err := s.ContinueConversation(ctx, ContinueConversationCommand{Witness: witness, Input: input, Authorization: authorization})
+	if out == nil {
+		if err == nil {
+			panic("no conversation without a refusal")
+		}
+		return nil, err
+	}
+	if out.Conversation == nil {
+		panic("result without a conversation")
+	}
+	return out.Conversation, err
 }

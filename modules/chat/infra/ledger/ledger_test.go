@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 )
 

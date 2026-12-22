@@ -618,7 +618,7 @@ func TestReadIntentStagedTurnKeepsRetirementUnsettled(t *testing.T) {
 	}
 	journal := &retirementJournal{}
 	s.deps.Journal = journal
-	if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || journal.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || journal.retireCalls != 0 {
 		t.Fatal("retired over a staged turn", err)
 	}
 }

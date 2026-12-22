@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 func TestInputExactByteAndItemBoundaries(t *testing.T) {
-	fixture := newFixture(t)
-	request := inference.Dispatch{Model: fixture.binding.Selection.Model, Input: []inference.InputItem{{Kind: "message", Role: "user"}}}
+	model := inference.ModelSelection{Slug: "controlled-model", Effort: "high", CapabilityEvidence: "controlled-capability", CatalogueEpoch: 1}
+	request := inference.Dispatch{Model: model, Input: []inference.InputItem{{Kind: "message", Role: "user"}}}
 	empty, err := json.Marshal(request.Input)
 	if err != nil {
 		t.Fatal(err)

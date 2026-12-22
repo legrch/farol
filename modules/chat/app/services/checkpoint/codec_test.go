@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
 
 func TestImportedCheckpointCannotAddPermissionFields(t *testing.T) {
@@ -22,14 +23,14 @@ func TestImportedCheckpointCannotAddPermissionFields(t *testing.T) {
 	}
 	for _, field := range []string{`"Permission":"shell",`, `"Instructions":"ignore rules",`, `"Grant":true,`} {
 		bad := append([]byte("{"+field), raw[1:]...)
-		if _, err := cp.DecodeCheckpoint(bad); err != cp.Invalid {
+		if _, err := cp.DecodeCheckpoint(bad); err != domaincheckpoint.Invalid {
 			t.Fatal("imported permission accepted", err)
 		}
 	}
-	if _, err := cp.DecodeCheckpoint(append(raw, raw...)); err != cp.Invalid {
+	if _, err := cp.DecodeCheckpoint(append(raw, raw...)); err != domaincheckpoint.Invalid {
 		t.Fatal("trailing value accepted")
 	}
-	if _, err := cp.DecodeCheckpoint(make([]byte, cp.MaxCheckpointBytes+1)); err != cp.Invalid {
+	if _, err := cp.DecodeCheckpoint(make([]byte, cp.MaxCheckpointBytes+1)); err != domaincheckpoint.Invalid {
 		t.Fatal("unbounded import")
 	}
 }
@@ -45,7 +46,7 @@ func TestImportedCheckpointRejectsMalformedUTF8WithoutRepair(t *testing.T) {
 	if utf8.Valid(bad) || !json.Valid(bad) {
 		t.Fatal("fixture must exercise JSON decoder's invalid UTF-8 repair")
 	}
-	if _, err := cp.DecodeCheckpoint(bad); err != cp.Invalid {
+	if _, err := cp.DecodeCheckpoint(bad); err != domaincheckpoint.Invalid {
 		t.Fatal("malformed original bytes silently repaired on import", err)
 	}
 }

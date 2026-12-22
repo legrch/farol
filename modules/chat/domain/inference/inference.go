@@ -1,8 +1,8 @@
-// Package inference owns bounded, explicitly selected no-tools plan inference.
-// It does not admit Browser turns, grant Computer access or create provider history.
+// Package inference holds the values, codes and pure rules of bounded,
+// explicitly selected no-tools plan inference. The application service and the
+// transport, ledger and runtime infrastructure all carry these exact values, so
+// a code keeps one identity wherever it is produced or matched.
 package inference
-
-import "context"
 
 const (
 	PlanBackend    = "chatgpt-plan-responses"
@@ -37,6 +37,8 @@ const (
 	PersistenceUnknown    Code = "INFERENCE_PERSISTENCE_UNKNOWN"
 	Cancelled             Code = "INFERENCE_CANCELLED"
 	PublicationUnknown    Code = "INFERENCE_PUBLICATION_UNKNOWN"
+	// CredentialRefreshUnknown is a possible lost token rotation.
+	CredentialRefreshUnknown Code = "INFERENCE_CREDENTIAL_REFRESH_UNKNOWN"
 )
 
 // Identity separates verified user/client/host identity from catalogue and token epochs.
@@ -105,42 +107,3 @@ type Outcome struct {
 	Code             Code
 	HTTPStatus       int
 }
-
-type Clock interface{ NowMillis() uint64 }
-
-// Deadline derives a bounded child of the caller context for every operation
-// port. The owning infrastructure supplies the clock-based implementation.
-type Deadline interface {
-	Limit(context.Context, uint64) (context.Context, context.CancelFunc, error)
-}
-type Digester interface{ Digest([]byte) (string, error) }
-type Credentials interface {
-	Acquire(context.Context, Selection) (Credential, error)
-}
-type Transport interface {
-	// Preflight performs bounded, deterministic wire validation without IO,
-	// credentials, clock reads or owner reentry. It must use the same immutable
-	// request grammar as Infer. Service supplies a detached copy of Input.
-	Preflight(Dispatch) error
-	Infer(context.Context, Credential, Dispatch) Outcome
-}
-
-// Authority pins the original consent/selection/lease. The complete callback is
-// synchronous, serialized with withdrawal, and performs no IO or owner reentry.
-// A physical delivery adapter must check this same authority before its own write.
-type Authority interface {
-	WithCurrent(context.Context, Binding, func() error) error
-}
-
-// Ledger is an extension point for the existing owning journal, not a new store.
-// Reserve must atomically consume an operation before any provider IO; uncertain
-// reservation/settlement is sticky. No implementation is silently supplied here.
-type Ledger interface {
-	Reserve(context.Context, Binding, string) (bool, error)
-	Settle(context.Context, Binding, Outcome) error
-}
-
-// Publication performs bounded in-memory publication under Authority's gate.
-// Host/socket IO belongs to the separately authorized delivery composition.
-// Any error after entry may follow a publication; it is UNKNOWN, never retried.
-type Publication interface{ Publish(Binding, Outcome) error }

@@ -41,7 +41,7 @@ func fixture() (port.InterruptedRetirementSelection, port.InterruptedRetirementO
 
 func TestSelectPreservesExactInterruptedRetirementWithoutCleanProof(t *testing.T) {
 	s, o := fixture()
-	before := handoff.Copy(*o.Head.Record)
+	before := port.CopyHandoff(*o.Head.Record)
 	p, err := Select(s, o, canonicalValidator{})
 	if err != nil || p == nil || p.Selection != s.EmptyRecoverySelection || p.ArchiveName != "chat-retired-"+s.OperationID {
 		t.Fatal(p, err)
@@ -314,7 +314,7 @@ func TestSelectRequiresCanonicalOwnerAndCopiesValidatorInput(t *testing.T) {
 			t.Fatal("missing/rejecting canonical validator accepted", p, err)
 		}
 	}
-	before := handoff.Copy(*o.Head.Record)
+	before := port.CopyHandoff(*o.Head.Record)
 	validator := validatorFunc(func(r port.HandoffRecord) error {
 		if err := handoff.ValidateRecord(r); err != nil {
 			return err

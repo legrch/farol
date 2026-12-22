@@ -100,7 +100,7 @@ func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != Refused {
 				t.Fatal("claim released", out, err)
 			}
-			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != Refused || cells.releases != 0 {
+			if ack, err := r.Acknowledge(context.Background(), RetirementAcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != Refused || cells.releases != 0 {
 				t.Fatal("ACK after a failed prepare", ack, err)
 			}
 			if r.publication != nil || cells.freezes != 1 || m.calls != c.calls {
@@ -115,14 +115,14 @@ func TestRetirementAcknowledgesOnlyItsOwnPublication(t *testing.T) {
 	s, _ := New(m)
 	cells := &retirementCells{}
 	r := cells.retirement(t, s)
-	exact := AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...))}
+	exact := RetirementAcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...))}
 	if out, err := r.Acknowledge(context.Background(), exact); out != nil || err != Refused {
 		t.Fatal("ACK before prepare", out, err)
 	}
 	if _, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); err != nil {
 		t.Fatal(err)
 	}
-	for name, cmd := range map[string]AcknowledgeCommand{
+	for name, cmd := range map[string]RetirementAcknowledgeCommand{
 		"crossed-handoff": {HandoffID: "handoff-2", ReceiptDigest: exact.ReceiptDigest},
 		"crossed-digest":  {HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)},
 		"zero-digest":     {HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("0", 64)},

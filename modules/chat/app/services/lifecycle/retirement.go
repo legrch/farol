@@ -33,11 +33,16 @@ func (s *Service) FreezeAdmissions(ctx context.Context, _ FreezeAdmissionsComman
 	return &FreezeAdmissionsResult{}, nil
 }
 
+// RetireCommand takes nothing: the retirement covers the whole owner.
+type RetireCommand struct{}
+
+type RetireResult struct{ Retirement port.CleanRetirement }
+
 // Retire freezes admission before checking the actual live registry. Busy or
 // incomplete cleanup performs no retirement IO; the frozen owner can finish only
 // its existing settlement. Once publication starts, every failed/late reply is
 // sticky uncertainty and cannot be retried or replaced by a new incarnation.
-func (s *Service) Retire(ctx context.Context) (port.CleanRetirement, error) {
+func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, error) {
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -113,7 +118,7 @@ func (s *Service) Retire(ctx context.Context) (port.CleanRetirement, error) {
 	known.Write = port.CopyRetirement(write)
 	s.revision, s.retiring = write.Revision, false
 	s.retired = &retirementProof{owner: s, receipt: known}
-	return s.retired, nil
+	return &RetireResult{Retirement: s.retired}, nil
 }
 
 type retirementResult struct {
@@ -231,7 +236,11 @@ func (Retirer) Retire(ctx context.Context, scope port.JournalScope, gate port.Ga
 	if err != nil {
 		return nil, err
 	}
-	return owner.Retire(ctx)
+	result, err := owner.Retire(ctx, RetireCommand{})
+	if err != nil {
+		return nil, err
+	}
+	return result.Retirement, nil
 }
 
 var _ port.RecoveryRetirement = Retirer{}

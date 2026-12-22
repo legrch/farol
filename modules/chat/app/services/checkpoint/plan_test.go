@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/port"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
 
-func planView(t *testing.T, f *fixture, p *cp.Prepared) (*cp.PlanMaterialization, cp.PlanView) {
+func planView(t *testing.T, f *fixture, p *cp.Prepared) (*cp.PlanMaterialization, port.PlanView) {
 	t.Helper()
 	m, err := planned(f.service, context.Background(), p, f.original.snapshot.Source.Binding)
 	if err != nil {
@@ -70,7 +72,7 @@ func TestPlanProjectionUnicodeIsStableAndDetached(t *testing.T) {
 }
 
 func TestPlanReceiptSeparatesSourceAccountOrderAndReservations(t *testing.T) {
-	makeView := func(change string) cp.PlanView {
+	makeView := func(change string) port.PlanView {
 		f := compose(t, 3)
 		b := binding()
 		pol := policy()
@@ -141,7 +143,7 @@ func TestPlanProjectionNeverDropsUnsupportedHistoricalCalls(t *testing.T) {
 		}
 	}
 	p := prepare(t, f)
-	if _, err := planned(f.service, context.Background(), p, binding()); err != cp.Invalid {
+	if _, err := planned(f.service, context.Background(), p, binding()); err != domaincheckpoint.Invalid {
 		t.Fatal("nonportable call was removed or rewritten", err)
 	}
 	f2 := compose(t, 40)

@@ -51,7 +51,7 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 		return failure(admissionsvc.Invalid)
 	}
 	var inspected error
-	err := c.service.WithCurrent(ctx, func(binding *admissionsvc.TaskBinding) error {
+	_, err := c.service.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: func(binding *admissionsvc.TaskBinding) error {
 		if binding == nil {
 			inspected = inspect(nil)
 			return inspected
@@ -61,7 +61,7 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 			ParticipantID: binding.ParticipantID, TurnID: binding.TurnID}
 		inspected = inspect(&out)
 		return inspected
-	})
+	}})
 	if inspected != nil {
 		return inspected
 	}

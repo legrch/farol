@@ -49,14 +49,20 @@ func New(owner port.BoundTurn) (*Service, error) {
 	return &Service{owner: owner, fixed: fixed}, nil
 }
 
+// WithCurrentCommand carries the one callback that reads the current binding.
+type WithCurrentCommand struct{ Inspect func(*TaskBinding) error }
+
+type WithCurrentResult struct{}
+
 // WithCurrent is a synchronous, no-IO guard. The inspect callback must be pure,
 // non-reentrant and complete under the owner's gate, including final disclosure.
-func (s *Service) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
+func (s *Service) WithCurrent(ctx context.Context, cmd WithCurrentCommand) (*WithCurrentResult, error) {
+	inspect := cmd.Inspect
 	if s == nil || s.owner == nil || ctx == nil || inspect == nil {
-		return Invalid
+		return nil, Invalid
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return nil, Cancelled
 	}
 	calls := 0
 	var rejected error
@@ -81,22 +87,22 @@ func (s *Service) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	})
 	// Broken owner callback protocol cannot turn into a successful empty read.
 	if calls != 1 {
-		return Unavailable
+		return nil, Unavailable
 	}
 	if rejected != nil {
-		return rejected
+		return nil, rejected
 	}
 	if inspected != nil {
-		return inspected
+		return nil, inspected
 	}
 	if err != nil {
 		// Raw storage/native diagnostics cannot escape this owning boundary.
-		return Unavailable
+		return nil, Unavailable
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return nil, Cancelled
 	}
-	return nil
+	return &WithCurrentResult{}, nil
 }
 
 func (s *Service) project(current *port.CurrentTurn) (*TaskBinding, error) {

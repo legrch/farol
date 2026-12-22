@@ -17,3 +17,16 @@ func TestRecordValidatorAppliesTheRecordRules(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordValidatorAppliesTheTransitionRules(t *testing.T) {
+	var digest [32]byte
+	for _, next := range []port.HandoffRecord{{}, {Version: 1, Stage: port.HandoffAcknowledged}} {
+		want := ValidateTransition(nil, digest, next)
+		if want == nil {
+			t.Fatalf("fixture %+v must be refused", next)
+		}
+		if got := (RecordValidator{}).ValidateTransition(nil, digest, next); got != want {
+			t.Fatalf("ValidateTransition = %v, want %v", got, want)
+		}
+	}
+}

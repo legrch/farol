@@ -163,7 +163,7 @@ func (s *historyResults) Read(_ context.Context, q port.ResultRead) (*port.Retai
 	v.Payload = append([]byte(nil), v.Payload...)
 	return &v, nil
 }
-func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *Successor) {
+func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *ConsumeResult) {
 	t.Helper()
 	ctx := context.Background()
 	b := binding()
@@ -173,18 +173,18 @@ func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthor
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.Capture(ctx, b, "handoff", &fixtureOrigin{receipt: receipt})
+	p, err := captured(s, ctx, b, "handoff", &fixtureOrigin{receipt: receipt})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := s.Acknowledge(ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(s, ctx, port.HandoffACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := observe(ctx, s, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
-	next, err := s.Consume(ctx, *p, consumption())
+	next, err := consumeOnce(s, ctx, *p, consumption())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 	r, s, _, results, next := historyFixture(t)
 	results.hook = func() {
 		b := next.History.anchor.Consumption.NextBinding
-		if _, err := next.History.owner.Capture(context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
+		if _, err := captured(next.History.owner, context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
 			t.Fatal(err)
 		}
 	}

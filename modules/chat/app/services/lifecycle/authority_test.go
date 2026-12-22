@@ -16,7 +16,7 @@ type sendAuthorizationFunc = port.SendAuthorization
 func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i port.ConversationInput, a port.SendAuthorization, direct bool) (*Conversation, error) {
 	t.Helper()
 	if direct {
-		return s.CreateConversationAuthorized(ctx, i, a)
+		return createAuthorized(s, ctx, i, a)
 	}
 	return promoteAuthorized(ctx, s, admit(t, s, "1"), i, a)
 }
@@ -287,7 +287,7 @@ func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) 
 func TestCreateAuthorizationNilRefusedBeforeAdmission(t *testing.T) {
 	s, b, j, _ := conversationOwner(t)
 	writes := j.count()
-	c, err := s.CreateConversationAuthorized(context.Background(), input("1"), nil)
+	c, err := createAuthorized(s, context.Background(), input("1"), nil)
 	if c != nil || err != Invalid || j.count() != writes || len(s.handles) != 0 || len(b.prepares) != 0 || len(b.verifies) != 0 || len(b.sent) != 0 {
 		t.Fatal("nil guard admitted or made effects", c, err)
 	}
@@ -307,7 +307,7 @@ func TestAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 				var c *Conversation
 				var err error
 				if direct {
-					c, err = s.CreateConversationAuthorized(ctx, i, a)
+					c, err = createAuthorized(s, ctx, i, a)
 				} else {
 					c, err = stageConversation(ctx, s, h, i, a)
 				}
@@ -340,7 +340,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 			}
 		}
 	}
-	c, err := s.CreateConversationAuthorized(ctx, i, original)
+	c, err := createAuthorized(s, ctx, i, original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 		replacements++
 		return Unavailable
 	})
-	replay, err := s.CreateConversationAuthorized(ctx, i, replacement)
+	replay, err := createAuthorized(s, ctx, i, replacement)
 	if err != nil || replay != c || j.count() != writes || calls != 0 || replacements != 0 {
 		t.Fatal("replay changed admission or invoked authority", err)
 	}
@@ -360,7 +360,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 		t.Fatal("replay replaced guard", err)
 	}
 	writes = j.count()
-	if replay, err := s.CreateConversationAuthorized(ctx, i, replacement); err != nil || replay != c || j.count() != writes || calls != 1 || replacements != 0 || len(b.sent) != 1 {
+	if replay, err := createAuthorized(s, ctx, i, replacement); err != nil || replay != c || j.count() != writes || calls != 1 || replacements != 0 || len(b.sent) != 1 {
 		t.Fatal("post-send replay replaced guard or dispatched", err)
 	}
 }
@@ -373,7 +373,7 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 			a := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error { return Unavailable })
 			create := func(guard bool, in port.ConversationInput) (*Conversation, error) {
 				if guard {
-					return s.CreateConversationAuthorized(ctx, in, a)
+					return createAuthorized(s, ctx, in, a)
 				}
 				return createOn(s, ctx, in)
 			}
@@ -404,7 +404,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	calls := 0
-	c, err := s.CreateConversationAuthorized(ctx, i, sendAuthorizationFunc(func(context.Context, port.SendCurrent) error {
+	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, port.SendCurrent) error {
 		calls++
 		return Unavailable
 	}))
@@ -418,4 +418,20 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	if err != nil || view == nil || !view.HasResult || view.Result.Outcome != turn.Failed || view.Result.Code != "SEND_NOT_SENT" || calls != 1 || len(b.sent) != 0 {
 		t.Fatal("low-level Send bypassed guard or lost classification", view, err)
 	}
+}
+
+// createAuthorized keeps the operation's value shape for the cases: a refused
+// queueing still owns its conversation.
+func createAuthorized(s *Service, ctx context.Context, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+	out, err := s.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
+	if out == nil {
+		if err == nil {
+			panic("no conversation without a refusal")
+		}
+		return nil, err
+	}
+	if out.Conversation == nil {
+		panic("result without a conversation")
+	}
+	return out.Conversation, err
 }
