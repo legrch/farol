@@ -43,11 +43,20 @@ func New(service resolver) *Contract {
 	return &Contract{service: service}
 }
 
+// detached copies what the service may read. It refuses a longer value by its
+// length alone, so that one is not copied.
+func detached(raw []byte, limit int) []byte {
+	if len(raw) > limit {
+		return raw
+	}
+	return bytes.Clone(raw)
+}
+
 func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
-	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: bytes.Clone(in.Config), Selection: bytes.Clone(in.Selection)})
+	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: detached(in.Config, app.MaxPolicyBytes), Selection: detached(in.Selection, app.MaxSelectionBytes)})
 	if ctx.Err() != nil || err != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}

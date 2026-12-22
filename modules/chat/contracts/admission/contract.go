@@ -61,8 +61,12 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	if c == nil || c.service == nil || inspect == nil {
 		return failure(admissionsvc.Invalid)
 	}
+	calls := 0
 	var inspected error
 	_, err := c.service.WithCurrent(ctx, admissionsvc.WithCurrentCommand{Inspect: func(binding *admissionsvc.TaskBinding) error {
+		if calls++; calls != 1 {
+			return admissionsvc.Unavailable
+		}
 		if binding == nil {
 			inspected = inspect(nil)
 			return inspected
@@ -78,6 +82,10 @@ func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) er
 	}
 	if err != nil {
 		return failure(err)
+	}
+	// Success is one completed inspection, whatever the owner reports.
+	if calls != 1 {
+		return failure(admissionsvc.Unavailable)
 	}
 	return nil
 }

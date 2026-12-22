@@ -19,7 +19,12 @@ func CataloguePolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrow
 	for name, harness := range mapped.Harnesses {
 		models := make(map[string]conversation.ConfiguredModel, len(harness.Models))
 		for alias, model := range harness.Models {
-			models[alias] = conversation.ConfiguredModel{Model: model.Model, DefaultEffort: model.DefaultEffort}
+			published := conversation.ConfiguredModel{Model: model.Model}
+			if model.DefaultEffort != nil {
+				effort := *model.DefaultEffort
+				published.DefaultEffort = &effort
+			}
+			models[alias] = published
 		}
 		out.Harnesses[name] = conversation.ModelHarnessPolicy{DefaultModel: harness.DefaultModel, Models: models}
 	}

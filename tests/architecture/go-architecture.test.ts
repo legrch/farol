@@ -2748,9 +2748,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       {
         [`${published}/contract.go`]: `package turn\nimport "${prefix}${imported}"\n${body}\n`,
         [`${service}/create.go`]:
-          "package turn\ntype Service struct{}\ntype Handle struct{}\ntype Command struct{}\ntype Result struct{}\n",
+          'package turn\ntype Service struct{}\ntype Handle struct{}\ntype Command struct{}\ntype Result struct{ Handle *Handle }\nfunc (h *Handle) Current() bool { return true }\nconst Busy Code = "busy"\ntype Code string\ntype Refused struct{}\nfunc (r Refused) Error() string { return "" }\n',
         [`${consent}/reader.go`]:
-          "package consent\ntype Reader struct{}\nfunc NewReader() *Reader { return nil }\n",
+          "package consent\ntype Reader struct{}\nfunc NewReader() *Reader { return nil }\ntype Policy struct{}\nfunc (Policy) Select() {}\ntype Gate struct{}\nfunc Open() *Gate { return nil }\n",
         [`${flat}/policy.go`]: "package port\ntype Clock struct{}\n",
         [`${repo}/journal.go`]: "package repo\ntype Key struct{}\n",
         [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
@@ -2764,6 +2764,16 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   it.each([
     ["a field", service, "type Contract struct{ service *turn.Service }"],
     ["a parameter", service, "func wrap(service *turn.Service) {}"],
+    [
+      "a capability no function builds",
+      consent,
+      "type Contract struct{ policy consent.Policy }",
+    ],
+    [
+      "a capability from another constructor",
+      consent,
+      "type Contract struct{ gate *consent.Gate }",
+    ],
     [
       "a capability variable",
       consent,
@@ -2792,6 +2802,16 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       service,
       "type Contract struct{ handle *turn.Handle }",
     ],
+    [
+      "an error",
+      service,
+      "func code(err turn.Refused) string { return err.Error() }",
+    ],
+    [
+      "a converted constant",
+      service,
+      "const Busy = string(turn.Busy)\nvar Wait, Limit = 1, len(turn.Busy)",
+    ],
     ["a bare import", service, ""],
   ])("GO_CONTRACT_SERVICE allows %s", (_name, imported, body) => {
     expect(contractFindings(imported, body)).toEqual([]);
@@ -2818,6 +2838,20 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       "type Reader interface{ Read() turn.Result }",
     ],
     ["a variable", repo, "var Default *repo.Key"],
+    ["an inferred variable", repo, "var Default = repo.Key{}"],
+    ["an inferred pointer", repo, "var Default = &repo.Key{}"],
+    ["an inferred slice", repo, "var Defaults = []repo.Key{}"],
+    [
+      "an inferred second value",
+      repo,
+      "var Size, Default = f(1, 2), repo.Key{}",
+    ],
+    ["an inferred constant", service, "const Busy = turn.Busy"],
+    [
+      "an embedded generic field",
+      service,
+      "type box[T any] struct{ Value T }\ntype Response struct{ box[turn.Result] }",
+    ],
   ])(
     "GO_CONTRACT_SERVICE refuses an internal type published as %s",
     (_name, imported, body) => {

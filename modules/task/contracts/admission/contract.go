@@ -45,8 +45,12 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(*Binding) error
 	if c == nil || c.controller == nil || inspect == nil {
 		return &Failure{"TASK_UNAVAILABLE"}
 	}
+	calls := 0
 	var inspected error
 	err := c.controller.WithCurrent(ctx, func(current *task.CurrentBinding) error {
+		if calls++; calls != 1 {
+			return task.ErrUnavailable
+		}
 		var out *Binding
 		if current != nil {
 			out = &Binding{OwnerID: current.OwnerID, SessionID: current.SessionID, TaskID: current.TaskID,
@@ -56,7 +60,12 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(*Binding) error
 		return inspected
 	})
 	if err == nil {
-		return nil
+		// Success is one completed inspection that the consumer accepted,
+		// whatever the owner made of its answer.
+		if calls != 1 {
+			return &Failure{"TASK_UNAVAILABLE"}
+		}
+		return inspected
 	}
 	if inspected != nil && errors.Is(err, inspected) {
 		return inspected

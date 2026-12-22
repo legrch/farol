@@ -132,3 +132,18 @@ func TestChangedResponsesDoNotReachWhatTheServiceHolds(t *testing.T) {
 		t.Fatalf("held %q %q %q %v %+v", held.effort, configError, effort, available, held.view.Catalogue.Models[0])
 	}
 }
+
+// A value beyond the service's limit is refused by its length, so the contract
+// does not copy it first.
+func TestOversizedValuesAreNotCopied(t *testing.T) {
+	config, selection, catalogue := make([]byte, app.MaxPolicyBytes+1), make([]byte, app.MaxSelectionBytes+1), make([]byte, app.MaxCatalogueBytes+1)
+	held := &retaining{}
+	_, _ = contract.New(held).Resolve(context.Background(), contract.Request{Config: config, Selection: selection})
+	if &held.query.Config[0] != &config[0] || &held.query.Selection[0] != &selection[0] {
+		t.Fatal("an oversized request was copied")
+	}
+	_, _ = contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Config: config, Catalogue: catalogue})
+	if &held.described.Config[0] != &config[0] || &held.described.Catalogue[0] != &catalogue[0] {
+		t.Fatal("an oversized catalogue was copied")
+	}
+}
