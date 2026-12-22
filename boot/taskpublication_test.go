@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -967,7 +968,7 @@ func publishedJoin(p *taskPublicationFixture, m *wire.TaskCodexSource, approval 
 
 func publishedApproval(t *testing.T, p *taskPublicationFixture) authority.Approval {
 	t.Helper()
-	approval, err := parseDesktopApproval(p.approval, "owner", "computer")
+	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
 	if err != nil {
 		t.Fatal(err)
 	}
