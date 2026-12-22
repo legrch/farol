@@ -51,10 +51,10 @@ class FocusedAdmission(unittest.TestCase):
 
     def setUp(self):
         self.owned = POLICY["packages"][1]
-        file = self.owned["files"][0]
+        files = [{"path": file} for file in self.owned["files"]]
         self.plan = {"kind": "affected-plan-only", "status": "PLAN_ONLY", "executionAllowed": False,
-                     "acceptance": False, "broadened": [], "selected": [{"path": file}, {"path": "tests/unit/a.test.ts"}],
-                     "changes": {"paths": [{"path": file}]}, "mandatoryFinalGates": ["ci", "native/package"]}
+                     "acceptance": False, "broadened": [], "selected": [*files, {"path": "tests/unit/a.test.ts"}],
+                     "changes": {"paths": list(files)}, "mandatoryFinalGates": ["ci", "native/package"]}
         self.suite = {"id": "node-cloud-01", "runner": "vitest", "cwd": ".", "workers": 2,
                       "timeoutMs": 300000, "files": ["tests/unit/a.test.ts", "tests/unit/unrelated.test.ts"]}
         self.cloud = {"version": 1, "scope": "cloud", "mixedSelections": [], "deferredFiles": [], "suites": [self.suite]}

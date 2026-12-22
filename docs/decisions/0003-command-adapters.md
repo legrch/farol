@@ -70,6 +70,7 @@ Ownership, by directory (each name is admitted by the checker vocabulary;
 | Desktop launcher                             | `modules/release/command/launcher` |
 | Empty-profile and preserved-profile recovery | `modules/chat/command/recovery`    |
 | Native inspection and terminal record        | `modules/chat/command/inspection`  |
+| Trusted serve launch                         | `modules/computer/command/launch`  |
 
 A family PR may choose another admitted word; the checker decides.
 
@@ -110,7 +111,10 @@ name, a duplicate name and a missing entry. `Dispatch` matches `args[0]`
 exactly, passes `args[1:]` itself (no copy, no edit) and the caller's stream
 values untouched (an `*os.File` stays an `*os.File`), returns the command's code
 unchanged, and returns `(0, false)` for no match or no arguments, so `boot`
-continues to `serve` as before. The runner adds no deadline, logging or
+answers with its usage line. `serve` is a table entry too, owned by
+`computer/command/launch`, which parses and checks the trusted launch and
+receives the Task read decode, the Shell metadata decode and the server from
+`boot`. The runner adds no deadline, logging or
 recovery: each family creates its deadline at the same event as today. An entry
 with another signature is registered through a plain forwarding function that
 passes the same values, never a stream wrapper. The table is static: `boot`

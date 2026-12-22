@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,11 +53,15 @@ type taskRuntimeTestMemory struct {
 	ops                     map[string]port.Operation
 	failFinish              bool
 	eventPublicationUnknown bool
+	unreadable              atomic.Bool
 }
 
 func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*port.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.unreadable.Load() {
+		return nil, task.ErrUnknown
+	}
 	out, ok := j.ops[id]
 	if !ok {
 		return nil, nil
@@ -66,6 +71,9 @@ func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*port.Oper
 func (j *taskRuntimeTestMemory) Read(_ context.Context, id string) (*port.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.unreadable.Load() {
+		return nil, task.ErrUnknown
+	}
 	if j.snapshot == nil {
 		return nil, nil
 	}
@@ -141,6 +149,8 @@ func (j *taskRuntimeTestMemory) Observe(_ context.Context, before port.Snapshot,
 	}
 	return nil
 }
+func (j *taskRuntimeTestMemory) Fenced() bool     { return j.unreadable.Load() }
+func (j *taskRuntimeTestMemory) Unreadable() bool { return j.unreadable.Load() }
 func (j *taskRuntimeTestMemory) Invalidate(_ context.Context, before port.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

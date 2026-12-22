@@ -175,11 +175,11 @@ func (r *rootFixture) compose(t *testing.T) {
 	if r.issuer != nil {
 		t.Fatal("root attempted to replace retained issuer")
 	}
-	ceiling, err := r.owner.ExecutionCeiling(ctx)
+	ceiling, err := connector.Borrow(r.owner).ExecutionCeiling(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding, err := r.owner.Reconnect(ctx)
+	binding, err := connector.Borrow(r.owner).Reconnect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func (r *rootFixture) compose(t *testing.T) {
 }
 
 func (r *rootFixture) reconnect() (*execution.Service, error) {
-	binding, err := r.owner.Reconnect(ctx)
+	binding, err := connector.Borrow(r.owner).Reconnect(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func (r *rootFixture) reconnect() (*execution.Service, error) {
 
 func publish(t *testing.T, f fixture) *execution.Service {
 	t.Helper()
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.root.compose(t)
@@ -237,14 +237,14 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	}); err != nil || calls != 1 {
 		t.Fatal(err, calls)
 	}
-	_, err := f.owner.Reconnect(ctx)
+	_, err := connector.Borrow(f.owner).Reconnect(ctx)
 	refused(t, err)
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.journal.publishHook = func() { close(entered); <-release }
 	done := make(chan error, 1)
-	go func() { done <- f.owner.Publish(ctx) }()
+	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
 	<-entered
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	if err := f.owner.WithCurrent(ctx, func(b *port.TaskBinding) error {
 		if b != nil {
 			t.Fatal("publishing positive")
@@ -266,7 +266,7 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	if err != nil || s != s2 {
 		t.Fatal("issuer replaced", err)
 	}
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	if f.journal.publishes.Load() != 1 {
 		t.Fatal("publication replay")
 	}
@@ -307,9 +307,9 @@ func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
 			test.change(f.journal)
-			refused(t, f.owner.Publish(ctx))
-			refused(t, f.owner.Publish(ctx))
-			_, err := f.owner.Reconnect(ctx)
+			refused(t, connector.Borrow(f.owner).Publish(ctx))
+			refused(t, connector.Borrow(f.owner).Publish(ctx))
+			_, err := connector.Borrow(f.owner).Reconnect(ctx)
 			refused(t, err)
 			if f.journal.publishes.Load() != 1 {
 				t.Fatal("unknown replayed")
@@ -353,7 +353,7 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
 			test.change(f.journal)
-			err := f.owner.Publish(ctx)
+			err := connector.Borrow(f.owner).Publish(ctx)
 			var failure *authority.Failure
 			if test.code != "" && (!errors.As(err, &failure) || failure.Retry != "never" || failure.Code != test.code) {
 				t.Fatalf("want first failure %s, got %v", test.code, err)
@@ -383,7 +383,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 			f.guard.current = false
 		}
 	}
-	err := f.owner.Publish(ctx)
+	err := connector.Borrow(f.owner).Publish(ctx)
 	var failure *authority.Failure
 	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
 		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
@@ -396,7 +396,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = owner.Resume(ctx)
+	err = connector.Borrow(owner).Resume(ctx)
 	if kernel.Of(err) != kernel.Refused || errors.As(err, &failure) && failure.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("a read-only resume failure claimed a possible publication", err)
 	}
@@ -406,7 +406,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
 		t.Fatal(err)
 	}
-	if err = owner.Resume(ctx); err != error(own) {
+	if err = connector.Borrow(owner).Resume(ctx); err != error(own) {
 		t.Fatal("a marked unknown resume error was reclassified", err)
 	}
 
@@ -418,7 +418,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = owner.Resume(ctx); kernel.Of(err) != kernel.Refused {
+	if err = connector.Borrow(owner).Resume(ctx); kernel.Of(err) != kernel.Refused {
 		t.Fatal("resume readback mismatch stopped being a refusal", err)
 	}
 }
@@ -447,10 +447,10 @@ func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = other.Reconnect(ctx)
+		_, err = connector.Borrow(other).Reconnect(ctx)
 		refused(t, err)
-		refused(t, other.Publish(ctx))
-		_, err = other.Reconnect(ctx)
+		refused(t, connector.Borrow(other).Publish(ctx))
+		_, err = connector.Borrow(other).Reconnect(ctx)
 		refused(t, err)
 	}
 }
@@ -460,13 +460,13 @@ func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *tes
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.journal.publishHook = func() { close(entered); <-release }
 	done := make(chan error, 1)
-	go func() { done <- f.owner.Publish(ctx) }()
+	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
 	<-entered
 	f.journal.withdrawHook = func() {
-		_, err := f.owner.Reconnect(ctx)
+		_, err := connector.Borrow(f.owner).Reconnect(ctx)
 		refused(t, err) // No owner gate held by journal call.
 	}
-	refused(t, f.owner.Withdraw(ctx)) // Publication has not yet reached the journal.
+	refused(t, connector.Borrow(f.owner).Withdraw(ctx)) // Publication has not yet reached the journal.
 	close(release)
 	// The withdrawal fenced the owner, but the journal acknowledged the late
 	// write, so the publication outcome is unknown, never a clean refusal.
@@ -476,10 +476,10 @@ func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *tes
 	if f.journal.p == nil {
 		t.Fatal("fixture did not model late commit")
 	}
-	_, err := f.owner.Reconnect(ctx)
+	_, err := connector.Borrow(f.owner).Reconnect(ctx)
 	refused(t, err)
-	refused(t, f.owner.Publish(ctx))
-	refused(t, f.owner.Withdraw(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Withdraw(ctx))
 	if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 1 {
 		t.Fatal("late commit replayed")
 	}
@@ -493,14 +493,14 @@ func TestWithdrawalFailureAndRevokedParticipantRefuseExistingLease(t *testing.T)
 		if failed {
 			f.journal.withdrawErr = errors.New("withdraw lost ACK")
 		}
-		err := f.owner.Withdraw(ctx)
+		err := connector.Borrow(f.owner).Withdraw(ctx)
 		if failed {
 			refused(t, err)
 		} else if err != nil {
 			t.Fatal(err)
 		}
 		refused(t, observe(l))
-		_, err = f.owner.Reconnect(ctx)
+		_, err = connector.Borrow(f.owner).Reconnect(ctx)
 		refused(t, err)
 		if f.journal.withdrawals.Load() != 1 {
 			t.Fatal("revocation replay")
@@ -530,7 +530,7 @@ func TestHostAndSettingsFenceCannotRecoverSameOwner(t *testing.T) {
 			f.guard.change(change)
 			refused(t, observe(l))
 			f.guard.change(func(g *guard) { g.host = f.launch.Host; g.current = true; g.err = nil })
-			_, err := f.owner.Reconnect(ctx)
+			_, err := connector.Borrow(f.owner).Reconnect(ctx)
 			refused(t, err)
 			refused(t, observe(l))
 		})
@@ -597,12 +597,12 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 		r := &reader{hook: func() {
 			if fence {
 				f.guard.change(func(g *guard) { g.current = false })
-			} else if err := f.owner.Withdraw(ctx); err != nil {
+			} else if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
 				t.Fatal(err)
 			}
 		}}
 		w := workspace.New(l, r, f.clock)
-		out, err := w.Read(ctx, workspace.ReadRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: "provider-body-is-only-correlation", WorkspaceID: "work", RelativePath: "README.md"})
+		out, err := w.Read(ctx, workspace.ReadQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: "provider-body-is-only-correlation", WorkspaceID: "work", RelativePath: "README.md"})
 		if out != nil || r.reads != 1 {
 			t.Fatal("refused bytes disclosed or IO replayed")
 		}
@@ -627,7 +627,7 @@ func TestAccessBeforeOwnerGateAndDisclosureSerializesWithdrawal(t *testing.T) {
 	}()
 	<-entered
 	started, done := make(chan struct{}), make(chan error, 1)
-	go func() { close(started); done <- f.owner.Withdraw(ctx) }()
+	go func() { close(started); done <- connector.Borrow(f.owner).Withdraw(ctx) }()
 	<-started
 	select {
 	case err := <-done:
@@ -666,8 +666,8 @@ func TestMissingGuardAndCancelledPublicationFailClosed(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	refused(t, f.owner.Publish(cancelled))
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(cancelled))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	if f.journal.publishes.Load() != 0 {
 		t.Fatal("cancelled dispatch")
 	}
@@ -707,7 +707,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := s.Publish(ctx); err != nil {
+			if err := connector.Borrow(s).Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
 			broken.Store(true)
@@ -717,7 +717,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 				t.Fatal("consumer inspected twice")
 			}
 			broken.Store(false)
-			_, err = s.Reconnect(ctx)
+			_, err = connector.Borrow(s).Reconnect(ctx)
 			refused(t, err)
 		})
 	}
@@ -726,18 +726,18 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 func TestGuardFenceDuringPublicationCannotActivate(t *testing.T) {
 	f := newFixture(t)
 	f.journal.publishHook = func() { f.guard.change(func(g *guard) { g.current = false }) }
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	f.guard.change(func(g *guard) { g.current = true })
-	_, err := f.owner.Reconnect(ctx)
+	_, err := connector.Borrow(f.owner).Reconnect(ctx)
 	refused(t, err)
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	if f.journal.publishes.Load() != 1 {
 		t.Fatal("stale host replayed")
 	}
 
 	f = newFixture(t)
 	f.guard.change(func(g *guard) { g.current = false })
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 	if f.journal.publishes.Load() != 0 {
 		t.Fatal("stale host published")
 	}
@@ -755,7 +755,7 @@ func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 	if err := f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return sentinel }); !errors.Is(err, sentinel) {
 		t.Fatal("consumer error lost", err)
 	}
-	if _, err := f.owner.Reconnect(ctx); err != nil {
+	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
 		t.Fatal("consumer refusal withdrew owner", err)
 	}
 }
@@ -770,7 +770,7 @@ func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			if err := f.owner.Publish(ctx); err == nil {
+			if err := connector.Borrow(f.owner).Publish(ctx); err == nil {
 				known.Add(1)
 			}
 		}()
@@ -780,27 +780,27 @@ func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
 	if known.Load() != 1 || f.journal.publishes.Load() != 1 {
 		t.Fatal("duplicate original", known.Load(), f.journal.publishes.Load())
 	}
-	if _, err := f.owner.Reconnect(ctx); err != nil {
+	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testing.T) {
 	f := newFixture(t)
-	if ceiling, err := f.owner.ExecutionCeiling(ctx); ceiling != nil || err == nil {
+	if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
 		t.Fatal("pending owner exported ceiling", err)
 	}
 	f.journal.publishHook = func() {
-		if ceiling, err := f.owner.ExecutionCeiling(ctx); ceiling != nil || err == nil {
+		if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
 			t.Fatal("publishing owner exported ceiling", err)
 		}
 	}
 	s := publish(t, f)
-	original, err := f.owner.ExecutionCeiling(ctx)
+	original, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	copy, err := f.owner.ExecutionCeiling(ctx)
+	copy, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -808,11 +808,11 @@ func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testi
 	copy.Participant.Grant.Capabilities[0] = authority.NetworkUse
 	copy.Approval.Workspaces[0].Root = "/"
 	copy.Approval.Capabilities[0] = authority.NetworkUse
-	current, err := f.owner.ExecutionCeiling(ctx)
+	current, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
 	if err != nil || !reflect.DeepEqual(original, current) {
 		t.Fatal("exported ceiling mutated owner", err)
 	}
-	binding, err := f.owner.Reconnect(ctx)
+	binding, err := connector.Borrow(f.owner).Reconnect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -826,10 +826,10 @@ func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testi
 	if !authority.SameParticipantCeiling(l.Participant(), original.Participant) {
 		t.Fatal("exported ceiling mutated issuer")
 	}
-	if err := f.owner.Withdraw(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if ceiling, err := f.owner.ExecutionCeiling(ctx); ceiling != nil || err == nil {
+	if ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx); ceiling != nil || err == nil {
 		t.Fatal("withdrawn owner exported ceiling", err)
 	}
 	refused(t, observe(l))
@@ -865,7 +865,7 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 			t.Fatal("withdrawal persistence under owner gate")
 		}
 	}
-	if err := owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -878,7 +878,7 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 	}); err != nil || calls != 1 {
 		t.Fatal("inspection count", calls, err)
 	}
-	if err := owner.Withdraw(ctx); err != nil {
+	if err := connector.Borrow(owner).Withdraw(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if gate.held.Load() {
@@ -913,23 +913,23 @@ func (j *resumingJournal) ResumeConnector(_ context.Context, v port.ConnectorLau
 func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	f := newFixture(t)
 	r := &resumingJournal{journal: f.journal}
-	if err := f.owner.Release(ctx); err == nil {
+	if err := connector.Borrow(f.owner).Release(ctx); err == nil {
 		t.Fatal("released before a known publication")
 	}
 	first, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, f.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = first.Publish(ctx); err != nil {
+	if err = connector.Borrow(first).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err = first.Release(ctx); err != nil || f.journal.withdrawals.Load() != 0 || f.journal.revoked {
+	if err = connector.Borrow(first).Release(ctx); err != nil || f.journal.withdrawals.Load() != 0 || f.journal.revoked {
 		t.Fatal("release wrote or revoked", err)
 	}
-	if _, err = first.Reconnect(ctx); err == nil {
+	if _, err = connector.Borrow(first).Reconnect(ctx); err == nil {
 		t.Fatal("released owner stayed live")
 	}
-	if err = first.Release(ctx); err == nil {
+	if err = connector.Borrow(first).Release(ctx); err == nil {
 		t.Fatal("released twice")
 	}
 	f.clock.advance(time.Minute) // renewal changes time, not the seal
@@ -940,29 +940,29 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = second.Resume(ctx); err != nil || f.journal.publishes.Load() != 1 || r.resumes.Load() != 1 {
+	if err = connector.Borrow(second).Resume(ctx); err != nil || f.journal.publishes.Load() != 1 || r.resumes.Load() != 1 {
 		t.Fatal("resume", err, f.journal.publishes.Load(), r.resumes.Load())
 	}
-	binding, err := second.Reconnect(ctx)
+	binding, err := connector.Borrow(second).Reconnect(ctx)
 	if err != nil || binding.ParticipantID != f.launch.Participant.ParticipantID || binding.TurnID != "next-correlation" {
 		t.Fatal("resumed binding", binding, err)
 	}
-	if err = second.Withdraw(ctx); err != nil || !f.journal.revoked {
+	if err = connector.Borrow(second).Withdraw(ctx); err != nil || !f.journal.revoked {
 		t.Fatal("withdraw of a resumed owner did not revoke", err)
 	}
 	third, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = third.Resume(ctx); err == nil {
+	if err = connector.Borrow(third).Resume(ctx); err == nil {
 		t.Fatal("revoked participant resumed")
 	}
-	if _, err = third.Reconnect(ctx); err == nil {
+	if _, err = connector.Borrow(third).Reconnect(ctx); err == nil {
 		t.Fatal("failed resume exposed liveness")
 	}
 
 	g := newFixture(t)
-	if err = g.owner.Publish(ctx); err != nil {
+	if err = connector.Borrow(g.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	g.journal.changeResult = func(v *port.ConnectorPublication) { v.OriginalPublished = true }
@@ -970,14 +970,14 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = crossed.Resume(ctx); err == nil {
+	if err = connector.Borrow(crossed).Resume(ctx); err == nil {
 		t.Fatal("original publication readback accepted as a resume")
 	}
 	plain, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = plain.Resume(ctx); err == nil {
+	if err = connector.Borrow(plain).Resume(ctx); err == nil {
 		t.Fatal("resume without the journal capability")
 	}
 }
@@ -991,9 +991,9 @@ func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testin
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.journal.publishHook = func() { close(entered); <-release }
 	done := make(chan error, 1)
-	go func() { done <- f.owner.Publish(ctx) }()
+	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
 	<-entered
-	refused(t, f.owner.Withdraw(ctx))
+	refused(t, connector.Borrow(f.owner).Withdraw(ctx))
 	close(release)
 	err := <-done
 	var first *authority.Failure
@@ -1004,7 +1004,7 @@ func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testin
 
 func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	c, cancel := context.WithCancel(ctx)
@@ -1017,7 +1017,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 		t.Fatal("cancelled request", inspected, err)
 	}
 	f.guard.check = nil
-	if binding, err := f.owner.Reconnect(ctx); err != nil || binding == nil {
+	if binding, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil || binding == nil {
 		t.Fatal("a cancelled request revoked the live owner", err)
 	}
 	// Lost host authority stays terminal, whoever asks.
@@ -1030,7 +1030,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 // A cancellation never hides a host lost in the same check.
 func TestCancellationDoesNotHideALostHost(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	c, cancel := context.WithCancel(ctx)
@@ -1039,7 +1039,7 @@ func TestCancellationDoesNotHideALostHost(t *testing.T) {
 	refused(t, f.owner.WithCurrent(c, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
 	f.guard.check = nil
 	f.guard.change(func(g *guard) { g.current = true })
-	if binding, err := f.owner.Reconnect(ctx); err == nil || binding != nil {
+	if binding, err := connector.Borrow(f.owner).Reconnect(ctx); err == nil || binding != nil {
 		t.Fatal("a lost host was reopened")
 	}
 }
@@ -1051,10 +1051,10 @@ func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
 	c, cancel := context.WithCancel(ctx)
 	defer cancel()
 	f.guard.check = cancel
-	refused(t, f.owner.Publish(c))
+	refused(t, connector.Borrow(f.owner).Publish(c))
 	f.guard.check = nil
 	if f.journal.publishes.Load() != 0 {
 		t.Fatal("cancelled dispatch")
 	}
-	refused(t, f.owner.Publish(ctx))
+	refused(t, connector.Borrow(f.owner).Publish(ctx))
 }

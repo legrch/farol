@@ -77,7 +77,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
-      "amount": 12
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -101,7 +101,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
+      "amount": 32
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -893,11 +893,6 @@
     },
     {
       "code": "GO_CATCH_ALL_NAME",
-      "file": "modules/chat/domain/modelselection/types.go",
-      "detail": "Catch-all production file name: types"
-    },
-    {
-      "code": "GO_CATCH_ALL_NAME",
       "file": "modules/task/app/services/currentsource/types.go",
       "detail": "Catch-all production file name: types"
     },
@@ -993,58 +988,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/capabilities/archive/retiredempty.go",
-      "detail": "File name outside the admitted vocabulary: retiredempty"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/port/accountapproval.go",
-      "detail": "File name outside the admitted vocabulary: accountapproval"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/port/emptyrecovery.go",
-      "detail": "File name outside the admitted vocabulary: emptyrecovery"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/port/interruptedretirement.go",
-      "detail": "File name outside the admitted vocabulary: interruptedretirement"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/port/modelpolicy.go",
-      "detail": "File name outside the admitted vocabulary: modelpolicy"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/services/contextcheckpoint/results.go",
-      "detail": "File name outside the admitted vocabulary: results"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/app/services/handoff/historypredecessor.go",
-      "detail": "File name outside the admitted vocabulary: historypredecessor"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/chat/app/services/inference/credentials.go",
       "detail": "File name outside the admitted vocabulary: credentials"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/domain/contextbudget/group.go",
-      "detail": "File name outside the admitted vocabulary: group"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/domain/contextbudget/value.go",
-      "detail": "File name outside the admitted vocabulary: value"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/browser/adapter.go",
-      "detail": "File name outside the admitted vocabulary: adapter"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1053,53 +998,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/gate/mutex.go",
-      "detail": "File name outside the admitted vocabulary: mutex"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/acknowledgedinspection.go",
-      "detail": "File name outside the admitted vocabulary: acknowledgedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/archivedinspection.go",
-      "detail": "File name outside the admitted vocabulary: archivedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/chat/infra/repos/handoff/closedinspection.go",
       "detail": "File name outside the admitted vocabulary: closedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/closedinspectionnative.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/closedinspectionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/closedlease.go",
-      "detail": "File name outside the admitted vocabulary: closedlease"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/native.go",
-      "detail": "File name outside the admitted vocabulary: native"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/preservationnative.go",
-      "detail": "File name outside the admitted vocabulary: preservationnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/repos/handoff/preservationunsupported.go",
-      "detail": "File name outside the admitted vocabulary: preservationunsupported"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1160,56 +1060,6 @@
       "code": "GO_FILE_WORD",
       "file": "modules/chat/infra/repos/lifecycle/preservationunsupported.go",
       "detail": "File name outside the admitted vocabulary: preservationunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/closedinspection.go",
-      "detail": "File name outside the admitted vocabulary: closedinspection"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/closedinspectionnative.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/closedinspectionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: closedinspectionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/closedlease.go",
-      "detail": "File name outside the admitted vocabulary: closedlease"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/native.go",
-      "detail": "File name outside the admitted vocabulary: native"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/preservationnative.go",
-      "detail": "File name outside the admitted vocabulary: preservationnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/preservationunsupported.go",
-      "detail": "File name outside the admitted vocabulary: preservationunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/retirednative.go",
-      "detail": "File name outside the admitted vocabulary: retirednative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/retiredunsupported.go",
-      "detail": "File name outside the admitted vocabulary: retiredunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/chat/infra/results/unavailable.go",
-      "detail": "File name outside the admitted vocabulary: unavailable"
     },
     {
       "code": "GO_FILE_WORD",
@@ -1698,93 +1548,13 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/browse/list.go",
-      "detail": "Service.Inspect must take (context.Context, InspectCommand or InspectQuery) and return (*InspectResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/health.go",
-      "detail": "Service.ConfirmOwnerStop must take (context.Context, ConfirmOwnerStopCommand or ConfirmOwnerStopQuery) and return (*ConfirmOwnerStopResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/health.go",
-      "detail": "Service.ObserveOwnerStoppedHealth must take (context.Context, ObserveOwnerStoppedHealthCommand or ObserveOwnerStoppedHealthQuery) and return (*ObserveOwnerStoppedHealthResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.ExecutionCeiling must take (context.Context, ExecutionCeilingCommand or ExecutionCeilingQuery) and return (*ExecutionCeilingResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.Publish must take (context.Context, PublishCommand or PublishQuery) and return (*PublishResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.Reconnect must take (context.Context, ReconnectCommand or ReconnectQuery) and return (*ReconnectResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.Release must take (context.Context, ReleaseCommand or ReleaseQuery) and return (*ReleaseResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.Resume must take (context.Context, ResumeCommand or ResumeQuery) and return (*ResumeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/connector/service.go",
       "detail": "Service.WithCurrent must take (context.Context, WithCurrentCommand or WithCurrentQuery) and return (*WithCurrentResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.Withdraw must take (context.Context, WithdrawCommand or WithdrawQuery) and return (*WithdrawResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.WithdrawOriginalStop must take (context.Context, WithdrawOriginalStopCommand or WithdrawOriginalStopQuery) and return (*WithdrawOriginalStopResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/verification.go",
-      "detail": "Service.BeginCatalogueVerification must take (context.Context, BeginCatalogueVerificationCommand or BeginCatalogueVerificationQuery) and return (*BeginCatalogueVerificationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/verification.go",
-      "detail": "Service.BeginVerification must take (context.Context, BeginVerificationCommand or BeginVerificationQuery) and return (*BeginVerificationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/verification.go",
-      "detail": "Service.CheckVerificationChallenge must take (context.Context, CheckVerificationChallengeCommand or CheckVerificationChallengeQuery) and return (*CheckVerificationChallengeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/verification.go",
-      "detail": "Service.CurrentVerification must take (context.Context, CurrentVerificationCommand or CurrentVerificationQuery) and return (*CurrentVerificationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/verification.go",
-      "detail": "Service.RecordVerification must take (context.Context, RecordVerificationCommand or RecordVerificationQuery) and return (*RecordVerificationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/execution/service.go",
       "detail": "Service.Admit must take (context.Context, AdmitCommand or AdmitQuery) and return (*AdmitResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/execution/service.go",
-      "detail": "Service.AdmitCatalogue must take (context.Context, AdmitCatalogueCommand or AdmitCatalogueQuery) and return (*AdmitCatalogueResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -1855,16 +1625,6 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/mutation/scratchcleanup.go",
       "detail": "Application type ScratchCleanupResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/observation/service.go",
-      "detail": "Application type Request uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/observation/service.go",
-      "detail": "Service.Assess must take (context.Context, AssessCommand or AssessQuery) and return (*AssessResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -1955,146 +1715,6 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/terminal.go",
       "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/port.go",
-      "detail": "Application type EditRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/port.go",
-      "detail": "Application type Response uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.ACK must take (context.Context, ACKCommand or ACKQuery) and return (*ACKResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.Begin must take (context.Context, BeginCommand or BeginQuery) and return (*BeginResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.Execute must take (context.Context, ExecuteCommand or ExecuteQuery) and return (*ExecuteResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.FreezeForRetirement must take (context.Context, FreezeForRetirementCommand or FreezeForRetirementQuery) and return (*FreezeForRetirementResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.Observe must take (context.Context, ObserveCommand or ObserveQuery) and return (*ObserveResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/settingsdelivery/service.go",
-      "detail": "Service.Offer must take (context.Context, OfferCommand or OfferQuery) and return (*OfferResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/bootstrap.go",
-      "detail": "Application type BootstrapRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/bootstrap.go",
-      "detail": "Application type BootstrapResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/bootstrap.go",
-      "detail": "Service.Bootstrap must take (context.Context, BootstrapCommand or BootstrapQuery) and return (*BootstrapResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/catalogue.go",
-      "detail": "Application type CatalogueRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/catalogue.go",
-      "detail": "Application type CatalogueResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/catalogue.go",
-      "detail": "Service.Catalogue must take (context.Context, CatalogueCommand or CatalogueQuery) and return (*CatalogueResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/context.go",
-      "detail": "Application type ContextRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/context.go",
-      "detail": "Application type ContextResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/context.go",
-      "detail": "Service.Context must take (context.Context, ContextCommand or ContextQuery) and return (*ContextResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/context.go",
-      "detail": "Service.Inspect must take (context.Context, InspectCommand or InspectQuery) and return (*InspectResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/list.go",
-      "detail": "Application type ListRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/list.go",
-      "detail": "Application type ListResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/list.go",
-      "detail": "Service.List must take (context.Context, ListCommand or ListQuery) and return (*ListResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Application type ReadRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Application type ReadResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Service.AuthorizeReadDiagnostic must take (context.Context, AuthorizeReadDiagnosticCommand or AuthorizeReadDiagnosticQuery) and return (*AuthorizeReadDiagnosticResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/read.go",
-      "detail": "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/search.go",
-      "detail": "Application type SearchRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/search.go",
-      "detail": "Application type SearchResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/workspace/search.go",
-      "detail": "Service.Search must take (context.Context, SearchCommand or SearchQuery) and return (*SearchResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -2333,46 +1953,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/capabilities/archive/retiredempty.go",
-      "detail": "Behavior without retiredempty_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/port/conversation.go",
-      "detail": "Behavior without conversation_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/port/lifecycle.go",
-      "detail": "Behavior without lifecycle_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/contextcheckpoint/codec.go",
-      "detail": "Behavior without codec_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/contextcheckpoint/materialize.go",
-      "detail": "Behavior without materialize_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/contextcheckpoint/results.go",
-      "detail": "Behavior without results_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Behavior without service_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/app/services/inference/input.go",
-      "detail": "Behavior without input_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/chat/app/services/lifecycle/browser.go",
       "detail": "Behavior without browser_test.go"
     },
@@ -2400,96 +1980,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/contracts/conversation/history.go",
       "detail": "Behavior without history_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/contextbudget/group.go",
-      "detail": "Behavior without group_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/contextbudget/select.go",
-      "detail": "Behavior without select_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/contextbudget/value.go",
-      "detail": "Behavior without value_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/modelselection/availability.go",
-      "detail": "Behavior without availability_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/modelselection/estimate.go",
-      "detail": "Behavior without estimate_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/modelselection/resolve.go",
-      "detail": "Behavior without resolve_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/domain/modelselection/types.go",
-      "detail": "Behavior without types_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/browser/mapping.go",
-      "detail": "Behavior without mapping_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/catalogue/boundary.go",
-      "detail": "Behavior without boundary_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/catalogue/evidence.go",
-      "detail": "Behavior without evidence_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/catalogue/reader.go",
-      "detail": "Behavior without reader_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/clients/planresponses/consent.go",
-      "detail": "Behavior without consent_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/clients/planresponses/json.go",
-      "detail": "Behavior without json_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/gate/mutex.go",
-      "detail": "Behavior without mutex_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/intent/digest.go",
-      "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/planruntime/prepare.go",
-      "detail": "Behavior without prepare_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/handoff/closedinspectionunsupported.go",
-      "detail": "Behavior without closedinspectionunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/repos/handoff/preservationunsupported.go",
-      "detail": "Behavior without preservationunsupported_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -2530,36 +2020,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/infra/repos/lifecycle/unsupported.go",
       "detail": "Behavior without unsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/archive.go",
-      "detail": "Behavior without archive_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/closedinspectionunsupported.go",
-      "detail": "Behavior without closedinspectionunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/preservationunsupported.go",
-      "detail": "Behavior without preservationunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/retired.go",
-      "detail": "Behavior without retired_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/retiredunsupported.go",
-      "detail": "Behavior without retiredunsupported_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/results/unavailable.go",
-      "detail": "Behavior without unavailable_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
@@ -2708,106 +2168,6 @@
     },
     {
       "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/app/services/contextcheckpoint/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/app/services/handoff/completedjourney_test.go",
-      "detail": "No completedjourney.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/app/services/inference/lifetimefuzz_test.go",
-      "detail": "No lifetimefuzz.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/app/services/inference/preflight_test.go",
-      "detail": "No preflight.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/domain/contextbudget/policy_test.go",
-      "detail": "No policy.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/domain/modelselection/boundaries_test.go",
-      "detail": "No boundaries.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/domain/modelselection/estimateprovenance_test.go",
-      "detail": "No estimateprovenance.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/domain/modelselection/selection_test.go",
-      "detail": "No selection.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/domain/modelselection/usageboundaries_test.go",
-      "detail": "No usageboundaries.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/catalogue/boundaries_test.go",
-      "detail": "No boundaries.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/catalogue/estimate_test.go",
-      "detail": "No estimate.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/clients/planresponses/composition_test.go",
-      "detail": "No composition.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/clients/planresponses/preflight_test.go",
-      "detail": "No preflight.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/clients/planresponses/preparebytes_test.go",
-      "detail": "No preparebytes.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/clients/planresponses/streamfuzz_test.go",
-      "detail": "No streamfuzz.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/handoff/acknowledgedinspectionnative_test.go",
-      "detail": "No acknowledgedinspectionnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/handoff/closedinspectioninterrupted_test.go",
-      "detail": "No closedinspectioninterrupted.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/handoff/closedinspectioninterruptednative_test.go",
-      "detail": "No closedinspectioninterruptednative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/handoff/historynative_test.go",
-      "detail": "No historynative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/repos/handoff/terminatedinspectionnative_test.go",
-      "detail": "No terminatedinspectionnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
       "file": "modules/chat/infra/repos/lifecycle/closedinspectioninterrupted_test.go",
       "detail": "No closedinspectioninterrupted.go beside this test"
     },
@@ -2835,16 +2195,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/chat/infra/repos/lifecycle/resultpublication_test.go",
       "detail": "No resultpublication.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/results/conformance_test.go",
-      "detail": "No conformance.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/chat/infra/results/metadata_test.go",
-      "detail": "No metadata.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",

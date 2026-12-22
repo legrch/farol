@@ -53,14 +53,14 @@ func (m *memoryStore) commit(c Change) SaveResult {
 type outcomePort struct {
 	executes, observes int
 	selected           Selection
-	request            EditRequest
+	request            EditInput
 	observation        Observation
-	out                *Response
+	out                *Outcome
 	err                error
 	executeHook        func()
 }
 
-func (o *outcomePort) Execute(_ context.Context, s Selection, r EditRequest) (*Response, error) {
+func (o *outcomePort) Execute(_ context.Context, s Selection, r EditInput) (*Outcome, error) {
 	o.executes++
 	o.selected = s
 	o.request = r
@@ -69,7 +69,7 @@ func (o *outcomePort) Execute(_ context.Context, s Selection, r EditRequest) (*R
 	}
 	return o.out, o.err
 }
-func (o *outcomePort) Observe(_ context.Context, s Selection, r Observation) (*Response, error) {
+func (o *outcomePort) Observe(_ context.Context, s Selection, r Observation) (*Outcome, error) {
 	o.observes++
 	o.selected = s
 	o.observation = r
@@ -95,31 +95,31 @@ func setup(t *testing.T) (*Service, *memoryStore, *outcomePort) {
 	}
 	return service, store, outcomes
 }
-func request() EditRequest {
-	return EditRequest{WorkspaceID: fixtureID("workspace"), Operation: Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []TextEdit{{OldText: "before", NewText: "after"}}}}
+func request() EditInput {
+	return EditInput{WorkspaceID: fixtureID("workspace"), Operation: Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []TextEdit{{OldText: "before", NewText: "after"}}}}
 }
 func selected(s *Service, id string) Selection {
 	return Selection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
 }
 func begin(t *testing.T, s *Service, id string) *Permit {
 	t.Helper()
-	p, err := s.Begin(context.Background(), selected(s, id), request())
+	p, err := s.begin(context.Background(), selected(s, id), request())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
-func completed(p Pending) *Response {
+func completed(p Pending) *Outcome {
 	hash := p.BeforeSHA256
-	return &Response{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
+	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
 }
 func offered(t *testing.T, s *Service, o *outcomePort, p *Permit) *Receipt {
 	t.Helper()
 	o.out = completed(p.Binding())
-	if _, err := s.Execute(context.Background(), p); err != nil {
+	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.Offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestConcurrentBeginOnePending(t *testing.T) {
 	errs := make(chan error, 32)
 	for i := range 32 {
 		wg.Go(func() {
-			p, err := s.Begin(context.Background(), selected(s, fmt.Sprintf("op-%d", i)), request())
+			p, err := s.begin(context.Background(), selected(s, fmt.Sprintf("op-%d", i)), request())
 			results <- p
 			errs <- err
 		})
@@ -166,7 +166,7 @@ func TestConcurrentBeginOnePending(t *testing.T) {
 func TestOriginalEditAndSingleConsumedAttempt(t *testing.T) {
 	s, store, o := setup(t)
 	original := request()
-	p, err := s.Begin(context.Background(), selected(s, "op"), original)
+	p, err := s.begin(context.Background(), selected(s, "op"), original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,14 +175,14 @@ func TestOriginalEditAndSingleConsumedAttempt(t *testing.T) {
 	binding.RelativePath = "changed.txt"
 	o.out = completed(p.Binding())
 	store.loadHook = func(context.Context) {
-		if !p.consumed || !reflect.DeepEqual(p.request, EditRequest{}) {
+		if !p.consumed || !reflect.DeepEqual(p.request, EditInput{}) {
 			t.Error("permit not consumed before asynchronous Load")
 		}
 	}
 	var wg sync.WaitGroup
 	errs := make(chan error, 20)
 	for range 20 {
-		wg.Go(func() { _, err := s.Execute(context.Background(), p); errs <- err })
+		wg.Go(func() { _, err := s.execute(context.Background(), p); errs <- err })
 	}
 	wg.Wait()
 	close(errs)
@@ -209,10 +209,10 @@ func TestCopiedAndCrossedPermits(t *testing.T) {
 	s, _, o := setup(t)
 	p := begin(t, s, "op")
 	copy := *p
-	_, err := s.Execute(context.Background(), &copy)
+	_, err := s.execute(context.Background(), &copy)
 	requireError(t, err, ErrConsumed)
 	other, _, _ := setup(t)
-	_, err = other.Execute(context.Background(), p)
+	_, err = other.execute(context.Background(), p)
 	requireError(t, err, ErrConsumed)
 	if o.executes != 0 {
 		t.Fatal("forged permit dispatched")
@@ -243,7 +243,7 @@ func TestBeginRefusesExistingAndStaleCAS(t *testing.T) {
 				}
 			}
 			before := clonePending(store.snapshot.Pending)
-			permit, err := s.Begin(context.Background(), selected(s, "new"), request())
+			permit, err := s.begin(context.Background(), selected(s, "new"), request())
 			if permit != nil || err == nil || o.executes != 0 {
 				t.Fatalf("admitted refusal: %v %v", permit, err)
 			}
@@ -257,7 +257,7 @@ func TestBeginRefusesExistingAndStaleCAS(t *testing.T) {
 				if s.publicationFence {
 					t.Fatal("proven refusal classified unknown")
 				}
-				if err := s.FreezeForRetirement(); err != nil {
+				if err := s.freeze(); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -295,7 +295,7 @@ func TestBeginPublicationAmbiguityNeverPermitsExecution(t *testing.T) {
 					return out, nil
 				}
 			}
-			p, err := s.Begin(context.Background(), selected(s, "op"), request())
+			p, err := s.begin(context.Background(), selected(s, "op"), request())
 			requireError(t, err, ErrFenced)
 			if p != nil {
 				t.Fatal("uncertain Begin issued permit")
@@ -304,11 +304,11 @@ func TestBeginPublicationAmbiguityNeverPermitsExecution(t *testing.T) {
 			store.snapshot.Pending = nil
 			store.snapshot.Revision++
 			loads := store.loads
-			_, err = s.Begin(context.Background(), selected(s, "next"), request())
+			_, err = s.begin(context.Background(), selected(s, "next"), request())
 			requireError(t, err, ErrFenced)
-			_, err = s.Execute(context.Background(), p)
+			_, err = s.execute(context.Background(), p)
 			requireError(t, err, ErrConsumed)
-			requireError(t, s.FreezeForRetirement(), ErrFenced)
+			requireError(t, s.freeze(), ErrFenced)
 			if store.loads != loads || store.saves != 1 || o.executes != 0 {
 				t.Fatal("uncertain publication was reloaded/retried/dispatched")
 			}
@@ -325,22 +325,22 @@ func TestRestoredPendingObserverOnlyAndOriginalGeneration(t *testing.T) {
 	}
 	store.snapshot.Current.Generation++
 	o.out = completed(p.Binding())
-	out, err := restored.Observe(context.Background(), p.Binding())
+	out, err := restored.observe(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.ComputerGeneration != 7 || o.selected.ComputerGeneration != 7 || o.observation.RelativePath != "file.txt" {
 		t.Fatal("observation rebound original generation/path")
 	}
-	_, err = restored.Execute(context.Background(), p)
+	_, err = restored.execute(context.Background(), p)
 	requireError(t, err, ErrConsumed)
-	_, err = restored.Begin(context.Background(), selected(restored, "next"), request())
+	_, err = restored.begin(context.Background(), selected(restored, "next"), request())
 	requireError(t, err, ErrConflict)
-	r, err := restored.Offer(context.Background(), p.Binding())
+	r, err := restored.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = restored.ACK(context.Background(), r); err != nil {
+	if err = restored.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	if o.executes != 0 || store.saves != 2 {
@@ -373,11 +373,11 @@ func TestFreshExecutionRequiresEntirePendingAndIdentity(t *testing.T) {
 			case "absent":
 				store.snapshot.Pending = nil
 			}
-			_, err := s.Execute(context.Background(), p)
+			_, err := s.execute(context.Background(), p)
 			if err == nil {
 				t.Fatal("stale execution allowed")
 			}
-			_, err = s.Execute(context.Background(), p)
+			_, err = s.execute(context.Background(), p)
 			requireError(t, err, ErrConsumed)
 			if o.executes != 0 {
 				t.Fatal("stale/foreign pending dispatched")
@@ -389,17 +389,17 @@ func TestFreshExecutionRequiresEntirePendingAndIdentity(t *testing.T) {
 func TestOfferAndACKExactReceipt(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	_, err := s.Offer(context.Background(), p.Binding())
+	_, err := s.offer(context.Background(), p.Binding())
 	requireError(t, err, ErrNotReady)
-	requireError(t, s.ACK(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
+	requireError(t, s.ack(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
 	if store.saves != 1 || o.observes != 0 {
 		t.Fatal("premature delivery saved/read outcome")
 	}
 	r := offered(t, s, o, p)
 	copy := *r
-	requireError(t, s.ACK(context.Background(), &copy), ErrInvalid)
+	requireError(t, s.ack(context.Background(), &copy), ErrInvalid)
 	other, _, _ := setup(t)
-	requireError(t, other.ACK(context.Background(), r), ErrInvalid)
+	requireError(t, other.ack(context.Background(), r), ErrInvalid)
 	if store.snapshot.Pending == nil || store.saves != 1 {
 		t.Fatal("offer/forged receipt cleared pending")
 	}
@@ -416,25 +416,25 @@ func TestOfferAndACKExactReceipt(t *testing.T) {
 	}
 	store.snapshot.Revision += 5
 	store.unrelated = "new unrelated value"
-	if err = s.ACK(context.Background(), r); err != nil {
+	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	loads, saves := store.loads, store.saves
-	if err = s.ACK(context.Background(), r); err != nil {
+	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Observe(context.Background(), p.Binding())
+	out, err := s.observe(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := s.Offer(context.Background(), p.Binding())
+	again, err := s.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if again != r || out.Receipt.RelativePath != "file.txt" || store.loads != loads || store.saves != saves || store.saves != 2 || store.unrelated != "new unrelated value" {
 		t.Fatal("known ACK replay reread/saved or changed unrelated configuration")
 	}
-	if err = s.FreezeForRetirement(); err != nil {
+	if err = s.freeze(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -461,10 +461,10 @@ func TestACKNeverClearsNewOrForeignPending(t *testing.T) {
 					return store.commit(c), nil
 				}
 			}
-			err := s.ACK(context.Background(), r)
+			err := s.ack(context.Background(), r)
 			if mode == "cas-race" {
 				requireError(t, err, ErrNotWritten)
-				requireError(t, s.ACK(context.Background(), r), ErrNotWritten)
+				requireError(t, s.ack(context.Background(), r), ErrNotWritten)
 				if store.saves != 2 {
 					t.Fatal("proven refusal retried")
 				}
@@ -489,7 +489,7 @@ func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 		out := store.commit(c)
 		return out, errors.New("ACK reply lost after commit")
 	}
-	requireError(t, s.ACK(context.Background(), r), ErrFenced)
+	requireError(t, s.ack(context.Background(), r), ErrFenced)
 	if store.snapshot.Pending != nil {
 		t.Fatal("fixture did not simulate effective clear")
 	}
@@ -498,10 +498,10 @@ func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 		t.Fatal(err)
 	}
 	loads := store.loads
-	requireError(t, s.ACK(context.Background(), r), ErrFenced)
-	_, err := s.Begin(context.Background(), selected(s, "next"), request())
+	requireError(t, s.ack(context.Background(), r), ErrFenced)
+	_, err := s.begin(context.Background(), selected(s, "next"), request())
 	requireError(t, err, ErrFenced)
-	requireError(t, s.FreezeForRetirement(), ErrFenced)
+	requireError(t, s.freeze(), ErrFenced)
 	if store.loads != loads || store.saves != 2 || o.executes != 1 {
 		t.Fatal("lost ACK retried or reread to success")
 	}
@@ -530,7 +530,7 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			case "error":
 				o.err = errors.New("transport failure")
 			}
-			out, err := s.Execute(context.Background(), p)
+			out, err := s.execute(context.Background(), p)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -542,27 +542,27 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			}
 			o.out = completed(p.Binding())
 			o.err = nil
-			out, err = s.Observe(context.Background(), p.Binding())
+			out, err = s.observe(context.Background(), p.Binding())
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(out, exact) || o.observes != 0 {
 				t.Fatal("original uncertainty/result was replaced")
 			}
-			r, err := s.Offer(context.Background(), p.Binding())
+			r, err := s.offer(context.Background(), p.Binding())
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireError(t, s.ACK(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
-			if err = s.ACK(context.Background(), r); err != nil {
+			requireError(t, s.ack(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
+			if err = s.ack(context.Background(), r); err != nil {
 				t.Fatal(err)
 			}
 			if store.snapshot.Pending != nil || !store.snapshot.VerificationInvalidated {
 				t.Fatal("uncertainty UI delivery or invalidation lost")
 			}
-			_, err = s.Begin(context.Background(), selected(s, "next"), request())
+			_, err = s.begin(context.Background(), selected(s, "next"), request())
 			requireError(t, err, ErrEffectUnsettled)
-			requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
+			requireError(t, s.freeze(), ErrEffectUnsettled)
 		})
 	}
 }
@@ -574,7 +574,7 @@ func TestRestoredMissingRecordUnknownNotAdmissionProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := restored.Observe(context.Background(), p.Binding())
+	out, err := restored.observe(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,15 +590,15 @@ func TestPreparedObserveCannotOfferPrematureACK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.out = &Response{OperationID: fixtureID("op"), WorkspaceID: fixtureID("workspace"), ComputerGeneration: 7, Phase: "prepared", Publication: "durable"}
-	_, err = restored.Offer(context.Background(), p.Binding())
+	o.out = &Outcome{OperationID: fixtureID("op"), WorkspaceID: fixtureID("workspace"), ComputerGeneration: 7, Phase: "prepared", Publication: "durable"}
+	_, err = restored.offer(context.Background(), p.Binding())
 	requireError(t, err, ErrNotReady)
 	o.out = completed(p.Binding())
-	r, err := restored.Offer(context.Background(), p.Binding())
+	r, err := restored.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = restored.ACK(context.Background(), r); err != nil {
+	if err = restored.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -629,17 +629,17 @@ func TestMalformedOutcomeCannotOfferOrClear(t *testing.T) {
 			case "shape":
 				o.out.Failure = &Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			}
-			_, err := s.Execute(context.Background(), p)
+			_, err := s.execute(context.Background(), p)
 			requireError(t, err, ErrInvalid)
-			warning, offerErr := s.Offer(context.Background(), p.Binding())
+			warning, offerErr := s.offer(context.Background(), p.Binding())
 			if offerErr != nil {
 				t.Fatal(offerErr)
 			}
 			if warning.Outcome().Phase != "outcome_unknown" || !store.snapshot.VerificationInvalidated {
 				t.Fatal("malformed result did not require uncertainty invalidation")
 			}
-			requireError(t, s.ACK(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
-			requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
+			requireError(t, s.ack(context.Background(), &Receipt{pending: p.Binding()}), ErrInvalid)
+			requireError(t, s.freeze(), ErrEffectUnsettled)
 			if store.saves != 2 || store.snapshot.Pending == nil {
 				t.Fatal("malformed outcome cleared pending")
 			}
@@ -680,12 +680,12 @@ func TestCancellationBeforeAndAfterPossiblePublication(t *testing.T) {
 				var err error
 				if action == "begin" {
 					var p *Permit
-					p, err = s.Begin(ctx, selected(s, "op"), request())
+					p, err = s.begin(ctx, selected(s, "op"), request())
 					if p != nil {
 						t.Fatal("cancelled Begin minted permit")
 					}
 				} else {
-					err = s.ACK(ctx, r)
+					err = s.ack(ctx, r)
 				}
 				switch when {
 				case "before-load", "during-load":
@@ -700,7 +700,7 @@ func TestCancellationBeforeAndAfterPossiblePublication(t *testing.T) {
 					}
 				case "after-commit":
 					requireError(t, err, ErrFenced)
-					requireError(t, s.FreezeForRetirement(), ErrFenced)
+					requireError(t, s.freeze(), ErrFenced)
 				}
 			})
 		}
@@ -723,15 +723,15 @@ func TestExecutionCancellationConsumesWithoutRetry(t *testing.T) {
 			case "after-dispatch":
 				o.executeHook = cancel
 			}
-			_, err := s.Execute(ctx, p)
+			_, err := s.execute(ctx, p)
 			requireError(t, err, context.Canceled)
-			_, err = s.Execute(context.Background(), p)
+			_, err = s.execute(context.Background(), p)
 			requireError(t, err, ErrConsumed)
 			if when == "after-dispatch" {
 				if o.executes != 1 {
 					t.Fatal("missing dispatch")
 				}
-				requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
+				requireError(t, s.freeze(), ErrEffectUnsettled)
 			} else if o.executes != 0 {
 				t.Fatal("cancelled attempt dispatched")
 			}
@@ -749,12 +749,12 @@ func TestRetentionBoundAndDistinctReceiptProjection(t *testing.T) {
 			t.Fatal("duplicate receipt projection")
 		}
 		ids[r.ID()] = true
-		if err := s.ACK(context.Background(), r); err != nil {
+		if err := s.ack(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
 	}
 	saves := store.saves
-	_, err := s.Begin(context.Background(), selected(s, "overflow"), request())
+	_, err := s.begin(context.Background(), selected(s, "overflow"), request())
 	requireError(t, err, ErrCapacity)
 	if store.saves != saves || len(s.attempts) != MaxAttempts {
 		t.Fatal("retention bound violated")
@@ -781,7 +781,7 @@ func TestRealEditValidationBeforeStorage(t *testing.T) {
 			if mode == "missing-edit" {
 				r.Operation = Edit{}
 			}
-			_, err := s.Begin(context.Background(), selected(s, "op"), r)
+			_, err := s.begin(context.Background(), selected(s, "op"), r)
 			requireError(t, err, ErrInvalid)
 			if store.loads != 0 || store.saves != 0 {
 				t.Fatal("invalid request reached store")
@@ -794,7 +794,7 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
 	o.err = errors.New("execution response lost")
-	if _, err := s.Execute(context.Background(), p); err != nil {
+	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	before := p.Binding()
@@ -810,20 +810,20 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 		}
 		return store.commit(c), nil
 	}
-	r, err := s.Offer(context.Background(), before)
+	r, err := s.offer(context.Background(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !store.snapshot.VerificationInvalidated || r.Binding() != before || r.Outcome().ComputerGeneration != 7 {
 		t.Fatal("receipt issued without durable invalidation/original binding")
 	}
-	if err = s.ACK(context.Background(), r); err != nil {
+	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	if !store.snapshot.VerificationInvalidated || store.snapshot.Pending != nil || store.unrelated != "preserved" {
 		t.Fatal("ACK widened verification or changed unrelated configuration")
 	}
-	requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
+	requireError(t, s.freeze(), ErrEffectUnsettled)
 	if calls != 2 {
 		t.Fatal("invalidation or ACK repeated")
 	}
@@ -835,7 +835,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 			s, store, o := setup(t)
 			p := begin(t, s, "op")
 			o.out = unknownResult(p.Binding())
-			if _, err := s.Execute(context.Background(), p); err != nil {
+			if _, err := s.execute(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
@@ -871,7 +871,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 			if mode == "foreign-pending" {
 				store.snapshot.Pending.OperationID = fixtureID("new")
 			}
-			r, err := s.Offer(ctx, p.Binding())
+			r, err := s.offer(ctx, p.Binding())
 			if r != nil || err == nil {
 				t.Fatal("uncertain/refused invalidation offered a receipt")
 			}
@@ -894,9 +894,9 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 			default:
 				requireError(t, err, ErrFenced)
 				saves := store.saves
-				_, err = s.Offer(context.Background(), p.Binding())
+				_, err = s.offer(context.Background(), p.Binding())
 				requireError(t, err, ErrFenced)
-				requireError(t, s.FreezeForRetirement(), ErrFenced)
+				requireError(t, s.freeze(), ErrFenced)
 				if store.saves != saves {
 					t.Fatal("unknown invalidation was retried")
 				}
@@ -909,18 +909,18 @@ func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
 	o.out = unknownResult(p.Binding())
-	if _, err := s.Execute(context.Background(), p); err != nil {
+	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	store.snapshot.VerificationInvalidated = true
-	r, err := s.Offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if store.saves != 1 || r.Retention() != MemoryOnly {
 		t.Fatal("already confirmed invalidation saved again")
 	}
-	if err = s.ACK(context.Background(), r); err != nil {
+	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	if !store.snapshot.VerificationInvalidated {
@@ -937,9 +937,9 @@ func TestMalformedRestoredOutcomeRequiresInvalidationBeforeWarning(t *testing.T)
 	}
 	o.out = completed(p.Binding())
 	o.out.WorkspaceID = fixtureID("foreign")
-	_, err = restored.Observe(context.Background(), p.Binding())
+	_, err = restored.observe(context.Background(), p.Binding())
 	requireError(t, err, ErrInvalid)
-	r, err := restored.Offer(context.Background(), p.Binding())
+	r, err := restored.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -955,41 +955,41 @@ func TestLateCancelledExecutionRequiresInvalidationBeforeDelivery(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	o.executeHook = cancel
-	_, err := s.Execute(ctx, p)
+	_, err := s.execute(ctx, p)
 	requireError(t, err, context.Canceled)
-	r, err := s.Offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !store.snapshot.VerificationInvalidated || r.Outcome().Phase != "completed" || r.Retention() != Durable {
 		t.Fatal("late cancellation lost exact result or required invalidation")
 	}
-	if err = s.ACK(context.Background(), r); err != nil {
+	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
+	requireError(t, s.freeze(), ErrEffectUnsettled)
 }
 
 func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
 	o.out = unknownResult(p.Binding())
-	if _, err := s.Execute(context.Background(), p); err != nil {
+	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.Offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	store.snapshot.VerificationInvalidated = false
 	store.snapshot.Revision++
 	saves := store.saves
-	requireError(t, s.ACK(context.Background(), r), ErrConflict)
+	requireError(t, s.ack(context.Background(), r), ErrConflict)
 	if store.saves != saves || store.snapshot.Pending == nil {
 		t.Fatal("warning ACK erased pending without confirmed invalidation")
 	}
-	requireError(t, s.FreezeForRetirement(), ErrEffectUnsettled)
-	_, err = s.Offer(context.Background(), p.Binding())
+	requireError(t, s.freeze(), ErrEffectUnsettled)
+	_, err = s.offer(context.Background(), p.Binding())
 	requireError(t, err, ErrEffectUnsettled)
 	if store.saves != saves {
 		t.Fatal("retirement freeze allowed invalidation write")
@@ -1015,7 +1015,7 @@ func TestBeginRequiresOriginalPreviewGenerationAndIdentity(t *testing.T) {
 			case "zero-generation":
 				original.ComputerGeneration = 0
 			}
-			permit, err := s.Begin(context.Background(), original, request())
+			permit, err := s.begin(context.Background(), original, request())
 			if permit != nil || err == nil || store.saves != 0 || store.snapshot.Pending != nil || o.executes != 0 {
 				t.Fatal("original preview silently rebound or dispatched")
 			}
@@ -1049,7 +1049,7 @@ func TestSettingsUUIDContractRejectsIncompatibleIdentityBeforeWrite(t *testing.T
 				case "workspace":
 					r.WorkspaceID = malformed
 				}
-				permit, err := s.Begin(context.Background(), selection, r)
+				permit, err := s.begin(context.Background(), selection, r)
 				requireError(t, err, ErrInvalid)
 				if permit != nil || store.saves != 0 || store.loads != 0 || o.executes != 0 {
 					t.Fatal("incompatible Settings identity reached storage/execution")
@@ -1082,9 +1082,9 @@ func TestPersistedAndCurrentUUIDContractRefusesInsteadOfEmptyProjection(t *testi
 			case "legacy-backend":
 				store.snapshot.Pending.Backend = ""
 			}
-			_, err := observer.Observe(context.Background(), p.Binding())
+			_, err := observer.observe(context.Background(), p.Binding())
 			requireError(t, err, ErrInvalid)
-			_, err = observer.Begin(context.Background(), selected(observer, "new"), request())
+			_, err = observer.begin(context.Background(), selected(observer, "new"), request())
 			requireError(t, err, ErrInvalid)
 			if store.saves != 1 || store.snapshot.Pending == nil || o.executes != 0 || o.observes != 0 {
 				t.Fatal("incompatible projection became empty pending or reached outcome port")
@@ -1111,7 +1111,7 @@ func TestDomainEditValidationStillEnforcesTextAndEditLimits(t *testing.T) {
 					r.Operation.Edits[i] = TextEdit{OldText: "before", NewText: "after"}
 				}
 			}
-			_, err := s.Begin(context.Background(), selected(s, "op"), r)
+			_, err := s.begin(context.Background(), selected(s, "op"), r)
 			requireError(t, err, ErrInvalid)
 			if store.saves != 0 || store.loads != 0 {
 				t.Fatal("invalid Edit passed the explicit domain mapping")

@@ -33,7 +33,7 @@ func TestSettingsDeliveryResponseMapping(t *testing.T) {
 	source := completed()
 	got, err := ResponseFromWire(source, nil)
 	*source.Receipt.BeforeSHA256 = "changed"
-	want := &delivery.Response{OperationID: routeOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+	want := &delivery.Outcome{OperationID: routeOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
 		Receipt: &delivery.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("completed %+v %v", got, err)
@@ -43,7 +43,7 @@ func TestSettingsDeliveryResponseMapping(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(round, completed()) {
 		t.Fatalf("result %+v %v", round, err)
 	}
-	failed := &delivery.Response{OperationID: routeOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
+	failed := &delivery.Outcome{OperationID: routeOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
 	projected, err := outcomeToWire(failed, pending)
 	if err != nil || projected.Failure == nil || projected.Failure.Retry != "never" || projected.Failure.Code != failed.Failure.Code || projected.Failure.Source != failed.Failure.Source {
 		t.Fatalf("failure %+v %v", projected, err)

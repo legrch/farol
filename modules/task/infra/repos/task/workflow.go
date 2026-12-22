@@ -131,7 +131,7 @@ func (j *Filesystem) ReadWorkflow(ctx context.Context, id string) (*WorkflowPlan
 			return workflowPlan(p.Plan)
 		}
 	}
-	if j.fenced {
+	if j.fenced.Load() {
 		return nil, task.ErrUnknown
 	}
 	return nil, task.ErrNotFound
@@ -270,7 +270,7 @@ func (j *Filesystem) ReadWorkflowReservation(ctx context.Context, operationID st
 			return &WorkflowReservation{r.WorkflowID, r.TaskID, r.OperationID, false}, nil
 		}
 	}
-	if j.fenced {
+	if j.fenced.Load() {
 		return nil, task.ErrUnknown
 	}
 	return nil, task.ErrNotFound

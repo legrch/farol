@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -13,7 +12,6 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/app/services/session"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
@@ -24,7 +22,6 @@ import (
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -153,11 +150,6 @@ func (s *computerConnector) drainProcessesForRetirement(ctx context.Context) err
 	return drained.DrainProcesses(ctx)
 }
 
-// connectorProcessRefusal is the refusal the shell launch composition returns.
-func connectorProcessRefusal(code string) error {
-	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
-}
-
 // Methods merges the host-pipe methods of the connector's adapters.
 func (s *computerConnector) Methods() map[string]desktop.Method {
 	if s == nil {
@@ -224,26 +216,9 @@ func selfTestRoute(slot *connectordesktop.Slot) selftestdesktop.Route {
 		}}
 }
 
-const shellLaunchMaximumBytes = shellinfra.LaunchMaximumBytes
-
-func shellLaunchRefusal() error { return connectorProcessRefusal("SHELL_LAUNCH_METADATA_INVALID") }
-
-// Run owns descriptor 3 in this child, selected only by the explicit flag. No
-// filename, alternate descriptor, stdin fallback or second read attempt exists.
-// A bounded EOF read must finish before parsing or native composition.
-func readShellLaunchPipe() ([]byte, error) {
-	raw, err := cli.ReadPipe(3, "farol-shell-launch", time.Now().Add(2*time.Second), shellLaunchMaximumBytes)
-	if err != nil {
-		return nil, shellLaunchRefusal()
-	}
-	return raw, nil
-}
-
+// decodeShellLaunch decodes the inherited Shell metadata against what the host
+// already fixed about this child.
 func decodeShellLaunch(raw []byte, launch NativeLaunch) (*shellinfra.Config, error) {
-	config, err := shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
+	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
 		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, desktop.ValidID)
-	if err != nil {
-		return nil, shellLaunchRefusal()
-	}
-	return config, nil
 }

@@ -24,10 +24,16 @@ var filesystemCtx = context.Background()
 type filesystemMemory struct {
 	data                             []byte
 	uncertain, failBefore, failAfter bool
+	unreadable                       bool
 	writes                           int
 }
 
-func (m *filesystemMemory) Read() ([]byte, bool, error) { return bytes.Clone(m.data), m.uncertain, nil }
+func (m *filesystemMemory) Read() ([]byte, bool, error) {
+	if m.unreadable {
+		return nil, true, task.ErrUnknown
+	}
+	return bytes.Clone(m.data), m.uncertain, nil
+}
 func (m *filesystemMemory) Publish(data []byte) error {
 	m.writes++
 	if m.failBefore {
@@ -538,5 +544,37 @@ func TestSelectedRootCarriesTheQualifiedIdentity(t *testing.T) {
 	}
 	if j, err := OpenSelected(profile.Root{}); j != nil || err == nil {
 		t.Fatal("unqualified root opened", j, err)
+	}
+}
+
+func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		damage     func(*filesystemMemory)
+		unreadable bool
+	}{
+		"read":        {func(m *filesystemMemory) { m.unreadable = true }, true},
+		"decode":      {func(m *filesystemMemory) { m.data = []byte("{}") }, true},
+		"publication": {func(m *filesystemMemory) { m.uncertain = true }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			if j.Fenced() || j.Unreadable() {
+				t.Fatal("fresh journal damaged")
+			}
+			saved := *m
+			c.damage(m)
+			_, _ = j.Read(filesystemCtx, "task")
+			*m = saved
+			if _, err := j.Read(filesystemCtx, "task"); err != nil && !errors.Is(err, task.ErrUnknown) {
+				t.Fatal(err)
+			}
+			if !j.Fenced() || j.Unreadable() != c.unreadable {
+				t.Fatal("damage", j.Fenced(), j.Unreadable())
+			}
+		})
+	}
+	j, _ := filesystemFixture(t)
+	if err := j.Close(); err != nil || !j.Fenced() || j.Unreadable() {
+		t.Fatal("closed journal", err, j.Fenced(), j.Unreadable())
 	}
 }

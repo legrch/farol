@@ -35,10 +35,10 @@ func healthMillis(value uint64) *uint64 { return &value }
 
 func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	binding, err := f.owner.Reconnect(ctx)
+	binding, err := connector.Borrow(f.owner).Reconnect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	if !reflect.DeepEqual(second, want) {
 		t.Fatal("input mutation changed a returned result")
 	}
-	afterBinding, err := f.owner.Reconnect(ctx)
+	afterBinding, err := connector.Borrow(f.owner).Reconnect(ctx)
 	if err != nil || *afterBinding != *binding || f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
 		t.Fatal("health read changed owner admission or journal", err)
 	}
@@ -82,7 +82,7 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 
 func TestHealthMissingAndHistoricalEvidenceCannotBecomeAttachment(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	now := uint64(f.clock.Now().UnixMilli())
@@ -120,7 +120,7 @@ func TestHealthCannotAdmitPendingPublishingOrReviveLostOwner(t *testing.T) {
 		}
 		publishingChecked = true
 	}
-	if err := f.owner.Publish(ctx); err != nil || !publishingChecked {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil || !publishingChecked {
 		t.Fatal("original publication failed", err)
 	}
 	f.guard.change(func(g *guard) { g.current = false })
@@ -138,10 +138,10 @@ func TestHealthCannotAdmitPendingPublishingOrReviveLostOwner(t *testing.T) {
 
 func TestHealthWithdrawnOwnerRemainsWithdrawn(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.owner.Withdraw(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.owner.ObserveHealth(ctx, healthQuery(uint64(f.clock.Now().UnixMilli()))); got != nil || err == nil {
@@ -156,7 +156,7 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 	for _, mode := range []string{"nil context", "cancelled", "cancelled under guard", "zero clock", "negative clock", "unsafe clock"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t)
-			if err := f.owner.Publish(ctx); err != nil {
+			if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
 			query := healthQuery(uint64(f.clock.Now().UnixMilli()))
@@ -195,4 +195,11 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 	if got, err := new(connector.Service).ObserveHealth(ctx, connector.ObserveHealthQuery{}); got != nil || err == nil {
 		t.Fatal("missing clock admitted", got, err)
 	}
+}
+
+// stoppedHealth is the retired owner's observation as ObserveHealth reports
+// one, nil when the owner answered none.
+func stoppedHealth(s *connector.Service, ctx context.Context, instance string) (*connector.ObserveHealthResult, error) {
+	out, err := s.ObserveOwnerStoppedHealth(ctx, connector.ObserveOwnerStoppedHealthQuery{ExpectedInstanceID: instance})
+	return (*connector.ObserveHealthResult)(out), err
 }

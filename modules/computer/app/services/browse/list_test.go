@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -381,4 +382,43 @@ func TestEntryUTF8ByteBound(t *testing.T) {
 	}
 	out, err := f.service.List(context.Background(), request())
 	assertFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
+}
+
+// Inspect measures the directory once, between the two approval reads, and
+// discloses that measurement without enumerating it. A refused inspection
+// reaches no directory and answers no result at all.
+func TestInspectChecksWithoutListing(t *testing.T) {
+	f := newFixture()
+	native := &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	f.service.native = native
+	out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 2 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if !slices.Equal(native.at, []int{1}) {
+		t.Fatal("approval reads before each inspection", native.at)
+	}
+	f = newFixture()
+	native = &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	f.service.native = native
+	f.approval.Capabilities = nil
+	out, err = f.service.Inspect(context.Background(), InspectQuery(request()))
+	if out != nil || native.at != nil || f.native.calls != 0 {
+		t.Fatalf("refusal disclosed %+v or reached the directory %v", out, native.at)
+	}
+	assertFailure(t, nil, err, "AUTHORITY_CAPABILITY_DENIED")
+}
+
+// inspected answers a measurement that differs from the approval record and
+// notes how many approval reads preceded each inspection.
+type inspected struct {
+	port.Workspace
+	approvals *int
+	at        []int
+}
+
+func (n *inspected) Inspect(_ context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+	n.at = append(n.at, *n.approvals)
+	return &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
+		ApprovedPhysical: port.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
 }

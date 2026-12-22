@@ -180,7 +180,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/bin/sleep"), pin("/bin/rm")},
 		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: f.Bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
 	f.Launch.HostLifetimeID, f.Launch.ChildLaunchID = fmt.Sprintf("shell-host-%d", f.Generation), fmt.Sprintf("shell-child-%d", f.Generation)
-	f.Launch.shell = &shellinfra.Config{RuntimeID: f.Launch.ChildLaunchID, Home: f.Launch.Home, Support: support, Watchdog: nativeprocess.WatchdogSelection{Executable: watchdog, Source: []byte(f.Source), SourceSHA256: sourceSHA}}
+	f.Launch.Shell = &shellinfra.Config{RuntimeID: f.Launch.ChildLaunchID, Home: f.Launch.Home, Support: support, Watchdog: nativeprocess.WatchdogSelection{Executable: watchdog, Source: []byte(f.Source), SourceSHA256: sourceSHA}}
 	if _, err := nativeprocess.NewRootScopedPlatformStrategy(context.Background(), support, accessrepo.Clock{}); err != nil {
 		t.Fatal("native platform facts refused before any Shell admission", err)
 	}
@@ -193,7 +193,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = q.Close()
-	if _, err := shellinfra.New(context.Background(), *f.Launch.shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID); err != nil {
+	if _, err := shellinfra.New(context.Background(), *f.Launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID); err != nil {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 

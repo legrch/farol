@@ -28,6 +28,7 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -42,23 +43,9 @@ import (
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 )
 
-// NativeLaunch is supplied by the trusted desktop launcher. The explicit create
-// mode belongs only to known first provisioning; open never falls back to create.
-// Root qualification owns no approval or live membership. HOME is independent
-// from the physical profile and selects only the already trusted filesystem port.
-type NativeLaunch struct {
-	Profile                   ProfileBinding
-	OwnerID, ComputerID, Home string
-	StoreMode                 string
-	// Recovery is an explicit existing-store route, never a constructor fallback.
-	StartupMode                   string
-	HostLifetimeID, ChildLaunchID string
-	PreviousHostDrainConfirmed    bool
-	SettingsMutations             bool
-	CodexRead                     *delegation.ReadLaunch
-	// Only Run's bounded inherited-host decoder constructs this selection.
-	shell *shellinfra.Config
-}
+// NativeLaunch is the trusted launch with the Task and Shell selections it carries.
+type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+
 type NativeRuntime struct {
 	cancel                   context.CancelFunc
 	browser                  *browserdesktop.Exchange
@@ -91,23 +78,8 @@ type NativeRuntime struct {
 }
 
 func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation string) (*NativeRuntime, error) {
-	if launch.StartupMode != "" && launch.StartupMode != "normal" && launch.StartupMode != "fresh" {
-		return nil, profileFailure(ProfileInvalid)
-	}
-	if launch.StartupMode == "fresh" && (launch.PreviousHostDrainConfirmed || launch.HostLifetimeID == "" || launch.ChildLaunchID == "") {
-		return nil, profileFailure(ProfileInvalid)
-	}
-	if launch.CodexRead != nil && !launch.CodexRead.Valid() {
-		return nil, profileFailure(ProfileInvalid)
-	}
-	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(launch.OwnerID) || !desktop.ValidID(launch.ComputerID) || !desktop.ValidID(generation) || !validProfilePath(launch.Home) || (launch.StoreMode != "create" && launch.StoreMode != "open") {
-		return nil, profileFailure(ProfileInvalid)
-	}
-	if (launch.HostLifetimeID != "" || launch.ChildLaunchID != "") && (!desktop.ValidID(launch.HostLifetimeID) || !desktop.ValidID(launch.ChildLaunchID)) {
-		return nil, profileFailure(ProfileInvalid)
-	}
-	if launch.SettingsMutations && launch.HostLifetimeID == "" {
-		return nil, profileFailure(ProfileInvalid)
+	if err := launch.Check(ctx, generation, desktop.ValidID); err != nil {
+		return nil, err
 	}
 	if err := recoverynative.RefusePending(launch.Profile); err != nil {
 		return nil, err
@@ -250,10 +222,10 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		// External MCP and Settings share the same mutation journal, native owner,
 		// retained attempt map and retirement fence. No second executor is opened.
 		runtime.connector.mutations = runtime.mutations
-		if launch.shell != nil {
+		if launch.Shell != nil {
 			// Unsupported or changed native support withholds only Shell. The
 			// established file Computer keeps its own independently valid route.
-			factory, shellErr := shellinfra.New(lifetime, *launch.shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+			factory, shellErr := shellinfra.New(lifetime, *launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
 			if shellErr == nil {
 				runtime.connector.processes = factory.Select
 			}
