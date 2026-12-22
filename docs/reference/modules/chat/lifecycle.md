@@ -75,6 +75,12 @@ guard. `CreateAuthorized` captures the function port before journal admission;
 legacy unguarded admission cannot replay that binding. A late invalid callback or
 context clears an earlier positive disclosure check under the owning gate.
 
+An admitted conversation turn can fail to be queued. Its exact replay returns the
+same handle with the creator's error until an explicit queueing publishes, and
+`CHAT_LIFECYCLE_BUSY` while the creator is still queueing it. Replay queues
+nothing. After a lost journal write the owner is fenced and a replay stays
+unsettled.
+
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
 `modules/chat/desktop/turn` serves it and owns the handle registry;

@@ -1467,6 +1467,11 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
+		// The lost write fences the owner: a replay stays unknown, not softened.
+		writes := j.count()
+		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != Unsettled || j.count() != writes {
+			t.Fatal("lost queueing became known on replay", again, err)
+		}
 	})
 	t.Run("followup", func(t *testing.T) {
 		s, b, j, _ := conversationOwner(t)
@@ -1477,5 +1482,124 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
+		writes := j.count()
+		if again, err := followOn(s, context.Background(), previous, next); again != nil || err != Unsettled || j.count() != writes {
+			t.Fatal("lost queueing became known on replay", again, err)
+		}
 	})
+}
+
+// A full queue leaves the turn admitted and unqueued. Nothing will start it, so
+// its exact replay answers like the first call until an explicit queueing does.
+func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
+	for _, kind := range []string{"first", "followup"} {
+		t.Run(kind, func(t *testing.T) {
+			s, b, j, _ := conversationOwner(t)
+			ctx := context.Background()
+			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
+			if kind == "followup" {
+				previous, next := completedFirst(t, s, b)
+				create = func() (*Conversation, error) { return followOn(s, ctx, previous, next) }
+			}
+			queued := make([]*Conversation, turn.MaxPending)
+			for n := range queued {
+				c, err := createOn(s, ctx, input(fmt.Sprintf("queued-%d", n)))
+				if err != nil {
+					t.Fatal(n, err)
+				}
+				queued[n] = c
+			}
+			c, err := create()
+			if c == nil || err != turn.Capacity {
+				t.Fatal("full queue accepted the turn", c, err)
+			}
+			refused := func() {
+				t.Helper()
+				writes, prepares, sent := j.count(), len(b.prepares), len(b.sent)
+				again, err := create()
+				if again != c || err != turn.Capacity {
+					t.Fatal("replay of an unqueued turn changed its answer", again == c, err)
+				}
+				if j.count() != writes || len(b.prepares) != prepares || len(b.sent) != sent {
+					t.Fatal("replay made an effect", j.count()-writes)
+				}
+			}
+			refused()
+			if err := queued[0].Cancel(ctx); err != nil {
+				t.Fatal(err)
+			}
+			refused() // Free space queues nothing by itself.
+			applyOK(t, s, c.handle, Change{Action: Enqueue})
+			writes := j.count()
+			if again, err := create(); again != c || err != nil || j.count() != writes {
+				t.Fatal("replay of a queued turn still refused", again == c, err)
+			}
+		})
+	}
+}
+
+// unlockGate runs released each time the owner lets its gate go, which covers
+// every point where another writer can enter.
+type unlockGate struct {
+	port.Gate
+	released func()
+}
+
+func (g *unlockGate) Unlock() {
+	g.Gate.Unlock()
+	if f := g.released; f != nil {
+		g.released = nil
+		f()
+		g.released = f
+	}
+}
+
+func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
+	for _, kind := range []string{"first", "followup"} {
+		t.Run(kind, func(t *testing.T) {
+			s, b, j, _ := conversationOwner(t)
+			ctx := context.Background()
+			operation := input("1").Binding.OperationID
+			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
+			if kind == "followup" {
+				previous, next := completedFirst(t, s, b)
+				operation = next.Binding.OperationID
+				create = func() (*Conversation, error) { return followOn(s, ctx, previous, next) }
+			}
+			gate := &unlockGate{Gate: s.deps.Gate}
+			s.deps.Gate = gate
+			held, writing := 0, 0
+			gate.released = func() {
+				h := s.handles[operation]
+				if h == nil {
+					return
+				}
+				view, err := s.queue.Snapshot(identity(h.fixed))
+				if err != nil || view.Phase != turn.Admitted {
+					return
+				}
+				c, err := create()
+				if err != Busy || c != nil && c != h.conversation {
+					t.Fatal("replay of a turn still being queued", c != nil, err)
+				}
+				if c == nil {
+					writing++
+				} else {
+					held++
+				}
+			}
+			writes := j.count()
+			c, err := create()
+			gate.released = nil
+			if c == nil || err != nil || j.count() != writes+2 {
+				t.Fatal("concurrent replay changed the first call", err, j.count()-writes)
+			}
+			if held == 0 || writing == 0 {
+				t.Fatal("a queueing point was not replayed", held, writing)
+			}
+			if again, err := create(); again != c || err != nil {
+				t.Fatal("replay of a queued turn refused", err)
+			}
+		})
+	}
 }

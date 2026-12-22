@@ -81,6 +81,9 @@ type Handle struct {
 	sendAuthorization                              port.SendAuthorization
 	retained                                       *port.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
+	// Why an admitted conversation turn is not queued: Busy while its creator is
+	// still queueing it, then that creator's error. Protected by owner's gate.
+	unqueued error
 
 	// Bounded original source is separate from cleared one-shot Send input.
 	contextPrompt    string
@@ -233,6 +236,7 @@ func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest st
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
+		h.unqueued = Busy
 		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
 		h.frames, err = stream.New(streamScope(binding), stream.DefaultLimits())
 		if err != nil {
@@ -546,6 +550,8 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	}
 	if publish {
 		switch m.entry.Kind {
+		case string(Enqueue):
+			m.handle.unqueued = nil
 		case "finish", "send-settled":
 			if m.retained != nil {
 				copy := *m.retained

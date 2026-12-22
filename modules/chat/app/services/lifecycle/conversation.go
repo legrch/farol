@@ -128,10 +128,11 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 			s.deps.Gate.Unlock()
 			return nil, turn.Conflict
 		}
-		c := h.conversation
+		c, unqueued := h.conversation, h.unqueued
 		s.deps.Gate.Unlock()
 		// Exact known replay keeps the original guard and performs no new Send.
-		return c, nil
+		// Nothing here queues the turn, so an unqueued one is never a success.
+		return c, unqueued
 	}
 	s.deps.Gate.Unlock()
 	c := &Conversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization, retained: retained}
@@ -145,13 +146,24 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 		return nil, err
 	}
 	if err := retained.current(ctx); err != nil {
-		return c, err
+		return c, s.keepUnqueued(h, err)
 	}
 	_, err = s.transition(ctx, h, Change{Action: Enqueue})
 	if err != nil {
-		return c, err
+		return c, s.keepUnqueued(h, err)
 	}
 	return c, nil
+}
+
+// keepUnqueued records the answer an exact replay repeats and returns it. A
+// queueing already published by another writer stays.
+func (s *Service) keepUnqueued(h *Handle, err error) error {
+	s.deps.Gate.Lock()
+	defer s.deps.Gate.Unlock()
+	if h.unqueued != nil {
+		h.unqueued = err
+	}
+	return err
 }
 func (s *Service) intentDigest(binding port.TurnBinding, target port.ConversationTarget, prompt string) (string, error) {
 	if s.deps.IntentDigests == nil {
