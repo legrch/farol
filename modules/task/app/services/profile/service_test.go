@@ -5,6 +5,7 @@ package profile
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -252,7 +253,10 @@ func newFixture(t *testing.T) *fixture {
 			}
 			return chat, nil
 		},
-		Missing:  func(v any) bool { return v == nil },
+		Missing: func(v any) bool {
+			value := reflect.ValueOf(v)
+			return v == nil || value.Kind() == reflect.Pointer && value.IsNil()
+		},
 		Refuse:   func(code string) error { return &refusal{code: code} },
 		Classify: func(err error) error { return &refusal{code: "classified", cause: err} },
 	})
