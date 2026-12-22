@@ -150,7 +150,7 @@ func TestRouteSelectRefusesWithoutOwnersOrTheTurnsLease(t *testing.T) {
 	requested := NewMutation(mutationct.Write{RelativePath: "note.md", Content: "x"})
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	refused := func(r Route, ctx context.Context, request port.RelayRequest, m port.RelayMutation, o port.RelayMutations, prefix string) {
+	refused := func(r Route, ctx context.Context, request port.RelayInvocation, m port.RelayMutation, o port.RelayMutations, prefix string) {
 		t.Helper()
 		if out, err := r.Select(ctx, request, m, o); out != nil || err == nil || !strings.HasPrefix(err.Error(), prefix) {
 			t.Fatal(out, err)

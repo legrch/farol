@@ -130,6 +130,20 @@ func TestBindLeavesEveryLaterFailureUnknown(t *testing.T) {
 	}
 }
 
+func TestBindReadsTheClockWhenUsed(t *testing.T) {
+	w := newWorld(t)
+	s := w.service()
+	w.clock = fixedClock(w.approval.ExpiresAt.Add(time.Second))
+	selected, err := s.bind(context.Background(), "operation", w.binding, &admission{w}, []string{"work"}, false)
+	if selected != nil || err == nil || slices.Contains(w.trace, "claim") {
+		t.Fatal("the clock of construction was used", err, w.trace)
+	}
+}
+
+type fixedClock time.Time
+
+func (c fixedClock) Now() time.Time { return time.Time(c) }
+
 // cancellingRoot ends the caller while the fence activates.
 type cancellingRoot struct {
 	*world

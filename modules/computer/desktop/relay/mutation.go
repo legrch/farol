@@ -20,13 +20,13 @@ var _ port.RelayMutation = (*Mutation)(nil)
 // NewMutation copies input; an unknown kind becomes none, which Check refuses.
 func NewMutation(input mutationct.Operation) *Mutation { return &Mutation{input: clone(input)} }
 
-func (m *Mutation) request(r port.RelayRequest) mutationct.ExecuteRequest {
+func (m *Mutation) request(r port.RelayInvocation) mutationct.ExecuteRequest {
 	b := r.Binding
 	return mutationct.ExecuteRequest{OperationID: r.OperationID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: r.CallID, WorkspaceID: r.WorkspaceID, Operation: clone(m.input)}
 }
 
 // Check validates the whole request before any durable intent.
-func (m *Mutation) Check(ctx context.Context, r port.RelayRequest) error {
+func (m *Mutation) Check(ctx context.Context, r port.RelayInvocation) error {
 	request := m.request(r)
 	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, request); err != nil {
 		return err

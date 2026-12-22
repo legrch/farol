@@ -36,7 +36,7 @@ func (s *Service) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if err != nil {
 		return nil, err
 	}
-	joined, err := s.perform(ctx, selected, correlation, port.RelayRequest{OperationID: cmd.OperationID, Binding: correlation.Binding(), CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.Mutation, route)
+	joined, err := s.perform(ctx, selected, correlation, port.RelayInvocation{OperationID: cmd.OperationID, Binding: correlation.Binding(), CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.Mutation, route)
 	s.deps.Table.Lock()
 	if joined != nil {
 		entry.operation, entry.call, chain.route = joined.operation, joined.call, joined.route
@@ -80,7 +80,7 @@ type attempt struct {
 // external caller executes. Chat intent, Computer admission, native effect,
 // terminal journal publication and the actual relay return are separate facts.
 // Nothing is returned before the Chat request is durable.
-func (s *Service) perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayRequest, mutation port.RelayMutation, route port.RelayRoute) (*attempt, error) {
+func (s *Service) perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, mutation port.RelayMutation, route port.RelayRoute) (*attempt, error) {
 	if ctx == nil || ctx.Err() != nil || selected == nil || !s.deps.ValidID(request.OperationID) || !s.deps.ValidID(request.CallID) || !s.deps.ValidID(request.WorkspaceID) || mutation == nil || !s.writable() {
 		return nil, s.deps.Invalid()
 	}

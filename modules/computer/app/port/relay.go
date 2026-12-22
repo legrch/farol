@@ -16,8 +16,8 @@ type RelayReceipt struct {
 	ReceiptID, HandleID, CallID, RelayBinding, RequestSHA256, OutputSHA256, OutputBytes string
 }
 
-// RelayRequest is the correlation of one relay call with its Chat turn.
-type RelayRequest struct {
+// RelayInvocation is the correlation of one relay call with its Chat turn.
+type RelayInvocation struct {
 	OperationID         string
 	Binding             IntentBinding
 	CallID, WorkspaceID string
@@ -103,9 +103,9 @@ type RelayMutations struct {
 // RelayRoute is the route one attachment selected. It is the original owner and
 // ceiling, never a retained permission or lease: every call takes its own.
 type RelayRoute interface {
-	Read(context.Context, RelayRequest, string) (*RelayContent, error)
+	Read(context.Context, RelayInvocation, string) (*RelayContent, error)
 	// Select binds a checked mutation to one new attempt under its own lease.
-	Select(context.Context, RelayRequest, RelayMutation, RelayMutations) (RelayOperation, error)
+	Select(context.Context, RelayInvocation, RelayMutation, RelayMutations) (RelayOperation, error)
 }
 
 // RelayRoutes selects the route of one attachment.
@@ -114,7 +114,7 @@ type RelayRoutes func(CurrentTaskAdmission, authority.Participant, authority.App
 // RelayMutation is one requested mutation, opaque to the relay.
 type RelayMutation interface {
 	// Check validates the whole request of one turn before anything durable.
-	Check(context.Context, RelayRequest) error
+	Check(context.Context, RelayInvocation) error
 }
 
 // RelayOperation is one retained attempt: its lease, request and service.

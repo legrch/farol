@@ -64,7 +64,7 @@ func (s *Service) bind(ctx context.Context, operation string, binding port.Inten
 		return nil, err
 	}
 	input := authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: authorityID, ComputerID: identity.ComputerID, ComputerGeneration: approval.Generation, Policy: policy}
-	grant, err := authority.Derive(approval, input, s.deps.Clock.Now())
+	grant, err := authority.Derive(approval, input, s.deps.Clock().Now())
 	if err != nil {
 		return nil, err
 	}

@@ -67,7 +67,7 @@ func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutati
 // relayOwner builds the relay owner over the root's gates, claim set and Store.
 func (s *ComputerIngress) relayOwner(turns computerport.RelayChat, mutations computerport.RelayMutations) (*relaysvc.Service, error) {
 	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
-		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock(),
+		Claim: s.claim, Store: heldStore(s), Identity: s.publicationIdentity, Clock: s.publicationClock,
 		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Invalid: mutationInvalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
 }
