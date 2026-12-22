@@ -52,11 +52,7 @@ func terminatedProfileNativeFixtureRetained(t *testing.T, ancestor, retain bool)
 	if !*ingressNative {
 		t.Skip("requires explicit Lead -ingress-native lane")
 	}
-	base, err := filepath.EvalSymlinks(os.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(base, "farol-terminated-profile-")
+	root, err := os.MkdirTemp(profileFixtureParent(t), "farol-terminated-profile-")
 	if err != nil {
 		t.Fatal(err)
 	}
