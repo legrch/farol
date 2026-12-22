@@ -114,7 +114,7 @@ export const REVIEWED_JOBS = {
       },
       {
         name: "Run deferred Darwin cases and Go platform checks",
-        run: "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs\ntask test:core\ntask test:witness-inputs\n",
+        run: "/usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs\ntask test:core:native\ntask test:witness-inputs\n",
       },
       {
         name: "Run the hermetic hidden Electron e2e lanes",

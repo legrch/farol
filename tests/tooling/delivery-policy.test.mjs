@@ -399,7 +399,9 @@ describe("dry unstable build workflow", () => {
 // The reviewed command list of the single-job graph that this split replaced:
 // `checks`, `portable` (= `task ci:cloud` expanded through Taskfile.yml) and
 // `native`, each with the platform it runs on. The split may move a command
-// to another job but must neither drop, add nor re-platform one.
+// to another job but must neither drop, add nor re-platform one. One reviewed
+// change since: `native` runs `task test:core:native` in place of
+// `task test:core`, so packages without platform code are tested on Linux only.
 const ownerGuard = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
 const workflowGuard =
   "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
@@ -430,7 +432,7 @@ const reviewedBeforeSplit = [
   // native (macos-26)
   ...[
     `${workflowGuard} node tooling/ci-native.mjs`,
-    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} node tooling/check-core-native.mjs {{.CLI_ARGS}}`, // task test:core:native
     `${ownerGuard} node tooling/build.mjs --check-witness-inputs`, // task test:witness-inputs
     `${ownerGuard} npm run test:e2e:chatgpt-startup-readiness`, // task test:e2e:chatgpt-startup-readiness
     `${ownerGuard} node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture`,
@@ -558,6 +560,44 @@ describe("parallel pull request graph", () => {
       "drop test:core from ci:cloud",
       (_p, tf) => {
         tf.tasks["ci:cloud"].cmds.pop();
+      },
+    ],
+    [
+      "run the full core gate in native again",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace("test:core:native\n", "test:core\n");
+      },
+    ],
+    [
+      "drop the Darwin core gate",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace("task test:core:native\n", "");
+      },
+    ],
+    [
+      "narrow the full core gate to the Darwin selection",
+      (_p, tf) => {
+        tf.tasks["test:core"].cmds = tf.tasks["test:core:native"].cmds;
+      },
+    ],
+    [
+      "drop the full core from task ci",
+      (_p, tf) => {
+        tf.tasks.ci.cmds = tf.tasks.ci.cmds.filter(
+          (cmd) => cmd.task !== "test:core",
+        );
+      },
+    ],
+    [
+      "Darwin core gate on every platform",
+      (_p, tf) => {
+        delete tf.tasks["test:core:native"].platforms;
       },
     ],
     [

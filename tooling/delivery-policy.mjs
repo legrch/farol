@@ -503,7 +503,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     [
       IDENTITY_STEP.run,
       `${OWNER_GUARD} node tooling/ci-native.mjs`,
-      "task test:core",
+      "task test:core:native",
       "task test:witness-inputs",
       "task test:e2e:chatgpt-startup-readiness",
       `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
@@ -516,6 +516,20 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
   assert.ok(
     work("native").some((line) => line.includes("--check-witness-inputs")),
     "witness inputs expand on Darwin",
+  );
+  // The Mac job tests only what differs by platform. The full core keeps its
+  // meaning for `task ci`, which release and unstable builds run on macOS.
+  const gate = (script) =>
+    `/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/${script}`;
+  assert.deepEqual(taskfile.tasks["test:core"].cmds, [gate("check-core.mjs")]);
+  assert.equal(taskfile.tasks["test:core"].platforms, undefined);
+  assert.deepEqual(taskfile.tasks["test:core:native"].cmds, [
+    gate("check-core-native.mjs {{.CLI_ARGS}}"),
+  ]);
+  assert.deepEqual(taskfile.tasks["test:core:native"].platforms, ["darwin"]);
+  assert.ok(
+    taskfile.tasks.ci.cmds.some((cmd) => cmd.task === "test:core"),
+    "ci runs the full core",
   );
   // Task names the split: ci:cloud is its portable part plus the core gate.
   assert.deepEqual(taskfile.tasks["ci:cloud"].cmds, [
