@@ -32,6 +32,9 @@ export function collectFromContext(
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
       savedBridge: context.bridge.saved,
+      closeTaskSaves: async (deadlineAt) =>
+        context.closeTaskSaves?.(deadlineAt),
+      taskSaveQuitBudgetMs: 8_000,
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
       connectorStartCancellation: () => context.connectorStartCancellation,

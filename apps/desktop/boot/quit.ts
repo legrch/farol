@@ -66,6 +66,7 @@ export function armQuit(
     secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
     savedBridge: done.bridge.saved,
+    closeTaskSaves: done.closeLiveTaskSaves,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,

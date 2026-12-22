@@ -45,6 +45,9 @@ export type CollectPorts = Readonly<{
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   savedBridge: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
+  /** Waits for the live tasks' saves, then takes no more; see task/persist. */
+  closeTaskSaves: (deadlineAt: number) => Promise<void>;
+  taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
   connectorStartCancellation: () => { abort(): void } | null;
@@ -189,6 +192,21 @@ export function quitCollect(
         close: () => savedChat.close(),
       };
     }
+    // Every route is disposed below, before a closer runs, so the saves their
+    // last facts queued are among those awaited. When the live tasks move to
+    // Go, `task.registry.drain` replaces this wait, ahead of the core's close
+    // as here. Its own budget leaves the core time to close behind a save that
+    // never ends.
+    const taskSaves: OwnedCloser = {
+      name: "live-task-saves",
+      close: () =>
+        ports.closeTaskSaves(
+          Math.min(
+            context.deadlineAt,
+            ports.now() + ports.taskSaveQuitBudgetMs,
+          ),
+        ),
+    };
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
@@ -202,6 +220,7 @@ export function quitCollect(
           : null,
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
+        taskSaves,
       ),
     );
     const model = ports.takeModelLifecycle();

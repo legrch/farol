@@ -334,6 +334,7 @@ function fixture(
     ensureWindow: opened("window", options.window),
     reopenWindow: () => {},
     reconcileVisibleTestDisplay: () => {},
+    closeLiveTaskSaves: async () => {},
     disposeChatGptRoutes: () => {},
     disposeTaskViews: () => {},
     stopRuntime: () => {},

@@ -29,6 +29,8 @@ const QUIT_RECORD_RESERVE_MS = 2_000;
 // Leave at least 40 seconds of the normal post-preparation drain for Go core
 // and recording. This bounds the whole dependent close, not a renewed budget.
 const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
+// A task save is one small file; past this Quit goes on without its answer.
+const TASK_SAVE_QUIT_BUDGET_MS = 8_000;
 
 type DrainOptions = Parameters<typeof createQuitDrain>[0];
 
@@ -51,6 +53,7 @@ export type QuitPorts = Readonly<
       | "statePaths"
       | "takeRelay"
       | "takeRouteB"
+      | "taskSaveQuitBudgetMs"
     > &
     Pick<RecordPorts, "operationsLog" | "processAuditCollector"> & {
       app: Readonly<{
@@ -270,6 +273,8 @@ export function assembleQuit(ports: QuitPorts): void {
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
       savedBridge: ports.savedBridge,
+      closeTaskSaves: ports.closeTaskSaves,
+      taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
       connectorStartCancellation: ports.connectorStartCancellation,

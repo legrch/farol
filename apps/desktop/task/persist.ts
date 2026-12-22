@@ -4,6 +4,7 @@ import type {
   PrivateLiveTaskStore,
   StoredLiveTask,
 } from "./store";
+import { withinQuitDeadline } from "../quit/drain";
 
 // The live tasks' durable state: how the registry becomes the stored record,
 // how saves are chained, how a task is marked running durably and how the
@@ -82,13 +83,48 @@ export function createTaskPersist(ports: TaskPersistPorts) {
     };
   }
 
+  // The last save that ended failed: the file does not hold what it was given.
+  // Each save writes the whole state, so a later one that succeeds covers it.
+  let unsaved = false;
+  // Set by `close`: Quit has the saves, and nothing new is written after that.
+  let closed = false;
+
   function persistLiveTaskState(): Promise<void> {
     const store = liveTaskStore();
-    if (!store) return Promise.reject(new Error("LIVE_TASK_STATE_UNAVAILABLE"));
+    if (closed || !store)
+      return Promise.reject(new Error("LIVE_TASK_STATE_UNAVAILABLE"));
     const state = storedLiveTaskState();
     const write = liveTaskPersistence().then(() => store.save(state));
-    setLiveTaskPersistence(write.catch(() => undefined));
+    setLiveTaskPersistence(
+      write.then(
+        () => void (unsaved = false),
+        () => void (unsaved = true),
+      ),
+    );
     return write;
+  }
+
+  // Quit: waits until no save is queued or running, then takes no more. It
+  // rejects when the last one failed, or when they have not ended by
+  // `deadlineAt`; either way no save is taken afterwards.
+  async function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
+    const ended = async (): Promise<void> => {
+      let last: Promise<void>;
+      do await (last = liveTaskPersistence());
+      while (last !== liveTaskPersistence());
+      // In the tick the queue was seen idle, before any other save can join.
+      closed = true;
+    };
+    try {
+      await withinQuitDeadline(
+        ended(),
+        deadlineAt,
+        "LIVE_TASK_SAVE_UNCONFIRMED",
+      );
+    } finally {
+      closed = true;
+    }
+    if (unsaved) throw new Error("LIVE_TASK_SAVE_FAILED");
   }
 
   async function markLiveTaskRunningDurable(taskId: string): Promise<boolean> {
@@ -188,6 +224,7 @@ export function createTaskPersist(ports: TaskPersistPorts) {
   return {
     stored: storedLiveTaskState,
     persist: persistLiveTaskState,
+    close: closeLiveTaskSaves,
     markRunningDurable: markLiveTaskRunningDurable,
     initialize: initializeLiveTaskState,
   };

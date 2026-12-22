@@ -229,6 +229,10 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     return taskPersist().persist();
   }
 
+  function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
+    return taskPersist().close(deadlineAt);
+  }
+
   function createManagedChatGptRoute(
     options: ChatGptRouteOptions,
   ): ChatGptRoute {
@@ -372,6 +376,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextBinding: thread.contextHost.binding,
     productTasksState,
     initializeLiveTaskState,
+    closeLiveTaskSaves,
     createManagedChatGptRoute,
     taskFailure,
     openLiveTaskSurface,
