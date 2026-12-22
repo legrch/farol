@@ -565,3 +565,23 @@ func TestStoredWriteListShape(t *testing.T) {
 		}
 	}
 }
+
+// An absent list stays apart from an empty one, and what is not a list of known
+// writes is refused.
+func TestWriteListDecodesOneWriteAtATime(t *testing.T) {
+	var list writeList
+	if err := json.Unmarshal([]byte("null"), &list); err != nil || list != nil {
+		t.Fatal("absent", list, err)
+	}
+	if err := json.Unmarshal([]byte("[]"), &list); err != nil || list == nil || len(list) != 0 {
+		t.Fatal("empty", list, err)
+	}
+	if err := json.Unmarshal([]byte(`[{"Revision":1},{"Revision":2}]`), &list); err != nil || len(list) != 2 || list[0].Revision != 1 || list[1].Revision != 2 {
+		t.Fatal("two writes", list, err)
+	}
+	for _, raw := range []string{`{}`, `1`, `[1]`, `[{"Unknown":1}]`, `[{"Entry":{"Unknown":1}}]`} {
+		if err := json.Unmarshal([]byte(raw), &list); err == nil {
+			t.Fatal("accepted", raw)
+		}
+	}
+}

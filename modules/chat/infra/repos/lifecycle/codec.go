@@ -60,19 +60,25 @@ func (l writeList) MarshalJSON() ([]byte, error) {
 	return json.Marshal(stored)
 }
 
+// UnmarshalJSON converts each write as it is read, so a long list is never held
+// twice.
 func (l *writeList) UnmarshalJSON(raw []byte) error {
-	var stored []writeRecord
+	*l = nil
+	if bytes.Equal(raw, []byte("null")) {
+		return nil
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&stored); err != nil {
-		return err
+	if open, err := decoder.Token(); err != nil || open != json.Delim('[') {
+		return Invalid
 	}
-	*l = nil
-	if stored != nil {
-		*l = make(writeList, len(stored))
-	}
-	for n, w := range stored {
-		(*l)[n] = repo.JournalWrite{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: repo.JournalEntry(w.Entry)}
+	*l = writeList{}
+	for decoder.More() {
+		var w writeRecord
+		if err := decoder.Decode(&w); err != nil {
+			return err
+		}
+		*l = append(*l, repo.JournalWrite{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: repo.JournalEntry(w.Entry)})
 	}
 	return nil
 }
