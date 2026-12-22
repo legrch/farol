@@ -430,11 +430,11 @@ func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope)
 	// This is the explicit owner approval in trusted test setup. A declared
 	// account ID and browser observation alone do not mint a private Grant.
 	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &chatport.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
+	return &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
 }
 
 func chatAccountAuthorizationCapture(t *testing.T, account *chatport.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {

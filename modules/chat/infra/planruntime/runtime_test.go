@@ -345,10 +345,11 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(context.Background(), selection.ConsentID, 0, observation)
+	minted, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: selection.ConsentID, ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant := minted.Grant
 	authority, err := planresponses.NewConsentFence(grant, accountScope, selection, f.selected)
 	if err != nil {
 		t.Fatal(err)

@@ -19,6 +19,41 @@ type testClock struct {
 	hook func()
 }
 
+// The helpers keep each operation's values positional for the cases and refuse
+// a result that accompanies an error or is missing without one.
+func approveOn(s *Service, ctx context.Context, id string, revision uint64, seen port.AccountObservation) (*Grant, error) {
+	out, err := s.Approve(ctx, ApproveCommand{ApprovalID: id, ExpectedRevision: revision, Observation: seen})
+	if (err == nil) == (out == nil) {
+		panic("result and error")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.Grant, nil
+}
+
+func revokeOn(s *Service, ctx context.Context, revision uint64) (uint64, error) {
+	out, err := s.Revoke(ctx, RevokeCommand{ExpectedRevision: revision})
+	if (err == nil) == (out == nil) {
+		panic("result and error")
+	}
+	if err != nil {
+		return 0, err
+	}
+	return out.Revision, nil
+}
+
+func revisionOf(s *Service, ctx context.Context) (uint64, error) {
+	out, err := s.Revision(ctx, RevisionQuery{})
+	if (err == nil) == (out == nil) {
+		panic("result and error")
+	}
+	if err != nil {
+		return 0, err
+	}
+	return out.Revision, nil
+}
+
 func (c *testClock) NowMillis() uint64 {
 	if c.hook != nil {
 		c.hook()
@@ -50,7 +85,7 @@ func fixture(t *testing.T) (*Service, *testGate, *testClock) {
 
 func approve(t *testing.T, s *Service, id string, revision uint64) *Grant {
 	t.Helper()
-	g, err := s.Approve(context.Background(), id, revision, observation())
+	g, err := approveOn(s, context.Background(), id, revision, observation())
 	if err != nil || g == nil {
 		t.Fatalf("approve: grant=%v error=%v", g != nil, err)
 	}
@@ -59,7 +94,7 @@ func approve(t *testing.T, s *Service, id string, revision uint64) *Grant {
 
 func revision(t *testing.T, s *Service, want uint64) {
 	t.Helper()
-	got, err := s.Revision(context.Background())
+	got, err := revisionOf(s, context.Background())
 	if err != nil || got != want {
 		t.Fatalf("revision=%d error=%v want=%d", got, err, want)
 	}
@@ -113,10 +148,10 @@ func TestNewScopeAndDependencies(t *testing.T) {
 	}
 	s, _, _ := fixture(t)
 	revision(t, s, 0)
-	if got, err := s.Revoke(context.Background(), 0); got != 0 || err != nil {
+	if got, err := revokeOn(s, context.Background(), 0); got != 0 || err != nil {
 		t.Fatal(got, err)
 	}
-	if _, err := s.Revoke(context.Background(), 1); err != Mismatch {
+	if _, err := revokeOn(s, context.Background(), 1); err != Mismatch {
 		t.Fatal(err)
 	}
 }
@@ -159,7 +194,7 @@ func TestCurrentGrantNeverReturnsAfterReplacementOrRevoke(t *testing.T) {
 	second := approve(t, s, "second", 1) // Explicit replacement, same principal.
 	refused(t, old, context.Background(), testScope, "first", observation(), Stale)
 	accepted(t, second, "second")
-	if got, err := s.Revoke(context.Background(), 2); got != 3 || err != nil {
+	if got, err := revokeOn(s, context.Background(), 2); got != 3 || err != nil {
 		t.Fatal(got, err)
 	}
 	third := approve(t, s, "third", 3) // Same principal returns after withdrawal.
@@ -233,7 +268,7 @@ func TestInvalidAndStaleObservationsDoNotReplaceApproval(t *testing.T) {
 			o := observation()
 			tc.edit(&o)
 			refused(t, g, context.Background(), testScope, "selected", o, tc.code)
-			if got, err := s.Approve(context.Background(), "failed", 1, o); got != nil || err != tc.code {
+			if got, err := approveOn(s, context.Background(), "failed", 1, o); got != nil || err != tc.code {
 				t.Fatal(got != nil, err)
 			}
 			revision(t, s, 1)
@@ -248,7 +283,7 @@ func TestClockBoundsAgeBoundaryAndRollback(t *testing.T) {
 	for _, now := range []uint64{0, maxSafeMillis + 1, ^uint64(0)} {
 		s, _, clock := fixture(t)
 		clock.now = now
-		if g, err := s.Approve(context.Background(), "first", 0, observation()); g != nil || err != Stale {
+		if g, err := approveOn(s, context.Background(), "first", 0, observation()); g != nil || err != Stale {
 			t.Fatal(g != nil, err)
 		}
 		revision(t, s, 0)
@@ -267,7 +302,7 @@ func TestClockBoundsAgeBoundaryAndRollback(t *testing.T) {
 	clock2.now = maxSafeMillis - 1
 	o := observation()
 	o.ObservedAtMillis, o.ExpiresAtMillis = maxSafeMillis-5001, maxSafeMillis
-	near, err := s2.Approve(context.Background(), "near-limit", 0, o)
+	near, err := approveOn(s2, context.Background(), "near-limit", 0, o)
 	if near == nil || err != nil {
 		t.Fatal(err)
 	}
@@ -312,13 +347,13 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	cancel()
 	refused(t, g, ctx, testScope, "selected", observation(), Cancelled)
 	refused(t, g, nil, testScope, "selected", observation(), Invalid)
-	if got, err := s.Approve(ctx, "cancelled", 1, observation()); got != nil || err != Cancelled {
+	if got, err := approveOn(s, ctx, "cancelled", 1, observation()); got != nil || err != Cancelled {
 		t.Fatal(err)
 	}
-	if _, err := s.Revoke(ctx, 1); err != Cancelled {
+	if _, err := revokeOn(s, ctx, 1); err != Cancelled {
 		t.Fatal(err)
 	}
-	if _, err := s.Revision(ctx); err != Cancelled {
+	if _, err := revisionOf(s, ctx); err != Cancelled {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
@@ -363,7 +398,7 @@ func TestCancellationDuringApproveSamplingDoesNotMint(t *testing.T) {
 	s, _, clock := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	clock.hook = cancel
-	if g, err := s.Approve(ctx, "first", 0, observation()); g != nil || err != Cancelled {
+	if g, err := approveOn(s, ctx, "first", 0, observation()); g != nil || err != Cancelled {
 		t.Fatal(g != nil, err)
 	}
 	clock.hook = nil
@@ -374,31 +409,31 @@ func TestCancellationDuringApproveSamplingDoesNotMint(t *testing.T) {
 func TestCASFailureAndHistoricalIDsPreserveCurrent(t *testing.T) {
 	s, _, _ := fixture(t)
 	g := approve(t, s, "first", 0)
-	if got, err := s.Approve(context.Background(), "second", 0, observation()); got != nil || err != Mismatch {
+	if got, err := approveOn(s, context.Background(), "second", 0, observation()); got != nil || err != Mismatch {
 		t.Fatal(err)
 	}
-	if _, err := s.Revoke(context.Background(), 0); err != Mismatch {
+	if _, err := revokeOn(s, context.Background(), 0); err != Mismatch {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"", "space id", strings.Repeat("x", 121), "bad\x00"} {
-		if got, err := s.Approve(context.Background(), id, 1, observation()); got != nil || err != Invalid {
+		if got, err := approveOn(s, context.Background(), id, 1, observation()); got != nil || err != Invalid {
 			t.Fatal(err)
 		}
 	}
-	if got, err := s.Approve(context.Background(), "first", 1, observation()); got != nil || err != Mismatch {
+	if got, err := approveOn(s, context.Background(), "first", 1, observation()); got != nil || err != Mismatch {
 		t.Fatal(err)
 	}
 	accepted(t, g, "first")
-	if _, err := s.Revoke(context.Background(), 1); err != nil {
+	if _, err := revokeOn(s, context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Approve(context.Background(), "first", 2, observation()); got != nil || err != Mismatch {
+	if got, err := approveOn(s, context.Background(), "first", 2, observation()); got != nil || err != Mismatch {
 		t.Fatal(err)
 	}
-	if _, err := s.Revoke(context.Background(), 1); err != Mismatch { // Stale no-op.
+	if _, err := revokeOn(s, context.Background(), 1); err != Mismatch { // Stale no-op.
 		t.Fatal(err)
 	}
-	if got, err := s.Revoke(context.Background(), 2); got != 2 || err != nil {
+	if got, err := revokeOn(s, context.Background(), 2); got != 2 || err != nil {
 		t.Fatal(got, err)
 	}
 	approve(t, s, "second", 2)
@@ -410,22 +445,22 @@ func TestCapacityStillAllowsWithdrawal(t *testing.T) {
 	for n := 0; n < MaxApprovalIDs; n++ {
 		current = approve(t, s, fmt.Sprintf("approval-%d", n), uint64(n))
 	}
-	if g, err := s.Approve(context.Background(), "overflow", MaxApprovalIDs, observation()); g != nil || err != Capacity {
+	if g, err := approveOn(s, context.Background(), "overflow", MaxApprovalIDs, observation()); g != nil || err != Capacity {
 		t.Fatal(g != nil, err)
 	}
 	accepted(t, current, "approval-1023")
 	clock.now = 0 // Withdrawal works even with an unavailable clock.
-	if got, err := s.Revoke(context.Background(), MaxApprovalIDs); got != MaxApprovalIDs+1 || err != nil {
+	if got, err := revokeOn(s, context.Background(), MaxApprovalIDs); got != MaxApprovalIDs+1 || err != nil {
 		t.Fatal(got, err)
 	}
 	refused(t, current, context.Background(), testScope, "approval-1023", observation(), Stale)
-	if g, err := s.Approve(context.Background(), "overflow", MaxApprovalIDs+1, observation()); g != nil || err != Capacity {
+	if g, err := approveOn(s, context.Background(), "overflow", MaxApprovalIDs+1, observation()); g != nil || err != Capacity {
 		t.Fatal(g != nil, err)
 	}
-	if g, err := s.Approve(context.Background(), "approval-0", MaxApprovalIDs+1, observation()); g != nil || err != Mismatch {
+	if g, err := approveOn(s, context.Background(), "approval-0", MaxApprovalIDs+1, observation()); g != nil || err != Mismatch {
 		t.Fatal(g != nil, err)
 	}
-	if got, err := s.Revoke(context.Background(), MaxApprovalIDs+1); got != MaxApprovalIDs+1 || err != nil {
+	if got, err := revokeOn(s, context.Background(), MaxApprovalIDs+1); got != MaxApprovalIDs+1 || err != nil {
 		t.Fatal(got, err)
 	}
 }
@@ -438,7 +473,7 @@ func TestCASRacesSerializedByOwnerGate(t *testing.T) {
 	for n := 0; n < contenders; n++ {
 		go func() {
 			<-start
-			_, err := s.Approve(context.Background(), fmt.Sprintf("race-%d", n), 0, observation())
+			_, err := approveOn(s, context.Background(), fmt.Sprintf("race-%d", n), 0, observation())
 			results <- err
 		}()
 	}
@@ -459,10 +494,10 @@ func TestCASRacesSerializedByOwnerGate(t *testing.T) {
 	start = make(chan struct{})
 	go func() {
 		<-start
-		_, err := s.Approve(context.Background(), "replacement", 1, observation())
+		_, err := approveOn(s, context.Background(), "replacement", 1, observation())
 		results <- err
 	}()
-	go func() { <-start; _, err := s.Revoke(context.Background(), 1); results <- err }()
+	go func() { <-start; _, err := revokeOn(s, context.Background(), 1); results <- err }()
 	close(start)
 	one, two := <-results, <-results
 	if !((one == nil && two == Mismatch) || (one == Mismatch && two == nil)) {
@@ -486,7 +521,7 @@ func TestCallbackAndRevokeAreSerialized(t *testing.T) {
 	<-entered
 	go func() {
 		close(withdrawStarted)
-		_, err := s.Revoke(context.Background(), 1)
+		_, err := revokeOn(s, context.Background(), 1)
 		withdrawn <- err
 	}()
 	if err := <-checked; err != nil {
@@ -513,13 +548,13 @@ func TestPostCallbackCurrentAndRevisionRecheck(t *testing.T) {
 
 func TestZeroServicesAreRefused(t *testing.T) {
 	for _, s := range []*Service{nil, {}} {
-		if g, err := s.Approve(context.Background(), "id", 0, observation()); g != nil || err != Invalid {
+		if g, err := approveOn(s, context.Background(), "id", 0, observation()); g != nil || err != Invalid {
 			t.Fatal(err)
 		}
-		if _, err := s.Revoke(context.Background(), 0); err != Invalid {
+		if _, err := revokeOn(s, context.Background(), 0); err != Invalid {
 			t.Fatal(err)
 		}
-		if _, err := s.Revision(context.Background()); err != Invalid {
+		if _, err := revisionOf(s, context.Background()); err != Invalid {
 			t.Fatal(err)
 		}
 	}

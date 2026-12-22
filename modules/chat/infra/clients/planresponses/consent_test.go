@@ -174,10 +174,11 @@ func newComposed(t *testing.T) *composed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := f.owner.Approve(context.Background(), "controlled-consent", 0, observation)
+	minted, err := f.owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "controlled-consent", ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant := minted.Grant
 	selection := inference.Selection{Backend: inference.PlanBackend, Account: inference.AccountIdentity{Issuer: "https://auth.openai.com", Subject: "controlled-subject", ClientID: "controlled-issued-client", HostID: "urn:uuid:11111111-1111-4111-8111-111111111111", Epoch: 1}, ConsentID: "controlled-consent", ConsentRevision: 1, Model: inference.ModelSelection{Slug: "controlled-model", Effort: "high", CapabilityEvidence: "controlled-account-catalogue", CatalogueEpoch: 1}}
 	f.selected = &selectedAccount{selection: selection, observation: observation}
 	authority, err := planresponses.NewConsentFence(grant, scope, selection, f.selected)
@@ -273,7 +274,7 @@ func TestProductionCompositionSelectionAndPrivateGrantWithdrawal(t *testing.T) {
 				f.http.before = f.selected.change
 			case "revoke during HTTP":
 				f.http.before = func() {
-					if _, err := f.owner.Revoke(context.Background(), 1); err != nil {
+					if _, err := f.owner.Revoke(context.Background(), accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal(err)
 					}
 				}

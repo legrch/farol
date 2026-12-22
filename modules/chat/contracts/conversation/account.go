@@ -47,7 +47,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 	if a == nil {
 		return nil, accountapproval.Invalid
 	}
-	grant, err := a.owner.Approve(ctx, approvalID, expectedRevision, toObservation(observation))
+	approved, err := a.owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
 	if err != nil {
 		var code accountapproval.Code
 		if errors.As(err, &code) {
@@ -55,7 +55,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 		}
 		return nil, err
 	}
-	return &AccountGrant{grant: grant}, nil
+	return &AccountGrant{grant: approved.Grant}, nil
 }
 
 // Revoke withdraws the current grant and returns the new revision.
@@ -63,7 +63,11 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 	if a == nil {
 		return 0, accountapproval.Invalid
 	}
-	return a.owner.Revoke(ctx, expectedRevision)
+	revoked, err := a.owner.Revoke(ctx, accountapproval.RevokeCommand{ExpectedRevision: expectedRevision})
+	if err != nil {
+		return 0, err
+	}
+	return revoked.Revision, nil
 }
 
 // WithCurrent runs inspect while this exact grant is current for the scope, the
