@@ -874,6 +874,16 @@ func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
 			if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
 				t.Fatalf("uncertain root reported as known: %+v %v", out, err)
 			}
+			dead, cancel := context.WithCancel(context.Background())
+			cancel()
+			if out, err := method.Handle(dead, call); err == nil || out != nil {
+				t.Fatalf("ended read of an uncertain root reported as known: %+v %v", out, err)
+			}
+			root.store = &renewalApprovalObservationFixture{renewalStoreFixture: &renewalStoreFixture{settingsStoreFixture: store},
+				failure: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")}
+			if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
+				t.Fatalf("classified failure made an uncertain root known: %+v %v", out, err)
+			}
 			if native.calls != 0 || store.revision != 4 {
 				t.Fatal("refused read reached IO", native.calls, store.revision)
 			}

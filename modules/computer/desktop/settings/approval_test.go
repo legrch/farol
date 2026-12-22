@@ -248,8 +248,8 @@ func TestDesktopApprovalAcceptsOnlyExactNamesAndNumbers(t *testing.T) {
 		}
 	}
 	aliases("approval", document)
-	// The top level has eleven names; the four nested objects have twelve.
-	if len(cases) != 2*(11+6+2+2+2) {
+	// The top level has ten names and a workspace seven.
+	if len(cases) != 2*(10+7+2+2+2) {
 		t.Fatal("fixture lost a level", len(cases))
 	}
 	if _, err := ParseApproval(json.RawMessage(encoded()), "owner", "computer"); err != nil {
