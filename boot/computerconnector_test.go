@@ -20,6 +20,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
@@ -546,7 +547,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
+	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
 		t.Fatal("reconnect replaced route", err)
 	}
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
@@ -652,7 +653,7 @@ func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) 
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
 		t.Fatal("unknown close accepted")
 	}
-	if _, err := owner.Reconnect(context.Background()); err == nil {
+	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
 		t.Fatal("close retained positive authority")
 	}
 	if err := s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
@@ -908,7 +909,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	// TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal pins
 	// that such a waiter never takes the admission.
 	state := func() string {
-		verified, _ := owner.CurrentVerification(context.Background())
+		verified, _ := connectorsvc.Borrow(owner).CurrentVerification(context.Background())
 		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls, verified != nil)
 	}
 	handler := func(method desktop.Method, operation string, body any) func(context.Context) connectorGateResult {
@@ -1013,7 +1014,7 @@ func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T)
 	s, _, native, endpoint, _ := emptyVerificationOpen(t)
 	owner := connectorSlotHandle(t, s).Attachment().Owner
 	state := func() string {
-		verified, _ := owner.CurrentVerification(context.Background())
+		verified, _ := connectorsvc.Borrow(owner).CurrentVerification(context.Background())
 		return fmt.Sprint(native.calls, verified != nil)
 	}
 	body, err := json.Marshal(wire.ComputerConnectorCatalogueVerify{Challenge: "visible-challenge", CallId: "gate-catalogue"})
@@ -1046,7 +1047,7 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	opened := connectorOpen(t, s, "open", in)
 	out, err := verificationInvoke(t, endpoint.methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
 	verificationState(t, out, err)
-	proof, err := connectorSlotHandle(t, s).Attachment().Owner.CurrentVerification(context.Background())
+	proof, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).CurrentVerification(context.Background())
 	if err != nil || proof == nil {
 		t.Fatal("no verification proof", err)
 	}

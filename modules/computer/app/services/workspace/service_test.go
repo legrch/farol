@@ -88,7 +88,7 @@ func (n *native) List(ctx context.Context, r port.ListRequest) (*port.ListRespon
 	}
 	return n.list, n.err
 }
-func fixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock, ReadRequest) {
+func fixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock, ReadQuery) {
 	t.Helper()
 	c := &clock{now: time.Unix(1000, 0)}
 	a := &approvals{a: &authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: c.now.Add(time.Hour)}}
@@ -102,7 +102,7 @@ func fixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock,
 	}
 	repo := &authorities{p: p}
 	n := &native{read: &port.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &port.ListResponse{Entries: []string{"readme"}}}
-	r := ReadRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4, ParticipantID: "critic", TurnID: "turn", Generation: 5, CallID: "call", WorkspaceID: "work", RelativePath: "readme"}
+	r := ReadQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4, ParticipantID: "critic", TurnID: "turn", Generation: 5, CallID: "call", WorkspaceID: "work", RelativePath: "readme"}
 	return New(access{p: repo, a: a}, n, c), repo, a, n, c, r
 }
 func expectFailure(t *testing.T, err error, code, source string) {
@@ -160,7 +160,7 @@ func TestAuthorizeReadDiagnosticDoesNotReadAndRechecksRevocation(t *testing.T) {
 				a.a.Capabilities = nil
 			}
 		}
-		binding, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+		binding, err := diagnostic(s, r)
 		if n.reads != 0 || n.lists != 0 || snapshots != 2 {
 			t.Fatalf("unexpected native call or admission count: %+v %d", n, snapshots)
 		}
@@ -174,28 +174,56 @@ func TestAuthorizeReadDiagnosticDoesNotReadAndRechecksRevocation(t *testing.T) {
 
 func TestDiagnosticBindingChangesWithGrantAndTarget(t *testing.T) {
 	s, p, a, _, _, r := fixture(t)
-	first, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+	first, err := diagnostic(s, r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.p.Grant.AuthorityID = "new-grant"
-	second, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+	second, err := diagnostic(s, r)
 	if err != nil || first == second {
 		t.Fatal("grant replacement did not change binding")
 	}
 	r.RelativePath = "another"
-	third, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+	third, err := diagnostic(s, r)
 	if err != nil || second == third {
 		t.Fatal("target replacement did not change binding")
 	}
 	a.a.Workspaces[0].RootIdentity.Inode = "3"
-	fourth, err := s.AuthorizeReadDiagnostic(context.Background(), r)
+	fourth, err := diagnostic(s, r)
 	if err != nil || fourth == third {
 		t.Fatal("root replacement did not change binding")
 	}
 }
-func listRequest(r ReadRequest) ListRequest {
-	return ListRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: "."}
+
+// An unbound diagnostic is a refusal with no binding, never an empty success.
+func TestAuthorizeReadDiagnosticRefusesWhenBindingFails(t *testing.T) {
+	s, _, _, n, _, r := fixture(t)
+	s.workspace = unbound{n}
+	binding, err := diagnostic(s, r)
+	if binding != "" {
+		t.Fatal("binding disclosed despite failure", binding)
+	}
+	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
+}
+
+type unbound struct{ *native }
+
+func (unbound) BindReadDiagnostic(port.ReadRequest, []byte) (string, error) {
+	return "not-a-digest", nil
+}
+
+// diagnostic is the binding AuthorizeReadDiagnostic disclosed, empty when it
+// disclosed nothing.
+func diagnostic(s *Service, r ReadQuery) (string, error) {
+	out, err := s.AuthorizeReadDiagnostic(context.Background(), AuthorizeReadDiagnosticQuery(r))
+	if out == nil {
+		return "", err
+	}
+	return out.Binding, err
+}
+
+func listRequest(r ReadQuery) ListQuery {
+	return ListQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: "."}
 }
 func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 	s, p, a, n, _, r := fixture(t)
@@ -250,19 +278,19 @@ func TestExactReadNeverGrantsDirectoryListing(t *testing.T) {
 func TestReadRefusesBeforeNative(t *testing.T) {
 	tests := []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *ReadRequest)
+		change             func(*authorities, *approvals, *ReadQuery)
 	}{
-		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadRequest) { r.OwnerID = "other" }},
-		{"session", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadRequest) { r.SessionID = "other" }},
-		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadRequest) { r.TaskEpoch++ }},
-		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, r *ReadRequest) { p.p = nil }},
-		{"authority store", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadRequest) { p.err = errors.New("private store detail") }},
-		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, r *ReadRequest) { a.a = nil }},
-		{"approval store", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadRequest) { a.err = errors.New("private store detail") }},
-		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(p *authorities, a *approvals, r *ReadRequest) { r.WorkspaceID = "missing" }},
-		{"revoked capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, r *ReadRequest) { a.a.Capabilities = nil }},
-		{"stale generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, r *ReadRequest) { a.a.Generation++ }},
-		{"denied alias", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, a *approvals, r *ReadRequest) {
+		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery) { r.OwnerID = "other" }},
+		{"session", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery) { r.SessionID = "other" }},
+		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery) { r.TaskEpoch++ }},
+		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, r *ReadQuery) { p.p = nil }},
+		{"authority store", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadQuery) { p.err = errors.New("private store detail") }},
+		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery) { a.a = nil }},
+		{"approval store", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadQuery) { a.err = errors.New("private store detail") }},
+		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(p *authorities, a *approvals, r *ReadQuery) { r.WorkspaceID = "missing" }},
+		{"revoked capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery) { a.a.Capabilities = nil }},
+		{"stale generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery) { a.a.Generation++ }},
+		{"denied alias", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, a *approvals, r *ReadQuery) {
 			p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/Café", RestrictionSource: authority.OwnerRestrictionSource}}
 			r.RelativePath = "CAFE/secret"
 		}},

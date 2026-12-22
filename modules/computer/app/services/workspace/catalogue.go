@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-type CatalogueRequest struct {
+type CatalogueQuery struct {
 	OwnerID, SessionID, TaskID string
 	TaskEpoch                  uint64
 	ParticipantID, TurnID      string
@@ -33,7 +33,7 @@ type CatalogueEntry struct {
 	WritableByOthers  bool
 	Refusal           CatalogueRefusal
 }
-type CatalogueResponse struct {
+type CatalogueResult struct {
 	OwnerID, SessionID, TaskID string
 	TaskEpoch                  uint64
 	ParticipantID, TurnID      string
@@ -48,7 +48,7 @@ type CatalogueResponse struct {
 // A workspace whose folder the native boundary refuses (policy, ownership,
 // missing, unreadable) is reported on its own entry and no longer hides the
 // usable ones; any other failure still discards the whole collection.
-func (s *Service) Catalogue(ctx context.Context, request CatalogueRequest) (*CatalogueResponse, error) {
+func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*CatalogueResult, error) {
 	binding := correlation{TaskBinding: port.TaskBinding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
 	seal, err := s.captureDiscovery(ctx, binding)
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueRequest) (*Cat
 	for pass := 0; pass < 2; pass++ {
 		for index, id := range ids {
 			var entry CatalogueEntry
-			out, err := s.directoryContext(ctx, binding.contextRequest(id, "."), contextOptions{inspectOnly: true, keepDiagnostic: true})
+			out, err := s.directoryContext(ctx, binding.contextQuery(id, "."), contextOptions{inspectOnly: true, keepDiagnostic: true})
 			if err != nil {
 				refused, ok := refusedEntry(seal, id, err)
 				if !ok {
@@ -94,9 +94,9 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueRequest) (*Cat
 			}
 		}
 	}
-	var response *CatalogueResponse
+	var response *CatalogueResult
 	err = s.discloseDiscovery(ctx, binding, seal, func() {
-		response = &CatalogueResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, Workspaces: entries,
+		response = &CatalogueResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, Workspaces: entries,
 			Consistency: "twice-checked current authority and physical roots; not an atomic filesystem snapshot",
 			Next:        "Use the exact workspaceId with computer_workspace_bootstrap before working in that folder. Folder names and paths are not workspace IDs."}
 	})

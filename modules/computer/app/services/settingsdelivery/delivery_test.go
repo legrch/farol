@@ -385,7 +385,7 @@ func TestDeliveryPreparedOutcomeIsPendingWithoutReceipt(t *testing.T) {
 	f := deliveryUnder(t)
 	pending := retained(f.identity)
 	f.store.snapshot.Pending = &pending
-	f.outcomes.out = &Response{OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, ComputerGeneration: pending.ComputerGeneration, Phase: "prepared", Publication: "durable"}
+	f.outcomes.out = &Outcome{OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, ComputerGeneration: pending.ComputerGeneration, Phase: "prepared", Publication: "durable"}
 	out, err := f.observe(pending)
 	if err != nil || !reflect.DeepEqual(out.Offer, Offer{Pending: pending}) || f.minted != 0 || len(f.receipts) != 0 || f.store.saves != 0 {
 		t.Fatalf("prepared %+v %v", out, err)
@@ -447,7 +447,7 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	} {
 		crossed := exact
 		change(&crossed)
-		if _, err := port.Execute(context.Background(), crossed, EditRequest{}); !errors.Is(err, ErrInvalid) {
+		if _, err := port.Execute(context.Background(), crossed, EditInput{}); !errors.Is(err, ErrInvalid) {
 			t.Fatal("execute", name, err)
 		}
 		// Observation needs no live publication or current generation.

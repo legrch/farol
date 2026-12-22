@@ -29,7 +29,7 @@ const MaxAttempts = 4096
 // values cannot mint execution. Its captured edit is never returned or persisted.
 type Permit struct {
 	pending  Pending
-	request  EditRequest
+	request  EditInput
 	consumed bool
 }
 
@@ -54,7 +54,7 @@ const (
 type Receipt struct {
 	id                      uint64
 	pending                 Pending
-	result                  Response
+	result                  Outcome
 	retention               Retention
 	attempted, acknowledged bool
 	ackErr                  error
@@ -72,7 +72,7 @@ func (r *Receipt) Binding() Pending {
 	}
 	return r.pending
 }
-func (r *Receipt) Outcome() *Response {
+func (r *Receipt) Outcome() *Outcome {
 	if r == nil {
 		return nil
 	}
@@ -88,7 +88,7 @@ func (r *Receipt) Retention() Retention {
 type attempt struct {
 	binding   Pending
 	permit    *Permit
-	result    *Response
+	result    *Outcome
 	receipt   *Receipt
 	settled   bool
 	uncertain bool
@@ -114,11 +114,11 @@ func New(identity Identity, store Store, outcomes Outcomes, clock port.Clock, ga
 	return &Service{identity: identity, store: store, outcomes: outcomes, clock: clock, gate: gate, attempts: make(map[string]*attempt)}, nil
 }
 
-// Begin binds the original preview selection, refuses a changed current
+// begin binds the original preview selection, refuses a changed current
 // generation or existing pending, and saves before issuing one live permit.
 // A failed publication never yields a permit; no subsequent Load can repair an
 // uncertain save in this service. Operation IDs cannot be reused in a lifetime.
-func (s *Service) Begin(ctx context.Context, selected Selection, request EditRequest) (*Permit, error) {
+func (s *Service) begin(ctx context.Context, selected Selection, request EditInput) (*Permit, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.writable(ctx); err != nil {
@@ -130,7 +130,7 @@ func (s *Service) Begin(ctx context.Context, selected Selection, request EditReq
 	}
 	edit := request.Operation
 	edit.Edits = slices.Clone(edit.Edits)
-	request = EditRequest{WorkspaceID: request.WorkspaceID, Operation: edit}
+	request = EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}
 	if validateRequest(request) != nil || !uuidV4(operationID) {
 		return nil, ErrInvalid
 	}
@@ -158,14 +158,14 @@ func (s *Service) Begin(ctx context.Context, selected Selection, request EditReq
 		a.settled = !s.publicationFence
 		return nil, err
 	}
-	a.permit = &Permit{pending: pending, request: EditRequest{WorkspaceID: request.WorkspaceID, Operation: edit}}
+	a.permit = &Permit{pending: pending, request: EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}}
 	return a.permit, nil
 }
 
-// Execute consumes the permit before Load or any outcome call, even on refusal.
+// execute consumes the permit before Load or any outcome call, even on refusal.
 // It performs no native admission/journal work itself: one injected invocation
 // dispatches the captured original edit through the existing owner engine.
-func (s *Service) Execute(ctx context.Context, permit *Permit) (*Response, error) {
+func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if permit == nil {
@@ -177,7 +177,7 @@ func (s *Service) Execute(ctx context.Context, permit *Permit) (*Response, error
 	}
 	permit.consumed = true
 	request := permit.request
-	permit.request = EditRequest{} // Retain no edit after dispatch consumption.
+	permit.request = EditInput{} // Retain no edit after dispatch consumption.
 	if err := s.writable(ctx); err != nil {
 		return nil, err
 	}
@@ -208,25 +208,25 @@ func (s *Service) Execute(ctx context.Context, permit *Permit) (*Response, error
 	return cloneResult(a.result), nil
 }
 
-// Observe never mints a permit or dispatches. Original generation is retained
+// observe never mints a permit or dispatches. Original generation is retained
 // across restart/current generation changes. A retained result is immutable.
 // Known durable ACK replays from memory without loading or saving again.
-func (s *Service) Observe(ctx context.Context, pending Pending) (*Response, error) {
+func (s *Service) observe(ctx context.Context, pending Pending) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	a, err := s.observe(ctx, pending)
+	a, err := s.reconcile(ctx, pending)
 	if err != nil {
 		return nil, err
 	}
 	return cloneResult(a.result), nil
 }
 
-// Offer exposes a delivery receipt, not an ACK or execution permission.
+// offer exposes a delivery receipt, not an ACK or execution permission.
 // Prepared is observable but cannot be offered for terminal UI delivery.
-func (s *Service) Offer(ctx context.Context, pending Pending) (*Receipt, error) {
+func (s *Service) offer(ctx context.Context, pending Pending) (*Receipt, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	a, err := s.observe(ctx, pending)
+	a, err := s.reconcile(ctx, pending)
 	if err != nil {
 		return nil, err
 	}
@@ -249,13 +249,13 @@ func (s *Service) Offer(ctx context.Context, pending Pending) (*Receipt, error) 
 	return a.receipt, nil
 }
 
-// ACK validates pointer identity and exact still-current pending, then makes
+// ack validates pointer identity and exact still-current pending, then makes
 // exactly one conditional clear. Known ACK is replayable without another save.
 // ACK preserves the already confirmed verification invalidation.
 // An uncertainty/memory-only warning may close UI delivery, but cannot settle
 // the separate effect/retirement fence. Unknown clear publication fences forever.
 // A proven NotWritten receipt retains that refusal; it is not silently retried.
-func (s *Service) ACK(ctx context.Context, receipt *Receipt) error {
+func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if receipt == nil {
@@ -293,10 +293,10 @@ func (s *Service) ACK(ctx context.Context, receipt *Receipt) error {
 	return receipt.ackErr
 }
 
-// FreezeForRetirement blocks new writes before checking this lifetime. ACK is
+// freeze blocks new writes before checking this lifetime. ACK is
 // delivery only; unresolved/restored/memory-only effects forbid clean retirement.
 // This never retires the actual engine/journal; root must check that owner too.
-func (s *Service) FreezeForRetirement() error {
+func (s *Service) freeze() error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	s.retired = true
@@ -314,7 +314,7 @@ func (s *Service) FreezeForRetirement() error {
 	return nil
 }
 
-func (s *Service) observe(ctx context.Context, pending Pending) (*attempt, error) {
+func (s *Service) reconcile(ctx context.Context, pending Pending) (*attempt, error) {
 	if err := live(ctx); err != nil {
 		return nil, err
 	}
@@ -361,7 +361,7 @@ func (s *Service) observe(ctx context.Context, pending Pending) (*attempt, error
 	}
 	return a, nil
 }
-func (s *Service) retain(a *attempt, out *Response) {
+func (s *Service) retain(a *attempt, out *Outcome) {
 	a.result = cloneResult(out)
 	a.settled = out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 	if !a.settled && out.Phase != "prepared" {
@@ -416,7 +416,7 @@ func validIdentity(i Identity) bool {
 
 // Validate text/path/hash policy through the existing domain, with explicit
 // DTO mapping. UUID validation preserves the current Settings storage contract.
-func validateRequest(r EditRequest) error {
+func validateRequest(r EditInput) error {
 	if !uuidV4(r.WorkspaceID) {
 		return ErrInvalid
 	}
@@ -478,10 +478,10 @@ func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, in
 func (s *Service) selection(p Pending) Selection {
 	return Selection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
 }
-func unknownResult(p Pending) *Response {
-	return &Response{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
+func unknownResult(p Pending) *Outcome {
+	return &Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
 }
-func (s *Service) validResult(p Pending, r *Response) bool {
+func (s *Service) validResult(p Pending, r *Outcome) bool {
 	if r == nil || r.OperationID != p.OperationID || r.WorkspaceID != p.WorkspaceID || r.ComputerGeneration != p.ComputerGeneration || r.Publication != "durable" && r.Publication != "memory_only" {
 		return false
 	}
@@ -503,7 +503,7 @@ func (s *Service) validResult(p Pending, r *Response) bool {
 	_, err := state.Restore(binding, state.Phase(r.Phase), receipt, failure)
 	return err == nil
 }
-func cloneResult(r *Response) *Response {
+func cloneResult(r *Outcome) *Outcome {
 	if r == nil {
 		return nil
 	}

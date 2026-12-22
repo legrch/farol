@@ -45,7 +45,7 @@ func MutationResult(operation, workspace, path string, generation uint64, out *m
 }
 
 // ResponseFromWire maps a mutation owner's answer back to the delivery value.
-func ResponseFromWire(v *wire.ComputerSettingsMutationResponse, err error) (*delivery.Response, error) {
+func ResponseFromWire(v *wire.ComputerSettingsMutationResponse, err error) (*delivery.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func ResponseFromWire(v *wire.ComputerSettingsMutationResponse, err error) (*del
 	if err != nil {
 		return nil, delivery.ErrInvalid
 	}
-	out := &delivery.Response{OperationID: v.OperationId, WorkspaceID: v.WorkspaceId, ComputerGeneration: generation, Phase: v.Phase, Publication: v.Publication}
+	out := &delivery.Outcome{OperationID: v.OperationId, WorkspaceID: v.WorkspaceId, ComputerGeneration: generation, Phase: v.Phase, Publication: v.Publication}
 	if v.Receipt != nil {
 		r := v.Receipt
 		bytes, err := strconv.ParseUint(r.Bytes, 10, 64)
@@ -93,7 +93,7 @@ func offerToWire(offer delivery.Offer) (*wire.SettingsDeliveryResult, error) {
 	return &wire.SettingsDeliveryResult{State: "offered", Pending: *PendingToWire(&pending), ReceiptId: &offer.ReceiptID, Result: result, Retention: &retention}, nil
 }
 
-func outcomeToWire(v *delivery.Response, pending delivery.Pending) (*wire.ComputerSettingsMutationResponse, error) {
+func outcomeToWire(v *delivery.Outcome, pending delivery.Pending) (*wire.ComputerSettingsMutationResponse, error) {
 	if v == nil {
 		return nil, delivery.ErrInvalid
 	}

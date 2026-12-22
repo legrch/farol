@@ -146,21 +146,39 @@ func (s *Service) guarded(ctx context.Context, inspect func() error) error {
 	return callbackErr
 }
 
+// PublishCommand publishes the participant sealed at construction.
+type PublishCommand struct{}
+
+// PublishResult is empty: an error is the only other answer.
+type PublishResult struct{}
+
 // Publish attempts the original participant publication ONCE. Pending duplicate
 // calls never dispatch another write. All journal IO occurs outside the gate.
 // A late commit, lost reply, error or failed readback leaves liveness unavailable;
 // there is no activation-from-status, replay or persisted positive restore API.
-func (s *Service) Publish(ctx context.Context) error {
-	return s.publish(ctx, false)
+func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult, error) {
+	if err := s.publish(ctx, false); err != nil {
+		return nil, err
+	}
+	return &PublishResult{}, nil
 }
+
+// ResumeCommand takes over the released participant sealed at construction.
+type ResumeCommand struct{}
+
+// ResumeResult is empty: an error is the only other answer.
+type ResumeResult struct{}
 
 // Resume replaces Publish for an owner whose launch reuses the participant an
 // earlier owner of the same backend lifetime and connector generation published
 // and released. It is attempted ONCE with the same gates as Publish, but writes
 // nothing: the journal must read back that exact live participant. A revoked,
 // missing or differently sealed participant leaves this owner unavailable.
-func (s *Service) Resume(ctx context.Context) error {
-	return s.publish(ctx, true)
+func (s *Service) Resume(ctx context.Context, _ ResumeCommand) (*ResumeResult, error) {
+	if err := s.publish(ctx, true); err != nil {
+		return nil, err
+	}
+	return &ResumeResult{}, nil
 }
 
 func (s *Service) publish(ctx context.Context, resume bool) error {
@@ -261,24 +279,37 @@ func (s *Service) WithCurrent(ctx context.Context, inspect func(*port.TaskBindin
 	})
 }
 
+// ReconnectQuery observes the retained admission; it admits nothing.
+type ReconnectQuery struct{}
+
+// ReconnectResult is an independent copy of the owner's task correlation.
+type ReconnectResult struct{ Binding port.TaskBinding }
+
 // Reconnect observes exact admission on this retained owner, never re-admission.
 // It accepts no reconstructed IDs and returns an independent correlation value.
 // Root retains the original issuer; this observation never constructs or renews
 // one. Each operation still admits a fixed lease through current access/owner gates.
-func (s *Service) Reconnect(ctx context.Context) (*port.TaskBinding, error) {
-	var binding *port.TaskBinding
+func (s *Service) Reconnect(ctx context.Context, _ ReconnectQuery) (*ReconnectResult, error) {
+	var result *ReconnectResult
 	err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}
-		value := *b
-		binding = &value
+		result = &ReconnectResult{Binding: *b}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return binding, nil
+	return result, nil
+}
+
+// ExecutionCeilingQuery reads the sealed ceiling of a current owner.
+type ExecutionCeilingQuery struct{}
+
+// ExecutionCeilingResult is a deep copy of the seal.
+type ExecutionCeilingResult struct {
+	Ceiling port.ConnectorExecutionCeiling
 }
 
 // ExecutionCeiling exports a deep copy only after known original publication
@@ -286,87 +317,106 @@ func (s *Service) Reconnect(ctx context.Context) (*port.TaskBinding, error) {
 // the issuer once, and retains it through reconnect. Copies cannot mutate the
 // stored seal or activate this owner; execution must keep using this exact owner
 // as CurrentExecutionAdmission for every operation and final disclosure.
-func (s *Service) ExecutionCeiling(ctx context.Context) (*port.ConnectorExecutionCeiling, error) {
-	var ceiling *port.ConnectorExecutionCeiling
+func (s *Service) ExecutionCeiling(ctx context.Context, _ ExecutionCeilingQuery) (*ExecutionCeilingResult, error) {
+	var result *ExecutionCeilingResult
 	err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}
-		ceiling = &port.ConnectorExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}
+		result = &ExecutionCeilingResult{Ceiling: port.ConnectorExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return ceiling, nil
+	return result, nil
 }
 
-// Withdraw makes liveness negative FIRST, then publishes revocation outside the
-// gate. It attempts persistence once even if admission is still pending. A late
-// admission commit cannot reopen this owner; root must reconcile its retained
-// journal separately without replaying Publish or this withdrawal.
+// WithdrawOriginalStopCommand names the original C7 parent that consumes the
+// participant.
+type WithdrawOriginalStopCommand struct{ ParentID string }
+
+// WithdrawOriginalStopResult is empty: an error is the only other answer.
+type WithdrawOriginalStopResult struct{}
+
 // WithdrawOriginalStop consumes the existing connector participant exactly
 // once under its original C7 parent. Ordinary connector withdrawal is not a
 // fallback after C7 fences the current approval gate.
-func (s *Service) WithdrawOriginalStop(ctx context.Context, parentID string) error {
-	if s == nil || parentID == "" {
-		return failure()
+func (s *Service) WithdrawOriginalStop(ctx context.Context, cmd WithdrawOriginalStopCommand) (*WithdrawOriginalStopResult, error) {
+	if s == nil || cmd.ParentID == "" {
+		return nil, failure()
 	}
 	writer, ok := s.journal.(port.OriginalStopWithdrawer)
 	if !ok {
-		return failure()
+		return nil, failure()
 	}
 	s.gate.Lock()
 	if s.phase == withdrawn || ctx == nil || ctx.Err() != nil {
 		s.gate.Unlock()
-		return failure()
+		return nil, failure()
 	}
 	s.phase = withdrawn
 	id := s.binding.ParticipantID
 	s.gate.Unlock()
-	if err := writer.WithdrawConnectorForStop(ctx, parentID, id); err != nil {
-		return classify(err)
+	if err := writer.WithdrawConnectorForStop(ctx, cmd.ParentID, id); err != nil {
+		return nil, classify(err)
 	}
 	s.gate.Lock()
 	s.withdrawalConfirmed = s.publicationConfirmed && ctx.Err() == nil
 	s.gate.Unlock()
-	return nil
+	return &WithdrawOriginalStopResult{}, nil
 }
+
+// ReleaseCommand ends liveness and keeps the participant.
+type ReleaseCommand struct{}
+
+// ReleaseResult is empty: an error is the only other answer.
+type ReleaseResult struct{}
 
 // Release ends this owner's liveness FIRST and keeps its known participant
 // live in the journal for a later owner of the same connector generation, which
 // must Resume it through its own host guard. It writes nothing. Without a known
 // publication or resume readback it refuses, and the caller must Withdraw.
-func (s *Service) Release(ctx context.Context) error {
+func (s *Service) Release(ctx context.Context, _ ReleaseCommand) (*ReleaseResult, error) {
 	if s == nil || ctx == nil {
-		return failure()
+		return nil, failure()
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if s.phase == withdrawn || !s.publicationConfirmed || ctx.Err() != nil {
-		return failure()
+		return nil, failure()
 	}
 	s.phase = withdrawn
-	return nil
+	return &ReleaseResult{}, nil
 }
 
-func (s *Service) Withdraw(ctx context.Context) error {
+// WithdrawCommand revokes the participant.
+type WithdrawCommand struct{}
+
+// WithdrawResult is empty: an error is the only other answer.
+type WithdrawResult struct{}
+
+// Withdraw makes liveness negative FIRST, then publishes revocation outside the
+// gate. It attempts persistence once even if admission is still pending. A late
+// admission commit cannot reopen this owner; root must reconcile its retained
+// journal separately without replaying Publish or this withdrawal.
+func (s *Service) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawResult, error) {
 	if s == nil {
-		return failure()
+		return nil, failure()
 	}
 	s.gate.Lock()
 	if s.phase == withdrawn {
 		s.gate.Unlock()
-		return failure()
+		return nil, failure()
 	}
 	s.phase = withdrawn
 	id := s.binding.ParticipantID
 	s.gate.Unlock()
 	if err := s.journal.WithdrawConnector(ctx, id); err != nil {
-		return classify(err)
+		return nil, classify(err)
 	}
 	s.gate.Lock()
 	s.withdrawalConfirmed = s.publicationConfirmed && ctx != nil && ctx.Err() == nil
 	s.gate.Unlock()
-	return nil
+	return &WithdrawResult{}, nil
 }

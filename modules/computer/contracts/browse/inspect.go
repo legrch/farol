@@ -29,7 +29,7 @@ func (c *Contract) Inspect(ctx context.Context, request InspectRequest) (*Inspec
 	if c == nil || c.service == nil {
 		return nil, failure(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"))
 	}
-	out, err := c.service.Inspect(ctx, app.ListQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
+	out, err := c.service.Inspect(ctx, app.InspectQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, failure(err)
 	}
