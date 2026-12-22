@@ -846,3 +846,111 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("root left unknown", p.ingress.rootState().Revision(), p.store.admits)
 	}
 }
+
+// publishOnce withdraws and publishes one request on the fixture's root.
+func (p *taskPublicationFixture) publishOnce(t *testing.T, operation string, edit func(*wire.ComputerAuthorityPublishRequest)) (*wire.ComputerAuthorityPublication, error) {
+	t.Helper()
+	p.sequence++
+	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("once-withdraw-%d", p.sequence))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := wire.ComputerAuthorityPublishRequest{Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.approval}
+	if edit != nil {
+		edit(&request)
+	}
+	return p.ingress.Publish(context.Background(), operation, request)
+}
+
+// The receipt is a wire value hosts compare byte for byte, and its digest is
+// taken over the published approval's JSON encoding: absent collections,
+// non-ASCII text, line separators and HTML-escaped characters included.
+func TestPublicationReceiptIsByteStable(t *testing.T) {
+	full := `{"ownerId":"owner","computerId":"computer","generation":7,"workspaces":[` +
+		`{"workspaceId":"work","root":"/fixture/<a&b>/über-\u2028\u2029-日本","access":"write","rootIdentity":{"device":"1","inode":"2"},` +
+		`"gitMetadata":{"gitDirectory":"/fixture/<g>&/.git","commonDirectory":"/fixture/.git"},"gitHistoryApproved":true,"shellVerified":true},` +
+		`{"workspaceId":"second","root":"/fixture/second","access":"read","rootIdentity":{"device":"3","inode":"4"}}],` +
+		`"excludedPaths":[{"workspaceId":"work","path":"тайна/<secret>&\"q\".txt"}],"capabilities":["workspace.list","workspace.read"],` +
+		`"network":"none","commands":"none","filePolicy":"approved-roots-v1","expiresAt":1900000000123}`
+	empty := `{"ownerId":"owner","computerId":"computer","generation":7,"workspaces":[],"excludedPaths":[],"capabilities":[],"network":"none","commands":"none","expiresAt":1900000000000}`
+	for name, tc := range map[string]struct{ approval, digest string }{
+		"full":  {full, "af62274c18dafcd570a173b42470450fe586af291c25f19e5a8808c9c54d39be"},
+		"empty": {empty, "5497b4cd20a2ad4825f205f31c05ff757cb66edfd3224675a931726b31d2ae11"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTaskPublicationFixture(t)
+			p.approval = json.RawMessage(tc.approval)
+			revision := p.store.revision
+			receipt, err := p.publishOnce(t, "golden", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: fmt.Sprint(revision + 1), SettingsRevision: "1", Generation: "7",
+				ApprovalDigest: tc.digest, PublishOperationId: "golden"}
+			if *receipt != want {
+				t.Fatalf("receipt %+v, want %+v", *receipt, want)
+			}
+		})
+	}
+}
+
+// Each preparation refusal keeps its own error, in the original order, and
+// reaches neither the claim set nor the Store.
+func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
+	foreign := json.RawMessage(`{"ownerId":"other","computerId":"computer","generation":7,"workspaces":[],"excludedPaths":[],"capabilities":[],"network":"none","commands":"none","expiresAt":1900000000000}`)
+	for name, tc := range map[string]struct {
+		edit     func(*testing.T, *taskPublicationFixture, *wire.ComputerAuthorityPublishRequest)
+		code     string
+		want     error
+		resolved bool
+	}{
+		"wire value": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
+			r.SettingsRevision, r.Approval = "x", foreign
+		}, code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"approval": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
+			r.TaskCurrentSettings, r.Approval = p.sourceFacts(t, &p.metadata, nil), foreign
+		}, code: "COMPUTER_APPROVAL_INPUT_INVALID"},
+		"task source": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
+			r.TaskCurrentSettings = p.sourceFacts(t, &p.metadata, nil)
+			r.TaskCurrentSettings.NowMillis = "9007199254740992"
+		}, want: task.ErrUnavailable},
+		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
+			source := p.metadata
+			source.VerifiedWorkspaceId = "other"
+			r.TaskCurrentSettings = p.sourceFacts(t, &source, nil)
+		}, want: task.ErrUnavailable, resolved: true},
+		"codex read": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
+			r.TaskCurrentSettings = p.sourceFacts(t, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread id", TurnId: "turn"})
+		}, want: task.ErrUnavailable, resolved: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTaskPublicationFixture(t)
+			resolved := false
+			var updates, claims int
+			_, err := p.publishOnce(t, "refused", func(r *wire.ComputerAuthorityPublishRequest) {
+				tc.edit(t, p, r)
+				if resolver := p.ingress.taskCurrentSource; resolver != nil {
+					p.ingress.taskCurrentSource = sourceResolverFunc(func(ctx context.Context, in sourcect.Request) (*sourcect.Response, error) {
+						resolved = true
+						return resolver.Resolve(ctx, in)
+					})
+				}
+				updates, claims = p.store.updates, operationClaims(p.ingress)
+			})
+			var failure *workspacect.Failure
+			switch {
+			case err == nil, resolved != tc.resolved:
+				t.Fatal(err, resolved)
+			case tc.want != nil && !errors.Is(err, tc.want):
+				t.Fatal(err)
+			case tc.code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && (!errors.As(err, &failure) || failure.Code != tc.code):
+				t.Fatal(err)
+			case tc.code == "COMPUTER_APPROVAL_INPUT_INVALID" && err.Error() != tc.code:
+				t.Fatal(err)
+			}
+			if p.store.updates != updates || operationClaims(p.ingress) != claims || operationClaimed(p.ingress, "refused") {
+				t.Fatal("a preparation refusal reached the claim or the Store")
+			}
+		})
+	}
+}
