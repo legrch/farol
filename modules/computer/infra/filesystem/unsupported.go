@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package filesystem
 
@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
-// No weak rename fallback or non-Darwin native mutation qualification exists.
+// No weak rename fallback or native mutation qualification exists elsewhere.
 func nativeMutationFS() mutationFS { return nil }
 
 func (*Mutable) RemoveEmptyScratch(context.Context, store.ScratchCleanupRequest) error {

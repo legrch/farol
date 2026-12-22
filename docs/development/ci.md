@@ -35,14 +35,18 @@ allowlist.
 - `portable_core` runs on Ubuntu and executes `task test:core`: generated
   bindings, Go import enforcement, root and nested Go race/vet, protocol tests
   and strict desktop bridge compilation.
-- `native` runs on `macos-26`. It selects the complement of the
-  `cloudDeferredFiles` and `cloudMixedFiles` inventories with the
-  native-selection runner in `tooling/ci-native.mjs` and runs that selection,
-  then `task test:core:native` and `task test:witness-inputs` in the same step,
+- `native` runs on `macos-26`. The native-selection runner in
+  `tooling/ci-native.mjs` runs the union of three lists from
+  `tooling/cloud-test-prerequisites.mjs`, each file once:
+  `cloudDeferredFiles`, `cloudMixedFiles` and `nativeLockFiles`. The job then
+  runs `task test:core:native` and `task test:witness-inputs` in the same step,
   then the two hidden Electron lanes below. Mixed files run in full on macOS, so
   a small portable overlap avoids brittle inverse test-name filters. This
   preserves native coverage for the files excluded or partially selected by the
-  Cloud profile.
+  Cloud profile. The lock suites run in the Cloud profile too, but there they
+  run over the Linux stand-in of the macOS `open(2)` lock
+  ([Kernel locks on Linux](cloud-source-integration.md#kernel-locks-on-linux)),
+  so only this job exercises the lock the application ships.
 
 ### Go on the Mac
 
@@ -172,6 +176,37 @@ This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace
 any check of the pull request, which tests the candidate again. It reads the
 repository only and uses no secrets.
+
+## Linux Go adapters
+
+Linux is a test target, not a supported product platform: some Go adapters are
+also built for Linux so that `portable_core` can test them there, and nothing
+ships from that build. Where the Linux call gives less than the Darwin one, the
+adapter says so beside the call and its Darwin test remains required.
+
+## Linux checks in cloud shards
+
+Full suites do not need a developer Mac. Check in this order:
+
+1. On the Mac, the changed package or test file only.
+2. In the cloud, the full Linux suites of a pushed commit: `task ci:cloud` split
+   over four machines.
+3. In GitHub, the pull request checks, whose `required` job is the merge gate.
+4. On a Mac, only what needs one: native, package, installed and live checks.
+
+The cloud run is development feedback, **not a merge check**. It replaces no job
+of the pull request checks.
+
+```
+node tooling/cloud-verdict.mjs payloads --sha <40-hex> --ref <branch>
+node tooling/cloud-verdict.mjs join --sha <40-hex> <verdict files>
+```
+
+The first command prints one fire text per shard for the stored task in
+[`.agents/environment/routines/ci-shard.md`](../../.agents/environment/routines/ci-shard.md);
+the second joins the four verdicts. How the container is prepared and which
+files come from `main` is in
+[`.agents/environment/README.md`](../../.agents/environment/README.md).
 
 ## Tagged release flow
 

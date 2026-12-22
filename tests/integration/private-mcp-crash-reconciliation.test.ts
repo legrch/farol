@@ -101,7 +101,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.skipIf(process.platform !== "darwin")(
+describe.skipIf(!["darwin", "linux"].includes(process.platform))(
   "private Computer MCP crash reconciliation",
   () => {
     it("writes exact schema2 journals and preserves retired marker identity without acknowledging the old stop", async () => {
