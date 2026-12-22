@@ -49,7 +49,7 @@ const fixtureJSON = `{
 type identityPolicy struct{ service *modelpolicy.Service }
 
 func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
-	identity := p.service.Identity(raw)
+	identity := identify(p.service, raw)
 	switch identity.Status {
 	case modelpolicy.Ready:
 		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
@@ -60,6 +60,25 @@ func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyI
 	default:
 		return port.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
 	}
+}
+
+// compared keeps the old value shape; a result beside an error is refused.
+func compared(s *app.Service, ctx context.Context, before, candidate []byte) (bool, error) {
+	out, err := s.Compare(ctx, app.CompareQuery{Before: before, Candidate: candidate})
+	if err != nil {
+		if out != nil {
+			panic("result beside error")
+		}
+		return false, err
+	}
+	return out.Changed, nil
+}
+func identify(s *modelpolicy.Service, raw []byte) modelpolicy.IdentityResult {
+	out, err := s.Identity(context.Background(), modelpolicy.IdentityQuery{Config: raw})
+	if err != nil {
+		panic(err)
+	}
+	return *out
 }
 func service() *app.Service {
 	return app.New(native.JSONDecoder{}, identityPolicy{modelpolicy.New(policy.JSONDecoder{}, policy.SHA256Digester{}, []string{"codex"})})
@@ -104,7 +123,7 @@ func assertCompare(t *testing.T, before, after []byte, want bool) {
 	t.Helper()
 	aCopy := append([]byte(nil), before...)
 	bCopy := append([]byte(nil), after...)
-	got, err := service().Compare(context.Background(), before, after)
+	got, err := compared(service(), context.Background(), before, after)
 	if err != nil || got != want {
 		t.Fatalf("changed=%v err=%v, want %v", got, err, want)
 	}
@@ -206,7 +225,7 @@ func TestNegativeEvidenceAndPolicyClasses(t *testing.T) {
 		if unsupported {
 			p = modelpolicy.New(policy.JSONDecoder{}, policy.SHA256Digester{}, nil)
 		}
-		got, err := app.New(native.JSONDecoder{}, identityPolicy{p}).Compare(context.Background(), raw(t, before), raw(t, after))
+		got, err := compared(app.New(native.JSONDecoder{}, identityPolicy{p}), context.Background(), raw(t, before), raw(t, after))
 		if err != nil || !got {
 			t.Fatalf("no-codex full policy identity lost: %v %v", got, err)
 		}
@@ -280,7 +299,7 @@ func TestFailureAndNoMutation(t *testing.T) {
 	p := identityPolicy{modelpolicy.New(policy.JSONDecoder{}, policy.SHA256Digester{}, []string{"codex"})}
 	before := raw(t, f.Computer.Workspaces)
 	input := []byte("input")
-	if changed, err := app.New(d, p).Compare(context.Background(), input, input); err != nil || changed {
+	if changed, err := compared(app.New(d, p), context.Background(), input, input); err != nil || changed {
 		t.Fatalf("%v %v", changed, err)
 	}
 	if !bytes.Equal(before, raw(t, f.Computer.Workspaces)) || string(input) != "input" {
@@ -289,23 +308,23 @@ func TestFailureAndNoMutation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	d.calls = 0
-	if changed, err := app.New(d, p).Compare(ctx, input, input); changed || err == nil || d.calls != 1 {
+	if changed, err := compared(app.New(d, p), ctx, input, input); changed || err == nil || d.calls != 1 {
 		t.Fatal("canceled decode returned comparison")
 	}
 	for _, svc := range []*app.Service{nil, app.New(nil, p), app.New(native.JSONDecoder{}, nil), app.New(native.JSONDecoder{}, identityPolicy{modelpolicy.New(policy.JSONDecoder{}, badDigest{}, nil)}), app.New(native.JSONDecoder{}, identityPolicy{modelpolicy.New(nil, nil, nil)})} {
-		changed, err := svc.Compare(context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
+		changed, err := compared(svc, context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
 		failure, ok := err.(*app.Failure)
 		if changed || !ok || failure.Code != app.Unavailable || strings.Contains(err.Error(), "private") {
 			t.Fatalf("unavailable: %v %v", changed, err)
 		}
 	}
 	for _, input := range [][]byte{nil, []byte(`{}`), []byte(`{"status":"parsed"}`), bytes.Repeat([]byte(" "), app.MaxSnapshotBytes+1)} {
-		changed, err := service().Compare(context.Background(), input, []byte(fixtureJSON))
+		changed, err := compared(service(), context.Background(), input, []byte(fixtureJSON))
 		if changed || err == nil {
 			t.Fatal("malformed facts compared")
 		}
 	}
-	if _, err := service().Compare(nil, nil, nil); err == nil {
+	if _, err := compared(service(), nil, nil, nil); err == nil {
 		t.Fatal("nil context")
 	}
 	// Decoder results are independent, including exact identities and input bytes.
@@ -344,7 +363,7 @@ func TestIdentityPortRefusalAndCancellation(t *testing.T) {
 		{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyInvalid, SHA256: strings.Repeat("a", 64)}},
 		{err: errors.New("private source contents")},
 	} {
-		changed, err := app.New(native.JSONDecoder{}, p).Compare(context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
+		changed, err := compared(app.New(native.JSONDecoder{}, p), context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
 		f, ok := err.(*app.Failure)
 		if changed || !ok || f.Code != app.Unavailable || err.Error() != app.Unavailable {
 			t.Fatalf("%v %v", changed, err)
@@ -352,7 +371,7 @@ func TestIdentityPortRefusalAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &policyResult{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: strings.Repeat("a", 64)}, cancel: cancel}
-	changed, err := app.New(native.JSONDecoder{}, p).Compare(ctx, []byte(fixtureJSON), []byte(fixtureJSON))
+	changed, err := compared(app.New(native.JSONDecoder{}, p), ctx, []byte(fixtureJSON), []byte(fixtureJSON))
 	if changed || err == nil || p.calls != 1 {
 		t.Fatal("continued after identity cancellation")
 	}
@@ -363,7 +382,7 @@ func TestConcurrentIndependentComparisons(t *testing.T) {
 	for i := range 16 {
 		t.Run(string(rune('a'+i)), func(t *testing.T) {
 			t.Parallel()
-			changed, err := s.Compare(context.Background(), before, after)
+			changed, err := compared(s, context.Background(), before, after)
 			if err != nil || changed {
 				t.Fatalf("%v %v", changed, err)
 			}

@@ -28,56 +28,62 @@ func New(decoder port.TaskCurrentSettingsDecoder, policy port.TaskSettingsPolicy
 	return &Service{decoder: decoder, policy: policy}
 }
 
+// CompareQuery holds the two saved snapshots to compare.
+type CompareQuery struct{ Before, Candidate []byte }
+
+type CompareResult struct{ Changed bool }
+
 // Compare retains no mutable input or result. Callers must not mutate bytes
 // during the call. Errors never carry a comparison result or saved contents.
-func (s *Service) Compare(ctx context.Context, before, candidate []byte) (bool, error) {
+func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResult, error) {
+	before, candidate := query.Before, query.Candidate
 	if s == nil || s.decoder == nil || s.policy == nil || ctx == nil || ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
 	if len(before) > MaxSnapshotBytes || len(candidate) > MaxSnapshotBytes {
-		return false, &Failure{Code: Invalid}
+		return nil, &Failure{Code: Invalid}
 	}
 	a, err := s.decoder.Decode(append([]byte(nil), before...))
 	if ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
 	if err != nil {
-		return false, &Failure{Code: Invalid}
+		return nil, &Failure{Code: Invalid}
 	}
 	b, err := s.decoder.Decode(append([]byte(nil), candidate...))
 	if ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
 	if err != nil {
-		return false, &Failure{Code: Invalid}
+		return nil, &Failure{Code: Invalid}
 	}
 	left, err := s.project(a)
 	if ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	right, err := s.project(b)
 	if ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	leftJSON, err := json.Marshal(left)
 	if err != nil {
-		return false, &Failure{Code: Invalid}
+		return nil, &Failure{Code: Invalid}
 	}
 	rightJSON, err := json.Marshal(right)
 	if err != nil {
-		return false, &Failure{Code: Invalid}
+		return nil, &Failure{Code: Invalid}
 	}
 	changed := !bytes.Equal(leftJSON, rightJSON)
 	if ctx.Err() != nil {
-		return false, &Failure{Code: Unavailable}
+		return nil, &Failure{Code: Unavailable}
 	}
-	return changed, nil
+	return &CompareResult{Changed: changed}, nil
 }
 
 type projection struct {

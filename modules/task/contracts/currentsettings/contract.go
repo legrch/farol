@@ -26,7 +26,7 @@ func (c *Contract) Compare(ctx context.Context, in Request) (*Response, error) {
 	}
 	before := append([]byte(nil), in.Before...)
 	candidate := append([]byte(nil), in.Candidate...)
-	changed, err := c.service.Compare(ctx, before, candidate)
+	result, err := c.service.Compare(ctx, app.CompareQuery{Before: before, Candidate: candidate})
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: app.Unavailable}
 	}
@@ -36,5 +36,5 @@ func (c *Contract) Compare(ctx context.Context, in Request) (*Response, error) {
 		}
 		return nil, &Failure{Code: app.Unavailable}
 	}
-	return &Response{Changed: changed}, nil
+	return &Response{Changed: result.Changed}, nil
 }
