@@ -263,6 +263,7 @@ export function createContextHost(ports: ContextHostPorts) {
       controller.store,
       contextBinding,
     );
+    // Each context that changed is saved on its own.
     const written = [];
     for (const entry of reconciled) {
       const current = taskOf(owner, entry.taskId)?.context ?? null;

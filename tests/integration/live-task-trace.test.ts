@@ -779,6 +779,7 @@ describe("the order of effects of the task state", () => {
       > context nobody active
       < context ok
       > reconcile
+      file commit live-tasks r28 b4f5ab60 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=quiescing
       file commit live-tasks r29 ade6c2f8 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=active
       publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
       > task.start-agent id1

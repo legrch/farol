@@ -93,8 +93,6 @@ export function createLocalTaskOwner(
   >();
   // Tasks whose running mark was not saved, until `begin` reads it.
   const lostMarks = new Set<string>();
-  // The one save the contexts written in one tick share.
-  let contextSave: Promise<void> | null = null;
 
   const publish = (): void => ports.publishTasksState();
   // A rollback restores the tasks as a new state: publish it wherever it runs.
@@ -138,10 +136,9 @@ export function createLocalTaskOwner(
   async function saved<T>(
     value: T,
     onLost?: () => void,
-    write: () => Promise<void> = save,
   ): Promise<RegistryAnswer<T>> {
     try {
-      await write();
+      await save();
     } catch (error) {
       onLost?.();
       return lost(error);
@@ -235,12 +232,9 @@ export function createLocalTaskOwner(
     }
     if (!registry.setContext(taskId, fact.context))
       return Promise.resolve(refused("TASK_NOT_FOUND"));
-    contextSave ??= Promise.resolve().then(() => {
-      contextSave = null;
-      return save();
-    });
-    const shared = contextSave;
-    return saved(registry.get(taskId)!, undefined, () => shared);
+    // Saved in this tick like every change: a save made later would hold
+    // whatever changed since, a change whose own save was lost included.
+    return saved(registry.get(taskId)!);
   }
 
   async function admit(

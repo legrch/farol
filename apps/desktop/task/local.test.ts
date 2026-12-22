@@ -249,7 +249,7 @@ describe("the lease", () => {
 });
 
 describe("saves", () => {
-  it("are one for the contexts written in one tick", async () => {
+  it("are queued by each context in the tick it is written", async () => {
     const h = await build();
     const second = value(await h.owner.admit({ origin: "owner" }));
     h.saves.length = 0;
@@ -263,9 +263,50 @@ describe("saves", () => {
       h.owner.observe(h.ref, { context }),
       h.owner.observe(h.owner.ref(second.taskId)!, { context }),
     ]);
-    expect(h.saves).toHaveLength(1);
-    await h.owner.observe(h.ref, { context: null });
     expect(h.saves).toHaveLength(2);
+    await h.owner.observe(h.ref, { context: null });
+    expect(h.saves).toHaveLength(3);
+  });
+
+  it("keep a task whose close was lost, a context written in that tick included", async () => {
+    type Stored = { tasks: { taskId: string; context?: unknown }[] };
+    let closing: string | null = null;
+    let lostOne = false;
+    let stored: Stored = { tasks: [] };
+    // The first save that no longer holds the closed task is lost.
+    const { owner, registry } = localOwner({
+      save: async (state) => {
+        const next = state as Stored;
+        if (
+          closing &&
+          !lostOne &&
+          !next.tasks.some((task) => task.taskId === closing)
+        ) {
+          lostOne = true;
+          throw new Error("DISK");
+        }
+        stored = next;
+      },
+    });
+    const first = value(await owner.admit({ origin: "owner" })).taskId;
+    const second = value(await owner.admit({ origin: "owner" })).taskId;
+    closing = second;
+    const context = {
+      epoch: 1,
+      phase: "active",
+      source: null,
+      code: null,
+    } as const;
+    const [written, closed] = await Promise.all([
+      owner.observe(owner.ref(first)!, { context }),
+      owner.close(owner.ref(second)!),
+    ]);
+    expect(written.status).toBe("done");
+    expect(closed).toMatchObject(unconfirmed);
+    const both = [first, second];
+    expect(registry.snapshot().tasks.map((task) => task.taskId)).toEqual(both);
+    expect(stored.tasks.map((task) => task.taskId)).toEqual(both);
+    expect(stored.tasks[0]?.context).toEqual(context);
   });
 
   it("are all over when a drain answers, which says whether the last was kept", async () => {

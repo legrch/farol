@@ -699,7 +699,8 @@ describe("restart reconciliation", () => {
     });
     // A task with no stored session shows none.
     expect(h.registry.get(threadB)?.context).toBeNull();
-    expect(h.persistLiveTaskState).toHaveBeenCalledOnce();
+    // One save for each task that changed; one publication for them all.
+    expect(h.persistLiveTaskState).toHaveBeenCalledTimes(2);
     expect(h.publishTasksState).toHaveBeenCalledOnce();
   });
 
