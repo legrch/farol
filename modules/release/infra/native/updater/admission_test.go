@@ -41,7 +41,7 @@ func TestClosedHelperDeterministicProcessMapping(t *testing.T) {
 }
 
 // Private symbolic callbacks exercise cleanup order and error retention only.
-// The original processprobe owns actual native Wait/stream qualification.
+// The original probe owns actual native Wait/stream qualification.
 func TestClosedHelperCloseRetainsOriginalJoinBeforeUpdateRelease(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("failed-%t", failed), func(t *testing.T) {

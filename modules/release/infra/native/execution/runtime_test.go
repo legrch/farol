@@ -1920,7 +1920,7 @@ func TestMilestoneRecoverRelaunchWithoutAPolicyRefusesAtReadiness(t *testing.T) 
 // helper.
 //
 // The shared-install path cannot run end to end here: its Applications parent
-// must be root-owned (installmove.SharedApplicationsParent requires uid 0), so
+// must be root-owned (move.SharedApplicationsParent requires uid 0), so
 // a non-root run cannot even apply into it. Canonical slot binding is covered
 // by launchBound with synthetic paths.
 
