@@ -82,19 +82,28 @@ export class ReadIntentBridge {
     const selected = structuredClone(input);
     if (!validate("ChatReadIntentPromote", selected))
       throw new BridgeError("refused", "read_intent_request_invalid");
-    const existing = this.promotions.get(
-      selected.admission.admissionOperationId,
-    );
+    const key = selected.admission.admissionOperationId;
+    const existing = this.promotions.get(key);
     if (existing) {
       if (!isDeepStrictEqual(existing.input, selected))
         throw new BridgeError("refused", "read_intent_promotion_crossed");
       return structuredClone(await existing.result);
     }
-    const result = Promise.resolve().then(() => this.promoteOnce(selected));
-    this.promotions.set(selected.admission.admissionOperationId, {
-      input: selected,
-      result,
-    });
+    const result = Promise.resolve()
+      .then(() => this.promoteOnce(selected))
+      .catch((error: unknown) => {
+        // Go refuses a busy Chat before it stages or queues the turn, so this
+        // one refusal leaves nothing behind and the admission may be asked
+        // again. Every other failure stays the attempt's answer.
+        if (
+          error instanceof BridgeError &&
+          error.state === "refused" &&
+          error.code === "CHAT_LIFECYCLE_BUSY"
+        )
+          this.promotions.delete(key);
+        throw error;
+      });
+    this.promotions.set(key, { input: selected, result });
     return structuredClone(await result);
   }
 
