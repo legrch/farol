@@ -90,10 +90,12 @@ export function planNativeCore({ modules, always = alwaysNative, read }) {
         if (differs(pkg, other, TESTS)) reasons.push("tests");
         if (imports.some((name) => platformProducts.has(name)))
           reasons.push("imports");
+        // The bare word, so that a dot import, or a space or comment beside
+        // the dot, cannot hide a check. Over-selecting only costs Mac time.
         if (
           pair.some((item) =>
             values(item, COMPILED).some((file) =>
-              /\.GOOS\b/u.test(read(dir, item.Rel, file)),
+              /\bGOOS\b/u.test(read(dir, item.Rel, file)),
             ),
           )
         )

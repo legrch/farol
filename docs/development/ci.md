@@ -55,7 +55,7 @@ the hosted runners build them, and selects a package when any of these holds:
   external tests included;
 - it or its tests directly import a repository package whose product files
   differ (direct only: an importer of an importer is not selected);
-- one of its files checks `GOOS`;
+- one of its files names `GOOS`, however `runtime` is imported;
 - it or its tests import `syscall` or `golang.org/x/sys/unix`, whose behaviour
   follows the kernel and filesystem even where both platforms compile one file;
 - it is `boot/container`, the composition root.

@@ -64,6 +64,17 @@ const complete = {
     'import r "runtime"',
     "var Mac = r.GOOS == `darwin`",
   ),
+  "dotted/dotted.go": source(
+    "dotted",
+    'import . "runtime"',
+    "var Mac = GOOS == `darwin`",
+  ),
+  "spaced/spaced.go": source(
+    "spaced",
+    'import "runtime"',
+    "var Mac = runtime. /* host */",
+    "\tGOOS == `darwin`",
+  ),
   "kernel/kernel.go": source(
     "kernel",
     'import "syscall"',
@@ -96,12 +107,14 @@ describe("Darwin Go package selection", () => {
           dir: ".",
           selected: {
             "boot/container": "always",
+            dotted: "goos",
             host: "goos",
             importer: "imports",
             kernel: "kernel",
             outer: "tests",
             platform: "files",
             probe: "tests",
+            spaced: "goos",
             witness: "imports",
           },
           // indirect (imports are direct only) and plain
