@@ -611,14 +611,16 @@ func TestChatComputerWireAttachmentReadsTheCurrentClock(t *testing.T) {
 }
 
 // Large text is bounded twice before the transport writes: the nested output by
-// itself, then the whole frame with its second escaping. Neither leaves a
-// receipt behind.
+// itself, then the whole frame with its second escaping. An oversized output has
+// no receipt. An oversized frame follows the seal: its receipt is kept though
+// nothing disclosed it, so the call stays unsettled and its chain closed.
 func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 	for _, bound := range []struct {
 		name  string
 		quote int
 		code  string
-	}{{"output", 262144, "chat_computer_output_invalid"}, {"frame", 261900, "chat_computer_frame_bound"}} {
+		kept  bool
+	}{{"output", 262144, "chat_computer_output_invalid", false}, {"frame", 261900, "chat_computer_frame_bound", true}} {
 		t.Run(bound.name, func(t *testing.T) {
 			f := newChatComputerFixture(t)
 			h := f.start(t, "chat-bound", chatComputerInput(true))
@@ -632,6 +634,10 @@ func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
 			if out != nil || err == nil || err.Error() != bound.code {
 				t.Fatal("bound not applied", out != nil, err)
+			}
+			entry, ok := relayFixture(relay).Entry(h.ID, "relay-call")
+			if !ok || entry.Attempted || entry.Settled || (entry.Receipt != computerport.RelayReceipt{}) != bound.kept || (entry.Call != nil) != bound.kept {
+				t.Fatal("record after the bound", ok, entry)
 			}
 		})
 	}
