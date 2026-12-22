@@ -188,7 +188,15 @@
       "task",
       "transport"
     ],
-    "GO_APP_FORMAT": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_APP_FORMAT": [
+      "boot",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "task",
+      "transport"
+    ],
     "GO_ERROR_TEXT": [
       "boot",
       "chat",
@@ -354,41 +362,6 @@
       "code": "GO_APP_FORMAT",
       "file": "modules/release/app/ports/client/desktop.go",
       "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/ports/repo/task.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/policy/policy.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/policy/policy.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/settings/compare.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/source/result.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/task/service.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/task/app/services/workflow/service.go",
-      "detail": "Imports encoding/json"
     },
     {
       "code": "GO_BOOT_TEST",

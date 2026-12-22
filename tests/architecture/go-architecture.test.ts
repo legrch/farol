@@ -1272,7 +1272,7 @@ const migratedFloor: Record<string, string[]> = {
     "task",
     "transport",
   ],
-  GO_APP_FORMAT: ["boot", "cmd", "command", "gen", "pkg", "transport"],
+  GO_APP_FORMAT: ["boot", "cmd", "command", "gen", "pkg", "task", "transport"],
   GO_ERROR_TEXT: [
     "boot",
     "chat",
