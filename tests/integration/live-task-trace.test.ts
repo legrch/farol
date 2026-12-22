@@ -1,0 +1,1099 @@
+import { createHash } from "node:crypto";
+import * as sync from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The order of effects of the task state, as the assembled owners run it: what
+// reaches the live-task file, the cross-process lease, the window and a task's
+// route. It drives only what `assembleTasks` hands main, so a change of the
+// owners behind it has to keep every line.
+
+const world = vi.hoisted(() => ({
+  lines: [] as string[],
+  ids: new Map<string, string>(),
+  root: "",
+  renameFails: false,
+  lease: "free" as "free" | "busy" | "lost",
+  click: "cancelled" as string,
+  holdClick: null as Promise<void> | null,
+  routes: [] as Array<{ name: string; options: Record<string, unknown> }>,
+  surfaces: null as null | {
+    surfaceFor(threadId: string): Promise<{ ok: boolean; code?: string }>;
+    settled?(threadId: string, state: string): void | Promise<void>;
+  },
+  contextChanged: null as null | ((session: unknown) => Promise<void>),
+  contexts: new Set<string>(),
+  // Identities are random, and digests of them with them: each is named by the
+  // order it first appears in.
+  stable(text: string) {
+    return text.replace(
+      /[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+      (id) => {
+        if (!this.ids.has(id)) this.ids.set(id, `id${this.ids.size + 1}`);
+        return this.ids.get(id)!;
+      },
+    );
+  },
+  log(line: string) {
+    this.lines.push(this.stable(line));
+  },
+}));
+
+vi.mock("electron", () => ({
+  app: {},
+  BrowserWindow: class {},
+  dialog: {},
+  session: {},
+  shell: {},
+  WebContentsView: class {},
+}));
+
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const files = await import("node:fs");
+  const watched = (value: unknown): value is string =>
+    typeof value === "string" &&
+    world.root !== "" &&
+    value.startsWith(world.root);
+  const name = (value: string) =>
+    path.relative(world.root, value).replace(/[0-9a-f]{64}/g, "task");
+  const recorded = {
+    ...real.default,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const [file] = args;
+      if (watched(file) && file.endsWith("live-tasks.json"))
+        world.log("file load");
+      return real.default.open(...args);
+    },
+    rename: async (from: string, to: string) => {
+      if (!watched(to)) return real.default.rename(from, to);
+      if (world.renameFails && to.endsWith("live-tasks.json")) {
+        world.log(`file commit FAILED ${name(to)}`);
+        throw new Error("DISK");
+      }
+      await real.default.rename(from, to);
+      const bytes = files.readFileSync(to, "utf8");
+      if (!to.endsWith("live-tasks.json")) {
+        world.log(`file commit ${name(to)}`);
+        return;
+      }
+      const record = JSON.parse(bytes) as {
+        revision: number;
+        tasks: Array<Record<string, unknown>>;
+      };
+      // Every byte, with the identities renamed: a changed key, order or
+      // value changes the digest.
+      const stable = world.stable(bytes);
+      world.log(
+        `file commit live-tasks r${record.revision} ` +
+          `${createHash("sha256").update(stable).digest("hex").slice(0, 8)} ` +
+          record.tasks.map((task) => summary(task)).join(" "),
+      );
+    },
+    unlink: async (file: string) => {
+      await real.default.unlink(file);
+      if (watched(file)) world.log(`file remove ${name(file)}`);
+    },
+  };
+  function summary(task: Record<string, unknown>) {
+    const agent = task.agent as { phase: string } | null | undefined;
+    const context = task.context as { phase: string } | null | undefined;
+    return [
+      String(task.label).replace(" task ", ""),
+      task.lifecycle,
+      task.pinned ? "pinned" : "",
+      task.turnInFlight ? "inflight" : "",
+      agent ? `agent=${agent.phase}` : "",
+      context ? `context=${context.phase}` : "",
+      typeof task.conversationUrl === "string" ? "url" : "",
+    ]
+      .filter(Boolean)
+      .join(":");
+  }
+  return { ...recorded, default: recorded };
+});
+
+vi.mock("../../apps/desktop/host/lease", () => ({
+  admissionLease: () => ({
+    acquireForAdmission: async () => {
+      if (world.lease === "busy") {
+        world.log("lease busy");
+        return null;
+      }
+      world.log("lease acquire");
+      let checks = 0;
+      return {
+        release: async () => world.log("lease release"),
+        verify: async () => {
+          checks += 1;
+          // A lease replaced after the entry check.
+          return !(world.lease === "lost" && checks > 1);
+        },
+      };
+    },
+  }),
+}));
+
+vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
+  ChatGptRoute: class {
+    private epoch = 0;
+    private readonly name: string;
+    constructor(options: Record<string, unknown>) {
+      this.name = String(options.title).split(" · ")[0]!;
+      world.routes.push({ name: this.name, options });
+      world.log(`route new ${this.name}`);
+    }
+    admitRouteBTurn() {
+      this.epoch += 1;
+      world.log(`route admit ${this.name} epoch ${this.epoch}`);
+    }
+    pageTurnEpoch() {
+      return this.epoch;
+    }
+    endRouteBAdmission() {
+      world.log(`route end-admission ${this.name}`);
+    }
+    setTitle(title: string) {
+      world.log(`route title ${title}`);
+    }
+    async cancelActiveTask(epoch?: number) {
+      world.log(`route click ${this.name} epoch ${epoch}`);
+      if (world.holdClick) await world.holdClick;
+      return world.click;
+    }
+    async open() {
+      world.log(`route open ${this.name}`);
+      return { status: "opened" };
+    }
+    dispose() {
+      world.log(`route dispose ${this.name}`);
+    }
+  },
+}));
+
+vi.mock("../../apps/desktop/provider/context", () => ({
+  createCodexContextController: (options: {
+    onContextStateChanged: (session: unknown) => Promise<void>;
+  }) => {
+    world.contextChanged = options.onContextStateChanged;
+    return {
+      store: {
+        load: async (binding: { taskId: string }) =>
+          world.contexts.has(binding.taskId)
+            ? session(binding.taskId, "active")
+            : null,
+        listTaskBindings: async () => [],
+        listSummaryAttempts: async () => [],
+        deleteTask: async () => undefined,
+      },
+      continuity: {},
+    };
+  },
+}));
+
+vi.mock("../../apps/desktop/runtime/route", () => ({
+  startRouteBRuntime: async (options: {
+    surfaces: NonNullable<typeof world.surfaces>;
+  }) => {
+    world.surfaces = options.surfaces;
+    return { owns: () => false };
+  },
+}));
+
+vi.mock("../../apps/desktop/host/features", () => ({
+  FAROL_MODEL_ENABLED: false,
+  FAROL_BACKED_PRODUCT_AGENT_ENABLED: true,
+  farolBackedProductAgentRoute: () => ({ model: "model", effort: "low" }),
+}));
+
+function session(taskId: string, phase: string) {
+  return {
+    binding: { taskId },
+    epoch: 1,
+    phase,
+    operation: null,
+    lastCompletedRequest: null,
+    blockedCode: null,
+  };
+}
+
+import { agentCells, taskCells } from "../../apps/desktop/host/state";
+import {
+  assembleTasks,
+  type TaskAssemblyPorts,
+} from "../../apps/desktop/task/assembly";
+import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
+import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+
+const workspaceId = "00000000-0000-4000-8000-000000000001";
+const buildId = "5".repeat(64);
+const stamp = "2026-09-20T12:00:00.000Z";
+
+// The owner's settings under which `task.start-agent` admits a native Agent:
+// host, live check and Agent check all of this build, over one verified
+// workspace.
+function agentSettings() {
+  const executableSha256 = "1".repeat(64);
+  const schemaSha256 = "3".repeat(64);
+  const host = { executableSha256, schemaSha256, verifiedAt: stamp };
+  const step = {
+    visited: false,
+    skipped: false,
+    configured: false,
+    reachable: "unknown",
+    verified: null,
+    needsAction: null,
+    unavailable: null,
+    outcomeUnknown: false,
+  };
+  return ProductSettingsSchema.parse({
+    schema: 1,
+    revision: 1,
+    general: {
+      openAtLaunch: "browser",
+      sidebarDefault: "full",
+      activityDetail: "summary",
+    },
+    computer: {
+      computerId: "00000000-0000-4000-8000-000000000010",
+      generation: 7,
+      name: "This Mac",
+      workspaces: [
+        {
+          workspaceId,
+          root: "/workspace/approved",
+          label: "Primary",
+          access: "read",
+          excludedPaths: [],
+        },
+      ],
+    },
+    nativeHosts: {
+      generation: 1,
+      codex: {
+        ...host,
+        executablePath: "/usr/local/bin/codex",
+        version: "1.0.0",
+        protocol: "codex-app-server/v2",
+        liveVerification: {
+          ...host,
+          model: "gpt-6-astra",
+          buildId,
+          dynamicTool: "farol_ping",
+        },
+        agentVerification: {
+          ...host,
+          model: "gpt-6-astra",
+          buildId,
+          workspaceId,
+          computerGeneration: 7,
+          transport: "codex-native-agent/spawn-prompt-sha256-v1",
+          authorityRole: "agent",
+          hostRole: null,
+          delegationDigest: "7".repeat(64),
+          parentThreadSha256: "8".repeat(64),
+          childThreadSha256: "9".repeat(64),
+          boundedRunning: true,
+          modelTurnsSubmitted: 1,
+          fallbackAllowed: false,
+          descendantCount: 0,
+          resultRefProtocol: "codex-app-server",
+          resultRetention: "durable",
+          parentDelivery: "acknowledged",
+          workspaceEnforcement: "verified",
+        },
+      },
+    },
+    setup: {
+      journey: { currentStep: "verify", dismissed: false },
+      chatgpt: step,
+      computer: {
+        ...step,
+        reachable: "reachable",
+        verified: {
+          profile: "farol",
+          configRevision: 7,
+          workspaceId,
+          runtimeGeneration: "next-1",
+          buildId,
+          protocol: "next-1",
+          verifiedAt: stamp,
+        },
+      },
+      connect: step,
+      hosts: step,
+      verify: step,
+    },
+  });
+}
+
+const roots: string[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-09-20T12:00:00.000Z"));
+  Object.assign(world, {
+    lines: [],
+    ids: new Map(),
+    renameFails: false,
+    lease: "free",
+    click: "cancelled",
+    holdClick: null,
+    routes: [],
+    surfaces: null,
+    contextChanged: null,
+    contexts: new Set(),
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  world.root = "";
+  for (const root of roots.splice(0))
+    sync.rmSync(root, { recursive: true, force: true });
+});
+
+function main(root: string) {
+  const taskState = taskCells();
+  const agent = agentCells();
+  agent.store.set(
+    new PrivateProductAgentStore({ root: path.join(root, "agent-inputs") }),
+  );
+  let selected = "";
+  const ports = {
+    taskState,
+    agent,
+    userData: () => root,
+    env: {},
+    statePaths: () => ({
+      liveTasks: path.join(root, "tasks"),
+      state: path.join(root, "state"),
+      secureMcpLaunch: path.join(root, "launch"),
+      contextContinuity: path.join(root, "context"),
+      summaryFenceRecovery: path.join(root, "recovery", "fence.json"),
+      codexAgentAssignments: path.join(root, "assignments"),
+      codexHostProbe: path.join(root, "probe"),
+    }),
+    demoMode: false,
+    expectedTasks: [],
+    runtimeTasks: () => undefined,
+    buildIdentity: { buildId, version: "1.0.0" },
+    configuration: () => ({
+      snapshot: () => ({ status: "ready", settings: agentSettings() }),
+    }),
+    authorityTransitions: () => ({ tryReserve: () => null }),
+    contextOwnerId: "owner",
+    contextProviderProfileId: "profile",
+    contextModel: "model",
+    callerRelay: () => null,
+    createExecutionFence: () => ({
+      raise: async () => undefined,
+      lower: async () => undefined,
+      release: async () => undefined,
+      reconcile: async () => undefined,
+    }),
+    window: () => ({
+      webContents: {
+        send: (
+          channel: string,
+          state: {
+            revision: number;
+            tasks: Array<Record<string, unknown>>;
+          },
+        ) => {
+          if (channel !== "farol:tasks-state") return;
+          world.log(
+            `publish r${state.revision} ` +
+              state.tasks
+                .map((task) =>
+                  [
+                    String(task.label).replace(" task ", ""),
+                    task.lifecycle,
+                    task.pinned ? "pinned" : "",
+                    task.turnInFlight ? "inflight" : "",
+                    task.agent
+                      ? `agent=${(task.agent as { phase: string }).phase}`
+                      : "",
+                    task.context
+                      ? `context=${(task.context as { phase: string }).phase}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(":"),
+                )
+                .join(" "),
+          );
+        },
+      },
+    }),
+    chatGptHomeUrl: () => "https://chatgpt.com/",
+    chatGptE2eOrigin: () => null,
+    chatGptRoute: () => ({}),
+    chatGptTaskAdmissionReady: () => true,
+    chatGptWindowPresentationOption: () => ({}),
+    liveChatGptSurfaceFactory: () => () => ({}),
+    activeDesktopIdentity: {
+      chatGptPartition: "persist:test",
+      displayName: "Farol",
+    },
+    displayProductName: "Farol",
+    runtimeEnvironment: "production",
+    desktopAdmission: () => ({ closed: () => false }),
+    selectedTaskId: () => selected,
+    setSelectedTaskId: (value: string) => {
+      selected = value;
+      world.log(`select ${value}`);
+    },
+    setSection: () => undefined,
+    setShellOverlay: () => undefined,
+    setSetupOpen: () => undefined,
+    taskSurfaceFailures: () => new Map(),
+    applyLayout: () => undefined,
+    publishLayout: () => undefined,
+    focusForLayoutAfterRendererCommit: () => undefined,
+    publishTaskSurfaceStatus: (status: { state: string }) =>
+      world.log(`surface ${status.state}`),
+    operationsStore: () => ({ record: () => undefined }),
+  } as unknown as TaskAssemblyPorts;
+  const tasks = assembleTasks(ports);
+  // Until no save is queued and everything a failed one causes has run.
+  const idle = async () => {
+    let last;
+    do {
+      last = taskState.persistence.get();
+      await last;
+      await new Promise((resolve) => setImmediate(resolve));
+    } while (last !== taskState.persistence.get());
+  };
+  const run = async (command: Record<string, unknown>) => {
+    world.log(`> ${String(command.kind)} ${String(command.taskId ?? "")}`);
+    const result = await tasks.runProductTaskCommand(command);
+    world.log(
+      `< ${result.ok ? "ok" : result.error} r${"state" in result ? result.state.revision : "-"}`,
+    );
+    await idle();
+    return result;
+  };
+  const start = async () => {
+    await tasks.initializeLiveTaskState();
+    await tasks.contextHost.initializeCodexContextController();
+    await tasks.contextHost.initializeRouteBRuntime();
+    await idle();
+  };
+  const turn = async (threadId: string) => {
+    world.log(`> turn ${threadId}`);
+    const admitted = await world.surfaces!.surfaceFor(threadId);
+    world.log(`< turn ${admitted.ok ? "ok" : admitted.code}`);
+    await idle();
+    return admitted;
+  };
+  const settled = async (threadId: string, state: string) => {
+    world.log(`> settled ${threadId} ${state}`);
+    await world.surfaces!.settled?.(threadId, state);
+    await idle();
+  };
+  const context = async (taskId: string, phase: string) => {
+    world.log(`> context ${taskId} ${phase}`);
+    try {
+      await world.contextChanged!(session(taskId, phase));
+      world.log("< context ok");
+    } catch {
+      // The reason is the writer's own word; only that it failed is kept.
+      world.log("< context failed");
+    }
+    await idle();
+  };
+  // What a route reports of its own page: no command asked for it.
+  const event = async (name: string, hook: string, ...args: unknown[]) => {
+    world.log(`> ${hook} ${name} ${args.join(" ")}`);
+    const route = world.routes.findLast((entry) => entry.name === name)!;
+    (route.options[hook] as (...values: unknown[]) => void)(...args);
+    await idle();
+  };
+  return {
+    tasks,
+    taskState,
+    idle,
+    run,
+    start,
+    turn,
+    settled,
+    context,
+    event,
+  };
+}
+
+function temporaryRoot(): string {
+  const root = sync.mkdtempSync(path.join(os.tmpdir(), "farol-trace-"));
+  roots.push(root);
+  world.root = root;
+  return root;
+}
+
+const startAgent = (taskId: string) => ({
+  kind: "task.start-agent",
+  taskId,
+  workspaceId,
+  objective: "Find the marker.",
+  scope: { mode: "workspace", excludedPaths: [] },
+});
+
+const trace = () => world.lines.join("\n");
+
+describe("the order of effects of the task state", () => {
+  it("holds through commands, turns, route events and writes", async () => {
+    const h = main(temporaryRoot());
+    await h.start();
+    const first = await h.run({ kind: "task.create-chatgpt" });
+    const id = first.ok ? first.selectedTaskId! : "";
+    await h.run({ kind: "task.rename", taskId: id, label: "  Renamed  " });
+    await h.run({ kind: "task.pin", taskId: id, pinned: true });
+    await h.event(
+      "ChatGPT task 1",
+      "onConversationChanged",
+      "https://chatgpt.com/c/one",
+    );
+    await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    for (const click of ["not_running", "page_changed", "not_yet_bound"]) {
+      world.click = click;
+      await h.run({ kind: "task.cancel", taskId: id });
+    }
+    world.click = "cancelled";
+    await h.run({ kind: "task.cancel", taskId: id });
+    await h.run({ kind: "task.cancel", taskId: id });
+    await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    world.click = "outcome_unknown";
+    await h.run({ kind: "task.cancel", taskId: id });
+    await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    await h.event(
+      "ChatGPT task 1",
+      "onClosed",
+      "https://chatgpt.com/c/two",
+      false,
+    );
+
+    // A Codex thread: its first turn admits the task, a later one begins it.
+    await h.turn("thread");
+    await h.settled("thread", "completed");
+    await h.turn("thread");
+    world.click = "cancelled";
+    await h.run({ kind: "task.cancel", taskId: "thread" });
+    await h.settled("thread", "completed");
+    await h.turn("thread");
+    await h.settled("thread", "outcome_unknown");
+
+    // A turn that settles while its Cancel's click is out.
+    await h.turn("thread");
+    let released!: () => void;
+    world.holdClick = new Promise<void>((resolve) => (released = resolve));
+    const cancelling = h.run({ kind: "task.cancel", taskId: "thread" });
+    await h.settled("thread", "completed");
+    released();
+    world.holdClick = null;
+    await cancelling;
+
+    // Context writes: one change, and the restart's many in one save.
+    await h.context("thread", "quiescing");
+    await h.context("nobody", "active");
+    world.contexts.add("thread").add(id);
+    world.log("> reconcile");
+    await h.tasks.contextHost.reconcileContextAfterRestart();
+    await h.idle();
+
+    await h.run(startAgent(id));
+
+    // A promotion holds the lease, or the lease is lost under the write.
+    for (const lease of ["busy", "lost"] as const) {
+      world.lease = lease;
+      world.log(`= lease ${lease}`);
+      await h.run({ kind: "task.create-chatgpt" });
+      await h.turn(`${lease}-thread`);
+      await h.turn("thread");
+      await h.run(startAgent(id));
+    }
+    world.lease = "free";
+
+    // Saves that fail.
+    world.renameFails = true;
+    world.log("= save fails");
+    await h.run({ kind: "task.create-chatgpt" });
+    await h.run({ kind: "task.rename", taskId: id, label: "Lost" });
+    await h.run({ kind: "task.pin", taskId: id, pinned: false });
+    await h.run({ kind: "task.close", taskId: "thread" });
+    await h.turn("failed-thread");
+    await h.turn("thread");
+    await h.settled("thread", "completed");
+    await h.context("thread", "validated");
+    await h.event(
+      "ChatGPT task 1",
+      "onConversationChanged",
+      "https://chatgpt.com/c/three",
+    );
+    await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    await h.run(startAgent(id));
+    world.renameFails = false;
+    world.log("= save works");
+
+    await h.run({ kind: "task.close", taskId: "thread" });
+    await h.run({ kind: "task.close", taskId: "thread" });
+    await h.run({ kind: "task.rename", taskId: "gone", label: "No" });
+    await h.run({ kind: "task.pin", taskId: "gone", pinned: true });
+
+    expect(trace()).toMatchInlineSnapshot(`
+      "file load
+      > task.create-chatgpt 
+      lease acquire
+      file commit live-tasks r1 cd64a5b6 ChatGPT1:idle
+      lease release
+      route new ChatGPT task 1
+      select id1
+      publish r1 ChatGPT1:idle
+      route open ChatGPT task 1
+      surface ready
+      < ok r1
+      > task.rename id1
+      file commit live-tasks r2 4f0fc1a5 Renamed:idle
+      route title Renamed · Farol
+      publish r2 Renamed:idle
+      < ok r2
+      > task.pin id1
+      file commit live-tasks r3 bd46553b Renamed:idle:pinned
+      publish r3 Renamed:idle:pinned
+      < ok r3
+      > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/one
+      file commit live-tasks r3 d147a8ae Renamed:idle:pinned:url
+      > onTaskActivityChanged ChatGPT task 1 running
+      publish r4 Renamed:running:pinned
+      file commit live-tasks r4 fdd55778 Renamed:running:pinned:url
+      > task.cancel id1
+      route click ChatGPT task 1 epoch 0
+      < TASK_NOT_RUNNING r4
+      > task.cancel id1
+      route click ChatGPT task 1 epoch 0
+      < TASK_CANCEL_PAGE_CHANGED r4
+      > task.cancel id1
+      route click ChatGPT task 1 epoch 0
+      < TASK_CANCEL_NOT_YET_BOUND r4
+      > task.cancel id1
+      route click ChatGPT task 1 epoch 0
+      publish r5 Renamed:cancelled:pinned
+      file commit live-tasks r5 1d5c296e Renamed:cancelled:pinned:url
+      < ok r5
+      > task.cancel id1
+      < TASK_NOT_RUNNING r5
+      > onTaskActivityChanged ChatGPT task 1 running
+      publish r6 Renamed:running:pinned
+      file commit live-tasks r6 be276bb2 Renamed:running:pinned:url
+      > task.cancel id1
+      route click ChatGPT task 1 epoch 0
+      publish r7 Renamed:outcome_unknown:pinned
+      file commit live-tasks r7 a5aaf870 Renamed:outcome_unknown:pinned:url
+      < TASK_CANCEL_FAILED r7
+      > onTaskActivityChanged ChatGPT task 1 running
+      publish r8 Renamed:running:pinned
+      file commit live-tasks r8 835f32eb Renamed:running:pinned:url
+      > onClosed ChatGPT task 1 https://chatgpt.com/c/two false
+      publish r9 Renamed:completed:pinned
+      file commit live-tasks r8 24015e2c Renamed:running:pinned:url
+      file commit live-tasks r9 92849985 Renamed:completed:pinned:url
+      > turn thread
+      lease acquire
+      file commit live-tasks r10 7101eafe Renamed:completed:pinned:url Codex1:running
+      lease release
+      route new Codex task 1
+      route admit Codex task 1 epoch 1
+      publish r10 Renamed:completed:pinned Codex1:running
+      route open Codex task 1
+      surface ready
+      publish r11 Renamed:completed:pinned Codex1:running:inflight
+      < turn ok
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r12 Renamed:completed:pinned Codex1:running
+      publish r13 Renamed:completed:pinned Codex1:idle
+      file commit live-tasks r13 d9ee43e4 Renamed:completed:pinned:url Codex1:idle
+      > turn thread
+      route admit Codex task 1 epoch 2
+      lease acquire
+      publish r14 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r14 a6597547 Renamed:completed:pinned:url Codex1:running
+      lease release
+      publish r15 Renamed:completed:pinned Codex1:running:inflight
+      < turn ok
+      > task.cancel thread
+      route click Codex task 1 epoch 2
+      publish r16 Renamed:completed:pinned Codex1:cancelled:inflight
+      file commit live-tasks r16 fa59d5b7 Renamed:completed:pinned:url Codex1:cancelled
+      < ok r16
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r17 Renamed:completed:pinned Codex1:cancelled
+      > turn thread
+      route admit Codex task 1 epoch 3
+      lease acquire
+      publish r18 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r18 9532cca7 Renamed:completed:pinned:url Codex1:running
+      lease release
+      publish r19 Renamed:completed:pinned Codex1:running:inflight
+      < turn ok
+      > settled thread outcome_unknown
+      route end-admission Codex task 1
+      publish r20 Renamed:completed:pinned Codex1:running
+      publish r21 Renamed:completed:pinned Codex1:outcome_unknown
+      file commit live-tasks r21 7e840209 Renamed:completed:pinned:url Codex1:outcome_unknown
+      > turn thread
+      route admit Codex task 1 epoch 4
+      lease acquire
+      publish r22 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r22 9e04a840 Renamed:completed:pinned:url Codex1:running
+      lease release
+      publish r23 Renamed:completed:pinned Codex1:running:inflight
+      < turn ok
+      > task.cancel thread
+      route click Codex task 1 epoch 4
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r24 Renamed:completed:pinned Codex1:running
+      publish r25 Renamed:completed:pinned Codex1:idle
+      file commit live-tasks r25 3a139254 Renamed:completed:pinned:url Codex1:idle
+      publish r26 Renamed:completed:pinned Codex1:cancelled
+      file commit live-tasks r26 c5d97f95 Renamed:completed:pinned:url Codex1:cancelled
+      < ok r26
+      > context thread quiescing
+      file commit live-tasks r27 98f55716 Renamed:completed:pinned:url Codex1:cancelled:context=quiescing
+      publish r27 Renamed:completed:pinned Codex1:cancelled:context=quiescing
+      < context ok
+      > context nobody active
+      < context ok
+      > reconcile
+      file commit live-tasks r29 ade6c2f8 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=active
+      publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
+      > task.start-agent id1
+      file commit agent-inputs/task.json
+      lease acquire
+      file commit live-tasks r30 330c7078 Renamed:completed:pinned:agent=running:context=active:url Codex1:cancelled:context=active
+      lease release
+      publish r30 Renamed:completed:pinned:agent=running:context=active Codex1:cancelled:context=active
+      file commit live-tasks r31 b22ec61b Renamed:completed:pinned:agent=failed:context=active:url Codex1:cancelled:context=active
+      publish r31 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      < AGENT_NOT_READY r31
+      = lease busy
+      > task.create-chatgpt 
+      lease busy
+      < TASK_ROUTE_UNAVAILABLE r31
+      > turn busy-thread
+      lease busy
+      < turn TASK_ROUTE_UNAVAILABLE
+      > turn thread
+      route admit Codex task 1 epoch 5
+      lease busy
+      route end-admission Codex task 1
+      < turn TASK_ROUTE_UNAVAILABLE
+      > task.start-agent id1
+      file commit agent-inputs/task.json
+      lease busy
+      file remove agent-inputs/task.json
+      < TASK_ROUTE_UNAVAILABLE r31
+      = lease lost
+      > task.create-chatgpt 
+      lease acquire
+      publish r33 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      lease release
+      < TASK_ROUTE_UNAVAILABLE r33
+      > turn lost-thread
+      lease acquire
+      publish r35 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      lease release
+      < turn TASK_ROUTE_UNAVAILABLE
+      > turn thread
+      route admit Codex task 1 epoch 6
+      lease acquire
+      publish r36 Renamed:completed:pinned:agent=failed:context=active Codex1:running:context=active
+      publish r37 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      publish r37 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      lease release
+      route end-admission Codex task 1
+      < turn TASK_ROUTE_UNAVAILABLE
+      > task.start-agent id1
+      file commit agent-inputs/task.json
+      lease acquire
+      publish r39 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      file remove agent-inputs/task.json
+      lease release
+      < TASK_ROUTE_UNAVAILABLE r39
+      = save fails
+      > task.create-chatgpt 
+      lease acquire
+      file commit FAILED tasks/live-tasks.json
+      publish r41 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      lease release
+      < TASK_STATE_UNAVAILABLE r41
+      > task.rename id1
+      file commit FAILED tasks/live-tasks.json
+      publish r43 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      < TASK_STATE_UNAVAILABLE r43
+      > task.pin id1
+      file commit FAILED tasks/live-tasks.json
+      publish r45 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      < TASK_STATE_UNAVAILABLE r45
+      > task.close thread
+      file commit FAILED tasks/live-tasks.json
+      publish r47 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      < TASK_STATE_UNAVAILABLE r47
+      > turn failed-thread
+      lease acquire
+      file commit FAILED tasks/live-tasks.json
+      publish r49 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      lease release
+      < turn TASK_STATE_UNAVAILABLE
+      > turn thread
+      route admit Codex task 1 epoch 7
+      lease acquire
+      publish r50 Renamed:completed:pinned:agent=failed:context=active Codex1:running:context=active
+      file commit FAILED tasks/live-tasks.json
+      publish r51 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
+      lease release
+      publish r52 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:inflight:context=active
+      < turn ok
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r53 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
+      publish r54 Renamed:completed:pinned:agent=failed:context=active Codex1:idle:context=active
+      file commit FAILED tasks/live-tasks.json
+      publish r55 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
+      > context thread validated
+      file commit FAILED tasks/live-tasks.json
+      < context failed
+      > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
+      file commit FAILED tasks/live-tasks.json
+      publish r57 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      > onTaskActivityChanged ChatGPT task 1 running
+      publish r58 Renamed:running:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      file commit FAILED tasks/live-tasks.json
+      publish r59 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      > task.start-agent id1
+      file commit agent-inputs/task.json
+      lease acquire
+      file commit FAILED tasks/live-tasks.json
+      publish r61 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      file remove agent-inputs/task.json
+      lease release
+      < TASK_STATE_UNAVAILABLE r61
+      = save works
+      > task.close thread
+      file commit live-tasks r62 7bdb0572 Renamed:outcome_unknown:pinned:agent=failed:context=active:url
+      route dispose Codex task 1
+      select id1
+      publish r62 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      < ok r62
+      > task.close thread
+      < TASK_NOT_FOUND r62
+      > task.rename gone
+      < TASK_NOT_FOUND r62
+      > task.pin gone
+      < TASK_NOT_FOUND r62"
+    `);
+  });
+
+  it("holds through a restart, a Cancel whose save fails and Quit", async () => {
+    const root = temporaryRoot();
+    const before = main(root);
+    await before.start();
+    await before.turn("thread");
+    const first = await before.run({ kind: "task.create-chatgpt" });
+    const id = first.ok ? first.selectedTaskId! : "";
+
+    world.log("= restart");
+    const h = main(root);
+    await h.start();
+
+    // Quit during a turn: it waits for the turn's end and its save.
+    await h.turn("thread");
+    world.log("> quit");
+    h.tasks.stopTaskAdmission();
+    const quit = h.tasks.closeLiveTaskSaves(Date.now() + 5_000).then(
+      () => world.log("< quit sealed"),
+      (error: Error) => world.log(`< quit ${error.message}`),
+    );
+    await h.turn("thread");
+    await h.turn("late-thread");
+    await h.settled("thread", "completed");
+    await quit;
+    // N58: what arrives after the file is sealed is not written.
+    await h.event(
+      "ChatGPT task 1",
+      "onConversationChanged",
+      "https://chatgpt.com/c/late",
+    );
+    await h.context("thread", "active");
+    await h.run({ kind: "task.rename", taskId: id, label: "Late" });
+
+    world.log("= restart");
+    const next = main(root);
+    await next.start();
+    await next.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    world.renameFails = true;
+    world.click = "cancelled";
+    await next.run({ kind: "task.cancel", taskId: id });
+    await next.run({ kind: "task.cancel", taskId: id });
+    await next.run({ kind: "task.create-chatgpt" });
+    await next.turn("thread");
+    await next.settled("thread", "completed");
+
+    expect(trace()).toMatchInlineSnapshot(`
+      "file load
+      > turn thread
+      lease acquire
+      file commit live-tasks r1 972a7539 Codex1:running
+      lease release
+      route new Codex task 1
+      route admit Codex task 1 epoch 1
+      publish r1 Codex1:running
+      route open Codex task 1
+      surface ready
+      publish r2 Codex1:running:inflight
+      < turn ok
+      > task.create-chatgpt 
+      lease acquire
+      file commit live-tasks r3 07c912a6 Codex1:running ChatGPT1:idle
+      lease release
+      route new ChatGPT task 1
+      select id2
+      publish r3 Codex1:running:inflight ChatGPT1:idle
+      route open ChatGPT task 1
+      surface ready
+      < ok r3
+      = restart
+      file load
+      route new Codex task 1
+      route new ChatGPT task 1
+      select thread
+      file commit live-tasks r4 1d74089a Codex1:outcome_unknown ChatGPT1:idle
+      > turn thread
+      route admit Codex task 1 epoch 1
+      lease acquire
+      publish r5 Codex1:running ChatGPT1:idle
+      file commit live-tasks r5 70f32f3d Codex1:running ChatGPT1:idle
+      lease release
+      publish r6 Codex1:running:inflight ChatGPT1:idle
+      < turn ok
+      > quit
+      > turn thread
+      < turn TASK_ROUTE_UNAVAILABLE
+      > turn late-thread
+      < turn TASK_ROUTE_UNAVAILABLE
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r7 Codex1:running ChatGPT1:idle
+      publish r8 Codex1:idle ChatGPT1:idle
+      file commit live-tasks r8 e23079bb Codex1:idle ChatGPT1:idle
+      < quit sealed
+      > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/late
+      publish r9 Codex1:idle ChatGPT1:outcome_unknown
+      > context thread active
+      < context failed
+      > task.rename id2
+      publish r12 Codex1:idle:context=active ChatGPT1:outcome_unknown
+      < TASK_STATE_UNAVAILABLE r12
+      = restart
+      file load
+      route new Codex task 1
+      route new ChatGPT task 1
+      select thread
+      > onTaskActivityChanged ChatGPT task 1 running
+      publish r9 Codex1:idle ChatGPT1:running
+      file commit live-tasks r9 5ecc647f Codex1:idle ChatGPT1:running
+      > task.cancel id2
+      route click ChatGPT task 1 epoch 0
+      publish r10 Codex1:idle ChatGPT1:cancelled
+      file commit FAILED tasks/live-tasks.json
+      publish r11 Codex1:idle ChatGPT1:outcome_unknown
+      < ok r11
+      > task.cancel id2
+      < TASK_STATE_UNAVAILABLE r11
+      > task.create-chatgpt 
+      < TASK_STATE_UNAVAILABLE r11
+      > turn thread
+      route admit Codex task 1 epoch 1
+      lease acquire
+      publish r12 Codex1:running ChatGPT1:outcome_unknown
+      publish r13 Codex1:outcome_unknown ChatGPT1:outcome_unknown
+      lease release
+      publish r14 Codex1:outcome_unknown:inflight ChatGPT1:outcome_unknown
+      < turn ok
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r15 Codex1:outcome_unknown ChatGPT1:outcome_unknown
+      publish r16 Codex1:idle ChatGPT1:outcome_unknown
+      publish r17 Codex1:outcome_unknown ChatGPT1:outcome_unknown"
+    `);
+  });
+
+  it("holds when Quit finds the last save failed, or gives up on it", async () => {
+    const h = main(temporaryRoot());
+    await h.start();
+    await h.turn("thread");
+    world.renameFails = true;
+    await h.settled("thread", "completed");
+    h.tasks.stopTaskAdmission();
+    await h.tasks.closeLiveTaskSaves(Date.now() + 5_000).then(
+      () => world.log("< quit sealed"),
+      (error: Error) => world.log(`< quit ${error.message}`),
+    );
+
+    world.log("= restart");
+    world.renameFails = false;
+    const next = main(temporaryRoot());
+    await next.start();
+    await next.turn("thread");
+    // A turn that never ends: Quit stops waiting at its deadline.
+    next.tasks.stopTaskAdmission();
+    await next.tasks.closeLiveTaskSaves(Date.now() + 50).then(
+      () => world.log("< quit sealed"),
+      (error: Error) => world.log(`< quit ${error.message}`),
+    );
+    await next.settled("thread", "completed");
+
+    expect(trace()).toMatchInlineSnapshot(`
+      "file load
+      > turn thread
+      lease acquire
+      file commit live-tasks r1 972a7539 Codex1:running
+      lease release
+      route new Codex task 1
+      route admit Codex task 1 epoch 1
+      publish r1 Codex1:running
+      route open Codex task 1
+      surface ready
+      publish r2 Codex1:running:inflight
+      < turn ok
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r3 Codex1:running
+      publish r4 Codex1:idle
+      file commit FAILED tasks/live-tasks.json
+      publish r5 Codex1:outcome_unknown
+      < quit LIVE_TASK_SAVE_FAILED
+      = restart
+      file load
+      > turn thread
+      lease acquire
+      file commit live-tasks r1 37f53ac9 Codex1:running
+      lease release
+      route new Codex task 1
+      route admit Codex task 1 epoch 1
+      publish r1 Codex1:running
+      route open Codex task 1
+      surface ready
+      publish r2 Codex1:running:inflight
+      < turn ok
+      < quit LIVE_TASK_SAVE_UNCONFIRMED
+      > settled thread completed
+      route end-admission Codex task 1
+      publish r3 Codex1:running
+      publish r4 Codex1:idle
+      publish r5 Codex1:outcome_unknown"
+    `);
+  });
+});
