@@ -24,10 +24,16 @@ var filesystemCtx = context.Background()
 type filesystemMemory struct {
 	data                             []byte
 	uncertain, failBefore, failAfter bool
+	unreadable                       bool
 	writes                           int
 }
 
-func (m *filesystemMemory) Read() ([]byte, bool, error) { return bytes.Clone(m.data), m.uncertain, nil }
+func (m *filesystemMemory) Read() ([]byte, bool, error) {
+	if m.unreadable {
+		return nil, true, task.ErrUnknown
+	}
+	return bytes.Clone(m.data), m.uncertain, nil
+}
 func (m *filesystemMemory) Publish(data []byte) error {
 	m.writes++
 	if m.failBefore {

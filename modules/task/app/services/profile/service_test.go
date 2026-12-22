@@ -91,6 +91,11 @@ func (r *fixtureRoute) Fence() {
 	r.f.events = append(r.f.events, "fence")
 }
 func (r *fixtureRoute) Revoke(context.Context) error { return nil }
+func (r *fixtureRoute) Sendable(action task.Action) error {
+	r.f.log("sendable")
+	r.f.asked = action
+	return r.errs["sendable"]
+}
 
 type fixtureOwner struct {
 	f  *fixture
@@ -139,6 +144,7 @@ type fixture struct {
 	onJournal  func()
 	onRead     func()
 	parentErr  error
+	asked      task.Action
 	onParent   func()
 
 	authority *fixtureAuthority

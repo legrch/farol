@@ -794,6 +794,7 @@ func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
 	}
 }
 
+func (*fakeJournal) Fenced() bool { return false }
 func (j *fakeJournal) Invalidate(_ context.Context, before port.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

@@ -569,6 +569,55 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 	}
 }
 
+// The parent read is the last wait before a provider write. Whatever withdraws
+// the route during it stops that write, and the durable intention stays unknown.
+func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		writes, sends int
+		cut           func(*testing.T, *taskProfileTestFixture)
+	}{
+		{"unreadable", 0, 0, func(_ *testing.T, f *taskProfileTestFixture) { f.task.store.unreadable.Store(true) }},
+		{"fenced", 0, 0, func(t *testing.T, f *taskProfileTestFixture) { f.route(t, f.input.Scope).Fence() }},
+		{"revoked", 0, 0, func(t *testing.T, f *taskProfileTestFixture) {
+			if err := f.route(t, f.input.Scope).Revoke(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"between-thread-and-turn", 1, 0, func(t *testing.T, f *taskProfileTestFixture) { f.route(t, f.input.Scope).Fence() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool { return true }}
+			f.input.Authority = order
+			rechecks := 0
+			factory := f.profile.clients.New
+			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+					rechecks++
+					order.armed = rechecks == c.writes+1
+					defer func() { order.armed = false }()
+					return dispatch(ctx, original)
+				})
+			}
+			g := f.selectTurn(t, 1)
+			order.onRead = func() { c.cut(t, f) }
+			out, err := g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "withheld"})
+			if f.task.pipe.count("thread/start") != c.writes || f.task.pipe.count("turn/start") != c.sends {
+				t.Fatal("write over a broken route", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+			}
+			if err != nil || out.Receipt.State != controlct.Uncertain {
+				t.Fatal("outcome", out, err)
+			}
+			f.task.store.unreadable.Store(false)
+			op, err := f.task.store.Lookup(context.Background(), "create")
+			if err != nil || op == nil || op.Settled {
+				t.Fatal("pending intention settled", op, err)
+			}
+		})
+	}
+}
+
 func TestTaskProfileClientIsBuiltAndRegisteredUnderOneLock(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	factory := f.profile.clients.New

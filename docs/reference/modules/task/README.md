@@ -118,6 +118,14 @@ Terminal/needs-input/refused state closes admission; a cancellation request
 revokes it without claiming provider termination. Unknown effect or persistence
 acknowledgement closes the owner before returning uncertainty.
 
+The parent recheck before an effect may wait, so the owned route is asked once
+more after it (`SelectedJournal.Sendable`), from memory, immediately before the
+provider call and again at the Codex write boundary. It refuses once the journal
+can no longer publish, the route was fenced, another turn took the binding or,
+except for the cancellation that revokes its own turn, admission was withdrawn.
+The intention is already durable at that point, so the outcome stays unknown.
+Damage that no operation has met yet is not detected: this check does no IO.
+
 All journal writes fence inspection before IO. The state gate is released during
 persistence; an unsettled write exposes unavailable. Completion and revoke
 invalidate the publication token, so a later successful callback cannot restore

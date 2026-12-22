@@ -555,6 +555,7 @@ func (j *hostTestJournal) Observe(_ context.Context, before port.Snapshot, next 
 	}
 	return nil
 }
+func (*hostTestJournal) Fenced() bool { return false }
 func (j *hostTestJournal) Invalidate(_ context.Context, before port.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
