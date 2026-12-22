@@ -2174,46 +2174,6 @@
     },
     {
       "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/execution/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/relaunch.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildRelaunchArguments"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_input\" in Service.ValidateContinuation"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildHandoff"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.ValidateContinuation"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/protocol/slot.go",
-      "detail": "err.Error() == \"helper_protocol_size\" in Service.BuildSlotBinding"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/app/services/recovery/service.go",
-      "detail": "switch err.Error() in Bind"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
       "file": "modules/release/infra/native/lock/failure.go",
       "detail": "f.Error() != in Failure.UpdaterRefusal"
     },
