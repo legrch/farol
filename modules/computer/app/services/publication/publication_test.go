@@ -24,6 +24,7 @@ var (
 // revocation with the State gate held, and a scripted Store, codec, clock
 // and timers. The harness is the Service's Store and codec.
 type harness struct {
+	ownerErr   func(read int) error // fails one owner read before it inspects
 	effects    sync.Mutex
 	projection sync.RWMutex
 	fence      sync.Mutex
@@ -151,6 +152,11 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(port.Appro
 	h.ownerHeld = append(h.ownerHeld, held)
 	if h.owner == nil {
 		return errUnavailable
+	}
+	if h.ownerErr != nil {
+		if err := h.ownerErr(h.ownerReads); err != nil {
+			return err
+		}
 	}
 	status, approval := h.owner(h.ownerReads)
 	if h.onOwner != nil {
