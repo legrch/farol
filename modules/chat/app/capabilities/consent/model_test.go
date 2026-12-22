@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
@@ -98,14 +99,20 @@ func resolved(t *testing.T, epoch uint64, toolsKnowledge selection.Knowledge) se
 	return out
 }
 
+// take captures a model as the start of a conversation does.
+func take(ctx context.Context, m port.BrowserModels, account *port.ApprovedAccount, now port.AccountClock) (capability.CapturedModel, error) {
+	return consent.New(m).Capture(ctx, capability.CaptureModelCommand{Account: account, Observation: observation, Clock: now})
+}
+
 func capture(t *testing.T, m *models, now *clock) *consent.Model {
 	t.Helper()
 	account := &port.ApprovedAccount{Grant: grant{trace: m.trace, approval: approval}, ApprovalID: "approval"}
-	out, err := consent.Capture(context.Background(), m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, now)
-	if err != nil {
-		t.Fatal(err)
+	out, err := take(context.Background(), m, account, now)
+	model, ok := out.(*consent.Model)
+	if err != nil || !ok {
+		t.Fatal(out, err)
 	}
-	return out
+	return model
 }
 
 func TestCaptureCorrelatesUnderTheAccountGate(t *testing.T) {
@@ -124,34 +131,30 @@ func TestCaptureRefusesMissingCollaboratorsAndKeepsTheOwnerError(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
 	account := &port.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
-	for name, call := range map[string]func() (*consent.Model, error){
-		"context": func() (*consent.Model, error) {
-			return consent.Capture(nil, m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{})
+	for name, call := range map[string]func() (capability.CapturedModel, error){
+		"context": func() (capability.CapturedModel, error) { return take(nil, m, account, &clock{}) },
+		"models":  func() (capability.CapturedModel, error) { return take(context.Background(), nil, account, &clock{}) },
+		"account": func() (capability.CapturedModel, error) { return take(context.Background(), m, nil, &clock{}) },
+		"grant": func() (capability.CapturedModel, error) {
+			return take(context.Background(), m, &port.ApprovedAccount{}, &clock{})
 		},
-		"models": func() (*consent.Model, error) {
-			return consent.Capture(context.Background(), nil, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{})
-		},
-		"account": func() (*consent.Model, error) {
-			return consent.Capture(context.Background(), m, nil, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{})
-		},
-		"grant": func() (*consent.Model, error) {
-			return consent.Capture(context.Background(), m, &port.ApprovedAccount{}, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{})
-		},
-		"clock": func() (*consent.Model, error) {
-			return consent.Capture(context.Background(), m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, nil)
+		"clock": func() (capability.CapturedModel, error) { return take(context.Background(), m, account, nil) },
+		"capability": func() (capability.CapturedModel, error) {
+			return (*consent.Capability)(nil).Capture(context.Background(), capability.CaptureModelCommand{Account: account, Observation: observation, Clock: &clock{}})
 		},
 	} {
+		// The interface itself is compared: a typed nil would not be nil.
 		if out, err := call(); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
 			t.Fatal(name, out, err)
 		}
 	}
 	refused := errors.New("account refused")
 	denied := &port.ApprovedAccount{Grant: grant{trace: &trace, refuse: refused}, ApprovalID: "approval"}
-	if out, err := consent.Capture(context.Background(), m, denied, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{}); out != nil || err != refused {
+	if out, err := take(context.Background(), m, denied, &clock{}); out != nil || err != refused {
 		t.Fatal("owner refusal changed", out, err)
 	}
 	m.refuse = errors.New("unmapped")
-	if out, err := consent.Capture(context.Background(), m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{}); out != nil || err != m.refuse {
+	if out, err := take(context.Background(), m, account, &clock{}); out != nil || err != m.refuse {
 		t.Fatal("correlation failure changed", out, err)
 	}
 }
@@ -213,7 +216,7 @@ func TestAnUnansweredCorrelationIsNeverAMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	account := &port.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
-	if out, err := consent.Capture(context.Background(), m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{now: 1}); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
+	if out, err := take(context.Background(), m, account, &clock{now: 1}); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
 		t.Fatal(out, err)
 	}
 }

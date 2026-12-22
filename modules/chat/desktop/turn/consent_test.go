@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
@@ -88,7 +89,7 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			case "invalid-binding-id":
 				b.TaskID = "bad\nid"
 			}
-			if a, err := authorization(candidate, b, selected, nil); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
+			if a, err := authorization(consent.New(model.Browser{}), candidate, b, selected, nil); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
 				t.Fatal("invalid capture acquired authorization", a, err)
 			}
 		})
@@ -529,7 +530,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	f.ingress.starts = start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() chatport.Gate { return account }},
-		Models:   model.Browser{},
+		Consent:  consent.New(model.Browser{}),
 		NewID:    desktop.NewID,
 	})
 	f.physical.account = accountSnapshot()

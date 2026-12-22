@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
@@ -92,7 +94,7 @@ func run(s *steps) (*start.StartResult, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s.stop = cancel
-	service := start.New(start.Dependencies{Resolver: s, Owners: s, Models: s, NewID: func() (string, error) {
+	service := start.New(start.Dependencies{Resolver: s, Owners: s, Consent: consent.New(s), NewID: func() (string, error) {
 		if err := s.enter("identify"); err != nil {
 			return "", err
 		}
@@ -143,5 +145,33 @@ func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
 		if out, err := run(s); out != nil || err == nil || errors.Is(err, start.ErrUnanswered) != (step != "capture") || s.trace[len(s.trace)-1] != step {
 			t.Fatal(step, out, err, s.trace)
 		}
+	}
+}
+
+// silent answers a capture with neither a value nor an error, which the consent
+// capability never does.
+type silent struct {
+	asked capability.CaptureModelCommand
+}
+
+func (s *silent) Capture(_ context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	s.asked = cmd
+	return nil, nil
+}
+
+func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
+	s, consents := &steps{}, &silent{}
+	service := start.New(start.Dependencies{Resolver: s, Owners: s, Consent: consents, NewID: func() (string, error) { return "approval", nil }})
+	cmd := start.StartCommand{Scope: port.AccountScope{SessionID: "session"}, Observation: port.AccountObservation{PrincipalKey: "principal"}, Clock: s, Admission: s}
+	out, err := service.Start(context.Background(), cmd)
+	var failure *start.Failure
+	if out != nil || err != start.ErrUnanswered || errors.As(err, &failure) || strings.Join(s.trace, " ") != "resolve open approve" {
+		t.Fatal(out, err, s.trace)
+	}
+	// The capture is asked under the approval just minted and the facts it was
+	// minted on.
+	asked := consents.asked
+	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != port.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != cmd.Scope || asked.Observation != cmd.Observation || asked.Clock != cmd.Clock {
+		t.Fatal("capture left the approved admission", asked)
 	}
 }
