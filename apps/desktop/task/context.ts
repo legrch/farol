@@ -240,8 +240,14 @@ export function createContextHost(ports: ContextHostPorts) {
           const written = await owner.observe(ref, {
             context: toProductTaskContext(session),
           });
-          // A task that is gone has nothing to show.
-          if (written.status === "refused") return;
+          // A task that is gone has nothing to show. A save that failed is
+          // the controller's to hear.
+          if (
+            written.status === "refused" &&
+            written.code !== "TASK_STATE_UNAVAILABLE"
+          ) {
+            return;
+          }
           if (written.status !== "done") throw new Error(written.code);
           publishTasksState();
         },
@@ -271,8 +277,8 @@ export function createContextHost(ports: ContextHostPorts) {
       if (!ref || isDeepStrictEqual(current, entry.context)) continue;
       written.push(owner.observe(ref, { context: entry.context }));
     }
-    // A save that failed leaves the context shown and is not repeated: the next
-    // start reads the store again.
+    // A save that failed leaves the stored context shown and is not repeated:
+    // the next start reads the store again.
     const answers = await Promise.all(written);
     if (answers.some((answer) => answer.status !== "refused")) {
       publishTasksState();

@@ -10,10 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { createPromotionFence, type PromotionLeaseGuard } from "../host/fence";
 import { TaskMutationGate } from "./gate";
-import { localOwner } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createContextHost,
   type ContextBinding,
@@ -56,7 +55,7 @@ type Attempt = Readonly<{ operationId: string; phase: string }>;
 function build(
   options: Readonly<{
     root: string;
-    registry?: LiveTaskRegistry;
+    registry?: TestRegistry;
     persist?: () => Promise<void>;
     open?: (taskId: string) => Promise<boolean>;
     relay?: boolean;
@@ -74,7 +73,7 @@ function build(
   }>,
 ) {
   const events: string[] = [];
-  const registry = options.registry ?? new LiveTaskRegistry(5);
+  const registry = options.registry ?? new TestRegistry(5);
   const taskMutations = new TaskMutationGate();
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
   const state = {
@@ -112,7 +111,7 @@ function build(
     return options.open ? options.open(taskId) : true;
   });
 
-  const { owner } = localOwner({
+  const { owner } = remoteOwner({
     registry,
     save: () => persistLiveTaskState(),
     ports: { publishTasksState: () => publishTasksState() },
@@ -283,6 +282,8 @@ describe("Route B task admission", () => {
     // The durable write comes before the route, the publication and the open.
     expect(h.events).toEqual([
       "persist",
+      // The owner publishes what it stored, then the host its route.
+      "publish",
       `route:${threadA}:Codex task 1`,
       "admit-turn",
       "publish",
@@ -303,7 +304,7 @@ describe("Route B task admission", () => {
   });
 
   it("numbers the label past every Codex task label already in use", async () => {
-    const registry = new LiveTaskRegistry(5);
+    const registry = new TestRegistry(5);
     registry.admit(task("a", "Codex task 1"));
     registry.admit(task("b", "Codex task 2"));
     registry.admit(task("c", "Codex task 4"));
@@ -358,7 +359,7 @@ describe("Route B task admission", () => {
   });
 
   it("refuses with TASK_CAPACITY_REACHED when the registry is full", async () => {
-    const registry = new LiveTaskRegistry(1);
+    const registry = new TestRegistry(1);
     registry.admit(task("a", "Existing"));
     const h = build({ root: await privateTemp(), registry });
     await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
@@ -375,7 +376,7 @@ describe("Route B task admission", () => {
     };
     const h = build({
       root: await privateTemp(),
-      registry: new LiveTaskRegistry(5, createPromotionFence(guard)),
+      registry: new TestRegistry(5, createPromotionFence(guard)),
     });
     await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
       ok: false,
@@ -386,7 +387,7 @@ describe("Route B task admission", () => {
   });
 
   it("refuses with TASK_ROUTE_UNAVAILABLE for a thread that is already a task", async () => {
-    const registry = new LiveTaskRegistry(5);
+    const registry = new TestRegistry(5);
     registry.admit(task(threadA, "Existing"));
     const h = build({ root: await privateTemp(), registry });
     await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
@@ -502,7 +503,7 @@ describe("context controller start", () => {
       source: null,
       code: "CONTEXT_BLOCKED",
     });
-    expect(h.events.slice(1)).toEqual(["persist", "publish"]);
+    expect(h.events.slice(1)).toEqual(["persist", "publish", "publish"]);
   });
 });
 
@@ -699,9 +700,9 @@ describe("restart reconciliation", () => {
     });
     // A task with no stored session shows none.
     expect(h.registry.get(threadB)?.context).toBeNull();
-    // One save for each task that changed; one publication for them all.
+    // One save and publication for each task that changed, and one more.
     expect(h.persistLiveTaskState).toHaveBeenCalledTimes(2);
-    expect(h.publishTasksState).toHaveBeenCalledOnce();
+    expect(h.publishTasksState).toHaveBeenCalledTimes(3);
   });
 
   it("shows unreadable context as blocked, never as the stale copy", async () => {
@@ -738,7 +739,7 @@ describe("restart reconciliation", () => {
     expect(h.publishTasksState).not.toHaveBeenCalled();
   });
 
-  it("publishes a changed context even when saving it fails", async () => {
+  it("keeps the stored context when saving a changed one fails", async () => {
     const h = build({
       root: await privateTemp(),
       persist: async () => {
@@ -758,7 +759,8 @@ describe("restart reconciliation", () => {
       h.host.reconcileContextAfterRestart(),
     ).resolves.toBeUndefined();
     expect(h.persistLiveTaskState).toHaveBeenCalledOnce();
-    expect(h.publishTasksState).toHaveBeenCalledOnce();
+    expect(h.publishTasksState).not.toHaveBeenCalled();
+    expect(h.registry.get(threadA)?.context).toBeUndefined();
   });
 
   it("sweeps context a closed task left behind and releases its fence, only for a registry that was read", async () => {

@@ -39,7 +39,7 @@ async function userData() {
   return root;
 }
 
-// Every real writer of this state (task/store.ts, the quit receipt,
+// Every real writer of this state (the Go task registry, the quit receipt,
 // configuration/product.ts) creates its file owner-only; F3-3's reader now
 // insists on that too, so fixtures must earn the same mode a default
 // `fs.writeFile` under this machine's umask would not reliably give them.
@@ -47,7 +47,7 @@ async function writeFile(file, content) {
   await fs.writeFile(file, content, { mode: 0o600 });
 }
 
-// S35-03/1: the real store (task/store.ts) requires every one of these
+// S35-03/1: the Go task registry requires every one of these
 // fields — `ProductTaskSchema` is a strict object — so a fixture that skips
 // one is not "a smaller idle task", it is exactly the malformed record the
 // owning store would refuse. Keep this in sync with `fixtureTask()` in
@@ -591,8 +591,8 @@ describe("Q-08 activation obligations", () => {
       "live-tasks.json",
     );
     // The decisive negative control: a record with no `revision` and no
-    // `updatedAt`. `task/store.ts`'s own `recordSchema` is a strict
-    // object that requires both, so its `PrivateLiveTaskStore.load()` would
+    // `updatedAt`. The record schema in `task/record.ts` is a strict
+    // object that requires both, so the Go registry would
     // refuse this exact record with `LIVE_TASK_STATE_CORRUPT`. A promotion
     // that instead read `tasks: []` and called it "nothing is running" would
     // be weaker than the store whose data it is trusting.

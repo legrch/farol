@@ -7,9 +7,8 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
-import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import { taskOf, tasksOf } from "../../apps/desktop/task/owner";
-import { localOwner } from "../support/tasks";
+import { remoteOwner, TestRegistry } from "../support/tasks";
 import { TaskSurfaceStatusSchema } from "../../src/pkg/ipc/surface";
 import type {
   ProductTask,
@@ -124,10 +123,9 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function host(lifecycle: ProductTaskLifecycle = "idle") {
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5);
   expect(registry.admit(candidate(lifecycle)).status).toBe("admitted");
   const pending = deferred<OpenResult>();
   const originalError = new Error("CONTROLLED_ORIGINAL_SURFACE_REJECTION");
@@ -150,7 +148,7 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
   const pendingCall = { callId: "CONTROLLED_EXISTING_COMPUTER_OBLIGATION" };
   let publish: () => void = () => undefined;
   let saveFails = false;
-  const { owner } = localOwner({
+  const { owner } = remoteOwner({
     registry,
     save: async () => {
       if (saveFails) {
@@ -229,6 +227,10 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
   }
   return {
     api,
+    // Every command sent so far has been answered.
+    answered: () => owner.saved(),
+    // The lifecycle the renderer is shown.
+    shown: () => owner.state?.tasks[0]?.lifecycle,
     persistenceFailure,
     context,
     registry,
@@ -299,10 +301,25 @@ it.each(
       h.api.activity(
         origin === "running-activity" ? "running" : "outcome_unknown",
       );
-    await flush();
+    await h.answered();
     const lifecycle =
       origin === "running-activity" ? "running" : "outcome_unknown";
-    expect(h.registry.get(taskId)?.lifecycle).toBe(lifecycle);
+    expect(h.shown()).toBe(lifecycle);
+    // A failed save stores nothing: the task is only shown unknown, until the
+    // next answer about it.
+    if (origin === "persistence-failure") {
+      expect(h.registry.get(taskId)?.lifecycle).toBe("idle");
+      h.clearObservations();
+      h.settle(outcome);
+      expect(await opening).toBe(false);
+      await h.answered();
+      await expectOriginal(h, outcome);
+      expect(h.shown()).toBe("failed");
+      expect(h.persisted).toHaveLength(1);
+      expect(surfaceStatuses(h)).toEqual([failedSurface]);
+      expectPreservedStream(h);
+      return;
+    }
     if (lifecycle === "outcome_unknown") {
       h.api.activity("idle");
       expect(h.registry.get(taskId)?.lifecycle).toBe("outcome_unknown");
@@ -310,8 +327,9 @@ it.each(
     h.clearObservations();
     h.settle(outcome);
     expect(await opening).toBe(false);
+    await h.answered();
     await expectOriginal(h, outcome);
-    await flush();
+    await h.answered();
     expect(h.registry.get(taskId)?.lifecycle).toBe(lifecycle);
     expect(h.persisted).toHaveLength(0);
     expect(surfaceStatuses(h)).toEqual([failedSurface]);
@@ -335,11 +353,12 @@ it.each(["opened", "unreachable", "rejected"] as const)(
     h.api.activity("running");
     const opening = h.api.open(taskId);
     h.api.activity("idle");
-    await flush();
+    await h.answered();
     expect(h.registry.get(taskId)?.lifecycle).toBe("completed");
     h.clearObservations();
     h.settle(outcome);
     expect(await opening).toBe(outcome === "opened");
+    await h.answered();
     await expectOriginal(h, outcome);
     expect(h.registry.get(taskId)?.lifecycle).toBe("completed");
     expect(h.persisted).toHaveLength(0);
@@ -358,6 +377,7 @@ it.each(["opened", "unreachable", "rejected"] as const)(
     const opening = h.api.open(taskId);
     h.settle(outcome);
     expect(await opening).toBe(outcome === "opened");
+    await h.answered();
     await expectOriginal(h, outcome);
     expect(h.registry.get(taskId)?.lifecycle).toBe(
       outcome === "opened" ? "idle" : "failed",
@@ -378,6 +398,7 @@ it("retains healthy failed-to-idle recovery with current shallow-copy registry v
   h.context.selectedTaskId = "other-task";
   h.settle("opened");
   expect(await opening).toBe(true);
+  await h.answered();
   expect(h.registry.get(taskId)).toMatchObject({
     lifecycle: "idle",
     label: "Updated label",
@@ -450,6 +471,7 @@ it.each(
     const before = h.registry.snapshot();
     h.settle(outcome);
     expect(await opening).toBe(false);
+    await h.answered();
     await expectOriginal(h, outcome);
     expect(h.registry.snapshot()).toEqual(before);
     expect(h.persisted).toHaveLength(0);
@@ -471,6 +493,7 @@ it("rechecks current route after a synchronous ready publication replaces it", a
   });
   h.settle("opened");
   expect(await opening).toBe(false);
+  await h.answered();
   expect(h.registry.get(taskId)?.lifecycle).toBe("failed");
   expect(h.persisted).toHaveLength(0);
   expect(h.presentation).toHaveLength(0);
@@ -497,7 +520,7 @@ it.each(
     h.api.activity("running");
     if (lifecycle === "outcome_unknown") h.api.activity("outcome_unknown");
     if (lifecycle === "completed") h.api.activity("idle");
-    await flush();
+    await h.answered();
     expect(h.registry.get(taskId)?.lifecycle).toBe(lifecycle);
     const next = deferred<OpenResult>();
     const originalError = new Error("CONTROLLED_NEXT_SURFACE_REJECTION");
@@ -515,6 +538,7 @@ it.each(
     if (outcome === "rejected") next.reject(originalError);
     else next.resolve({ status: outcome });
     expect(await opening).toBe(false);
+    await h.answered();
     const result = await original;
     if (result.status === "rejected") expect(result.error).toBe(originalError);
     else expect(result.value.status).toBe("unreachable");
@@ -539,6 +563,7 @@ it("rechecks current binding after a failed surface publication withdraws its ro
   });
   h.settle("unreachable");
   expect(await opening).toBe(false);
+  await h.answered();
   expect(h.registry.get(taskId)?.lifecycle).toBe("idle");
   expect(h.persisted).toHaveLength(0);
   expect(surfaceStatuses(h)).toEqual([failedSurface]);
@@ -567,6 +592,7 @@ it.each(
     });
     h.settle(outcome);
     await expect(opening).resolves.toBe(false);
+    await h.answered();
     await expectOriginal(h, outcome);
     expect(h.context.taskSurfaceFailures.get(taskId)).toBe(
       "TASK_SURFACE_UNREACHABLE",
@@ -590,15 +616,16 @@ it.each(["unreachable", "rejected"] as const)(
     });
     h.settle(outcome);
     await expect(opening).resolves.toBe(false);
+    await h.answered();
     await expectOriginal(h, outcome);
     expect(surfaceStatuses(h)).toEqual([failedSurface]);
     expect(h.context.taskSurfaceFailures.get(taskId)).toBe(
       "TASK_SURFACE_UNREACHABLE",
     );
     expect(h.registry.get(taskId)?.lifecycle).toBe("failed");
-    // This controlled observer fault interrupts the existing owner before its
-    // persist port. No durable persistence acceptance is inferred from failure.
-    expect(h.persisted).toHaveLength(0);
+    // The failure is stored before anything is published, so the observer's
+    // fault cannot interrupt the save.
+    expect(h.persisted).toHaveLength(1);
     expectPreservedStream(h);
   },
 );

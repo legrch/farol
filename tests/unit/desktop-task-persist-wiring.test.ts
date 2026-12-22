@@ -3,10 +3,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The live-task persistence lives in apps/desktop/task/persist.ts, behind the
-// task owner of task/local.ts, and both are tested there with injected ports.
-// Nothing else checks which main-process state each port reads or writes, so a swapped getter or setter would pass every other
-// test. This asserts the wiring as text; it executes nothing from the composition.
+// The live tasks are owned by the Go registry, behind the task owner of
+// apps/desktop/task/remote.ts, which is tested there with injected ports.
+// Nothing else checks which main-process state each port reads or writes, so a
+// swapped getter or setter would pass every other test. This asserts the wiring
+// as text; it executes nothing from the composition.
 
 const assemblySource = path.resolve(
   import.meta.dirname,
@@ -18,7 +19,7 @@ const assemblySource = path.resolve(
 async function factoryBody() {
   const source = composition("tasks");
   const owner = await readFile(assemblySource, "utf8");
-  const begin = owner.indexOf("const taskOwner = createLocalTaskOwner({");
+  const begin = owner.indexOf("const taskOwner = createRemoteTaskOwner({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
     .slice(begin, owner.indexOf("\n  });\n", begin) + 6)
@@ -31,57 +32,32 @@ async function factoryBody() {
   return { source, owner, body, lent };
 }
 
-const stateSource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/host/state.ts",
-);
-
-describe("task persist wiring in main", () => {
-  it("lends each task cell as a late getter and a setter", async () => {
+describe("task owner wiring in main", () => {
+  it("lends the Go core's registry and the cells by late getter and setter", async () => {
     const { owner, body, lent } = await factoryBody();
-    for (const [port, member] of Object.entries({
-      liveTaskStore: "taskState.store.get",
-      setLiveTaskStore: "taskState.store.set",
-      liveTaskPersistence: "taskState.persistence.get",
-      setLiveTaskPersistence: "taskState.persistence.set",
-      setLiveTaskRegistryRestored: "taskState.registryRestored.set",
-      setSelectedTaskId: "ports.setSelectedTaskId",
-    }))
-      expect(body).toContain(`${port}: ${member},`);
-    expect(body).toContain(" chatGptHomeUrl,");
+    expect(body).toContain(
+      "registry: () => ports.desktopGoCore()?.liveTasks ?? null,",
+    );
+    expect(body).toContain("setSelectedTaskId: ports.setSelectedTaskId,");
+    for (const name of [
+      "liveTaskRoutes",
+      "chatGptHomeUrl",
+      "createLiveChatGptRoute",
+      "publishTasksState",
+    ])
+      expect(body).toContain(` ${name},`);
     expect(lent).toContain(lends("chatGptHomeUrl"));
     expect(lent).toContain(
       "setSelectedTaskId: cells.surface.selectedTaskId.set,",
     );
-    expect(lent).toContain(" taskState: cells.taskState,");
-    const state = await readFile(stateSource, "utf8");
-    for (const declaration of [
-      "taskState: taskCells(),",
-      "selectedTaskId: createCell<string>(selectedTaskId),",
-      "homeUrl: createCell<string>(CHATGPT_HOME),",
-    ])
-      expect(state).toContain(declaration);
-    // Installed updates wait on the same owner's writes.
+    expect(lent).toContain("desktopGoCore: cells.desk.goCore.get,");
+    // The core owns the live tasks only when the desktop selects it.
+    expect(composition("owners")).toContain("startGoCore(");
+    // Installed updates wait on the same owner's changes.
     expect(composition("services")).toContain(
-      "drain: () => done.taskOwner.drain()",
+      "saved: () => done.taskOwner.saved()",
     );
-    expect(owner.match(/createLocalTaskOwner\(/g)).toHaveLength(1);
-  });
-
-  it("shares each const owner and function by reference and builds the real store", async () => {
-    const { body, lent } = await factoryBody();
-    for (const name of [
-      "liveTaskRoutes",
-      "statePaths",
-      "createLiveChatGptRoute",
-      "publishTasksState",
-      "env",
-    ])
-      expect(body).toContain(` ${name},`);
-    expect(body).toContain(
-      "openStore: (root, hooks) => new PrivateLiveTaskStore({ root }, hooks),",
-    );
-    expect(lent).toContain(" env: process.env, statePaths,");
+    expect(owner.match(/createRemoteTaskOwner\(/g)).toHaveLength(1);
   });
 
   it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
@@ -102,6 +78,7 @@ describe("task persist wiring in main", () => {
       "LIVE_TASK_E2E_SAVE_FAULT",
       "registry.markRunningDurable(",
       "registry.restore(",
+      "PrivateLiveTaskStore",
     ]) {
       expect(source).not.toContain(fragment);
       expect(owner).not.toContain(fragment);

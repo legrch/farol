@@ -68,8 +68,8 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
     beginTurn: (taskId) => liveTaskRoutes.get(taskId)?.admitRouteBTurn(),
     liveTask: (taskId) => owner.ref(taskId) !== null,
-    // Only a refusal stops the turn: one whose save failed, or could not be
-    // started, is surfaced by the owner and runs.
+    // A refusal stops the turn, a running mark that was not saved included: Go
+    // launches only a turn it marked.
     markRunning: async (taskId) => {
       const task = owner.ref(taskId);
       const epoch = liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? 0;

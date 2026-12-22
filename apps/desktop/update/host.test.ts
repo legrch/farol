@@ -99,10 +99,7 @@ function fixture(
     taskMutations: () => tasks,
     connector: () => null,
     routes: () => [],
-    drain: async () => ({
-      status: "done" as const,
-      value: { revision: 0, running: [] },
-    }),
+    saved: async () => true,
     launchRoot: () => "/scripted/launch",
     stopConnector: vi.fn(async () => {}),
     startConnector: vi.fn(async () => {
@@ -352,7 +349,7 @@ describe("installed update host", () => {
 
   // Admission up to the wait for the task owner's saves; what follows it is
   // stopped at its first port.
-  async function atTheSaveWait(drain: InstalledUpdateHostPorts["drain"]) {
+  async function atTheSaveWait(saved: InstalledUpdateHostPorts["saved"]) {
     const root = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
     );
@@ -366,7 +363,7 @@ describe("installed update host", () => {
     const host = createInstalledUpdateHost({
       ...f.ports,
       userData: () => root,
-      drain,
+      saved,
       launchRoot: reached,
     });
     hosts.push(host);
@@ -379,44 +376,28 @@ describe("installed update host", () => {
 
   it("waits for the task owner's saves before it goes on", async () => {
     let finish!: () => void;
-    const saved = new Promise<void>((resolve) => {
+    const ended = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const drain = vi.fn(async () => {
-      await saved;
-      return { status: "done" as const, value: { revision: 0, running: [] } };
+    const saved = vi.fn(async () => {
+      await ended;
+      return true;
     });
-    const h = await atTheSaveWait(drain);
+    const h = await atTheSaveWait(saved);
     const admitting = h.admit();
-    await vi.waitFor(() => expect(drain).toHaveBeenCalled());
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled());
     expect(h.reached).not.toHaveBeenCalled();
     finish();
     await admitting;
     expect(h.reached).toHaveBeenCalled();
   });
 
-  it("goes on when a save cannot be shown to be kept", async () => {
-    const h = await atTheSaveWait(async () => ({
-      status: "unknown",
-      code: "TASK_STATE_UNCONFIRMED",
-      seen: null,
-    }));
-    await h.admit();
-    expect(h.reached).toHaveBeenCalled();
+  it("holds the update when a save cannot be shown to be kept", async () => {
+    const h = await atTheSaveWait(async () => false);
+    await expect(h.admit()).resolves.toEqual({
+      ok: false,
+      code: "UPDATE_WORK_PENDING",
+    });
+    expect(h.reached).not.toHaveBeenCalled();
   });
-
-  it.each(["refused", "unavailable"] as const)(
-    "holds the update when the task owner answers %s to the wait",
-    async (status) => {
-      const h = await atTheSaveWait(async () => ({
-        status,
-        code: "TASK_STATE_UNAVAILABLE",
-      }));
-      await expect(h.admit()).resolves.toEqual({
-        ok: false,
-        code: "UPDATE_WORK_PENDING",
-      });
-      expect(h.reached).not.toHaveBeenCalled();
-    },
-  );
 });

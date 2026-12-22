@@ -10,7 +10,6 @@ import type {
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
 import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
-import type { PrivateLiveTaskStore } from "../task/store";
 import type { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
@@ -144,14 +143,6 @@ export function recoveryCells() {
 /** The saved task registry's store and the single chain that writes it. */
 export function taskCells() {
   return {
-    store: createCell<PrivateLiveTaskStore | null>(null),
-    /**
-     * True once the saved task registry was read and restored for real; only
-     * then is a stored context with no live task known to be an orphan.
-     */
-    registryRestored: createCell(false),
-    /** Every write is appended to the promise held here, never beside it. */
-    persistence: createCell<Promise<void>>(Promise.resolve()),
     /**
      * Live counters are cleared when the runtime exits; a support report made
      * after that uses the counts taken just before the exit.

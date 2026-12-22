@@ -330,8 +330,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           } catch {
             return taskFailure("AGENT_INPUT_STATE_UNAVAILABLE");
           }
-          // S35-03/4: the owner takes the lease a promotion holds for this
-          // mark, and removes the saved input itself when the mark is not kept.
+          // S35-03/4: the mark takes the lease a promotion holds. The saved
+          // input is removed by the owner when the mark is refused, and kept
+          // when it is not known whether it was stored.
           const started = await owner.observe(ref, {
             agentStart: {
               assignmentBindingSha256: productAgentAssignmentBinding(input),
@@ -344,19 +345,12 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           });
           if (started.status !== "done") {
             const { code } = started;
-            const refusal =
+            return taskFailure(
               started.status === "refused" &&
-              (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
+                (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
                 ? code
-                : "TASK_STATE_UNAVAILABLE";
-            // A lease a live promotion holds is the one refusal that leaves
-            // the Agent input saved: the other two have already compensated.
-            if (refusal === "TASK_ROUTE_UNAVAILABLE") {
-              await productAgentStore()!
-                .remove(task.taskId)
-                .catch(() => undefined);
-            }
-            return taskFailure(refusal);
+                : "TASK_STATE_UNAVAILABLE",
+            );
           }
           publishTasksState();
         } else {
@@ -477,7 +471,8 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             }
             return taskFailure(
               admitted.code === "TASK_NOT_FOUND" ||
-                admitted.code === "AGENT_ALREADY_RUNNING"
+                admitted.code === "AGENT_ALREADY_RUNNING" ||
+                admitted.code === "TASK_STATE_UNAVAILABLE"
                 ? admitted.code
                 : "TASK_NOT_RUNNING",
             );

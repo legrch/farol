@@ -3,9 +3,12 @@ import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
 import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
-import { createTaskPersist, type TaskPersistPorts } from "../task/persist";
 import { createTurnLifecycle } from "../task/turns";
-import { turnOwner } from "../../../tests/support/tasks";
+import {
+  remoteOwner,
+  TestRegistry,
+  turnOwner,
+} from "../../../tests/support/tasks";
 
 const discard = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
@@ -352,7 +355,7 @@ describe("quitCollect", () => {
   });
 });
 
-// The live tasks' saves in the real collection and drain, over the real persist
+// The live tasks' saves in the real collection and drain, over the real task
 // owner and a store whose saves end when the test says.
 describe("quitCollect and the live task saves", () => {
   function deferred() {
@@ -376,27 +379,36 @@ describe("quitCollect and the live task saves", () => {
   ) {
     const log: string[] = [];
     const saves: ReturnType<typeof deferred>[] = [];
-    let queue = Promise.resolve();
-    const subject = createTaskPersist({
-      liveTaskStore: () =>
-        ({
-          save: () => {
-            const save = deferred();
-            const index = saves.push(save);
-            log.push(`save-begin:${index}`);
-            return save.promise.finally(() => log.push(`save-end:${index}`));
-          },
-        }) as never,
-      liveTaskPersistence: () => queue,
-      setLiveTaskPersistence: (value) => {
-        queue = value;
+    const registry = new TestRegistry(5);
+    registry.admit({
+      taskId: "task",
+      sessionId: "task",
+      turnId: "turn",
+      label: "Task",
+      provider: "chatgpt",
+      requestedModel: null,
+      observedModel: null,
+      requestedMode: null,
+      observedMode: null,
+      hasComputer: false,
+      pinned: false,
+      lifecycle: "idle",
+    });
+    const { owner, go } = remoteOwner({
+      registry,
+      save: () => {
+        const save = deferred();
+        const index = saves.push(save);
+        log.push(`save-begin:${index}`);
+        return save.promise.finally(() => log.push(`save-end:${index}`));
       },
-      liveTaskRegistry: {
-        snapshot: () => ({ revision: 1, tasks: [] }),
-      } as never,
-      liveTaskConversationUrls: new Map(),
-    } as Partial<TaskPersistPorts> as TaskPersistPorts);
-    const save = () => void subject.persist().catch(() => undefined);
+    });
+    // One change of a task per call: the page starts and ends in turn.
+    let page: "running" | "idle" = "idle";
+    const save = () => {
+      page = page === "idle" ? "running" : "idle";
+      void owner.observe(owner.ref("task")!, { activity: page });
+    };
     const admissions = vi.fn(async () => ({
       ok: true as const,
       surface: {} as never,
@@ -423,8 +435,7 @@ describe("quitCollect and the live task saves", () => {
             log.push("admission-stopped");
             void turns.close();
           },
-          closeTaskSaves: (deadlineAt) =>
-            subject.close(deadlineAt, turns.close()),
+          closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
           operationsStore: () => ({ record: () => {} }) as never,
@@ -462,7 +473,8 @@ describe("quitCollect and the live task saves", () => {
     return {
       log,
       saves,
-      subject,
+      // Each command the owner sent to the registry, in order.
+      sent: go.sent,
       turns,
       admissions,
       save,
@@ -517,9 +529,10 @@ describe("quitCollect and the live task saves", () => {
     await h.finished();
     expect(h.quit).toHaveBeenCalledOnce();
     expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
-    await expect(h.subject.persist()).rejects.toThrow(
-      "LIVE_TASK_STATE_UNAVAILABLE",
-    );
+    // Nothing is sent after the drain.
+    h.save();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(h.sent.at(-1)).toBe("drain");
     expect(h.saves).toHaveLength(1);
   });
 

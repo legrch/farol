@@ -2,7 +2,6 @@ import {
   ChatGptRoute,
   type ChatGptRouteOptions,
 } from "../../../src/apps/desktop/chatgpt/route";
-import { PrivateLiveTaskStore } from "./store";
 import { TaskMutationGate } from "./gate";
 import {
   ProductTaskCommandResultSchema,
@@ -12,14 +11,15 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import { createPromotionFence } from "../host/fence";
 import { admissionLease } from "../host/lease";
-import type { agentCells, taskCells } from "../host/state";
+import type { DesktopGoCore } from "../core/host";
+import type { agentCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
 import { createProductTasksState } from "../shell/demo";
 import { tasksOf } from "./owner";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
 import type { ContextBinding } from "./context";
-import { createLocalTaskOwner, type LocalTaskOwnerPorts } from "./local";
+import { createRemoteTaskOwner } from "./remote";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
@@ -57,9 +57,9 @@ export type TaskAssemblyPorts = Pick<
   > &
   Readonly<{
     statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
-      ReturnType<ThreadAssemblyPorts["statePaths"]> &
-      ReturnType<LocalTaskOwnerPorts["statePaths"]>;
-    taskState: ReturnType<typeof taskCells>;
+      ReturnType<ThreadAssemblyPorts["statePaths"]>;
+    // The Go core, which owns the live tasks; null while there is none.
+    desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
     agent: ReturnType<typeof agentCells>;
     userData: () => string;
     env: Readonly<Record<string, string | undefined>>;
@@ -95,7 +95,6 @@ export type TaskAssemblyPorts = Pick<
 
 export function assembleTasks(ports: TaskAssemblyPorts) {
   const {
-    taskState,
     agent,
     env,
     demoMode,
@@ -117,29 +116,17 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
   const managedChatGptRoutes = new Set<ChatGptRoute>();
   const taskMutations = new TaskMutationGate();
-  // Every change of a task goes through this one owner.
-  const taskOwner = createLocalTaskOwner({
-    promotion: promotionFence,
-    liveTaskStore: taskState.store.get,
-    setLiveTaskStore: taskState.store.set,
-    liveTaskPersistence: taskState.persistence.get,
-    setLiveTaskPersistence: taskState.persistence.set,
-    liveTaskRegistryRestored: taskState.registryRestored.get,
-    setLiveTaskRegistryRestored: taskState.registryRestored.set,
-    setSelectedTaskId: ports.setSelectedTaskId,
-    chatGptHomeUrl,
-    liveTaskRoutes,
-    statePaths,
+  // Every change of a task goes through this one owner, the Go registry.
+  const taskOwner = createRemoteTaskOwner({
+    registry: () => ports.desktopGoCore()?.liveTasks ?? null,
     createLiveChatGptRoute,
-    openStore: (root, hooks) => new PrivateLiveTaskStore({ root }, hooks),
+    liveTaskRoutes,
+    chatGptHomeUrl,
+    setSelectedTaskId: ports.setSelectedTaskId,
     publishTasksState,
     agentStartRolledBack: async (taskId) => {
-      await agent.store
-        .get()!
-        .remove(taskId)
-        .catch(() => undefined);
+      await agent.store.get()?.remove(taskId);
     },
-    env,
   });
 
   function taskRoutes() {

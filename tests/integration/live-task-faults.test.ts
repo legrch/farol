@@ -6,37 +6,37 @@ import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle"
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
 import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
-import { createLocalTaskOwner } from "../../apps/desktop/task/local";
-import { PrivateLiveTaskStore } from "../../apps/desktop/task/store";
 import { productAgentAssignmentBinding } from "../../apps/desktop/task/summary";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { activationObligations } from "../../apps/desktop/update/obligations";
-import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
+import {
+  remoteOwner,
+  TestRegistry,
+  Unconfirmed,
+  writeLiveTasks,
+} from "../support/tasks";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
-// Every change of the live tasks against a failure of its one durable write,
-// at three points: before the rename, at it and after it. Each row states
-// what the process holds, what the disk holds and what an update would be told.
-// The registry, persistence, both stores (live tasks and Agent inputs),
-// surface, commands, turn and close lifecycles and the obligations reader are
-// the production ones; only the window, the route, the owner's settings, the
-// Agent run itself and the failing filesystem call are scripted.
-//
-// KNOWN DEFECT, pinned and not to be kept: after the rename the new state is
-// on disk, yet the command is answered as not saved and memory is rolled back,
-// so a refused change reappears at the next start. The Go owner of this file
-// changes it: it commits in memory only after the write, and classifies a
-// failure after the rename by reading the file again.
+// Every change of the live tasks against a save that fails, as the desktop sees
+// it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
+// that cannot be shown to have happened is unknown and ends further changes.
+// Each row states what is shown, what the file holds and what an update would
+// be told. The owner, the Agent input store, the surface, commands, turn and
+// close lifecycles and the obligations reader are the production ones; the
+// registry is the tests' fake of the Go one, and only the window, the route,
+// the settings and the Agent run are scripted. How Go classifies a failing
+// filesystem call is `modules/task/infra/repos/registry`'s tests'.
 
 const stamp = "2026-09-18T16:00:00.000Z";
-const points = ["before the rename", "at the rename", "after the rename"];
+const points = ["not saved", "not confirmed"] as const;
 type Point = (typeof points)[number];
-const landed = (point: Point) => point === "after the rename";
+const unconfirmed = (point: Point) => point === "not confirmed";
+const code = (point: Point) =>
+  unconfirmed(point) ? "TASK_STATE_UNCONFIRMED" : "TASK_STATE_UNAVAILABLE";
 const roots: string[] = [];
 
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(
     roots
       .splice(0)
@@ -171,32 +171,20 @@ async function build(seed: ProductTask[]) {
   const root = path.join(userData, "farol-state", "live-tasks");
   const file = path.join(root, "live-tasks.json");
   let fault: Point | null = null;
-  const beforeCommit = async () => {
-    if (fault === "before the rename") throw new Error("ENOSPC");
-  };
-  const opened = () =>
-    new PrivateLiveTaskStore(
-      { root },
-      { beforeCommit, now: () => Date.parse(stamp) },
-    );
-  await opened().save({
+  const stored = seed.map((value) => ({ ...value, conversationUrl: null }));
+  await writeLiveTasks(root, { revision: 1, tasks: stored });
+  const seeded = new TestRegistry(5);
+  seeded.held = {
     revision: 1,
-    tasks: seed.map((value) => ({
-      ...value,
-      provider: "chatgpt" as const,
-      conversationUrl: null,
-    })),
-  });
+    tasks: [...seed],
+    urls: new Map(),
+    turns: new Map(),
+  };
 
   const inputs = new PrivateProductAgentStore({
     root: path.join(userData, "farol-state", "agent-inputs"),
   });
   const executeProductAgent = vi.fn();
-  const registry = new LiveTaskRegistry(5);
-  const state = {
-    store: null as PrivateLiveTaskStore | null,
-    chain: Promise.resolve(),
-  };
   const routes = new Map<string, never>();
   const surface = createTaskSurface<
     Readonly<{ ok: boolean; error?: string; selectedTaskId?: string | null }>
@@ -219,33 +207,29 @@ async function build(seed: ProductTask[]) {
     applyLayout: () => undefined,
     focusForLayoutAfterRendererCommit: () => undefined,
   });
-  const owner = createLocalTaskOwner(
-    {
-      liveTaskStore: () => state.store,
-      setLiveTaskStore: (value) => {
-        state.store = value;
-      },
-      liveTaskPersistence: () => state.chain,
-      setLiveTaskPersistence: (value) => {
-        state.chain = value;
-      },
-      liveTaskRegistryRestored: () => true,
-      setLiveTaskRegistryRestored: () => undefined,
-      setSelectedTaskId: () => undefined,
-      chatGptHomeUrl: () => "https://chatgpt.com/",
+  const { owner, registry, go } = remoteOwner({
+    registry: seeded,
+    closed: true,
+    newId: () => "new-task",
+    save: async (next) => {
+      // One write fails; the ones after it would succeed.
+      const failing = fault;
+      fault = null;
+      if (failing === "not saved") throw new Error("ENOSPC");
+      if (failing === "not confirmed") throw new Unconfirmed();
+      await writeLiveTasks(root, {
+        revision: next.revision,
+        tasks: next.tasks,
+      });
+    },
+    ports: {
       liveTaskRoutes: routes,
-      statePaths: () => ({ liveTasks: root }),
-      createLiveChatGptRoute: () => ({ dispose: () => undefined }),
-      openStore: opened,
-      publishTasksState: surface.publishTasksState,
+      publishTasksState: () => surface.publishTasksState(),
       agentStartRolledBack: async (taskId) => {
         await inputs.remove(taskId).catch(() => undefined);
       },
-      newId: () => "new-task",
-      env: {},
     },
-    registry,
-  );
+  });
   const route = {
     setTitle: () => undefined,
     holdSend: () => () => undefined,
@@ -283,7 +267,7 @@ async function build(seed: ProductTask[]) {
     taskMutations: new TaskMutationGate(),
     owner,
     writable: owner.writable,
-    turnEpoch: () => 0,
+    turnEpoch: () => 1,
     liveTaskRoutes: commandRoutes,
     selectedTaskId: () => "",
     setSelectedTaskId: () => undefined,
@@ -315,50 +299,23 @@ async function build(seed: ProductTask[]) {
 
   return {
     registry,
-    state,
     surface,
     owner,
+    go,
     commands,
     inputs,
     executeProductAgent,
-    // The next write of the live tasks fails at this point. `rename` and the
-    // `chmod` that follows it are the filesystem calls themselves, failing
-    // for that one file only: the Agent input store writes through them too.
+    // The next write of the live tasks fails at this point.
     fail(point: Point) {
       fault = point;
-      if (point === "at the rename") {
-        const rename = fs.rename;
-        vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-          if (to === file) throw new Error("EIO");
-          return rename(from, to);
-        });
-      }
-      if (point === "after the rename") {
-        const chmod = fs.chmod;
-        vi.spyOn(fs, "chmod").mockImplementation(async (target, mode) => {
-          if (target === file) throw new Error("EIO");
-          return chmod(target, mode);
-        });
-      }
     },
-    memory: () =>
-      registry.snapshot().tasks.map((value) => [value.taskId, value.lifecycle]),
+    shown: () =>
+      owner.state?.tasks.map((value) => [value.taskId, value.lifecycle]),
     async disk() {
-      // A failed write leaves no temporary file behind.
-      expect(await fs.readdir(root)).toEqual(["live-tasks.json"]);
       const record = JSON.parse(await fs.readFile(file, "utf8")) as {
         tasks: ProductTask[];
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
-    },
-    async diskAgents() {
-      const record = JSON.parse(await fs.readFile(file, "utf8")) as {
-        tasks: ProductTask[];
-      };
-      return record.tasks.map((value) => [
-        value.taskId,
-        value.agent?.phase ?? null,
-      ]);
     },
     async owes() {
       const report = await activationObligations(userData);
@@ -375,163 +332,125 @@ async function started(seed: ProductTask[]) {
   return harness;
 }
 
-describe.each(points)("a durable write that fails %s", (point) => {
-  it("admit by the owner: the task is refused and dropped from memory", async () => {
+describe.each(points)("a change whose save is %s", (point) => {
+  // Nothing is changed ahead of the answer, so a failure leaves what is shown
+  // and what is stored as they were.
+  const untouched = async (h: Awaited<ReturnType<typeof build>>) => {
+    expect(h.shown()).toEqual([["a", "idle"]]);
+    expect(await h.disk()).toEqual([["a", "idle"]]);
+    expect(await h.owes()).toEqual([]);
+  };
+
+  it("admit by the owner: the task is refused and never shown", async () => {
     const h = await started([task("a")]);
     h.fail(point);
-    const result = await h.commands.run({ kind: "task.create-chatgpt" });
-
-    expect(result).toMatchObject({
+    await expect(
+      h.commands.run({ kind: "task.create-chatgpt" }),
+    ).resolves.toMatchObject({
       ok: false,
       error: "TASK_STATE_UNAVAILABLE",
     });
-    expect(h.memory()).toEqual([["a", "idle"]]);
-    // Defect: the refused task is on disk and returns at the next start.
-    expect(await h.disk()).toEqual(
-      landed(point)
-        ? [
-            ["a", "idle"],
-            ["new-task", "idle"],
-          ]
-        : [["a", "idle"]],
-    );
+    await untouched(h);
+  });
+
+  it("admit of a Codex thread: nothing of it can block an update", async () => {
+    const h = await started([]);
+    h.fail(point);
+    // What `admitRouteBTask` calls.
+    await expect(
+      h.owner.admit({ origin: "thread", threadId: "thread", epoch: 1 }),
+    ).resolves.toMatchObject({ code: code(point) });
+    expect(h.shown()).toEqual([]);
+    expect(await h.disk()).toEqual([]);
     expect(await h.owes()).toEqual([]);
   });
 
-  it("admit of a Codex thread: a refused running task can still block an update", async () => {
-    const h = await started([]);
-    h.fail(point);
-    // What `admitRouteBTask` calls; it answers TASK_STATE_UNAVAILABLE.
-    await expect(
-      h.owner.admit({ origin: "thread", threadId: "thread", epoch: 1 }),
-    ).resolves.toMatchObject({ status: "unknown" });
-
-    expect(h.memory()).toEqual([]);
-    expect(await h.disk()).toEqual(
-      landed(point) ? [["thread", "running"]] : [],
-    );
-    expect(await h.owes()).toEqual(landed(point) ? ["TASK_RUNNING:1"] : []);
-  });
-
-  it("native Agent start: refused, its mark and input taken back", async () => {
+  it("native Agent start: refused; its input goes only when nothing was stored", async () => {
     const h = await started([task("a")]);
-    const save = vi.spyOn(h.inputs, "save");
-    const remove = vi.spyOn(h.inputs, "remove");
     h.fail(point);
-
-    const result = await h.commands.run({
-      kind: "task.start-agent",
-      taskId: "a",
-      workspaceId,
-      objective: "Find the marker.",
-      scope: { mode: "workspace", excludedPaths: [] },
-    });
-
-    expect(result).toMatchObject({
+    await expect(
+      h.commands.run({
+        kind: "task.start-agent",
+        taskId: "a",
+        workspaceId,
+        objective: "Find the marker.",
+        scope: { mode: "workspace", excludedPaths: [] },
+      }),
+    ).resolves.toMatchObject({
       ok: false,
       error: "TASK_STATE_UNAVAILABLE",
     });
     expect(h.executeProductAgent).not.toHaveBeenCalled();
-    expect(h.memory()).toEqual([["a", "idle"]]);
-    expect(h.registry.get("a")?.agent).toBeUndefined();
-    // The input was saved before the mark's write and is removed after it.
-    expect(save).toHaveBeenCalledOnce();
-    expect(remove).toHaveBeenCalledExactlyOnceWith("a");
-    await expect(h.inputs.load("a")).resolves.toBeNull();
-    // Defect: the refused Agent stays running on disk, its input gone, and
-    // blocks an update; memory shows no Agent until the next start.
-    expect(await h.diskAgents()).toEqual([
-      ["a", landed(point) ? "running" : null],
-    ]);
-    expect(await h.disk()).toEqual([["a", "idle"]]);
-    expect(await h.owes()).toEqual(landed(point) ? ["AGENT_RUNNING:1"] : []);
+    await untouched(h);
+    expect((await h.inputs.load("a")) === null).toBe(!unconfirmed(point));
   });
 
-  it("begin: the turn proceeds and the task shows an unknown outcome", async () => {
+  it("begin: the turn is not launched and the task shows an unknown outcome", async () => {
     const h = await started([task("a")]);
+    const ref = h.owner.ref("a")!;
     h.fail(point);
-
-    await expect(h.owner.begin(h.owner.ref("a")!, 0)).resolves.toMatchObject({
-      status: "unknown",
+    await expect(h.owner.begin(ref, 1)).resolves.toMatchObject({
+      code: code(point),
     });
-
-    expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
-    // Before the rename a turn runs that no update can see: deliberate today.
-    expect(await h.disk()).toEqual([["a", landed(point) ? "running" : "idle"]]);
-    expect(await h.owes()).toEqual(landed(point) ? ["TASK_RUNNING:1"] : []);
+    expect((await h.owner.launch(ref, 1)).status).not.toBe("done");
+    expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
+    expect(await h.disk()).toEqual([["a", "idle"]]);
   });
 
   it("settle: the ended turn shows an unknown outcome", async () => {
     const h = await started([task("a")]);
-    await h.owner.begin(h.owner.ref("a")!, 0);
+    await h.owner.begin(h.owner.ref("a")!, 1);
     h.fail(point);
-
     // The activity report that ends a running task's turn.
-    void h.owner.observe(h.owner.ref("a")!, { activity: "idle" });
-    await h.state.chain;
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
-    expect(await h.disk()).toEqual([
-      ["a", landed(point) ? "completed" : "running"],
-    ]);
-    expect(await h.owes()).toEqual(landed(point) ? [] : ["TASK_RUNNING:1"]);
+    await expect(
+      h.owner.observe(h.owner.ref("a")!, { activity: "idle" }),
+    ).resolves.toMatchObject({ code: code(point) });
+    expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
+    expect(await h.disk()).toEqual([["a", "running"]]);
+    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
   });
 
-  it("Cancel: the receipt states the click, the store closes", async () => {
+  it("Cancel: the receipt states the click", async () => {
     const h = await started([task("a")]);
-    await h.owner.begin(h.owner.ref("a")!, 0);
+    await h.owner.begin(h.owner.ref("a")!, 1);
     h.fail(point);
-
-    const result = await h.commands.run({ kind: "task.cancel", taskId: "a" });
-
-    expect(result).toMatchObject({ ok: true, selectedTaskId: "a" });
-    expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
-    expect(h.state.store).toBeNull();
-    expect(await h.disk()).toEqual([
-      ["a", landed(point) ? "cancelled" : "running"],
-    ]);
-    expect(await h.owes()).toEqual(landed(point) ? [] : ["TASK_RUNNING:1"]);
+    await expect(
+      h.commands.run({ kind: "task.cancel", taskId: "a" }),
+    ).resolves.toMatchObject({ ok: true, selectedTaskId: "a" });
+    expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
+    expect(await h.disk()).toEqual([["a", "running"]]);
+    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
+    // Only an unconfirmed save ends the changes.
     await expect(
       h.commands.run({ kind: "task.close", taskId: "a" }),
-    ).resolves.toMatchObject({ error: "TASK_STATE_UNAVAILABLE" });
+    ).resolves.toMatchObject(
+      unconfirmed(point)
+        ? { ok: false, error: "TASK_STATE_UNAVAILABLE" }
+        : { ok: true },
+    );
   });
 
-  it("close: the task is refused and brought back in memory", async () => {
-    // A restored running task, the one close an update cares about.
-    const h = await started([task("a", "running")]);
+  it("close: the task is refused and stays", async () => {
+    const h = await started([task("a")]);
     h.fail(point);
-
-    const result = await h.commands.run({ kind: "task.close", taskId: "a" });
-
-    expect(result).toMatchObject({
+    await expect(
+      h.commands.run({ kind: "task.close", taskId: "a" }),
+    ).resolves.toMatchObject({
       ok: false,
       error: "TASK_STATE_UNAVAILABLE",
     });
-    expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
-    // Defect: the task shown as kept is gone from disk, with its obligation.
-    expect(await h.disk()).toEqual(
-      landed(point) ? [] : [["a", "outcome_unknown"]],
-    );
-    expect(await h.owes()).toEqual(
-      landed(point) ? [] : ["TASK_OUTCOME_UNKNOWN:1"],
-    );
+    await untouched(h);
   });
 
-  it("restore: the tasks are shown, the store closes", async () => {
+  it("open: a run that cannot save what it reconciles has no tasks", async () => {
     const h = await build([task("a", "running")]);
     h.fail(point);
-
-    await h.owner.open();
-
-    expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
-    expect(h.registry.snapshot().revision).toBe(2);
-    expect(h.state.store).toBeNull();
-    expect(await h.disk()).toEqual([
-      ["a", landed(point) ? "outcome_unknown" : "running"],
-    ]);
-    expect(await h.owes()).toEqual([
-      landed(point) ? "TASK_OUTCOME_UNKNOWN:1" : "TASK_RUNNING:1",
-    ]);
+    await expect(h.owner.open()).resolves.not.toMatchObject({
+      status: "done",
+    });
+    expect(h.owner.state).toBeNull();
+    expect(h.owner.writable()).toBe(false);
+    expect(await h.disk()).toEqual([["a", "running"]]);
+    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
   });
 });

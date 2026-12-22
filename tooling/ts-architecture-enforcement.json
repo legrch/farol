@@ -920,11 +920,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/live-task-registry.ts",
-      "detail": "File name is not one lowercase word: live-task-registry"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/onboarding-help.ts",
       "detail": "File name is not one lowercase word: onboarding-help"
     },
@@ -1802,11 +1797,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "File with behavior has no co-located test: installed-computer-drain.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/live-task-registry.ts",
-      "detail": "File with behavior has no co-located test: live-task-registry.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

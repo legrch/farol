@@ -5,12 +5,11 @@ import type {
   ProductTasksState,
 } from "../../../src/modules/chat/contract/product-task";
 
-// The one owner of the live tasks: every change of a task goes through it. Today
-// it is `local.ts`, in this process; the Go registry's client
-// (`bridge/registry.ts`) has the same methods and answers, so that it can take
-// its place. An owner may be in another process: every command answers later, so
-// each one decides and changes in one step, and nothing the caller read before an
-// answer is still true after it.
+// The one owner of the live tasks: every change of a task goes through it. It is
+// the Go registry, behind `remote.ts`, which orders the commands to its client
+// (`bridge/registry.ts`). The owner is in another process: every command answers
+// later, so each one decides and changes in one step, and nothing the caller read
+// before an answer is still true after it.
 
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.

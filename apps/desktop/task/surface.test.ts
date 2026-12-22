@@ -4,7 +4,6 @@ import type {
   ChatGptOpenResult,
   ChatGptRoute,
 } from "../../../src/apps/desktop/chatgpt/route";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,
@@ -12,7 +11,7 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
-import { localOwner } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
 // The live-task surface helpers over scripted owners. Main's window is a field
 // the getter reads afresh, the route is a scripted stand-in whose open settles
@@ -63,14 +62,14 @@ function build(
     window: options.window === false ? null : {},
     closed: options.closed ?? false,
   };
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5);
   const routes = new Map<string, Pick<ChatGptRoute, "open">>();
   const failures = new Map<string, string>();
   const sent: { channel: string; state: unknown }[] = [];
   const order: string[] = [];
   const statuses: TaskSurfaceStatus[] = [];
   const persist = vi.fn(options.persist ?? (() => Promise.resolve()));
-  const { owner } = localOwner({
+  const { owner } = remoteOwner({
     registry,
     save: persist,
     // The surface's own publication, as the desktop wires the two.
@@ -120,6 +119,7 @@ function build(
   const subject = createTaskSurface(ports);
   return {
     state,
+    owner,
     registry,
     routes,
     failures,
@@ -237,6 +237,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.resolve(opened);
     expect(await opening).toBe(true);
+    await h.owner.saved();
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("idle");
     expect(h.persist).toHaveBeenCalledTimes(1);
   });
@@ -248,6 +249,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.resolve(unreachable);
     expect(await opening).toBe(false);
+    await h.owner.saved();
     expect(open).toHaveBeenCalledTimes(1);
     expect(h.failures.get(saved.taskId)).toBe("TASK_SURFACE_UNREACHABLE");
     expect(h.statuses).toEqual([
@@ -268,6 +270,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.reject(new Error("ROUTE_BROKE"));
     expect(await opening).toBe(false);
+    await h.owner.saved();
     expect(h.failures.get(saved.taskId)).toBe("TASK_SURFACE_UNREACHABLE");
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("failed");
   });
@@ -281,6 +284,7 @@ describe("openLiveTaskSurface", () => {
       const opening = h.subject.openLiveTaskSurface(saved.taskId);
       pending.resolve(unreachable);
       expect(await opening).toBe(false);
+      await h.owner.saved();
       expect(h.registry.get(saved.taskId)?.lifecycle).toBe(lifecycle);
       expect(h.failures.get(saved.taskId)).toBe("TASK_SURFACE_UNREACHABLE");
       expect(h.persist).not.toHaveBeenCalled();
@@ -298,6 +302,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.resolve(unreachable);
     expect(await opening).toBe(false);
+    await h.owner.saved();
     expect(h.failures.get(saved.taskId)).toBe("TASK_SURFACE_UNREACHABLE");
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("failed");
   });
@@ -341,6 +346,7 @@ describe("openLiveTaskSurface", () => {
       else h.routes.set(saved.taskId, { open: () => Promise.resolve(opened) });
       pending.resolve(outcome === "opened" ? opened : unreachable);
       expect(await opening).toBe(false);
+      await h.owner.saved();
       expect(h.order).toEqual([]);
       expect(h.failures.size).toBe(0);
       expect(h.persist).not.toHaveBeenCalled();
@@ -358,6 +364,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.resolve(opened);
     expect(await opening).toBe(false);
+    await h.owner.saved();
     expect(h.order).toEqual(["status:ready"]);
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("failed");
   });
@@ -370,6 +377,7 @@ describe("openLiveTaskSurface", () => {
     h.state.window = null;
     pending.resolve(opened);
     expect(await opening).toBe(true);
+    await h.owner.saved();
     expect(h.sent).toEqual([]);
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("idle");
   });
@@ -382,6 +390,7 @@ describe("openLiveTaskSurface", () => {
     h.state.window = {};
     pending.resolve(opened);
     expect(await opening).toBe(true);
+    await h.owner.saved();
     expect(h.sent).toHaveLength(1);
   });
 
@@ -392,6 +401,7 @@ describe("openLiveTaskSurface", () => {
     const opening = h.subject.openLiveTaskSurface(saved.taskId);
     pending.resolve(opened);
     expect(await opening).toBe(true);
+    await h.owner.saved();
     expect(h.sent).toEqual([]);
     expect(h.order).toEqual(["status:ready", "layout", "focus"]);
     expect(h.registry.get(saved.taskId)?.lifecycle).toBe("idle");
