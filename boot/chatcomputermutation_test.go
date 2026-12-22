@@ -618,3 +618,33 @@ func TestChatComputerMutationNeedsInitialWriteApproval(t *testing.T) {
 		t.Fatal("unapproved write touched Computer")
 	}
 }
+
+// A relayed mutation writes or edits the path its call named. Anything else is
+// refused before Chat records a request or Computer admits one.
+func TestChatComputerRelayedMutationKeepsTheNamedPath(t *testing.T) {
+	hash := strings.Repeat("e", 64)
+	for name, action := range map[string]mutationct.Operation{
+		"removal":       mutationct.Remove{RelativePath: "note.md", ExpectedSHA256: hash},
+		"crossed write": mutationct.Write{RelativePath: "other.md", Content: "no"},
+		"crossed edit":  mutationct.Edit{RelativePath: "other.md", ExpectedSHA256: hash, Edits: []mutationct.TextEdit{{OldText: "a", NewText: "b"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newChatComputerFixture(t)
+			h := f.start(t, "named-path", chatComputerInput(true))
+			ingress, store, read, _ := f.writableComputer(t)
+			deps, journal, native := chatMutationDependencies()
+			relay, err := chatComputerMutationIngress(f.ingress, ingress, deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := relay.Mutate(context.Background(), "named-write", chatComputerWireInput(h), action)
+			var failure *mutationct.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
+				t.Fatal("unnamed mutation accepted", out, err)
+			}
+			if f.count("request-computer") != 0 || store.admits != 0 || journal.admits != 0 || native.calls != 0 || read.calls != 0 || relayFixture(relay).Turns() != 0 {
+				t.Fatal("unnamed mutation reached an owner", store.admits, journal.admits, native.calls)
+			}
+		})
+	}
+}

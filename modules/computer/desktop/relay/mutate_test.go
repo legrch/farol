@@ -75,7 +75,7 @@ func TestMutateReturnsNothingWithoutASettledOwner(t *testing.T) {
 		}
 		return failure
 	}}
-	if out, err := New(o, host).Mutate(context.Background(), "operation", input(), mutationct.Write{}); out != nil || err != failure {
+	if out, err := New(o, host).Mutate(context.Background(), "operation", input(), mutationct.Write{RelativePath: "note.md"}); out != nil || err != failure {
 		t.Fatal(out, err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -90,12 +90,27 @@ func TestMutateReturnsNothingWithoutASettledOwner(t *testing.T) {
 		in        wire.ChatComputerRead
 	}{{nil, context.Background(), "operation", input()}, {New(nil, host), context.Background(), "operation", input()}, {New(o, host), nil, "operation", input()},
 		{New(o, host), cancelled, "operation", input()}, {New(o, host), context.Background(), "", input()}, {New(o, host), context.Background(), "operation", bad}} {
-		if out, err := c.a.Mutate(c.ctx, c.operation, c.in, mutationct.Write{}); out != nil || err == nil || !strings.HasPrefix(err.Error(), "COMPUTER_INVALID_REQUEST") {
+		if out, err := c.a.Mutate(c.ctx, c.operation, c.in, mutationct.Write{RelativePath: "note.md"}); out != nil || err == nil || !strings.HasPrefix(err.Error(), "COMPUTER_INVALID_REQUEST") {
 			t.Fatal(out, err)
 		}
 	}
 	if o.calls != calls {
 		t.Fatal("reached the owner")
+	}
+}
+
+func TestMutateAcceptsOnlyAWriteOrEditOfTheNamedPath(t *testing.T) {
+	o := &owner{}
+	for name, action := range map[string]mutationct.Operation{
+		"none":          nil,
+		"removal":       mutationct.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("e", 64)},
+		"crossed write": mutationct.Write{RelativePath: "other.md"},
+		"crossed edit":  mutationct.Edit{RelativePath: "other.md"},
+	} {
+		out, err := New(o, host).Mutate(context.Background(), "operation", input(), action)
+		if out != nil || err == nil || !strings.HasPrefix(err.Error(), "COMPUTER_INVALID_REQUEST") || o.calls != 0 {
+			t.Fatal(name, out, err, o.calls)
+		}
 	}
 }
 
