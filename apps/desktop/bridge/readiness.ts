@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 
 /** Loading is not authentication. Observe the same page until its current
  * authenticated document is ready; this loop never sends a provider message.

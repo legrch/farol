@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ChatGptUpdateIdleSchema,
   chatGptUpdateIdleProbe,
-} from "../../src/apps/desktop/chatgpt-update-idle";
+} from "../../src/apps/desktop/chatgpt/idle";
 
 // Structural public-DOM fixtures. This proves classification and content
 // minimization, not current ChatGPT selectors, native input or live idle state.

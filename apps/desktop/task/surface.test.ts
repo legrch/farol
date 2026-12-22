@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ChatGptOpenResult,
   ChatGptRoute,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {
   ProductTaskCommandResultSchema,

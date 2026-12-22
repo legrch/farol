@@ -24,7 +24,7 @@ vi.mock("node:http", async (importOriginal) => {
 import {
   ChatGptRoute,
   type ChatGptReadonlyTaskResult,
-} from "../../src/apps/desktop/chatgpt-route";
+} from "../../src/apps/desktop/chatgpt/route";
 import { chatGptTaskConversation } from "../../src/apps/desktop/route-b-runtime";
 import { startCodexChatGptProvider } from "../../src/apps/desktop/codex-chatgpt-provider";
 import { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay";

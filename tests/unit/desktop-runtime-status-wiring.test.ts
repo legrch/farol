@@ -94,7 +94,7 @@ describe("runtime status wiring in main", () => {
     );
     // The environment guard stays the module's own, never a copy.
     expect(source).toContain(
-      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../../../src/apps/desktop/configuration-reply-fault";',
+      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../configuration/fault";',
     );
   });
 

@@ -96,10 +96,7 @@ describe("owned product branding and immutable legacy packages", () => {
 });
 
 it("embeds exact approved native template pixels without expanding the package closure", async () => {
-  const source = await fs.readFile(
-    "src/apps/desktop/menu-bar-assets.ts",
-    "utf8",
-  );
+  const source = await fs.readFile("apps/desktop/shell/assets.ts", "utf8");
   for (const scale of [1, 2]) {
     const match = source.match(
       new RegExp(`menuBarTemplate${scale}x\\s*=\\s*"([A-Za-z0-9+/=]+)"`),

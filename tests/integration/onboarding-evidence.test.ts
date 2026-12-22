@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { allFoldersChecked, folderAccessChecked } from "../../src/ui/access";
 import {
   fixtureBuildId,

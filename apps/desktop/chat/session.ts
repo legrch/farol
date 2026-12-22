@@ -4,12 +4,12 @@ import { z } from "zod";
 import type {
   ChatGptConversationRecord,
   PrivateChatGptConversationStore,
-} from "../../../src/apps/desktop/chatgpt-conversation-store";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/conversations";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   ChatGptTaskJournalResult,
   PrivateChatGptTaskJournal,
-} from "../../../src/apps/desktop/chatgpt-task-journal";
+} from "../../../src/apps/desktop/chatgpt/journal";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new

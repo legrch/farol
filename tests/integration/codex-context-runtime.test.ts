@@ -9,7 +9,7 @@ import {
   type CodexContextRuntime,
 } from "../../src/apps/desktop/codex-context-runtime";
 import { toProductTaskContext } from "../../src/apps/desktop/context-task-state";
-import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt-context-summary";
+import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type { CodexChatGptConversation } from "../../src/apps/desktop/codex-chatgpt-provider";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 import type { ProductTaskContext } from "../../src/modules/chat/contract/product-task";

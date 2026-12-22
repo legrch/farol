@@ -12,7 +12,7 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { activateAgentCheckSession } from "../../../src/apps/desktop/codex-agent-check-admission";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { AuthorityTransitionReservation } from "../host/transition";
 import type { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
 import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
 import type { runCodexChatGptHostRoute } from "../../../src/apps/desktop/codex-chatgpt-host-route";
@@ -27,15 +27,15 @@ import {
 import type {
   DiscoveryCandidate,
   discoverExecutables,
-} from "../../../src/apps/desktop/executable-discovery";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+} from "../host/discovery";
+import type { ProductConfigurationService } from "./product";
 import type { runRouteBHostCheck } from "../../../src/apps/desktop/route-b-host-check";
 import type {
   ROUTE_B_MODEL,
   RouteBRuntime,
 } from "../../../src/apps/desktop/route-b-runtime";
 import type { DesktopAdmission } from "../host/admission";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 
 export type HostConfigurationCommand = Extract<
   ProductConfigurationCommand,

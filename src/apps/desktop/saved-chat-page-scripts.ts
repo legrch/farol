@@ -3,8 +3,8 @@ import {
   PublicTurnFrameSchema,
   readPublicAssistantMessages,
   publicContentVisible,
-} from "./chatgpt-public-turn";
-import { publicMarkdownBlock } from "./chatgpt-public-markdown";
+} from "./chatgpt/turn";
+import { publicMarkdownBlock } from "./chatgpt/markdown";
 
 // These scripts run only in the isolated Farol ChatGPT partition. First-message
 // helpers return content-free metadata. Follow-up observation returns only the

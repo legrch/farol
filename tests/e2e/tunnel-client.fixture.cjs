@@ -4,8 +4,8 @@
 // OpenAI secure-MCP tunnel client that the product probes, configures,
 // doctors, and supervises through `SecureMcpConnectorRuntime` once
 // `FAROL_E2E_TUNNEL_CLIENT` names it (see
-// vnext/src/apps/desktop/secure-mcp-connector-runtime.ts and
-// vnext/src/apps/desktop/tunnel-client-probe.ts). It speaks only to
+// apps/desktop/connector/runtime.ts and
+// apps/desktop/connector/executable.ts). It speaks only to
 // 127.0.0.1 and never spawns a child, dials the `--mcp-command` it is
 // handed, or reaches any control plane. It exists to prove that the product's
 // own probe/configure/doctor/start/stop state machine reacts correctly to
@@ -27,12 +27,12 @@ const path = require("node:path");
 // for, not guessed:
 //
 // - `REQUIRED_FLAGS` mirrors `requiredSurfaces` in
-//   vnext/src/apps/desktop/tunnel-client-probe.ts. The reviewed client exposes
+//   apps/desktop/connector/executable.ts. The reviewed client exposes
 //   doctor's flags through `doctor --help`; `help doctor` is prose and is not
 //   a compatibility surface. Init and run retain `help <subcommand>`.
 // - The exact argv shapes documented on each `run*` function below are
 //   what `SecureMcpConnectorRuntime`
-//   (vnext/src/apps/desktop/secure-mcp-connector-runtime.ts) actually
+//   (apps/desktop/connector/runtime.ts) actually
 //   sends for `init` (:251-268), `doctor` (:282-290), and `run` (:322-338).
 //   Note `init`'s `--health-listen-addr` (hyphen) and `run`'s
 //   `--health.listen-addr` (dot) are genuinely different flag names in
@@ -83,7 +83,7 @@ function parseFlags(argv) {
 
 // Writes `content` by creating a sibling temp file and renaming it onto
 // `targetPath`. `readHealthBaseUrl()`
-// (secure-mcp-connector-runtime.ts:479-522) polls the health-url file
+// (connector/runtime.ts:479-522) polls the health-url file
 // straight off disk while `run` below is starting up; a plain write would
 // let it observe a half-written value. The strict shape checks in that
 // function throw a plain `Error` (`CONNECTOR_RUNTIME_UNSAFE`), which is
@@ -111,7 +111,7 @@ function helpText(subcommand) {
 }
 
 // `init` — SecureMcpConnectorRuntime.configure()
-// (secure-mcp-connector-runtime.ts:249-270) sends:
+// (connector/runtime.ts:249-270) sends:
 //   init --force --sample sample_mcp_stdio_local --profile <profile>
 //        --profile-dir <dir> --tunnel-id <id>
 //        --control-plane-api-key-ref <ref> --health-listen-addr 127.0.0.1:0
@@ -120,7 +120,7 @@ function helpText(subcommand) {
 // has to exit 0 and, per this fixture's own E2E contract, record its argv.
 // Where this invocation should leave its argv record. The harness cannot
 // pass `FAROL_E2E_TUNNEL_RECORD` through to `init`: `commandBase()`
-// (secure-mcp-connector-runtime.ts:398-416) gives every tunnel-client
+// (connector/runtime.ts:398-416) gives every tunnel-client
 // invocation a fixed environment of its own, so the harness variable is
 // dropped before this process starts. `TUNNEL_CLIENT_STATE_DIR` is in that
 // fixed set and points inside the app's own state root, which the harness
@@ -156,7 +156,7 @@ function runInit(argv) {
 }
 
 // `doctor` — SecureMcpConnectorRuntime.doctor()
-// (secure-mcp-connector-runtime.ts:276-296) sends:
+// (connector/runtime.ts:276-296) sends:
 //   doctor --profile <profile> --profile-dir <dir> --json --explain
 // and, like configure(), never reads the resolved stdout/stderr — it only
 // awaits the call and turns any rejection (non-zero exit, spawn failure)
@@ -178,7 +178,7 @@ function runDoctor() {
 }
 
 // `run` — SecureMcpConnectorRuntime.start()
-// (secure-mcp-connector-runtime.ts:322-338) spawns this as a long-lived
+// (connector/runtime.ts:322-338) spawns this as a long-lived
 // child with:
 //   run --profile <profile> --profile-dir <dir>
 //       --health.listen-addr 127.0.0.1:0 --health.url-file <file>

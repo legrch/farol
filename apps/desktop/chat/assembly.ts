@@ -1,4 +1,4 @@
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt-task-journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {

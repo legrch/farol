@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { expect, it } from "vitest";
-import { physicalComposerDraft as reexported } from "../../../src/apps/desktop/chatgpt-physical-page-scripts";
+import { physicalComposerDraft as reexported } from "../../../src/apps/desktop/chatgpt/page";
 import { physicalComposerDraft } from "./draft";
 
 it("keeps the serialized composer draft reader byte-identical", () => {

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { SecureMcpConnectorRuntime } from "../../src/apps/desktop/secure-mcp-connector-runtime";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/runtime";
 
 // Retain the exact native spawn handle without replacing its implementation.
 vi.mock("node:child_process", async (importOriginal) => {

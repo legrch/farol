@@ -63,7 +63,7 @@ try {
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { app, BrowserWindow } from 'electron';
-import { ChatGptRoute } from './src/apps/desktop/chatgpt-route.ts';
+import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
 import { prepareConnectorCheckDocument } from './apps/desktop/bridge/readiness.ts';
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});
 app.dock?.hide();

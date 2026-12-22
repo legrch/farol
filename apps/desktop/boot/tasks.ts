@@ -1,7 +1,7 @@
 import { app, dialog } from "electron";
 import path from "node:path";
-import { discoverExecutables } from "../../../src/apps/desktop/executable-discovery";
-import { workspaceCheckEvidence } from "../../../src/apps/desktop/product-configuration";
+import { discoverExecutables } from "../host/discovery";
+import { workspaceCheckEvidence } from "../configuration/product";
 import { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";

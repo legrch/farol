@@ -4,7 +4,7 @@ import { createCleanups } from "./cleanups";
 import { quitCollect } from "./collect";
 
 const discard = vi.hoisted(() => vi.fn());
-vi.mock("../../../src/apps/desktop/chatgpt-attachment-staging", () => ({
+vi.mock("../../../src/apps/desktop/chatgpt/staging", () => ({
   discardChatGptAttachments: discard,
 }));
 

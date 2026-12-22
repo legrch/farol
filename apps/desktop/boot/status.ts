@@ -5,26 +5,26 @@ import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
   e2eBudget,
-} from "../../../src/apps/desktop/configuration-reply-fault";
+} from "../configuration/fault";
 import {
   foreignAcknowledgementCount,
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
-} from "../../../src/apps/desktop/single-instance";
-import { probeTunnelClient } from "../../../src/apps/desktop/tunnel-client-probe";
+} from "../host/peer";
+import { probeTunnelClient } from "../connector/executable";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed-update";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";
-import { readChatHistoryView } from "../chat-history-view";
+import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
-import { readRetiredRepliesView } from "../retired-replies-view";
+import { readRetiredRepliesView } from "../chat/retired";
 import { createRuntimeStatus } from "../runtime/status";
-import { runSelfTestCommand } from "../self-test-ipc";
+import { runSelfTestCommand } from "../window/diagnostic";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";

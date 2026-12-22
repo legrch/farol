@@ -120,7 +120,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.codesign",
-      desktop + "executable-discovery.ts",
+      "apps/desktop/host/discovery.ts",
       "runCodesign",
       "execFile",
       "CODESIGN_PATH",
@@ -170,7 +170,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.connector-probe",
-      desktop + "secure-mcp-connector-runtime.ts",
+      "apps/desktop/connector/runtime.ts",
       "runCommand",
       "execFile",
       "command.executablePath",
@@ -179,7 +179,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.connector-runtime",
-      desktop + "secure-mcp-connector-runtime.ts",
+      "apps/desktop/connector/runtime.ts",
       "startProcess",
       "spawn",
       "electronPath",
@@ -188,7 +188,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.tunnel-probe",
-      desktop + "tunnel-client-probe.ts",
+      "apps/desktop/connector/executable.ts",
       "runProbe",
       "execFile",
       "command.executablePath",
@@ -411,7 +411,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       expressions: ["selected.executable", "message.executable"],
     },
     {
-      file: desktop + "secure-mcp-connector-runtime.ts",
+      file: "apps/desktop/connector/runtime.ts",
       symbol: "CONNECTOR_GROUP_ANCHOR",
       classification: "app-owned-go-executable",
       expressions: ["process.argv[1]"],
