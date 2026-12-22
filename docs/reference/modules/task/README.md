@@ -93,9 +93,12 @@ remote owner keeps no rule of its own:
   `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
   order and in the same queue, before the next command of that task, before an
   update's read and before Quit's drain, until Go stores it or refuses it as no
-  longer of the task. A later window, activity or conversation report replaces
-  the owed one of its kind, so a task owes five reports at most. While it owes
-  any, a new report joins behind them and no turn of it begins.
+  longer of the task. A later conversation report replaces the owed one. A
+  later activity or window report replaces owed ones only after the last owed
+  turn end or Cancel result: `running`, `outcome_unknown` and a failed window
+  every one of its kind, an idle or opened one only one like it. So a task owes
+  few reports. While it owes any, a new report joins behind them and no turn of
+  it begins.
 - A task that owes a report, or whose report or turn start was answered
   unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
   is for display only and makes no command legal. The revision it publishes is

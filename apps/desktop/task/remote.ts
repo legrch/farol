@@ -61,11 +61,13 @@ const UNAVAILABLE = {
 // What a turn, a Cancel or a page reports. One Go provably did not store is
 // owed to it, and is sent again before anything else about its task.
 type Report = "settle" | "cancelled" | "activity" | "window" | "conversation";
-// Of these only the last one says anything; turns and Cancels keep their order.
-const latestOnly: readonly Report[] = ["activity", "window", "conversation"];
+// A page's activity or window, after which Go's result depends on it alone.
+const decisive: readonly string[] = ["running", "outcome_unknown", "failed"];
 
 type Owed = Readonly<{
   report: Report;
+  // What a page or a window showed.
+  value?: string | undefined;
   // Reported after Quit had taken the last command.
   late: boolean;
   send: (go: TaskOwner) => Promise<RegistryAnswer<unknown>>;
@@ -75,6 +77,7 @@ type Owed = Readonly<{
 type About = Readonly<{
   taskId?: string | undefined;
   report?: Report;
+  value?: string | undefined;
   begins?: boolean;
 }>;
 
@@ -168,17 +171,41 @@ export function createRemoteTaskOwner(
     });
   }
 
+  // Which owed reports a new one makes say nothing. Turns and Cancels keep
+  // theirs. An address is only where it is now. A page's activity and window
+  // count in order with the turns' ends, so none is replaced across one: there
+  // a decisive report stands for all of its kind, an idle or an opened one only
+  // for an earlier one like it.
+  function replaced(list: readonly Owed[], item: Owed): ReadonlySet<Owed> {
+    if (item.report === "settle" || item.report === "cancelled")
+      return new Set();
+    const address = item.report === "conversation";
+    const turned = list.map(
+      (other) => other.report === "settle" || other.report === "cancelled",
+    );
+    return new Set(
+      list
+        .slice(address ? 0 : turned.lastIndexOf(true) + 1)
+        .filter(
+          (other) =>
+            other.report === item.report &&
+            (address ||
+              decisive.includes(item.value!) ||
+              other.value === item.value),
+        ),
+    );
+  }
+
   // Only a task that is shown can owe anything.
   function owe(taskId: string, item: Owed): void {
     if (!shown(taskId)) return;
     const list = owed.get(taskId) ?? [];
-    const earlier = latestOnly.includes(item.report)
-      ? list.find((other) => other.report === item.report)
-      : undefined;
+    const dropped = replaced(list, item);
+    // A late report takes nothing from what Quit still has to answer for.
+    const late = item.late && [...dropped].every((other) => other.late);
     keep(taskId, [
-      ...list.filter((other) => other !== earlier),
-      // A late report takes nothing from what Quit still has to answer for.
-      { ...item, late: item.late && (earlier?.late ?? true) },
+      ...list.filter((other) => !dropped.has(other)),
+      { ...item, late },
     ]);
   }
 
@@ -263,7 +290,7 @@ export function createRemoteTaskOwner(
     const late = sealed;
     const run = () =>
       published(async () => {
-        const { taskId, report, begins } = about;
+        const { taskId, report, value, begins } = about;
         const behind =
           taskId === undefined || late ? null : await repay(taskId);
         // Behind what is owed a report waits its turn, and no turn begins.
@@ -278,7 +305,7 @@ export function createRemoteTaskOwner(
           if (answer.status === "unknown" && (report || begins)) {
             mark(taskId, () => lost.add(taskId));
           } else if (report && notStored(answer)) {
-            owe(taskId, { report, late, send });
+            owe(taskId, { report, value, late, send });
           }
         }
         await after?.(answer);
@@ -398,9 +425,9 @@ export function createRemoteTaskOwner(
         {
           taskId: task.taskId,
           ...("activity" in fact
-            ? { report: "activity" }
+            ? { report: "activity", value: fact.activity }
             : "window" in fact
-              ? { report: "window" }
+              ? { report: "window", value: fact.window }
               : "conversation" in fact
                 ? { report: "conversation" }
                 : {}),

@@ -465,7 +465,74 @@ describe("a report that was not stored", () => {
     expect(stored(h)).toBe("running");
   });
 
-  it("is one of five at most: a page's later report replaces it", async () => {
+  const seen = (h: Built, state: "idle" | "running" | "outcome_unknown") =>
+    h.owner.observe(h.ref, { activity: state });
+  // What Go receives once the disk is back.
+  async function recovered(h: Built) {
+    disk(h, true);
+    h.go.sent.length = 0;
+    await expect(h.owner.saved()).resolves.toBe(true);
+    return h.go.sent.slice(0, -1);
+  }
+
+  // An idle page resolves no unknown outcome, so it cannot stand for the report
+  // before it.
+  it.each([
+    ["outcome_unknown", "outcome_unknown"],
+    ["running", "completed"],
+  ] as const)("keeps %s ahead of a later idle", async (first, ends) => {
+    const h = await build();
+    // A report of what the task already is stores nothing, so it cannot fail.
+    if (first !== "running") value(await seen(h, "running"));
+    disk(h, false);
+    await seen(h, first);
+    await seen(h, "idle");
+    await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+    expect(stored(h)).toBe(ends);
+  });
+
+  // A failed load changes a cancelled task, and the load after it then makes it
+  // idle; the last one alone would leave it cancelled.
+  it("keeps a failed window ahead of a later opened one", async () => {
+    const h = await turning();
+    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    value(await h.owner.cancelled(ticket, 1, "cancelled"));
+    value(await settle(h));
+    disk(h, false);
+    await h.owner.observe(h.ref, { window: "failed" });
+    await selected(h);
+    await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+    expect(stored(h)).toBe("idle");
+  });
+
+  it("replaces nothing across a turn's end", async () => {
+    const h = await turning();
+    disk(h, false);
+    await seen(h, "outcome_unknown");
+    await settle(h);
+    await seen(h, "running");
+    await expect(recovered(h)).resolves.toEqual([
+      "observe",
+      "settle",
+      "observe",
+    ]);
+    expect(stored(h)).toBe("running");
+  });
+
+  it.each(["running", "outcome_unknown"] as const)(
+    "stays bounded over %s and idle in turn",
+    async (other) => {
+      const h = await build();
+      disk(h, false);
+      for (let round = 0; round < 50; round += 1) {
+        await seen(h, other);
+        await seen(h, "idle");
+      }
+      await expect(recovered(h)).resolves.toEqual(["observe", "observe"]);
+    },
+  );
+
+  it("is replaced by a page's later report like it", async () => {
     const h = await turning();
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     disk(h, false);
