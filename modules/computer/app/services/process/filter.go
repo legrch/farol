@@ -3,11 +3,12 @@
 package process
 
 import (
-	"encoding/json"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 )
 
 const sourceLimit = 64 * 1024
@@ -21,16 +22,13 @@ type AuditInput struct {
 	OutputDrained, OutputLimited                                                 bool
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
 }
-type AuditExcerpt struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
-	Text   string `json:"text,omitempty"`
-}
-type AuditDetails struct {
-	Command AuditExcerpt `json:"command"`
-	Stdout  AuditExcerpt `json:"stdout"`
-	Stderr  AuditExcerpt `json:"stderr"`
-}
+
+// The audit values live in the codec's port; these names stay for the process
+// owners.
+type (
+	AuditExcerpt = client.AuditExcerpt
+	AuditDetails = client.AuditDetails
+)
 
 // AuditCommand holds only an already projected excerpt, never the original input.
 // Its zero value represents unavailable data rather than an unfiltered command.
@@ -142,14 +140,14 @@ func cleanBytes(value []byte, filter AuditScalarFilter) AuditExcerpt {
 
 // ProjectAudit must receive reassembled original streams, not independent read pages.
 // Unknown or incomplete capture never exposes a prefix or fallback error text.
-func ProjectAudit(in AuditInput, filter AuditScalarFilter) AuditDetails {
-	return ProjectAuditWithCommand(in, ProjectAuditCommand(in.Command, filter), filter)
+func ProjectAudit(in AuditInput, filter AuditScalarFilter, codec client.AuditCodec) AuditDetails {
+	return ProjectAuditWithCommand(in, ProjectAuditCommand(in.Command, filter), filter, codec)
 }
 
 // ProjectAuditWithCommand combines a pre-filtered command with complete terminal
 // streams. It deliberately ignores AuditInput.Command so raw input need not survive
 // until the process exits.
-func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter) AuditDetails {
+func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) AuditDetails {
 	commandExcerpt := command.excerpt
 	if commandExcerpt.State == "" {
 		commandExcerpt = empty("unavailable", "filter_unavailable")
@@ -160,16 +158,25 @@ func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditSc
 	} else {
 		details = AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
 	}
-	if encoded, err := json.Marshal(details); err != nil || len(encoded) > entryLimit {
+	if !fits(details, codec) {
 		if details.Stdout.State == "filtered" || details.Stdout.State == "filtered-truncated" {
 			details.Stdout = empty("withheld", "entry_limit")
 		}
 		if details.Stderr.State == "filtered" || details.Stderr.State == "filtered-truncated" {
 			details.Stderr = empty("withheld", "entry_limit")
 		}
-		if encoded, err = json.Marshal(details); err != nil || len(encoded) > entryLimit {
+		if !fits(details, codec) {
 			details.Command = empty("withheld", "entry_limit")
 		}
 	}
 	return details
+}
+
+// An entry nobody can measure is over the limit.
+func fits(details AuditDetails, codec client.AuditCodec) bool {
+	if codec == nil {
+		return false
+	}
+	size, err := codec.Size(details)
+	return err == nil && size <= entryLimit
 }
