@@ -34,6 +34,20 @@ func child(root string) int {
 		}
 		return 0
 	}
+	if call == "paused" {
+		// Say so between the stat and the unlink of the sweep, and go on when the
+		// parent closes the input.
+		unlinkat := store.system.unlinkat
+		store.system.unlinkat = func(directory int, name string, flags int) error {
+			os.Stdout.WriteString("paused\n")
+			if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
+				return err
+			}
+			return unlinkat(directory, name, flags)
+		}
+		os.Stdout.WriteString(string(admit(store, keyOf("turn-a"), intentA)) + "\n")
+		return 0
+	}
 	intercept(store, step, func() error {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 		select {}
@@ -49,7 +63,7 @@ func child(root string) int {
 
 func TestReleaseForgetsOneRecordSoThatItIsAdmittedAgain(t *testing.T) {
 	root := records(t)
-	store := openAt(t, root, present)
+	store := openNow(t, root)
 	a, b := keyOf("turn-a"), keyOf("turn-b")
 	// Neither a missing directory nor a missing record needs releasing.
 	if got := release(store, a); got != repo.TurnReleased {
@@ -74,7 +88,7 @@ func TestReleaseForgetsOneRecordSoThatItIsAdmittedAgain(t *testing.T) {
 func TestReleaseRefusesBeforeTouchingAnything(t *testing.T) {
 	root := records(t)
 	key := keyOf("turn-a")
-	store := openAt(t, root, present)
+	store := openNow(t, root)
 	if admit(store, key, intentA) != repo.TurnAdmitted {
 		t.Fatal("seed")
 	}
@@ -100,7 +114,7 @@ func TestReleaseNeverRemovesADirectory(t *testing.T) {
 	if err := os.MkdirAll(fileOf(root, key), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := release(openAt(t, root, present), key); got != repo.ReleaseUnavailable {
+	if got := release(openNow(t, root), key); got != repo.ReleaseUnavailable {
 		t.Fatal(got)
 	}
 	if _, err := os.Lstat(fileOf(root, key)); err != nil {
@@ -118,7 +132,10 @@ func TestReleaseFaultAtEveryStep(t *testing.T) {
 	table := []fault{
 		{"directoryOpen", repo.ReleaseUnavailable, "complete", repo.TurnReplayed},
 		{"unlink", repo.ReleaseUnavailable, "complete", repo.TurnReplayed},
+		{"unlink+lookup", repo.ReleaseUnknown, "complete", repo.TurnReplayed},
+		{"lock", repo.ReleaseUnavailable, "complete", repo.TurnReplayed},
 		{"unlinked", repo.ReleaseUnknown, "absent", repo.TurnAdmitted},
+		{"unlinked+lookup", repo.ReleaseUnknown, "absent", repo.TurnAdmitted},
 		{"directorySync", repo.ReleaseUnknown, "absent", repo.TurnAdmitted},
 		{"directorySynced", repo.ReleaseUnknown, "absent", repo.TurnAdmitted},
 	}
@@ -136,19 +153,44 @@ func TestReleaseFaultAtEveryStep(t *testing.T) {
 		t.Run(f.step, func(t *testing.T) {
 			root := records(t)
 			key := keyOf("turn-a")
-			store := openAt(t, root, present)
+			store := openNow(t, root)
 			if admit(store, key, intentA) != repo.TurnAdmitted {
 				t.Fatal("seed")
 			}
-			intercept(store, f.step, failing)
+			interceptAll(store, f.step)
 			if got := release(store, key); got != f.answer {
 				t.Fatal("answer", got)
 			}
 			if got := onDisk(t, root, key); got != f.disk {
 				t.Fatal("disk", got)
 			}
-			if got := admit(openAt(t, root, present), key, intentA); got != f.repeat {
+			if got := admit(openNow(t, root), key, intentA); got != f.repeat {
 				t.Fatal("repeat", got)
+			}
+		})
+	}
+}
+
+// Only a directory that is missing at the first lookup holds no record. One that
+// disappears before it is opened may still hold it elsewhere.
+func TestDirectoryLostBeforeItsOpenIsUnavailable(t *testing.T) {
+	for _, call := range []string{"admit", "release"} {
+		t.Run(call, func(t *testing.T) {
+			root := records(t)
+			key := keyOf("turn-a")
+			if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
+				t.Fatal("seed")
+			}
+			store := openNow(t, root)
+			intercept(store, "directoryOpen", func() error { return os.Rename(root, root+".moved") })
+			got, want := "", "unavailable"
+			if call == "admit" {
+				got = string(admit(store, key, intentA))
+			} else {
+				got = string(release(store, key))
+			}
+			if got != want || onDisk(t, root+".moved", key) != "complete" {
+				t.Fatal(got)
 			}
 		})
 	}
@@ -160,7 +202,7 @@ func TestReleaseOfAnAbsentRecordNeedsTheSync(t *testing.T) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	store := openAt(t, root, present)
+	store := openNow(t, root)
 	intercept(store, "directorySync", failing)
 	if got := release(store, keyOf("turn-a")); got != repo.ReleaseUnknown {
 		t.Fatal(got)
@@ -181,14 +223,14 @@ func TestReleaseProcessKilledAtEveryStep(t *testing.T) {
 		t.Run(c.step, func(t *testing.T) {
 			root := records(t)
 			key := keyOf("turn-a")
-			if admit(openAt(t, root, present), key, intentA) != repo.TurnAdmitted {
+			if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
 				t.Fatal("seed")
 			}
 			kill(t, root, "release", c.step)
 			if got := onDisk(t, root, key); got != c.disk {
 				t.Fatal("disk", got)
 			}
-			if got := admit(openAt(t, root, present), key, intentA); got != c.repeat {
+			if got := admit(openNow(t, root), key, intentA); got != c.repeat {
 				t.Fatal("repeat", got)
 			}
 		})

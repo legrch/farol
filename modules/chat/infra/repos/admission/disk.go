@@ -10,7 +10,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var errUntrusted = errors.New("admission: the record directory is not a private directory of this user")
+var (
+	errUntrusted = errors.New("admission: the record directory is not a private directory of this user")
+	// errMissing means that the first lookup found no record directory. A
+	// directory that disappears later is a failure like any other.
+	errMissing = errors.New("admission: there is no record directory")
+)
 
 // system holds the calls whose failure changes an answer. Only tests replace
 // one, to fail or to die exactly there.
@@ -21,6 +26,8 @@ type system struct {
 	sync     func(*os.File) error
 	close    func(*os.File) error
 	unlinkat func(directory int, name string, flags int) error
+	fstatat  func(directory int, name string, stat *unix.Stat_t, flags int) error
+	flock    func(descriptor int, how int) error
 }
 
 // File.Sync is used for the records and for their directory: on darwin it
@@ -28,6 +35,7 @@ type system struct {
 func native() system {
 	return system{
 		open: unix.Open, openat: unix.Openat, unlinkat: unix.Unlinkat,
+		fstatat: unix.Fstatat, flock: unix.Flock,
 		write: (*os.File).Write, sync: (*os.File).Sync, close: (*os.File).Close,
 	}
 }
@@ -48,17 +56,36 @@ func (d directory) current() bool {
 	return unix.Lstat(d.path, &named) == nil && descriptor.Same(named, d.identity)
 }
 
-// absent reports that the directory certainly has no entry of this name.
-func (d directory) absent(name string) bool {
+// presence is what a lookup proves about one entry.
+type presence int
+
+const (
+	// uncertain: the lookup failed, so it proves neither of the other two.
+	uncertain presence = iota
+	existent
+	absent
+)
+
+func (r *Repository) lookup(records directory, name string) presence {
 	var entry unix.Stat_t
-	return errors.Is(unix.Fstatat(d.descriptor(), name, &entry, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
+	switch err := r.system.fstatat(records.descriptor(), name, &entry, unix.AT_SYMLINK_NOFOLLOW); {
+	case err == nil:
+		return existent
+	case errors.Is(err, unix.ENOENT):
+		return absent
+	default:
+		return uncertain
+	}
 }
 
 // directory opens the record directory, which must be a directory of this user
 // and no symbolic link; another mode than 0700 is repaired.
 func (r *Repository) directory() (directory, error) {
 	var listed unix.Stat_t
-	if err := unix.Lstat(r.root, &listed); err != nil {
+	switch err := unix.Lstat(r.root, &listed); {
+	case errors.Is(err, unix.ENOENT):
+		return directory{}, errMissing
+	case err != nil:
 		return directory{}, err
 	}
 	if uint32(listed.Mode)&unix.S_IFMT != unix.S_IFDIR || int(listed.Uid) != r.user {

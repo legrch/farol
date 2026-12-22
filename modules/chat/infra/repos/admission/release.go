@@ -18,8 +18,8 @@ func (r *Repository) Release(ctx context.Context, keySHA256 string) repo.TurnRel
 	if !digest.Valid(keySHA256) || ctx.Err() != nil {
 		return repo.ReleaseUnavailable
 	}
-	records, err := r.directory()
-	if errors.Is(err, unix.ENOENT) {
+	records, err := r.hold(ctx)
+	if errors.Is(err, errMissing) {
 		return repo.TurnReleased
 	}
 	if err != nil {
@@ -32,10 +32,10 @@ func (r *Repository) Release(ctx context.Context, keySHA256 string) repo.TurnRel
 	name := keySHA256 + suffix
 	err = r.system.unlinkat(records.descriptor(), name, 0)
 	if err != nil && !errors.Is(err, unix.ENOENT) {
-		if records.absent(name) {
-			return repo.ReleaseUnknown
+		if r.lookup(records, name) == existent {
+			return repo.ReleaseUnavailable
 		}
-		return repo.ReleaseUnavailable
+		return repo.ReleaseUnknown
 	}
 	if r.system.sync(records.file) != nil || !records.current() {
 		return repo.ReleaseUnknown

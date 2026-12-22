@@ -15,8 +15,8 @@ import (
 )
 
 // Admit creates the record of a turn exclusively and makes it durable before it
-// answers, or reads the one that is there. The context is observed only before
-// any work: a started write is finished, never abandoned.
+// answers, or reads the one that is there. The context is observed only until
+// the lock is held: a started write is finished, never abandoned.
 func (r *Repository) Admit(ctx context.Context, keySHA256, intentSHA256 string) repo.TurnAdmission {
 	if !digest.Valid(keySHA256) || !digest.Valid(intentSHA256) || ctx.Err() != nil {
 		return repo.TurnUnavailable
@@ -24,13 +24,12 @@ func (r *Repository) Admit(ctx context.Context, keySHA256, intentSHA256 string) 
 	if os.MkdirAll(r.root, 0o700) != nil {
 		return repo.TurnUnavailable
 	}
-	records, err := r.directory()
+	records, err := r.hold(ctx)
 	if err != nil {
 		return repo.TurnUnavailable
 	}
+	// Closing releases the lock, after the last sync and identity check.
 	defer records.file.Close()
-	// Once also holds back concurrent admissions until the sweep ends, so it
-	// cannot remove a record that this repository has just created.
 	r.swept.Do(func() { r.sweep(records) })
 	if !records.current() {
 		return repo.TurnUnavailable
@@ -45,7 +44,7 @@ func (r *Repository) create(records directory, name, intent string) repo.TurnAdm
 	switch {
 	case errors.Is(err, unix.EEXIST):
 		return r.existing(records, name, intent)
-	case err != nil && records.absent(name):
+	case err != nil && r.lookup(records, name) == absent:
 		return repo.TurnUnavailable
 	case err != nil:
 		return repo.TurnUnknown

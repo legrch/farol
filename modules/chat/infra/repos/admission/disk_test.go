@@ -17,13 +17,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/fake"
+	"golang.org/x/sys/unix"
 )
 
 var (
 	intentA = strings.Repeat("a", 64)
 	intentB = strings.Repeat("b", 64)
-	present = time.Unix(1_800_000_000, 0)
 )
 
 var errInjected = errors.New("injected")
@@ -47,14 +48,30 @@ func records(t *testing.T) string {
 	return filepath.Join(t.TempDir(), "provider-turns")
 }
 
+// openNow measures retention by the host clock, which also times the files.
+func openNow(t *testing.T, root string) *Repository {
+	t.Helper()
+	return openWith(t, root, clock.System{})
+}
+
+// openAt fixes the clock. Only a test that sets every modification time itself
+// may use it.
 func openAt(t *testing.T, root string, now time.Time) *Repository {
 	t.Helper()
-	store, err := New(root, fake.Clock{At: now})
+	return openWith(t, root, fake.Clock{At: now})
+}
+
+func openWith(t *testing.T, root string, source Clock) *Repository {
+	t.Helper()
+	store, err := New(root, source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return store
 }
+
+// past is a modification time well outside the retention by the host clock.
+func past() time.Time { return time.Now().Add(-retention - time.Hour) }
 
 func fileOf(root, key string) string { return filepath.Join(root, key+".json") }
 
@@ -170,8 +187,29 @@ func intercept(store *Repository, step string, fault func() error) {
 			}
 			return fault()
 		}
+	case "lock":
+		store.system.flock = func(descriptor, how int) error {
+			if err := fault(); err != nil {
+				return err
+			}
+			return real.flock(descriptor, how)
+		}
+	case "lookup":
+		store.system.fstatat = func(directory int, name string, stat *unix.Stat_t, flags int) error {
+			if err := fault(); err != nil {
+				return err
+			}
+			return real.fstatat(directory, name, stat, flags)
+		}
 	default:
 		panic("unknown step " + step)
+	}
+}
+
+// interceptAll fails every step of a "+" separated list.
+func interceptAll(store *Repository, steps string) {
+	for _, step := range strings.Split(steps, "+") {
+		intercept(store, step, failing)
 	}
 }
 
@@ -233,7 +271,7 @@ func TestDirectoryIsCreatedPrivateAndRepaired(t *testing.T) {
 		}
 		return info.Mode().Perm()
 	}
-	if got := admit(openAt(t, root, present), keyOf("turn-a"), intentA); got != repo.TurnAdmitted {
+	if got := admit(openNow(t, root), keyOf("turn-a"), intentA); got != repo.TurnAdmitted {
 		t.Fatal(got)
 	}
 	if mode(root) != 0o700 || mode(filepath.Dir(root)) != 0o700 {
@@ -243,7 +281,7 @@ func TestDirectoryIsCreatedPrivateAndRepaired(t *testing.T) {
 		if err := os.Chmod(root, wrong); err != nil {
 			t.Fatal(err)
 		}
-		if got := admit(openAt(t, root, present), keyOf("turn-a"), intentA); got != repo.TurnReplayed || mode(root) != 0o700 {
+		if got := admit(openNow(t, root), keyOf("turn-a"), intentA); got != repo.TurnReplayed || mode(root) != 0o700 {
 			t.Fatal(wrong, got, mode(root))
 		}
 	}
@@ -272,7 +310,7 @@ func TestUntrustedDirectoryIsUnavailableAndUntouched(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store := openAt(t, root, present)
+			store := openNow(t, root)
 			if kind == "other-owner" {
 				store.user++
 			}
@@ -315,15 +353,17 @@ func TestSwappedDirectoryIsNoticed(t *testing.T) {
 		{"admit after the sync", "directorySynced", "admit", "unknown", false, "complete", "absent"},
 		{"release before the unlink", "directoryOpen", "release", "unavailable", false, "complete", "absent"},
 		{"release after the unlink", "directorySync", "release", "unknown", false, "absent", "absent"},
+		{"admit while waiting for the lock", "lock", "admit", "unavailable", false, "absent", "absent"},
+		{"release while waiting for the lock", "lock", "release", "unavailable", false, "complete", "absent"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := records(t)
 			moved := root + ".moved"
-			store := openAt(t, root, present)
+			store := openNow(t, root)
 			if err := os.Mkdir(root, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if c.call == "release" && admit(openAt(t, root, present), key, intentA) != repo.TurnAdmitted {
+			if c.call == "release" && admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
 				t.Fatal("seed")
 			}
 			swap := func() error {

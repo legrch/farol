@@ -3,6 +3,7 @@
 package admission
 
 import (
+	"bufio"
 	"errors"
 	"io/fs"
 	"os"
@@ -27,17 +28,19 @@ func TestSweepAtTheSharedRetentionEdge(t *testing.T) {
 	if retention.Milliseconds() != fixture.Retention.Milliseconds {
 		t.Fatal(retention)
 	}
+	// Every file that a sweep here may see has its time set by the test.
+	fixed := time.Unix(1_800_000_000, 0)
 	for _, c := range fixture.Retention.Cases {
 		t.Run(c.Name, func(t *testing.T) {
 			root := records(t)
 			key := keyOf("turn-aged")
-			if admit(openAt(t, root, present), key, intentA) != repo.TurnAdmitted {
+			if admit(openAt(t, root, fixed), key, intentA) != repo.TurnAdmitted {
 				t.Fatal("seed")
 			}
-			written(t, fileOf(root, key), present.Add(-time.Duration(c.AgeMilliseconds)*time.Millisecond))
+			written(t, fileOf(root, key), fixed.Add(-time.Duration(c.AgeMilliseconds)*time.Millisecond))
 			// The repeat itself sweeps first: past the window it is admitted as new.
 			want := map[string]repo.TurnAdmission{"kept": repo.TurnReplayed, "removed": repo.TurnAdmitted}[c.Expect]
-			if got := admit(openAt(t, root, present), key, intentA); want == "" || got != want {
+			if got := admit(openAt(t, root, fixed), key, intentA); want == "" || got != want {
 				t.Fatal(got, c.Expect)
 			}
 		})
@@ -49,7 +52,7 @@ func TestSweepRunsOnceAndRemovesOnlyOldRegularRecords(t *testing.T) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	old := present.Add(-retention - time.Second)
+	old := past()
 	foreign := []string{"notes.txt", strings.Repeat("A", 64) + ".json", "a.json", keyOf("tmp") + ".json.tmp"}
 	for _, name := range foreign {
 		if err := os.WriteFile(filepath.Join(root, name), nil, 0o600); err != nil {
@@ -71,7 +74,7 @@ func TestSweepRunsOnceAndRemovesOnlyOldRegularRecords(t *testing.T) {
 	for _, path := range []string{fileOf(root, directory), fileOf(root, pipe), target, fileOf(root, aged)} {
 		written(t, path, old)
 	}
-	store := openAt(t, root, present)
+	store := openNow(t, root)
 	// Release does not sweep.
 	if release(store, keyOf("none")) != repo.TurnReleased || onDisk(t, root, aged) != "empty" {
 		t.Fatal("release swept")
@@ -92,7 +95,7 @@ func TestSweepRunsOnceAndRemovesOnlyOldRegularRecords(t *testing.T) {
 	if got := admit(store, keyOf("first"), intentA); got != repo.TurnReplayed {
 		t.Fatal(got)
 	}
-	if got := admit(openAt(t, root, present), keyOf("first"), intentA); got != repo.TurnAdmitted {
+	if got := admit(openNow(t, root), keyOf("first"), intentA); got != repo.TurnAdmitted {
 		t.Fatal(got)
 	}
 }
@@ -100,11 +103,11 @@ func TestSweepRunsOnceAndRemovesOnlyOldRegularRecords(t *testing.T) {
 func TestSweepWaitsForTheFirstUsableDirectory(t *testing.T) {
 	root := records(t)
 	key := keyOf("aged")
-	if admit(openAt(t, root, present), key, intentA) != repo.TurnAdmitted {
+	if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
 		t.Fatal("seed")
 	}
-	written(t, fileOf(root, key), present.Add(-retention-time.Second))
-	store := openAt(t, root, present)
+	written(t, fileOf(root, key), past())
+	store := openNow(t, root)
 	real := store.system
 	intercept(store, "directoryOpen", failing)
 	if admit(store, keyOf("first"), intentA) != repo.TurnUnavailable || onDisk(t, root, key) != "complete" {
@@ -119,11 +122,11 @@ func TestSweepWaitsForTheFirstUsableDirectory(t *testing.T) {
 func TestSweepFailureNeverBlocksAnAdmission(t *testing.T) {
 	root := records(t)
 	key := keyOf("aged")
-	if admit(openAt(t, root, present), key, intentA) != repo.TurnAdmitted {
+	if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
 		t.Fatal("seed")
 	}
-	written(t, fileOf(root, key), present.Add(-retention-time.Second))
-	store := openAt(t, root, present)
+	written(t, fileOf(root, key), past())
+	store := openNow(t, root)
 	intercept(store, "unlink", failing)
 	if got := admit(store, keyOf("first"), intentA); got != repo.TurnAdmitted || onDisk(t, root, key) != "complete" {
 		t.Fatal(got)
@@ -135,7 +138,7 @@ func TestSweepFailureNeverBlocksAnAdmission(t *testing.T) {
 func TestSweepNeverRemovesARecordJustCreated(t *testing.T) {
 	root := records(t)
 	decoy := keyOf("decoy")
-	if admit(openAt(t, root, time.Now()), decoy, intentA) != repo.TurnAdmitted {
+	if admit(openNow(t, root), decoy, intentA) != repo.TurnAdmitted {
 		t.Fatal("seed")
 	}
 	store := openAt(t, root, time.Now().Add(2*retention))
@@ -167,5 +170,89 @@ func TestSweepNeverRemovesARecordJustCreated(t *testing.T) {
 		if onDisk(t, root, keyOf(name)) != "complete" {
 			t.Fatal("lost", name)
 		}
+	}
+}
+
+// One repository is paused between the stat and the unlink of an expired record.
+// Without the lock another one would remove that record, admit its turn, and then
+// lose the new record to the pending unlink and have it admitted a second time.
+func TestSweepOfOneRepositoryNeverRemovesTheAdmissionOfAnother(t *testing.T) {
+	root := records(t)
+	key := keyOf("turn-a")
+	if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
+		t.Fatal("seed")
+	}
+	written(t, fileOf(root, key), past())
+	first, second := openNow(t, root), openNow(t, root)
+	unlinkat := first.system.unlinkat
+	sweeping, proceed := make(chan struct{}), make(chan struct{})
+	first.system.unlinkat = func(directory int, name string, flags int) error {
+		close(sweeping)
+		<-proceed
+		return unlinkat(directory, name, flags)
+	}
+	answers := [2]chan repo.TurnAdmission{make(chan repo.TurnAdmission, 1), make(chan repo.TurnAdmission, 1)}
+	go func() { answers[0] <- admit(first, key, intentA) }()
+	<-sweeping
+	go func() { answers[1] <- admit(second, key, intentA) }()
+	select {
+	case got := <-answers[1]:
+		t.Error("answered during the sweep of another repository", got)
+		answers[1] <- got
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(proceed)
+	exactlyOne(t, 0, []repo.TurnAdmission{<-answers[0], <-answers[1]})
+	if onDisk(t, root, key) != "complete" {
+		t.Fatal("the record did not survive")
+	}
+}
+
+func TestSweepOfAnotherProcessNeverRemovesAnAdmission(t *testing.T) {
+	root := records(t)
+	key := keyOf("turn-a")
+	if admit(openNow(t, root), key, intentA) != repo.TurnAdmitted {
+		t.Fatal("seed")
+	}
+	written(t, fileOf(root, key), past())
+	command := childCommand(root, "paused", "")
+	proceed, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = command.Process.Kill() })
+	lines := bufio.NewReader(output)
+	if line, err := lines.ReadString('\n'); err != nil || line != "paused\n" {
+		t.Fatal(line, err)
+	}
+	store := openNow(t, root)
+	here := make(chan repo.TurnAdmission, 1)
+	go func() { here <- admit(store, key, intentA) }()
+	select {
+	case got := <-here:
+		t.Error("answered during the sweep of another process", got)
+		here <- got
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := proceed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := lines.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	exactlyOne(t, 0, []repo.TurnAdmission{repo.TurnAdmission(strings.TrimSpace(line)), <-here})
+	if onDisk(t, root, key) != "complete" {
+		t.Fatal("the record did not survive")
 	}
 }

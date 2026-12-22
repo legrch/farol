@@ -37,7 +37,7 @@ func TestAdmitWritesTheSharedVectors(t *testing.T) {
 		t.Run(vector.Name, func(t *testing.T) {
 			root := records(t)
 			key := keyOf(vector.Key)
-			if got := admit(openAt(t, root, present), key, vector.IntentSha256); got != repo.TurnAdmitted {
+			if got := admit(openNow(t, root), key, vector.IntentSha256); got != repo.TurnAdmitted {
 				t.Fatal(got)
 			}
 			entries, err := os.ReadDir(root)
@@ -51,10 +51,10 @@ func TestAdmitWritesTheSharedVectors(t *testing.T) {
 			if mode(filepath.Join(root, vector.File)) != fixture.Record.FileMode || mode(root) != fixture.Record.DirectoryMode {
 				t.Fatal("modes")
 			}
-			if got := admit(openAt(t, root, present), key, vector.IntentSha256); got != repo.TurnReplayed {
+			if got := admit(openNow(t, root), key, vector.IntentSha256); got != repo.TurnReplayed {
 				t.Fatal(got)
 			}
-			if got := admit(openAt(t, root, present), key, intentA); got != repo.TurnConflict {
+			if got := admit(openNow(t, root), key, intentA); got != repo.TurnConflict {
 				t.Fatal(got)
 			}
 		})
@@ -101,7 +101,7 @@ func TestAdmitReadsTheSharedCases(t *testing.T) {
 			default:
 				t.Fatal("unknown kind", c.Kind)
 			}
-			if got := admit(openAt(t, root, present), key, fixture.Reading.IntentSha256); got != c.Expect {
+			if got := admit(openNow(t, root), key, fixture.Reading.IntentSha256); got != c.Expect {
 				t.Fatal(got, "want", c.Expect)
 			}
 			// Reading changes nothing, whatever it concluded.
@@ -149,7 +149,7 @@ func TestAdmitNeverWaitsForAPipe(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got := admit(openAt(t, root, present), key, intentA); got != repo.TurnUnknown {
+		if got := admit(openNow(t, root), key, intentA); got != repo.TurnUnknown {
 			t.Fatal(writer, got)
 		}
 	}
@@ -174,7 +174,7 @@ func TestAdmitRefusesBeforeTouchingAnything(t *testing.T) {
 		"cancelled":       {cancelled, good, intentA},
 	} {
 		root := records(t)
-		store := openAt(t, root, present)
+		store := openNow(t, root)
 		if got := store.Admit(c.ctx, c.key, c.intent); got != repo.TurnUnavailable {
 			t.Error(name, got)
 		}
@@ -196,7 +196,11 @@ func TestAdmitFaultAtEveryStep(t *testing.T) {
 	table := []fault{
 		{"directoryOpen", repo.TurnUnavailable, "absent", repo.TurnAdmitted},
 		{"open", repo.TurnUnavailable, "absent", repo.TurnAdmitted},
+		// Nothing was created, but the lookup cannot prove it.
+		{"open+lookup", repo.TurnUnknown, "absent", repo.TurnAdmitted},
+		{"lock", repo.TurnUnavailable, "absent", repo.TurnAdmitted},
 		{"created", repo.TurnUnknown, "empty", repo.TurnUnknown},
+		{"created+lookup", repo.TurnUnknown, "empty", repo.TurnUnknown},
 		{"write", repo.TurnUnknown, "empty", repo.TurnUnknown},
 		{"writePart", repo.TurnUnknown, "partial", repo.TurnUnknown},
 		{"fileSync", repo.TurnUnknown, "complete", repo.TurnReplayed},
@@ -219,15 +223,15 @@ func TestAdmitFaultAtEveryStep(t *testing.T) {
 		t.Run(f.step, func(t *testing.T) {
 			root := records(t)
 			key := keyOf("turn-a")
-			store := openAt(t, root, present)
-			intercept(store, f.step, failing)
+			store := openNow(t, root)
+			interceptAll(store, f.step)
 			if got := admit(store, key, intentA); got != f.answer {
 				t.Fatal("answer", got)
 			}
 			if got := onDisk(t, root, key); got != f.disk {
 				t.Fatal("disk", got)
 			}
-			if got := admit(openAt(t, root, present), key, intentA); got != f.repeat {
+			if got := admit(openNow(t, root), key, intentA); got != f.repeat {
 				t.Fatal("repeat", got)
 			}
 		})
@@ -258,7 +262,7 @@ func TestAdmitProcessKilledAtEveryStep(t *testing.T) {
 			if got := onDisk(t, root, key); got != c.disk {
 				t.Fatal("disk", got)
 			}
-			if got := admit(openAt(t, root, present), key, intentA); got != c.repeat {
+			if got := admit(openNow(t, root), key, intentA); got != c.repeat {
 				t.Fatal("repeat", got)
 			}
 		})
@@ -272,8 +276,8 @@ func exactlyOne(t *testing.T, key int, answers []repo.TurnAdmission) {
 		switch answer {
 		case repo.TurnAdmitted:
 			admitted++
-		// The loser may read a record that is still being written.
-		case repo.TurnReplayed, repo.TurnUnknown:
+		// The lock keeps a loser from a record that is still being written.
+		case repo.TurnReplayed:
 		default:
 			t.Fatal(key, answers)
 		}
@@ -285,8 +289,8 @@ func exactlyOne(t *testing.T, key int, answers []repo.TurnAdmission) {
 
 func TestAdmitConcurrentCallsAdmitExactlyOne(t *testing.T) {
 	root := records(t)
-	one := openAt(t, root, present)
-	stores := []*Repository{one, one, one, one, openAt(t, root, present), openAt(t, root, present), openAt(t, root, present), openAt(t, root, present)}
+	one := openNow(t, root)
+	stores := []*Repository{one, one, one, one, openNow(t, root), openNow(t, root), openNow(t, root), openNow(t, root)}
 	for round := range 40 {
 		key := keyOf(strconv.Itoa(round))
 		answers := make([]repo.TurnAdmission, len(stores))
@@ -303,6 +307,30 @@ func TestAdmitConcurrentCallsAdmitExactlyOne(t *testing.T) {
 		close(start)
 		done.Wait()
 		exactlyOne(t, round, answers)
+	}
+}
+
+// Every call takes one lock, so admissions of different keys queue behind it.
+func TestAdmitManyDifferentKeysAtOnce(t *testing.T) {
+	root := records(t)
+	stores := []*Repository{openNow(t, root), openNow(t, root), openNow(t, root), openNow(t, root)}
+	answers := make([]repo.TurnAdmission, 32)
+	start := make(chan struct{})
+	var done sync.WaitGroup
+	for i := range answers {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			<-start
+			answers[i] = admit(stores[i%len(stores)], keyOf(strconv.Itoa(i)), intentA)
+		}()
+	}
+	close(start)
+	done.Wait()
+	for i, got := range answers {
+		if got != repo.TurnAdmitted || onDisk(t, root, keyOf(strconv.Itoa(i))) != "complete" {
+			t.Error(i, got)
+		}
 	}
 }
 
