@@ -1,6 +1,9 @@
 import type { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
 import type { WorkspaceReader } from "../chat/workspace";
-import type { ConfigurationAssemblyPorts } from "../configuration/assembly";
+import type {
+  ConfigurationAssemblyPorts,
+  ProofPaths,
+} from "../configuration/assembly";
 import type { assembleConnector } from "../connector/assembly";
 import type { createContextFixture } from "../dev/fixture";
 import type { startGoCore } from "../core/start";
@@ -45,8 +48,6 @@ export type DesktopParts = Readonly<
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
       | "clearConnectorVerificationReceipt"
       | "discoverWorkspaceGitMetadata"
-      | "DEV_MCP_PROOF_ALLOWED_PATH"
-      | "DEV_MCP_PROOF_DENIED_PATH"
       | "claimDevMcpProofAttempt"
       | "createDevMcpProofFixture"
       | "readDevMcpProofPreparation"
@@ -57,7 +58,8 @@ export type DesktopParts = Readonly<
       Parameters<typeof createContextFixture>[0],
       "buildHostCompactionHandoff"
     > &
-    Pick<Parameters<typeof createBridge>[0], "createSavedChatHandoff"> & {
+    Pick<Parameters<typeof createBridge>[0], "createSavedChatHandoff"> &
+    ProofPaths & {
       CodexNativeAgentHost: TaskAssemblyPorts["CodexNativeAgentHost"] &
         ConfigurationAssemblyPorts["CodexNativeAgentHost"];
       PrivateAssignmentStore: TaskAssemblyPorts["PrivateAssignmentStore"] &
