@@ -715,3 +715,105 @@ func waitExit(s *wait.Service, ctx context.Context, until time.Time) error {
 	}
 	return err
 }
+
+// selfCaused is its own cause: a walk that follows it never ends by itself.
+type selfCaused struct{}
+
+func (*selfCaused) Error() string   { return "self caused" }
+func (c *selfCaused) Unwrap() error { return c }
+
+type unwraps []error
+
+func (unwraps) Error() string     { return "unwraps" }
+func (u unwraps) Unwrap() []error { return u }
+
+type wraps struct{ cause error }
+
+func (wraps) Error() string   { return "wraps" }
+func (w wraps) Unwrap() error { return w.cause }
+
+// A probe failure is certain only when every branch is one; a cancellation
+// anywhere keeps its own code.
+func TestAJoinedProbeFailureNeverLosesUncertainty(t *testing.T) {
+	probe := func(k release.ProcessProbeFailureKind) error { return &release.ProcessProbeFailure{Kind: k} }
+	certain, input := probe(release.ProcessProbeUnknown), probe(release.ProcessProbeInput)
+	cleanup, canceled := probe(release.ProcessProbeCleanupUnknown), probe(release.ProcessProbeCanceled)
+	var typedNil *release.ProcessProbeFailure
+	excessive := make([]error, 128)
+	for i := range excessive {
+		excessive[i] = certain
+	}
+	type row struct {
+		name      string
+		err       error
+		code      string
+		uncertain bool
+	}
+	rows := []row{
+		{"wrapped", fmt.Errorf("w: %w", certain), "process_unknown", false},
+		{"two certain", errors.Join(certain, input), "process_unknown", false},
+		{"at the budget", errors.Join(excessive[:127]...), "process_unknown", false},
+		{"excessive", errors.Join(excessive...), "process_unknown", true},
+		{"cycle", &selfCaused{}, "process_unknown", true},
+		{"a cycle beside certainty", errors.Join(certain, &selfCaused{}), "process_unknown", true},
+		{"empty join", errors.Join(certain, unwraps{}), "process_unknown", true},
+		{"nil child", unwraps{certain, nil}, "process_unknown", true},
+		{"nil cause", errors.Join(certain, wraps{}), "process_unknown", true},
+		{"canceled after a cleanup", errors.Join(cleanup, context.Canceled), "context_cancelled", true},
+		{"canceled kind first", errors.Join(canceled, certain), "context_cancelled", true},
+	}
+	rows = append(rows,
+		row{"canceled after certain", errors.Join(certain, canceled), "context_cancelled", true},
+		row{"canceled after a cleanup kind", errors.Join(cleanup, canceled), "context_cancelled", true},
+		row{"canceled before a cleanup kind", errors.Join(canceled, cleanup), "context_cancelled", true},
+		row{"explicit unknown beside", errors.Join(certain, updaterdomain.Fail(nil, true, certain)), "process_unknown", true},
+		row{"explicit unknown around", updaterdomain.Fail(nil, true, certain), "process_unknown", true},
+		row{"explicit unknown wrapper", &release.HelperRecoveryFailure{Uncertain: true, Cause: certain}, "process_unknown", true},
+		row{"typed nil failure after", errors.Join(certain, (*updaterdomain.Failure)(nil)), "process_unknown", true},
+		row{"typed nil failure before", errors.Join((*updaterdomain.Failure)(nil), certain), "process_unknown", true})
+	for name, sibling := range map[string]error{
+		"cleanup": cleanup, "deadline": probe(release.ProcessProbeDeadline), "context deadline": context.DeadlineExceeded,
+		"foreign": errors.New("private"), "malformed": probe(release.ProcessProbeFailureKind(99)), "typed nil": typedNil,
+		"start": probe(release.ProcessProbeStartFailure),
+	} {
+		rows = append(rows,
+			row{name + " after", errors.Join(certain, sibling), "process_unknown", true},
+			row{name + " before", errors.Join(sibling, certain), "process_unknown", true})
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			p := probeFunc(func(context.Context, time.Time) (client.ProcessObservation, error) {
+				return client.ProcessObservation{}, r.err
+			})
+			done := make(chan error, 1)
+			go func() {
+				_, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				checkFailure(t, err, r.code, r.uncertain)
+			case <-time.After(10 * time.Second):
+				t.Fatal("the failure walk did not end")
+			}
+		})
+	}
+}
+
+// The measurement must not turn an explicitly unknown probe error into a clean
+// launch identity refusal.
+func TestMeasureKeepsAnExplicitUnknownUncertain(t *testing.T) {
+	certain := &release.ProcessProbeFailure{Kind: release.ProcessProbeUnknown}
+	for name, probeErr := range map[string]error{
+		"beside": errors.Join(certain, updaterdomain.Fail(nil, true, certain)),
+		"around": updaterdomain.Fail(nil, true, certain),
+	} {
+		probe := &measureProbe{observeErr: probeErr}
+		_, err := wait.Waits{}.Measure(context.Background(), epoch.Add(time.Second), 7, probe, &clock{now: epoch})
+		var refusal *release.HelperRecoveryFailure
+		var f *updaterdomain.Failure
+		if errors.As(err, &refusal) && refusal.Code == "launch_helper_identity" || !errors.As(err, &f) || !f.Uncertain() {
+			t.Fatalf("%s: %#v", name, err)
+		}
+	}
+}

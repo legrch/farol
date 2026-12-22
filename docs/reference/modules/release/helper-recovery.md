@@ -382,6 +382,10 @@ independent failures retain opaque joined provenance. Native observation still
 requires an independently valid original reader and custody owner; the library
 cannot manufacture pre-ACK admission.
 
+A helper log record carries the first execution code of a failure, else its
+first recovery code, else `helper_failed`. The updater reads at most 128 causes;
+an answer beyond them, as behind a cycle, is `helper_failed`.
+
 The native execution runtime implements the relaunch effects: verification of
 the permanent installed slot, self-measurement (`MeasureSelf`), relaunch-argument
 building (`RelaunchArguments`) and the single `/usr/bin/open` launch

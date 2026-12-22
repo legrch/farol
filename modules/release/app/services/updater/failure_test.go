@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
@@ -258,5 +259,69 @@ func TestUpdaterJoinIsNilWithoutACause(t *testing.T) {
 	}
 	if !updaterUncertain(t, join(true, single)) {
 		t.Fatal("caller uncertainty lost")
+	}
+}
+
+// selfCaused is its own cause: a walk that follows it never ends by itself.
+type selfCaused struct{}
+
+func (*selfCaused) Error() string   { return "self caused" }
+func (c *selfCaused) Unwrap() error { return c }
+
+// The log code is read within the classifier's budget. An answer already found
+// stands; an unread rest answers helper_failed.
+func TestUpdaterLogCodeBoundsTheWalk(t *testing.T) {
+	execution := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	native := &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
+	many := make([]error, 127)
+	for i := range many {
+		many[i] = context.Canceled
+	}
+	for _, c := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"cycle", &selfCaused{}, "helper_failed"},
+		{"execution before a cycle", errors.Join(execution, &selfCaused{}), "operation_exists"},
+		{"recovery before a cycle", errors.Join(native, &selfCaused{}), "helper_failed"},
+		{"execution behind a cycle", errors.Join(&selfCaused{}, execution), "helper_failed"},
+		{"last node within the budget", errors.Join(append(many[:126:126], execution)...), "operation_exists"},
+		{"first node beyond the budget", errors.Join(append(many[:127:127], execution)...), "helper_failed"},
+		{"recovery beyond the budget", errors.Join(append([]error{native}, many...)...), "helper_failed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			done := make(chan string, 1)
+			go func() { done <- logCode(c.err) }()
+			select {
+			case got := <-done:
+				if got != c.want {
+					t.Fatalf("logCode = %q, want %q", got, c.want)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the failure walk did not end")
+			}
+		})
+	}
+}
+
+// A typed-nil cause is never unwrapped, and the codes beside it still answer.
+func TestUpdaterLogCodeSkipsTypedNilCauses(t *testing.T) {
+	var typedNil *updaterdomain.Failure
+	var hollow *panicked
+	execution := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	native := &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{typedNil, "helper_failed"},
+		{errors.Join(typedNil, execution), "operation_exists"},
+		{errors.Join(typedNil, native), "digest"},
+		{errors.Join(hollow, native), "digest"},
+	} {
+		if got := logCode(c.err); got != c.want {
+			t.Fatalf("logCode = %q, want %q", got, c.want)
+		}
 	}
 }
