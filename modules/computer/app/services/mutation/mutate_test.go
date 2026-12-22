@@ -2,6 +2,7 @@ package mutation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -228,5 +229,29 @@ func TestMutateRequestLimitCountsEncodedBytes(t *testing.T) {
 	exact.Request.Operation = Write{RelativePath: "note.md", Content: content}
 	if _, err := h.c.Mutate(context.Background(), exact); err != nil || len(h.l.claims) != 1 {
 		t.Fatal("the exact limit was refused", err)
+	}
+}
+
+// The bytes of the request Mutate encodes, for every operation.
+func TestMutateRequestGoldenBytes(t *testing.T) {
+	sha, empty := "digest", ""
+	for _, tc := range []struct {
+		name      string
+		operation Operation
+		want      string
+	}{
+		{"WriteNew", Write{RelativePath: "a<b>&c\u2028ж.md", Content: "<&>\n"}, `{"WorkspaceID":"work","Operation":{"RelativePath":"a\u003cb\u003e\u0026c\u2028ж.md","Content":"\u003c\u0026\u003e\n","ExpectedSHA256":null}}`},
+		{"WriteExpected", Write{RelativePath: "note.md", ExpectedSHA256: &sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":"digest"}}`},
+		{"WriteEmptyExpected", Write{RelativePath: "note.md", ExpectedSHA256: &empty}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":""}}`},
+		{"Edit", Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "<", NewText: "&"}}, ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"\u003c","NewText":"\u0026"}],"ExpectedSHA256":"digest"}}`},
+		{"EditNil", Edit{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":null,"ExpectedSHA256":""}}`},
+		{"EditEmpty", Edit{Edits: []TextEdit{}}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","Edits":[],"ExpectedSHA256":""}}`},
+		{"Remove", Remove{RelativePath: "note.md", ExpectedSHA256: sha}, `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","ExpectedSHA256":"digest"}}`},
+		{"RemoveEmpty", Remove{}, `{"WorkspaceID":"work","Operation":{"RelativePath":"","ExpectedSHA256":""}}`},
+	} {
+		got, err := json.Marshal(ConnectorCommand{WorkspaceID: "work", Operation: tc.operation})
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
+		}
 	}
 }
