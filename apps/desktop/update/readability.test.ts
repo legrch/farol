@@ -182,6 +182,8 @@ describe("originalPredecessorSettingsReadable", () => {
     // move (no validator, default or dependency changed). The closure is now
     // the concatenation of these files in this order; the stored-schema
     // validators are no longer one text prefix, so the whole of each is pinned.
+    // 2026-12-22: the only change since the previous hash is the specifier of
+    // the renamed continuity.ts in workspace.ts; its own hash is unchanged.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -198,7 +200,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "68fbe02e6b53b8af94195c3cf7c7e9fd1707f07b655b4b69fe458b3854cde596",
+      "53a3ed27db32ab8b699226c370c14cc55cceb2f045bebe0c579658e3254857aa",
     );
     const continuity = readFileSync(
       new URL(
