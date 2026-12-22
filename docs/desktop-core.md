@@ -288,8 +288,8 @@ The TypeScript bridge bounds only live work. In
 lifetime's publications and receipts and its `Service` owns the attempts; both
 admit at most 4096 Apply operation IDs (`settingsdelivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
-cap is separate work. `modules/computer/desktop/settings` owns the wire routes;
-`boot/settingsmutation.go` only composes them over the mutation owner.
+cap is separate work. `modules/computer/desktop/settings` owns the wire routes
+and the mutation owner they run over; `boot/computer.go` only composes that owner.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and
@@ -910,10 +910,10 @@ a fresh retained observation also enforces the native 8 MiB result bound. Only
 known durable output reaches the existing single-attempt parsed-return ACK join.
 These controlled bridge tests do not replace the framed Go or native gates.
 
-`NewChatComputerMutationIngress` requires already qualified concrete journal and
-native workspace owners. It creates no roots and supplies no exclusive handoff
-from an old TypeScript writer. Ordinary `NewNativeRuntime` still selects its
-read-only join until that handoff and native qualification are accepted. The
+A writable Chat/Computer relay join requires already qualified concrete journal
+and native workspace owners. It creates no roots and supplies no exclusive
+handoff from an old TypeScript writer. Ordinary `NewNativeRuntime` still selects
+its read-only join until that handoff and native qualification are accepted. The
 framed aggregate tests exercise real Go Chat/Computer services with explicitly
 controlled persistence and filesystem ports; they do not qualify native storage,
 installed startup, a live provider, or release acceptance.
