@@ -15,23 +15,20 @@ import (
 
 // Save writes a temporary file beside the target and renames it over the target.
 // The hold is verified between the two, after everything that takes time. A
-// temporary file that a killed process left stays: no reader looks at it.
-func (r *Repository) Save(ctx context.Context, state registry.Stored, at time.Time, hold repo.Hold) error {
+// temporary file that a killed process left stays: no reader looks at it. A
+// directory that its path no longer names is refused, at the start and again
+// directly before the rename.
+func (o *owned) Save(ctx context.Context, state registry.Stored, at time.Time, hold repo.Hold) error {
 	data, err := encode(state, at)
 	if err != nil {
 		return unsaved(err)
 	}
-	r.saves.Lock()
-	defer r.saves.Unlock()
-	if err := ctx.Err(); err != nil {
+	o.calls.Lock()
+	defer o.calls.Unlock()
+	if err := o.usable(ctx); err != nil {
 		return unsaved(err)
 	}
-	held, err := r.open(r.directory)
-	if err != nil {
-		return unsaved(err)
-	}
-	// Closing a directory that was only read and synced loses nothing.
-	defer held.close()
+	held := o.held
 
 	before, found, err := look(held, fileName)
 	if err != nil {
@@ -61,7 +58,7 @@ func (r *Repository) Save(ctx context.Context, state registry.Stored, at time.Ti
 		}
 	}
 	// The last moment at which a caller that gave up is certain of the answer.
-	if err := ctx.Err(); err != nil {
+	if err := o.usable(ctx); err != nil {
 		return unsaved(err)
 	}
 

@@ -179,6 +179,15 @@ func (c ContextSummary) valid() bool {
 		(c.Code == "" || bounded(c.Code, codeLimit))
 }
 
+// Portable reports that the task's identities and its conversation address can
+// be carried as they are. The file allows half of a surrogate pair, which no
+// frame of the desktop protocol does, and a replacement in its place could make
+// two identities meet.
+func (t Task) Portable() bool {
+	return utf8.ValidString(t.ID) && utf8.ValidString(t.SessionID) && utf8.ValidString(t.TurnID) &&
+		utf8.ValidString(t.Agent.WorkspaceID) && utf8.ValidString(t.ConversationURL)
+}
+
 // normalized returns the task as the file would hold it, or a refusal.
 // Identities are opaque and kept as they are; labels are trimmed.
 func (t Task) normalized() (Task, error) {

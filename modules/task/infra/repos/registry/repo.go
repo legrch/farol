@@ -1,7 +1,7 @@
 // Package registry keeps the live tasks in live-tasks.json, the file that
 // apps/desktop/task/store.ts writes: the same directory, modes, schema and
-// bytes. Nothing opens it yet: the service that owns the live tasks moves to Go
-// in a later change.
+// bytes. Its Go owner also locks the directory. The TypeScript store takes no
+// such lock, so only one of the two owners of this file runs at a time.
 package registry
 
 import (
@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
@@ -19,14 +20,25 @@ const (
 	fileName = "live-tasks.json"
 	// maxBytes is what every reader of the file reads at most.
 	maxBytes = 128 * 1024
+	// A second owner is told so after a few short attempts, never waited out.
+	attempts = 4
+	pause    = 5 * time.Millisecond
 )
 
-// ErrDirectory refuses a directory that would depend on where the process runs.
-var ErrDirectory = errors.New("live task directory is not absolute")
+var (
+	// ErrDirectory refuses a directory that would depend on where the process
+	// runs.
+	ErrDirectory = errors.New("live task directory is not absolute")
+	errClosed    = errors.New("live task ownership was given up")
+)
 
-// folder is the directory of the file, held open for one load or save. An error
-// of stat or read is fs.ErrNotExist or matches a sentinel of the repo port.
+// folder is the directory of the file, held open by its owner. An error of stat
+// or read is fs.ErrNotExist or matches a sentinel of the repo port.
 type folder interface {
+	// lock takes the exclusive kernel lock of the open directory without waiting.
+	lock() (busy bool, err error)
+	// named refuses a directory that its path no longer names.
+	named() error
 	// stat describes a name without following it.
 	stat(name string) (entry, error)
 	// read returns a private file of at most maxBytes.
@@ -54,12 +66,10 @@ type entry struct {
 }
 
 // Repository is the one file of one directory. Constructing it touches nothing;
-// the first load or save makes the directory.
+// taking the ownership makes the directory.
 type Repository struct {
 	directory string
 	open      func(directory string) (folder, error)
-	// saves never overlap, so that a failed one can tell its own file apart.
-	saves sync.Mutex
 }
 
 var _ repo.Registry = (*Repository)(nil)
@@ -72,18 +82,68 @@ func New(directory string) (*Repository, error) {
 	return &Repository{directory: directory, open: openFolder}, nil
 }
 
-// Load reads the file and refuses all of it on any fault. It repairs nothing.
-func (r *Repository) Load(ctx context.Context) (registry.Stored, bool, error) {
-	var none registry.Stored
+// Own opens the directory, making it if it is absent, and locks it. There is no
+// lock file. The lock is held until Close or the end of the process.
+func (r *Repository) Own(ctx context.Context) (repo.Owned, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return none, false, err
+		return nil, false, err
 	}
 	held, err := r.open(r.directory)
 	if err != nil {
-		return none, false, err
+		return nil, false, err
 	}
-	defer held.close()
-	data, err := held.read(fileName)
+	for attempt := 1; ; attempt++ {
+		busy, err := held.lock()
+		if err == nil && !busy {
+			return &owned{held: held}, false, nil
+		}
+		if err != nil || attempt == attempts {
+			return nil, busy, errors.Join(err, held.close())
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, errors.Join(ctx.Err(), held.close())
+		case <-time.After(pause):
+		}
+	}
+}
+
+// owned is the file in the hands of its owner: the locked directory.
+type owned struct {
+	// one call at a time, so that a failed save can tell its own file apart and
+	// Close waits for a running one.
+	calls  sync.Mutex
+	held   folder
+	closed bool
+}
+
+var _ repo.Owned = (*owned)(nil)
+
+// usable is the directory, while it is owned and still the one its path names.
+// calls is held.
+func (o *owned) usable(ctx context.Context) error {
+	switch {
+	case o.closed:
+		return errClosed
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	return o.held.named()
+}
+
+// Load reads the file and refuses all of it on any fault. It repairs nothing.
+func (o *owned) Load(ctx context.Context) (registry.Stored, bool, error) {
+	o.calls.Lock()
+	defer o.calls.Unlock()
+	if err := o.usable(ctx); err != nil {
+		return registry.Stored{}, false, errors.Join(repo.ErrRegistryUnreadable, err)
+	}
+	return o.load()
+}
+
+func (o *owned) load() (registry.Stored, bool, error) {
+	var none registry.Stored
+	data, err := o.held.read(fileName)
 	if errors.Is(err, fs.ErrNotExist) {
 		return none, false, nil
 	}
@@ -95,4 +155,15 @@ func (r *Repository) Load(ctx context.Context) (registry.Stored, bool, error) {
 		return none, false, err
 	}
 	return state, true, nil
+}
+
+func (o *owned) Close() error {
+	o.calls.Lock()
+	defer o.calls.Unlock()
+	if o.closed {
+		return nil
+	}
+	o.closed = true
+	// Closing a directory that was only read and synced loses nothing.
+	return o.held.close()
 }

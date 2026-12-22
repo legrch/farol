@@ -15,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
@@ -318,7 +319,7 @@ func TestASaveUnderFaults(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r, target := profile(t)
 			if !c.empty {
-				if err := r.Save(background, state(1), stored, nil); err != nil {
+				if err := save(r, background, state(1), stored, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -331,7 +332,7 @@ func TestASaveUnderFaults(t *testing.T) {
 				after = c.after(target)
 			}
 			inject(r, &log, before, after)
-			err := r.Save(background, state(2), stored, holder{&log, func() error { return c.verify }})
+			err := save(r, background, state(2), stored, holder{&log, func() error { return c.verify }})
 			check(t, err, c.want)
 			if c.verify != nil && !errors.Is(err, c.verify) {
 				t.Fatal("the cause is lost", err)
@@ -360,7 +361,7 @@ func TestASaveUnderFaults(t *testing.T) {
 // directly before it takes the target's place.
 func TestTheHoldIsVerifiedDirectlyBeforeTheRename(t *testing.T) {
 	r, target := profile(t)
-	if err := r.Save(background, state(1), stored, nil); err != nil {
+	if err := save(r, background, state(1), stored, nil); err != nil {
 		t.Fatal(err)
 	}
 	var log []string
@@ -378,7 +379,7 @@ func TestTheHoldIsVerifiedDirectlyBeforeTheRename(t *testing.T) {
 		}
 		return nil
 	}
-	if err := r.Save(background, state(2), stored, holder{&log, verify}); err != nil {
+	if err := save(r, background, state(2), stored, holder{&log, verify}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{stepLook, stepCreate, stepWrite, stepSync, stepClose, "stat temporary", stepVerify, stepRename, stepSettle}
@@ -389,31 +390,31 @@ func TestTheHoldIsVerifiedDirectlyBeforeTheRename(t *testing.T) {
 
 func TestASaveNeverStartedIsNotSaved(t *testing.T) {
 	r, target := profile(t)
-	if err := r.Save(background, state(1), stored, nil); err != nil {
+	if err := save(r, background, state(1), stored, nil); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(background)
 	var log []string
 	inject(r, &log, map[string]func(int) error{stepSync: func(int) error { cancel(); return nil }}, nil)
-	err := r.Save(cancelled, state(2), stored, nil)
+	err := save(r, cancelled, state(2), stored, nil)
 	check(t, err, notSaved)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	log = nil
-	check(t, r.Save(cancelled, state(2), stored, nil), notSaved)
+	check(t, save(r, cancelled, state(2), stored, nil), notSaved)
 	if len(log) != 0 {
 		t.Fatal("a cancelled save touched the folder", log)
 	}
 	refused := state(2)
 	refused.Tasks[0].Label = ""
-	err = r.Save(background, refused, stored, nil)
+	err = save(r, background, refused, stored, nil)
 	check(t, err, notSaved)
 	if !errors.Is(err, registry.ErrValue) {
 		t.Fatal(err)
 	}
 	r.open = func(string) (folder, error) { return nil, repo.ErrRegistryUnsafe }
-	check(t, r.Save(background, state(2), stored, nil), notSaved)
+	check(t, save(r, background, state(2), stored, nil), notSaved)
 	if !bytes.Equal(content(t, target), written(t, 1)) || len(names(t, target)) != 1 {
 		t.Fatal(names(t, target))
 	}
@@ -424,7 +425,7 @@ func TestASaveRefusesAnUnsafeTarget(t *testing.T) {
 	for name, spoil := range spoilers {
 		t.Run(name, func(t *testing.T) {
 			r, target := profile(t)
-			if err := r.Save(background, state(1), stored, nil); err != nil {
+			if err := save(r, background, state(1), stored, nil); err != nil {
 				t.Fatal(err)
 			}
 			spoil(t, target)
@@ -432,7 +433,7 @@ func TestASaveRefusesAnUnsafeTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = r.Save(background, state(2), stored, nil)
+			err = save(r, background, state(2), stored, nil)
 			check(t, err, notSaved)
 			if !errors.Is(err, repo.ErrRegistryUnsafe) {
 				t.Fatal(err)
@@ -446,16 +447,17 @@ func TestASaveRefusesAnUnsafeTarget(t *testing.T) {
 
 func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 	r, target := profile(t)
+	held := own(t, r)
 	var saves sync.WaitGroup
 	for i := range 8 {
 		saves.Go(func() {
-			if err := r.Save(background, state(uint64(i)), stored, nil); err != nil {
+			if err := held.Save(background, state(uint64(i)), stored, nil); err != nil {
 				t.Error(err)
 			}
 		})
 	}
 	saves.Wait()
-	loaded, found, err := r.Load(background)
+	loaded, found, err := held.Load(background)
 	if err != nil || !found || !bytes.Equal(content(t, target), written(t, loaded.Revision)) || len(names(t, target)) != 1 {
 		t.Fatal(found, err, names(t, target))
 	}
@@ -506,7 +508,7 @@ func TestSaveUntilKilled(t *testing.T) {
 		before, after = nil, die
 	}
 	inject(r, &log, before, after)
-	t.Fatal("survived", r.Save(background, state(2), stored, holder{log: &log}))
+	t.Fatal("survived", save(r, background, state(2), stored, holder{log: &log}))
 }
 
 // A process killed at any step leaves the old file or the new one, whole. A
@@ -517,7 +519,7 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 		for _, when := range []string{"before", "after"} {
 			t.Run(when+" "+step, func(t *testing.T) {
 				r, target := profile(t)
-				if err := r.Save(background, state(1), stored, nil); err != nil {
+				if err := save(r, background, state(1), stored, nil); err != nil {
 					t.Fatal(err)
 				}
 				child := exec.Command(os.Args[0], "-test.run=^TestSaveUntilKilled$")
@@ -539,11 +541,11 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 				if (len(strays) == 2) != stray {
 					t.Fatal(strays)
 				}
-				loaded, found, err := r.Load(background)
+				loaded, found, err := load(r, background)
 				if err != nil || !found || loaded.Revision != revision {
 					t.Fatal(found, loaded, err)
 				}
-				if err := r.Save(background, state(3), stored, nil); err != nil {
+				if err := save(r, background, state(3), stored, nil); err != nil {
 					t.Fatal(err)
 				}
 				if !slices.Equal(names(t, target), strays) || !bytes.Equal(content(t, target), written(t, 3)) {
@@ -552,4 +554,58 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The directory is judged again directly before the rename, after the lease.
+func TestADirectoryMovedDuringASaveRefusesIt(t *testing.T) {
+	r, target := profile(t)
+	held := own(t, r)
+	must(t, held.Save(background, state(1), stored, nil))
+	directory := filepath.Dir(target)
+	var log []string
+	err := held.Save(background, state(2), stored, holder{&log, func() error { return os.Rename(directory, directory+".moved") }})
+	check(t, err, notSaved)
+	if !errors.Is(err, repo.ErrRegistryUnreadable) {
+		t.Fatal(err)
+	}
+	if got := content(t, filepath.Join(directory+".moved", fileName)); !bytes.Equal(got, written(t, 1)) {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestClosingWaitsForTheRunningSave(t *testing.T) {
+	r, target := profile(t)
+	held := own(t, r)
+	saving, finish := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	// Before the cleanup that closes the owner, which waits for the save.
+	t.Cleanup(release)
+	var log []string
+	done := make(chan error, 1)
+	go func() {
+		done <- held.Save(background, state(1), stored, holder{&log, func() error {
+			close(saving)
+			<-finish
+			return nil
+		}})
+	}()
+	<-saving
+	closed := make(chan error, 1)
+	go func() { closed <- held.Close() }()
+	select {
+	case <-closed:
+		t.Fatal("given up during a save")
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Nobody else gets the directory meanwhile.
+	other, err := New(filepath.Dir(target))
+	must(t, err)
+	if _, busy, err := other.Own(background); !busy || err != nil {
+		t.Fatal(busy, err)
+	}
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	must(t, <-closed)
 }

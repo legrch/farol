@@ -3,6 +3,8 @@ package container
 import (
 	"context"
 	"errors"
+	"log"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,6 +28,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/ports/store"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
+	"github.com/legrch/farol/modules/task/app/services/registry"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/modules/task/app/services/source"
@@ -44,16 +47,20 @@ import (
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/modules/task/infra/intent"
+	"github.com/legrch/farol/modules/task/infra/lease"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	modelnative "github.com/legrch/farol/modules/task/infra/policy"
+	registryrepo "github.com/legrch/farol/modules/task/infra/repos/registry"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -285,6 +292,25 @@ func (a *taskArea) codexRead() *selection.Service {
 			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats)
 		}))
 	})
+}
+
+// liveTasks is the one owner of the live tasks of this run. It opens nothing
+// until the host calls task.registry.open; a launch without a state directory
+// gives it no repository, and that call is refused.
+func (a *taskArea) liveTasks(state func(func(string) error) error, buildID string) (*registry.Service, error) {
+	parts := registry.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}}
+	err := state(func(directory string) (err error) {
+		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
+		if err != nil {
+			return err
+		}
+		parts.Lease, err = lease.NewAdmission(directory, buildID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return registry.New(parts), nil
 }
 
 func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {

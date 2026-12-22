@@ -85,7 +85,9 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
 	task.ConversationURL = "https://chatgpt.com/c/a"
 	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Task{task}}))
-	r = ok(t)(r.Launch("task-1", 1))
+	r = ok(t)(ok(t)(r.Open("task-1", 1)).Launch("task-1", 1))
+	// The mark of the turn moved the task.
+	task.Lifecycle = Running
 	found, _ := r.Task("task-1")
 	if !slices.Equal(r.Live(), []Live{found}) {
 		t.Fatalf("%+v and %+v", r.Live(), found)
@@ -134,7 +136,9 @@ func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	refused(t, r, ErrRevision)(r.Pin("task-1", true))
 	refused(t, r, ErrRevision)(r.Close("task-1"))
 	refused(t, r, ErrRevision)(r.Open("task-1", 1))
-	refused(t, r, ErrRevision)(r.Launch("task-1", 1))
+	// The mark takes the last step, so the flight has none left.
+	marked := ok(t)(ok(t)(Registry{}.Restore(Stored{Revision: maxInteger - 1, Tasks: []Task{idle}})).Open("task-1", 1))
+	refused(t, marked, ErrRevision)(marked.Launch("task-1", 1))
 	// What is no change stays allowed, and so does what takes no step.
 	ok(t)(r.Rename("task-1", idle.Label))
 	ok(t)(r.SetConversation("task-1", "https://chatgpt.com/c/a"))

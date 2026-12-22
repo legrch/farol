@@ -20,6 +20,36 @@ import (
 
 var background = context.Background()
 
+// own takes the ownership for a test, which gives it up when it ends.
+func own(t *testing.T, r *Repository) repo.Owned {
+	t.Helper()
+	held, busy, err := r.Own(background)
+	if err != nil || busy {
+		t.Fatal(busy, err)
+	}
+	t.Cleanup(func() { held.Close() })
+	return held
+}
+
+// save and load are one call of a new owner, as most tests of one operation need.
+func save(r *Repository, ctx context.Context, state registry.Stored, at time.Time, hold repo.Hold) error {
+	held, _, err := r.Own(ctx)
+	if err != nil {
+		return unsaved(err)
+	}
+	defer held.Close()
+	return held.Save(ctx, state, at, hold)
+}
+
+func load(r *Repository, ctx context.Context) (registry.Stored, bool, error) {
+	held, _, err := r.Own(ctx)
+	if err != nil {
+		return registry.Stored{}, false, err
+	}
+	defer held.Close()
+	return held.Load(ctx)
+}
+
 // profile is a repository over a directory that does not exist yet.
 func profile(t *testing.T) (*Repository, string) {
 	t.Helper()
@@ -124,7 +154,7 @@ func TestTheSharedCorpus(t *testing.T) {
 			r, target := profile(t)
 			input := c.input(t)
 			place(t, target, input)
-			state, found, err := r.Load(background)
+			state, found, err := load(r, background)
 			if c.Store.Refused != nil {
 				if !errors.Is(err, repo.ErrRegistryCorrupt) || found || len(state.Tasks) != 0 {
 					t.Fatalf("%v %v %+v", found, err, state)
@@ -141,13 +171,13 @@ func TestTheSharedCorpus(t *testing.T) {
 				t.Fatalf("restore: %v", err)
 			}
 			canonical := []byte(*c.Store.Canonical)
-			if err := r.Save(background, state, at(t, canonical), nil); err != nil {
+			if err := save(r, background, state, at(t, canonical), nil); err != nil {
 				t.Fatal(err)
 			}
 			if got := content(t, target); !bytes.Equal(got, canonical) {
 				t.Fatalf("wrote\n%q\nwant\n%q", got, canonical)
 			}
-			again, _, err := r.Load(background)
+			again, _, err := load(r, background)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,7 +236,7 @@ func TestWritesWhatTypeScriptWrites(t *testing.T) {
 		"full":     {Revision: 42, Tasks: []registry.Task{pinned, unresolved}},
 	} {
 		r, target := profile(t)
-		if err := r.Save(background, state, stored, nil); err != nil {
+		if err := save(r, background, state, stored, nil); err != nil {
 			t.Fatal(name, err)
 		}
 		if got, want := content(t, target), golden(t, name); !bytes.Equal(got, want) {
@@ -226,7 +256,7 @@ func TestConstructionAndAbsence(t *testing.T) {
 	if _, err := os.Lstat(filepath.Dir(target)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("construction touched the disk", err)
 	}
-	if state, found, err := r.Load(background); found || err != nil || state.Revision != 0 || state.Tasks != nil {
+	if state, found, err := load(r, background); found || err != nil || state.Revision != 0 || state.Tasks != nil {
 		t.Fatal(state, found, err)
 	}
 	for _, made := range []string{filepath.Dir(target), filepath.Dir(filepath.Dir(target))} {
@@ -236,7 +266,125 @@ func TestConstructionAndAbsence(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(background)
 	cancel()
-	if _, _, err := r.Load(cancelled); !errors.Is(err, context.Canceled) {
+	if _, _, err := load(r, cancelled); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+// locking is a folder whose lock answers as told.
+type locking struct {
+	folder
+	asked, closed *int
+	busy          int
+	err           error
+}
+
+func (l locking) lock() (bool, error) {
+	*l.asked++
+	if l.err != nil {
+		return false, l.err
+	}
+	return *l.asked <= l.busy, nil
+}
+
+func (l locking) close() error {
+	*l.closed++
+	return l.folder.close()
+}
+
+func locked(r *Repository, busy int, err error) (asked, closed *int) {
+	asked, closed = new(int), new(int)
+	r.open = func(directory string) (folder, error) {
+		held, failure := openFolder(directory)
+		if failure != nil {
+			return nil, failure
+		}
+		return locking{held, asked, closed, busy, err}, nil
+	}
+	return asked, closed
+}
+
+func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
+	first, target := profile(t)
+	second, err := New(filepath.Dir(target))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := own(t, first)
+	// The lock is on the directory: there is no file of its own.
+	if entries := names(t, target); len(entries) != 0 {
+		t.Fatal(entries)
+	}
+	if other, busy, err := second.Own(background); other != nil || !busy || err != nil {
+		t.Fatal(other, busy, err)
+	}
+	must(t, held.Save(background, state(1), stored, nil))
+	must(t, held.Close())
+	must(t, held.Close())
+	next := own(t, second)
+	got, found, err := next.Load(background)
+	if err != nil || !found || got.Revision != 1 {
+		t.Fatal(got, found, err)
+	}
+	// The former owner can do nothing any more.
+	if _, _, err := held.Load(background); !errors.Is(err, errClosed) || !errors.Is(err, repo.ErrRegistryUnreadable) {
+		t.Fatal(err)
+	}
+	check(t, held.Save(background, state(2), stored, nil), notSaved)
+	check(t, held.Confirm(background, state(1), nil), unsure)
+	if !bytes.Equal(content(t, target), written(t, 1)) {
+		t.Fatal("changed after close")
+	}
+}
+
+func TestABusyDirectoryIsAskedAFewTimes(t *testing.T) {
+	r, _ := profile(t)
+	asked, closed := locked(r, attempts-1, nil)
+	held := own(t, r)
+	if *asked != attempts || *closed != 0 || attempts != 4 {
+		t.Fatal(*asked, *closed)
+	}
+	held.Close()
+	asked, closed = locked(r, attempts, nil)
+	if other, busy, err := r.Own(background); other != nil || !busy || err != nil || *asked != attempts || *closed != 1 {
+		t.Fatal(busy, err, *asked, *closed)
+	}
+	asked, closed = locked(r, 0, fault)
+	if other, busy, err := r.Own(background); other != nil || busy || !errors.Is(err, fault) || *asked != 1 || *closed != 1 {
+		t.Fatal(busy, err, *asked, *closed)
+	}
+	cancelled, cancel := context.WithCancel(background)
+	cancel()
+	asked, _ = locked(r, attempts, nil)
+	if _, _, err := r.Own(cancelled); !errors.Is(err, context.Canceled) || *asked != 0 {
+		t.Fatal(err, *asked)
+	}
+}
+
+// A directory that was moved away, or replaced, keeps its lock and its file:
+// writing there would be lost, so nothing is written anywhere.
+func TestAnOwnerWhoseDirectoryIsNoLongerNamedSavesNothing(t *testing.T) {
+	for name, replaced := range map[string]bool{"moved away": false, "replaced": true} {
+		t.Run(name, func(t *testing.T) {
+			r, target := profile(t)
+			held := own(t, r)
+			must(t, held.Save(background, state(1), stored, nil))
+			directory := filepath.Dir(target)
+			must(t, os.Rename(directory, directory+".moved"))
+			if replaced {
+				must(t, os.Mkdir(directory, 0o700))
+			}
+			check(t, held.Save(background, state(2), stored, nil), notSaved)
+			check(t, held.Confirm(background, state(1), nil), unsure)
+			if _, _, err := held.Load(background); err == nil {
+				t.Fatal("read from a directory nobody names")
+			}
+			if got := content(t, filepath.Join(directory+".moved", fileName)); !bytes.Equal(got, written(t, 1)) {
+				t.Fatalf("%s", got)
+			}
+			if replaced && len(names(t, target)) != 0 {
+				t.Fatal(names(t, target))
+			}
+		})
 	}
 }
