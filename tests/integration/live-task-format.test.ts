@@ -141,8 +141,8 @@ async function read(value: Case): Promise<Found> {
 
 describe("live-tasks.json corpus", () => {
   it("holds every case, in strings a reader in any language can decode", () => {
-    expect(corpus.cases).toHaveLength(167);
-    expect(new Set(corpus.cases.map(({ name }) => name)).size).toBe(167);
+    expect(corpus.cases).toHaveLength(188);
+    expect(new Set(corpus.cases.map(({ name }) => name)).size).toBe(188);
     expect(JSON.stringify(corpus)).not.toMatch(
       /(?<!\\)\\ud[89a-f][0-9a-f]{2}/u,
     );

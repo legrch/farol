@@ -111,6 +111,16 @@ func TestAddressKeepsTheTextAndRefusesWhatNoBrowserParses(t *testing.T) {
 		"file://":                      "file://",
 		"\x01https://a.com":            "\x01https://a.com",
 		"https:////x?y#z":              "https:////x?y#z",
+		"https://user:pass@a.com:8/":   "https://user:pass@a.com:8/",
+		"http://a.com:":                "http://a.com:",
+		"http://a.com:000080":          "http://a.com:000080",
+		"wss://a.com:65535":            "wss://a.com:65535",
+		"http://[::1]":                 "http://[::1]",
+		"http://[1:2::3]:80/x":         "http://[1:2::3]:80/x",
+		"http://[::ffff:1.2.3.4]:":     "http://[::ffff:1.2.3.4]:",
+		"http://%41.com":               "http://%41.com",
+		"http://a_b-c~!$&'()*+,;=.com": "http://a_b-c~!$&'()*+,;=.com",
+		"foo://a b:x[":                 "foo://a b:x[",
 	} {
 		if got, ok := address(value); !ok || got != want {
 			t.Errorf("%q: %q %v", value, got, ok)
@@ -119,6 +129,12 @@ func TestAddressKeepsTheTextAndRefusesWhatNoBrowserParses(t *testing.T) {
 	for _, value := range []string{
 		" ", "/c/0123", "chatgpt.com", "1a:x", ":x", "a b:x", "https:", "http://", "https://:80", "https://user@",
 		"https://chat gpt.com/", `ws:\\a b\c`, "ftp://?a", "https://\xff",
+		"http://a.com:x", "http://a.com:8a", "http://a.com:-1", "HTTP://a.com:65536",
+		"http://a.com:0000000000000000000065536", "http://a:1:2", "http://a<b", "http://a>b", "http://a^b",
+		"http://a|b", "http://a[b", "http://a]b", "http://a%b", "http://a%2", "http://a%zz", "http://a%20b",
+		"http://a%2fb", "http://a\x01b", "http://a\x7fb", "http://[::1", "http://[]", "http://[g::]",
+		"http://[1.2.3.4]", "http://[1::2::3]", "http://[00001::]", "http://[::1.02.3.4]", "http://[fe80::1%eth0]",
+		"http://[::1]x", "http://[::1]:x", "http://[::1]:65536",
 	} {
 		if got, ok := address(value); ok {
 			t.Errorf("%q accepted as %q", value, got)

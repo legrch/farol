@@ -1,6 +1,10 @@
 package registry
 
-import "strings"
+import (
+	"encoding/hex"
+	"net/netip"
+	"strings"
+)
 
 const (
 	identifierLimit = 120
@@ -203,9 +207,12 @@ func (t Task) normalized() (Task, error) {
 }
 
 // address returns the stored form of a conversation URL, empty for none. It
-// refuses only what a browser's URL parser is certain to refuse: text without a
-// scheme, and a web address without a host or with a space in it. Full parsing
-// stays at the boundary that takes the URL from a page.
+// refuses only what the file's reader, a browser's URL parser, surely refuses:
+// text without a scheme, and a web address whose host or port cannot be parsed.
+// It stays looser about the rest: what IDNA refuses in a non-ASCII or "xn--"
+// host, a host ending in a number that is no IPv4 address, and everything
+// about other schemes, "file" included. The wire adapter validates new
+// addresses with the browser parser, so a file never gets such a value from us.
 func address(value string) (string, bool) {
 	if value == "" {
 		return "", true
@@ -225,12 +232,61 @@ func address(value string) (string, bool) {
 		if end := strings.IndexAny(authority, `/\?#`); end >= 0 {
 			authority = authority[:end]
 		}
-		host := authority[strings.LastIndex(authority, "@")+1:]
-		if host == "" || host[0] == ':' || strings.Contains(host, " ") {
+		if !endpoint(authority[strings.LastIndex(authority, "@")+1:]) {
 			return "", false
 		}
 	}
 	return kept, true
+}
+
+// endpoint reports whether the host and port of a web address parse.
+func endpoint(value string) bool {
+	if literal, bracketed := strings.CutPrefix(value, "["); bracketed {
+		inside, after, closed := strings.Cut(literal, "]")
+		ip, err := netip.ParseAddr(inside)
+		if !closed || err != nil || !ip.Is6() || ip.Zone() != "" {
+			return false
+		}
+		number, found := strings.CutPrefix(after, ":")
+		return (after == "" || found) && port(number)
+	}
+	name, number, _ := strings.Cut(value, ":")
+	return host(name) && port(number)
+}
+
+// port is empty, or digits for at most 65535.
+func port(value string) bool {
+	number := 0
+	for _, digit := range []byte(value) {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+		if number = number*10 + int(digit-'0'); number > 65535 {
+			return false
+		}
+	}
+	return true
+}
+
+// host reports a name with none of the characters the URL standard forbids in a
+// domain, which it looks for after percent-decoding.
+func host(value string) bool {
+	if value == "" {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b == '%' && i+2 < len(value) {
+			if decoded, err := hex.DecodeString(value[i+1 : i+3]); err == nil {
+				b = decoded[0]
+				i += 2
+			}
+		}
+		if b <= ' ' || b == 0x7F || strings.IndexByte(`#%/:<>?@[\]^|`, b) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func named(scheme string) bool {
