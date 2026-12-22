@@ -102,7 +102,9 @@ unsettled.
 A Follow that was admitted and never queued does not keep its conversation:
 another Follow of the same predecessor takes its place, and the replaced turn can
 no longer be queued. Its exact replay keeps the creator's error. A restart holds
-no latest turn of its own and continues from the last completed predecessor.
+no latest turn of its own and continues from the last completed predecessor. The
+replaced turn stays registered without a result, so it still blocks a clean
+retirement of its owner.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
