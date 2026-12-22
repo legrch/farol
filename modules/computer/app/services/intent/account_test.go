@@ -88,6 +88,9 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		"late cancel": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop
 		}, "read_intent_account_unconfirmed", true, true},
+		"cancel at the last fence": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
+			w.hooks["approve-0"] = func() { w.hooks["active"] = stop }
+		}, "read_intent_account_unconfirmed", true, true},
 		"late withdrawal": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.hooks["approve-0"] = func() { w.active = false }
 		}, "read_intent_account_unconfirmed", true, true},
