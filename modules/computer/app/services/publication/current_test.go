@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -82,5 +85,65 @@ func TestHoldEffectsRunsUnderTheEffectsGate(t *testing.T) {
 	}
 	if mutexHeld(&h.effects) {
 		t.Fatal("effects left held")
+	}
+}
+
+// Every read of the record is a copy of its renewed approval too: a reader
+// that changes what it was handed changes nothing in the root.
+func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
+	for name, read := range map[string]func(*testing.T, *harness) *Known{
+		"snapshot": func(t *testing.T, h *harness) *Known {
+			out, err := h.svc.Snapshot(context.Background(), SnapshotQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out.Known
+		},
+		"current": func(t *testing.T, h *harness) *Known {
+			var known *Known
+			if _, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(c Current) error {
+				known = c.Known
+				return nil
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			return known
+		},
+		"held": func(t *testing.T, h *harness) *Known {
+			h.state.Lock()
+			defer h.state.Unlock()
+			out, err := h.svc.Held(context.Background(), HeldQuery{State: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out.Known
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			h.svc.known.Approval.Capabilities = []authority.Capability{authority.List}
+			h.svc.known.Approval.Workspaces = []authority.ApprovedWorkspace{{WorkspaceID: "work", GitMetadata: &authority.GitMetadata{GitDirectory: "/work/.git"}}}
+			stored := h.svc.known.Approval.Clone()
+			h.owner = func(n int) (port.ApprovalStatus, *authority.Approval) {
+				out := stored.Clone()
+				if n == 2 {
+					out = h.renewed[0].Clone()
+				}
+				return port.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
+			}
+			if _, err := h.svc.Refresh(context.Background(), RefreshCommand{}); err != nil {
+				t.Fatal(err)
+			}
+			first := read(t, h)
+			first.Current.Generation = 99
+			first.Current.ExpiresAt = first.Current.ExpiresAt.Add(time.Hour)
+			first.Current.Capabilities[0] = authority.Write
+			first.Current.Workspaces[0].GitMetadata.GitDirectory = "/other"
+			second := read(t, h)
+			if second.Current == first.Current || second.Current.Generation != 3 || !second.Current.ExpiresAt.Equal(renewalNow.Add(authority.TaskGrantLifetime)) ||
+				second.Current.Capabilities[0] != authority.List || second.Current.Workspaces[0].GitMetadata.GitDirectory != "/work/.git" {
+				t.Fatalf("a reader changed the record: %+v", *second.Current)
+			}
+		})
 	}
 }
