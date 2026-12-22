@@ -118,7 +118,7 @@ export function assembleQuit(ports: QuitPorts): void {
   // insist on a private regular file with no symlink standing in for it.
   //
   // S35-TA-8: that discipline now lives in `quit/store.ts`, where it
-  // can be tested. The version here claimed parity with `task/store.ts`
+  // can be tested. The version here claimed parity with the live-task writer
   // in a comment while skipping three of the things the store does — the
   // private-root check, the replaceable-target check and the directory sync
   // after the rename — and nothing could catch that, because `main.ts` exports

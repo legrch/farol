@@ -11,8 +11,8 @@ import {
 
 // S35-TA-8: the durable write of the quit receipt.
 //
-// `main.ts` claimed this write "earns that the same way `task/store.ts`
-// does", and it did not. The store validates its root is a private directory
+// `main.ts` claimed this write "earns that the same way the live-task writer
+// does", and it did not. That writer validates its root is a private directory
 // this user owns, refuses to rename over a target that is not a private
 // regular file, and fsyncs the directory after the rename so the rename
 // itself survives a crash. The version in `main.ts` did none of those three.

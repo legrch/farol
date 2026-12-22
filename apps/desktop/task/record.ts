@@ -1,22 +1,20 @@
 import { z } from "zod";
 import type { ProductTaskSchema } from "../../../src/modules/chat/contract/product-task";
 
-// The record shape `live-tasks.json` has on disk, owned here and nowhere
-// else. `PrivateLiveTaskStore` (task/store.ts) parses and writes it;
-// the promotion reader (`tooling/promotion-obligations.mjs`) validates the
-// same file against the same definition before deciding whether anything
-// is still running. Until this module existed the reader carried a
-// hand-mirrored copy of the store's private schema, which is exactly the
-// kind of duplicate that drifts.
+// The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
+// Go registry (`modules/task/infra/repos/registry`) parses and writes the
+// file; the promotion reader (`tooling/promotion-obligations.mjs`) validates
+// it against this definition before deciding whether anything is still
+// running. The two are held to one corpus
+// (`tests/fixtures/live-task-registry-corpus.json`).
 //
 // Plain module by design: no class, no parameter properties, no enum, so
 // Node's unflagged type stripping can load it from the `.mjs` CLI. It also
 // carries no runtime import of `product-task.ts`: Node needs a full
 // specifier for that (`../../modules/chat/contract/product-task.ts`) and
 // `tsc` refuses `.ts` extensions under this project's options, so the task
-// schema is a parameter instead. Both consumers pass the one exported
-// `ProductTaskSchema`, so both build the identical record schema from the
-// identical input; the type-only import above is erased by tsc and by
+// schema is a parameter instead. The caller passes the exported
+// `ProductTaskSchema`; the type-only import above is erased by tsc and by
 // Node's type stripping alike.
 
 export const LIVE_TASK_FILE_NAME = "live-tasks.json";

@@ -138,8 +138,7 @@ function classify<T>(
   return malformed();
 }
 
-// The exact record schema `PrivateLiveTaskStore` parses with, built from the
-// same factory and the same shared task schema the store passes in.
+// The record schema of the live-task file, over the shared task schema.
 const liveTasksRecordSchema = liveTaskRecordSchemas(ProductTaskSchema).record;
 
 function liveTasks(value: unknown) {
