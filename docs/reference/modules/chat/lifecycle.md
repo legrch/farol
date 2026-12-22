@@ -77,8 +77,10 @@ context clears an earlier positive disclosure check under the owning gate.
 
 An admitted conversation turn can fail to be queued. Its exact replay returns the
 same handle with the creator's error until an explicit queueing publishes, and
-`CHAT_LIFECYCLE_BUSY` while the creator is still queueing it. Replay queues
-nothing. After a lost journal write the owner is fenced and a replay stays
+`CHAT_LIFECYCLE_BUSY` only while the creator is still queueing it; a creator that
+gave up because another write held the owner answers
+`CHAT_LIFECYCLE_UNAVAILABLE`. An exact call that its twin overtook is a replay
+too. Replay queues nothing. After a lost journal write the owner is fenced and a replay stays
 unsettled.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go

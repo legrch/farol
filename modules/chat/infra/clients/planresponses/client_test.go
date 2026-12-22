@@ -207,11 +207,21 @@ func TestHTTPAnswerIsKnownFailureOnlyWhenItProvesRefusal(t *testing.T) {
 		body   string
 		code   inference.Code // empty means the outcome is unknown
 	}{
+		{"201 empty", 201, "", ""},
+		{"202 empty", 202, "", ""},
+		{"202 recognized", 202, limited, ""},
+		{"204 empty", 204, "", ""},
+		{"304 empty", 304, "", HTTPRejected},
 		{"400 empty", 400, "", HTTPRejected},
 		{"401 empty", 401, "", CredentialRejected},
 		{"403 page", 403, "<html>", HTTPRejected},
 		{"429 empty", 429, "", UsageLimited},
-		{"499 unrecognized", 499, unrecognized, HTTPRejected},
+		{"418 unrecognized", 418, unrecognized, HTTPRejected},
+		{"499 unrecognized", 499, unrecognized, ""},
+		{"503 conflicting keys", 503, `{"error":{"code":"server_error","Code":"rate_limit_exceeded"}}`, ""},
+		{"503 alias key", 503, `{"error":{"CODE":"rate_limit_exceeded"}}`, ""},
+		{"503 escaped alias", 503, `{"error":{"\u0043ode":"rate_limit_exceeded"}}`, ""},
+		{"503 outer alias", 503, `{"Error":{"code":"rate_limit_exceeded"}}`, ""},
 		{"408 empty", 408, "", ""},
 		{"408 recognized", 408, limited, ""},
 		{"500 empty", 500, "", ""},

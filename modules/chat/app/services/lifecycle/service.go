@@ -206,11 +206,16 @@ func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest st
 		return nil, err
 	}
 	if existing := s.handles[binding.OperationID]; existing != nil {
-		if existing.fixed != binding || existing.digest != digest || existing.closed || (conversation != nil && existing.conversation != conversation) {
-			s.deps.Gate.Unlock()
+		defer s.deps.Gate.Unlock()
+		if conversation != nil {
+			if !existing.replays(binding, digest, conversation) {
+				return nil, turn.Conflict
+			}
+			return existing, nil
+		}
+		if existing.fixed != binding || existing.digest != digest || existing.closed {
 			return nil, turn.Conflict
 		}
-		s.deps.Gate.Unlock()
 		return existing, nil
 	}
 	if conversation != nil && conversation.previous != nil && conversation.root.latest != conversation.previous {

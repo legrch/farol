@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
@@ -124,15 +125,13 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 		return nil, err
 	}
 	if h := s.handles[input.Binding.OperationID]; h != nil {
-		if h.fixed != input.Binding || h.digest != digest || h.target != target || h.conversation == nil || !sameRetained(h.conversation.retained, retained) || (h.sendAuthorization == nil) != (authorization == nil) {
-			s.deps.Gate.Unlock()
+		defer s.deps.Gate.Unlock()
+		if !h.replays(input.Binding, digest, &Conversation{target: target, sendAuthorization: authorization, retained: retained}) {
 			return nil, turn.Conflict
 		}
-		c, unqueued := h.conversation, h.unqueued
-		s.deps.Gate.Unlock()
 		// Exact known replay keeps the original guard and performs no new Send.
 		// Nothing here queues the turn, so an unqueued one is never a success.
-		return c, unqueued
+		return h.conversation, h.unqueued
 	}
 	s.deps.Gate.Unlock()
 	c := &Conversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization, retained: retained}
@@ -145,6 +144,12 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 	if err != nil {
 		return nil, err
 	}
+	if h.conversation != c {
+		// An exact twin admitted this turn after the lookup above. It queues it.
+		s.deps.Gate.Lock()
+		defer s.deps.Gate.Unlock()
+		return h.conversation, h.unqueued
+	}
 	if err := retained.current(ctx); err != nil {
 		return c, s.keepUnqueued(h, err)
 	}
@@ -155,9 +160,21 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 	return c, nil
 }
 
+// replays reports whether an admission asks for exactly this handle's turn. The
+// owner's gate is held.
+func (h *Handle) replays(binding port.TurnBinding, digest string, c *Conversation) bool {
+	return h.fixed == binding && h.digest == digest && h.conversation != nil && h.target == c.target &&
+		sameRetained(h.conversation.retained, c.retained) && (h.sendAuthorization == nil) == (c.sendAuthorization == nil)
+}
+
 // keepUnqueued records the answer an exact replay repeats and returns it. A
-// queueing already published by another writer stays.
+// queueing already published by another writer stays. The creator gives up
+// here, so another write that held the owner is not reported as Busy: that
+// would promise a queueing that nobody is doing.
 func (s *Service) keepUnqueued(h *Handle, err error) error {
+	if errors.Is(err, Busy) {
+		err = Busy
+	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if h.unqueued != nil {

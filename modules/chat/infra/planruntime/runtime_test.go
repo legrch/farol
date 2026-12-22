@@ -554,22 +554,27 @@ func TestRuntimeStoresGatewayAnswersAsUnknown(t *testing.T) {
 		{503, "upstream unavailable", inference.Unknown, planresponses.TransportUnknown},
 		{504, "", inference.Unknown, planresponses.TransportUnknown},
 		{408, "", inference.Unknown, planresponses.TransportUnknown},
+		{202, "", inference.Unknown, planresponses.TransportUnknown},
+		{503, `{"error":{"code":"server_error","Code":"rate_limit_exceeded"}}`, inference.Unknown, planresponses.TransportUnknown},
 		{500, "", inference.Unknown, planresponses.TransportUnknown},
 		{503, `{"error":{"code":"rate_limit_exceeded"}}`, inference.Failed, planresponses.UsageLimited},
 		{400, "", inference.Failed, planresponses.HTTPRejected},
 	} {
 		t.Run(fmt.Sprint(v.status, v.state), func(t *testing.T) {
-			f := newFixture(t)
-			f.writer.status, f.writer.answer = v.status, v.answer
-			want := inference.Outcome{State: v.state, Code: v.code, HTTPStatus: v.status}
-			got := f.runtime.Infer(context.Background(), f.prepared)
-			if got != want || len(f.ledger.outcomes) != 1 || f.ledger.outcomes[0] != want {
-				t.Fatalf("outcome=%+v stored=%+v want=%+v", got, f.ledger.outcomes, want)
-			}
-			again := f.runtime.Infer(context.Background(), f.prepared)
-			if again.Code != inference.AlreadyReserved || f.writer.calls != 1 || f.publication.calls != 0 {
-				t.Fatalf("original HTTP retried %+v", again)
-			}
+			// The estimate expires after a second, so the body runs on virtual time.
+			synctest.Test(t, func(t *testing.T) {
+				f := newFixture(t)
+				f.writer.status, f.writer.answer = v.status, v.answer
+				want := inference.Outcome{State: v.state, Code: v.code, HTTPStatus: v.status}
+				got := f.runtime.Infer(context.Background(), f.prepared)
+				if got != want || len(f.ledger.outcomes) != 1 || f.ledger.outcomes[0] != want {
+					t.Fatalf("outcome=%+v stored=%+v want=%+v", got, f.ledger.outcomes, want)
+				}
+				again := f.runtime.Infer(context.Background(), f.prepared)
+				if again.Code != inference.AlreadyReserved || f.writer.calls != 1 || f.publication.calls != 0 {
+					t.Fatalf("original HTTP retried %+v", again)
+				}
+			})
 		})
 	}
 }

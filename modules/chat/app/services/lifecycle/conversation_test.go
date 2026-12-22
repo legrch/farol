@@ -1603,3 +1603,93 @@ func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
 		})
 	}
 }
+
+// Two exact calls can both find no turn. Whoever admits second replays the
+// first one's turn: it is not a conflict and queues nothing itself.
+func TestConversationExactCallOvertakenByItsTwinReplaysIt(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		s, b, j, _ := conversationOwner(t)
+		ctx := context.Background()
+		if full {
+			for n := range turn.MaxPending {
+				if _, err := createOn(s, ctx, input(fmt.Sprintf("queued-%d", n))); err != nil {
+					t.Fatal(n, err)
+				}
+			}
+		}
+		gate := &unlockGate{Gate: s.deps.Gate}
+		s.deps.Gate = gate
+		var twin *Conversation
+		var twinErr error
+		writes := 0
+		gate.released = func() {
+			if twin == nil {
+				twin, twinErr = createOn(s, ctx, input("1"))
+				writes = j.count()
+			}
+		}
+		c, err := createOn(s, ctx, input("1"))
+		gate.released = nil
+		if twin == nil || c != twin || err != twinErr || full != (err == turn.Capacity) || j.count() != writes || len(b.sent) != 0 {
+			t.Fatal("overtaken call did not replay its twin", c == twin, err, twinErr, j.count()-writes)
+		}
+	}
+	s, _, _, _ := conversationOwner(t)
+	gate := &unlockGate{Gate: s.deps.Gate}
+	s.deps.Gate = gate
+	raced := false
+	gate.released = func() {
+		if !raced {
+			raced = true
+			other := input("1")
+			other.Prompt = "another prompt"
+			if _, err := createOn(s, context.Background(), other); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	c, err := createOn(s, context.Background(), input("1"))
+	gate.released = nil
+	if c != nil || !errors.Is(err, turn.Conflict) {
+		t.Fatal("a different call was taken for a replay", err)
+	}
+}
+
+// Busy with a replay means its creator is still queueing. A creator that gives
+// up because another write held the owner must not leave that answer behind.
+func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
+	s, _, _, _ := conversationOwner(t)
+	ctx := context.Background()
+	other, err := createOn(s, ctx, input("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &unlockGate{Gate: s.deps.Gate}
+	s.deps.Gate = gate
+	operation := input("1").Binding.OperationID
+	var held *mutation
+	gate.released = func() {
+		h := s.handles[operation]
+		if h == nil || held != nil || s.pending != nil {
+			return
+		}
+		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+			after, err := q.Cancel(identity(other.handle.fixed), "cancel-other")
+			return port.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := createOn(s, ctx, input("1"))
+	gate.released = nil
+	if held == nil || c == nil || err != Unavailable {
+		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
+	}
+	if err := s.commit(ctx, held, true); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := createOn(s, ctx, input("1")); again != c || err != Unavailable {
+		t.Fatal("replay still promises that the turn is being queued", err)
+	}
+}

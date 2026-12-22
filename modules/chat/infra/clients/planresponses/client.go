@@ -122,7 +122,7 @@ func (c *Client) Infer(ctx context.Context, credential inference.Credential, req
 		// Only fixed categories survive; a rejected request is never reissued.
 		var named inference.Code
 		raw, readErr := io.ReadAll(io.LimitReader(response.Body, MaxFrameBytes+1))
-		if readErr == nil && len(raw) <= MaxFrameBytes && validJSON(raw) {
+		if readErr == nil && len(raw) <= MaxFrameBytes && namesFailure(raw) {
 			var failure struct {
 				Error struct {
 					Code  string `json:"code"`
@@ -284,15 +284,28 @@ func requestBody(request inference.Dispatch) ([]byte, bool) {
 	return raw, err == nil && len(raw) <= inference.MaxInputBytes
 }
 
-// A timeout or a gateway that got no answer cannot say whether the provider ran
-// the request, whatever body it carries. Any other server error says so only by
-// naming a failure this client knows.
-func provesRefusal(status int, named bool) bool {
-	switch status {
-	case http.StatusRequestTimeout, http.StatusBadGateway, http.StatusGatewayTimeout:
+// namesFailure admits an error body whose keys cannot be read two ways.
+func namesFailure(raw []byte) bool {
+	if !validJSON(raw) {
 		return false
 	}
-	return status < http.StatusInternalServerError || named
+	object, ok := exactProtocolObject(raw, "error")
+	return ok && validProtocolError(object["error"])
+}
+
+// statusClientClosed is a gateway's own note that its client left first.
+const statusClientClosed = 499
+
+// A timeout or a gateway that got no answer cannot say whether the provider ran
+// the request, whatever body it carries. An unexpected success status may even
+// say that it did. Any other server error proves a refusal only by naming a
+// failure this client knows.
+func provesRefusal(status int, named bool) bool {
+	switch status {
+	case http.StatusRequestTimeout, statusClientClosed, http.StatusBadGateway, http.StatusGatewayTimeout:
+		return false
+	}
+	return status >= http.StatusMultipleChoices && (status < http.StatusInternalServerError || named)
 }
 
 func rejectedCode(status int) inference.Code {
