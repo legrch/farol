@@ -38,7 +38,7 @@ func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing
 		t.Fatal("valid CPU profile correlation refused", err)
 	}
 	policy.matches = false
-	if _, err := s.Output(context.Background(), OutputQuery{Handle: out.Handle}); err == nil {
+	if _, err := s.Output(context.Background(), OutputCommand{Handle: out.Handle}); err == nil {
 		t.Fatal("changed profile disclosed output")
 	}
 }

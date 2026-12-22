@@ -1059,11 +1059,11 @@ func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
 	refused(t, connector.Borrow(f.owner).Publish(ctx))
 }
 
-// admitLease is one Admit of kind; a refusal returns no lease.
+// admitLease is one Admit of kind; a lease beside a refusal stays visible.
 func admitLease(ctx context.Context, s *execution.Service, kind authority.Capability) (*execution.Lease, error) {
 	out, err := s.Admit(ctx, execution.AdmitQuery{Kind: kind})
-	if err != nil {
+	if out == nil {
 		return nil, err
 	}
-	return out.Lease, nil
+	return out.Lease, err
 }

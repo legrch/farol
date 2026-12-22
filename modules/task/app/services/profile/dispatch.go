@@ -62,5 +62,11 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 	if err = selected.authority.RecheckParent(ctx, intent.Parent); err != nil {
 		return err
 	}
-	return s.available(ctx)
+	if err = s.available(ctx); err != nil {
+		return err
+	}
+	// The parent read may have waited, so the route is asked again, from memory,
+	// with nothing left to wait for before the write. The pending intention is
+	// already durable: a refusal here leaves the outcome unknown.
+	return selected.route.Sendable(intent.Action)
 }

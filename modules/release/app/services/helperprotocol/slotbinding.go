@@ -6,11 +6,16 @@ import (
 	"github.com/legrch/farol/modules/release/app/port"
 )
 
+type BuildSlotBindingQuery struct{}
+
+// BuildSlotBindingResult has nil Bytes for a request without installLocation.
+type BuildSlotBindingResult struct{ Bytes []byte }
+
 // BuildSlotBinding returns expected bytes only. Nil bytes preserve the original
 // legacy request's absent installLocation field; explicit legacy/shared requests
 // require their exact operation-slot record. The existing owner must observe
 // that record through its borrowed physical directory at every effect fence.
-func (s *Service) BuildSlotBinding(ctx context.Context, codec port.HelperSlotBindingCodec) ([]byte, error) {
+func (s *Service) BuildSlotBinding(ctx context.Context, _ BuildSlotBindingQuery) (*BuildSlotBindingResult, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -18,13 +23,13 @@ func (s *Service) BuildSlotBinding(ctx context.Context, codec port.HelperSlotBin
 		if ctx.Err() != nil {
 			return nil, failure("canceled")
 		}
-		return nil, nil
+		return &BuildSlotBindingResult{}, nil
 	}
-	if codec == nil {
+	if s.slot == nil {
 		return nil, internal()
 	}
 	value := port.HelperSlotBinding{OperationID: s.request.OperationID, InstallLocation: *s.request.InstallLocation, Source: s.request.Source, Target: s.request.Target}
-	data, err := codec.SlotBinding(value)
+	data, err := s.slot.SlotBinding(value)
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
@@ -41,5 +46,5 @@ func (s *Service) BuildSlotBinding(ctx context.Context, codec port.HelperSlotBin
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
-	return captured, nil
+	return &BuildSlotBindingResult{Bytes: captured}, nil
 }

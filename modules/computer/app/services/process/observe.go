@@ -68,7 +68,7 @@ func NewObserver(s *Service, current ObservationAuthority, workspace Observation
 	return &Observer{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline}, nil
 }
 
-func (o *Observer) Read(ctx context.Context, request OutputQuery) (*OutputResult, error) {
+func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
 	if o == nil || o.service == nil || o.current == nil || o.workspace == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"errors"
 
 	"github.com/legrch/farol/modules/release/app/port"
@@ -24,8 +25,8 @@ func New(runtime port.Runtime, clock port.Clock, gate port.StateGate) *Service {
 	return &Service{mu: gate, runtime: runtime, clock: clock, drained: drained, cancelled: make(chan struct{})}
 }
 
-type StatusRequest struct{}
-type StatusResponse struct{ View View }
+type StatusQuery struct{}
+type StatusResult struct{ View View }
 type View struct {
 	Phase            string
 	CheckedAt        *int64
@@ -37,10 +38,10 @@ type View struct {
 	RollbackVersion  string
 }
 
-func (s *Service) Status(StatusRequest) (*StatusResponse, error) {
+func (s *Service) Status(context.Context, StatusQuery) (*StatusResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return &StatusResponse{View: view(s.state.Snapshot())}, nil
+	return &StatusResult{View: view(s.state.Snapshot())}, nil
 }
 
 func (s *Service) begin(start func() bool) bool {

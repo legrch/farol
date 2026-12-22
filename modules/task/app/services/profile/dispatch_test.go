@@ -29,15 +29,19 @@ func dispatchFixture(t *testing.T, action task.Action) (*fixture, *fixtureRoute,
 	return f, route, intent
 }
 
+// The route answers from memory after the parent read, the last wait.
 func TestRecheckDispatchOrderEndsWithTheParentRead(t *testing.T) {
 	for action, want := range map[task.Action]string{
-		task.Create:   "lookup recheck current delegated-parent parent",
-		task.Continue: "lookup recheck current delegated-parent parent",
-		task.Message:  "lookup read recheck current delegated-parent parent",
+		task.Create:   "lookup recheck current delegated-parent parent sendable",
+		task.Continue: "lookup recheck current delegated-parent parent sendable",
+		task.Message:  "lookup read recheck current delegated-parent parent sendable",
 	} {
 		f, _, intent := dispatchFixture(t, action)
 		if err := f.dispatch(context.Background(), intent); err != nil {
 			t.Fatal(action, err)
+		}
+		if f.asked != action {
+			t.Fatal(action, "route asked about", f.asked)
 		}
 		if got := strings.Join(f.calls, " "); got != want {
 			t.Fatal(action, "order", got)
@@ -80,6 +84,7 @@ func TestRecheckDispatchStopsAtTheFirstRefusal(t *testing.T) {
 		{"closed-last", "lookup read recheck current delegated-parent parent", task.ErrUnavailable, func(f *fixture, _ *fixtureRoute, _ *task.Intent) {
 			f.onParent = func() { f.closed.Store(true) }
 		}},
+		{"route-unsendable", "lookup read recheck current delegated-parent parent sendable", broken, func(_ *fixture, r *fixtureRoute, _ *task.Intent) { r.errs["sendable"] = broken }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

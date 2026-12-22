@@ -446,7 +446,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 					t.Fatal("first start", out, first)
 				}
 				if mode == "incomplete-cohort" {
-					read, err := service.Output(context.Background(), processsvc.OutputQuery{Handle: "selected-child"})
+					read, err := service.Output(context.Background(), processsvc.OutputCommand{Handle: "selected-child"})
 					if err != nil || read == nil || read.State != processsvc.Unknown {
 						t.Fatal("reservation implied terminal", read, err)
 					}

@@ -303,11 +303,11 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 // open, so one operation's phases agree on a single physical tree.
 var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
 
-// admitLease is one Admit of kind; a refusal returns no lease.
+// admitLease is one Admit of kind; a lease beside a refusal stays visible.
 func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
 	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
-	if err != nil {
+	if out == nil {
 		return nil, err
 	}
-	return out.Lease, nil
+	return out.Lease, err
 }

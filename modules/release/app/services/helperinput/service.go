@@ -33,9 +33,15 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return "refused", f.Code, true
 }
 
-func (s *Service) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
-	refuse := func(code string) (port.HelperRequest, error) {
-		return port.HelperRequest{}, &Failure{Code: code}
+// ParseQuery carries the raw helper input frame.
+type ParseQuery struct{ Input []byte }
+
+// ParseResult owns its request values.
+type ParseResult struct{ Request port.HelperRequest }
+
+func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, error) {
+	refuse := func(code string) (*ParseResult, error) {
+		return nil, &Failure{Code: code}
 	}
 	if ctx == nil {
 		return refuse("unavailable")
@@ -46,10 +52,10 @@ func (s *Service) Parse(ctx context.Context, input []byte) (port.HelperRequest, 
 	if s == nil || s.decoder == nil {
 		return refuse("unavailable")
 	}
-	if len(input) < 1 || len(input) > maxInputBytes {
+	if len(query.Input) < 1 || len(query.Input) > maxInputBytes {
 		return refuse("input")
 	}
-	r, err := s.decoder.Decode(input)
+	r, err := s.decoder.Decode(query.Input)
 	if ctx.Err() != nil {
 		return refuse("canceled")
 	}
@@ -101,7 +107,26 @@ func (s *Service) Parse(ctx context.Context, input []byte) (port.HelperRequest, 
 	if r.PID < 2 || r.PID > 2147483647 || !text(r.ProcessStart, 128) || r.WaitSeconds < 1 || r.WaitSeconds > 120 || !home(r.Home) {
 		return refuse("input")
 	}
-	return r, nil
+	return &ParseResult{Request: r}, nil
+}
+
+// requests is port.HelperRequestParser over one original service.
+type requests struct{ service *Service }
+
+var _ port.HelperRequestParser = requests{}
+
+// NewRequests returns the port over a new service.
+func NewRequests(decoder port.HelperInputDecoder) port.HelperRequestParser {
+	return requests{service: New(decoder)}
+}
+
+// Parse returns the zero request beside every refusal.
+func (r requests) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
+	result, err := r.service.Parse(ctx, ParseQuery{Input: input})
+	if err != nil {
+		return port.HelperRequest{}, err
+	}
+	return result.Request, nil
 }
 
 func text(s string, max int) bool {

@@ -127,7 +127,7 @@ func TestSemanticPolicy(t *testing.T) {
 			r := valid()
 			tc.edit(&r)
 			d := &decoder{request: r}
-			got, err := New(d).Parse(context.Background(), []byte("trusted decoder fixture"))
+			got, err := parse(New(d), context.Background(), []byte("trusted decoder fixture"))
 			checkCode(t, err, tc.code)
 			if tc.code != "" && got != (port.HelperRequest{}) {
 				t.Fatal("refusal exposed partial input")
@@ -166,7 +166,7 @@ func TestClosedPredecessor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := closed()
 			tc.edit(&r)
-			_, err := New(&decoder{request: r}).Parse(context.Background(), []byte("fixture"))
+			_, err := parse(New(&decoder{request: r}), context.Background(), []byte("fixture"))
 			checkCode(t, err, tc.code)
 		})
 	}
@@ -176,45 +176,45 @@ func TestDependenciesBoundsAndCancellation(t *testing.T) {
 	d := &decoder{request: valid()}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(d).Parse(ctx, []byte("fixture"))
+	_, err := parse(New(d), ctx, []byte("fixture"))
 	checkCode(t, err, "canceled")
 	for _, raw := range [][]byte{nil, {}, make([]byte, 8193)} {
-		_, err = New(d).Parse(context.Background(), raw)
+		_, err = parse(New(d), context.Background(), raw)
 		checkCode(t, err, "input")
 	}
 	if d.calls != 0 {
 		t.Fatal("decoder called after pre-decode refusal")
 	}
 	for _, raw := range [][]byte{{'x'}, make([]byte, 8192)} {
-		_, err = New(d).Parse(context.Background(), raw)
+		_, err = parse(New(d), context.Background(), raw)
 		checkCode(t, err, "")
 	}
 	for _, s := range []*Service{nil, New(nil)} {
-		_, err = s.Parse(context.Background(), []byte("fixture"))
+		_, err = parse(s, context.Background(), []byte("fixture"))
 		checkCode(t, err, "unavailable")
 	}
-	_, err = New(d).Parse(nil, []byte("fixture"))
+	_, err = parse(New(d), nil, []byte("fixture"))
 	checkCode(t, err, "unavailable")
 	ctx, cancel = context.WithCancel(context.Background())
 	d.after = cancel
-	_, err = New(d).Parse(ctx, []byte("fixture"))
+	_, err = parse(New(d), ctx, []byte("fixture"))
 	checkCode(t, err, "canceled")
 	ctx, cancel = context.WithCancel(context.Background())
 	d.after = cancel
 	d.err = errors.New("private input /Users/secret")
-	_, err = New(d).Parse(ctx, []byte("fixture"))
+	_, err = parse(New(d), ctx, []byte("fixture"))
 	checkCode(t, err, "canceled")
 	d.after = nil
-	_, err = New(d).Parse(context.Background(), []byte("fixture"))
+	_, err = parse(New(d), context.Background(), []byte("fixture"))
 	checkCode(t, err, "input")
 }
 
 func TestResultsOwnOptionalValues(t *testing.T) {
 	d := &decoder{request: closed()}
 	s := New(d)
-	a, err := s.Parse(context.Background(), []byte("fixture"))
+	a, err := parse(s, context.Background(), []byte("fixture"))
 	checkCode(t, err, "")
-	b, err := s.Parse(context.Background(), []byte("fixture"))
+	b, err := parse(s, context.Background(), []byte("fixture"))
 	checkCode(t, err, "")
 	*a.InstallLocation = "legacy"
 	a.Predecessor.Kind = "changed"
@@ -252,5 +252,30 @@ func TestFailureClassifiesForTheUpdater(t *testing.T) {
 		if c.f.UpdaterUnknown() != c.unknown || code != c.code || ok != c.ok || (ok && phase != "refused") || (!ok && phase != "") {
 			t.Fatalf("%s: unknown %v refusal %q %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok)
 		}
+	}
+}
+
+func parse(s *Service, ctx context.Context, input []byte) (port.HelperRequest, error) {
+	result, err := s.Parse(ctx, ParseQuery{Input: input})
+	if (result == nil) == (err == nil) {
+		panic("parse result and error disagree")
+	}
+	if err != nil {
+		return port.HelperRequest{}, err
+	}
+	return result.Request, nil
+}
+
+// The protocol owners read this service only through port.HelperRequestParser.
+func TestRequestsParserForwardsTheOriginalOutcome(t *testing.T) {
+	parser := NewRequests(&decoder{request: valid()})
+	got, err := parser.Parse(context.Background(), []byte("fixture"))
+	if err != nil || got != valid() {
+		t.Fatal(got, err)
+	}
+	got, err = parser.Parse(context.Background(), nil)
+	checkCode(t, err, "input")
+	if got != (port.HelperRequest{}) {
+		t.Fatal("a refusal carried a request", got)
 	}
 }

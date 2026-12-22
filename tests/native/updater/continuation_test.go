@@ -56,7 +56,7 @@ func TestClosedHelperShouldContinueOnlyAfterTheExactReadyFrame(t *testing.T) {
 
 func closedHelperReadyFrame(t *testing.T, requestBytes []byte) []byte {
 	t.Helper()
-	protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), requestBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

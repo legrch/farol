@@ -357,7 +357,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 						t.Fatal("capture exposed the child's retained byte slices")
 					}
 				}
-				if out, err := f.s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := f.s.Output(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted public execution READ", err)
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
@@ -367,7 +367,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 					t.Fatal(err)
 				}
 				read.revoked = true
-				if out, err := observer.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
+				if out, err := observer.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
 				}
 				if out, err := f.s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
@@ -379,7 +379,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if out, err := originalObserver.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := originalObserver.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted Task/Chat observation", err)
 				}
 			})
@@ -549,7 +549,7 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 			case "pending-start":
 				f.s.pending = true
 			}
-			if out, err := f.s.capture(ctx); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
+			if out, err := f.s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{}); out != nil || err == nil || f.s.terminal || f.child.cancels != 0 {
 				t.Fatal("pending/uncertain cancellation or late context escaped", err)
 			}
 			wantReads := 0

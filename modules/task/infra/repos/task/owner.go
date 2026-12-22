@@ -5,6 +5,7 @@ package task
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -32,7 +33,26 @@ type Owner struct {
 	issued      bool
 	version     uint64
 	closedEpoch uint64
+	// seen is the published copy of binding and closedEpoch, for the one reader
+	// that must not wait for the gate.
+	seen atomic.Pointer[standing]
 }
+
+type standing struct {
+	binding     task.AdmissionBinding
+	closedEpoch uint64
+}
+
+// change takes the gate for a writer of binding or closedEpoch. Its release
+// republishes both before the gate is free again.
+func (o *Owner) change() (release func()) {
+	o.gate.Lock()
+	return func() {
+		o.seen.Store(&standing{o.binding, o.closedEpoch})
+		o.gate.Unlock()
+	}
+}
+
 type Route struct {
 	owner   *Owner
 	binding task.AdmissionBinding
@@ -94,8 +114,7 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*port.CurrentBindi
 // as an already positive projection. An old route cannot fence a newer turn.
 func (r *Route) Fence() {
 	o := r.owner
-	o.gate.Lock()
-	defer o.gate.Unlock()
+	defer o.change()()
 	if o.binding != (task.AdmissionBinding{}) && o.binding != r.binding {
 		return
 	}
@@ -109,10 +128,29 @@ func (r *Route) Fence() {
 		o.closedEpoch = r.binding.TaskEpoch
 	}
 }
+
+// Sendable takes no lock and does no IO: a wait here would let the parent be
+// withdrawn or the journal fenced after both were last asked. It reads what the
+// last writer published, which only irreversible changes move, so a write in
+// flight does not refuse. The journal's flag is read last.
+func (r *Route) Sendable(action task.Action) error {
+	seen := r.owner.seen.Load()
+	if seen == nil || seen.binding != r.binding {
+		return task.ErrUnavailable
+	}
+	// An admitted cancellation is sent over its own fenced or revoked turn:
+	// withheld, it stays pending while the provider keeps running.
+	if action != task.Cancel && r.binding.TaskEpoch <= seen.closedEpoch {
+		return task.ErrState
+	}
+	if r.owner.store.Fenced() {
+		return task.ErrUnavailable
+	}
+	return nil
+}
 func (r *Route) begin(launch, revoke, requireActive bool) (uint64, error) {
 	o := r.owner
-	o.gate.Lock()
-	defer o.gate.Unlock()
+	defer o.change()()
 	if o.version == ^uint64(0) {
 		o.state = unavailable
 		o.issued = false
@@ -144,8 +182,7 @@ func (r *Route) begin(launch, revoke, requireActive bool) (uint64, error) {
 }
 func (r *Route) published(version uint64, state task.AdmissionState, launch bool) bool {
 	o := r.owner
-	o.gate.Lock()
-	defer o.gate.Unlock()
+	defer o.change()()
 	if o.version != version || o.binding != r.binding || (state == task.AdmissionActive && r.binding.TaskEpoch <= o.closedEpoch) {
 		return false
 	}

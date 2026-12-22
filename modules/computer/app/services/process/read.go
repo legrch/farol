@@ -2,7 +2,7 @@ package process
 
 import "context"
 
-type OutputQuery struct {
+type OutputCommand struct {
 	Handle                     string
 	StdoutOffset, StderrOffset uint64
 }
@@ -37,7 +37,7 @@ func validObservation(o *Observation, handle string, w Window) bool {
 		return false
 	}
 }
-func (s *Service) Output(ctx context.Context, request OutputQuery) (*OutputResult, error) {
+func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
 	if s == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -46,7 +46,7 @@ func (s *Service) Output(ctx context.Context, request OutputQuery) (*OutputResul
 
 // Both readers retain the SAME child and sticky fences. The guard is selected
 // internally by the service/observer, never supplied in a request body.
-func (s *Service) read(ctx context.Context, request OutputQuery, current func(context.Context, func() error) error) (*OutputResult, error) {
+func (s *Service) read(ctx context.Context, request OutputCommand, current func(context.Context, func() error) error) (*OutputResult, error) {
 	s.gate.Lock()
 	child, handle := s.child, s.handle
 	s.gate.Unlock()
