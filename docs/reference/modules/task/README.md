@@ -57,7 +57,9 @@ owner per Task ID, the original lazy clients, the recheck before a dispatch
 writes, the slot of the one selected read, turn selection with completed
 follow-up, and close. It reaches the journal, the client and the Chat parent
 through passive `app/ports` values; composition only constructs it. It also owns
-the [workflow](infra/workflow.md) captured over turns it already selected.
+the [workflow](infra/workflow.md) captured over turns it already selected. A
+selection that opens a client and then does not register it closes that client
+once; a failed close is reported by the lifetime's close.
 
 ## Live task file and promotion lease
 

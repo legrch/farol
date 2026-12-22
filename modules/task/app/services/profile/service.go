@@ -46,6 +46,9 @@ type Service struct {
 	read      *slot
 	closeDone chan struct{}
 	closeErr  error
+	// unclosed keeps the failed closes of clients that were never registered,
+	// for Close to report with the others.
+	unclosed []error
 }
 
 type owned struct {

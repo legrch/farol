@@ -117,9 +117,14 @@ func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, erro
 type fixtureClient struct {
 	f   *fixture
 	err error
+	// closes counts the calls; abandoned records one whose context was over.
+	closes    int
+	abandoned bool
 }
 
-func (c *fixtureClient) Close(context.Context) error {
+func (c *fixtureClient) Close(ctx context.Context) error {
+	c.closes++
+	c.abandoned = ctx.Err() != nil
 	c.f.events = append(c.f.events, "client")
 	return c.err
 }
