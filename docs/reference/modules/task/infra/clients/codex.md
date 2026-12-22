@@ -84,6 +84,11 @@ closing this reader. A proved metadata refusal before any client claim remains
 sticky for reads but does not itself prevent known resource cleanup. Opening,
 claimed-client, physical release and late-exit uncertainty still block cleanup.
 Scratch closure releases only original descriptors and retains every directory.
+The scratch owner's qualified device and inode travel with its path, and the
+native boundary compares them on every verification, including the first one and
+the one before launch, before and after it hashes the executable. The client
+still starts by path, so a swap by the same user between the last check and the
+start itself is not detected.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`

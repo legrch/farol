@@ -66,12 +66,11 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	if err != nil || !st.IsDir() {
 		return task.ErrIdentity
 	}
-	st, n, err := metadata(s.ScratchRoot)
-	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) {
-		return task.ErrIdentity
+	identities["scratch"], err = scratchIdentity(s)
+	if err != nil {
+		return err
 	}
-	identities["scratch"] = identity(n)
-	st, n, err = metadata(s.SocketPath)
+	st, n, err := metadata(s.SocketPath)
 	if err != nil || st.Mode()&os.ModeSocket == 0 || n.Uid != uint32(os.Getuid()) {
 		return task.ErrIdentity
 	}
@@ -117,6 +116,10 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	if err != nil || !os.SameFile(st, after) || after.Size() != st.Size() || after.ModTime() != st.ModTime() || after.Mode() != st.Mode() {
 		return task.ErrIdentity
 	}
+	// Hashing takes a while; the directory the client starts in is checked again.
+	if again, err := scratchIdentity(s); err != nil || again != identities["scratch"] {
+		return task.ErrIdentity
+	}
 	for key, id := range identities {
 		if existing, ok := b.identities[key]; ok && existing != id {
 			return task.ErrIdentity
@@ -128,6 +131,18 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	b.identities = identities
 	return nil
 }
+
+// scratchIdentity compares the qualified identity every time, so a directory
+// swapped in before the first verification never becomes the boundary's baseline.
+func scratchIdentity(s Selection) (string, error) {
+	st, n, err := metadata(s.ScratchRoot)
+	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) ||
+		(s.ScratchDevice != 0 || s.ScratchInode != 0) && (uint64(n.Dev) != s.ScratchDevice || n.Ino != s.ScratchInode) {
+		return "", task.ErrIdentity
+	}
+	return identity(n), nil
+}
+
 func identity(n *syscall.Stat_t) string {
 	return strconv.FormatUint(uint64(n.Dev), 10) + ":" + strconv.FormatUint(n.Ino, 10)
 }
@@ -139,6 +154,7 @@ type nativeProcess struct {
 	stderr   io.ReadCloser
 	once     sync.Once
 	done     chan struct{}
+	exited   bool // The child's own exit was observed; written before done closes.
 	closeErr error
 }
 
@@ -174,7 +190,12 @@ func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, erro
 		return nil, task.ErrUnavailable
 	}
 	p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(p.done) }()
+	go func() {
+		_ = cmd.Wait()
+		// A failed wait leaves no state: the collector ended, not the child.
+		p.exited = cmd.ProcessState != nil && cmd.ProcessState.Pid() == cmd.Process.Pid
+		close(p.done)
+	}()
 	// Discard diagnostics, with a finite lifetime/output bound. No profile,
 	// auth, stdout payload or raw native stderr is returned to the caller.
 	go func() {
@@ -208,6 +229,9 @@ func (p *nativeProcess) Close() error {
 func (p *nativeProcess) Wait(ctx context.Context) error {
 	select {
 	case <-p.done:
+		if !p.exited {
+			return task.ErrUnknown
+		}
 		return nil
 	case <-ctx.Done():
 		return task.ErrUnknown

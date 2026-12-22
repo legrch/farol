@@ -17,8 +17,10 @@ import (
 type PublishedCodexReadSource struct {
 	Current             *ComputerIngress
 	HostID, ScratchRoot string
-	Verifier            codexclient.SelectionVerifier
-	Now                 func() time.Time
+	// The identity the scratch owner qualified for ScratchRoot.
+	ScratchDevice, ScratchInode uint64
+	Verifier                    codexclient.SelectionVerifier
+	Now                         func() time.Time
 }
 
 // One slot seals the source and exact reference for the profile lifetime. The
@@ -38,7 +40,8 @@ func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input Publis
 	if err := p.available(ctx); err != nil {
 		return nil, err
 	}
-	if input.Current == nil || input.Current.peer != p.peer || input.Current.ownerID != p.owner {
+	// A selected read always has a qualified scratch: no identity, no read.
+	if input.ScratchDevice == 0 || input.ScratchInode == 0 || input.Current == nil || input.Current.peer != p.peer || input.Current.ownerID != p.owner {
 		return nil, task.ErrIdentity
 	}
 	snapshot, ref, err := input.Current.currentCodexReadAuthority(ctx, input.HostID, input.ScratchRoot)
@@ -49,6 +52,7 @@ func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input Publis
 		return nil, task.ErrIdentity
 	}
 	selected := taskReadSelection(snapshot.Selection.Binding, ref)
+	snapshot = snapshot.WithScratchIdentity(input.ScratchDevice, input.ScratchInode)
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
 		if err := p.available(ctx); err != nil {
 			return codexclient.AuthoritySnapshot{}, err
@@ -63,7 +67,7 @@ func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input Publis
 		if exact != ref {
 			return codexclient.AuthoritySnapshot{}, task.ErrIdentity
 		}
-		return current, nil
+		return current.WithScratchIdentity(input.ScratchDevice, input.ScratchInode), nil
 	}
 	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
 		Selected: snapshot, ReadCurrent: read, Verifier: input.Verifier, Now: input.Now,

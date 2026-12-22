@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -481,5 +482,60 @@ func TestSelectedThreadReadMissingInputsAndCancelledCall(t *testing.T) {
 	readFailureCode(t, err, "TASK_REQUEST_CANCELLED")
 	if calls.Load() != 0 || f.launches.Load() != 0 {
 		t.Fatal("cancelled read called recheck/provider")
+	}
+}
+
+type publishedReader func(context.Context, selectedthread.Request) (*selectedthread.Response, error)
+
+func (f publishedReader) Read(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+	return f(ctx, in)
+}
+
+func TestSelectedPortCarriesEveryPublishedValue(t *testing.T) {
+	published := &selectedthread.Response{
+		Selection: selectedthread.Selection{Binding: control.Binding{Provider: control.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
+			Project:    control.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
+			Writer:     control.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},
+			ModelAlias: "alias", Model: "model", Effort: "effort", ConfigDigest: "digest"},
+			Reference: control.Reference{SessionID: "session", ThreadID: "thread", TurnID: "turn", InvocationID: "invocation"}},
+		Lifecycle: control.Completed, Text: "text", Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history", Retained: true,
+	}
+	for _, include := range []bool{false, true} {
+		got, err := SelectedPort(publishedReader(func(_ context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+			if in.IncludeResult != include {
+				t.Fatal("result opt-in was lost")
+			}
+			return published, nil
+		})).ReadSelected(context.Background(), include)
+		want := &port.SelectedThread{
+			Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
+				Project:    task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
+				Writer:     task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},
+				ModelAlias: "alias", Model: "model", Effort: "effort", ConfigDigest: "digest"},
+			Reference: task.Reference{SessionID: "session", ThreadID: "thread", TurnID: "turn", InvocationID: "invocation"},
+			Lifecycle: task.Completed, Text: "text", Source: "stored", Snapshot: "non_atomic", ResultEvidence: "provider_history", Retained: true,
+		}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal("published value was lost", got, err)
+		}
+	}
+}
+
+func TestSelectedPortKeepsFailuresAndAbsence(t *testing.T) {
+	if SelectedPort(nil) != nil {
+		t.Fatal("no reader became a port")
+	}
+	failure := &selectedthread.Failure{Code: "TASK_STATE_REFUSED"}
+	got, err := SelectedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		return &selectedthread.Response{Text: "partial"}, failure
+	})).ReadSelected(context.Background(), true)
+	if got != nil || err != failure {
+		t.Fatal("failure was replaced or disclosed data", got, err)
+	}
+	got, err = SelectedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		return nil, nil
+	})).ReadSelected(context.Background(), true)
+	if got != nil || err != nil {
+		t.Fatal("an empty answer became data or a failure", got, err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -165,6 +166,23 @@ func wireFailure(err error) (*desktop.Outcome, error) {
 	// Cancellation can follow a possible effect. It does not establish refusal.
 	return &desktop.Outcome{Status: status, Code: code}, nil
 }
+
+// SelectedOutcome answers a failed selected Codex read. It carries no data.
+func SelectedOutcome(err error) (*desktop.Outcome, error) {
+	code := selectedthread.Classify(err).Code
+	status := "unknown"
+	switch code {
+	case "TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_STATE_REFUSED":
+		status = "refused"
+	case "TASK_UNAVAILABLE":
+		status = "unavailable"
+	case "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN":
+	default:
+		code = "TASK_OBSERVATION_UNKNOWN"
+	}
+	return &desktop.Outcome{Status: status, Code: code}, nil
+}
+
 func WireOutcome(shape string, value any) (*desktop.Outcome, error) {
 	raw, err := json.Marshal(value)
 	if err != nil || ipc.ValidateJSON(raw) != nil || wire.Validate(shape, raw) != nil {

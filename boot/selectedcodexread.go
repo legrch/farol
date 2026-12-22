@@ -3,7 +3,6 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
@@ -11,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	control "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
@@ -73,17 +73,17 @@ func taskReference(r wire.TaskCodexReadSelection) control.Reference {
 func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *connectorCodexReadSeal) desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if ctx == nil || request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("TaskSelectedCodexReadRequest", request.Body) != nil {
-			return selectedCodexReadOutcome(task.ErrInvalid)
+			return delegation.SelectedOutcome(task.ErrInvalid)
 		}
 		var in wire.TaskSelectedCodexReadRequest
 		if json.Unmarshal(request.Body, &in) != nil {
-			return selectedCodexReadOutcome(task.ErrInvalid)
+			return delegation.SelectedOutcome(task.ErrInvalid)
 		}
 		// A single existing Computer read lease narrows this socket operation.
 		// It does not create a Task or Chat parent, and cannot grow after IO.
 		lease, err := slot.Attachment().route.admit(ctx, authority.Read)
 		if err != nil {
-			return selectedCodexReadOutcome(task.ErrUnavailable)
+			return delegation.SelectedOutcome(task.ErrUnavailable)
 		}
 		readCtx, cancel := context.WithDeadline(ctx, lease.Deadline())
 		defer cancel()
@@ -100,46 +100,27 @@ func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *co
 			return lease.WithSnapshot(readCtx, lease.Binding().ParticipantID, func(computerport.AccessSnapshot) error { return nil })
 		}
 		if err = check(); err != nil {
-			return selectedCodexReadOutcome(task.ErrUnavailable)
+			return delegation.SelectedOutcome(task.ErrUnavailable)
 		}
 		include := in.IncludeResult != nil && *in.IncludeResult
 		out, err := seal.source.reader.Read(readCtx, selectedthread.Request{IncludeResult: include})
 		if err != nil {
-			return selectedCodexReadOutcome(err)
+			return delegation.SelectedOutcome(err)
 		}
 		if err = check(); err != nil {
-			return selectedCodexReadOutcome(task.ErrUnavailable)
+			return delegation.SelectedOutcome(task.ErrUnavailable)
 		}
 		if out == nil {
-			return selectedCodexReadOutcome(task.ErrUnknown)
+			return delegation.SelectedOutcome(task.ErrUnknown)
 		}
 		selected := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(out.Selection.Binding), Reference: wire.TaskCodexReadSelection{ThreadId: out.Selection.Reference.ThreadID, TurnId: out.Selection.Reference.TurnID}}
 		if selected != seal.selection || out.Selection.Reference.SessionID != "" || out.Selection.Reference.InvocationID != "" || out.Retained || (!include && out.Text != "") || (out.Lifecycle != "completed" && (out.Text != "" || out.ResultEvidence != "")) || (out.Lifecycle == "completed" && out.ResultEvidence != "provider_history") {
-			return selectedCodexReadOutcome(task.ErrUnknown)
+			return delegation.SelectedOutcome(task.ErrUnknown)
 		}
 		value := wire.TaskSelectedCodexReadResponse{Selection: selected, Lifecycle: string(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot, Retained: out.Retained, ResultEvidence: out.ResultEvidence}
 		if desktop.ValidateValue("TaskSelectedCodexReadResponse", value) != nil {
-			return selectedCodexReadOutcome(task.ErrUnknown)
+			return delegation.SelectedOutcome(task.ErrUnknown)
 		}
 		return taskWireOutcome("TaskSelectedCodexReadResponse", value)
 	}}
-}
-
-func selectedCodexReadOutcome(err error) (*desktop.Outcome, error) {
-	var failure *selectedthread.Failure
-	code := nativeCodexReadFailure(err).(*selectedthread.Failure).Code
-	if errors.As(err, &failure) {
-		code = failure.Code
-	}
-	status := "unknown"
-	switch code {
-	case "TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_STATE_REFUSED":
-		status = "refused"
-	case "TASK_UNAVAILABLE":
-		status = "unavailable"
-	case "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN":
-	default:
-		code = "TASK_OBSERVATION_UNKNOWN"
-	}
-	return &desktop.Outcome{Status: status, Code: code}, nil
 }
