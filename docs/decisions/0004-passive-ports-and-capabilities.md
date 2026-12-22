@@ -199,5 +199,7 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
 | `GO_CONTRACT_SERVICE`  | A contract imports a service, capability or port of its module.                                                           |
 
-`GO_ERROR_TEXT` reads tokens, not types: it does not see a parenthesized or
-concatenated text, or a text stored by an earlier statement.
+The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
+concatenated text, or a text stored by an earlier statement. A name that hides
+the stored text or the `errors` package, and a tag-shaped string inside the type
+of a field, can be reported although the code is correct. Rename the variable then.

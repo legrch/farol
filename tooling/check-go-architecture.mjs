@@ -468,11 +468,12 @@ function variableNames(tokens, errorsName) {
   const inspect = (spec) => {
     if (spec.at(-1)?.value === ";") spec = spec.slice(0, -1);
     if (!spec.length) return;
-    const sides = splitAt(spec, "=");
+    // Only the first `=` assigns; a later one belongs to the initializer.
+    const [declared] = splitAt(spec, "=");
     const names = [spec[0].value];
     for (let k = 1; spec[k]?.value === ","; k += 2)
       names.push(spec[k + 1]?.value);
-    const values = sides.length > 1 ? splitAt(sides[1], ",") : [];
+    const values = splitAt(spec.slice(declared.length + 1), ",");
     names.forEach((name, index) => {
       if (!sentinel(values[index] ?? [], errorsName)) found.push(name);
     });
@@ -582,14 +583,18 @@ function errorCall(tokens, start, end) {
 
 // The comparison that holds the operand at [start, end), or null.
 function comparison(tokens, start, end) {
-  const operator = (k) =>
-    ["=", "!"].includes(tokens[k]?.value) && tokens[k + 1]?.value === "="
-      ? `${tokens[k].value}=`
+  const value = (k) => tokens[k]?.value;
+  const wide = (k) =>
+    ["=", "!", "<", ">"].includes(value(k)) && value(k + 1) === "="
+      ? `${value(k)}=`
       : null;
-  const after = operator(end);
-  if (after) return { operator: after, other: tokens[end + 2] };
-  const before = operator(start - 2);
-  return before ? { operator: before, other: tokens[start - 3] } : null;
+  const ordered = (k) => (["<", ">"].includes(value(k)) ? value(k) : null);
+  const after = wide(end) ?? ordered(end);
+  if (after) return { operator: after, other: tokens[end + after.length] };
+  const before = wide(start - 2) ?? ordered(start - 1);
+  return before
+    ? { operator: before, other: tokens[start - 1 - before.length] }
+    : null;
 }
 
 // The brace that opens the body of the statement whose keyword is at `k`.
@@ -679,19 +684,20 @@ function errorInlineReports(file, tokens, functions, errorsName, report) {
   const ranges = [...bodies.declared, ...bodies.literals].flatMap(({ body }) =>
     body ? [body] : [],
   );
+  // A dot import calls New without the package name.
+  const call =
+    errorsName === "." ? ["New", "("] : [errorsName, ".", "New", "("];
   for (let i = 0; i < tokens.length; i++) {
     if (
-      tokens[i].value !== errorsName ||
-      tokens[i - 1]?.value === "." ||
-      tokens[i + 1]?.value !== "." ||
-      tokens[i + 2]?.value !== "New" ||
-      tokens[i + 3]?.value !== "(" ||
+      call.some((value, k) => tokens[i + k]?.value !== value) ||
+      [".", "func", "type"].includes(tokens[i - 1]?.value) ||
       !ranges.some(([start, end]) => i >= start && i < end)
     )
       continue;
-    const argument = tokens[i + 4];
+    const argument = tokens[i + call.length];
     const literal =
-      argument?.kind === "string" && [")", ","].includes(tokens[i + 5]?.value);
+      argument?.kind === "string" &&
+      [")", ","].includes(tokens[i + call.length + 1]?.value);
     row(
       literal
         ? `errors.New(${argument.value})`

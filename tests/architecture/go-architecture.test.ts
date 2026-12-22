@@ -2510,11 +2510,16 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       inChat(
         {
           [`${repo}/journal.go`]:
-            'package repo\nimport e "errors"\nvar (\n\tErrBusy = e.New("busy")\n\tlimit = 8\n\tErrFirst, ErrSecond error = e.New(`first`), e.New(text)\n\tErrLong = e.New(\n\t\t"long",\n\t)\n\tbare error\n)\n',
+            'package repo\nimport e "errors"\nvar (\n\tErrBusy = e.New("busy")\n\tlimit = 8\n\tErrFirst, ErrSecond error = e.New(`first`), e.New(text)\n\tErrLong = e.New(\n\t\t"long",\n\t)\n\tbare error\n)\nvar known = e.New("busy") == ErrBusy\n',
         },
         "GO_PORT_SHAPE",
       ),
-    ).toEqual(["Variable ErrSecond", "Variable bare", "Variable limit"]);
+    ).toEqual([
+      "Variable ErrSecond",
+      "Variable bare",
+      "Variable known",
+      "Variable limit",
+    ]);
   });
 
   it("GO_PORT_SHAPE allows passive declarations and ignores comments and strings", () => {
@@ -2613,6 +2618,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ['if err.Error() == "a" {}', ['err.Error() == "a" in Valid']],
     ['if "a" != f.cause.Error() {}', ['f.cause.Error() != "a" in Valid']],
     ["_ = load().Error() == code", ["load().Error() == in Valid"]],
+    ['_ = err.Error() < "a"', ['err.Error() < "a" in Valid']],
+    ['_ = "a" >= err.Error()', ['err.Error() >= "a" in Valid']],
+    ['_ = "a" > err.Error()', ['err.Error() > "a" in Valid']],
     ["_ = errs[0].Error() != code", ["errs[0].Error() != in Valid"]],
     [
       "_ = err.(*Failure).Error() == code",
@@ -2654,6 +2662,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     'if strings.Contains(err.Error(), "a") == true {}',
     "switch classify(err.Error()) {\n}",
     "code = err.Error()",
+    "texts <- err.Error()",
     '// if err.Error() == "a" {}\n_ = "err.Error() == code; switch err.Error() {"',
     "_ = `if m := err.Error(); m == code {}`",
   ])("GO_ERROR_TEXT allows %s", (body) => {
@@ -2676,6 +2685,18 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       'errors.New("empty") #2',
       "errors.New(`literal`)",
     ]);
+  });
+
+  it("GO_ERROR_INLINE sees a call through a dot import", () => {
+    expect(
+      inChat(
+        {
+          "modules/chat/infra/repos/turn/turn.go":
+            'package turn\nimport . "errors"\nvar ErrBusy = New("busy")\nfunc Open() error { return New("lost") }\nfunc Read(r Reader) error { return r.New("other") }\n',
+        },
+        "GO_ERROR_INLINE",
+      ),
+    ).toEqual(['errors.New("lost")']);
   });
 
   it("GO_ERROR_INLINE allows package-level errors, tests, comments and strings", () => {
