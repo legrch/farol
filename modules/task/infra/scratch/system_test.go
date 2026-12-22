@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 // AUTHOR ONLY until the Lead releases the exclusive native lane. Do not run
 // while live09 is held for real12h. A later Lead may use a separately frozen
@@ -26,7 +26,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var taskReadScratchNative = flag.Bool("task-read-scratch-native", false, "Run Lead-owned fresh Darwin scratch retention fixtures")
+var taskReadScratchNative = flag.Bool("task-read-scratch-native", false, "Run Lead-owned fresh native scratch retention fixtures")
 
 var taskReadScratchNativeParent = flag.String("task-read-scratch-native-parent", "", "Explicit trusted canonical app.getPath(temp) parent; never HOME or cwd")
 
@@ -122,5 +122,32 @@ func TestTaskReadScratchCPUDarwinChildName(t *testing.T) {
 	}
 	if second, err := native.Name(); err != nil || second == first {
 		t.Fatal("child name repeated", first, second, err)
+	}
+}
+
+// The default native route on a disposable private parent: one real mkdir,
+// held pins, empty inventory and a release that keeps the directory.
+func TestTaskReadScratchNativeOpensAndKeepsItsDirectory(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	q := New(parent)
+	root, err := q.Open(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(root.Path) != parent || root.Mode != 0700 || root.OwnerUID != uint32(os.Geteuid()) {
+		t.Fatalf("scratch = %+v", root)
+	}
+	r, err := q.Close(context.Background(), Joined{OriginalClientExit: true, ReadHandlersDrained: true})
+	if err != nil || !r.Released || !r.Qualified || r.Child != root {
+		t.Fatal(r, err)
+	}
+	if info, err := os.Lstat(root.Path); err != nil || !info.IsDir() {
+		t.Fatal("scratch was not kept", err)
 	}
 }
