@@ -42,6 +42,7 @@ import type {
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
 import stricter from "../fixtures/route-turn-stricter.json" with { type: "json" };
 import { wrapped } from "../support/owner.ts";
+import { turnOwner } from "../support/tasks.ts";
 
 type Channel = "status" | "commentary" | "answer";
 
@@ -420,10 +421,9 @@ async function startHarness(expiryMs?: number) {
       epochs.set(thread, (epochs.get(thread) ?? 0) + 1);
       return { ok: true, surface };
     },
-    apply: () => undefined,
+    owner: turnOwner({ apply: () => undefined }).owner,
     epoch: (thread) => epochs.get(thread) ?? 0,
     endAdmission: () => undefined,
-    inFlight: () => undefined,
   });
   const relay: RouteBToolRelay = {
     openTurn: (input) => {
