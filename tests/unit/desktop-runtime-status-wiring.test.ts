@@ -58,25 +58,30 @@ describe("runtime status wiring in main", () => {
       " directory, env: process.env, versions: process.versions, productName, bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState, currentConnectionStatus, chatGptConversationState, productAgentCapabilityAvailable, currentWindowState, credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null, }",
     );
     for (const owner of [
-      "liveTaskRoutes",
       "chatGptSignInBlocked",
       "directory",
       "productName",
       "bundleId",
     ])
       expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
+    expect(source).toMatch(
+      /\nconst \{[^}]*\bliveTaskRoutes,[^}]*\} = assembleTasks\(/,
+    );
     expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
     expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
     // The launch flags are read once, at import time, by the launch host.
     expect(source).toMatch(
       /\nconst \{[^}]*\bdemoMode,[^}]*\blegacySetupTestMode,[^}]*\} = readDesktopEnvironment\(\{ directory, app, process \}\);/,
     );
-    for (const fn of [
-      "productTasksState",
-      "chatGptConversationState",
-      "productAgentCapabilityAvailable",
+    // Each comes from the assembly that owns it, declared once.
+    for (const [fn, assembly] of [
+      ["productTasksState", "assembleTasks"],
+      ["chatGptConversationState", "assembleChatTasks"],
+      ["productAgentCapabilityAvailable", "assembleTasks"],
     ])
-      expect(source).toMatch(new RegExp(`\\nfunction ${fn}\\(`));
+      expect(source).toMatch(
+        new RegExp(`\\nconst \\{[^}]*\\b${fn},[^}]*\\} = ${assembly}\\(`),
+      );
     // The settled-at-load owners come from their own declarations.
     expect(source).toMatch(/\nconst \{[^}]*\bcurrentConnectionStatus,/);
     expect(source).toMatch(/\nconst \{[^}]*\bcurrentWindowState,/);

@@ -5,6 +5,16 @@ import type {
 } from "../../../src/apps/desktop/chatgpt-conversation-store";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt-task-journal";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt-route";
+import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt-task-journal";
+import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
+import type { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
+import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
+import type {
+  PendingChatGptAttachmentTask,
+  PendingChatGptReadonlyTask,
+} from "../configuration/chatgpt";
+import type { ActiveCodexAgentCheck } from "../configuration/host";
+import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import { createCell, type Cell } from "./cell";
 
@@ -85,5 +95,48 @@ export function recoveryCells() {
     deepTestsReady: createCell(false),
     conversation: createCell<ChatGptConversationRecord | null>(null),
     conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
+  };
+}
+
+/** The saved task registry's store and the single chain that writes it. */
+export function taskCells() {
+  return {
+    store: createCell<PrivateLiveTaskStore | null>(null),
+    /**
+     * True once the saved task registry was read and restored for real; only
+     * then is a stored context with no live task known to be an orphan.
+     */
+    registryRestored: createCell(false),
+    /** Every write is appended to the promise held here, never beside it. */
+    persistence: createCell<Promise<void>>(Promise.resolve()),
+    /**
+     * Live counters are cleared when the runtime exits; a support report made
+     * after that uses the counts taken just before the exit.
+     */
+    countsBeforeRuntimeExit: createCell<Readonly<{
+      running: number;
+      waiting: number;
+      failed: number;
+    }> | null>(null),
+  };
+}
+
+/** The Codex agent's owners; Quit takes the three that hold a process. */
+export function agentCells() {
+  return {
+    store: createCell<PrivateProductAgentStore | null>(null),
+    check: createSlot<ActiveCodexAgentCheck>(),
+    session: createSlot<ProductAgentSession<ProductTaskCommandResult>>(),
+    expiry: createSlot<Readonly<{ taskId: string; timer: NodeJS.Timeout }>>(),
+  };
+}
+
+/** The ChatGPT task awaiting the owner, its staging and its journal. */
+export function chatTaskCells() {
+  return {
+    readonlyTask: createCell<PendingChatGptReadonlyTask | null>(null),
+    attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
+    stagingReady: createCell(true),
+    journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }

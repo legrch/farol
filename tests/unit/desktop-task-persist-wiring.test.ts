@@ -11,48 +11,59 @@ const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
 );
+const assemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/assembly.ts",
+);
 
-async function factoryBody(): Promise<{ source: string; body: string }> {
+// `source` is main, `owner` the assembly, `body` the builder there and `lent`
+// what main hands the assembly.
+async function factoryBody() {
   const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("function taskPersist() {");
+  const owner = await readFile(assemblySource, "utf8");
+  const begin = owner.indexOf("function taskPersist() {");
   expect(begin).toBeGreaterThanOrEqual(0);
-  const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+  const body = owner
+    .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  return { source, body };
+  const from = source.indexOf("} = assembleTasks({");
+  expect(from).toBeGreaterThanOrEqual(0);
+  const lent = source
+    .slice(from, source.indexOf("\n});\n", from) + 4)
+    .replace(/\s+/g, " ");
+  return { source, owner, body, lent };
 }
 
 describe("task persist wiring in main", () => {
-  it("lends each main-process let as a late getter and a setter that assigns", async () => {
-    const { source, body } = await factoryBody();
-    for (const name of [
-      "liveTaskStore",
-      "liveTaskPersistence",
-      "chatGptHomeUrl",
-    ])
-      expect(body).toContain(`${name}: () => ${name},`);
-    for (const [setter, name] of Object.entries({
-      setLiveTaskStore: "liveTaskStore",
-      setLiveTaskPersistence: "liveTaskPersistence",
-      setLiveTaskRegistryRestored: "liveTaskRegistryRestored",
-      setSelectedTaskId: "selectedTaskId",
+  it("lends each task cell and main let as a late getter and a setter", async () => {
+    const { source, owner, body, lent } = await factoryBody();
+    for (const [port, member] of Object.entries({
+      liveTaskStore: "taskState.store.get",
+      setLiveTaskStore: "taskState.store.set",
+      liveTaskPersistence: "taskState.persistence.get",
+      setLiveTaskPersistence: "taskState.persistence.set",
+      setLiveTaskRegistryRestored: "taskState.registryRestored.set",
+      setSelectedTaskId: "ports.setSelectedTaskId",
     }))
-      expect(body).toContain(`${setter}: (value) => { ${name} = value; },`);
-    // The lets stay declared in main: their other readers are untouched.
+      expect(body).toContain(`${port}: ${member},`);
+    expect(body).toContain(" chatGptHomeUrl,");
+    expect(lent).toContain(" chatGptHomeUrl: () => chatGptHomeUrl,");
+    expect(lent).toContain(
+      "setSelectedTaskId: (value) => { selectedTaskId = value; },",
+    );
+    expect(source).toContain("const taskState = taskCells();");
     for (const declaration of [
-      "let liveTaskStore: PrivateLiveTaskStore | null = null;",
-      "let liveTaskRegistryRestored = false;",
-      "let liveTaskPersistence: Promise<void> = Promise.resolve();",
       "let selectedTaskId: string",
       "let chatGptHomeUrl",
     ])
       expect(source).toContain(declaration);
-    expect(source).toContain("persistence: () => liveTaskPersistence");
-    expect(source).toContain("let taskPersistCache");
+    // Installed updates wait on the same write chain.
+    expect(source).toContain("persistence: () => taskState.persistence.get()");
+    expect(owner).toContain("let taskPersistCache");
   });
 
   it("shares each const owner and function by reference and builds the real store", async () => {
-    const { body } = await factoryBody();
+    const { body, lent } = await factoryBody();
     for (const name of [
       "liveTaskRegistry",
       "liveTaskRoutes",
@@ -61,40 +72,43 @@ describe("task persist wiring in main", () => {
       "createLiveChatGptRoute",
       "publishTasksState",
       "surfaceLiveTaskPersistenceFailure",
+      "env",
     ])
       expect(body).toContain(` ${name},`);
     expect(body).toContain(
       "openStore: (root, hooks) => new PrivateLiveTaskStore({ root }, hooks),",
     );
-    expect(body).toContain("env: process.env,");
+    expect(lent).toContain(" env: process.env, statePaths,");
   });
 
-  it("keeps only thin wrappers in main, reaching the one lazily built instance", async () => {
-    const { source } = await factoryBody();
+  it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
+    const { source, owner } = await factoryBody();
     const wrapper = (header: string, call: string) => {
-      const begin = source.indexOf(header);
-      expect(begin, header).toBeGreaterThanOrEqual(0);
-      expect(source.slice(begin, source.indexOf("\n}\n", begin) + 3)).toBe(
-        `${header}\n  return taskPersist().${call};\n}\n`,
-      );
+      const text = `${header}\n  ${call};\n}\n`.replace(/^(?=.)/gm, "  ");
+      expect(owner, header).toContain(text);
     };
-    wrapper("function persistLiveTaskState(): Promise<void> {", "persist()");
+    wrapper(
+      "function persistLiveTaskState(): Promise<void> {",
+      "return taskPersist().persist()",
+    );
     wrapper(
       "async function markLiveTaskRunningDurable(taskId: string): Promise<boolean> {",
-      "markRunningDurable(taskId)",
+      "return taskPersist().markRunningDurable(taskId)",
     );
     wrapper(
       "async function initializeLiveTaskState(): Promise<void> {",
-      "initialize()",
+      "return taskPersist().initialize()",
     );
-    expect(source).not.toMatch(/\nfunction storedLiveTaskState\(/);
+    expect(owner).not.toMatch(/function storedLiveTaskState\(/);
     // None of the moved bodies is left behind.
     for (const fragment of [
       "LIVE_TASK_STATE_UNAVAILABLE",
       "LIVE_TASK_E2E_SAVE_FAULT",
       "liveTaskRegistry.markRunningDurable(",
       "liveTaskRegistry.restore(",
-    ])
+    ]) {
       expect(source).not.toContain(fragment);
+      expect(owner).not.toContain(fragment);
+    }
   });
 });

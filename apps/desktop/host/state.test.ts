@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createSlot, quitCells, recoveryCells, signInCells } from "./state";
+import {
+  agentCells,
+  chatTaskCells,
+  createSlot,
+  quitCells,
+  recoveryCells,
+  signInCells,
+  taskCells,
+} from "./state";
 
 describe("quit cells", () => {
   it("starts untraced, in startup and not drained", () => {
@@ -64,5 +72,45 @@ describe("recovery cells", () => {
     expect(recovery.deepTestsReady.get()).toBe(false);
     expect(recovery.conversation.get()).toBeNull();
     expect(recovery.conversationStore.get()).toBeNull();
+  });
+});
+
+describe("task cells", () => {
+  it("starts with no store, nothing restored and a settled write chain", async () => {
+    const task = taskCells();
+    expect(task.store.get()).toBeNull();
+    expect(task.registryRestored.get()).toBe(false);
+    expect(task.countsBeforeRuntimeExit.get()).toBeNull();
+    await expect(task.persistence.get()).resolves.toBeUndefined();
+  });
+
+  it("holds the very promise appended to the chain", () => {
+    const task = taskCells();
+    const next = task.persistence.get().then(() => undefined);
+    task.persistence.set(next);
+    expect(task.persistence.get()).toBe(next);
+  });
+});
+
+describe("agent cells", () => {
+  it("starts empty and lets each held owner be taken once", () => {
+    const agent = agentCells();
+    expect(agent.store.get()).toBeNull();
+    for (const slot of [agent.check, agent.session, agent.expiry])
+      expect(slot.take()).toBeNull();
+    const check = {} as never;
+    agent.check.set(check);
+    expect(agent.check.take()).toBe(check);
+    expect(agent.check.get()).toBeNull();
+  });
+});
+
+describe("chat task cells", () => {
+  it("starts with nothing pending, staging ready and no journal", () => {
+    const chatTask = chatTaskCells();
+    expect(chatTask.readonlyTask.get()).toBeNull();
+    expect(chatTask.attachmentTask.take()).toBeNull();
+    expect(chatTask.stagingReady.get()).toBe(true);
+    expect(chatTask.journal.get()).toBeNull();
   });
 });
