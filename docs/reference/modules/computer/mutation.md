@@ -79,10 +79,11 @@ actual pre/post digest and final observation.
 
 ## Native publication and ownership limits
 
-The native producer uses descriptor-relative no-follow traversal and approved
-ancestor device/inode verification. It pins the root/parent chain and rechecks
-physical name bindings, modes and owners before effects. Root must have current
-UID and no group/other write bits. Symlinks, hardlinks, FIFO/nonregular files,
+The native producer uses descriptor-relative no-follow traversal. The saved
+device/inode pair of a workspace is a diagnostic only; the live identities of the
+root and each parent are pinned for one operation, and the names, modes and owners
+are rechecked before effects. The root must belong to the current user and may be
+writable by others; a scratch directory must be private (`0700`). Symlinks, hardlinks, FIFO/nonregular files,
 credential exclusions, Git metadata and write-denied paths are refused. There is
 no plain-rename fallback on any platform.
 

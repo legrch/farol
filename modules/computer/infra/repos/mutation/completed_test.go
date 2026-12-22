@@ -16,7 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var ownerInspectionNative = flag.Bool("owner-inspection-native", false, "run retained disposable owner inspection filesystem fixtures")
+var ownerInspectionNative = flag.Bool("owner-inspection-native", false, "run the owner inspection tests over disposable filesystem fixtures")
 
 // Actual disposable storage, synthetic canonical records. No production reads,
 // app publications, execution, ACK, original process closure or successor proof.
