@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
 	taskport "github.com/legrch/farol/modules/task/app/port"
@@ -280,7 +281,7 @@ func TestBrowserCaptureDetachedFromCallbackMutations(t *testing.T) {
 		profiles[0].ModelID = "changed"
 		profiles[0].Efforts[0].Resolved = "changed"
 	}}
-	out, err := catalogue.PrepareBrowser(c, s, 11, d, p, request, profiles)
+	out, err := catalogue.PrepareBrowser(c, s, 11, browserpolicy.Resolver{Digests: d}, p, request, profiles)
 	if err != nil || out.Capture.Resolution.RequestedAlias != "friendly" || out.Capture.Selection.Effort != "deliberate" || out.Resolved.Pin().Model != "fixture-control" || out.Resolved.Pin().AccountID != s.AccountID {
 		t.Fatalf("callback retargeted capture: %+v %v", out, err)
 	}

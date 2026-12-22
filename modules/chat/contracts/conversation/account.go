@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 // AccountScope names the one conversation an account approval belongs to.
@@ -45,11 +46,11 @@ type AccountGrant struct{ grant *approval.Grant }
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
 	if a == nil {
-		return nil, approval.Invalid
+		return nil, domainapproval.Invalid
 	}
 	approved, err := a.owner.Approve(ctx, approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: toObservation(observation)})
 	if err != nil {
-		var code approval.Code
+		var code domainapproval.Code
 		if errors.As(err, &code) {
 			return nil, &AccountRefusal{Code: string(code)}
 		}
@@ -61,7 +62,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 // Revoke withdraws the current grant and returns the new revision.
 func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
 	if a == nil {
-		return 0, approval.Invalid
+		return 0, domainapproval.Invalid
 	}
 	revoked, err := a.owner.Revoke(ctx, approval.RevokeCommand{ExpectedRevision: expectedRevision})
 	if err != nil {
@@ -75,7 +76,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 // not reenter the owner.
 func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, approvalID string, observation AccountSnapshot, inspect func() error) error {
 	if g == nil || inspect == nil {
-		return approval.Invalid
+		return domainapproval.Invalid
 	}
 	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(port.AccountApproval) error { return inspect() })
 }

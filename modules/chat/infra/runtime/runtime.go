@@ -7,8 +7,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/app/port"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
 )
@@ -37,21 +38,24 @@ type Publication interface {
 
 type Options struct {
 	Source  SourceGate
-	Account inference.Authority
+	Account port.InferenceAuthority
 	// Clock is bounded and performs no IO or owner reentry. The existing
 	// inference service reads it in its final authority callback too.
-	Clock       inference.Clock
-	Deadline    inference.Deadline
-	Digester    inference.Digester
+	Clock       port.InferenceClock
+	Deadline    port.InferenceDeadline
+	Digester    port.IntentDigester
 	Ledger      Ledger
 	Credentials Credentials
 	Publication Publication
 	HTTP        *http.Client
+	// Inference opens the one-shot inference owner of each operation. The
+	// composition root supplies it; this adapter never builds the service.
+	Inference port.InferenceOwners
 }
 type Runtime struct{ options Options }
 
 func New(o Options) (*Runtime, error) {
-	if o.Source == nil || o.Account == nil || o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Ledger == nil || o.Credentials == nil || o.Publication == nil || o.HTTP == nil || o.HTTP.Transport == nil {
+	if o.Source == nil || o.Account == nil || o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Ledger == nil || o.Credentials == nil || o.Publication == nil || o.HTTP == nil || o.HTTP.Transport == nil || o.Inference == nil {
 		return nil, inference.Invalid
 	}
 	// Retain the original physical writer configuration, not a caller's mutable
@@ -222,14 +226,14 @@ func (r *Runtime) Infer(ctx context.Context, p *Prepared) inference.Outcome {
 	if op.check(ctx) != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Withdrawn}
 	}
-	service, err := inference.New(inference.Options{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
+	service, err := r.options.Inference.Open(port.InferenceOptions{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
 	if err != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Invalid}
 	}
-	result, err := service.Infer(ctx, inference.InferCommand{Binding: p.reference.Binding, Input: append([]inference.InputItem(nil), p.input...)})
+	outcome, err := service.Infer(ctx, p.reference.Binding, append([]inference.InputItem(nil), p.input...))
 	if err != nil {
 		// Unreachable by contract; an unread result can never be a refusal.
 		return inference.Outcome{State: inference.Unknown, Code: inference.PersistenceUnknown}
 	}
-	return result.Outcome
+	return outcome
 }

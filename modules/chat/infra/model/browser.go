@@ -4,7 +4,7 @@ package model
 
 import (
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/approval"
+	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 

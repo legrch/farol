@@ -12,24 +12,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 )
 
-type Code string
-
-func (c Code) Error() string { return string(c) }
-
-const (
-	Invalid     Code = "CHAT_ACCOUNT_APPROVAL_INVALID"
-	Mismatch    Code = "CHAT_ACCOUNT_APPROVAL_MISMATCH"
-	Unavailable Code = "CHAT_ACCOUNT_APPROVAL_UNAVAILABLE"
-	Stale       Code = "CHAT_ACCOUNT_APPROVAL_STALE"
-	Cancelled   Code = "CHAT_ACCOUNT_APPROVAL_CANCELLED"
-	Capacity    Code = "CHAT_ACCOUNT_APPROVAL_CAPACITY"
-
-	MaxApprovalIDs      = 1024
-	MaxObservationAgeMs = uint64(5000)
-	maxSafeMillis       = uint64(1<<53 - 1)
-)
+const maxSafeMillis = uint64(1<<53 - 1)
 
 // Service must be retained by pointer, never copied. All state is protected by
 // its dedicated injected Gate; no concrete synchronization belongs to app.
@@ -52,7 +38,7 @@ type Grant struct {
 
 func New(scope port.AccountScope, gate port.Gate, clock port.AccountClock) (*Service, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
-		return nil, Invalid
+		return nil, domainapproval.Invalid
 	}
 	return &Service{scope: scope, gate: gate, clock: clock, usedIDs: make(map[string]struct{})}, nil
 }
@@ -75,10 +61,10 @@ func validScope(scope port.AccountScope) bool {
 
 func (s *Service) ready(ctx context.Context) error {
 	if s == nil || s.gate == nil || s.clock == nil || s.usedIDs == nil || ctx == nil {
-		return Invalid
+		return domainapproval.Invalid
 	}
 	if ctx.Err() != nil {
-		return Cancelled
+		return domainapproval.Cancelled
 	}
 	return nil
 }
@@ -89,23 +75,23 @@ func (s *Service) ready(ctx context.Context) error {
 func (s *Service) fresh(observation port.AccountObservation) error {
 	switch observation.State {
 	case "unknown":
-		return Unavailable
+		return domainapproval.Unavailable
 	case "observed":
 	default:
-		return Invalid
+		return domainapproval.Invalid
 	}
 	if observation.Source != "provider-session-v1" || len(observation.PrincipalKey) != 64 || strings.IndexFunc(observation.PrincipalKey, func(ch rune) bool {
 		return !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))
 	}) >= 0 || observation.ObservedAtMillis == 0 || observation.ObservedAtMillis > maxSafeMillis || observation.ExpiresAtMillis > maxSafeMillis || observation.ExpiresAtMillis <= observation.ObservedAtMillis {
-		return Invalid
+		return domainapproval.Invalid
 	}
 	now := s.clock.NowMillis()
 	if now == 0 || now > maxSafeMillis || now < s.lastNow {
-		return Stale
+		return domainapproval.Stale
 	}
 	s.lastNow = now
-	if now < observation.ObservedAtMillis || now >= observation.ExpiresAtMillis || now-observation.ObservedAtMillis > MaxObservationAgeMs {
-		return Stale
+	if now < observation.ObservedAtMillis || now >= observation.ExpiresAtMillis || now-observation.ObservedAtMillis > domainapproval.MaxObservationAgeMs {
+		return domainapproval.Stale
 	}
 	return nil
 }
@@ -126,7 +112,7 @@ type ApproveResult struct{ Grant *Grant }
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
 	approvalID, expectedRevision, observation := cmd.ApprovalID, cmd.ExpectedRevision, cmd.Observation
 	if s == nil || s.gate == nil {
-		return nil, Invalid
+		return nil, domainapproval.Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
@@ -134,18 +120,18 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		return nil, err
 	}
 	if expectedRevision != s.revision {
-		return nil, Mismatch
+		return nil, domainapproval.Mismatch
 	}
 	if !validID(approvalID) {
-		return nil, Invalid
+		return nil, domainapproval.Invalid
 	}
 	if _, used := s.usedIDs[approvalID]; used {
-		return nil, Mismatch
+		return nil, domainapproval.Mismatch
 	}
 	// Reserve one revision for withdrawal even at the uint64 boundary. The
 	// lifetime ID bound makes that boundary unreachable through this public API.
-	if len(s.usedIDs) >= MaxApprovalIDs || s.revision >= ^uint64(0)-1 {
-		return nil, Capacity
+	if len(s.usedIDs) >= domainapproval.MaxApprovalIDs || s.revision >= ^uint64(0)-1 {
+		return nil, domainapproval.Capacity
 	}
 	if err := s.fresh(observation); err != nil {
 		return nil, err
@@ -169,7 +155,7 @@ type RevokeResult struct{ Revision uint64 }
 // A no-op still checks CAS. No observation failure invents this owner decision.
 func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult, error) {
 	if s == nil || s.gate == nil {
-		return nil, Invalid
+		return nil, domainapproval.Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
@@ -177,7 +163,7 @@ func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult,
 		return nil, err
 	}
 	if cmd.ExpectedRevision != s.revision {
-		return nil, Mismatch
+		return nil, domainapproval.Mismatch
 	}
 	if s.current != nil {
 		s.current = nil
@@ -193,7 +179,7 @@ type RevisionResult struct{ Revision uint64 }
 
 func (s *Service) Revision(ctx context.Context, _ RevisionQuery) (*RevisionResult, error) {
 	if s == nil || s.gate == nil {
-		return nil, Invalid
+		return nil, domainapproval.Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
@@ -206,13 +192,16 @@ func (s *Service) Revision(ctx context.Context, _ RevisionQuery) (*RevisionResul
 func (g *Grant) current(scope port.AccountScope, approvalID string) error {
 	s := g.owner
 	if s.current != g || s.revision != g.approval.Revision {
-		return Stale
+		return domainapproval.Stale
 	}
 	if scope != s.scope || scope != g.approval.Scope || approvalID != g.approval.ApprovalID {
-		return Mismatch
+		return domainapproval.Mismatch
 	}
 	return nil
 }
+
+// Present reports that the grant is not a typed nil.
+func (g *Grant) Present() bool { return g != nil }
 
 // WithCurrent checks the exact private Grant under the same owner's Gate. Caller
 // supplies an independently pinned scope and selected ID, and fresh independently
@@ -224,7 +213,7 @@ func (g *Grant) current(scope port.AccountScope, approvalID string) error {
 // imply no success. Recheck cancellation/current/time even after callback failure.
 func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approvalID string, observation port.AccountObservation, inspect func(port.AccountApproval) error) error {
 	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
-		return Invalid
+		return domainapproval.Invalid
 	}
 	s := g.owner
 	s.gate.Lock()
@@ -239,7 +228,7 @@ func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approv
 		return err
 	}
 	if observation.PrincipalKey != g.approval.PrincipalKey {
-		return Mismatch
+		return domainapproval.Mismatch
 	}
 	if err := s.ready(ctx); err != nil {
 		return err
@@ -258,7 +247,7 @@ func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approv
 		return err
 	}
 	if callbackErr != nil {
-		return Unavailable
+		return domainapproval.Unavailable
 	}
 	return nil
 }

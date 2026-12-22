@@ -162,7 +162,7 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 		}
 		return handoffrepo.Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
-	roots := handoffrepo.Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	roots := handoffrepo.Roots{Rules: handoff.RecordValidator{}, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 	store, err := handoffrepo.New(ctx, roots)
 	if err != nil {
 		t.Fatal(err)

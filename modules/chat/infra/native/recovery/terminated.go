@@ -8,14 +8,15 @@ import (
 )
 
 // TerminatedHandoffs acquires the terminated-retirement handoff claim of an
-// inspection, returning the store's errors unchanged.
-type TerminatedHandoffs struct{}
+// inspection, returning the store's errors unchanged. Rules are the handoff
+// store's canonical record rules.
+type TerminatedHandoffs struct{ Rules port.HandoffRules }
 
 var _ port.TerminatedHandoffs = TerminatedHandoffs{}
 
 // Handoff acquires the terminated-retirement handoff claim.
-func (TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.TerminatedHandoffClaim, error) {
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat), scope)
+func (h TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.TerminatedHandoffClaim, error) {
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.Rules), scope)
 	if err != nil {
 		return nil, err
 	}

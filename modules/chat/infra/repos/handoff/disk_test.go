@@ -48,7 +48,7 @@ func nativeRoots(t *testing.T) Roots {
 		}
 		return Root{Path: path, Identity: port.JournalRoot{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
-	return Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	return Roots{Rules: canonicalRules, ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 }
 
 func nativeBinding(roots Roots) port.HandoffBinding {

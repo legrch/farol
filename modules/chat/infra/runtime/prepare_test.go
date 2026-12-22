@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
-	"github.com/legrch/farol/modules/chat/app/services/inference"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"

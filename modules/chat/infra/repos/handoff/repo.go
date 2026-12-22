@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -37,12 +36,16 @@ type Root struct {
 type Roots struct {
 	ProfileID    string
 	Parent, Chat Root
+	// Rules judge every record the store reads or writes. Opening refuses
+	// roots without them.
+	Rules port.HandoffRules
 }
 
 // RootsOf maps a qualified profile and its Chat directory: the profile root is
 // the parent, and both directories have the owner that was qualified for Chat.
-func RootsOf(binding profile.Binding, chat profile.Root) Roots {
+func RootsOf(binding profile.Binding, chat profile.Root, rules port.HandoffRules) Roots {
 	return Roots{
+		Rules:     rules,
 		ProfileID: binding.ProfileID,
 		Parent:    Root{Path: binding.Root, Identity: port.JournalRoot{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
 		Chat:      Root{Path: chat.Path, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
@@ -130,8 +133,8 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	}
 	return &Repository{owner: &owner{roots: roots, disk: d}}, nil
 }
-func encode(r port.HandoffRecord) ([]byte, error) {
-	if policy.ValidateRecord(r) != nil {
+func (s *owner) encode(r port.HandoffRecord) ([]byte, error) {
+	if s.roots.Rules.Validate(r) != nil {
 		return nil, fail(Invalid, false)
 	}
 	retirement, err := json.Marshal(r.Receipt.Write)
@@ -144,7 +147,7 @@ func encode(r port.HandoffRecord) ([]byte, error) {
 	}
 	return raw, nil
 }
-func decode(raw []byte) (port.HandoffRecord, error) {
+func (s *owner) decode(raw []byte) (port.HandoffRecord, error) {
 	if len(raw) == 0 || len(raw) > maxBytes || !utf8.Valid(raw) || !boundedDepth(raw) {
 		return port.HandoffRecord{}, fail(Invalid, false)
 	}
@@ -154,7 +157,7 @@ func decode(raw []byte) (port.HandoffRecord, error) {
 	if dec.Decode(&r) != nil || dec.Decode(new(any)) != io.EOF {
 		return r, fail(Invalid, false)
 	}
-	canonical, err := encode(r)
+	canonical, err := s.encode(r)
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return r, fail(Invalid, false)
 	}
@@ -212,7 +215,7 @@ func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([
 		if index > maxSteps {
 			return nil, 0, nil, s.uncertain()
 		}
-		r, err := decode(raw)
+		r, err := s.decode(raw)
 		if err != nil || !s.follows(head, history, r) {
 			return nil, 0, nil, s.uncertain()
 		}
@@ -222,7 +225,7 @@ func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([
 			}
 		}
 		d := sha256.Sum256(raw)
-		copy := policy.Copy(r)
+		copy := port.CopyHandoff(r)
 		head = &port.HandoffHead{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 		// Replay checks need only these immutable identity projections. Do not
 		// retain every full retirement payload across the bounded chain scan.
@@ -277,7 +280,7 @@ func (r *Repository) Load(ctx context.Context) (*port.HandoffHead, error) {
 
 // follows reports whether r may be the step after the validated prefix.
 func (s *owner) follows(head *port.HandoffHead, history []port.HandoffRecord, r port.HandoffRecord) bool {
-	return s.bound(r) && policy.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
+	return s.bound(r) && s.roots.Rules.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
 }
 
 // after is the head of record r, encoded as raw, following head.
@@ -294,8 +297,8 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	if err := s.check(ctx); err != nil {
 		return nil, err
 	}
-	next = policy.Copy(next)
-	raw, err := encode(next)
+	next = port.CopyHandoff(next)
+	raw, err := s.encode(next)
 	if err != nil || !s.bound(next) {
 		return nil, fail(Invalid, false)
 	}
@@ -333,8 +336,8 @@ func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.H
 	if err := s.check(ctx); err != nil {
 		return nil, err
 	}
-	next = policy.Copy(next)
-	raw, err := encode(next)
+	next = port.CopyHandoff(next)
+	raw, err := s.encode(next)
 	if err != nil || !s.bound(next) || next.Stage != port.HandoffTerminated {
 		return nil, fail(Invalid, false)
 	}
@@ -481,7 +484,10 @@ func (r *Repository) Guard() port.Gate {
 }
 
 func (r *Repository) Digest(value port.HandoffRecord) ([32]byte, error) {
-	raw, err := encode(value)
+	if r == nil || r.owner == nil {
+		return [32]byte{}, fail(Invalid, false)
+	}
+	raw, err := r.owner.encode(value)
 	if err != nil {
 		return [32]byte{}, err
 	}

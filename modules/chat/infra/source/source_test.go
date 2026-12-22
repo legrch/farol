@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -300,7 +301,7 @@ func TestSourceRefusesCrossedSelectionBeforeDisclosure(t *testing.T) {
 			return source.New(context.Background(), absent, &disclosure{binding: binding}, binding, intent.SHA256{})
 		},
 	} {
-		if s, err := got(); s != nil || err != checkpoint.Invalid {
+		if s, err := got(); s != nil || err != domaincheckpoint.Invalid {
 			t.Fatal("absent lease accepted", s, err)
 		}
 	}

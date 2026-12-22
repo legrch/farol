@@ -13,7 +13,8 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	inferencesvc "github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -25,8 +26,8 @@ import (
 type compositionClock struct{ now uint64 }
 
 // inferred keeps the outcome value shape; the operation never reports an error.
-func inferred(s *inference.Service, ctx context.Context, b inference.Binding, input []inference.InputItem) inference.Outcome {
-	out, err := s.Infer(ctx, inference.InferCommand{Binding: b, Input: input})
+func inferred(s *inferencesvc.Service, ctx context.Context, b inference.Binding, input []inference.InputItem) inference.Outcome {
+	out, err := s.Infer(ctx, inferencesvc.InferCommand{Binding: b, Input: input})
 	if err != nil || out == nil {
 		panic("inference without an outcome")
 	}
@@ -152,7 +153,7 @@ func (b *byteBody) Read(p []byte) (int, error) {
 func (b *byteBody) Close() error { b.closed(); return nil }
 
 type composed struct {
-	service     *inference.Service
+	service     *inferencesvc.Service
 	binding     inference.Binding
 	input       []inference.InputItem
 	owner       *approval.Service
@@ -203,7 +204,7 @@ func newComposed(t *testing.T) *composed {
 	f.binding = inference.Binding{OperationID: "controlled-operation", ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: scope.OwnerID, SessionID: scope.SessionID, Selection: selection, Context: inference.ContextSelection{CheckpointID: "controlled-context", InputHash: hash, EstimatedTokens: 40, TokenLimit: 1000}, DeadlineMillis: now + 30000}
 	f.credentials = &compositionCredentials{value: inference.Credential{Account: selection.Account, AccessToken: "synthetic-composition-credential", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: now + 60000, Generation: 1}}
 	f.http = &controlledHTTP{body: summaryStream, status: 200, t: t}
-	f.service, err = inference.New(inference.Options{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(chatport.InferenceOptions{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,13 +339,13 @@ func TestProductionCompositionSelectionAndPrivateGrantWithdrawal(t *testing.T) {
 // synthetic credentials and inspect the actual operation context deadline.
 type compositionStore struct {
 	sync.Mutex
-	record inference.CredentialRecord
+	record inferencesvc.CredentialRecord
 	writes int
 	wait   bool
 	t      *testing.T
 }
 
-func (s *compositionStore) Read(ctx context.Context) (*inference.CredentialRecord, error) {
+func (s *compositionStore) Read(ctx context.Context) (*inferencesvc.CredentialRecord, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		s.t.Fatal("secret IO context is unbounded")
 	}
@@ -360,7 +361,7 @@ func (s *compositionStore) Read(ctx context.Context) (*inference.CredentialRecor
 	return &r, nil
 }
 
-func (s *compositionStore) CompareAndSwap(ctx context.Context, revision uint64, next inference.CredentialRecord) (*inference.CredentialRecord, error) {
+func (s *compositionStore) CompareAndSwap(ctx context.Context, revision uint64, next inferencesvc.CredentialRecord) (*inferencesvc.CredentialRecord, error) {
 	s.Lock()
 	defer s.Unlock()
 	if ctx.Err() != nil {
@@ -386,7 +387,7 @@ type compositionRefresh struct {
 	err     error
 }
 
-func (p *compositionRefresh) Refresh(ctx context.Context, r inference.RefreshInput) (*inference.RefreshResult, error) {
+func (p *compositionRefresh) Refresh(ctx context.Context, r inferencesvc.RefreshInput) (*inferencesvc.RefreshResult, error) {
 	p.calls++
 	if _, ok := ctx.Deadline(); !ok {
 		p.t.Fatal("refresh IO context is unbounded")
@@ -400,12 +401,12 @@ func (p *compositionRefresh) Refresh(ctx context.Context, r inference.RefreshInp
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &inference.RefreshResult{Account: p.account, AccessToken: "synthetic-composition-credential", RefreshToken: "synthetic-refresh-new", GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: p.now + 60000, EarliestRefreshAtMillis: p.now + 45000}, nil
+	return &inferencesvc.RefreshResult{Account: p.account, AccessToken: "synthetic-composition-credential", RefreshToken: "synthetic-refresh-new", GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: p.now + 60000, EarliestRefreshAtMillis: p.now + 45000}, nil
 }
 
 type compositionCredentialPolicy struct {
 	binding   inference.Binding
-	authority inference.Authority
+	authority chatport.InferenceAuthority
 }
 
 func (p compositionCredentialPolicy) Current(ctx context.Context, s inference.Selection) error {
@@ -415,16 +416,16 @@ func (p compositionCredentialPolicy) Current(ctx context.Context, s inference.Se
 	return p.authority.WithCurrent(ctx, p.binding, func() error { return nil })
 }
 
-func composedCredentialManager(t *testing.T, f *composed) (*inference.CredentialManager, *compositionStore, *compositionRefresh) {
+func composedCredentialManager(t *testing.T, f *composed) (*inferencesvc.CredentialManager, *compositionStore, *compositionRefresh) {
 	t.Helper()
 	s := f.binding.Selection
-	store := &compositionStore{t: t, record: inference.CredentialRecord{Revision: 1, Account: s.Account, ConsentID: s.ConsentID, ConsentRevision: s.ConsentRevision, ValidatedConsent: true, State: inference.CredentialReady, AccessToken: "synthetic-access-expired", RefreshToken: "synthetic-refresh-old", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: f.clock.now - 1, Generation: 1}}
+	store := &compositionStore{t: t, record: inferencesvc.CredentialRecord{Revision: 1, Account: s.Account, ConsentID: s.ConsentID, ConsentRevision: s.ConsentRevision, ValidatedConsent: true, State: inferencesvc.CredentialReady, AccessToken: "synthetic-access-expired", RefreshToken: "synthetic-refresh-old", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: f.clock.now - 1, Generation: 1}}
 	provider := &compositionRefresh{t: t, account: s.Account, now: f.clock.now}
-	manager, err := inference.NewCredentialManager(gate.New(), f.clock, store, provider, compositionCredentialPolicy{binding: f.binding, authority: f.authority})
+	manager, err := inferencesvc.NewCredentialManager(gate.New(), f.clock, store, provider, compositionCredentialPolicy{binding: f.binding, authority: f.authority})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service, err = inference.New(inference.Options{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(chatport.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,13 +510,13 @@ func (l *preflightLedger) Reserve(ctx context.Context, b inference.Binding, hash
 }
 
 type preflightCredentials struct {
-	inference.Credentials
+	chatport.InferenceCredentials
 	calls int
 }
 
 func (c *preflightCredentials) Acquire(ctx context.Context, s inference.Selection) (inference.Credential, error) {
 	c.calls++
-	return c.Credentials.Acquire(ctx, s)
+	return c.InferenceCredentials.Acquire(ctx, s)
 }
 
 func preflightCallInput(id, name, arguments string) []inference.InputItem {
@@ -556,15 +557,15 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				if err != nil || inference.ValidateRequest(inference.Dispatch{Model: f.binding.Selection.Model, Input: input, DeadlineMillis: f.binding.DeadlineMillis}) != nil {
 					t.Fatal("counterexample does not pass app structural validation")
 				}
-				var credentials inference.Credentials = f.credentials
+				var credentials chatport.InferenceCredentials = f.credentials
 				var store *compositionStore
 				var provider *compositionRefresh
 				if refresh {
 					credentials, store, provider = composedCredentialManager(t, f)
 				}
-				c := &preflightCredentials{Credentials: credentials}
+				c := &preflightCredentials{InferenceCredentials: credentials}
 				l := &preflightLedger{compositionLedger: f.ledger}
-				service, err := inference.New(inference.Options{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+				service, err := inferencesvc.New(chatport.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -18,7 +19,7 @@ type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Con
 
 // handoffRoots is the handoff roots of a launch, as composition derives them.
 func handoffRoots(launch NativeLaunch, chat profile.Root) handoffrepo.Roots {
-	return handoffrepo.RootsOf(launch.Profile, chat)
+	return handoffrepo.RootsOf(launch.Profile, chat, chathandoff.RecordValidator{})
 }
 
 // Shared wire invocation for CPU and native retirement tests. Native fixtures

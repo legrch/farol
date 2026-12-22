@@ -5,52 +5,35 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
-
-// PlanItem is a detached producer projection, not a shared INFERENCE contract.
-// Field order/casing matches the ordered InputHash representation at the pinned
-// consumer. The integration owner must explicitly map every field and sidecar.
-type PlanItem struct{ Kind, Role, Content, CallID, Name, Arguments string }
 
 const PlanMaxItems = 128
 const PlanMaxBytes = 256 << 10
-
-// PlanReceipt binds budget reservations and original identity independently of
-// hashes of identical provider text. It is correlation data, never an IO grant.
-type PlanReceipt struct {
-	CheckpointID, OperationID             string
-	Source                                budget.SourceRef
-	Policy                                budget.Policy
-	InputHash, ProviderHash, IdentityHash string
-	Usage, InputUsage                     budget.Metrics
-	EstimatedTokens, TokenLimit           uint64
-}
 
 // PlanMaterialization owns private copies. Each View rechecks the original
 // source lease and returns detached values; edits cannot alter retained hashes.
 type PlanMaterialization struct {
 	owner           *Service
-	items           []PlanItem
+	items           []port.PlanItem
 	input, provider []byte
 	window          budget.Window
-	receipt         PlanReceipt
-}
-type PlanView struct {
-	Items                   []PlanItem
-	InputJSON, ProviderJSON []byte
-	Window                  budget.Window
-	Receipt                 PlanReceipt
+	receipt         port.PlanReceipt
 }
 
-func (m *PlanMaterialization) View(ctx context.Context) (PlanView, error) {
+// Present reports that the plan is not a typed nil.
+func (m *PlanMaterialization) Present() bool { return m != nil }
+
+func (m *PlanMaterialization) View(ctx context.Context) (port.PlanView, error) {
 	if m == nil || m.owner == nil || ctx == nil || ctx.Err() != nil {
-		return PlanView{}, Invalid
+		return port.PlanView{}, domaincheckpoint.Invalid
 	}
 	if m.owner.deps.Source.Check(ctx, m.receipt.Source) != nil || ctx.Err() != nil {
-		return PlanView{}, budget.Stale
+		return port.PlanView{}, budget.Stale
 	}
-	return PlanView{append([]PlanItem{}, m.items...), append([]byte{}, m.input...), append([]byte{}, m.provider...), cloneWindow(m.window), m.receipt}, nil
+	return port.PlanView{Items: append([]port.PlanItem{}, m.items...), InputJSON: append([]byte{}, m.input...), ProviderJSON: append([]byte{}, m.provider...), Window: cloneWindow(m.window), Receipt: m.receipt}, nil
 }
 
 func planIdentifier(s string) bool {
@@ -95,21 +78,21 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 		return nil, budget.RequiredTooLarge
 	}
 	if !planIdentifier(b.ModelID) {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	switch b.Effort {
 	case "none", "minimal", "low", "medium", "high", "xhigh":
 	default:
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
-	items := make([]PlanItem, 0, len(m.Body.Input))
+	items := make([]port.PlanItem, 0, len(m.Body.Input))
 	wireItems := make([]any, 0, len(m.Body.Input))
 	for _, item := range m.Body.Input {
-		v := PlanItem{Kind: item.Type, Role: item.Role, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}
+		v := port.PlanItem{Kind: item.Type, Role: item.Role, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}
 		switch item.Type {
 		case "message":
 			if len(item.Content) != 1 {
-				return nil, Invalid
+				return nil, domaincheckpoint.Invalid
 			}
 			v.Content = item.Content[0].Text
 			if v.Role == "system" {
@@ -122,7 +105,7 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 			}{v.Kind, v.Role, v.Content})
 		case "function_call":
 			if !planIdentifier(v.CallID) || !planIdentifier(v.Name) {
-				return nil, Invalid
+				return nil, domaincheckpoint.Invalid
 			}
 			wireItems = append(wireItems, struct {
 				Type      string `json:"type"`
@@ -132,7 +115,7 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 			}{v.Kind, v.CallID, v.Name, v.Arguments})
 		case "function_call_output":
 			if item.Output == nil || !planIdentifier(v.CallID) {
-				return nil, Invalid
+				return nil, domaincheckpoint.Invalid
 			}
 			v.Content = *item.Output
 			wireItems = append(wireItems, struct {
@@ -141,7 +124,7 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 				Output string `json:"output"`
 			}{v.Kind, v.CallID, v.Content})
 		default:
-			return nil, Invalid
+			return nil, domaincheckpoint.Invalid
 		}
 		items = append(items, v)
 	}
@@ -176,21 +159,23 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 	}
 	inputHash, err := s.deps.Digests.Digest(input)
 	if err != nil || !budget.Digest(inputHash) {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	providerHash, err := s.deps.Digests.Digest(provider)
 	if err != nil || !budget.Digest(providerHash) {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	tokens := max(usage.EstimatedTokens, inputUsage.EstimatedTokens)
-	r := PlanReceipt{CheckpointID: p.id, OperationID: p.operation, Source: m.Window.Source, Policy: p.policy, InputHash: inputHash, ProviderHash: providerHash, Usage: usage, InputUsage: inputUsage, EstimatedTokens: uint64(tokens), TokenLimit: uint64(p.policy.Limit.EstimatedTokens - p.policy.Reserve.EstimatedTokens)}
+	r := port.PlanReceipt{CheckpointID: p.id, OperationID: p.operation, Source: m.Window.Source, Policy: p.policy, InputHash: inputHash, ProviderHash: providerHash, Usage: usage, InputUsage: inputUsage, EstimatedTokens: uint64(tokens), TokenLimit: uint64(p.policy.Limit.EstimatedTokens - p.policy.Reserve.EstimatedTokens)}
 	identity, _ := json.Marshal(r)
 	r.IdentityHash, err = s.deps.Digests.Digest(identity)
 	if err != nil || !budget.Digest(r.IdentityHash) {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	if s.deps.Source.Check(ctx, r.Source) != nil || ctx.Err() != nil {
 		return nil, budget.Stale
 	}
 	return &MaterializePlanResult{Plan: &PlanMaterialization{owner: s, items: items, input: input, provider: provider, window: cloneWindow(m.Window), receipt: r}}, nil
 }
+
+var _ port.PlanMaterialization = (*PlanMaterialization)(nil)

@@ -4,8 +4,7 @@ import (
 	"context"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/approval"
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 // SelectedAccountSource is the trusted account owner's current selection fence.
@@ -16,17 +15,24 @@ type SelectedAccountSource interface {
 	WithSelected(context.Context, inference.Selection, func(chatport.AccountObservation) error) error
 }
 
+// ConsentGrant is the retained private account grant the fence checks under.
+// Present reports a typed nil grant, which is an absent one.
+type ConsentGrant interface {
+	chatport.AccountGrant
+	Present() bool
+}
+
 // ConsentFence adapts the existing private Chat account grant, without minting
 // grants from token scopes or treating Computer renewal as OAuth consent.
 type ConsentFence struct {
-	grant     *approval.Grant
+	grant     ConsentGrant
 	scope     chatport.AccountScope
 	selection inference.Selection
 	source    SelectedAccountSource
 }
 
-func NewConsentFence(grant *approval.Grant, scope chatport.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
-	if grant == nil || source == nil || !inference.ValidSelection(selected) || scope.ProfileID == "" || scope.BackendGeneration == "" || scope.OwnerID == "" || scope.SessionID == "" {
+func NewConsentFence(grant ConsentGrant, scope chatport.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
+	if grant == nil || !grant.Present() || source == nil || !inference.ValidSelection(selected) || scope.ProfileID == "" || scope.BackendGeneration == "" || scope.OwnerID == "" || scope.SessionID == "" {
 		return nil, inference.Invalid
 	}
 	return &ConsentFence{grant: grant, scope: scope, selection: selected, source: source}, nil
@@ -50,4 +56,4 @@ func (f *ConsentFence) WithCurrent(ctx context.Context, b inference.Binding, ins
 	return nil
 }
 
-var _ inference.Authority = (*ConsentFence)(nil)
+var _ chatport.InferenceAuthority = (*ConsentFence)(nil)

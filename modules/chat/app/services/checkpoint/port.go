@@ -4,18 +4,9 @@ package checkpoint
 
 import (
 	"context"
+
 	"github.com/legrch/farol/modules/chat/domain/budget"
 )
-
-type Source interface {
-	// Read must return original immutable events under current disclosure authority.
-	// Completed-only/text-only catalogues cannot satisfy this complete-source port.
-	Read(context.Context, budget.Binding) (budget.Source, error)
-	// Check pins the SAME activation, account, model and exact source head. It
-	// never re-admits an old lease or derives authority from a SourceRef.
-	Check(context.Context, budget.SourceRef) error
-}
-type Digester interface{ Digest([]byte) (string, error) }
 
 // Intent is the one publication as the store admits it and later observes it.
 type Intent struct {

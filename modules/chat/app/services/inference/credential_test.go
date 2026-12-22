@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 type credentialTestGate struct{ sync.Mutex }
@@ -58,7 +60,7 @@ func (s *credentialTestStore) CompareAndSwap(ctx context.Context, revision uint6
 	s.writes = append(s.writes, copyCredentialRecord(next))
 	mode := s.mode[len(s.writes)]
 	if mode == "conflict" || s.record.Revision != revision {
-		return nil, Conflict
+		return nil, domaininference.Conflict
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -97,12 +99,12 @@ func (s *credentialTestStore) switchTo(r CredentialRecord) {
 
 type credentialTestPolicy struct {
 	mu        sync.Mutex
-	selected  Selection
+	selected  domaininference.Selection
 	denied    bool
 	onCurrent func()
 }
 
-func (p *credentialTestPolicy) Current(ctx context.Context, s Selection) error {
+func (p *credentialTestPolicy) Current(ctx context.Context, s domaininference.Selection) error {
 	p.mu.Lock()
 	deny := p.denied || p.selected.Account != s.Account || p.selected.ConsentID != s.ConsentID || p.selected.ConsentRevision != s.ConsentRevision
 	hook := p.onCurrent
@@ -115,8 +117,12 @@ func (p *credentialTestPolicy) Current(ctx context.Context, s Selection) error {
 	}
 	return nil
 }
-func (p *credentialTestPolicy) selectAccount(s Selection) { p.mu.Lock(); p.selected = s; p.mu.Unlock() }
-func (p *credentialTestPolicy) withdraw()                 { p.mu.Lock(); p.denied = true; p.mu.Unlock() }
+func (p *credentialTestPolicy) selectAccount(s domaininference.Selection) {
+	p.mu.Lock()
+	p.selected = s
+	p.mu.Unlock()
+}
+func (p *credentialTestPolicy) withdraw() { p.mu.Lock(); p.denied = true; p.mu.Unlock() }
 
 type credentialTestProvider struct {
 	mu      sync.Mutex
@@ -143,10 +149,10 @@ func (p *credentialTestProvider) Refresh(ctx context.Context, r RefreshInput) (*
 }
 func (p *credentialTestProvider) count() int { p.mu.Lock(); defer p.mu.Unlock(); return p.calls }
 
-func credentialFixture(t *testing.T) (*CredentialManager, *credentialTestStore, *credentialTestProvider, *credentialTestPolicy, Selection) {
+func credentialFixture(t *testing.T) (*CredentialManager, *credentialTestStore, *credentialTestProvider, *credentialTestPolicy, domaininference.Selection) {
 	t.Helper()
-	s := Selection{Backend: PlanBackend, Account: AccountIdentity{Issuer: "https://auth.openai.com", Subject: "synthetic-subject", ClientID: "synthetic-client", HostID: "urn:uuid:00000000-0000-4000-8000-000000000001", Epoch: 4}, ConsentID: "synthetic-consent", ConsentRevision: 8,
-		Model: ModelSelection{Slug: "synthetic-model", CatalogueEpoch: 1, CapabilityEvidence: "synthetic-evidence"}}
+	s := domaininference.Selection{Backend: domaininference.PlanBackend, Account: domaininference.AccountIdentity{Issuer: "https://auth.openai.com", Subject: "synthetic-subject", ClientID: "synthetic-client", HostID: "urn:uuid:00000000-0000-4000-8000-000000000001", Epoch: 4}, ConsentID: "synthetic-consent", ConsentRevision: 8,
+		Model: domaininference.ModelSelection{Slug: "synthetic-model", CatalogueEpoch: 1, CapabilityEvidence: "synthetic-evidence"}}
 	g := &credentialTestGate{}
 	store := &credentialTestStore{t: t, gate: g, mode: make(map[int]string), record: CredentialRecord{
 		Revision: 3, Account: s.Account, ConsentID: s.ConsentID, ConsentRevision: s.ConsentRevision, ValidatedConsent: true,
@@ -168,7 +174,7 @@ func credentialFixture(t *testing.T) (*CredentialManager, *credentialTestStore, 
 	return m, store, provider, policy, s
 }
 
-func requireCredentialError(t *testing.T, got error, want Code) {
+func requireCredentialError(t *testing.T, got error, want domaininference.Code) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("error = %v, want %v", got, want)
@@ -227,10 +233,10 @@ func TestCredentialManagerRefreshReadyRequiresOriginalFinalReceiptAcrossRestart(
 					t.Fatal("same live owner lost known final receipt")
 				}
 			} else {
-				requireCredentialError(t, err, PersistenceUnknown)
+				requireCredentialError(t, err, domaininference.PersistenceUnknown)
 				reads := store.reads
 				_, err := m.Acquire(context.Background(), s)
-				requireCredentialError(t, err, CredentialRefreshUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				if store.reads != reads {
 					t.Fatal("uncertain owner reread its write to infer success")
 				}
@@ -245,12 +251,12 @@ func TestCredentialManagerRefreshReadyRequiresOriginalFinalReceiptAcrossRestart(
 				}
 				reads, writes := store.reads, len(store.writes)
 				c, err := fresh.Acquire(context.Background(), s)
-				requireCredentialError(t, err, CredentialRefreshUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				if c.AccessToken != "" || store.reads != reads+1 || len(store.writes) != writes || provider.count() != 1 {
 					t.Fatal("fresh owner treated disk Ready as observed final receipt")
 				}
 				_, err = fresh.Acquire(context.Background(), s)
-				requireCredentialError(t, err, CredentialRefreshUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				if store.reads != reads+1 || len(store.writes) != writes || provider.count() != 1 {
 					t.Fatal("restart fence replayed storage/provider work")
 				}
@@ -271,7 +277,7 @@ func TestCredentialManagerWitnessDoesNotAuthorizeChangedReadyRevision(t *testing
 	// A same-identity store update is not the exact final record acknowledged by
 	// this live manager. It cannot inherit that witness, even while unexpired.
 	c, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, CredentialRefreshUnknown)
+	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	if c.AccessToken != "" || provider.count() != 1 || len(store.writes) != 2 {
 		t.Fatal("changed revision reused a stale final-CAS witness")
 	}
@@ -301,7 +307,7 @@ func TestCredentialManagerTrustedOwnerRequalificationUsesNewEpoch(t *testing.T) 
 	m, store, provider, policy, s := credentialFixture(t)
 	store.mode[2] = "error"
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, PersistenceUnknown)
+	requireCredentialError(t, err, domaininference.PersistenceUnknown)
 	// This is an explicitly injected trusted owner result, not read-back
 	// reconciliation by CredentialManager. The test asserts the required new
 	// epoch/revision and independently validated consent-origin provenance.
@@ -326,41 +332,59 @@ func TestCredentialManagerTrustedOwnerRequalificationUsesNewEpoch(t *testing.T) 
 func TestCredentialManagerRefusesBeforeRefresh(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		edit func(*credentialTestStore, *credentialTestPolicy, *Selection)
-		want Code
+		edit func(*credentialTestStore, *credentialTestPolicy, *domaininference.Selection)
+		want domaininference.Code
 	}{
-		{"granted-scope-missing", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) {
+		{"granted-scope-missing", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
 			st.record.GrantedScopes = []string{ResourceInvokeScope}
-		}, ScopeMissing},
-		{"requested-only", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.GrantedScopes = nil }, ScopeMissing},
-		{"requested-scope-missing", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.RequestedScopes = nil }, ScopeMissing},
-		{"earliest-refresh", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) {
+		}, domaininference.ScopeMissing},
+		{"requested-only", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.GrantedScopes = nil
+		}, domaininference.ScopeMissing},
+		{"requested-scope-missing", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.RequestedScopes = nil
+		}, domaininference.ScopeMissing},
+		{"earliest-refresh", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
 			st.record.EarliestRefreshAtMillis = 21
-		}, CredentialUnavailable},
-		{"expired-without-refresh", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.RefreshToken = "" }, CredentialUnavailable},
-		{"unvalidated-consent", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) {
+		}, domaininference.CredentialUnavailable},
+		{"expired-without-refresh", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.RefreshToken = ""
+		}, domaininference.CredentialUnavailable},
+		{"unvalidated-consent", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
 			st.record.ValidatedConsent = false
-		}, Withdrawn},
-		{"withdrawn-consent", func(_ *credentialTestStore, p *credentialTestPolicy, _ *Selection) { p.withdraw() }, Withdrawn},
-		{"wrong-consent-revision", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.ConsentRevision++ }, Withdrawn},
-		{"wrong-account", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) {
+		}, domaininference.Withdrawn},
+		{"withdrawn-consent", func(_ *credentialTestStore, p *credentialTestPolicy, _ *domaininference.Selection) { p.withdraw() }, domaininference.Withdrawn},
+		{"wrong-consent-revision", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.ConsentRevision++
+		}, domaininference.Withdrawn},
+		{"wrong-account", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
 			st.record.Account.Subject = "synthetic-other"
 			st.record.Account.Epoch++
-		}, Withdrawn},
-		{"read-error", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) {
+		}, domaininference.Withdrawn},
+		{"read-error", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
 			st.readErr = errors.New("synthetic-secret")
-		}, CredentialUnavailable},
-		{"nil-read", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.readNil = true }, CredentialUnavailable},
-		{"invalid-record", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.Generation = 0 }, CredentialUnavailable},
-		{"invalid-selection", func(_ *credentialTestStore, _ *credentialTestPolicy, s *Selection) { s.Account.HostID = "" }, Invalid},
-		{"non-oauth-issuer", func(_ *credentialTestStore, _ *credentialTestPolicy, s *Selection) {
+		}, domaininference.CredentialUnavailable},
+		{"nil-read", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.readNil = true
+		}, domaininference.CredentialUnavailable},
+		{"invalid-record", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.Generation = 0
+		}, domaininference.CredentialUnavailable},
+		{"invalid-selection", func(_ *credentialTestStore, _ *credentialTestPolicy, s *domaininference.Selection) {
+			s.Account.HostID = ""
+		}, domaininference.Invalid},
+		{"non-oauth-issuer", func(_ *credentialTestStore, _ *credentialTestPolicy, s *domaininference.Selection) {
 			s.Account.Issuer = "synthetic-unsupported-issuer"
-		}, Invalid},
-		{"dynamic-agent-client", func(_ *credentialTestStore, _ *credentialTestPolicy, s *Selection) {
+		}, domaininference.Invalid},
+		{"dynamic-agent-client", func(_ *credentialTestStore, _ *credentialTestPolicy, s *domaininference.Selection) {
 			s.Account.ClientID = "dynamic_agent_client"
-		}, Invalid},
-		{"unknown-state", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.State = "unsupported" }, CredentialUnavailable},
-		{"revision-overflow", func(st *credentialTestStore, _ *credentialTestPolicy, _ *Selection) { st.record.Revision = ^uint64(0) }, CredentialUnavailable},
+		}, domaininference.Invalid},
+		{"unknown-state", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.State = "unsupported"
+		}, domaininference.CredentialUnavailable},
+		{"revision-overflow", func(st *credentialTestStore, _ *credentialTestPolicy, _ *domaininference.Selection) {
+			st.record.Revision = ^uint64(0)
+		}, domaininference.CredentialUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			m, store, provider, policy, s := credentialFixture(t)
@@ -387,13 +411,13 @@ func TestCredentialManagerOneRefreshConcurrentAndRestartFence(t *testing.T) {
 	go func() { _, err := m.Acquire(context.Background(), s); done <- err }()
 	<-started
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, AlreadyReserved)
+	requireCredentialError(t, err, domaininference.AlreadyReserved)
 	restarted, err := NewCredentialManager(&credentialTestGate{}, credentialTestClock(20), store, provider, &credentialTestPolicy{selected: s})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = restarted.Acquire(context.Background(), s)
-	requireCredentialError(t, err, CredentialRefreshUnknown)
+	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -435,12 +459,12 @@ func TestCredentialManagerLostRotationAndMalformedResultsNeverRetry(t *testing.T
 				return r, nil
 			}
 			_, err := m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, CredentialRefreshUnknown)
+			requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 			if r := store.snapshot(); r.State != CredentialUnknown || r.AccessToken != "synthetic-access-old" || r.RefreshToken != "synthetic-refresh-old" {
 				t.Fatal("unknown refresh exposed partial token replacement")
 			}
 			_, err = m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, CredentialRefreshUnknown)
+			requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 			if provider.count() != 1 || len(store.writes) != 2 {
 				t.Fatal("unknown refresh/write retried")
 			}
@@ -455,9 +479,9 @@ func TestCredentialManagerUncertainCASNeverReplays(t *testing.T) {
 				m, store, provider, _, s := credentialFixture(t)
 				store.mode[phase] = mode
 				_, err := m.Acquire(context.Background(), s)
-				requireCredentialError(t, err, PersistenceUnknown)
+				requireCredentialError(t, err, domaininference.PersistenceUnknown)
 				_, err = m.Acquire(context.Background(), s)
-				requireCredentialError(t, err, CredentialRefreshUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				wantCalls := phase - 1
 				if provider.count() != wantCalls || len(store.writes) != phase {
 					t.Fatal("uncertain operation replayed")
@@ -471,7 +495,7 @@ func TestCredentialManagerKnownCASConflictDoesNotDispatch(t *testing.T) {
 	m, store, provider, _, s := credentialFixture(t)
 	store.mode[1] = "conflict"
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, Conflict)
+	requireCredentialError(t, err, domaininference.Conflict)
 	if provider.count() != 0 || store.snapshot().State != CredentialReady {
 		t.Fatal("known CAS refusal dispatched")
 	}
@@ -481,9 +505,9 @@ func TestCredentialManagerRotationSettlementConflictIsSticky(t *testing.T) {
 	m, store, provider, _, s := credentialFixture(t)
 	store.mode[2] = "conflict"
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, Conflict)
+	requireCredentialError(t, err, domaininference.Conflict)
 	_, err = m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, CredentialRefreshUnknown)
+	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	if provider.count() != 1 || len(store.writes) != 2 {
 		t.Fatal("lost rotation settlement replayed")
 	}
@@ -512,12 +536,12 @@ func TestCredentialManagerZeroAndRollbackClock(t *testing.T) {
 			}
 			_, err := m.Acquire(context.Background(), s)
 			if phase == "rollback-after-io" {
-				requireCredentialError(t, err, CredentialRefreshUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				if provider.count() != 1 || store.snapshot().State != CredentialUnknown {
 					t.Fatal("clock rollback published rotated credentials")
 				}
 			} else {
-				requireCredentialError(t, err, CredentialUnavailable)
+				requireCredentialError(t, err, domaininference.CredentialUnavailable)
 				if provider.count() != 0 || len(store.writes) != 0 {
 					t.Fatal("invalid clock refreshed")
 				}
@@ -549,7 +573,7 @@ func TestCredentialManagerSelectionFenceCapacityKeepsRoomForRevoke(t *testing.T)
 	store.switchTo(r)
 	policy.selectAccount(s)
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, CredentialUnavailable)
+	requireCredentialError(t, err, domaininference.CredentialUnavailable)
 	if err := m.Revoke(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +586,7 @@ func TestCredentialManagerSelectionFenceCapacityKeepsRoomForRevoke(t *testing.T)
 	// The original fence remains observable after many newer selections; there
 	// is no LRU eviction that could admit stale selected identities again.
 	_, err = m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, Withdrawn)
+	requireCredentialError(t, err, domaininference.Withdrawn)
 }
 
 func TestCredentialManagerRevokeBeforeAndDuringRefresh(t *testing.T) {
@@ -582,7 +606,7 @@ func TestCredentialManagerRevokeBeforeAndDuringRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err := m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, Withdrawn)
+			requireCredentialError(t, err, domaininference.Withdrawn)
 			r := store.snapshot()
 			if r.State != CredentialRevoked || r.Account.Epoch != s.Account.Epoch+1 || r.AccessToken != "" || r.RefreshToken != "" || r.ValidatedConsent {
 				t.Fatal("revoke retained credential authority")
@@ -591,10 +615,10 @@ func TestCredentialManagerRevokeBeforeAndDuringRefresh(t *testing.T) {
 				t.Fatal("wrong dispatch count")
 			}
 			_, err = m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, Withdrawn)
+			requireCredentialError(t, err, domaininference.Withdrawn)
 			writes := len(store.writes)
 			err = m.Revoke(context.Background(), s)
-			requireCredentialError(t, err, Withdrawn)
+			requireCredentialError(t, err, domaininference.Withdrawn)
 			if len(store.writes) != writes {
 				t.Fatal("revoke replayed")
 			}
@@ -630,7 +654,7 @@ func TestCredentialManagerSelectionSwitchBeforeAndDuringRefresh(t *testing.T) {
 				switchAccount()
 			}
 			_, err := m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, Withdrawn)
+			requireCredentialError(t, err, domaininference.Withdrawn)
 			if r := store.snapshot(); r.Account != nextSelection.Account || r.AccessToken != "synthetic-other-access" || r.RefreshToken != "synthetic-other-refresh" || r.State != CredentialReady {
 				t.Fatal("late refresh overwrote new account")
 			}
@@ -659,9 +683,9 @@ func TestCredentialManagerPolicyWithdrawalAndCancellationAfterIO(t *testing.T) {
 				return r, err
 			}
 			c, err := m.Acquire(ctx, s)
-			want := Withdrawn
+			want := domaininference.Withdrawn
 			if cancel {
-				want = Cancelled
+				want = domaininference.Cancelled
 			}
 			requireCredentialError(t, err, want)
 			if c.AccessToken != "" {
@@ -672,7 +696,7 @@ func TestCredentialManagerPolicyWithdrawalAndCancellationAfterIO(t *testing.T) {
 				t.Fatal("withdrawn/uncertain rotation published")
 			}
 			_, err = m.Acquire(context.Background(), s)
-			requireCredentialError(t, err, CredentialRefreshUnknown)
+			requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 			if provider.count() != 1 {
 				t.Fatal("cancelled refresh replayed")
 			}
@@ -685,23 +709,23 @@ func TestCredentialManagerPreCancelledAndNilPorts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := m.Acquire(ctx, s)
-	requireCredentialError(t, err, Cancelled)
+	requireCredentialError(t, err, domaininference.Cancelled)
 	if store.reads != 0 || provider.count() != 0 || len(store.writes) != 0 {
 		t.Fatal("cancelled preflight performed IO")
 	}
 	_, err = m.Acquire(nil, s)
-	requireCredentialError(t, err, Invalid)
+	requireCredentialError(t, err, domaininference.Invalid)
 	_, err = NewCredentialManager(&credentialTestGate{}, credentialTestClock(20), nil, provider, policy)
-	requireCredentialError(t, err, Invalid)
+	requireCredentialError(t, err, domaininference.Invalid)
 }
 
 func TestCredentialManagerRevokeUncertainStoreRemainsWithdrawn(t *testing.T) {
 	m, store, provider, _, s := credentialFixture(t)
 	store.mode[1] = "error"
 	err := m.Revoke(context.Background(), s)
-	requireCredentialError(t, err, PersistenceUnknown)
+	requireCredentialError(t, err, domaininference.PersistenceUnknown)
 	_, err = m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, Withdrawn)
+	requireCredentialError(t, err, domaininference.Withdrawn)
 	if provider.count() != 0 || len(store.writes) != 1 {
 		t.Fatal("uncertain revoke replayed")
 	}

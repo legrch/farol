@@ -4,14 +4,15 @@ import (
 	"context"
 	"slices"
 
+	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
+
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 )
 
 const (
-	ResourceInvokeScope           = "resource.invoke"
-	DirectTokensScope             = "chatgpt.tokens.use.direct"
-	CredentialRefreshUnknown Code = "INFERENCE_CREDENTIAL_REFRESH_UNKNOWN"
-	maxCredentialTokenBytes       = 16 << 10
+	ResourceInvokeScope     = "resource.invoke"
+	DirectTokensScope       = "chatgpt.tokens.use.direct"
+	maxCredentialTokenBytes = 16 << 10
 	// Retained selection fences never evict. Ordinary acquisitions reserve the
 	// final slot for a local revoke; exhaustion refuses new selection admission.
 	maxCredentialSelections = 64
@@ -36,7 +37,7 @@ const (
 // trusted owner requalification with a new account epoch and record revision.
 type CredentialRecord struct {
 	Revision                                             uint64
-	Account                                              AccountIdentity
+	Account                                              domaininference.AccountIdentity
 	ConsentID                                            string
 	ConsentRevision                                      uint64
 	ValidatedConsent                                     bool
@@ -73,12 +74,12 @@ type CredentialStore interface {
 // requested scope are not consent. The actual app also checks its operation
 // authority after Acquire and before provider dispatch/disclosure.
 type CredentialPolicy interface {
-	Current(context.Context, Selection) error
+	Current(context.Context, domaininference.Selection) error
 }
 
 // RefreshInput is the one rotating credential handed to the provider.
 type RefreshInput struct {
-	Account         AccountIdentity
+	Account         domaininference.AccountIdentity
 	ConsentID       string
 	ConsentRevision uint64
 	RefreshToken    string
@@ -90,7 +91,7 @@ type RefreshInput struct {
 // Identity is pinned to the original issuer/subject/client/host/epoch. An absent
 // refresh token is not permission to keep the old, possibly rotated token.
 type RefreshResult struct {
-	Account                                  AccountIdentity
+	Account                                  domaininference.AccountIdentity
 	AccessToken, RefreshToken                string
 	GrantedScopes                            []string
 	ExpiresAtMillis, EarliestRefreshAtMillis uint64
@@ -103,7 +104,7 @@ type RefreshProvider interface {
 }
 
 type credentialKey struct {
-	Account         AccountIdentity
+	Account         domaininference.AccountIdentity
 	ConsentID       string
 	ConsentRevision uint64
 }
@@ -119,7 +120,7 @@ type credentialWitness struct{ Revision, Generation uint64 }
 // stays fenced both in the durable record and this live manager.
 type CredentialManager struct {
 	gate                     chatport.Gate
-	clock                    Clock
+	clock                    chatport.InferenceClock
 	store                    CredentialStore
 	provider                 RefreshProvider
 	policy                   CredentialPolicy
@@ -130,38 +131,38 @@ type CredentialManager struct {
 	lastClockMillis          uint64
 }
 
-func NewCredentialManager(gate chatport.Gate, clock Clock, store CredentialStore, provider RefreshProvider, policy CredentialPolicy) (*CredentialManager, error) {
+func NewCredentialManager(gate chatport.Gate, clock chatport.InferenceClock, store CredentialStore, provider RefreshProvider, policy CredentialPolicy) (*CredentialManager, error) {
 	if gate == nil || clock == nil || store == nil || provider == nil || policy == nil {
-		return nil, Invalid
+		return nil, domaininference.Invalid
 	}
 	return &CredentialManager{gate: gate, clock: clock, store: store, provider: provider, policy: policy,
 		busy: make(map[credentialKey]bool), uncertain: make(map[credentialKey]bool), revoked: make(map[credentialKey]bool), tracked: make(map[credentialKey]bool), witnesses: make(map[credentialKey]credentialWitness)}, nil
 }
 
-func keyOf(s Selection) credentialKey {
+func keyOf(s domaininference.Selection) credentialKey {
 	return credentialKey{s.Account, s.ConsentID, s.ConsentRevision}
 }
 
-func validCredentialSelection(s Selection) bool {
-	return ValidSelection(s)
+func validCredentialSelection(s domaininference.Selection) bool {
+	return domaininference.ValidSelection(s)
 }
 
-func (m *CredentialManager) begin(s Selection) error {
+func (m *CredentialManager) begin(s domaininference.Selection) error {
 	m.gate.Lock()
 	defer m.gate.Unlock()
 	k := keyOf(s)
 	if m.closed || m.revoked[k] {
-		return Withdrawn
+		return domaininference.Withdrawn
 	}
 	if m.uncertain[k] {
-		return CredentialRefreshUnknown
+		return domaininference.CredentialRefreshUnknown
 	}
 	if m.busy[k] {
-		return AlreadyReserved
+		return domaininference.AlreadyReserved
 	}
 	if !m.tracked[k] {
 		if len(m.tracked) >= maxCredentialSelections-1 {
-			return CredentialUnavailable
+			return domaininference.CredentialUnavailable
 		}
 		m.tracked[k] = true
 	}
@@ -169,21 +170,21 @@ func (m *CredentialManager) begin(s Selection) error {
 	return nil
 }
 
-func (m *CredentialManager) end(s Selection) {
+func (m *CredentialManager) end(s domaininference.Selection) {
 	m.gate.Lock()
 	delete(m.busy, keyOf(s))
 	m.gate.Unlock()
 }
 
-func (m *CredentialManager) current(ctx context.Context, s Selection) error {
+func (m *CredentialManager) current(ctx context.Context, s domaininference.Selection) error {
 	if ctx.Err() != nil {
-		return Cancelled
+		return domaininference.Cancelled
 	}
 	m.gate.Lock()
 	revoked := m.closed || m.revoked[keyOf(s)]
 	m.gate.Unlock()
 	if revoked || m.policy.Current(ctx, s) != nil {
-		return Withdrawn
+		return domaininference.Withdrawn
 	}
 	return nil
 }
@@ -195,26 +196,26 @@ func (m *CredentialManager) now() (uint64, error) {
 	defer m.gate.Unlock()
 	now := m.clock.NowMillis()
 	if now == 0 || now < m.lastClockMillis {
-		return 0, CredentialUnavailable
+		return 0, domaininference.CredentialUnavailable
 	}
 	m.lastClockMillis = now
 	return now, nil
 }
 
-func (m *CredentialManager) poison(s Selection) {
+func (m *CredentialManager) poison(s domaininference.Selection) {
 	m.gate.Lock()
 	m.uncertain[keyOf(s)] = true
 	m.gate.Unlock()
 }
 
-func (m *CredentialManager) witnessed(s Selection, r CredentialRecord) bool {
+func (m *CredentialManager) witnessed(s domaininference.Selection, r CredentialRecord) bool {
 	m.gate.Lock()
 	defer m.gate.Unlock()
 	w, ok := m.witnesses[keyOf(s)]
 	return ok && w.Revision == r.Revision && w.Generation == r.Generation
 }
 
-func (m *CredentialManager) witness(s Selection, r CredentialRecord) {
+func (m *CredentialManager) witness(s domaininference.Selection, r CredentialRecord) {
 	m.gate.Lock()
 	defer m.gate.Unlock()
 	// Acquire admitted this key before IO; this map shares its no-eviction bound.
@@ -250,7 +251,7 @@ func inferenceScopes(scopes []string) bool {
 	return invoke && direct
 }
 
-func matchesCredential(r CredentialRecord, s Selection) bool {
+func matchesCredential(r CredentialRecord, s domaininference.Selection) bool {
 	return r.Account == s.Account && r.ConsentID == s.ConsentID && r.ConsentRevision == s.ConsentRevision && r.ValidatedConsent
 }
 
@@ -270,8 +271,8 @@ func validCredentialToken(token string) bool {
 	return true
 }
 
-func transientCredential(r CredentialRecord) Credential {
-	return Credential{Account: r.Account, AccessToken: r.AccessToken,
+func transientCredential(r CredentialRecord) domaininference.Credential {
+	return domaininference.Credential{Account: r.Account, AccessToken: r.AccessToken,
 		RequestedScopes: append([]string(nil), r.RequestedScopes...), GrantedScopes: append([]string(nil), r.GrantedScopes...),
 		ExpiresAtMillis: r.ExpiresAtMillis, Generation: r.Generation}
 }
@@ -286,11 +287,11 @@ func sameCredentialRecord(a, b CredentialRecord) bool {
 
 func (m *CredentialManager) cas(ctx context.Context, old, next CredentialRecord) error {
 	receipt, err := m.store.CompareAndSwap(ctx, old.Revision, copyCredentialRecord(next))
-	if err == Conflict {
-		return Conflict
+	if err == domaininference.Conflict {
+		return domaininference.Conflict
 	}
 	if err != nil || receipt == nil || !sameCredentialRecord(*receipt, next) {
-		return PersistenceUnknown
+		return domaininference.PersistenceUnknown
 	}
 	return nil
 }
@@ -298,7 +299,7 @@ func (m *CredentialManager) cas(ctx context.Context, old, next CredentialRecord)
 // unknown records a possible lost rotation. It makes at most one CAS attempt;
 // nil/error/conflict are retained as original uncertainty, never reconciled by
 // reading a newer record and retrying the provider or persistence effect.
-func (m *CredentialManager) unknown(ctx context.Context, s Selection, reserved CredentialRecord) {
+func (m *CredentialManager) unknown(ctx context.Context, s domaininference.Selection, reserved CredentialRecord) {
 	m.poison(s)
 	if reserved.Revision == ^uint64(0) {
 		return
@@ -309,92 +310,92 @@ func (m *CredentialManager) unknown(ctx context.Context, s Selection, reserved C
 	_ = m.cas(ctx, reserved, next)
 }
 
-func (m *CredentialManager) Acquire(ctx context.Context, s Selection) (Credential, error) {
+func (m *CredentialManager) Acquire(ctx context.Context, s domaininference.Selection) (domaininference.Credential, error) {
 	if ctx == nil || !validCredentialSelection(s) {
-		return Credential{}, Invalid
+		return domaininference.Credential{}, domaininference.Invalid
 	}
 	if err := m.begin(s); err != nil {
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	defer m.end(s)
 	if err := m.current(ctx, s); err != nil {
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	loaded, err := m.store.Read(ctx)
 	if err != nil || loaded == nil {
-		return Credential{}, CredentialUnavailable
+		return domaininference.Credential{}, domaininference.CredentialUnavailable
 	}
 	r := copyCredentialRecord(*loaded)
 	if !matchesCredential(r, s) {
-		return Credential{}, Withdrawn
+		return domaininference.Credential{}, domaininference.Withdrawn
 	}
 	switch r.State {
 	case CredentialRefreshing, CredentialUnknown:
 		m.poison(s)
-		return Credential{}, CredentialRefreshUnknown
+		return domaininference.Credential{}, domaininference.CredentialRefreshUnknown
 	case CredentialRevoked:
-		return Credential{}, Withdrawn
+		return domaininference.Credential{}, domaininference.Withdrawn
 	case CredentialReady:
 	default:
-		return Credential{}, CredentialUnavailable
+		return domaininference.Credential{}, domaininference.CredentialUnavailable
 	}
 	if r.RefreshProduced && !m.witnessed(s, r) {
 		m.poison(s)
-		return Credential{}, CredentialRefreshUnknown
+		return domaininference.Credential{}, domaininference.CredentialRefreshUnknown
 	}
 	if !validCredentialRecord(r) {
-		return Credential{}, CredentialUnavailable
+		return domaininference.Credential{}, domaininference.CredentialUnavailable
 	}
 	if !inferenceScopes(r.RequestedScopes) || !inferenceScopes(r.GrantedScopes) {
-		return Credential{}, ScopeMissing
+		return domaininference.Credential{}, domaininference.ScopeMissing
 	}
 	now, err := m.now()
 	if err != nil {
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	if now < r.ExpiresAtMillis {
 		if err := m.current(ctx, s); err != nil {
-			return Credential{}, err
+			return domaininference.Credential{}, err
 		}
 		return transientCredential(r), nil
 	}
 	if r.RefreshToken == "" || now < r.EarliestRefreshAtMillis {
-		return Credential{}, CredentialUnavailable
+		return domaininference.Credential{}, domaininference.CredentialUnavailable
 	}
 	if r.Revision >= ^uint64(0)-1 || r.Generation == ^uint64(0) {
-		return Credential{}, CredentialUnavailable
+		return domaininference.Credential{}, domaininference.CredentialUnavailable
 	}
 	if err := m.current(ctx, s); err != nil {
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	reserved := copyCredentialRecord(r)
 	reserved.Revision++
 	reserved.State = CredentialRefreshing
 	if err := m.cas(ctx, r, reserved); err != nil {
-		if err == PersistenceUnknown {
+		if err == domaininference.PersistenceUnknown {
 			m.poison(s)
 		}
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	if err := m.current(ctx, s); err != nil {
 		// No refresh IO occurred; retain the selected reservation as fenced. A
 		// new explicit consent flow can replace it, but Acquire does not replay it.
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	result, err := m.provider.Refresh(ctx, RefreshInput{Account: r.Account, ConsentID: r.ConsentID, ConsentRevision: r.ConsentRevision,
 		RefreshToken: r.RefreshToken, RequestedScopes: append([]string(nil), r.RequestedScopes...), Generation: r.Generation})
 	if err != nil || result == nil {
 		m.unknown(ctx, s, reserved)
-		return Credential{}, CredentialRefreshUnknown
+		return domaininference.Credential{}, domaininference.CredentialRefreshUnknown
 	}
 	now, clockErr := m.now()
 	if clockErr != nil || result.Account != r.Account || !validCredentialToken(result.AccessToken) || !validCredentialToken(result.RefreshToken) || result.ExpiresAtMillis <= now || !boundedScopes(result.GrantedScopes) || !inferenceScopes(result.GrantedScopes) {
 		m.unknown(ctx, s, reserved)
-		return Credential{}, CredentialRefreshUnknown
+		return domaininference.Credential{}, domaininference.CredentialRefreshUnknown
 	}
 	if err := m.current(ctx, s); err != nil {
 		m.unknown(ctx, s, reserved)
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	next := copyCredentialRecord(reserved)
 	next.Revision++
@@ -408,11 +409,11 @@ func (m *CredentialManager) Acquire(ctx context.Context, s Selection) (Credentia
 		// Even a known local CAS conflict cannot recover the provider's newly
 		// rotated token. Fence this original identity without another write.
 		m.poison(s)
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	m.witness(s, next)
 	if err := m.current(ctx, s); err != nil {
-		return Credential{}, err
+		return domaininference.Credential{}, err
 	}
 	return transientCredential(next), nil
 }
@@ -421,15 +422,15 @@ func (m *CredentialManager) Acquire(ctx context.Context, s Selection) (Credentia
 // selected secret record. It is not a remote OAuth revocation API. Advancing the
 // identity epoch makes late refresh CAS and the original selection unusable.
 // A failed/uncertain store write remains locally withdrawn; it is never retried.
-func (m *CredentialManager) Revoke(ctx context.Context, s Selection) error {
+func (m *CredentialManager) Revoke(ctx context.Context, s domaininference.Selection) error {
 	if ctx == nil || !validCredentialSelection(s) {
-		return Invalid
+		return domaininference.Invalid
 	}
 	m.gate.Lock()
 	k := keyOf(s)
 	if m.closed || m.revoked[k] {
 		m.gate.Unlock()
-		return Withdrawn
+		return domaininference.Withdrawn
 	}
 	if !m.tracked[k] && len(m.tracked) >= maxCredentialSelections {
 		// Exhaustion withdraws all local selections and permits this one revoke
@@ -441,18 +442,18 @@ func (m *CredentialManager) Revoke(ctx context.Context, s Selection) error {
 	}
 	m.gate.Unlock()
 	if ctx.Err() != nil {
-		return Cancelled
+		return domaininference.Cancelled
 	}
 	loaded, err := m.store.Read(ctx)
 	if err != nil || loaded == nil {
-		return PersistenceUnknown
+		return domaininference.PersistenceUnknown
 	}
 	r := copyCredentialRecord(*loaded)
 	if !matchesCredential(r, s) {
-		return Withdrawn
+		return domaininference.Withdrawn
 	}
 	if r.Revision == ^uint64(0) || r.Account.Epoch == ^uint64(0) {
-		return Invalid
+		return domaininference.Invalid
 	}
 	next := copyCredentialRecord(r)
 	next.Revision++
@@ -465,4 +466,4 @@ func (m *CredentialManager) Revoke(ctx context.Context, s Selection) error {
 	return m.cas(ctx, r, next)
 }
 
-var _ Credentials = (*CredentialManager)(nil)
+var _ chatport.InferenceCredentials = (*CredentialManager)(nil)

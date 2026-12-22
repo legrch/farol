@@ -92,6 +92,38 @@ type HandoffHead struct {
 	EmptyRetirementChain bool
 }
 
+// CopyHandoff owns every mutable value before IO or callbacks.
+func CopyHandoff(r HandoffRecord) HandoffRecord {
+	r.Receipt.Write = CopyRetirement(r.Receipt.Write)
+	if r.ACK != nil {
+		a := *r.ACK
+		r.ACK = &a
+	}
+	if r.Terminal != nil {
+		t := *r.Terminal
+		if t.ExitCode != nil {
+			n := *t.ExitCode
+			t.ExitCode = &n
+		}
+		r.Terminal = &t
+	}
+	if r.Consumption != nil {
+		c := *r.Consumption
+		r.Consumption = &c
+	}
+	return r
+}
+
+// HandoffRules are the handoff owner's canonical record rules. The composition
+// root gives them to the store, which judges no record or transition itself.
+type HandoffRules interface {
+	// Validate accepts one closed persisted record.
+	Validate(HandoffRecord) error
+	// ValidateTransition accepts only the adjacent durable step after previous,
+	// which has previousDigest.
+	ValidateTransition(previous *HandoffRecord, previousDigest [32]byte, next HandoffRecord) error
+}
+
 // HandoffStore is the consumer-owned persistence seam. Publish compares exact
 // prior bytes and durably publishes one transition; it never retries. A nil,
 // mismatched, late or errored reply is uncertain, not permission to repeat.

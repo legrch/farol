@@ -20,7 +20,7 @@ type ArchivedRecord struct {
 // no second transition implementation or native writer is constructed. Every
 // commit and record, including early ancestors, must link to the selected head.
 func ValidateArchivedEmptyRecords(ctx context.Context, roots Roots, selected port.HandoffBinding, expectedHead [32]byte, records []ArchivedRecord) error {
-	if ctx == nil || ctx.Err() != nil || len(records) == 0 || len(records) > maxSteps || expectedHead == ([32]byte{}) || selected.ProfileID != roots.ProfileID || selected.ParentRoot != roots.Parent.Identity || selected.ChatRoot != roots.Chat.Identity {
+	if ctx == nil || ctx.Err() != nil || roots.Rules == nil || len(records) == 0 || len(records) > maxSteps || expectedHead == ([32]byte{}) || selected.ProfileID != roots.ProfileID || selected.ParentRoot != roots.Parent.Identity || selected.ChatRoot != roots.Chat.Identity {
 		return fail(Refused, false)
 	}
 	copy := make([][]byte, len(records))

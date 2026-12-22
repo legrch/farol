@@ -11,8 +11,9 @@ import (
 )
 
 // Stores creates the fresh Chat owners of a prepared recovery, returning the
-// stores' errors unchanged.
-type Stores struct{}
+// stores' errors unchanged. Rules are the handoff store's canonical record
+// rules.
+type Stores struct{ Rules port.HandoffRules }
 
 var _ port.RecoveryStores = Stores{}
 
@@ -35,8 +36,8 @@ func (Stores) Results(ctx context.Context, chat port.RecoveryRoot, scope port.Jo
 }
 
 // Handoffs opens the new Chat's handoff store.
-func (Stores) Handoffs(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot) (port.RecoveryHandoffStore, error) {
-	repo, err := handoffrepo.New(ctx, handoffRoots(p, chat))
+func (s Stores) Handoffs(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot) (port.RecoveryHandoffStore, error) {
+	repo, err := handoffrepo.New(ctx, handoffRoots(p, chat, s.Rules))
 	if err != nil {
 		return nil, err
 	}

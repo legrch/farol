@@ -3,8 +3,10 @@ package checkpoint
 import (
 	"context"
 	"encoding/json"
-	"github.com/legrch/farol/modules/chat/domain/budget"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
 
 // Item is an explicit Responses-style history item, not a Browser document.
@@ -49,7 +51,7 @@ type MaterializeResult struct {
 func (s *Service) Materialize(ctx context.Context, query MaterializeQuery) (*MaterializeResult, error) {
 	p, b := query.Prepared, query.Binding
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	selected, err := s.Window(ctx, WindowQuery{Prepared: p})
 	if err != nil {
@@ -104,7 +106,7 @@ func (s *Service) Materialize(ctx context.Context, query MaterializeQuery) (*Mat
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return nil, Invalid
+		return nil, domaincheckpoint.Invalid
 	}
 	tokens, err := s.deps.Estimator.EstimateTokens(string(raw))
 	if err != nil || tokens < 0 || tokens > budget.MaxSourceBytes {

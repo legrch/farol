@@ -38,7 +38,7 @@ func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
 	if m.head.Record == nil {
 		return &port.HandoffHead{}, nil
 	}
-	r := Copy(*m.head.Record)
+	r := port.CopyHandoff(*m.head.Record)
 	return &port.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
 func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.HandoffRecord) (*port.HandoffHead, error) {
@@ -58,7 +58,7 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r port.Han
 // commit makes r the head and answers with the configured reply fault.
 func (m *memoryStore) commit(ctx context.Context, r port.HandoffRecord) (*port.HandoffHead, error) {
 	digest, _ := Digest(r)
-	r = Copy(r)
+	r = port.CopyHandoff(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
 	m.head = port.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
 	switch m.fault {
@@ -96,7 +96,7 @@ func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r port.Han
 	if err := ValidateTransition(m.head.Record, m.head.Digest, r); err != nil {
 		return nil, err
 	}
-	step := &memoryStep{store: m, expected: expected, record: Copy(r)}
+	step := &memoryStep{store: m, expected: expected, record: port.CopyHandoff(r)}
 	switch m.fault {
 	case "prepare-error":
 		return step, errors.New("lost preparation")
@@ -830,7 +830,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "receipt-change" {
-				bad := Copy(*m.head.Record)
+				bad := port.CopyHandoff(*m.head.Record)
 				bad.Stage = port.HandoffTerminated
 				event := terminal(*p, d)
 				bad.Terminal = &event
@@ -941,21 +941,21 @@ func TestSuccessorRequiresExactNewHostAndRoots(t *testing.T) {
 // requirement alone makes its corresponding regression fail.
 func TestClosedRecordRequiresOriginAndACK(t *testing.T) {
 	_, m, _ := prepared(t)
-	r := Copy(*m.head.Record)
+	r := port.CopyHandoff(*m.head.Record)
 	r.Stage = port.HandoffAcknowledged
 	r.ACK = &port.HandoffACK{Publication: r.Publication}
 	if err := ValidateRecord(r); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("origin", func(t *testing.T) {
-		bad := Copy(r)
+		bad := port.CopyHandoff(r)
 		bad.Origin = ""
 		if err := ValidateRecord(bad); err == nil {
 			t.Fatal("missing origin accepted")
 		}
 	})
 	t.Run("ACK", func(t *testing.T) {
-		bad := Copy(r)
+		bad := port.CopyHandoff(r)
 		bad.ACK = nil
 		if err := ValidateRecord(bad); err == nil {
 			t.Fatal("missing initiating host ACK accepted")

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/services/inference"
+	"github.com/legrch/farol/modules/chat/domain/inference"
 )
 
 // These are controlled public-URL transport fixtures, never live SIWC evidence.

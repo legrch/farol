@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
+	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -75,7 +76,7 @@ func (s *store) Publish(_ context.Context, q cp.Intent) (*cp.Publication, error)
 		return nil, errors.New("stopped before write")
 	}
 	if s.fault == "known-refusal" {
-		return nil, cp.PublishRefused
+		return nil, domaincheckpoint.PublishRefused
 	}
 	raw, _ := json.Marshal(q)
 	var independent cp.Intent
@@ -287,7 +288,7 @@ func TestUnknownPublicationNeverReplays(t *testing.T) {
 			f.store.fault = fault
 			p := prepare(t, f)
 			for n := 0; n < 2; n++ {
-				if _, err := publishOn(f.service, context.Background(), p); err != cp.PublicationUnknown {
+				if _, err := publishOn(f.service, context.Background(), p); err != domaincheckpoint.PublicationUnknown {
 					t.Fatal(err)
 				}
 			}
@@ -340,7 +341,7 @@ func TestInvalidInterruptedAndLateSummaryKeepSafeOriginals(t *testing.T) {
 			if err != nil || w.Summary != nil || len(w.Unresolved) != 1 {
 				t.Fatal("safe originals lost", err)
 			}
-			if err := addSummary(f.service, context.Background(), p, "v1"); err != cp.Conflict || f.summary.calls != 1 {
+			if err := addSummary(f.service, context.Background(), p, "v1"); err != domaincheckpoint.Conflict || f.summary.calls != 1 {
 				t.Fatal("summary repeated")
 			}
 		})
@@ -358,7 +359,7 @@ func TestKnownRefusalAndPreWriteFailureStayKnown(t *testing.T) {
 	p := prepare(t, f)
 	f.store.fault = "known-refusal"
 	for i := 0; i < 2; i++ {
-		if _, err := publishOn(f.service, context.Background(), p); err != cp.PublishRefused {
+		if _, err := publishOn(f.service, context.Background(), p); err != domaincheckpoint.PublishRefused {
 			t.Fatal("known refusal mislabeled", err)
 		}
 	}
@@ -377,7 +378,7 @@ func TestKnownRefusalAndPreWriteFailureStayKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.fail = true
-	if _, err := publishOn(svc, context.Background(), p2); err != cp.Invalid || f2.store.writes != 0 {
+	if _, err := publishOn(svc, context.Background(), p2); err != domaincheckpoint.Invalid || f2.store.writes != 0 {
 		t.Fatal("pre-write failure invented UNKNOWN", err)
 	}
 }
@@ -402,7 +403,7 @@ func TestPreparedWindowCapacityIsBoundedWithoutEviction(t *testing.T) {
 	var first *cp.Prepared
 	for i := 0; i < cp.MaxOperations; i++ {
 		p, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("c-%d", i), fmt.Sprintf("o-%d", i), large)
-		if err == cp.Capacity {
+		if err == domaincheckpoint.Capacity {
 			w, err := windowOf(f.service, context.Background(), first)
 			if err != nil || len(w.Events) != 5 {
 				t.Fatal("capacity evicted a known plan", err)
@@ -464,7 +465,7 @@ func TestRecoveryBoundsTypedObservationBeforeCopyOrHash(t *testing.T) {
 			f.deps.Digests = d
 			svc, _ := cp.New(f.deps)
 			reads := f.results.reads
-			if _, err := recoverOn(svc, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != cp.Invalid || d.calls != 0 || f.results.reads != reads {
+			if _, err := recoverOn(svc, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != domaincheckpoint.Invalid || d.calls != 0 || f.results.reads != reads {
 				t.Fatal("oversized observation crossed preflight", err, d.calls)
 			}
 		})
@@ -488,7 +489,7 @@ func TestConcurrentPublicationUsesOneOriginalOperation(t *testing.T) {
 	pending.Wait()
 	close(errs)
 	for err := range errs {
-		if err != cp.Conflict {
+		if err != domaincheckpoint.Conflict {
 			t.Fatal("concurrent effect admitted", err)
 		}
 	}

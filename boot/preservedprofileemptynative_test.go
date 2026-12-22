@@ -20,7 +20,6 @@ import (
 
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	handoffsvc "github.com/legrch/farol/modules/chat/app/services/handoff"
 )
 
 // Native stores and canonical consumed history; process closure, terminal and
@@ -121,7 +120,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 			t.Run(fault, func(t *testing.T) {
 				s, o := v.Plan.Selection, base
 				h := *v.Handoff.EmptyHead
-				r := handoffsvc.Copy(*h.Record)
+				r := chatport.CopyHandoff(*h.Record)
 				h.Record = &r
 				head := &h
 				retired := &archivepolicy.RecordedEmptyRetirement{PreviousRevision: v.Lifecycle.Retirement.PreviousRevision, Revision: v.Lifecycle.Retirement.Revision, TurnCount: v.Lifecycle.Retirement.TurnCount}

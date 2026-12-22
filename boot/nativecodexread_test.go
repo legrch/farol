@@ -639,7 +639,7 @@ func (s *nativeReadHandoffStore) Load(context.Context) (*chatport.HandoffHead, e
 	if s.head.Record == nil {
 		return &chatport.HandoffHead{}, nil
 	}
-	record := chathandoff.Copy(*s.head.Record)
+	record := chatport.CopyHandoff(*s.head.Record)
 	return &chatport.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
 }
 func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record chatport.HandoffRecord) (*chatport.HandoffHead, error) {
@@ -653,7 +653,7 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	if err != nil {
 		return nil, err
 	}
-	copy := chathandoff.Copy(record)
+	copy := chatport.CopyHandoff(record)
 	emptyChain := (s.head.Record == nil || s.head.EmptyRetirementChain) && len(record.Receipt.Write.Turns) == 0
 	s.head = chatport.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
 	s.publishes++
