@@ -8,7 +8,7 @@ import (
 )
 
 func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
-	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding"} {
+	for _, kind := range []string{"valid", "early-attempt", "early-commit", "early-record-recommitted", "gap", "selected-head", "selected-binding", "rules"} {
 		t.Run(kind, func(t *testing.T) {
 			d := &memoryDisk{}
 			r := recordFixture()
@@ -36,7 +36,11 @@ func TestArchivedInspectionPureFullChainAndEarlyCorruption(t *testing.T) {
 			case "selected-binding":
 				selected.HostLifetimeID = "crossed"
 			}
-			err := ValidateArchivedEmptyRecords(context.Background(), repoFixture(d).owner.roots, selected, head, records)
+			roots := repoFixture(d).owner.roots
+			if kind == "rules" {
+				roots.Rules = nil
+			}
+			err := ValidateArchivedEmptyRecords(context.Background(), roots, selected, head, records)
 			if (kind == "valid") != (err == nil) || d.fenced || d.calls != 0 {
 				t.Fatal(kind, err, "native writer used")
 			}

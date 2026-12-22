@@ -1203,3 +1203,23 @@ func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Ha
 	_, err := s.WithdrawReadIntent(ctx, lifecycleapp.WithdrawReadIntentCommand{Admission: h})
 	return err
 }
+
+// The store judges every record by the rules composition gives it; without them
+// no way of opening it succeeds, so no unjudged record is read or written.
+func TestRootsWithoutRecordRulesOpenNothing(t *testing.T) {
+	ctx := context.Background()
+	roots := nativeRoots(t)
+	roots.Rules = nil
+	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "generation-1"}
+	if repo, err := New(ctx, roots); repo != nil || !errors.Is(err, Invalid) {
+		t.Fatal("owner opened", err)
+	}
+	if lease, err := AcquireInterruptedRetirementInspection(ctx, roots, scope); lease != nil || !errors.Is(err, Invalid) {
+		t.Fatal("inspection opened", err)
+	}
+	budget, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if lease, err := AcquirePreservationInspection(budget, roots, scope); lease != nil || !errors.Is(err, Invalid) {
+		t.Fatal("preservation inspection opened", err)
+	}
+}
