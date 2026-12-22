@@ -24,7 +24,7 @@ func catalogueVerificationActive(t *testing.T) verificationFixture {
 		t.Fatal(err)
 	}
 	f.root.owner = f.owner
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -40,27 +40,27 @@ func TestEmptyCatalogueVerificationHasDistinctProofAndOneAttempt(t *testing.T) {
 	f := catalogueVerificationActive(t)
 	v := catalogueObservation(f)
 	verificationAbsent(t, f.owner)
-	if err := f.owner.BeginVerification(ctx, v.ChallengeDigest, "invented", v.CallID); err == nil {
+	if err := connector.Borrow(f.owner).BeginVerification(ctx, v.ChallengeDigest, "invented", v.CallID); err == nil {
 		t.Fatal("empty grant admitted workspace verification")
 	}
-	if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
+	if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
 		t.Fatal(err)
 	}
 	verificationRefused(t, f.owner, ctx) // Reserved is not proof of completion.
-	if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, "another-call"); err == nil {
+	if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, "another-call"); err == nil {
 		t.Fatal("pending catalogue replayed")
 	}
-	if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+	if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.owner.CurrentVerification(ctx)
+	got, err := connector.Borrow(f.owner).CurrentVerification(ctx)
 	if err != nil || got == nil || *got != v {
 		t.Fatalf("catalogue proof: %+v %v", got, err)
 	}
-	if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+	if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.owner.BeginVerification(ctx, v.ChallengeDigest, "invented", "later"); err == nil {
+	if err := connector.Borrow(f.owner).BeginVerification(ctx, v.ChallengeDigest, "invented", "later"); err == nil {
 		t.Fatal("completed catalogue enabled List")
 	}
 	f.clock.advance(time.Hour)
@@ -81,11 +81,11 @@ func TestCatalogueVerificationRejectsCrossedAndNonemptyProof(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := catalogueVerificationActive(t)
 			v := catalogueObservation(f)
-			if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
+			if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
 				t.Fatal(err)
 			}
 			change(&v)
-			if err := f.owner.RecordVerification(ctx, f.launch.VerificationChallenge, v); err == nil {
+			if err := connector.Borrow(f.owner).RecordVerification(ctx, f.launch.VerificationChallenge, v); err == nil {
 				t.Fatal("invalid catalogue proof recorded")
 			}
 			verificationRefused(t, f.owner, ctx)
@@ -93,11 +93,11 @@ func TestCatalogueVerificationRejectsCrossedAndNonemptyProof(t *testing.T) {
 	}
 	f := verificationActive(t)
 	v := f.observation()
-	if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err == nil {
+	if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err == nil {
 		t.Fatal("nonempty grant bypassed workspace verification")
 	}
 	verificationBegin(t, f)
-	if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, "fallback"); err == nil {
+	if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, "fallback"); err == nil {
 		t.Fatal("uncertain workspace attempt fell back to catalogue")
 	}
 }
@@ -106,16 +106,16 @@ func TestCatalogueVerificationRevocationWinsRecordingAndObservation(t *testing.T
 	for _, complete := range []bool{false, true} {
 		f := catalogueVerificationActive(t)
 		v := catalogueObservation(f)
-		if err := f.owner.BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
+		if err := connector.Borrow(f.owner).BeginCatalogueVerification(ctx, v.ChallengeDigest, v.CallID); err != nil {
 			t.Fatal(err)
 		}
 		if complete {
-			if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+			if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 				t.Fatal(err)
 			}
 		}
 		f.journal.change(func(j *journal) { j.revoked = true })
-		if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err == nil {
+		if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err == nil {
 			t.Fatal("revoked catalogue proof recorded")
 		}
 		verificationRefused(t, f.owner, ctx)

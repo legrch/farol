@@ -10,6 +10,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -171,7 +172,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
+			if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
