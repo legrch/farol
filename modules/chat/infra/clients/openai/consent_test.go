@@ -581,3 +581,57 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 		}
 	}
 }
+
+// scriptedGrant answers the consent port the way its script says.
+type scriptedGrant struct {
+	revision uint64
+	calls    int
+	result   error
+	swallow  bool
+}
+
+func (g *scriptedGrant) Present() bool { return true }
+
+func (g *scriptedGrant) WithCurrent(_ context.Context, _ chatport.AccountScope, _ string, _ chatport.AccountObservation, f func(chatport.AccountApproval) error) error {
+	err := g.result
+	for range g.calls {
+		if inner := f(chatport.AccountApproval{Revision: g.revision}); inner != nil && !g.swallow {
+			err = inner
+		}
+	}
+	return err
+}
+
+// A port that reports success proves nothing: only one completed inspection
+// of the current consent does.
+func TestConsentFenceNeedsExactlyOneInspection(t *testing.T) {
+	refusal := errors.New("inspection refused")
+	for name, c := range map[string]struct {
+		grant       scriptedGrant
+		revision    uint64
+		inspect     error
+		want        error
+		inspections int
+	}{
+		"one inspection":      {scriptedGrant{calls: 1}, 0, nil, nil, 1},
+		"no inspection":       {scriptedGrant{}, 0, nil, inference.Withdrawn, 0},
+		"repeated":            {scriptedGrant{calls: 2, swallow: true}, 0, nil, inference.Withdrawn, 1},
+		"swallowed refusal":   {scriptedGrant{calls: 1, swallow: true}, 0, refusal, inference.Withdrawn, 1},
+		"swallowed old grant": {scriptedGrant{calls: 1, swallow: true}, 1, nil, inference.Withdrawn, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newComposed(t)
+			c.grant.revision = f.binding.Selection.ConsentRevision + c.revision
+			scope := chatport.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
+			fence, err := openai.NewConsentFence(&c.grant, scope, f.binding.Selection, f.selected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inspections := 0
+			err = fence.WithCurrent(context.Background(), f.binding, func() error { inspections++; return c.inspect })
+			if err != c.want || inspections != c.inspections {
+				t.Fatalf("error %v after %d inspections, want %v after %d", err, inspections, c.want, c.inspections)
+			}
+		})
+	}
+}

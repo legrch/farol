@@ -10,13 +10,18 @@ import (
 // TerminatedHandoffs acquires the terminated-retirement handoff claim of an
 // inspection, returning the store's errors unchanged. Rules are the handoff
 // store's canonical record rules.
-type TerminatedHandoffs struct{ Rules port.HandoffRules }
+type TerminatedHandoffs struct{ rules port.HandoffRules }
+
+// NewTerminatedHandoffs binds the record rules, so no composition can omit them.
+func NewTerminatedHandoffs(rules port.HandoffRules) TerminatedHandoffs {
+	return TerminatedHandoffs{rules: rules}
+}
 
 var _ port.TerminatedHandoffs = TerminatedHandoffs{}
 
 // Handoff acquires the terminated-retirement handoff claim.
 func (h TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.TerminatedHandoffClaim, error) {
-	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.Rules), scope)
+	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.rules), scope)
 	if err != nil {
 		return nil, err
 	}
