@@ -2,9 +2,12 @@ package command_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -23,10 +26,11 @@ import (
 // Not pinned, and why: the closed and live release helper with no extra
 // argument adopt inherited descriptors 3 to 6 (in a test process that closes
 // the runtime's own poller descriptor); publish-installed-slot-binding with
-// valid arguments reads descriptor 3; inspect-native-state with a valid binding
-// opens the profile; run-install-release-swap with valid flags is pinned only
-// up to its refusal of the staged directory, before it opens /Applications;
-// serve with a valid profile starts the server.
+// valid arguments reads descriptor 3 (its own child-process tests below);
+// inspect-native-state with a valid binding opens the profile;
+// run-install-release-swap with valid flags is pinned only up to its refusal of
+// the staged directory, before it opens /Applications; serve with a valid
+// profile starts the server.
 
 const (
 	desktopLauncherCommand     = "run-desktop-launcher"
@@ -470,5 +474,106 @@ func TestApplicationRunInstallSwapRefusesInOrderBeforeApplications(t *testing.T)
 				t.Fatalf("code=%d stdout=%q diagnostics=%q, want 1, nothing and %q", code, out.String(), diagnostics.String(), want)
 			}
 		})
+	}
+}
+
+func TestInstalledSlotBindingChildProcess(t *testing.T) {
+	const childFlag = "FAROL_TEST_SLOT_BINDING_CHILD"
+	const build = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if os.Getenv(childFlag) == "1" {
+		boot.BuildID = build
+		os.Exit(boot.Run([]string{"publish-installed-slot-binding", "--build-id", build}, os.Stdin, os.Stdout, os.Stderr))
+	}
+	// Execute this built Go test process with the actual inherited fd3/fd4 CLI
+	// protocol and no usable PATH. This is not a packaged application process.
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	directory, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	data, err := os.ReadFile("../../../modules/release/infra/native/slotbinding/testdata/slot-binding.bytes")
+	if err != nil {
+		write.Close()
+		t.Fatal(err)
+	}
+	if _, err := write.Write(data); err != nil {
+		write.Close()
+		t.Fatal(err)
+	}
+	if err := write.Close(); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestInstalledSlotBindingChildProcess$")
+	child.Env = []string{childFlag + "=1", "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+	child.ExtraFiles = []*os.File{read, directory}
+	child.WaitDelay = time.Second
+	var out, diagnostics bytes.Buffer
+	child.Stdout, child.Stderr = &out, &diagnostics
+	if err := child.Run(); err != nil || out.String() != "SLOT_BINDING_OK\n" || diagnostics.Len() != 0 {
+		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
+	}
+	actual, err := os.ReadFile(filepath.Join(root, "slot-binding.json"))
+	if err != nil || !bytes.Equal(actual, data) {
+		t.Fatal("child did not publish canonical bytes", err)
+	}
+	if _, err := directory.Stat(); err != nil {
+		t.Fatal("child closed original parent descriptor", err)
+	}
+}
+
+// The whole command reads fd3 under its own 3 s deadline, started when the
+// command starts: an input that never ends is 70 after that bound.
+func TestInstalledSlotBindingBoundsAStalledInput(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	directory, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestInstalledSlotBindingChildProcess$")
+	child.Env = []string{"FAROL_TEST_SLOT_BINDING_CHILD=1", "PATH=/farol-no-external-toolchain", "LANG=C.UTF-8"}
+	child.ExtraFiles = []*os.File{read, directory}
+	child.WaitDelay = time.Second
+	var out, diagnostics bytes.Buffer
+	child.Stdout, child.Stderr = &out, &diagnostics
+	started := time.Now()
+	err = child.Run()
+	elapsed := time.Since(started)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 70 || out.Len() != 0 || diagnostics.String() != "installed slot binding refused or unconfirmed\n" {
+		t.Fatalf("child=%v output=%q diagnostics=%q", err, out.String(), diagnostics.String())
+	}
+	if elapsed < 3*time.Second || elapsed > 20*time.Second {
+		t.Fatal("deadline", elapsed)
 	}
 }

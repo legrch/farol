@@ -190,11 +190,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/installedslotbinding.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativecodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -794,18 +789,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/health.go",
       "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "for statements",
       "amount": 1
     },
     {
@@ -1656,11 +1639,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/installedslotbinding_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/interruptedretirementnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2313,11 +2291,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/freshsessionunsupported.go",
       "detail": "File name outside the admitted vocabulary: freshsessionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installedslotbinding.go",
-      "detail": "File name outside the admitted vocabulary: installedslotbinding"
     },
     {
       "code": "GO_FILE_WORD",

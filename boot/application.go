@@ -23,11 +23,13 @@ import (
 	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
 	installcommand "github.com/legrch/farol/modules/release/command/install"
 	"github.com/legrch/farol/modules/release/command/launcher"
+	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
 	installnative "github.com/legrch/farol/modules/release/infra/native/install"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slotbinding"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
@@ -89,9 +91,7 @@ func oneShotCommands() (cli.Table, error) {
 		recoverycommand.NewDiscover(chatRecovery()),
 		recoverycommand.NewObserve(chatRecovery()),
 		recoverycommand.NewPreserve(chatRecovery()),
-		cli.Command{Name: "publish-installed-slot-binding", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			return runInstalledSlotBinding(args, out, diagnostics)
-		}},
+		slotcommand.New(slotcommand.Dependencies[*slotnative.Publisher]{BuildID: BuildID, Open: slotnative.New}),
 		recoverycommand.NewPrepare(chatRecovery()),
 		recoverycommand.NewInspect(chatRecovery()),
 		recoverycommand.NewInspectPrepared(chatRecovery()),
