@@ -117,9 +117,14 @@ func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, erro
 type fixtureClient struct {
 	f   *fixture
 	err error
+	// closes counts the calls; abandoned records one whose context was over.
+	closes    int
+	abandoned bool
 }
 
-func (c *fixtureClient) Close(context.Context) error {
+func (c *fixtureClient) Close(ctx context.Context) error {
+	c.closes++
+	c.abandoned = ctx.Err() != nil
 	c.f.events = append(c.f.events, "client")
 	return c.err
 }
@@ -253,7 +258,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, bound: true, chats: map[string]peer.ProfileChat{}}
 	f.authority = &fixtureAuthority{f: f}
 	f.chats["chat"] = fixtureChat(f)
-	f.service = New(Dependencies{OwnerID: "owner", ProfileID: "profile",
+	f.service = New(Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
 		Chats: func(handle string) (peer.ProfileChat, error) {

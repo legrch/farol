@@ -42,6 +42,10 @@ live conversation handles, current admission or Send authority. See the
 [durable result contract](infra/results/durable.md) for its storage and failure
 boundaries; arbitrary crash or cross-build recovery is not implied.
 
+The native journal and handoff writers take the shared
+[Chat root lock](../../../startup-recovery.md#chat-root-lock) before they create a
+claim, so neither shares a Chat root with a fresh session.
+
 The ordinary request owner calls `Admit` using its trusted admitted owner/session/
 task/TaskEpoch/participant/turn/operation identity and intent digest. These fields
 must come from the real ordinary Chat request lifecycle, not be copied from an
@@ -98,6 +102,19 @@ gave up because another write held the owner answers
 `CHAT_LIFECYCLE_UNAVAILABLE`. An exact call that its twin overtook is a replay
 too. Replay queues nothing. After a lost journal write the owner is fenced and a replay stays
 unsettled.
+
+A Follow that was admitted and never queued does not keep its conversation:
+another Follow of the same predecessor takes its place, and the replaced turn can
+no longer be queued. Its exact replay keeps the creator's error. A restart holds
+no latest turn of its own and continues from the last completed predecessor.
+
+Nothing will start a conversation turn whose creator was refused the queueing,
+replaced or not, so `Retire` records it as cancelled with `NOT_DISPATCHED` before
+it checks the registry: a `cancel` and an `acknowledge` entry, one durable write
+each in operation ID order, and no release, since the turn never had a view.
+`FreezeAdmissions` alone records nothing, and a turn whose creator is still
+queueing it is left alone and keeps retirement `Unsettled`. A write that is not
+confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
@@ -195,8 +212,8 @@ The lock order is Computer, then Chat, and `live` takes the publication fence
 while Chat's writer is held. That cannot deadlock. The Chat gate is free while
 `live` runs, so a holder of the fence or of the effects gate can still enter Chat.
 The writer is not a lock: nothing blocks on it. A caller that finds it taken gets
-`CHAT_LIFECYCLE_BUSY`, or, for `Cancel`, `Finish` and an observation reply,
-fences the owner. The only code that repeats on Busy is this promotion, which
+`CHAT_LIFECYCLE_BUSY`, an observation reply included, whose event the desktop
+takes again; `Cancel` and `Finish` fence the owner instead. The only Go code that repeats on Busy is this promotion, which
 holds the effects gate and runs its stage and confirm in sequence. So no holder
 of a Computer lock waits for the writer. The writer is held for as long as the
 fence check takes, and overtaking it fences Chat as with any pending write.
@@ -225,8 +242,15 @@ Prepare or Send, not only for a journal write, so the wait can end first:
 
 The browser reply that ends such a Prepare or Send arrives on the desktop pipe,
 so `chat.readintent.promote` runs off the pipe reader; the effects gate still
-serializes it. The other read-intent methods run on the reader. One that needs the
-effects gate while a promotion waits stops the reader until the wait ends.
+serializes it. `chat.readintent.resolve` and the account `approve` and `revoke`
+wait for that gate off the reader too. The gate runs overlapping calls one at a
+time, in no promised order; each needs the receipt or approval ID of an answered
+call. A withdrawn preview refuses approval and resolution, while an owned approval
+can still be revoked.
+
+`chat.turn` and `chat.readintent.withdraw` write Chat's journal and stay on the
+reader, so no browser reply is read during that write. One that needs the effects
+gate while a promotion waits still stops the reader until the wait ends.
 
 ## Candidate publication and failure windows
 
@@ -480,20 +504,11 @@ it never writes a successful predecessor Quit.
 
 Go readonly preparation owns its Go admission without creating a duplicate legacy
 Desktop journal entry. Legacy preparation and cancellation still use the original
-legacy owner. For an older duplicate, startup may select only a fully parsed
-`prepared` / `readonly` record with `result: null`. The original private root,
-file identity, bytes and phase remain pinned under the original startup admission.
-After canonical preserving maintenance and connector reconciliation, the host
-moves that exact file into the existing retired Chat archive as
-`legacy-chatgpt-prepared.json`, under the unchanged recovery pending intent.
-Archive custody and the final owner/intent checks precede cold-start eligibility.
-The maintenance receipt records only `selectedLegacyPreparation` with disposition
-`selected_for_retirement`, including when a later connector reconciliation or move
-refuses. It makes no completed-relocation claim before the move. Physical archive
-custody and the final pending-intent transition establish retirement separately.
-The corresponding Go outcome remains `unobserved`; this relocation supplies no
-legacy dispatch, Go ACK or successful predecessor terminal. Malformed records, attachments, `dispatch_intent`, retained
-results and every other pending obligation retain their existing refusal.
+legacy owner. Earlier releases could move an older duplicate, a `prepared` /
+`readonly` record, into the retired Chat archive as
+`legacy-chatgpt-prepared.json` and name it in the maintenance receipt as
+`selectedLegacyPreparation`. Startup no longer selects or writes either; what an
+earlier release wrote stays in its archive.
 Legacy record opens use nonblocking file descriptors so an unsafe FIFO is refused
 without waiting for another process. Disposable filesystem tests preserve these
 fixtures and qualify neither a live provider nor installed recovery.

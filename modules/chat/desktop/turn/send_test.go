@@ -8,6 +8,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -88,5 +89,38 @@ func TestSendRunsTheRetainedCheckBeforeDisclosure(t *testing.T) {
 	retained := f.ingress.Retain("retained", owned.Binding, owned.Conversation, func(context.Context) error { return refused })
 	if err := retained.Send(context.Background(), 10000); err != refused || f.physical.sends != 0 {
 		t.Fatal("retained check did not guard Send", err, f.physical.sends)
+	}
+}
+
+// A busy observation took nothing and its event is served again, so the caller
+// is answered like one that found no news and asks again. A refusal would end
+// its response.
+func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
+	f, h := wired(t)
+	step(t, f, "send", "send", h)
+	owned, err := f.ingress.Get(h.HandleId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := false
+	f.journal.after = func(string) {
+		if !asked {
+			asked = true
+			step(t, f, "observe", "busy", h)
+		}
+	}
+	// Another task's admission, outside the ingress that serves the observation.
+	other := owned.Binding
+	other.TaskID, other.TurnID, other.OperationID = "other-task", "other-turn", "other"
+	input := chatInput(false)
+	if _, err := f.ingress.facade.Create(context.Background(), conversation.Input{Binding: other, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: Selection(input.Selection), Resolution: Resolution(input.Resolution), Prompt: input.Prompt}); err != nil {
+		t.Fatal(err)
+	}
+	if !asked || f.physical.observes != 0 {
+		t.Fatal("a busy observation reached the browser", asked, f.physical.observes)
+	}
+	step(t, f, "observe", "observe", h)
+	if f.physical.observes != 1 {
+		t.Fatal("the next observation did not read", f.physical.observes)
 	}
 }

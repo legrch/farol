@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -601,6 +603,120 @@ func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
 	}
 	if err := freezeOn(s, context.Background()); !errors.Is(err, Unsettled) || !s.frozen {
 		t.Fatal(err, s.frozen)
+	}
+}
+
+// strandedOwner has a settled conversation whose successor was admitted and
+// never queued; the turn that held the journal against it is settled too.
+func strandedOwner(t *testing.T) (*Service, *retirementJournal, *Conversation, *Conversation) {
+	t.Helper()
+	s, b, j, _ := durableConversationOwner(t)
+	previous, in := completedFirst(t, s, b)
+	stranded := unqueuedFollow(t, s, &j.journalFixture, previous, in)
+	j.hook = nil
+	other := s.handles[route("other").OperationID]
+	if _, err := cancelOn(s, context.Background(), other, "cancel-other"); err != nil {
+		t.Fatal(err)
+	}
+	applyOK(t, s, other, Change{Action: Acknowledge, ResultID: "cancel-other"})
+	return s, j, previous, stranded
+}
+
+// Nothing will start a turn that was never queued, replaced or not, so its
+// outcome is known: retirement records it cancelled, one write at a time.
+func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancelled=%t", cancelled), func(t *testing.T) {
+			s, j, previous, replaced := strandedOwner(t)
+			ctx := context.Background()
+			if cancelled {
+				if err := replaced.Cancel(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The successor that takes its place meets the freeze of a quit.
+			gate := s.deps.Gate
+			frozen := false
+			s.deps.Gate = &unlockGate{Gate: gate, released: func() {
+				if !frozen && s.pending == nil && s.handles[secondFollowInput().Binding.OperationID] != nil {
+					frozen = true
+					if err := freezeOn(s, ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}}
+			latest, err := followOn(s, ctx, previous, secondFollowInput())
+			s.deps.Gate = gate
+			if latest == nil || err != Frozen {
+				t.Fatal("the second Follow was not left unqueued", latest, err)
+			}
+			before := j.count()
+			if err := freezeOn(s, ctx); err != nil || j.count() != before {
+				t.Fatal("freezing alone recorded something", err)
+			}
+			proof, err := retired(s, ctx)
+			if err != nil {
+				t.Fatal("never queued turns blocked retirement", err)
+			}
+			var written []string
+			for _, w := range j.writes[before:] {
+				written = append(written, w.Entry.Binding.OperationID+" "+w.Entry.Kind)
+			}
+			want := []string{"operation-2 cancel", "operation-2 acknowledge", "operation-3 cancel", "operation-3 acknowledge"}
+			if cancelled {
+				want = want[1:]
+			}
+			if !slices.Equal(written, want) {
+				t.Fatal(written)
+			}
+			turns := receiptOf(t, proof).Write.Turns
+			for _, c := range []struct {
+				stranded *Conversation
+				refusal  error
+			}{{replaced, Unavailable}, {latest, Frozen}} {
+				h := c.stranded.handle
+				n := slices.IndexFunc(turns, func(item journal.RetirementTurn) bool { return item.Binding == h.fixed })
+				outcome := turn.Result{ID: h.fixed.OperationID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}
+				if n < 0 || turns[n].Snapshot.Result != outcome || turns[n].Snapshot.Reserved || turns[n].ReleasedRevision != 0 || turns[n].AcknowledgedRevision == 0 || h.unqueued != c.refusal {
+					t.Fatal("wrong record of a never queued turn", n, turns, h.unqueued)
+				}
+			}
+		})
+	}
+}
+
+func TestRetirementDoesNotRepeatAnUnconfirmedSettlement(t *testing.T) {
+	s, j, _, _ := strandedOwner(t)
+	before := j.count()
+	j.fault = "error"
+	for range 2 {
+		if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) {
+			t.Fatal("unconfirmed settlement supplied retirement", err)
+		}
+		j.fault = ""
+		if j.count() != before+1 || j.retireCalls != 0 {
+			t.Fatal("the unconfirmed write was repeated or passed", j.count()-before, j.retireCalls)
+		}
+	}
+}
+
+func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
+	s, b, j, _ := durableConversationOwner(t)
+	ctx := context.Background()
+	previous, in := completedFirst(t, s, b)
+	gate := s.deps.Gate
+	asked := false
+	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
+		if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+			asked = true
+			before := j.count()
+			if _, err := retired(s, ctx); !errors.Is(err, Unsettled) || j.count() != before || j.retireCalls != 0 {
+				t.Fatal("a turn still being queued was settled", err)
+			}
+		}
+	}}
+	if _, err := followOn(s, ctx, previous, in); !asked || err != Frozen {
+		t.Fatal(asked, err)
 	}
 }
 

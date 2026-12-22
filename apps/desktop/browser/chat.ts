@@ -666,14 +666,16 @@ export class GoChatBrowserDriver implements BrowserDriver {
     const deadline = this.deadline(input.deadlineMillis),
       s = this.session(input.binding.lease);
     const after = BigInt(input.afterSequence);
-    // An undelivered accepted event can still be read with the origin Home
-    // binding; all later cursor reads must use the adopted provider binding.
+    // An accepted event the owner has not taken is read again with the binding
+    // it carries, the origin Home one. It is the next retained event at whatever
+    // cursor precedes it; every other read must use the adopted binding.
+    const next = s.events.find((event) => BigInt(event.sequence) > after);
     if (
       !isDeepStrictEqual(input.binding, s.binding) &&
       !(
-        s.origin &&
-        after === 0n &&
-        isDeepStrictEqual(input.binding, wireBinding(s, s.origin))
+        next?.kind === "accepted" &&
+        BigInt(next.sequence) === after + 1n &&
+        isDeepStrictEqual(input.binding, next.binding)
       )
     )
       fail("chat_browser_binding_mismatch");

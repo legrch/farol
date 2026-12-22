@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -46,39 +47,23 @@ func selected() (*scripted, *Selection) {
 		current: publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
 
-func TestBelongsComparesBothIdentitiesAsTheyAreNow(t *testing.T) {
+func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 	source, _ := selected()
 	p := New(source, admitted)
-	backend := Backend{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
-	if !p.Belongs(&backend) {
-		t.Fatal("own publication refused")
+	own := client.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
+	if got := p.Origin(); got != own {
+		t.Fatal("wrong origin", got)
 	}
-	for name, change := range map[string]func(*Backend){
-		"profile": func(b *Backend) { b.ProfileID = "other" },
-		"backend": func(b *Backend) { b.BackendGeneration = "restarted" },
-		"owner":   func(b *Backend) { b.OwnerID = "other" },
-	} {
-		crossed := backend
-		change(&crossed)
-		if p.Belongs(&crossed) {
-			t.Fatal("crossed publication accepted", name)
-		}
+	source.identity.OwnerID, own.OwnerID = "other", "other"
+	if got := p.Origin(); got != own {
+		t.Fatal("the origin was kept instead of read", got)
 	}
-	source.identity.OwnerID = "other"
-	if p.Belongs(&backend) {
-		t.Fatal("belonging was kept instead of read")
-	}
-	source.identity, source.absent = publicationct.Identity{}, true
-	if p.Belongs(&Backend{}) || p.Belongs(nil) {
-		t.Fatal("an absent owner served a backend")
-	}
-	source.absent = false
-	if p.Belongs(nil) {
-		t.Fatal("an absent backend was served")
-	}
+	source.absent = true
 	var missing *publicationct.Contract
-	if New(missing, admitted).Belongs(&Backend{}) {
-		t.Fatal("a missing root served a backend")
+	for _, absent := range []Publication{p, New(missing, admitted), New(nil, admitted)} {
+		if got := absent.Origin(); got != (client.ProfileOrigin{}) {
+			t.Fatal("an absent publication has an origin", got)
+		}
 	}
 }
 
@@ -204,8 +189,8 @@ func TestReadNamesTheRootItIsOver(t *testing.T) {
 func TestAnAbsentPublicationRefuses(t *testing.T) {
 	valid := func(string) bool { return true }
 	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publicationct.Contract)(nil), valid), "no rule": New(&publicationct.Contract{}, nil)} {
-		if p.Belongs(&Backend{}) {
-			t.Fatal(name, "belongs to a backend")
+		if got := p.Origin(); got != (client.ProfileOrigin{}) {
+			t.Fatal(name, "has an origin", got)
 		}
 		if _, read, err := p.Current(context.Background(), "host", "/scratch"); read != nil || err != task.ErrUnavailable {
 			t.Fatal(name, read, err)

@@ -73,3 +73,19 @@ func TestShellRefusalIsExact(t *testing.T) {
 		}
 	}
 }
+
+// Every descriptor this process opens is close-on-exec, so one that carries the
+// flag was not inherited from the launcher: it is refused unread and left open.
+func TestShellRefusesADescriptorThatWasNotInherited(t *testing.T) {
+	descriptor := filled(t, "1")
+	syscall.CloseOnExec(descriptor)
+	defer syscall.Close(descriptor)
+	s := &spy{shell: &shellSelection{"decoded"}}
+	code, diagnostics := run(s, descriptor, native("--shell-support-fd=3")...)
+	if code != 2 || diagnostics != "SHELL_LAUNCH_METADATA_INVALID\n" || s.serves != 0 || s.decoded != nil {
+		t.Fatalf("%d %q %+v", code, diagnostics, s)
+	}
+	if n, err := syscall.Read(descriptor, make([]byte, 2)); n != 1 || err != nil {
+		t.Fatal("the process's own descriptor was read or closed", n, err)
+	}
+}

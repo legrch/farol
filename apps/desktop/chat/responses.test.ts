@@ -16,6 +16,7 @@ import type {
   ChatHandle,
   ChatCallerBegin,
   ChatCallerHandle,
+  ChatResult,
 } from "../bridge/wire.ts";
 import { canonicalJson } from "../provider/registry.ts";
 
@@ -102,13 +103,15 @@ function fixture(
       return handle;
     }),
     // Capacity refusal retains a pending owner handle without pumping/timers.
-    prepare: vi.fn(async () => {
+    prepare: vi.fn<GoChatResponsesOptions["chat"]["prepare"]>(async () => {
       created.resolve();
       throw new BridgeError("refused", "CHAT_CAPACITY");
     }),
     send: vi.fn(async () => ({})),
     observe: vi.fn(async () => ({})),
-    events: vi.fn(async () => ({ frames: [] })),
+    events: vi.fn<GoChatResponsesOptions["chat"]["events"]>(async () => ({
+      frames: [],
+    })),
     result: vi.fn<GoChatResponsesOptions["chat"]["result"]>(),
     cancel: vi.fn(async () => ({})),
   } satisfies GoChatResponsesOptions["chat"];
@@ -584,6 +587,93 @@ describe("impossible caller receipt", () => {
     );
     expect(f.chat.cancel).toHaveBeenCalledTimes(1);
     f.unsettled();
+    await f.transport.close();
+  });
+});
+describe("a read that meets another journal write", () => {
+  const completed = {
+    sequence: "1",
+    kind: "response.completed",
+    data: { type: "response.completed", sequence_number: 1 },
+  };
+  const busy = () => new BridgeError("refused", "CHAT_LIFECYCLE_BUSY");
+  function prepared() {
+    const f = fixture();
+    f.chat.prepare.mockImplementation(async () => ({
+      handle,
+      providerState: "home",
+      slotOrdinal: 0,
+      slotGeneration: "1",
+      viewId: "view",
+      viewGeneration: "1",
+      documentGeneration: "1",
+      conversationId: "",
+    }));
+    f.chat.events
+      .mockRejectedValueOnce(busy())
+      .mockRejectedValueOnce(busy())
+      .mockResolvedValue({ frames: [completed] });
+    return f;
+  }
+
+  it("asks busy event and result reads again and delivers the event once", async () => {
+    const f = prepared();
+    f.chat.result
+      .mockRejectedValueOnce(busy())
+      .mockRejectedValueOnce(busy())
+      .mockResolvedValue({ handle, complete: true } as ChatResult);
+    const run = f.serve(f.request());
+    expect(await run.done).toBeUndefined();
+    expect(f.chat.events).toHaveBeenCalledTimes(3);
+    expect(f.chat.result).toHaveBeenCalledTimes(3);
+    expect(run.response.write).toHaveBeenCalledTimes(1);
+    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).not.toHaveBeenCalled();
+    await f.transport.close();
+  });
+
+  it("writes the frame a busy drain found before the caller group begins", async () => {
+    const f = fixture(true);
+    f.chat.events.mockRejectedValueOnce(busy()).mockResolvedValueOnce({
+      frames: [
+        {
+          sequence: "1",
+          kind: "response.output_text.done",
+          data: { type: "response.output_text.done", sequence_number: 1 },
+        },
+      ],
+    });
+    f.caller.issue.mockImplementation(async (token) => ({
+      issuanceId: "issuance",
+      handle: token,
+      firstSequence: "2",
+      lastSequence: "2",
+      data: "controlled caller bytes",
+      dataSHA256: "a".repeat(64),
+      dataBytes: "23",
+    }));
+    const run = f.serve(f.request());
+    await f.created;
+    const invoked = f.invoke();
+    invoked.catch(() => undefined);
+    expect(await run.done).toBeUndefined();
+    expect(run.response.write.mock.calls.map(([bytes]) => bytes)).toEqual([
+      expect.stringContaining("response.output_text.done"),
+      "controlled caller bytes",
+    ]);
+    expect(f.caller.begin).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).not.toHaveBeenCalled();
+    await f.transport.close();
+  });
+
+  it("withdraws at once on an uncertain read", async () => {
+    const f = prepared();
+    const lost = new BridgeError("unknown", "owner_outcome_unknown");
+    f.chat.result.mockRejectedValue(lost);
+    const run = f.serve(f.request());
+    expect(await run.done).toBe(lost);
+    expect(f.chat.result).toHaveBeenCalledTimes(1);
+    expect(f.chat.cancel).toHaveBeenCalledTimes(1);
     await f.transport.close();
   });
 });

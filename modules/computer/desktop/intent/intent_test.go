@@ -3,14 +3,19 @@ package intent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -124,9 +129,11 @@ func methodBodies() map[string]any {
 
 func TestMethodsAreTheSixReadIntentOperations(t *testing.T) {
 	got := make([]string, 0, 6)
+	// chat.turn and withdraw write Chat's journal, so no browser reply may be
+	// read while they do; the other methods leave the reader.
+	reader := []string{"chat.turn", "chat.readintent.withdraw"}
 	for name, method := range newFixture().adapter.Methods() {
-		// Only promotion waits for another owner, so only it leaves the reader.
-		if method.Handle == nil || method.Concurrent != (name == "chat.readintent.promote") || method.AfterReply != nil {
+		if method.Handle == nil || method.Concurrent == slices.Contains(reader, name) || method.AfterReply != nil {
 			t.Fatal("method shape", name)
 		}
 		got = append(got, name)
@@ -171,5 +178,104 @@ func TestMethodsWithoutAnOwner(t *testing.T) {
 	}
 	if ForOwner(&intentsvc.Service{}, nil, nil).owner == nil {
 		t.Fatal("owner dropped")
+	}
+}
+
+// blockedOwner stands for an owner whose effects gate a waiting promotion holds.
+type blockedOwner struct {
+	*ownerDouble
+	held <-chan struct{}
+}
+
+func (o blockedOwner) Approve(ctx context.Context, c intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error) {
+	<-o.held
+	return o.ownerDouble.Approve(ctx, c)
+}
+func (o blockedOwner) Revoke(ctx context.Context, c intentsvc.RevokeCommand) (*intentsvc.RevokeResult, error) {
+	<-o.held
+	return o.ownerDouble.Revoke(ctx, c)
+}
+func (o blockedOwner) Resolve(ctx context.Context, c intentsvc.ResolveCommand) (*intentsvc.ResolveResult, error) {
+	<-o.held
+	return o.ownerDouble.Resolve(ctx, c)
+}
+
+// The pipe carries the browser replies too, so a call that waits for the
+// effects gate must not stop the frame that follows it.
+func TestMethodsWaitingForTheGateLeaveTheReaderFree(t *testing.T) {
+	for _, method := range []string{"chat.readintent.account.approve", "chat.readintent.account.revoke", "chat.readintent.resolve"} {
+		t.Run(method, func(t *testing.T) {
+			held := make(chan struct{})
+			var once sync.Once
+			release := func() { once.Do(func() { close(held) }) }
+			f := newFixture()
+			f.adapter.owner = blockedOwner{f.owner, held}
+			server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "profile", Generation: "backend", Methods: f.adapter.Methods()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, requests := io.Pipe()
+			responses, out := io.Pipe()
+			ctx, cancel := context.WithCancel(context.Background())
+			served := make(chan struct{})
+			go func() { defer close(served); _ = server.Serve(ctx, in, out) }()
+			t.Cleanup(func() { release(); cancel(); <-served })
+			answered := make(chan string, 3)
+			go func() {
+				for {
+					data, err := ipc.ReadFrame(responses)
+					var response wire.Response
+					if err != nil || json.Unmarshal(data, &response) != nil || response.Id == nil {
+						return
+					}
+					answered <- *response.Id
+				}
+			}()
+			sent := 0
+			send := func(name, operation string, value any) string {
+				sent++
+				id := fmt.Sprintf("desktop-call:a0000000-0000-4000-8000-000000000001:%d", sent)
+				call := wire.Call{Body: json.RawMessage(`{}`)}
+				if value != nil {
+					call.Body, _ = json.Marshal(value)
+				}
+				if name != "core.handshake" {
+					call.Context = &wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+				}
+				if operation != "" {
+					call.OperationId = &operation
+				}
+				raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: name, Params: call})
+				if err == nil {
+					// A lost frame shows as a missing answer in await.
+					_ = ipc.WriteFrame(requests, raw)
+				}
+				return id
+			}
+			await := func(id string) {
+				t.Helper()
+				select {
+				case got := <-answered:
+					if got != id {
+						t.Fatal("answered", got, "want", id)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("the reader is blocked: no answer to", id)
+				}
+			}
+			await(send("core.handshake", "", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}))
+			waiting := send(method, "operation", methodBodies()[method])
+			// A pipe write returns only when the reader takes the frame.
+			status := make(chan string, 1)
+			go func() { status <- send("core.status", "", nil) }()
+			select {
+			case id := <-status:
+				await(id)
+			case <-time.After(5 * time.Second):
+				t.Fatal("the reader is blocked")
+			}
+			release()
+			await(waiting)
+		})
 	}
 }

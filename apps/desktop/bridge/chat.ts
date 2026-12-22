@@ -16,6 +16,31 @@ import {
   type Json,
 } from "./wire.ts";
 
+// A busy refusal read and changed nothing: another journal write held Chat.
+// Only a read may be asked again, and only until its step deadline; a lost
+// answer, every other refusal and every effect are passed on at once.
+export async function readWhileBusy<T>(
+  read: () => Promise<T>,
+  pause: () => Promise<void>,
+  deadlineMillis: number,
+  now: () => number = Date.now,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await read();
+    } catch (error) {
+      if (
+        !(error instanceof BridgeError) ||
+        error.state !== "refused" ||
+        error.code !== "CHAT_LIFECYCLE_BUSY" ||
+        now() >= deadlineMillis
+      )
+        throw error;
+      await pause();
+    }
+  }
+}
+
 // Narrow transport facade for the trusted host. The Go Chat owner alone owns
 // conversation admission, queue, Send intent, retained output and business ACK.
 // Every call is explicit and one-shot; reading a result never acknowledges it.

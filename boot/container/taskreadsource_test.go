@@ -13,6 +13,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -684,8 +685,9 @@ func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
 	input := f.input
 	current := input.Current
 	profile := f.publication.f.profile
-	if !profile.claimRead(current, input.read()).Published {
-		t.Fatal("own publication refused")
+	own := clientport.ProfileOrigin{ProfileID: current.peer.ProfileId, BackendGeneration: current.peer.BackendGeneration, OwnerID: current.ownerID}
+	if got := profile.claimRead(current, input.read()).Origin; got != own {
+		t.Fatal("the command does not name its publication", got)
 	}
 	other := current.peer
 	other.BackendGeneration += "-restarted"
