@@ -44,14 +44,23 @@ type models struct {
 	empty     bool
 	stale     error
 	recheckAt uint64
+	// expires makes a mapping stale from that instant on; zero never does.
+	expires uint64
+	// observed lists the observation of every correlation, rechecked the
+	// selection behind every final check.
+	observed  []port.AccountObservation
+	rechecked []string
 }
 
-func (m *models) Correlate(port.ModelSelectionCapture, port.AccountApproval, port.AccountObservation, uint64) (port.BrowserModel, error) {
+var errExpired = errors.New("expired observation")
+
+func (m *models) Correlate(capture port.ModelSelectionCapture, _ port.AccountApproval, observed port.AccountObservation, _ uint64) (port.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
+	m.observed = append(m.observed, observed)
 	if m.refuse != nil || m.empty {
 		return nil, m.refuse
 	}
-	out := &mapping{models: m}
+	out := &mapping{models: m, selected: capture.Selection.ModelID}
 	if m.calls < len(m.resolved) {
 		out.resolved = m.resolved[m.calls]
 	}
@@ -62,12 +71,17 @@ func (m *models) Correlate(port.ModelSelectionCapture, port.AccountApproval, por
 type mapping struct {
 	models   *models
 	resolved selection.Resolved
+	selected string
 }
 
 func (m *mapping) Resolved() selection.Resolved { return m.resolved }
 func (m *mapping) Recheck(now uint64) error {
 	*m.models.trace = append(*m.models.trace, "recheck")
 	m.models.recheckAt = now
+	m.models.rechecked = append(m.models.rechecked, m.selected)
+	if m.models.expires != 0 && now >= m.models.expires {
+		return errExpired
+	}
 	return m.models.stale
 }
 

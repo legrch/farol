@@ -11,8 +11,13 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
+	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/infra/intent"
+	"github.com/legrch/farol/modules/chat/infra/model"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // orderedGate records every acquisition of one of the two owner gates.
@@ -487,5 +492,74 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	}
 	if got := strings.Join(authorized, " "); got != "chat+ chat- account+ chat+ chat- account-" {
 		t.Fatal("authorization lock order changed", got)
+	}
+}
+
+// heldGate is the account gate of a start; it tells whether it is held.
+type heldGate struct {
+	mu   sync.Mutex
+	held bool
+}
+
+func (g *heldGate) Lock()   { g.mu.Lock(); g.held = true }
+func (g *heldGate) Unlock() { g.held = false; g.mu.Unlock() }
+
+// waitingGate is the Chat gate; waited runs before an acquisition.
+type waitingGate struct {
+	mu     sync.Mutex
+	waited func()
+}
+
+func (g *waitingGate) Lock() {
+	if g.waited != nil {
+		g.waited()
+	}
+	g.mu.Lock()
+}
+func (g *waitingGate) Unlock() { g.mu.Unlock() }
+
+// The final model check runs inside the Chat guard, so an observation that
+// expires while Send waits for that gate is refused.
+func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	account, chat := &heldGate{}, &waitingGate{}
+	f := &chatStartFixture{chatFixture: newChatFixtureGate(t, ctx, chat), clock: &accountClock{now: 1}}
+	f.ingress.clock = f.clock
+	f.ingress.starts = start.New(start.Dependencies{
+		Resolver: selection.Resolver{Digests: intent.SHA256{}},
+		Owners:   approval.Owners{Gate: func() chatport.Gate { return account }},
+		Models:   model.Browser{},
+		NewID:    desktop.NewID,
+	})
+	f.physical.account = accountSnapshot()
+	// Only the observation of this dispatch expires at 50; the approval and the
+	// captured observation stay valid until 100.
+	f.physical.verifyHook = func() { f.physical.account.ExpiresAtMillis = 50 }
+	started := f.startOrdinary(t, "gate-wait")
+	h := f.prepare(t, started.Handle)
+	waits := 0
+	chat.waited = func() {
+		if account.held {
+			waits++
+			f.clock.now = 50
+		}
+	}
+	if err := h.Send(ctx, 10000); err != nil {
+		t.Fatal("known final refusal did not settle", err)
+	}
+	chat.waited = nil
+	if waits != 1 {
+		t.Fatal("the Chat gate was not entered under the account gate exactly once", waits)
+	}
+	assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, 0)
+}
+
+func TestChatStartConversationsDoNotShareACapture(t *testing.T) {
+	f := newChatStartFixture(t)
+	first := f.owned(t, f.startOrdinary(t, "first-conversation").Handle)
+	second := f.owned(t, f.startOrdinary(t, "second-conversation").Handle)
+	if first.model == nil || second.model == nil || first.model == second.model || first.account == second.account {
+		t.Fatal("two conversations share a capture or an account owner")
 	}
 }
