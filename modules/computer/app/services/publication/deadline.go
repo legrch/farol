@@ -19,7 +19,8 @@ type bounded struct {
 
 func (b *bounded) Done() <-chan struct{} { return b.done }
 
-// Deadline is read by IO owners that size their own waits from it.
+// Deadline reports the bound to whatever sizes a wait from it, as a
+// WithTimeout child does; no refresh owner reads it today.
 func (b *bounded) Deadline() (time.Time, bool) { return b.until, true }
 
 // Err is synchronous with the parent, as a WithTimeout child's is: once the
