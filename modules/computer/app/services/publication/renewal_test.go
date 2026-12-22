@@ -193,8 +193,8 @@ func TestRefreshBoundEndsTheRefresh(t *testing.T) {
 		}
 		return owner(read)
 	}
-	if _, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: 7 * time.Second}); !errors.Is(err, errUnavailable) || len(h.claimed) != 0 {
-		t.Fatal("expired bound still refreshed", err, h.claimed)
+	if out, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: 7 * time.Second}); err != nil || !out.NotAttempted || len(h.claimed) != 0 {
+		t.Fatal("expired bound still refreshed", out, err, h.claimed)
 	}
 }
 
@@ -869,6 +869,84 @@ func TestRefreshReleasesItsGatesInReverseOrder(t *testing.T) {
 			}
 			if strings.Join(log, " ") != "+E +P -P -E" {
 				t.Fatal(log)
+			}
+		})
+	}
+}
+
+// endingGate ends the poll's bound at the moment the poll takes the gate.
+type endingGate struct {
+	RWGate
+	timers *fakeTimers
+	ended  func()
+}
+
+func (g endingGate) TryLock() bool {
+	if !g.RWGate.TryLock() {
+		return false
+	}
+	g.timers.expireFirst()
+	g.ended()
+	return true
+}
+
+// A poll whose bound ends just as it takes a gate is not attempted either: it
+// claims nothing, keeps no gate, and the next poll renews once.
+func TestRefreshPollEndingAsItTakesAGateIsNotAttempted(t *testing.T) {
+	for _, gate := range []string{"effects", "projection"} {
+		t.Run(gate, func(t *testing.T) {
+			h := renewable(t)
+			var ctx context.Context
+			ending := func(inner RWGate) endingGate {
+				return endingGate{inner, &h.timers, func() { <-ctx.Done() }}
+			}
+			var effects sync.RWMutex
+			if gate == "effects" {
+				h.svc.effects = ending(&effects)
+			} else {
+				h.svc.projection = ending(&h.projection)
+			}
+			bounded, stop := h.svc.bound(context.Background(), pollBound)
+			defer stop()
+			ctx = bounded
+			out := &RefreshResult{}
+			if err := h.svc.refresh(ctx, nil, true, out); err != nil || !out.NotAttempted || len(h.claimed) != 0 || len(h.renewed) != 0 {
+				t.Fatal(out, err, h.claimed)
+			}
+			if mutexHeld(&h.effects) || !effects.TryLock() || !h.projection.TryLock() {
+				t.Fatal("gate kept")
+			}
+			effects.Unlock()
+			h.projection.Unlock()
+			h.svc.effects, h.svc.projection, h.ownerReads = &h.effects, &h.projection, 0
+			if out, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: pollBound}); err != nil || out.NotAttempted || len(h.claimed) != 1 || len(h.renewed) != 1 {
+				t.Fatal("the next poll did not renew once", out, err, h.claimed)
+			}
+		})
+	}
+}
+
+// Once a poll has claimed, its end hides nothing: a refusal stays an error and
+// an unknown root stays unknown.
+func TestRefreshPollEndingAfterItsClaimKeepsTheFailure(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cause   error
+		unknown bool
+	}{
+		"refused": {cause: authority.Fail("COMPUTER_STORE_REFUSED", "authority-store")},
+		"unknown": {cause: errUnknownIO, unknown: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			h.renewErr = tc.cause
+			h.afterRenew = func() {
+				h.timers.expireFirst()
+				<-h.ownerCtx.Done()
+			}
+			out, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: pollBound})
+			var uncertain *Uncertain
+			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
+				t.Fatal(out, err, h.svc.unknown, h.claimed)
 			}
 		})
 	}

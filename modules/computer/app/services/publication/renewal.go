@@ -108,8 +108,8 @@ type RefreshCommand struct {
 }
 
 // RefreshResult reports a refresh that published or found nothing to do.
-// NotAttempted reports instead a poll that stopped waiting for a gate: it read
-// and wrote nothing, and a later poll may renew.
+// NotAttempted reports instead a poll that ended first: it claimed and wrote
+// nothing, and a later poll may renew.
 type RefreshResult struct{ NotAttempted bool }
 
 // Refresh occurs only before the admission of a new operation, or in the
@@ -144,26 +144,32 @@ func (s *Service) attached() *Renewal {
 // renewable or current proof, and the original Settings receipt and the
 // connector participant and launch stay immutable. Every error returned before
 // the claim is a Refusal, and every error of an unknown root is Uncertain.
-// A poll that stops waiting for E or P is no failure: it marks out and returns
-// no error, because an error ends the slot's renewal.
+// A poll that ends after it started and before its claim, on a known root, is no
+// failure: it marks out and returns no error, because an error ends the slot's
+// renewal. A real refusal that coincides with that end is met again by the next
+// poll. A poll that had ended before it started is refused.
 func (s *Service) refresh(ctx context.Context, scope *Renewal, poll bool, out *RefreshResult) (err error) {
-	claimed := false
+	claimed, started := false, false
 	// Deferred first, so it runs after E and P are released.
-	defer func() { err = s.disclosed(claimed, err) }()
+	defer func() {
+		err = s.disclosed(claimed, err)
+		if _, refused := err.(*Refusal); refused && poll && started && ctx.Err() != nil {
+			out.NotAttempted, err = true, nil
+		}
+	}()
 	if ctx == nil || ctx.Err() != nil {
 		return s.unavailable()
 	}
+	started = true
 	if !s.enter(ctx, s.effects, poll) {
-		out.NotAttempted = true
-		return nil
+		return s.unavailable()
 	}
 	defer s.effects.Unlock()
 	if s.retiring || ctx.Err() != nil {
 		return s.unavailable()
 	}
 	if !s.enter(ctx, s.projection, poll) {
-		out.NotAttempted = true
-		return nil
+		return s.unavailable()
 	}
 	defer s.projection.Unlock()
 	clock := s.clock()
