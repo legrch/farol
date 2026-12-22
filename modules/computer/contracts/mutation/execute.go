@@ -38,7 +38,7 @@ func (c *Contract) Execute(ctx context.Context, r ExecuteRequest) (*ExecuteRespo
 	}
 	return response(out), nil
 }
-func response(r *app.ExecuteResponse) *ExecuteResponse {
+func response(r *app.ExecuteResult) *ExecuteResponse {
 	out := &ExecuteResponse{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, CallID: r.CallID, TurnID: r.TurnID, Generation: r.Generation, Phase: r.Phase, Publication: r.Publication}
 	if r.Receipt != nil {
 		v := r.Receipt

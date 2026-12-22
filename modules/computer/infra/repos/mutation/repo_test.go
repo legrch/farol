@@ -450,7 +450,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r port.MutationRequest) (*port.M
 	}
 	return &port.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 }
-func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuNative, *cpuLease, fake.Clock, mutationsvc.ExecuteRequest) {
+func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuNative, *cpuLease, fake.Clock, mutationsvc.ExecuteCommand) {
 	t.Helper()
 	r, m, s := fixture()
 	id := s.Binding().Identity
@@ -464,7 +464,7 @@ func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuN
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := mutationsvc.ExecuteRequest{OperationID: id.OperationID, OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", Generation: 90, CallID: "call", WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: "note.md", Content: "new"}}
+	request := mutationsvc.ExecuteCommand{OperationID: id.OperationID, OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", Generation: 90, CallID: "call", WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: "note.md", Content: "new"}}
 	return service, r, m, native, lease, clock, request
 }
 func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {

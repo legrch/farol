@@ -66,7 +66,7 @@ func (o Owner) engines(ctx context.Context, operation string, publication domain
 // owner-selected operation ID, never a path, and wires the service's scratch
 // creation to the staged native workspace and the ordinary owner engine
 // under the current approval.
-func (o Owner) CreateScratch(ctx context.Context, run *selftestsvc.Run, operation, workspace string, publication domain.Publication) (*mutationsvc.OwnerResponse, error) {
+func (o Owner) CreateScratch(ctx context.Context, run *selftestsvc.Run, operation, workspace string, publication domain.Publication) (*mutationsvc.OwnerResult, error) {
 	if !o.rooted() {
 		return nil, invalid()
 	}
@@ -101,7 +101,7 @@ func (o Owner) CreateScratch(ctx context.Context, run *selftestsvc.Run, operatio
 // ObserveScratch reads the original owner identity only. It does not
 // allocate a new lease, alter the historical record or dispatch another
 // effect.
-func (o Owner) ObserveScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResponse, error) {
+func (o Owner) ObserveScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResult, error) {
 	if !o.rooted() {
 		return nil, invalid()
 	}
@@ -121,7 +121,7 @@ func (o Owner) ObserveScratch(ctx context.Context, operation, workspace string, 
 }
 
 // scratchOutcome is the owner engine's response as the service reads it.
-func scratchOutcome(out *mutationsvc.OwnerResponse, err error) (*selftestsvc.ScratchOutcome, error) {
+func scratchOutcome(out *mutationsvc.OwnerResult, err error) (*selftestsvc.ScratchOutcome, error) {
 	if out == nil {
 		return nil, err
 	}
@@ -133,10 +133,10 @@ func scratchOutcome(out *mutationsvc.OwnerResponse, err error) (*selftestsvc.Scr
 }
 
 // ownerResponse is the owner engine's own response an outcome carries.
-func ownerResponse(out *selftestsvc.ScratchOutcome) *mutationsvc.OwnerResponse {
+func ownerResponse(out *selftestsvc.ScratchOutcome) *mutationsvc.OwnerResult {
 	if out == nil {
 		return nil
 	}
-	response, _ := out.Response.(*mutationsvc.OwnerResponse)
+	response, _ := out.Response.(*mutationsvc.OwnerResult)
 	return response
 }

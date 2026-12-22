@@ -9,7 +9,7 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-type ExecuteRequest = CheckRequest
+type ExecuteCommand = CheckQuery
 type Receipt struct {
 	Operation, RelativePath string
 	Bytes                   uint64
@@ -18,7 +18,7 @@ type Receipt struct {
 	AfterSHA256             string
 	Directory               state.DirectoryIdentity
 }
-type ExecuteResponse struct {
+type ExecuteResult struct {
 	OperationID, WorkspaceID, CallID, TurnID string
 	Generation                               uint64
 	Phase, Publication                       string
@@ -30,7 +30,7 @@ type Failure struct {
 	Directory    state.DirectoryIdentity
 }
 
-func (s *Service) Execute(ctx context.Context, r ExecuteRequest) (*ExecuteResponse, error) {
+func (s *Service) Execute(ctx context.Context, r ExecuteCommand) (*ExecuteResult, error) {
 	if !s.matches(r) {
 		return nil, invalid()
 	}
@@ -244,8 +244,8 @@ func resultOf(record *state.State, publication string) *attemptResult {
 	return out
 }
 
-func taskResponse(r CheckRequest, out *attemptResult) *ExecuteResponse {
-	return &ExecuteResponse{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, CallID: r.CallID, TurnID: r.TurnID, Generation: r.Generation,
+func taskResponse(r CheckQuery, out *attemptResult) *ExecuteResult {
+	return &ExecuteResult{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, CallID: r.CallID, TurnID: r.TurnID, Generation: r.Generation,
 		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
 }
 
@@ -261,7 +261,7 @@ func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, 
 	return response, nil
 }
 
-func (s *Service) disclose(ctx context.Context, r CheckRequest, path string, record *state.State, publication string) (*ExecuteResponse, error) {
+func (s *Service) disclose(ctx context.Context, r CheckQuery, path string, record *state.State, publication string) (*ExecuteResult, error) {
 	out, err := s.discloseResult(ctx, r.WorkspaceID, path, record, publication)
 	if err != nil {
 		return nil, err

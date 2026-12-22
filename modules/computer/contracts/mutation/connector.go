@@ -49,7 +49,7 @@ type ConnectorResponse struct {
 
 // ValidateConnectorRequest checks shape only; it selects no execution authority.
 func ValidateConnectorRequest(r ConnectorRequest) error {
-	if err := app.ValidateOwnerRequest(app.OwnerRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
+	if err := app.ValidateOwnerRequest(app.OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
 		return ownerBoundary(err)
 	}
 	return nil
@@ -61,7 +61,7 @@ func (c *ConnectorContract) Check(ctx context.Context, r ConnectorRequest) error
 	if c == nil || c.executor == nil {
 		return ownerBoundary(nil)
 	}
-	if err := c.executor.Check(ctx, app.ConnectorRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
+	if err := c.executor.Check(ctx, app.ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
 		return ownerBoundary(err)
 	}
 	return nil
@@ -71,7 +71,7 @@ func (c *ConnectorContract) Execute(ctx context.Context, r ConnectorRequest) (*C
 	if c == nil || c.executor == nil {
 		return nil, ownerBoundary(nil)
 	}
-	out, err := c.executor.Execute(ctx, app.ConnectorRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)})
+	out, err := c.executor.Execute(ctx, app.ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)})
 	if err != nil {
 		return nil, ownerBoundary(err)
 	}
@@ -89,7 +89,7 @@ func (c *ConnectorContract) Observe(ctx context.Context, r ConnectorObservation)
 	return connectorResult(out)
 }
 
-func connectorResult(r *app.ConnectorResponse) (*ConnectorResponse, error) {
+func connectorResult(r *app.ConnectorResult) (*ConnectorResponse, error) {
 	if r == nil {
 		return nil, ownerBoundary(nil)
 	}

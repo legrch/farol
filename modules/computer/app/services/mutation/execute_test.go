@@ -133,7 +133,7 @@ type executionFixture struct {
 	store   *testStore
 	native  *testNative
 	clock   *testClock
-	request CheckRequest
+	request CheckQuery
 }
 
 func newExecutionFixture(t *testing.T) executionFixture {
@@ -149,7 +149,7 @@ func newExecutionFixture(t *testing.T) executionFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := CheckRequest{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", Generation: 90, CallID: "call", WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}
+	request := CheckQuery{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", Generation: 90, CallID: "call", WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}
 	return executionFixture{s, lease, store, native, clock, request}
 }
 func requireCode(t *testing.T, err error, code string) {
@@ -312,7 +312,7 @@ func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	}
 }
 func TestMutationExecutionBodyCannotSelectOwnerOrExtendDeadline(t *testing.T) {
-	for _, change := range []func(*CheckRequest){func(r *CheckRequest) { r.OwnerID = "other" }, func(r *CheckRequest) { r.TurnID = "new" }, func(r *CheckRequest) { r.TaskEpoch++ }, func(r *CheckRequest) { r.ParticipantID = "other" }, func(r *CheckRequest) { r.OperationID = "other" }} {
+	for _, change := range []func(*CheckQuery){func(r *CheckQuery) { r.OwnerID = "other" }, func(r *CheckQuery) { r.TurnID = "new" }, func(r *CheckQuery) { r.TaskEpoch++ }, func(r *CheckQuery) { r.ParticipantID = "other" }, func(r *CheckQuery) { r.OperationID = "other" }} {
 		f := newExecutionFixture(t)
 		change(&f.request)
 		_, err := f.service.Execute(context.Background(), f.request)

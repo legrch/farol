@@ -12,7 +12,7 @@ import (
 
 // CleanupScratch wires the service's cleanup of run to the native removals,
 // the repository and the ordinary owner engine under the current approval.
-func (o Owner) CleanupScratch(ctx context.Context, run *selftestsvc.Run, publication domain.Publication) (*mutationsvc.ScratchCleanupResponse, error) {
+func (o Owner) CleanupScratch(ctx context.Context, run *selftestsvc.Run, publication domain.Publication) (*mutationsvc.ScratchCleanupResult, error) {
 	if !o.rooted() {
 		return nil, storeUnavailable()
 	}
@@ -42,12 +42,12 @@ func (o Owner) CleanupScratch(ctx context.Context, run *selftestsvc.Run, publica
 	if out == nil || out.Response == nil {
 		return nil, err
 	}
-	response, _ := out.Response.Response.(*mutationsvc.ScratchCleanupResponse)
+	response, _ := out.Response.Response.(*mutationsvc.ScratchCleanupResult)
 	return response, err
 }
 
 // cleanupOutcome is the engine's cleanup response as the service reads it.
-func cleanupOutcome(out *mutationsvc.ScratchCleanupResponse, err error) (*selftestsvc.CleanupOutcome, error) {
+func cleanupOutcome(out *mutationsvc.ScratchCleanupResult, err error) (*selftestsvc.CleanupOutcome, error) {
 	if out == nil {
 		return nil, err
 	}

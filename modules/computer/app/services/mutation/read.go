@@ -9,12 +9,12 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-// ReadRequest includes the original payload solely for exact digest correlation;
+// ReadQuery includes the original payload solely for exact digest correlation;
 // it is never execution permission. Read performs no Admit, Save or native IO.
-type ReadRequest = CheckRequest
-type ReadResponse = ExecuteResponse
+type ReadQuery = CheckQuery
+type ReadResult = ExecuteResult
 
-func (s *Service) Read(ctx context.Context, r ReadRequest) (*ReadResponse, error) {
+func (s *Service) Read(ctx context.Context, r ReadQuery) (*ReadResult, error) {
 	if !s.matches(r) {
 		return nil, invalid()
 	}
@@ -72,9 +72,9 @@ func (s *Service) Read(ctx context.Context, r ReadRequest) (*ReadResponse, error
 	return s.disclose(ctx, r, convert(r.Operation).Path(), record, "durable")
 }
 
-func digestInput(r CheckRequest) port.MutationDigestInput {
+func digestInput(r CheckQuery) port.MutationDigestInput {
 	return port.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: convert(r.Operation)}
 }
-func bindingFor(r CheckRequest, digest string) state.Binding {
+func bindingFor(r CheckQuery, digest string) state.Binding {
 	return state.Binding{Identity: identity(r), WorkspaceID: r.WorkspaceID, RequestDigest: digest}
 }

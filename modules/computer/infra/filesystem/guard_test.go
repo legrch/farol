@@ -150,7 +150,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			t.Fatal(err)
 		}
 		return m, f, o, j, func() error {
-			_, err := s.Execute(context.Background(), mutationsvc.OwnerRequest{WorkspaceID: "work", Operation: op})
+			_, err := s.Execute(context.Background(), mutationsvc.OwnerCommand{WorkspaceID: "work", Operation: op})
 			return err
 		}
 	}
@@ -161,7 +161,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 		t.Fatal(err)
 	}
 	return m, f, o, j, func() error {
-		_, err := s.Execute(context.Background(), mutationsvc.ConnectorRequest{WorkspaceID: "work", Operation: op})
+		_, err := s.Execute(context.Background(), mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: op})
 		return err
 	}
 }

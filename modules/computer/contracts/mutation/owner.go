@@ -36,7 +36,7 @@ type OwnerResponse struct {
 }
 
 func ValidateOwnerRequest(r OwnerRequest) error {
-	if err := app.ValidateOwnerRequest(app.OwnerRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
+	if err := app.ValidateOwnerRequest(app.OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)}); err != nil {
 		return ownerBoundary(err)
 	}
 	return nil
@@ -46,7 +46,7 @@ func (c *OwnerContract) Execute(ctx context.Context, r OwnerRequest) (*OwnerResp
 	if c == nil || c.executor == nil {
 		return nil, ownerBoundary(nil)
 	}
-	out, err := c.executor.Execute(ctx, app.OwnerRequest{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)})
+	out, err := c.executor.Execute(ctx, app.OwnerCommand{WorkspaceID: r.WorkspaceID, Operation: toAppOperation(r.Operation)})
 	if err != nil || out == nil {
 		return nil, ownerBoundary(err)
 	}
@@ -56,7 +56,7 @@ func (c *OwnerContract) Observe(ctx context.Context, r OwnerObservation) (*Owner
 	if c == nil {
 		return nil, ownerBoundary(nil)
 	}
-	var out *app.OwnerResponse
+	var out *app.OwnerResult
 	var err error
 	request := app.OwnerObservation{WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath}
 	switch {
@@ -72,7 +72,7 @@ func (c *OwnerContract) Observe(ctx context.Context, r OwnerObservation) (*Owner
 	}
 	return ownerResult(out), nil
 }
-func ownerResult(r *app.OwnerResponse) *OwnerResponse {
+func ownerResult(r *app.OwnerResult) *OwnerResponse {
 	out := &OwnerResponse{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: r.ComputerGeneration, Phase: r.Phase, Publication: r.Publication}
 	if v := r.Receipt; v != nil {
 		out.Receipt = &Receipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, BeforeSHA256: cloneHash(v.BeforeSHA256), AfterSHA256: v.AfterSHA256}

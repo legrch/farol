@@ -86,10 +86,10 @@ func convert(op Operation) state.Operation {
 	}
 	return nil
 }
-func identity(r CheckRequest) state.Identity {
+func identity(r CheckQuery) state.Identity {
 	return state.Identity{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID}
 }
-func (s *Service) matches(r CheckRequest) bool {
+func (s *Service) matches(r CheckQuery) bool {
 	return s != nil && s.lease != nil && r.OperationID == s.operationID && r.OwnerID == s.selected.OwnerID && r.SessionID == s.selected.SessionID && r.TaskID == s.selected.TaskID && r.TaskEpoch == s.selected.TaskEpoch && r.ParticipantID == s.selected.ParticipantID && r.TurnID == s.selected.TurnID
 }
 func sameDescriptor(a, b port.MutationDescriptor) bool {
