@@ -1,6 +1,6 @@
 package catalogue
 
-import selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+import "github.com/legrch/farol/modules/chat/domain/selection"
 
 // Evidence is explicitly supplied product-supported behavior, independently of
 // account listing/marketing. Exact scope and catalogue epoch prevent an old

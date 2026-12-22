@@ -7,7 +7,7 @@ import (
 	"io"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/cli"
 )
@@ -85,7 +85,7 @@ func RunInspect(d Dependencies, args []string, in io.Reader, out, diagnostics io
 	selection.Profile = port.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
-	_, err = d.Inspect(ctx, emptyrecovery.InspectCommand{Input: selection, Visit: func(v port.EmptyRecoveryInspection) error {
+	_, err = d.Inspect(ctx, recovery.InspectCommand{Input: selection, Visit: func(v port.EmptyRecoveryInspection) error {
 		return line(out, project(d.BuildID, binding.ProfileID, v))
 	}})
 	if err != nil || ctx.Err() != nil {

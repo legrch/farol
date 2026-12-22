@@ -4,15 +4,15 @@
   "acceptance": false,
   "packages": [
     {
-      "dir": "modules/chat/app/services/contextcheckpoint",
-      "path": "github.com/legrch/farol/modules/chat/app/services/contextcheckpoint",
+      "dir": "modules/chat/app/services/checkpoint",
+      "path": "github.com/legrch/farol/modules/chat/app/services/checkpoint",
       "module": "go.mod",
       "files": [
-        "modules/chat/app/services/contextcheckpoint/codec_test.go",
-        "modules/chat/app/services/contextcheckpoint/materialize_test.go",
-        "modules/chat/app/services/contextcheckpoint/plan_test.go",
-        "modules/chat/app/services/contextcheckpoint/result_test.go",
-        "modules/chat/app/services/contextcheckpoint/service_test.go"
+        "modules/chat/app/services/checkpoint/codec_test.go",
+        "modules/chat/app/services/checkpoint/materialize_test.go",
+        "modules/chat/app/services/checkpoint/plan_test.go",
+        "modules/chat/app/services/checkpoint/result_test.go",
+        "modules/chat/app/services/checkpoint/service_test.go"
       ],
       "topLevelTests": [
         "TestActualRequestExactLimitsAndSingleUnitOverflow",
@@ -43,13 +43,13 @@
       ]
     },
     {
-      "dir": "modules/chat/domain/contextbudget",
-      "path": "github.com/legrch/farol/modules/chat/domain/contextbudget",
+      "dir": "modules/chat/domain/budget",
+      "path": "github.com/legrch/farol/modules/chat/domain/budget",
       "module": "go.mod",
       "files": [
-        "modules/chat/domain/contextbudget/budget_test.go",
-        "modules/chat/domain/contextbudget/exchange_test.go",
-        "modules/chat/domain/contextbudget/select_test.go"
+        "modules/chat/domain/budget/budget_test.go",
+        "modules/chat/domain/budget/exchange_test.go",
+        "modules/chat/domain/budget/select_test.go"
       ],
       "topLevelTests": [
         "TestAllBudgetDimensionsAndReservationsAreEnforced",
@@ -66,10 +66,10 @@
       ]
     },
     {
-      "dir": "modules/chat/infra/contextsource",
-      "path": "github.com/legrch/farol/modules/chat/infra/contextsource",
+      "dir": "modules/chat/infra/source",
+      "path": "github.com/legrch/farol/modules/chat/infra/source",
       "module": "go.mod",
-      "files": ["modules/chat/infra/contextsource/source_test.go"],
+      "files": ["modules/chat/infra/source/source_test.go"],
       "topLevelTests": [
         "TestActualLifecycleOriginalContextMaterializesPlan",
         "TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure",
@@ -79,13 +79,13 @@
       ]
     },
     {
-      "dir": "modules/chat/infra/planruntime",
-      "path": "github.com/legrch/farol/modules/chat/infra/planruntime",
+      "dir": "modules/chat/infra/runtime",
+      "path": "github.com/legrch/farol/modules/chat/infra/runtime",
       "module": "go.mod",
       "files": [
-        "modules/chat/infra/planruntime/journal_test.go",
-        "modules/chat/infra/planruntime/prepare_test.go",
-        "modules/chat/infra/planruntime/runtime_test.go"
+        "modules/chat/infra/runtime/journal_test.go",
+        "modules/chat/infra/runtime/prepare_test.go",
+        "modules/chat/infra/runtime/runtime_test.go"
       ],
       "topLevelTests": [
         "TestActualRuntimeComposesExactProducerWireAndCompleteSidecars",

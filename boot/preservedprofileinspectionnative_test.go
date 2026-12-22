@@ -24,7 +24,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -188,7 +188,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r, err := results.AcquirePreservationInspection(bounded, results.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: lv.Root}, scope, results.TextLimits())
+	r, err := result.AcquirePreservationInspection(bounded, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: lv.Root}, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestNativeSeamPreservedProfileRefusalsAndLockOrder(t *testing.T) {
 		"missing-root":       "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nPROFILE_ROOT_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*errors.joinError(PROFILE_ROOT_REFUSED)[*profile.Failure(PROFILE_ROOT_REFUSED)[profile.Code(PROFILE_ROOT_REFUSED)]]]]]]]]",
 		"expected-record":    "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCOMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*errors.joinError(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)[*mutation.Failure(COMPUTER_MUTATION_STORE_NOT_OWNER_COMPLETED)]]]]]]]",
 		"access-and-records": "*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*access.storeFailure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store))]]]]",
-		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*handoff.Failure(CHAT_HANDOFF_STORE_UNAVAILABLE)[handoff.Code(CHAT_HANDOFF_STORE_UNAVAILABLE)]; results.Code(CHAT_RESULT_STORAGE_REFUSED); handoff.Code(CHAT_HANDOFF_REFUSED)]]]]]]]]",
+		"late-chat":          "*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*access.inspectionCallbackFailure(COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED)[*errors.joinError(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\nCHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*authority.Failure(COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)); *errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*errors.joinError(CHAT_HANDOFF_STORE_UNAVAILABLE\nCHAT_RESULT_STORAGE_REFUSED\nCHAT_HANDOFF_REFUSED)[*handoff.Failure(CHAT_HANDOFF_STORE_UNAVAILABLE)[handoff.Code(CHAT_HANDOFF_STORE_UNAVAILABLE)]; result.Code(CHAT_RESULT_STORAGE_REFUSED); handoff.Code(CHAT_HANDOFF_REFUSED)]]]]]]]]",
 	}
 	for _, kind := range []string{"access-digest", "access-binding", "missing-root", "expected-record", "access-and-records", "late-chat"} {
 		t.Run(kind, func(t *testing.T) {

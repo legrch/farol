@@ -8,16 +8,16 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
-	"github.com/legrch/farol/modules/chat/app/services/interruptedretirement"
+	"github.com/legrch/farol/modules/chat/app/services/interrupted"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/modules/chat/app/services/modelselection"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
@@ -30,13 +30,13 @@ import (
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/modelruntime"
+	"github.com/legrch/farol/modules/chat/infra/model"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/responses"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
+	"github.com/legrch/farol/modules/chat/infra/sse"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
@@ -66,7 +66,7 @@ func chatComputerInspection() chatport.ComputerInspection {
 // chatRecovery composes Chat's closed-profile and preserved-profile recovery
 // commands over their Chat-owned ports and the Computer inspection peer.
 func chatRecovery() recoverycommand.Dependencies {
-	service := emptyrecovery.New(emptyrecovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interruptedretirement.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
+	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.Journals{}, Archive: recoverynative.Archive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Interrupted: interrupted.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID})
 	preserved := chatPreservation()
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, Observe: preserved.Observe, Discover: preserved.Discover, Preserve: preserved.Preserve, BuildID: BuildID, Now: time.Now}
 }
@@ -84,7 +84,7 @@ func chatInspection() inspectioncommand.Dependencies {
 // chatPreservation composes Chat's preserved-profile recovery service over its
 // Chat-owned ports and the Computer inspection peer.
 func chatPreservation() *preservation.Service {
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: emptyrecovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.Stores{}, Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: chatComputerInspection(), ValidID: desktop.ValidID, BuildID: BuildID, Now: time.Now})
 }
 
 // composeSession builds the one close of this fresh session. Only a fresh
@@ -168,7 +168,7 @@ func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch launch
 	if err != nil {
 		return err
 	}
-	r.results, err = results.NewNative(ctx, lifetime, results.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}, scope, results.TextLimits(), resultsMode)
+	r.results, err = result.NewNative(ctx, lifetime, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: chatport.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}, scope, result.TextLimits(), resultsMode)
 	if err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func (r *NativeRuntime) composeHistory(lifetime context.Context, launch launchco
 			return err
 		},
 		Archive: func() (err error) {
-			r.retiredArchive, err = chatarchive.New(scope, chatarchive.Dependencies{Authority: r.historyAuthority, Store: results.NewRetiredArchive(results.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
+			r.retiredArchive, err = chatarchive.New(scope, chatarchive.Dependencies{Authority: r.historyAuthority, Store: result.NewRetiredArchive(result.Root{Path: launch.Profile.Root, ProfileID: scope.ProfileID, Identity: chatport.JournalRoot{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
 			return err
 		},
 	})
@@ -217,16 +217,16 @@ type ChatIngress struct {
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
 	starts := start.New(start.Dependencies{
-		Resolver: modelselection.Resolver{Digests: intent.SHA256{}},
-		Owners:   accountapproval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   modelruntime.Browser{},
+		Resolver: selection.Resolver{Digests: intent.SHA256{}},
+		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
+		Models:   model.Browser{},
 		NewID:    desktop.NewID,
 	})
 	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: systemclock.System{}})
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations, caller: turndesktop.NewCaller(conversations, responses.Encode)}, nil
+	return &ChatIngress{Ingress: conversations, caller: turndesktop.NewCaller(conversations, sse.Encode)}, nil
 }
 
 // Methods adds the caller-tool methods to the conversation methods.

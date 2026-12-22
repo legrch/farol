@@ -15,7 +15,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/infra/gate"
-	"github.com/legrch/farol/modules/chat/infra/responses"
+	"github.com/legrch/farol/modules/chat/infra/sse"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -26,7 +26,7 @@ type callerFixture struct {
 }
 
 func withCaller(f *chatFixture) *callerFixture {
-	return &callerFixture{chatFixture: f, caller: NewCaller(f.ingress, responses.Encode)}
+	return &callerFixture{chatFixture: f, caller: NewCaller(f.ingress, sse.Encode)}
 }
 
 func newCallerFixture(t *testing.T) *callerFixture {

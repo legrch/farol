@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -65,7 +65,7 @@ func runPublication(t *testing.T, prepared port.HandoffPublication, stdin string
 	in := &stream{Buffer: bytes.NewBufferString(stdin), read: &read, write: &write}
 	out.read, out.write = &read, &write
 	var diag bytes.Buffer
-	d := Dependencies{BuildID: build, Now: func() time.Time { return now }, Prepare: func(ctx context.Context, cmd emptyrecovery.PrepareCommand) (*emptyrecovery.PrepareResult, error) {
+	d := Dependencies{BuildID: build, Now: func() time.Time { return now }, Prepare: func(ctx context.Context, cmd recovery.PrepareCommand) (*recovery.PrepareResult, error) {
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(Timeout)) || !read.Equal(deadline) || !write.Equal(deadline) {
 			t.Fatalf("deadline %v, read %v, write %v", deadline, read, write)
 		}
@@ -73,7 +73,7 @@ func runPublication(t *testing.T, prepared port.HandoffPublication, stdin string
 		if hostErr != nil || host != prepared {
 			return nil, errors.Join(handoff.Unknown, hostErr)
 		}
-		return &emptyrecovery.PrepareResult{Acknowledgement: port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
+		return &recovery.PrepareResult{Acknowledgement: port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
 	}}
 	code = RunPrepare(d, flags(devRoot), in, out, &diag, false)
 	return code, diag.String(), host, hostErr
@@ -81,7 +81,7 @@ func runPublication(t *testing.T, prepared port.HandoffPublication, stdin string
 
 func TestPrepareStartsItsDeadlineAtEntry(t *testing.T) {
 	reads := 0
-	d := Dependencies{BuildID: build, Now: func() time.Time { reads++; return time.Now() }, Prepare: func(context.Context, emptyrecovery.PrepareCommand) (*emptyrecovery.PrepareResult, error) {
+	d := Dependencies{BuildID: build, Now: func() time.Time { reads++; return time.Now() }, Prepare: func(context.Context, recovery.PrepareCommand) (*recovery.PrepareResult, error) {
 		t.Fatal("refused input reached the service")
 		return nil, nil
 	}}
@@ -103,7 +103,7 @@ func TestPrepareStartsItsDeadlineAtEntry(t *testing.T) {
 }
 
 func TestPrepareRefusesASelectionOfTheOtherCommand(t *testing.T) {
-	d := Dependencies{BuildID: build, Now: time.Now, Prepare: func(context.Context, emptyrecovery.PrepareCommand) (*emptyrecovery.PrepareResult, error) {
+	d := Dependencies{BuildID: build, Now: time.Now, Prepare: func(context.Context, recovery.PrepareCommand) (*recovery.PrepareResult, error) {
 		t.Fatal("refused selection reached the service")
 		return nil, nil
 	}}
@@ -210,8 +210,8 @@ func TestPrepareDeliveryFailures(t *testing.T) {
 	in := &stream{Buffer: bytes.NewBufferString("{}\n"), read: &read, write: &write}
 	out.read, out.write = &read, &write
 	var diag bytes.Buffer
-	d := Dependencies{BuildID: build, Now: func() time.Time { return time.Unix(0, 0) }, Prepare: func(context.Context, emptyrecovery.PrepareCommand) (*emptyrecovery.PrepareResult, error) {
-		return &emptyrecovery.PrepareResult{}, nil
+	d := Dependencies{BuildID: build, Now: func() time.Time { return time.Unix(0, 0) }, Prepare: func(context.Context, recovery.PrepareCommand) (*recovery.PrepareResult, error) {
+		return &recovery.PrepareResult{}, nil
 	}}
 	if code := RunPrepare(d, flags(devRoot), in, out, &diag, false); code != 1 || diag.String() != "EMPTY_RECOVERY_PREPARATION_REFUSED_OR_UNKNOWN\n" || out.Len() != 0 {
 		t.Fatalf("expired = %d, %q, %q", code, diag.String(), out.String())

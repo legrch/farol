@@ -1,0 +1,609 @@
+package result
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/browser"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
+)
+
+func scopeFixture() port.JournalScope {
+	return port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+}
+
+func bindingFixture() port.TurnBinding {
+	return port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
+}
+
+func requestFixture() port.RetainRequest {
+	return port.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+}
+
+func memoryFixture(t *testing.T, limits Limits) (*Memory, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	m, err := NewMemory(ctx, scopeFixture(), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, cancel
+}
+
+func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testing.T) {
+	m, _ := memoryFixture(t, Limits{Results: 1, ResultBytes: 64, TotalBytes: 64})
+	request := requestFixture()
+	receipt, err := m.Retain(context.Background(), request)
+	if err != nil || receipt.Binding != request.Binding || receipt.Result != request.Result || receipt.Bytes != len(request.Payload) {
+		t.Fatalf("receipt=%+v err=%v", receipt, err)
+	}
+	original := append([]byte(nil), request.Payload...)
+	request.Payload[0] = 'X'
+	receipt.Bytes = 0
+	receipt.Binding.TurnGeneration++
+	stored := m.entries[request.Binding.OperationID]
+	if !bytes.Equal(stored.payload, original) || stored.receipt.Bytes != len(original) || stored.receipt.Binding != request.Binding {
+		t.Fatal("caller bytes/receipt aliased retained storage")
+	}
+	request.Payload = original
+	duplicate, err := m.Retain(context.Background(), request)
+	if err != nil || *duplicate != stored.receipt || len(m.entries) != 1 || m.usedBytes != len(original) {
+		t.Fatal("known duplicate consumed capacity or changed receipt", err)
+	}
+	next := request
+	next.Binding.OperationID = "next-operation"
+	if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+		t.Fatal("capacity evicted retained result", err)
+	}
+	if !bytes.Equal(m.entries[request.Binding.OperationID].payload, original) {
+		t.Fatal("capacity changed old bytes")
+	}
+}
+
+func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
+	cases := map[string]func(*port.RetainRequest){
+		"owner":       func(r *port.RetainRequest) { r.Binding.OwnerID = "other" },
+		"session":     func(r *port.RetainRequest) { r.Binding.SessionID = "other" },
+		"task":        func(r *port.RetainRequest) { r.Binding.TaskID = "other" },
+		"epoch":       func(r *port.RetainRequest) { r.Binding.TaskEpoch++ },
+		"participant": func(r *port.RetainRequest) { r.Binding.ParticipantID = "other" },
+		"turn":        func(r *port.RetainRequest) { r.Binding.TurnID = "other" },
+		"generation":  func(r *port.RetainRequest) { r.Binding.TurnGeneration++ },
+		"result-id":   func(r *port.RetainRequest) { r.Result.ID = "other" },
+		"outcome":     func(r *port.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
+		"code":        func(r *port.RetainRequest) { r.Result.Code = "UNKNOWN" },
+		"bytes":       func(r *port.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			m, _ := memoryFixture(t, TextLimits())
+			original := requestFixture()
+			if _, err := m.Retain(context.Background(), original); err != nil {
+				t.Fatal(err)
+			}
+			changed := requestFixture()
+			change(&changed)
+			if receipt, err := m.Retain(context.Background(), changed); receipt != nil || !errors.Is(err, Conflict) {
+				t.Fatal("changed operation returned proof", err)
+			}
+			stored := m.entries[original.Binding.OperationID]
+			if !bytes.Equal(stored.payload, original.Payload) || stored.receipt.Binding != original.Binding || stored.receipt.Result != original.Result || len(m.entries) != 1 {
+				t.Fatal("conflict overwrote original")
+			}
+		})
+	}
+}
+
+func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
+	cases := map[string]struct {
+		change func(*port.RetainRequest)
+		want   error
+	}{
+		"profile":       {func(r *port.RetainRequest) { r.Binding.ProfileID = "other" }, Mismatch},
+		"backend":       {func(r *port.RetainRequest) { r.Binding.BackendGeneration = "other" }, Mismatch},
+		"empty-owner":   {func(r *port.RetainRequest) { r.Binding.OwnerID = "" }, Invalid},
+		"space-id":      {func(r *port.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, Invalid},
+		"long-id":       {func(r *port.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, Invalid},
+		"bad-utf8-id":   {func(r *port.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, Invalid},
+		"epoch":         {func(r *port.RetainRequest) { r.Binding.TaskEpoch = 0 }, Invalid},
+		"generation":    {func(r *port.RetainRequest) { r.Binding.TurnGeneration = 0 }, Invalid},
+		"result-id":     {func(r *port.RetainRequest) { r.Result.ID = "" }, Invalid},
+		"outcome":       {func(r *port.RetainRequest) { r.Result.Outcome = "raw" }, Invalid},
+		"empty-code":    {func(r *port.RetainRequest) { r.Result.Code = "" }, Invalid},
+		"raw-code":      {func(r *port.RetainRequest) { r.Result.Code = "private error message" }, Invalid},
+		"prefix-code":   {func(r *port.RetainRequest) { r.Result.Code = "_UNKNOWN" }, Invalid},
+		"large-payload": {func(r *port.RetainRequest) { r.Payload = make([]byte, MaxResultBytes+1) }, Invalid},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			m, _ := memoryFixture(t, TextLimits())
+			request := requestFixture()
+			c.change(&request)
+			if receipt, err := m.Retain(context.Background(), request); receipt != nil || !errors.Is(err, c.want) {
+				t.Fatalf("receipt=%+v err=%v", receipt, err)
+			}
+			if len(m.entries) != 0 || m.usedBytes != 0 {
+				t.Fatal("invalid request stored")
+			}
+		})
+	}
+}
+
+func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing.T) {
+	t.Run("total-bytes", func(t *testing.T) {
+		m, _ := memoryFixture(t, Limits{Results: 3, ResultBytes: 4, TotalBytes: 5})
+		r := requestFixture()
+		r.Payload = []byte{0, 255, 1, 2}
+		if _, err := m.Retain(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		next := r
+		next.Binding.OperationID = "next"
+		next.Payload = []byte{3, 4}
+		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+			t.Fatal("byte bound exceeded", err)
+		}
+		if m.usedBytes != 4 || !bytes.Equal(m.entries[r.Binding.OperationID].payload, r.Payload) {
+			t.Fatal("failed retention changed bytes")
+		}
+	})
+	t.Run("empty-outcomes", func(t *testing.T) {
+		m, _ := memoryFixture(t, Limits{Results: 1, ResultBytes: 1, TotalBytes: 1})
+		r := requestFixture()
+		r.Payload = nil
+		r.Result.Outcome = turn.Refused
+		r.Result.Code = "REFUSED"
+		receipt, err := m.Retain(context.Background(), r)
+		if err != nil || receipt.Bytes != 0 || len(m.entries) != 1 {
+			t.Fatal("zero-byte result absent", err)
+		}
+		next := r
+		next.Binding.OperationID = "next"
+		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+			t.Fatal("zero bytes bypassed entry bound", err)
+		}
+	})
+}
+
+func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
+	m, _ := memoryFixture(t, Limits{Results: 8, ResultBytes: 1, TotalBytes: 8})
+	start := make(chan struct{})
+	errs := make(chan error, 32)
+	var wg sync.WaitGroup
+	for n := 0; n < 32; n++ {
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			<-start
+			r := requestFixture()
+			r.Binding.OperationID = fmt.Sprintf("operation-%d", n)
+			r.Binding.TurnID = fmt.Sprintf("turn-%d", n)
+			r.Payload = []byte{byte(n)}
+			receipt, err := m.Retain(context.Background(), r)
+			if err == nil && (receipt == nil || receipt.Binding != r.Binding || receipt.Bytes != 1) {
+				err = errors.New("incorrect concurrent receipt")
+			}
+			errs <- err
+		}(n)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	successes, capacity := 0, 0
+	for err := range errs {
+		if err == nil {
+			successes++
+		} else if errors.Is(err, Capacity) {
+			capacity++
+		} else {
+			t.Fatal(err)
+		}
+	}
+	if successes != 8 || capacity != 24 || len(m.entries) != 8 || m.usedBytes != 8 {
+		t.Fatal("concurrent bound/atomicity failed", successes, capacity)
+	}
+}
+
+func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
+	m, cancelLifetime := memoryFixture(t, TextLimits())
+	r := requestFixture()
+	if _, err := m.Retain(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); !errors.Is(err, Active) || len(m.entries) != 1 {
+		t.Fatal("active close discarded unacknowledged bytes", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if receipt, err := m.Retain(ctx, r); receipt != nil || !errors.Is(err, Unavailable) {
+		t.Fatal("cancelled request returned proof", err)
+	}
+	if receipt, err := m.Retain(nil, r); receipt != nil || !errors.Is(err, Invalid) {
+		t.Fatal("nil context accepted", err)
+	}
+	cancelLifetime()
+	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
+		t.Fatal("ended lifetime returned proof", err)
+	}
+	if len(m.entries) != 1 {
+		t.Fatal("cancellation silently evicted result")
+	}
+	if err := m.Close(); err != nil || len(m.entries) != 0 || m.usedBytes != 0 {
+		t.Fatal("ended store not closed", err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal("close not idempotent", err)
+	}
+	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
+		t.Fatal("closed store admitted result", err)
+	}
+	fresh, err := NewMemory(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
+	if err != nil || len(fresh.entries) != 0 {
+		t.Fatal("fresh memory restored old bytes", err)
+	}
+	if receipt, err := fresh.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Mismatch) {
+		t.Fatal("old binding entered fresh backend", err)
+	}
+}
+
+type nilContextFixture struct{ context.Context }
+
+func TestConstructorAndZeroValueRefuseInvalidComposition(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	var typedNil *nilContextFixture
+	cases := []struct {
+		ctx    context.Context
+		scope  port.JournalScope
+		limits Limits
+	}{
+		{nil, scopeFixture(), TextLimits()}, {typedNil, scopeFixture(), TextLimits()}, {cancelled, scopeFixture(), TextLimits()},
+		{context.Background(), port.JournalScope{}, TextLimits()}, {context.Background(), scopeFixture(), Limits{}},
+		{context.Background(), scopeFixture(), Limits{MaxResults + 1, MaxResultBytes, MaxTotalBytes}},
+		{context.Background(), scopeFixture(), Limits{1, MaxResultBytes + 1, MaxTotalBytes}},
+		{context.Background(), scopeFixture(), Limits{1, 4, 3}}, {context.Background(), scopeFixture(), Limits{1, 4, MaxTotalBytes + 1}},
+	}
+	for n, c := range cases {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			if m, err := NewMemory(c.ctx, c.scope, c.limits); m != nil || !errors.Is(err, Invalid) {
+				t.Fatal("invalid constructor", err)
+			}
+		})
+	}
+	var m *Memory
+	if receipt, err := m.Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, Invalid) {
+		t.Fatal("nil store accepted", err)
+	}
+	if receipt, err := new(Memory).Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, Unavailable) {
+		t.Fatal("zero store accepted", err)
+	}
+}
+
+// These journeys use the actual lifecycle owner, actual browser adapter and
+// production byte retention. Exchange/journal are CPU doubles, not native/live
+// provider, durable-filesystem or process-restart evidence.
+type clockFixture struct{}
+
+func (clockFixture) NowMillis() uint64 { return 10 }
+
+type exchangeFixture struct{ calls []browserport.Command }
+
+func (e *exchangeFixture) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
+	e.calls = append(e.calls, c)
+	switch r := c.(type) {
+	case browserport.PrepareCommand:
+		cid := "saved-conversation"
+		if r.Target.Mode == "owned-saved" {
+			cid = r.Target.ConversationID
+		}
+		state, saved := "home", false
+		if r.Target.Mode == "new-saved" {
+			cid = ""
+		} else {
+			state, saved = "bound", true
+		}
+		return browserport.PreparedReply{Saved: saved, Readiness: "ready", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browserport.VerifySendCommand:
+		return browserport.VerifiedReply{Verification: browserport.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case browserport.SendCommand:
+		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browserport.ObserveCommand:
+		suffix := r.Binding.Lease.Identity.TurnID
+		event := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		switch r.AfterSequence {
+		case 0:
+			event.Kind = "accepted"
+			if r.Binding.ProviderState == "home" {
+				event.ProviderConversationID = "saved-conversation"
+			}
+		case 1:
+			event.Kind = "answer-delta"
+			event.SegmentID = "segment-" + suffix
+			event.Text = "stored lifecycle answer:" + suffix
+		case 2:
+			event.Kind = "completed"
+		case 3:
+			event.Kind = "quiescent"
+		default:
+			return browserport.ObservedReply{}, nil
+		}
+		return browserport.ObservedReply{Events: []browserport.Observation{event}}, nil
+	}
+	return nil, errors.New("unexpected CPU command")
+}
+
+type journalFixture struct {
+	revision uint64
+	writes   []port.JournalWrite
+}
+
+func (*journalFixture) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
+	return &port.JournalHead{Scope: s}, nil
+}
+
+func (j *journalFixture) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+	if w.PreviousRevision != j.revision {
+		return nil, errors.New("fixture revision")
+	}
+	j.revision = w.Revision
+	j.writes = append(j.writes, w)
+	return &port.JournalReceipt{Write: w}, nil
+}
+
+const deadline = 1000000
+
+func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, port.ConversationInput) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	memory, err := NewMemory(ctx, scopeFixture(), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchange, journal := &exchangeFixture{}, &journalFixture{}
+	adapter, err := browser.New(ctx, browser.Scope{ProfileID: "profile", BackendGeneration: "backend"}, exchange, clockFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: adapter, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := port.ConversationInput{Required: port.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
+	return service, memory, exchange, journal, input
+}
+
+func finishFixture(t *testing.T, c *lifecycle.Conversation) {
+	t.Helper()
+	if err := c.Send(context.Background(), deadline); err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; n < 3; n++ {
+		if err := c.Observe(context.Background(), deadline); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *testing.T) {
+	if TextLimits().ResultBytes != lifecycle.OutputBytesLimit {
+		t.Fatal("retention text bound differs from owner")
+	}
+	service, memory, exchange, journal, input := serviceFixture(t, TextLimits())
+	ctx := context.Background()
+	first, err := createOn(service, ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstBinding, err := prepareOn(service, ctx, deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishFixture(t, first)
+	result, err := first.Result(ctx)
+	if err != nil || !result.Complete || result.Acknowledged || result.Text != "stored lifecycle answer:turn" {
+		t.Fatal("first retained result unavailable", err)
+	}
+	stored := memory.entries[input.Binding.OperationID]
+	if string(stored.payload) != result.Text || stored.receipt.Binding != input.Binding || stored.receipt.Result.ID != result.ResultID || stored.receipt.Bytes != len(result.Text) {
+		t.Fatal("real bytes missing behind delivery receipt")
+	}
+	if err := first.Acknowledge(ctx, "wrong-result"); err == nil {
+		t.Fatal("wrong client ACK accepted")
+	}
+	afterWrongACK, err := first.Result(ctx)
+	if err != nil || afterWrongACK.Acknowledged {
+		t.Fatal("wrong ACK changed state", err)
+	}
+	nextInput := input
+	nextInput.Binding.OperationID = "next-operation"
+	nextInput.Binding.TurnID = "next-turn"
+	nextInput.Binding.TurnGeneration++
+	if _, err := followOn(service, ctx, first, nextInput); err == nil {
+		t.Fatal("slot reused before ACK/settlement")
+	}
+	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
+		t.Fatal(err)
+	}
+	if len(memory.entries) != 1 || string(memory.entries[input.Binding.OperationID].payload) != result.Text {
+		t.Fatal("ACK evicted delivery bytes")
+	}
+	if _, err := followOn(service, ctx, first, nextInput); err == nil {
+		t.Fatal("ACK fabricated quiescence")
+	}
+	if err := first.Observe(ctx, deadline); err != nil {
+		t.Fatal(err)
+	}
+	next, err := followOn(service, ctx, first, nextInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextBinding, err := prepareOn(service, ctx, deadline)
+	if err != nil || nextBinding.ConversationID != "saved-conversation" || firstBinding.ConversationID != "" || nextBinding.Lease.SlotGeneration != firstBinding.Lease.SlotGeneration+1 {
+		t.Fatal("follow-up binding/reuse differs", err)
+	}
+	finishFixture(t, next)
+	nextResult, err := next.Result(ctx)
+	if err != nil || !nextResult.Complete || nextResult.Text != "stored lifecycle answer:next-turn" || len(memory.entries) != 2 {
+		t.Fatal("follow-up delivery missing", err)
+	}
+	if string(memory.entries[input.Binding.OperationID].payload) != result.Text || string(memory.entries[nextInput.Binding.OperationID].payload) != nextResult.Text {
+		t.Fatal("slot reuse changed historical bytes")
+	}
+	before := len(exchange.calls)
+	replay, err := createOn(service, ctx, input)
+	if err != nil || replay != first {
+		t.Fatal("known same-ID replay not original owner", err)
+	}
+	read, err := replay.Result(ctx)
+	if err != nil || !read.Acknowledged || read.Text != result.Text || len(exchange.calls) != before {
+		t.Fatal("reconnect/read repeated browser operation", err)
+	}
+	activity, err := json.Marshal(journal.writes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(activity), input.Prompt) || strings.Contains(string(activity), "stored lifecycle answer") {
+		t.Fatal("private bytes persisted in journal/Activity")
+	}
+	sends := 0
+	for _, command := range exchange.calls {
+		if send, ok := command.(browserport.SendCommand); ok {
+			sends++
+			if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn" || send.Verification.PreviousReplyID != "reply-turn") {
+				t.Fatal("logical lineage lost")
+			}
+		}
+	}
+	if sends != 2 {
+		t.Fatal("extra physical Send intent", sends)
+	}
+}
+
+func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.T) {
+	service, memory, exchange, _, input := serviceFixture(t, Limits{Results: 1, ResultBytes: MaxResultBytes, TotalBytes: MaxResultBytes})
+	old := requestFixture()
+	old.Binding.OperationID = "occupied-operation"
+	old.Binding.TurnID = "occupied-turn"
+	if _, err := memory.Retain(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	c, err := createOn(service, ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareOn(service, ctx, deadline); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(ctx, deadline); err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; n < 2; n++ {
+		if err := c.Observe(ctx, deadline); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Observe(ctx, deadline); !errors.Is(err, lifecycle.Unsettled) {
+		t.Fatal("storage failure became known result", err)
+	}
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) {
+		t.Fatal("false completed delivery", err)
+	}
+	before := len(exchange.calls)
+	if err := c.Send(ctx, deadline); err == nil {
+		t.Fatal("Send repeated after retention failure")
+	}
+	if len(exchange.calls) != before || len(memory.entries) != 1 || string(memory.entries[old.Binding.OperationID].payload) != string(old.Payload) {
+		t.Fatal("failed result retried or evicted old bytes")
+	}
+}
+
+func fixtureFacts(s browserport.Selection) browserport.SelectionFacts {
+	known := func(v string) browserport.ControlFact {
+		if v == "" {
+			return browserport.ControlFact{}
+		}
+		return browserport.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+	}
+	return browserport.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+}
+
+func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := requestFixture()
+	s := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	f := (port.SelectionFacts{Model: port.ControlFact{Value: "model", Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	r.Conversation = port.RetainedConversation{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
+		Evidence: port.SelectionEvidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+	m, err := NewMemory(ctx, port.JournalScope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := m.Retain(ctx, r)
+	if err != nil || first.Conversation != r.Conversation {
+		t.Fatal("metadata not retained", err)
+	}
+	first.Conversation.ProviderReplyID = "mutated-return"
+	again, err := m.Retain(ctx, r)
+	if err != nil || again.Conversation != r.Conversation {
+		t.Fatal("returned receipt aliases store", err)
+	}
+	for _, mutate := range []func(*port.RetainRequest){
+		func(x *port.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
+		func(x *port.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
+		func(x *port.RetainRequest) { x.Conversation = port.RetainedConversation{} },
+	} {
+		changed := r
+		mutate(&changed)
+		if _, err := m.Retain(ctx, changed); !errors.Is(err, Conflict) {
+			t.Fatal("changed metadata reused exact receipt", err)
+		}
+	}
+	changed := r
+	changed.Binding.OperationID = "new-result"
+	changed.Conversation.Complete = false
+	if _, err := m.Retain(ctx, changed); !errors.Is(err, Invalid) {
+		t.Fatal("invalid metadata retained", err)
+	}
+	if len(m.entries) != 1 {
+		t.Fatal("refusal changed store")
+	}
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}

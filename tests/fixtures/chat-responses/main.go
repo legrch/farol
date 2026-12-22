@@ -24,7 +24,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -167,7 +167,7 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 	if err != nil {
 		return nil, nil, err
 	}
-	retained, err := results.NewMemory(ctx, scope, results.TextLimits())
+	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
 	if err != nil {
 		return nil, nil, err
 	}

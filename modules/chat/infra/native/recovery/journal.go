@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/port"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 )
 
 // limits bound every recovery lifecycle journal read.
@@ -31,8 +31,8 @@ func lifecycleRoot(chat port.RecoveryRoot) lifecyclerepo.Root {
 	return lifecyclerepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 }
 
-func resultsRoot(chat port.RecoveryRoot) results.Root {
-	return results.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+func resultsRoot(chat port.RecoveryRoot) result.Root {
+	return result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
 }
 
 // Handoff acquires the closed, or the interrupted-retirement, handoff claim.
@@ -63,7 +63,7 @@ func (Journals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, scope por
 
 // Results acquires the closed results claim.
 func (Journals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.RecoveryResultsClaim, error) {
-	lease, err := results.AcquireClosedInspection(ctx, resultsRoot(chat), scope)
+	lease, err := result.AcquireClosedInspection(ctx, resultsRoot(chat), scope)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (c lifecycleClaim) Observation() (port.RecoveryLifecycleObservation, error)
 	return port.RecoveryLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, Revision: v.Revision, Incarnations: v.Incarnations, Retirement: v.Retirement}, err
 }
 
-type resultsClaim struct{ *results.ClosedLease }
+type resultsClaim struct{ *result.ClosedLease }
 
 func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
 	v, err := c.ClosedLease.Observation()
@@ -139,7 +139,7 @@ func (PreservedJournals) Lifecycle(ctx context.Context, chat port.RecoveryRoot, 
 
 // Results acquires the results preservation claim.
 func (PreservedJournals) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (port.PreservedResultsClaim, error) {
-	lease, err := results.AcquirePreservationInspection(ctx, resultsRoot(chat), scope, results.TextLimits())
+	lease, err := result.AcquirePreservationInspection(ctx, resultsRoot(chat), scope, result.TextLimits())
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (c preservedLifecycle) Observation() (*port.PreservedLifecycleObservation, 
 	return o, err
 }
 
-type preservedResults struct{ *results.PreservationLease }
+type preservedResults struct{ *result.PreservationLease }
 
 func (c preservedResults) Observation() (port.PreservedResultsObservation, error) {
 	v, err := c.PreservationLease.Observation()

@@ -7,7 +7,7 @@ It keeps the complete original app mapping, original account scope, approval
 revision and provider-session observation beside a Models `Resolved` value.
 
 Obtain the approval projection inside the original private
-`accountapproval.Grant.WithCurrent` callback. `CaptureBrowser` and
+`approval.Grant.WithCurrent` callback. `CaptureBrowser` and
 `RecheckBrowser` perform no IO or owner reentry, so they can run inside that
 callback. The callback's owning check remains necessary: a detached Models pin
 cannot observe withdrawal or mint a private account grant. Parent composition
@@ -47,7 +47,7 @@ nonempty effort. This adapter preserves that existing boundary: it does not
 manufacture a default or broaden the producer/port to accept a no-effort model.
 
 ```sh
-go test -race -count=1 ./modules/chat/infra/modelruntime
-go vet ./modules/chat/infra/modelruntime
+go test -race -count=1 ./modules/chat/infra/model
+go vet ./modules/chat/infra/model
 node tooling/check-go-architecture.mjs
 ```

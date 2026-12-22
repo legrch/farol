@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/responses"
+	"github.com/legrch/farol/modules/chat/infra/sse"
 )
 
 func callerContractRequest(scope conversation.ComputerContext) conversation.BeginCallerToolRequest {
@@ -30,7 +30,7 @@ func TestCallerContractExactOutputReceiptAndSameConversation(t *testing.T) {
 		t.Fatal("prefix/call frames")
 	}
 	for _, f := range frames {
-		if _, err := responses.Encode(f); err != nil {
+		if _, err := sse.Encode(f); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestCallerContractExactOutputReceiptAndSameConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range frames {
-		wire, err := responses.Encode(f)
+		wire, err := sse.Encode(f)
 		if err != nil {
 			t.Fatal(err)
 		}

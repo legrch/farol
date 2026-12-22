@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 )
 
 // Stores creates the fresh Chat owners of a prepared recovery, returning the
@@ -27,7 +27,7 @@ func (Stores) Journal(ctx context.Context, chat port.RecoveryRoot) (port.Recover
 
 // Results creates the new Chat's text results store.
 func (Stores) Results(ctx context.Context, chat port.RecoveryRoot, scope port.JournalScope) (interface{ Close() error }, error) {
-	store, err := results.NewNative(ctx, ctx, resultsRoot(chat), scope, results.TextLimits(), "create")
+	store, err := result.NewNative(ctx, ctx, resultsRoot(chat), scope, result.TextLimits(), "create")
 	if err != nil {
 		return nil, err
 	}

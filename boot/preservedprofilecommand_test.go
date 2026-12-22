@@ -13,9 +13,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 )
 
@@ -121,7 +121,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 }
 
 func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatport.PreservedRecoveryObservation, head *chatport.HandoffHead, retired *archive.RecordedEmptyRetirement) (*chatport.PreservedRecoveryPlan, error) {
-	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, emptyrecovery.Planner{})
+	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{})
 }
 
 type preservedCommandInput struct {
