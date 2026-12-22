@@ -13,10 +13,10 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
@@ -330,7 +330,7 @@ func TestLiveHelperPreACKFailuresExposeNothing(t *testing.T) {
 			f.readyErr = &executionapp.Failure{Phase: "refused", Code: "operation_exists", Uncertain: true}
 		},
 		"identity": func(f *liveHelperFixture) {
-			f.confirmErr = &processwait.Failure{Code: "process_identity", Uncertain: true}
+			f.confirmErr = &wait.Failure{Code: "process_identity", Uncertain: true}
 		},
 		"check-pre-ack":   func(f *liveHelperFixture) { f.failCheck, f.checkErr = 4, boom },
 		"check-post-lock": func(f *liveHelperFixture) { f.failCheck, f.checkErr = 2, boom },
@@ -361,7 +361,7 @@ func TestLiveHelperPreACKFailuresExposeNothing(t *testing.T) {
 // waiting_for_exit frame) and never waits.
 func TestLiveHelperIdentityPrecedesTheFrame(t *testing.T) {
 	f := newLiveHelperFixture(t)
-	f.confirmErr = &processwait.Failure{Code: "process_reused"}
+	f.confirmErr = &wait.Failure{Code: "process_reused"}
 	if _, exit := f.entry(); exit != 70 {
 		t.Fatal("exit", exit)
 	}
@@ -377,9 +377,9 @@ func TestLiveHelperPostFrameFailuresAreUnknownAndNeverExecute(t *testing.T) {
 	boom := errors.New("boom")
 	for name, set := range map[string]func(*liveHelperFixture){
 		"emit":         func(f *liveHelperFixture) { f.emitErr = boom },
-		"exit-never":   func(f *liveHelperFixture) { f.waitErr = &processwait.Failure{Code: "process_running"} },
-		"pid-reused":   func(f *liveHelperFixture) { f.waitErr = &processwait.Failure{Code: "process_reused"} },
-		"wait-unknown": func(f *liveHelperFixture) { f.waitErr = &processwait.Failure{Code: "process_unknown", Uncertain: true} },
+		"exit-never":   func(f *liveHelperFixture) { f.waitErr = &wait.Failure{Code: "process_running"} },
+		"pid-reused":   func(f *liveHelperFixture) { f.waitErr = &wait.Failure{Code: "process_reused"} },
+		"wait-unknown": func(f *liveHelperFixture) { f.waitErr = &wait.Failure{Code: "process_unknown", Uncertain: true} },
 		"wait-panic":   func(f *liveHelperFixture) { f.waitPanic = "wait" },
 		"quit":         func(f *liveHelperFixture) { f.quitErr = boom },
 		"check-post-q": func(f *liveHelperFixture) { f.failCheck, f.checkErr = 5, boom },
@@ -583,14 +583,14 @@ func TestLiveHelperRecoverTerminalMapping(t *testing.T) {
 		{"launch_failed", &port.UpdaterResult{Phase: "launch_requested", Code: "launch_failed"}, nil,
 			`{"phase": "launch_requested", "error": "launch_failed", "operationId": "` + id + `"}` + "\n", 70},
 		// The recovery owner's own Failure type is what a live recover surfaces.
-		{"recovery refusal", nil, &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair"},
+		{"recovery refusal", nil, &recovery.Failure{Phase: "prepared", Code: "recovery_pair"},
 			`{"phase": "prepared", "error": "recovery_pair", "operationId": "` + id + `"}` + "\n", 70},
-		{"attempt unknown", nil, &helperrecovery.Failure{Phase: "refused", Code: "recovery_attempt_unknown", Uncertain: true}, liveHelperUnknownLine, 79},
-		{"internal recovery failure", nil, &helperrecovery.Failure{Phase: "refused", Code: "internal", Internal: true}, liveHelperUnknownLine, 79},
-		{"uncertain recovery refusal", nil, &helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair", Uncertain: true}, liveHelperUnknownLine, 79},
-		{"typed-nil recovery failure", nil, (*helperrecovery.Failure)(nil), liveHelperUnknownLine, 79},
-		{"wrapped recovery refusal", nil, errors.Join(&helperrecovery.Failure{Phase: "prepared", Code: "recovery_pair"}), liveHelperUnknownLine, 79},
-		{"malformed recovery code", nil, &helperrecovery.Failure{Phase: "prepared", Code: "Bad Code"}, liveHelperUnknownLine, 79},
+		{"attempt unknown", nil, &recovery.Failure{Phase: "refused", Code: "recovery_attempt_unknown", Uncertain: true}, liveHelperUnknownLine, 79},
+		{"internal recovery failure", nil, &recovery.Failure{Phase: "refused", Code: "internal", Internal: true}, liveHelperUnknownLine, 79},
+		{"uncertain recovery refusal", nil, &recovery.Failure{Phase: "prepared", Code: "recovery_pair", Uncertain: true}, liveHelperUnknownLine, 79},
+		{"typed-nil recovery failure", nil, (*recovery.Failure)(nil), liveHelperUnknownLine, 79},
+		{"wrapped recovery refusal", nil, errors.Join(&recovery.Failure{Phase: "prepared", Code: "recovery_pair"}), liveHelperUnknownLine, 79},
+		{"malformed recovery code", nil, &recovery.Failure{Phase: "prepared", Code: "Bad Code"}, liveHelperUnknownLine, 79},
 		{"opaque error", nil, errors.New("recovery boom"), liveHelperUnknownLine, 79},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -609,7 +609,7 @@ func TestLiveHelperRecoverTerminalMapping(t *testing.T) {
 
 // recoverFakeRuntime is a scripted native runtime for the PRODUCTION recovery
 // policy owner: it supplies observations only, so the failures it provokes are
-// the real helperrecovery.Failure values the live helper must classify.
+// the real recovery.Failure values the live helper must classify.
 type recoverFakeRuntime struct {
 	phase    string
 	phaseErr error
@@ -660,11 +660,11 @@ func recoverReady(f *liveHelperFixture, script recoverFakeRuntime) func(context.
 // A clean Inspect refusal of the PRODUCTION recovery owner (a prepared journal
 // whose only entry is the app) is one refused frame and exit 70 with the owner's
 // own phase and code: the desktop is never told to quit, nothing waits and nothing
-// executes. The owner's type is helperrecovery.Failure, not the execution one.
+// executes. The owner's type is recovery.Failure, not the execution one.
 func TestLiveHelperRecoverCleanInspectRefusalSendsOneRefusedFrame(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
 	deps := f.deps()
-	deps.recovery = helperrecovery.Policies{}
+	deps.recovery = recovery.Policies{}
 	script := recoverFakeRuntime{phase: "prepared", entries: port.HelperRecoveryEntries{App: port.HelperRecoveryEntrySnapshot{Present: true, Directory: true}}}
 	deps.ready = recoverReady(f, script)
 	line, exit := liveEntryLine(context.Background(), time.Now().Add(10*time.Second), deps)
@@ -686,11 +686,11 @@ func TestLiveHelperRecoverCleanInspectRefusalSendsOneRefusedFrame(t *testing.T) 
 func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
 	deps := f.deps()
-	deps.recovery = helperrecovery.Policies{}
+	deps.recovery = recovery.Policies{}
 	script := recoverFakeRuntime{phase: "prepared", phaseErr: errors.New("journal read boom")}
 	// Precondition: the owner itself classifies this as internal.
-	service, err := helperrecovery.ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
-	var owned *helperrecovery.Failure
+	service, err := recovery.ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
+	var owned *recovery.Failure
 	if err != nil || !errors.As(inspectRecovery(service), &owned) || !(owned.Internal || owned.Uncertain) {
 		t.Fatal("the owner no longer classifies an opaque read failure as internal", owned)
 	}
@@ -707,7 +707,7 @@ func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 func TestLiveHelperRecoverCleanReconcileRefusalAfterTheFrame(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
 	f.execFn = func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
-		service, err := helperrecovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phase: "prepared"})
+		service, err := recovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phase: "prepared"})
 		if err != nil {
 			return nil, err
 		}
@@ -728,12 +728,12 @@ func TestLiveHelperRecoverCleanReconcileRefusalAfterTheFrame(t *testing.T) {
 func TestLiveHelperRecoverUncertainReconcileFailureStaysUnknown(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
 	f.execFn = func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
-		service, err := helperrecovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phaseErr: errors.New("journal read boom")})
+		service, err := recovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phaseErr: errors.New("journal read boom")})
 		if err != nil {
 			return nil, err
 		}
 		_, err = service.Reconcile(ctx)
-		var owned *helperrecovery.Failure
+		var owned *recovery.Failure
 		if !errors.As(err, &owned) || !(owned.Internal || owned.Uncertain) {
 			t.Error("the owner no longer classifies an opaque read failure as internal", err)
 		}
@@ -748,7 +748,7 @@ func TestLiveHelperRecoverUncertainReconcileFailureStaysUnknown(t *testing.T) {
 // The recovery policy owner is attached to a recover Milestone ONLY; apply and
 // rollback keep the policy-free Milestone.
 func TestLiveHelperAttachesTheRecoveryPolicyOnlyForRecover(t *testing.T) {
-	sentinel := helperrecovery.Policies{}
+	sentinel := recovery.Policies{}
 	for _, tc := range []struct {
 		action   string
 		relaunch bool
@@ -822,14 +822,14 @@ type recoveryObservationStub struct {
 
 func TestHelperRecoveryPoliciesAdaptTheOriginalOwner(t *testing.T) {
 	request := port.HelperRequest{Action: "recover", Relaunch: true}
-	inspection, err := helperrecovery.Policies{}.Observe(context.Background(), request, recoveryObservationStub{})
+	inspection, err := recovery.Policies{}.Observe(context.Background(), request, recoveryObservationStub{})
 	if err != nil || inspection == nil {
 		t.Fatal("observation owner not bound", inspection, err)
 	}
-	if got, err := (helperrecovery.Policies{}).Observe(context.Background(), request, nil); err == nil || got != nil {
+	if got, err := (recovery.Policies{}).Observe(context.Background(), request, nil); err == nil || got != nil {
 		t.Fatal("a missing observation produced a policy", got, err)
 	}
-	if got, err := (helperrecovery.Policies{}).Bind(context.Background(), request, nil); err == nil || got != nil {
+	if got, err := (recovery.Policies{}).Bind(context.Background(), request, nil); err == nil || got != nil {
 		t.Fatal("a missing runtime produced a policy", got, err)
 	}
 }
@@ -1038,7 +1038,7 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			}
 		}, []string{"starting:", "failed:helper_failed"}},
 		{"identity-refusal", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.confirmErr = &processwait.Failure{Code: "process_reused"}
+			f.confirmErr = &wait.Failure{Code: "process_reused"}
 		}, []string{"starting:", "failed:helper_failed"}},
 		{"readiness-refusal", func(f *liveHelperFixture, _ *liveDependencies) {
 			f.readyErr = &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
@@ -1047,7 +1047,7 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			f.readyErr = &executionapp.Failure{Phase: "refused", Code: "operation_exists", Uncertain: true}
 		}, []string{"starting:", "failed:operation_exists"}},
 		{"wait", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.waitErr = &processwait.Failure{Code: "process_running"}
+			f.waitErr = &wait.Failure{Code: "process_running"}
 		}, []string{"starting:", "waiting_for_exit:", "failed:helper_failed"}},
 		{"quit", func(f *liveHelperFixture, _ *liveDependencies) { f.quitErr = errors.New("private") }, []string{"starting:", "waiting_for_exit:", "failed:helper_failed"}},
 		{"post-quit-fence", func(f *liveHelperFixture, _ *liveDependencies) {
@@ -1087,7 +1087,7 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 	}
 }
 
-func inspectRecovery(service *helperrecovery.Service) error {
-	_, err := service.Inspect(context.Background(), helperrecovery.InspectQuery{})
+func inspectRecovery(service *recovery.Service) error {
+	_, err := service.Inspect(context.Background(), recovery.InspectQuery{})
 	return err
 }

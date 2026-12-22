@@ -9,7 +9,7 @@ are composed by those entries; they do not by themselves remove the packaged
 Python resource. Release's existing journal, update/recovery policy,
 admission and one-shot effect owners remain authoritative.
 
-`app/services/helperinput` owns the existing `farol.installed-update/1` request
+`app/services/input` owns the existing `farol.installed-update/1` request
 semantics through a consumer-owned decoder port. `infra/native/helperinput`
 performs bounded strict JSON decoding. The 8192-byte envelope preserves accepted
 source/target/drain, original PID/start, wait/relaunch and optional closed

@@ -17,8 +17,8 @@ import (
 	"time"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"

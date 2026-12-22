@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 )
 
 // These fixtures retain the real native lifecycle and the owning app policy.
@@ -74,9 +74,9 @@ func composedProbe(t *testing.T, steps []compositionStep) (*Probe, *fixtureBound
 	return newProbe(23456, b), b, children
 }
 
-func composedService(t *testing.T, p *Probe, clock *compositionClock) *processwait.Service {
+func composedService(t *testing.T, p *Probe, clock *compositionClock) *wait.Service {
 	t.Helper()
-	s, err := processwait.New(birth, p, clock)
+	s, err := wait.New(birth, p, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func composedService(t *testing.T, p *Probe, clock *compositionClock) *processwa
 
 func requireAppFailure(t *testing.T, err error, code string, uncertain bool) {
 	t.Helper()
-	var f *processwait.Failure
+	var f *wait.Failure
 	if !errors.As(err, &f) || f == nil || f.Code != code || f.Uncertain != uncertain {
 		t.Fatalf("app failure = %#v (%v), want %s uncertain=%t", f, err, code, uncertain)
 	}
@@ -121,7 +121,7 @@ func TestCompositionPreservesNativeFailureClassification(t *testing.T) {
 				switch method {
 				case "capture":
 					var token string
-					token, err = processwait.Capture(context.Background(), until, p, clock)
+					token, err = wait.Capture(context.Background(), until, p, clock)
 					if token != "" {
 						t.Fatal("failed capture disclosed an identity")
 					}
@@ -140,7 +140,7 @@ func TestCompositionPreservesNativeFailureClassification(t *testing.T) {
 				}
 				requireAppFailure(t, err, "process_unknown", tc.uncertain)
 				// A fresh app operation still cannot relaunch a tainted native probe.
-				_, again := processwait.Capture(context.Background(), time.Now().Add(time.Second), p, clock)
+				_, again := wait.Capture(context.Background(), time.Now().Add(time.Second), p, clock)
 				requireAppFailure(t, again, "process_unknown", tc.uncertain)
 				if b.prepares.Load() != int32(len(steps)) || b.exists.Load() != 0 {
 					t.Fatal("failed observation retried or established absence")
@@ -166,7 +166,7 @@ func TestCompositionIdentityWitnessAndOnceState(t *testing.T) {
 	clock := &compositionClock{origin: time.Now()}
 	until := clock.Now().Add(2 * time.Second)
 	p, b, children := composedProbe(t, []compositionStep{{stdout: "  " + birth + "\n"}, {stdout: birth}, {}})
-	token, err := processwait.Capture(context.Background(), until, p, clock)
+	token, err := wait.Capture(context.Background(), until, p, clock)
 	if err != nil || token != birth {
 		t.Fatalf("capture did not preserve native trimmed token: %q %v", token, err)
 	}
@@ -242,11 +242,11 @@ func TestCompositionActualFixedPSCaptureAndConfirm(t *testing.T) {
 	// process; no nonzero target signal or production constructor is used.
 	p := newProbe(os.Getpid(), nativeBoundary{})
 	clock := &compositionClock{origin: time.Now()}
-	token, err := processwait.Capture(context.Background(), time.Now().Add(2*time.Second), p, clock)
+	token, err := wait.Capture(context.Background(), time.Now().Add(2*time.Second), p, clock)
 	if err != nil || token == "" {
 		t.Fatalf("actual capture: %q %v", token, err)
 	}
-	s, err := processwait.New(token, p, clock)
+	s, err := wait.New(token, p, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,16 +261,16 @@ func TestCompositionActualFixedPSCaptureAndConfirm(t *testing.T) {
 	t.Logf("actual %s fixed ps through app Capture/Confirm only; Darwin parity and updater selection unqualified", runtime.GOOS)
 }
 
-func confirmIdentity(s *processwait.Service, ctx context.Context, until time.Time) error {
-	result, err := s.ConfirmIdentity(ctx, processwait.ConfirmIdentityCommand{Until: until})
+func confirmIdentity(s *wait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.ConfirmIdentity(ctx, wait.ConfirmIdentityCommand{Until: until})
 	if (result == nil) == (err == nil) {
 		panic("confirmation result and error disagree")
 	}
 	return err
 }
 
-func waitExit(s *processwait.Service, ctx context.Context, until time.Time) error {
-	result, err := s.WaitExit(ctx, processwait.WaitExitCommand{Until: until})
+func waitExit(s *wait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.WaitExit(ctx, wait.WaitExitCommand{Until: until})
 	if (result == nil) == (err == nil) {
 		panic("wait result and error disagree")
 	}

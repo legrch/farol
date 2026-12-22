@@ -14,7 +14,7 @@ retirement or installed acceptance.
 ## Prepared ownership and call graph
 
 The owning helper composes Release
-[`processwait`](../../../../modules/release/app/services/processwait/service.go)
+[`processwait`](../../../../modules/release/app/services/wait/service.go)
 with its consumer-owned
 [`ProcessProbe` and `ProcessWaitClock` ports](../../../../modules/release/app/port/probe.go).
 The concrete Release

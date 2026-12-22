@@ -1,4 +1,4 @@
-package helperinput
+package input
 
 import (
 	"context"

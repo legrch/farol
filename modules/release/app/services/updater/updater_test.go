@@ -22,8 +22,8 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
 	"github.com/legrch/farol/modules/release/infra/native/processprobe"

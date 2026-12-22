@@ -1,4 +1,4 @@
-package slotbinding
+package slot
 
 import (
 	"context"

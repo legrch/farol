@@ -25,9 +25,9 @@ import (
 	"time"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
@@ -239,7 +239,7 @@ func measureSelf(ctx context.Context, until time.Time) (releaseport.HelperSelfId
 	if err != nil {
 		return releaseport.HelperSelfIdentity{}, err
 	}
-	return processwait.Waits{}.Measure(ctx, until, pid, probe, updaternative.Clock{})
+	return wait.Waits{}.Measure(ctx, until, pid, probe, updaternative.Clock{})
 }
 
 func refusalLine(phase, code string) string {

@@ -1,7 +1,7 @@
-// Package helperrecovery ports the existing helper's admitted reconciliation
+// Package recovery ports the existing helper's admitted reconciliation
 // decisions. Inspect is repeatable observation only; Reconcile consumes one
 // attempt. Native custody, verification and journal persistence stay in ports.
-package helperrecovery
+package recovery
 
 import (
 	"context"

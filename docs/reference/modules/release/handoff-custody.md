@@ -124,7 +124,7 @@ qualification remain NOT RUN.
 
 ## Prepared application protocol binding
 
-`app/services/helperprotocol` binds one captured request through the existing
+`app/services/protocol` binds one captured request through the existing
 helper-input application owner, using a consumer-owned parser port. It retains
 independent request values and owns readiness/refusal frame phase eligibility
 and exact continuation correlation. Operation, action, both complete builds,

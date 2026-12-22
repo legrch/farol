@@ -9,10 +9,10 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	"github.com/legrch/farol/modules/release/infra/native/helperchannels"
 	"github.com/legrch/farol/modules/release/infra/native/helperlocks"
@@ -52,8 +52,8 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		nilRoutes    *helperroutes.Error
 		nilSlot      *slotbinding.VerificationFailure
 		nilExecution *executionapp.Failure
-		nilApp       *helperrecovery.Failure
-		nilWait      *processwait.Failure
+		nilApp       *recovery.Failure
+		nilWait      *wait.Failure
 		nilInput     *inputapp.Failure
 		nilProtocol  *protocolapp.Failure
 	)
@@ -110,12 +110,12 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		{"execution-uncertain", &executionapp.Failure{Code: "input", Uncertain: true}, true},
 		{"execution-cause", &executionapp.Failure{Code: "input", Cause: errors.New("x")}, true},
 		{"execution-typed-nil", nilExecution, true},
-		{"recovery", &helperrecovery.Failure{Code: "recovery_pair"}, false},
-		{"recovery-internal", &helperrecovery.Failure{Code: "recovery_pair", Internal: true}, true},
-		{"recovery-uncertain", &helperrecovery.Failure{Code: "recovery_pair", Uncertain: true}, true},
+		{"recovery", &recovery.Failure{Code: "recovery_pair"}, false},
+		{"recovery-internal", &recovery.Failure{Code: "recovery_pair", Internal: true}, true},
+		{"recovery-uncertain", &recovery.Failure{Code: "recovery_pair", Uncertain: true}, true},
 		{"recovery-typed-nil", nilApp, true},
-		{"wait", &processwait.Failure{Code: "process_identity"}, false},
-		{"wait-uncertain", &processwait.Failure{Code: "process_identity", Uncertain: true}, true},
+		{"wait", &wait.Failure{Code: "process_identity"}, false},
+		{"wait-uncertain", &wait.Failure{Code: "process_identity", Uncertain: true}, true},
 		{"wait-typed-nil", nilWait, true},
 		{"input", &inputapp.Failure{Code: "input"}, false},
 		{"input-typed-nil", nilInput, true},
@@ -230,7 +230,7 @@ func TestUpdaterLogCodePrefersTheExecutionOwner(t *testing.T) {
 		{port.UpdaterFail(true, execution), "operation_exists"},
 		{port.UpdaterFail(true, errors.New("private"), native), "digest"},
 		{errors.Join(native, execution), "operation_exists"},
-		{&helperrecovery.Failure{Phase: "refused", Code: "recovery_pair"}, "helper_failed"},
+		{&recovery.Failure{Phase: "refused", Code: "recovery_pair"}, "helper_failed"},
 		{&executionapp.Failure{Phase: "refused", Code: "", Cause: native}, ""},
 	} {
 		if got := port.UpdaterLogCode(tc.err); got != tc.want {

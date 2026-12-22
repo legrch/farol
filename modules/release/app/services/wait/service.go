@@ -1,6 +1,6 @@
-// Package processwait observes one predecessor identity and waits for its exit.
+// Package wait observes one predecessor identity and waits for its exit.
 // It grants no readiness, process control, admission or application effect authority.
-package processwait
+package wait
 
 import (
 	"context"

@@ -1,6 +1,6 @@
 # Go installed-helper recovery policy
 
-`app/services/helperrecovery` prepares the existing helper's `inspect_recovery`
+`app/services/recovery` prepares the existing helper's `inspect_recovery`
 and `reconcile` behavior in Go. The desktop now selects the Go helpers: its
 updater spawns the attested `farol-backend` in `run-closed-release-helper` or
 `run-live-release-helper` mode and never falls back to

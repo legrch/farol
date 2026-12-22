@@ -1,7 +1,7 @@
-// Package helperprotocol binds existing helper frame values to one parsed
+// Package protocol binds existing helper frame values to one parsed
 // request. It performs no IO, readiness publication, continuation admission or
 // journal effect. The effect owner must still use its original one-shot channel.
-package helperprotocol
+package protocol
 
 import (
 	"context"

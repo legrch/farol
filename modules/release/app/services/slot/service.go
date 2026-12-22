@@ -1,5 +1,5 @@
-// Package slotbinding exposes one bounded publication, without updater state.
-package slotbinding
+// Package slot exposes one bounded publication, without updater state.
+package slot
 
 import (
 	"context"

@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	app "github.com/legrch/farol/modules/release/app/services/helperinput"
+	app "github.com/legrch/farol/modules/release/app/services/input"
 	native "github.com/legrch/farol/modules/release/infra/native/helperinput"
 )
 

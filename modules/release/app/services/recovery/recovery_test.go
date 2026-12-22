@@ -1,4 +1,4 @@
-package helperrecovery
+package recovery
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 )
 

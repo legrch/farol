@@ -10,10 +10,10 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
@@ -44,16 +44,16 @@ func testState(s state) *state { return testShared().state(s) }
 func testService(installation port.UpdaterInstallation) *Service {
 	return New(Dependencies{
 		Installation: installation, Clock: updaternative.Clock{}, Gates: updaternative.Gates{},
-		Protocols: testProtocols(), Milestones: executionapp.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{},
+		Protocols: testProtocols(), Milestones: executionapp.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{},
 	})
 }
 
 // productionService is the Service exactly as boot composes it.
 func productionService() *Service {
 	return New(Dependencies{
-		Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{},
+		Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{},
 		Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: testProtocols(),
-		Milestones: executionapp.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{},
+		Milestones: executionapp.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{},
 	})
 }
 
@@ -125,7 +125,7 @@ func TestClosedHelperProductionDependenciesSelectExecution(t *testing.T) {
 // Milestone constructor.
 func TestLiveHelperProductionDependenciesCarryTheRecoveryOwner(t *testing.T) {
 	deps := productionService().live()
-	if _, ok := deps.recovery.(helperrecovery.Policies); !ok || deps.milestone == nil {
+	if _, ok := deps.recovery.(recovery.Policies); !ok || deps.milestone == nil {
 		t.Fatal("production composition lost the recovery owner", deps.recovery, deps.milestone == nil)
 	}
 	for _, action := range []string{"recover", "apply", "rollback"} {
@@ -425,12 +425,12 @@ func TestHelperEntryMakesExactlyOneAttempt(t *testing.T) {
 				f.readyErr, f.emitErr = clean, boom
 			},
 			"identity-clean": func(f *liveHelperFixture, _ *liveDependencies) {
-				f.confirmErr = &processwait.Failure{Code: "process_reused"}
+				f.confirmErr = &wait.Failure{Code: "process_reused"}
 			},
 			"identity-opaque": func(f *liveHelperFixture, _ *liveDependencies) { f.confirmErr = boom },
 			"emit":            func(f *liveHelperFixture, _ *liveDependencies) { f.emitErr = boom },
 			"wait": func(f *liveHelperFixture, _ *liveDependencies) {
-				f.waitErr = &processwait.Failure{Code: "process_running"}
+				f.waitErr = &wait.Failure{Code: "process_running"}
 			},
 			"wait-panic":      func(f *liveHelperFixture, _ *liveDependencies) { f.waitPanic = "wait" },
 			"quit":            func(f *liveHelperFixture, _ *liveDependencies) { f.quitErr = boom },
@@ -499,8 +499,8 @@ func TestHelperEntryPassesEveryOutcomeCodeThrough(t *testing.T) {
 			outcomes = append(outcomes, outcome{err: &executionapp.Failure{Phase: phase, Code: code}, phase: phase, code: code, exit: 70})
 		}
 	}
-	for _, f := range []helperrecovery.Failure{{Phase: "prepared", Code: "recovery_pair"}, {Phase: "prepared", Code: "predecessor_missing"}, {Phase: "refused", Code: "digest"}} {
-		outcomes = append(outcomes, outcome{err: &helperrecovery.Failure{Phase: f.Phase, Code: f.Code}, phase: f.Phase, code: f.Code, exit: 70})
+	for _, f := range []recovery.Failure{{Phase: "prepared", Code: "recovery_pair"}, {Phase: "prepared", Code: "predecessor_missing"}, {Phase: "refused", Code: "digest"}} {
+		outcomes = append(outcomes, outcome{err: &recovery.Failure{Phase: f.Phase, Code: f.Code}, phase: f.Phase, code: f.Code, exit: 70})
 	}
 	for _, o := range outcomes {
 		want := `{"phase": "` + o.phase + `"`

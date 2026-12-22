@@ -1,4 +1,4 @@
-package processwait_test
+package wait_test
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 )
 
 const birth = "Thu Oct 15 12:34:56 2026"
@@ -67,22 +67,22 @@ func absent() port.ProcessObservation { return port.ProcessObservation{Presence:
 
 func checkFailure(t *testing.T, err error, code string, uncertain bool) {
 	t.Helper()
-	var f *processwait.Failure
+	var f *wait.Failure
 	if !errors.As(err, &f) || f == nil || f.Code != code || f.Uncertain != uncertain || err.Error() != code {
 		t.Fatalf("got %v (%#v), want %s uncertain=%v", err, f, code, uncertain)
 	}
 }
 
-func service(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *processwait.Service {
+func service(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait.Service {
 	t.Helper()
-	s, err := processwait.New(birth, p, c)
+	s, err := wait.New(birth, p, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func confirmed(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *processwait.Service {
+func confirmed(t *testing.T, p port.ProcessProbe, c port.ProcessWaitClock) *wait.Service {
 	t.Helper()
 	var first atomic.Bool
 	s := service(t, probeFunc(func(ctx context.Context, until time.Time) (port.ProcessObservation, error) {
@@ -105,20 +105,20 @@ func TestConstructorAndPreflightHaveNoObservationEffects(t *testing.T) {
 	})
 	c := &clock{now: epoch, onNow: func() { t.Fatal("constructor called clock") }}
 	for _, value := range []string{"", " padded", "padded ", "a\nb", "a\x00b", "a\u0085b", "a\u2028b", "a\u2029b", string([]byte{0xff}), strings.Repeat("x", 129), strings.Repeat("é", 65)} {
-		if s, err := processwait.New(value, p, c); s != nil {
+		if s, err := wait.New(value, p, c); s != nil {
 			t.Fatal("invalid constructor returned service")
 		} else {
 			checkFailure(t, err, "process_input", false)
 		}
 	}
 	for _, value := range []string{birth, strings.Repeat("é", 64), "a  b"} {
-		if _, err := processwait.New(value, p, c); err != nil {
+		if _, err := wait.New(value, p, c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err := processwait.New(birth, nil, c)
+	_, err := wait.New(birth, nil, c)
 	checkFailure(t, err, "process_dependency", false)
-	_, err = processwait.New(birth, p, nil)
+	_, err = wait.New(birth, p, nil)
 	checkFailure(t, err, "process_dependency", false)
 	c = &clock{now: epoch}
 	canceled, cancel := context.WithCancel(context.Background())
@@ -134,20 +134,20 @@ func TestConstructorAndPreflightHaveNoObservationEffects(t *testing.T) {
 		{context.Background(), epoch.Add(-time.Second), "process_unknown"},
 		{canceled, epoch.Add(time.Second), "context_cancelled"},
 	} {
-		_, err := processwait.Capture(tt.ctx, tt.until, p, c)
+		_, err := wait.Capture(tt.ctx, tt.until, p, c)
 		checkFailure(t, err, tt.code, false)
 		s := service(t, p, c)
 		checkFailure(t, confirmIdentity(s, tt.ctx, tt.until), tt.code, false)
 		checkFailure(t, confirmIdentity(s, context.Background(), epoch.Add(time.Second)), "process_consumed", false)
 		checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), "process_identity", false)
 	}
-	_, err = processwait.Capture(context.Background(), epoch.Add(time.Second), nil, c)
+	_, err = wait.Capture(context.Background(), epoch.Add(time.Second), nil, c)
 	checkFailure(t, err, "process_dependency", false)
-	_, err = processwait.Capture(context.Background(), epoch.Add(time.Second), p, nil)
+	_, err = wait.Capture(context.Background(), epoch.Add(time.Second), p, nil)
 	checkFailure(t, err, "process_dependency", false)
-	var zero processwait.Service
-	var missing *processwait.Service
-	for _, s := range []*processwait.Service{&zero, missing} {
+	var zero wait.Service
+	var missing *wait.Service
+	for _, s := range []*wait.Service{&zero, missing} {
 		checkFailure(t, confirmIdentity(s, context.Background(), epoch.Add(time.Second)), "process_dependency", false)
 		checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), "process_dependency", false)
 	}
@@ -165,7 +165,7 @@ func TestCaptureValidatesEveryObservationAndPreservesBytes(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%d/%q", o.Presence, o.Start), func(t *testing.T) {
 			p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { return o, nil })
-			got, err := processwait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
+			got, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
 			if got != "" {
 				t.Fatal("invalid observation leaked token")
 			}
@@ -174,7 +174,7 @@ func TestCaptureValidatesEveryObservationAndPreservesBytes(t *testing.T) {
 	}
 	for _, expected := range []string{birth, strings.Repeat("é", 64), "two  spaces"} {
 		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) { return present(expected), nil })
-		got, err := processwait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
+		got, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
 		if got != expected || err != nil {
 			t.Fatalf("capture got %q %v", got, err)
 		}
@@ -221,7 +221,7 @@ func TestConfirmationWitnessIsStickyAndBoundToTheOriginalProbe(t *testing.T) {
 	if err := waitExit(&copyAfter, context.Background(), epoch.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []*processwait.Service{s, &copyBefore, &copyAfter} {
+	for _, v := range []*wait.Service{s, &copyBefore, &copyAfter} {
 		checkFailure(t, waitExit(v, context.Background(), epoch.Add(time.Second)), "process_consumed", false)
 	}
 	if calls.Load() != 2 || len(c.sleeps) != 0 {
@@ -275,7 +275,7 @@ func TestEarlierContextDeadlineDoesNotReplaceTheOriginalProbeArgument(t *testing
 	if len(c.sleeps) != 1 || c.sleeps[0] != 35*time.Millisecond {
 		t.Fatalf("context budget not clamped: %v", c.sleeps)
 	}
-	_, err := processwait.Capture(ctx, until, p, c)
+	_, err := wait.Capture(ctx, until, p, c)
 	checkFailure(t, err, "process_unknown", false)
 }
 
@@ -292,7 +292,7 @@ func TestLateResultsCannotEstablishIdentityExitReuseOrRunning(t *testing.T) {
 				switch method {
 				case "capture":
 					var got string
-					got, err = processwait.Capture(context.Background(), epoch.Add(time.Second), p, c)
+					got, err = wait.Capture(context.Background(), epoch.Add(time.Second), p, c)
 					if got != "" {
 						t.Fatal("late token escaped")
 					}
@@ -320,7 +320,7 @@ func TestExpiryAtFinalSuccessBoundaryCannotPublishAWitnessOrExit(t *testing.T) {
 				}
 				return present(birth), nil
 			})
-			var s *processwait.Service
+			var s *wait.Service
 			if method == "wait" {
 				s = confirmed(t, p, c)
 			} else {
@@ -339,7 +339,7 @@ func TestExpiryAtFinalSuccessBoundaryCannotPublishAWitnessOrExit(t *testing.T) {
 			switch method {
 			case "capture":
 				var got string
-				got, err = processwait.Capture(context.Background(), epoch.Add(time.Second), p, c)
+				got, err = wait.Capture(context.Background(), epoch.Add(time.Second), p, c)
 				if got != "" {
 					t.Fatal("expired capture published token")
 				}
@@ -376,7 +376,7 @@ func TestObservationFailureClassificationAndNoAbsenceFromError(t *testing.T) {
 		p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
 			return absent(), fmt.Errorf("wrapped: %w", tt.err)
 		})
-		_, err := processwait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
+		_, err := wait.Capture(context.Background(), epoch.Add(time.Second), p, &clock{now: epoch})
 		checkFailure(t, err, tt.code, tt.uncertain)
 		s := confirmed(t, p, &clock{now: epoch})
 		checkFailure(t, waitExit(s, context.Background(), epoch.Add(time.Second)), tt.code, tt.uncertain)
@@ -449,7 +449,7 @@ func TestCancellationAfterProbeOrSleepRefusesSuccess(t *testing.T) {
 			var err error
 			switch method {
 			case "capture":
-				_, err = processwait.Capture(ctx, epoch.Add(time.Second), p, c)
+				_, err = wait.Capture(ctx, epoch.Add(time.Second), p, c)
 			case "confirm":
 				err = confirmIdentity(service(t, p, c), ctx, epoch.Add(time.Second))
 			case "wait", "sleep":
@@ -458,7 +458,7 @@ func TestCancellationAfterProbeOrSleepRefusesSuccess(t *testing.T) {
 				err = waitExit(s, ctx, epoch.Add(time.Second))
 			case "now":
 				c.onNow = cancel
-				_, err = processwait.Capture(ctx, epoch.Add(time.Second), p, c)
+				_, err = wait.Capture(ctx, epoch.Add(time.Second), p, c)
 			}
 			checkFailure(t, err, "context_cancelled", method != "now")
 		})
@@ -499,7 +499,7 @@ func TestConcurrentConfirmationAndWaitReserveBeforeCallingPorts(t *testing.T) {
 				return absent(), nil
 			})
 			c := &clock{now: epoch}
-			var s *processwait.Service
+			var s *wait.Service
 			if method == "confirm" {
 				s = service(t, p, c)
 			} else {
@@ -537,7 +537,7 @@ func TestConcurrentConfirmationAndWaitReserveBeforeCallingPorts(t *testing.T) {
 
 func TestReentrantProbeClockAndSleepNeverHoldServiceGate(t *testing.T) {
 	c := &clock{now: epoch}
-	var s *processwait.Service
+	var s *wait.Service
 	var phase int
 	p := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
 		checkFailure(t, confirmIdentity(s, context.Background(), epoch.Add(time.Second)), "process_consumed", false)
@@ -568,16 +568,16 @@ func TestReentrantProbeClockAndSleepNeverHoldServiceGate(t *testing.T) {
 // former boot cases: unknown when nil or uncertain; a certain failure is a
 // clean refusal with its own code.
 func TestFailureClassifiesForTheUpdater(t *testing.T) {
-	var none *processwait.Failure
+	var none *wait.Failure
 	for _, c := range []struct {
 		name    string
-		f       *processwait.Failure
+		f       *wait.Failure
 		unknown bool
 		code    string
 		ok      bool
 	}{
-		{"certain", &processwait.Failure{Code: "process_identity"}, false, "process_identity", true},
-		{"uncertain", &processwait.Failure{Code: "process_unknown", Uncertain: true}, true, "", false},
+		{"certain", &wait.Failure{Code: "process_identity"}, false, "process_identity", true},
+		{"uncertain", &wait.Failure{Code: "process_unknown", Uncertain: true}, true, "", false},
 		{"typed-nil", none, true, "", false},
 	} {
 		phase, code, ok := c.f.UpdaterRefusal()
@@ -621,7 +621,7 @@ func TestWaitsMeasureJoinsTheObservationOnEveryPath(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probe := tc.probe
-			self, err := processwait.Waits{}.Measure(context.Background(), until, 4321, &probe, &clock{now: epoch})
+			self, err := wait.Waits{}.Measure(context.Background(), until, 4321, &probe, &clock{now: epoch})
 			if probe.joined != 1 {
 				t.Fatalf("the original observation was joined %d times", probe.joined)
 			}
@@ -652,12 +652,12 @@ func TestWaitsNewNeverReturnsATypedNilWaiter(t *testing.T) {
 	probe := probeFunc(func(context.Context, time.Time) (port.ProcessObservation, error) {
 		return port.ProcessObservation{}, nil
 	})
-	waiter, err := processwait.Waits{}.New(birth, probe, &clock{now: epoch})
+	waiter, err := wait.Waits{}.New(birth, probe, &clock{now: epoch})
 	if err != nil || waiter == nil {
 		t.Fatal(waiter, err)
 	}
-	waiter, err = processwait.Waits{}.New(" bad", probe, &clock{now: epoch})
-	var f *processwait.Failure
+	waiter, err = wait.Waits{}.New(" bad", probe, &clock{now: epoch})
+	var f *wait.Failure
 	if waiter != nil || !errors.As(err, &f) || f.Code != "process_input" {
 		t.Fatalf("invalid token: %v %v", waiter, err)
 	}
@@ -674,7 +674,7 @@ func TestWaitsWaiterKeepsTheBoundAndTheOneShotAttempts(t *testing.T) {
 		}
 		return absent(), nil
 	})
-	waiter, err := processwait.Waits{}.New(birth, probe, &clock{now: epoch})
+	waiter, err := wait.Waits{}.New(birth, probe, &clock{now: epoch})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -693,16 +693,16 @@ func TestWaitsWaiterKeepsTheBoundAndTheOneShotAttempts(t *testing.T) {
 	}
 }
 
-func confirmIdentity(s *processwait.Service, ctx context.Context, until time.Time) error {
-	result, err := s.ConfirmIdentity(ctx, processwait.ConfirmIdentityCommand{Until: until})
+func confirmIdentity(s *wait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.ConfirmIdentity(ctx, wait.ConfirmIdentityCommand{Until: until})
 	if (result == nil) == (err == nil) {
 		panic("confirmation result and error disagree")
 	}
 	return err
 }
 
-func waitExit(s *processwait.Service, ctx context.Context, until time.Time) error {
-	result, err := s.WaitExit(ctx, processwait.WaitExitCommand{Until: until})
+func waitExit(s *wait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.WaitExit(ctx, wait.WaitExitCommand{Until: until})
 	if (result == nil) == (err == nil) {
 		panic("wait result and error disagree")
 	}

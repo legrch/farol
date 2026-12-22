@@ -1,6 +1,6 @@
-// Package helperinput validates the meaning of existing installed-helper input.
+// Package input validates the meaning of existing installed-helper input.
 // It performs no observations or effects and grants no update admission.
-package helperinput
+package input
 
 import (
 	"context"

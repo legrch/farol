@@ -24,8 +24,8 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/native/appidentity"
 	"github.com/legrch/farol/modules/release/infra/native/apptree"
@@ -1146,14 +1146,14 @@ func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 	t.Helper()
 	wire := f.input(t, "recover")
 	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
-		s, err := helperrecovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
+		s, err := recovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
 		}
-		if _, err := s.Inspect(context.Background(), helperrecovery.InspectQuery{}); err != nil {
+		if _, err := s.Inspect(context.Background(), recovery.InspectQuery{}); err != nil {
 			return err
 		}
-		result, err := s.Reconcile(context.Background(), helperrecovery.ReconcileCommand{})
+		result, err := s.Reconcile(context.Background(), recovery.ReconcileCommand{})
 		if err != nil {
 			return err
 		}
@@ -1648,14 +1648,14 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 // never measure, build or open (Python update_helper.py:1388).
 
 // recoverPolicies is the adapter of the original recovery owner, as
-// helperrecovery.Policies composes it for the updater.
+// recovery.Policies composes it for the updater.
 type recoverPolicies struct{}
 
 func (recoverPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
-	return helperrecovery.Policies{}.Observe(ctx, r, o)
+	return recovery.Policies{}.Observe(ctx, r, o)
 }
 func (recoverPolicies) Bind(ctx context.Context, r port.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
-	return helperrecovery.Policies{}.Bind(ctx, r, n)
+	return recovery.Policies{}.Bind(ctx, r, n)
 }
 
 // stage constructs a journal/tree state through the runtime's own effects.
@@ -1857,7 +1857,7 @@ func TestMilestoneRecoverSecondReconcileIsAttemptUnknown(t *testing.T) {
 			t.Fatal("first reconcile", phase, describe(err))
 		}
 		again, err := service.Reconcile(context.Background())
-		var failure *helperrecovery.Failure
+		var failure *recovery.Failure
 		if again != "" || !errors.As(err, &failure) || failure.Code != "recovery_attempt_unknown" || !failure.Uncertain {
 			t.Fatal("a second reconcile was not an unknown attempt", again, err)
 		}
@@ -1877,7 +1877,7 @@ func TestMilestoneRecoverRelaunchUnrecognisedPairRefusesAtReadiness(t *testing.T
 	before := compositionSnapshot(t, f.root)
 	_, ready, err := f.recoverMilestone(t, recoverPolicies{})
 	var failure *executionapp.Failure
-	var recovery *helperrecovery.Failure
+	var recovery *recovery.Failure
 	if ready != nil || err == nil || !errors.As(err, &failure) && !errors.As(err, &recovery) {
 		t.Fatal("an unrecognised pair was inspected as ready", ready, describe(err))
 	}

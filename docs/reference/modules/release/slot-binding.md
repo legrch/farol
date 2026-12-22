@@ -2,7 +2,7 @@
 
 Go-aware desktop builds select the existing bundled `farol-backend` for immutable
 `farol.installed-operation-slot/1` publication. The owning Release application
-service is `modules/release/app/services/slotbinding`; its physical adapter is
+service is `modules/release/app/services/slot`; its physical adapter is
 `modules/release/infra/native/slotbinding`. No second update journal, updater
 controller, profile owner or installation authority is created.
 
@@ -88,4 +88,4 @@ The 21 request vectors and 19 canonical vectors preserve full bytes, nested/root
 
 The application codec-port tests separately exercise 1/8192/8193-byte results and delivered deadline cancellation. Arbitrary port bytes are not reachable valid slot records: even two 128-astral-codepoint versions produce a bounded record well below 8192 bytes. Invalid records at 8192 and 8193 bytes witness canonical refusal only; they do not establish a reachable valid-request maximum. Native absolute-clock enforcement remains with the native verifier; pure application tests establish delivered-context cancellation only.
 
-Reproduce the source-bound oracle with `go test -race ./modules/release/infra/native/helperprotocol -run '^TestSlotBindingOriginalPythonASTGolden$' -count=1 -v`. Run the complete packet with `go test -race ./modules/release/infra/native/slotbinding ./modules/release/infra/native/helperprotocol ./modules/release/app/services/helperprotocol`, then `go vet` on those same packages, `npm run docs:check` and `git diff --check`, using the repository-declared toolchains and a writable Go build cache. Development Python is required for the oracle only. The desktop runs supported apply/recover/rollback and slot-binding publication through the selected Go helpers with no Python fallback; the Python helper stays in the resources under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). This corpus alone establishes no package, installation, live-provider or release acceptance.
+Reproduce the source-bound oracle with `go test -race ./modules/release/infra/native/helperprotocol -run '^TestSlotBindingOriginalPythonASTGolden$' -count=1 -v`. Run the complete packet with `go test -race ./modules/release/infra/native/slotbinding ./modules/release/infra/native/helperprotocol ./modules/release/app/services/protocol`, then `go vet` on those same packages, `npm run docs:check` and `git diff --check`, using the repository-declared toolchains and a writable Go build cache. Development Python is required for the oracle only. The desktop runs supported apply/recover/rollback and slot-binding publication through the selected Go helpers with no Python fallback; the Python helper stays in the resources under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). This corpus alone establishes no package, installation, live-provider or release acceptance.

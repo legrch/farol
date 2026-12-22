@@ -1,4 +1,4 @@
-package helperprotocol
+package protocol
 
 import (
 	"context"
