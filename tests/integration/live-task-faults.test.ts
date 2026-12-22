@@ -9,7 +9,7 @@ import { createTaskPersist } from "../../apps/desktop/task/persist";
 import { PrivateLiveTaskStore } from "../../apps/desktop/task/store";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { createTurnLifecycle } from "../../apps/desktop/task/turns";
-import { activationObligations } from "../../src/apps/desktop/legacy-activation-obligations";
+import { activationObligations } from "../../apps/desktop/update/obligations";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
 

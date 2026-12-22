@@ -1,4 +1,4 @@
-import { SelfTestCommandSchema } from "../renderer/self-test-contract.ts";
+import { SelfTestCommandSchema } from "../renderer/diagnostic.ts";
 import type { DesktopGoCore } from "../core/host.ts";
 
 // The IPC boundary does not create authority or interpret an unavailable

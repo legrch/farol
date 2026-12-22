@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed";
 import type {
   Intent,
   RendererFacade,

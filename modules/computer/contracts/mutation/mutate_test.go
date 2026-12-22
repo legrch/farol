@@ -36,8 +36,9 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 	if out, err := ConnectorObserve(nil, &app.Boundary{}); out != nil || err == nil {
 		t.Fatal("observe failure")
 	}
-	request := AppConnectorRequest(ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "x", ExpectedSHA256: "h"}})
-	if request.WorkspaceID != "work" || request.Operation != (app.Remove{RelativePath: "x", ExpectedSHA256: "h"}) || AppConnectorObservation(ConnectorObservation{WorkspaceID: "w", RelativePath: "p"}) != (app.ConnectorObservation{WorkspaceID: "w", RelativePath: "p"}) {
+	var request app.ConnectorCommand
+	FillConnectorCommand(&request, ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "x", ExpectedSHA256: "h"}})
+	if request.WorkspaceID != "work" || request.Operation != (app.Remove{RelativePath: "x", ExpectedSHA256: "h"}) {
 		t.Fatal("request mapping")
 	}
 }
@@ -49,4 +50,24 @@ func TestUnsettledFindsTheMarkerAnywhereInTheChain(t *testing.T) {
 	if !Unsettled(&app.Unsettled{}) || !Unsettled(errors.Join(errors.New("raw"), &app.Unsettled{Cause: &Failure{Code: "X"}})) {
 		t.Fatal("the marker was missed")
 	}
+}
+
+// An absent result without an error stays an absent response, while a result
+// without a response is an unknown outcome.
+func TestConnectorResultsSeparateAbsentFromEmpty(t *testing.T) {
+	if out, err := ConnectorMutate((*app.MutateResult)(nil), nil); out != nil || err != nil {
+		t.Fatal("absent mutate", out, err)
+	}
+	if out, err := ConnectorObserve((*app.ObserveResult)(nil), nil); out != nil || err != nil {
+		t.Fatal("absent observe", out, err)
+	}
+	unknown := func(out *ConnectorResponse, err error) {
+		t.Helper()
+		var failure *Failure
+		if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" {
+			t.Fatal("empty result is not unknown", out, err)
+		}
+	}
+	unknown(ConnectorMutate(&app.MutateResult{}, nil))
+	unknown(ConnectorObserve(&app.ObserveResult{}, nil))
 }

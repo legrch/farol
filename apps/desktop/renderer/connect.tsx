@@ -21,7 +21,7 @@ import {
   useSettingsFeedback,
 } from "./intents";
 import { Command, type PageProps } from "./page";
-import { SetupWalkthrough } from "./setup-walkthrough";
+import { SetupWalkthrough } from "./walkthrough";
 
 const requestedSeparateTests = new WeakMap<RendererFacade, Set<string>>();
 const automaticAttachmentReads = new WeakMap<

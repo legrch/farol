@@ -32,12 +32,12 @@ import type { AccountObservationConfirmation } from "../chat/confirmation";
 import type {
   ReadConversationClient,
   ReadConversationProjection,
-} from "../bridge/read-conversation";
+} from "../bridge/conversation";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import type { DesktopAdmission } from "../host/admission";
-import type { ReadAccountConfirmation } from "../read-account-confirmation";
+import type { ReadAccountConfirmation } from "../chat/verification";
 
 export type ChatgptConfigurationCommand = Exclude<
   Extract<ProductConfigurationCommand, { kind: `chatgpt.${string}` }>,

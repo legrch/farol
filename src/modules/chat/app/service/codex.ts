@@ -15,7 +15,7 @@ import type {
   ProjectTaskDiscoveryResult,
 } from "../port/tasks";
 import type { ProjectResolutionResult } from "../port/projects";
-import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
+import { resolveCodexProjectCatalogue } from "./projects";
 import type { TaskHistoryRequest, TaskHistoryResult } from "../port/history";
 
 import type {

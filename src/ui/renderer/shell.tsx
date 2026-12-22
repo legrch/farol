@@ -12,7 +12,7 @@ import { useRenderer } from "./services";
 import {
   sidebarWidth,
   sidebarPreferenceKey,
-} from "../../../apps/desktop/renderer/sidebar-presentation";
+} from "../../../apps/desktop/renderer/sidebar";
 import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
@@ -34,7 +34,7 @@ import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
-import { UpdateNotice } from "./update-notice";
+import { UpdateNotice } from "./notice";
 import { updateVersionLabel } from "./update-eligibility";
 export function connection(snapshot: WindowSnapshot) {
   return computerSetup(snapshot).label;

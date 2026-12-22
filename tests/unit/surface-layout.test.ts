@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveSurfaceLayout } from "../../src/apps/desktop/surface-layout";
-import { sidebarWidth } from "../../apps/desktop/renderer/sidebar-presentation";
+import { sidebarWidth } from "../../apps/desktop/renderer/sidebar";
 import {
   isCompactShell,
   shellGeometry,

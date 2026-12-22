@@ -10,7 +10,7 @@ import {
 import type { ReadonlyComputerContract } from "../../contract/readonly-computer-contract";
 import { ReadonlyComputerContractHandler } from "../readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../repo/approvals";
 import {
   FIXTURE_WORKSPACE_ID,
   FIXTURE_WORKSPACE_IDENTITY,

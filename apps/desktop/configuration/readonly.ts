@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { ReadConversationPromptSchema } from "../../../src/pkg/product-settings/chat-conversation";
+import { ReadConversationPromptSchema } from "../../../src/pkg/product-settings/conversation";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -8,7 +8,7 @@ import {
 import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+} from "../../../src/apps/desktop/chatgpt/lease";
 import {
   MAX_CHATGPT_CONTEXT_CHARACTERS,
   buildChatGptReadonlyTaskPrompt,
@@ -22,7 +22,7 @@ import { BridgeError } from "../bridge/client";
 import { promotionBusy } from "../bridge/intent";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
-import { projectReadConversation } from "../read-conversation-projection";
+import { projectReadConversation } from "../chat/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

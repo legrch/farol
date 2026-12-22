@@ -5,7 +5,7 @@ import {
   BrowserHistoryStateSchema,
   BrowserRouteStatusSchema,
 } from "../../../src/pkg/ipc/runtime";
-import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/chat-history";
+import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/history";
 import { WindowStateSchema } from "../../../src/pkg/ipc/shell";
 import { ProductConfigurationSnapshotSchema } from "../../../src/pkg/product-settings/contract";
 import type { ProductConfigurationEvidence } from "../../../src/pkg/product-settings/contract";
@@ -16,9 +16,9 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed-update";
+import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
 import { ConnectionStatusViewSchema } from "./status";
-import { defaultSidebarPreference } from "./sidebar-presentation";
+import { defaultSidebarPreference } from "./sidebar";
 
 type EditPreview = Extract<
   ProductConfigurationEvidence,

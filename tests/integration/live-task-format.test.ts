@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTaskPersist } from "../../apps/desktop/task/persist";
 import { PrivateLiveTaskStore } from "../../apps/desktop/task/store";
-import { activationObligations } from "../../src/apps/desktop/legacy-activation-obligations";
-import { MAX_LIVE_TASK_BYTES } from "../../src/apps/desktop/live-task-record";
+import { activationObligations } from "../../apps/desktop/update/obligations";
+import { MAX_LIVE_TASK_BYTES } from "../../apps/desktop/task/record";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import type {
   ProductTask,

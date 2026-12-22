@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ReadConversationViewSchema } from "./chat-conversation.ts";
+import { ReadConversationViewSchema } from "./conversation.ts";
 import { TaskModelCatalogueViewSchema } from "../owner-config/contract.ts";
 import {
   CHATGPT_MODEL_ID,

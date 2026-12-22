@@ -12,7 +12,7 @@ import {
   type SummaryFenceRecovery,
 } from "../recovery/fence";
 import type { verifySelectedTunnelClient } from "./executable";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
   restartedConnectorAppSelection,
   selectedConnectorApp,

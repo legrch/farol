@@ -10,11 +10,10 @@ package process
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
@@ -23,14 +22,14 @@ import (
 // the process owners and the content-pinned producers that use them.
 type (
 	Execution       = capability.Execution
-	Seal            = client.Seal
+	Seal            = processdomain.Seal
 	SpawnRequest    = client.Spawn
 	Prepared        = client.Prepared
-	RootState       = client.RootState
-	Cleanup         = client.Cleanup
-	SupervisorState = client.SupervisorState
+	RootState       = processdomain.RootState
+	Cleanup         = processdomain.Cleanup
+	SupervisorState = processdomain.SupervisorState
 	Window          = client.Window
-	Observation     = client.Observation
+	Observation     = processdomain.Observation
 	CancelStatus    = client.CancelStatus
 	CancelReceipt   = client.CancelReceipt
 	Child           = client.Child
@@ -40,14 +39,14 @@ type (
 )
 
 const (
-	RootRunning       = client.RootRunning
-	RootExited        = client.RootExited
-	CleanupPending    = client.CleanupPending
-	CleanupConfirmed  = client.CleanupConfirmed
-	CleanupUnverified = client.CleanupUnverified
-	SupervisorRunning = client.SupervisorRunning
-	SupervisorExited  = client.SupervisorExited
-	SupervisorUnknown = client.SupervisorUnknown
+	RootRunning       = processdomain.RootRunning
+	RootExited        = processdomain.RootExited
+	CleanupPending    = processdomain.CleanupPending
+	CleanupConfirmed  = processdomain.CleanupConfirmed
+	CleanupUnverified = processdomain.CleanupUnverified
+	SupervisorRunning = processdomain.SupervisorRunning
+	SupervisorExited  = processdomain.SupervisorExited
+	SupervisorUnknown = processdomain.SupervisorUnknown
 	CancelRequested   = client.CancelRequested
 	AlreadyTerminal   = client.AlreadyTerminal
 	CancelUnknown     = client.CancelUnknown
@@ -58,31 +57,19 @@ type Gate interface {
 	Unlock()
 }
 
-type Intent struct {
-	OperationID string
-	Binding     peer.TaskBinding
-	Seal        Seal
-	Deadline    time.Time
-}
-
-type ReservationStatus string
-
-const (
-	Reserved ReservationStatus = "reserved"
-	Existing ReservationStatus = "existing"
+// The launch intent and its reservation live in the domain and the journal
+// port, which the repository that publishes them shares.
+type (
+	Intent             = processdomain.Intent
+	ReservationStatus  = repo.ReservationStatus
+	ReservationReceipt = repo.ProcessReceipt
+	Reservation        = repo.ProcessReservation
 )
 
-type ReservationReceipt struct {
-	Status ReservationStatus
-	Intent Intent
-}
-
-// Reserve atomically publishes the exact intent before effects. Existing is
-// observation only, including after restart. Nil/error/mismatched ACK is unknown.
-// The root journal owner supplies this port; this module does not add a journal.
-type Reservation interface {
-	Reserve(context.Context, Intent) (*ReservationReceipt, error)
-}
+const (
+	Reserved = repo.Reserved
+	Existing = repo.Existing
+)
 
 // ChildCompletion is an optional internal notification from the SAME child.
 // It waits for the existing lifecycle owner, without another OS wait, lookup,

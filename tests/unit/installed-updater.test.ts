@@ -3,7 +3,7 @@ import {
   AutomaticUpdatePreferenceResultSchema,
   InstalledUpdateCommandSchema,
   InstalledUpdateViewSchema,
-} from "../../src/modules/release/contract/installed-update";
+} from "../../src/modules/release/contract/installed";
 import { drainOwnedChildren } from "../../apps/desktop/quit/drain";
 import {
   InstalledUpdater,

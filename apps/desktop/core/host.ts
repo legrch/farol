@@ -4,7 +4,7 @@ import { AttestedCore } from "../bridge/attested.ts";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
-} from "../bridge/desktop-artifact.ts";
+} from "../bridge/artifact.ts";
 import {
   BridgeError,
   copyNativeCodexReadLaunch,
@@ -20,10 +20,10 @@ import type { SelfTestSelection } from "../bridge/diagnostic.ts";
 import { ConnectorHostBridge } from "../bridge/connector-host.ts";
 import { BrowserPump, type BrowserDriver } from "../bridge/browser.ts";
 import { ChatBridge } from "../bridge/chat.ts";
-import { ChatHistoryBridge } from "../bridge/chat-history.ts";
+import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ChatComputerBridge } from "../bridge/workspace.ts";
-import { ChatCallerBridge } from "../bridge/chat-caller.ts";
+import { ChatCallerBridge } from "../bridge/caller.ts";
 import { ReadIntentBridge } from "../bridge/intent.ts";
 import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
@@ -58,12 +58,12 @@ import {
 } from "../bridge/core-resources.ts";
 import { bindShellSupportDeclaration } from "../bridge/support.ts";
 import { attestShellRuntime } from "../bridge/shell-runtime.ts";
-import type { QualificationObserver } from "../bridge/qualification-metrics.ts";
+import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
-import { OriginalStopBridge } from "../bridge/original-stop.ts";
-import { ConnectionCheckBridge } from "../bridge/connection-check.ts";
+import { OriginalStopBridge } from "../bridge/stop.ts";
+import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
   confirmFreshDrained,

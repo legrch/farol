@@ -28,35 +28,46 @@ func ServiceFailure(err error) error {
 	return err
 }
 
+// What the connector operations' results offer this contract.
+type (
+	dispatched interface {
+		Dispatched() *processsvc.DispatchResult
+	}
+	windowed interface {
+		Window() *processsvc.OutputResult
+	}
+	stopped interface{ Stopped() *processsvc.StopResult }
+)
+
 // ConnectorStart maps one connector process Start at the contract boundary.
-func ConnectorStart(out *processsvc.StartResult, err error) (*StartResponse, error) {
+func ConnectorStart(out dispatched, err error) (*StartResponse, error) {
 	if err != nil || out == nil {
 		return nil, ConnectorFailure(err)
 	}
-	return Started(out.Response), nil
+	return started(out.Dispatched()), nil
 }
 
 // ConnectorShell maps one connector shell Start at the contract boundary.
-func ConnectorShell(out *processsvc.ShellResult, err error) (*StartResponse, error) {
+func ConnectorShell(out dispatched, err error) (*StartResponse, error) {
 	if err != nil || out == nil {
 		return nil, ConnectorFailure(err)
 	}
-	return Started(out.Response), nil
+	return started(out.Dispatched()), nil
 }
 
 // ConnectorRead maps one connector process Read at the contract boundary.
-func ConnectorRead(out *processsvc.ReadResult, err error) (*ReadResponse, error) {
+func ConnectorRead(out windowed, err error) (*ReadResponse, error) {
 	if err != nil || out == nil {
 		return nil, ConnectorFailure(err)
 	}
-	return Observed(out.Response), nil
+	return observed(out.Window()), nil
 }
 
 // ConnectorCancel maps one connector process Cancel at the contract
 // boundary.
-func ConnectorCancel(out *processsvc.CancelResult, err error) (*CancelResponse, error) {
+func ConnectorCancel(out stopped, err error) (*CancelResponse, error) {
 	if err != nil || out == nil {
 		return nil, ConnectorFailure(err)
 	}
-	return Cancelled(out.Response), nil
+	return cancelled(out.Stopped()), nil
 }

@@ -4,7 +4,7 @@ import {
   readAccountFailure,
   type ReadAccountCommand,
 } from "./commands.ts";
-import { ReadAccountConfirmation } from "../read-account-confirmation.ts";
+import { ReadAccountConfirmation } from "./verification.ts";
 import { BridgeError } from "../bridge/client.ts";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract.ts";
 import {

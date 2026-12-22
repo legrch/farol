@@ -10,7 +10,7 @@ import {
   ConnectorProcessBridge,
   connectorSupportsProcesses,
 } from "../bridge/process";
-import { SocketConnectorClient } from "../bridge/connector-client";
+import { SocketConnectorClient } from "../bridge/connector";
 import { loadConnectorLaunch } from "../bridge/connector-launch";
 import { ComputerBridge } from "../bridge/computer";
 import { ConnectorVerificationBridge } from "../bridge/verification";

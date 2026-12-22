@@ -4,7 +4,7 @@ import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
 import { ReadAccountCommands } from "../chat/commands";
-import type { ReadAccountConfirmation } from "../read-account-confirmation";
+import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
 
 // The retained conversation and pending read-only task hosts, and what the

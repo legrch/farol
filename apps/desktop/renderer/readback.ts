@@ -17,7 +17,7 @@ import type {
   PreloadApi,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import type { ChatHistoryContext } from "../../../src/pkg/ipc/chat-history";
+import type { ChatHistoryContext } from "../../../src/pkg/ipc/history";
 import { BootstrapProjectionSchema } from "./snapshot";
 
 /*

@@ -7,7 +7,7 @@ import {
   reportComputerCheckDiagnostic,
   refuseComputerSettingsList,
 } from "../connector/diagnostic";
-import { GoSettingsListWorkspace } from "../../../src/apps/desktop/go-settings-workspace";
+import { GoSettingsListWorkspace } from "./directory";
 import type { ProductConfigurationService } from "./product";
 import {
   verifiedProductWorkspace as verifiedWorkspaceOf,

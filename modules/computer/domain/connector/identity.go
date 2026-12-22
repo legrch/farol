@@ -81,3 +81,10 @@ type Opened struct {
 	LaunchFile           *string
 	LaunchSHA256         *string
 }
+
+// Host is an immutable exact host lifetime selected by trusted root. None of
+// these values or the execution IDs may come from an MCP request body.
+type Host struct {
+	ProfileID, BackendGeneration, BuildID, RuntimeID, LaunchDigest string
+	ConnectorGeneration                                            uint64
+}

@@ -98,10 +98,10 @@ func (c *Connector) project(p *Attempt, result TerminalResult) {
 	p.auditDone = make(chan struct{})
 	select {
 	case c.d.Slots <- struct{}{}:
-		filter := c.d.Filter
+		filter, codec := c.d.Filter, c.d.Codec
 		go func() {
 			defer func() { <-c.d.Slots; close(p.auditDone) }()
-			details, available := ProjectTerminalDetails(result, p.auditCommand, filter)
+			details, available := ProjectTerminalDetails(result, p.auditCommand, filter, codec)
 			p.audit(func(p *Attempt) {
 				if !p.auditFinal {
 					p.auditDetails, p.auditAvailable, p.auditFinal = details, available, true

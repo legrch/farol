@@ -11,7 +11,7 @@ import {
   isUpdatesDocument,
   type UpdatesAPI,
 } from "../../apps/desktop/renderer/updates/contract";
-import type { InstalledUpdateView } from "../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { fixture } from "./fixture";
 
 (

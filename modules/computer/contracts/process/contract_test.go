@@ -58,3 +58,19 @@ func TestNativeRefusalDiagnosticContractMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRefusesATypedNilService(t *testing.T) {
+	contract, err := New((*processsvc.Service)(nil))
+	var failure *Failure
+	if contract != nil || !errors.As(err, &failure) || *failure != (Failure{Code: "PROCESS_UNAVAILABLE", Outcome: "refused", Retry: "never"}) {
+		t.Fatal("typed nil service accepted", contract, err)
+	}
+}
+
+func TestNewRefusesAnAbsentService(t *testing.T) {
+	contract, err := New(nil)
+	var failure *Failure
+	if contract != nil || !errors.As(err, &failure) || *failure != (Failure{Code: "PROCESS_UNAVAILABLE", Outcome: "refused", Retry: "never"}) {
+		t.Fatal("absent service accepted", contract, err)
+	}
+}

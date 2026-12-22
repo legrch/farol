@@ -150,7 +150,7 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 			s.mutations().fixture().Gate().Lock()
 			command := processsvc.Inspect(s.mutations().fixture().Records()["wire-process"].Process).AuditCommand
 			s.mutations().fixture().Gate().Unlock()
-			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter)
+			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter, connectordesktop.AuditCodec{})
 			encoded, err := json.Marshal(details)
 			if err != nil || details.Command.State != test.state || details.Command.Text != test.text || strings.Contains(string(encoded), "PRIVATE-") {
 				t.Fatal("unfiltered input escaped into audit data")

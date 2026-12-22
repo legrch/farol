@@ -4,14 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-// ConnectorHost is an immutable exact host lifetime selected by trusted root.
-// None of these values or the execution IDs may come from an MCP request body.
-type ConnectorHost struct {
-	ProfileID, BackendGeneration, BuildID, RuntimeID, LaunchDigest string
-	ConnectorGeneration                                            uint64
-}
+// ConnectorHost is the host lifetime the connector journal and the process
+// records name.
+type ConnectorHost = connector.Host
 
 // ConnectorLaunch is constructor-only input. Root mints the admission SessionID,
 // work-scope TaskID, owner TaskEpoch, participant and TurnCorrelation; no provider

@@ -194,6 +194,7 @@
       "chat",
       "cmd",
       "command",
+      "computer",
       "gen",
       "pkg",
       "release",
@@ -227,6 +228,7 @@
       "chat",
       "cmd",
       "command",
+      "computer",
       "gen",
       "pkg",
       "release",
@@ -236,16 +238,6 @@
   },
   "exceptions": [],
   "baseline": [
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/process/filter.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/services/process/filter.go",
-      "detail": "Struct tag with a json: key"
-    },
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/container/archivenative_test.go",
@@ -967,46 +959,6 @@
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/mutation/mutate.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/cancel.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/connector.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/observe.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/read.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/reservation.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/process/start.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
       "code": "GO_ERROR_INLINE",
       "file": "modules/computer/infra/process/audit.go",
       "detail": "errors.New(\"audit_filter_invalid\")"
@@ -1134,16 +1086,6 @@
     {
       "code": "GO_INFRA_SERVICE",
       "file": "modules/computer/infra/process/watchdog_darwin.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/repos/mutation/process.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/repos/mutation/result.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
     },
     {

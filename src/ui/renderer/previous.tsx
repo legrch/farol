@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import {
   SelfTestResponseSchema,
   type SelfTestCommand,
-} from "../../../apps/desktop/renderer/self-test-contract";
+} from "../../../apps/desktop/renderer/diagnostic";
 import type { RendererFacade } from "./contract";
 
 type Selection = Extract<SelfTestCommand, { kind: "observe" }>["selection"];

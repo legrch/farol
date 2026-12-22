@@ -4,8 +4,8 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import { BridgeError } from "../bridge/client";
-import type { ReadConversationProjection } from "../bridge/read-conversation";
-import { projectReadConversation } from "../read-conversation-projection";
+import type { ReadConversationProjection } from "../bridge/conversation";
+import { projectReadConversation } from "../chat/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

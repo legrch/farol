@@ -71,6 +71,8 @@ type ConnectorDependencies struct {
 	Lifetime context.Context
 	// Filter projects audit text; nil makes audit text unavailable.
 	Filter AuditScalarFilter
+	// Codec measures audit details; nil withholds every text.
+	Codec client.AuditCodec
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}

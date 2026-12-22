@@ -5,7 +5,7 @@ import type {
   ProjectEnsureResult,
 } from "../port/codex-project-ensure";
 import type { HandoffWorkspace } from "./codex";
-import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
+import { resolveCodexProjectCatalogue } from "./projects";
 
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;

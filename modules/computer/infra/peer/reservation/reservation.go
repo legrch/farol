@@ -8,7 +8,8 @@ import (
 	"context"
 	"time"
 
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/process"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
 )
 
@@ -24,7 +25,7 @@ type Reservation struct {
 	refuse   func(string) error
 }
 
-var _ processct.Publication = (*Reservation)(nil)
+var _ repo.ProcessReservation = (*Reservation)(nil)
 
 // New maps onto the reservation Task opened for the selected route; one it could
 // not open is unavailable. refuse builds the public refusal composition reports.
@@ -38,7 +39,7 @@ func New(selected *reservationct.Contract, opened error, refuse func(string) err
 // Reserve keeps Reserved, Existing and unknown distinct. The journal must echo
 // the whole intent carrying the caller's original deadline; every failure may
 // follow publication, so it is unknown.
-func (r *Reservation) Reserve(ctx context.Context, in processct.ReservationRequest) (*processct.ReservationResponse, error) {
+func (r *Reservation) Reserve(ctx context.Context, in process.Intent) (*repo.ProcessReceipt, error) {
 	if r == nil || r.selected == nil {
 		return nil, &reservationct.Failure{Code: unknown}
 	}
@@ -51,19 +52,21 @@ func (r *Reservation) Reserve(ctx context.Context, in processct.ReservationReque
 	if nanos <= 0 || !time.Unix(0, nanos).Equal(in.Deadline) {
 		return nil, r.refuse(unknown)
 	}
+	b, s := in.Binding, in.Seal
 	intent := reservationct.Intent{OperationID: in.OperationID,
-		Binding:          reservationct.Binding{OwnerID: in.OwnerID, SessionID: in.SessionID, TaskID: in.TaskID, TaskEpoch: in.TaskEpoch, ParticipantID: in.ParticipantID, TurnID: in.TurnID},
-		Seal:             reservationct.Seal{Digest: in.Digest, WorkspaceID: in.WorkspaceID, Root: in.Root, Cwd: in.Cwd, RootIdentity: reservationct.RootIdentity{Device: in.Device, Inode: in.Inode}, Write: in.Write},
+		Binding:          reservationct.Binding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
+		Seal:             reservationct.Seal{Digest: s.Digest, WorkspaceID: s.WorkspaceID, Root: s.Root, Cwd: s.Cwd, RootIdentity: reservationct.RootIdentity{Device: s.RootIdentity.Device, Inode: s.RootIdentity.Inode}, Write: s.Write},
 		DeadlineUnixNano: nanos}
 	out, err := r.selected.Reserve(ctx, intent)
 	if err != nil || out == nil || out.Intent != intent || ctx.Err() != nil {
 		return nil, r.refuse(unknown)
 	}
+	// The receipt returns the caller's own intent, monotonic deadline included.
 	switch out.Status {
 	case reservationct.Reserved:
-		return &processct.ReservationResponse{Status: processct.Reserved}, nil
+		return &repo.ProcessReceipt{Status: repo.Reserved, Intent: in}, nil
 	case reservationct.Existing:
-		return &processct.ReservationResponse{Status: processct.Existing}, nil
+		return &repo.ProcessReceipt{Status: repo.Existing, Intent: in}, nil
 	}
 	return nil, r.refuse(unknown)
 }

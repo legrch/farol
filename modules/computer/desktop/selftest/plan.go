@@ -77,7 +77,7 @@ func (s Steps) Mutate(ctx context.Context, run *selftestsvc.Run, operation, call
 // Observe implements selftestsvc.Steps.
 func (s Steps) Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error) {
 	out, err := mutationct.ConnectorObserve(s.connector.Mutations().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.connector.Slot, OperationID: operation,
-		Request: mutationct.AppConnectorObservation(mutationct.ConnectorObservation{WorkspaceID: workspace, RelativePath: path})}))
+		Request: mutationsvc.ConnectorObservation{WorkspaceID: workspace, RelativePath: path}}))
 	if err != nil {
 		return nil, s.connector.Bridge.Failure(err)
 	}

@@ -1,4 +1,4 @@
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/consent";
 import { randomUUID } from "node:crypto";

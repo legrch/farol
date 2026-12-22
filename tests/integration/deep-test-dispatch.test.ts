@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { readFlatDeepTestRecords } from "../../src/apps/desktop/legacy-activation-obligations";
+import { readFlatDeepTestRecords } from "../../apps/desktop/update/obligations";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 
 // Exercises the production deep-test host module against a real journal in a

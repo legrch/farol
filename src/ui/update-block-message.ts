@@ -1,4 +1,4 @@
-import { unresolvedStageCodes } from "../modules/release/contract/installed-update";
+import { unresolvedStageCodes } from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:

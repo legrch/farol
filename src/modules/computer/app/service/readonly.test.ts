@@ -23,7 +23,7 @@ import {
 } from "../../infra/native/readonly";
 import { ReadonlyComputerContractHandler } from "../../infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../infra/repo/approvals";
 import {
   approvedRootOf,
   rootIdentityOf,

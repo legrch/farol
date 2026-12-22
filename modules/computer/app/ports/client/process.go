@@ -14,14 +14,6 @@ import (
 // it. The process service and its infrastructure producers share these
 // types; neither owns the other.
 
-// Seal is immutable correlation from a trusted prepared native launch. It is
-// never supplied by a request and is not itself permission or confinement proof.
-type Seal struct {
-	Digest, WorkspaceID, Root, Cwd string
-	RootIdentity                   authority.RootIdentity
-	Write                          bool
-}
-
 // Spawn is the one start attempt of a prepared launch.
 type Spawn struct {
 	Deadline time.Time
@@ -34,51 +26,11 @@ type Spawn struct {
 // Its producer owns the exact child, output, deadline and cancellation request.
 // It must not automatically signal again after a refused/unknown signal.
 type Prepared interface {
-	Seal() Seal
+	Seal() process.Seal
 	Spawn(context.Context, Spawn) (Child, error)
 }
 
-type RootState string
-
-const (
-	RootRunning RootState = "running"
-	RootExited  RootState = "exited"
-)
-
-type Cleanup string
-
-const (
-	CleanupPending    Cleanup = "pending"
-	CleanupConfirmed  Cleanup = "confirmed"
-	CleanupUnverified Cleanup = "unverified"
-)
-
-// SupervisorState describes the original execution owner, not its descendants.
-// Empty retains the legacy route without a supervisor witness. Exited requires
-// the original helper Wait and its complete, unfenced root/output report.
-type SupervisorState string
-
-const (
-	SupervisorRunning SupervisorState = "running"
-	SupervisorExited  SupervisorState = "exited"
-	SupervisorUnknown SupervisorState = "unknown"
-)
-
 type Window struct{ StdoutOffset, StderrOffset uint64 }
-
-type Observation struct {
-	Supervisor                                                                  SupervisorState
-	Handle                                                                      string
-	Root                                                                        RootState
-	Waited                                                                      bool
-	ExitCode                                                                    *int
-	ExitSignal                                                                  int
-	GroupCleanup, DescendantCleanup                                             Cleanup
-	Stdout, Stderr                                                              []byte
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext                          uint64
-	StdoutBytes, StderrBytes                                                    uint64
-	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost bool
-}
 
 type CancelStatus string
 
@@ -95,7 +47,7 @@ type CancelReceipt struct {
 
 type Child interface {
 	Handle() string
-	Read(context.Context, Window) (*Observation, error)
+	Read(context.Context, Window) (*process.Observation, error)
 	Cancel(context.Context) (*CancelReceipt, error)
 }
 
