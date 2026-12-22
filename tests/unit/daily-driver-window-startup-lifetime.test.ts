@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
-import type { DesktopEnvironment } from "../../src/apps/desktop/desktop-environment";
+import type { DesktopEnvironment } from "../../apps/desktop/host/settings";
 
 // Actual host startup functions and existing route/stream helpers. Native
 // mechanics, route settlements and fetch dispatches are controlled; this does

@@ -5,9 +5,9 @@ import {
 } from "../../apps/desktop/window/main";
 import { createInstance } from "../../apps/desktop/host/instance";
 import { expect, it, vi } from "vitest";
-import { PrimaryStartup } from "../../src/apps/desktop/primary-startup";
-import { WindowOpenCoordinator } from "../../src/apps/desktop/lifecycle-policy";
-import { createInstanceRequest } from "../../src/apps/desktop/single-instance";
+import { PrimaryStartup } from "../../apps/desktop/host/single";
+import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
+import { createInstanceRequest } from "../../apps/desktop/host/peer";
 
 // Real request codec/decision, startup/readiness and coordinator, plus the real
 // single-instance host over fake ports. Native window mechanics and ACK

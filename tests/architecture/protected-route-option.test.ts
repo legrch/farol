@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 const optionName = "requireAppForManualMessages";
-const owner = "src/apps/desktop/chatgpt-route.ts";
+const owner = "src/apps/desktop/chatgpt/route.ts";
 
 function walk(dir: string, out: string[]): string[] {
   if (!fs.existsSync(dir)) return out;

@@ -10,10 +10,7 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import {
-  emitStartupStage,
-  type StartupStage,
-} from "../../../src/apps/desktop/primary-startup";
+import { emitStartupStage, type StartupStage } from "../host/single";
 
 // The E2E startup stage marker. Every stage token goes to stderr when the E2E
 // lane is on; Playwright can attach after early stderr tokens have passed, so

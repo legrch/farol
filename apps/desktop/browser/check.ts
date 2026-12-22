@@ -3,7 +3,7 @@ import type {
   PhysicalBinding,
   PhysicalPartition,
   PhysicalView,
-} from "../chatgpt-physical-api.ts";
+} from "../physical/api.ts";
 
 const id = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const codePattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/;

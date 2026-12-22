@@ -5,14 +5,14 @@ import { randomUUID } from "node:crypto";
 import {
   AttestedCore,
   parseCoreArtifactDeclaration,
-} from "../../apps/desktop/bridge/attested-core";
-import { openNativeProfileStorage } from "../../apps/desktop/bridge/profile-storage";
+} from "../../apps/desktop/bridge/attested";
+import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
-import { GoComputerAuthority } from "../../apps/desktop/go-computer-authority";
+import { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 
 type RecoveryFixtureInput = Readonly<{
   stateRoot: string;

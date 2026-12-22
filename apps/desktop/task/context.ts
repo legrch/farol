@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   CodexContextController,
   createCodexContextController,

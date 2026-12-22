@@ -4,22 +4,30 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// errAuthorizationInvalid refuses an account authorization that is malformed or
+// that would leave a Send unchecked.
+var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
+
 // authorization captures the account consent of a new conversation as the Send
 // guard of the Chat contract. The identifiers and the binding must already have
 // their wire form; the consent itself belongs to the application.
-func authorization(account *chatport.ApprovedAccount, original conversation.Binding, selectedAccount string, model *consent.Model) (conversation.SendAuthorization, error) {
+func authorization(consent capability.ConversationConsent, account *chatport.ApprovedAccount, original conversation.Binding, selectedAccount string, model capability.CapturedModel) (conversation.SendAuthorization, error) {
 	if account == nil || !desktop.ValidID(account.ApprovalID) || !desktop.ValidID(selectedAccount) || desktop.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
-		return nil, errors.New("chat_account_authorization_invalid")
+		return nil, errAuthorizationInvalid
 	}
-	captured, err := consent.New(account, turnBinding(original), selectedAccount, model)
+	captured, err := consent.Bind(capability.BindConversationCommand{Account: account, Original: turnBinding(original), Selected: selectedAccount, Model: model})
 	if err != nil {
 		return nil, err
+	}
+	// Admitting without a guard would leave the conversation's Send unchecked.
+	if captured == nil {
+		return nil, errAuthorizationInvalid
 	}
 	return func(ctx context.Context, current *conversation.SendCurrent) error {
 		if current == nil {

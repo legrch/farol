@@ -6,8 +6,8 @@ import {
   desktopProfileEnvironment,
   desktopUserDataPath,
   prepareOwnerPreviewProfile,
-} from "../../../src/apps/desktop/desktop-environment";
-import { terminateDesktopStartup } from "../../../src/apps/desktop/desktop-startup-failure";
+} from "./settings";
+import { terminateDesktopStartup } from "./reason";
 import { resolvePhysicalDevDataDirectoryName } from "../../../src/apps/desktop/dev-profile-directory";
 
 // Boot identity: which Farol this process is (production, Owner Preview, Dev,

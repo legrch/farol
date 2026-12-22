@@ -14,7 +14,7 @@ import {
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];

@@ -125,9 +125,14 @@ describe("source test scopes", () => {
       const next = classifyTests([...files, ...node, ...dom]);
       for (const file of node) expect(next.nodeUnit).toContain(file);
       for (const file of dom) expect(next.renderer).toContain(file);
+      // Only a co-located test reviewed by name leaves the Node unit scope.
       expect(
         next.integration.filter((file) => !file.startsWith("tests/")),
-      ).toEqual([]);
+      ).toEqual(
+        integrationUnitFiles
+          .filter((file) => !file.startsWith("tests/"))
+          .sort(),
+      );
     });
 
     it("keeps both Vitest configs equal to the planner", () => {

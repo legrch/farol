@@ -1,7 +1,7 @@
 import {
   ChatGptRoute,
   type ChatGptRouteOptions,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
 import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
@@ -11,10 +11,7 @@ import {
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
 import { channels } from "../../../src/pkg/ipc/channels";
-import type {
-  ShellOverlay,
-  SurfaceSection,
-} from "../../../src/pkg/ipc/shell-state";
+import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import { admissionLease } from "../host/lease";
 import type { agentCells, taskCells } from "../host/state";
 import { observeOperation } from "../operations/observe";

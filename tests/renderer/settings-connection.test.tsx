@@ -1,7 +1,7 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/connection-status";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { deferred, settings } from "./fixture";
 import { change, mount, readySettings } from "./setup-fixture";
 

@@ -4,7 +4,7 @@ import {
   connectorConfigured,
   pendingConnectorReadiness,
 } from "../../../src/apps/desktop/settings/rules";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type {
   ProductSettings,
   SecureMcpAppSelectionSchema,

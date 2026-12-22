@@ -1,17 +1,17 @@
 import { app } from "electron";
 import { realpathSync } from "node:fs";
-import { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
-import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
+import { PrivateConnectorKeyStore } from "../connector/key";
+import { runDesktopStartupBoundary } from "../host/reason";
 import { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import {
   routeBModelCompactionHandler,
   routeBModelTurnHandler,
 } from "../../../src/apps/desktop/farol-model-endpoint";
-import { FAROL_MODEL_ENABLED } from "../../../src/apps/desktop/foundation-feature-gates";
+import { FAROL_MODEL_ENABLED } from "../host/features";
 import { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import type { ProductConfigurationService } from "../configuration/product";
 import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
-import { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
@@ -19,10 +19,10 @@ import { createCoreBrowser } from "../core/browser";
 import { launchGoCore } from "../core/launch";
 import { connectGoSettings } from "../core/settings";
 import { startGoCore } from "../core/start";
-import { GoChatBrowserDriver } from "../go-chat-browser";
-import { createDesktopChatBrowser } from "../go-chat-host";
-import { startDesktopGoCore } from "../go-core-host";
-import { captureChatStartupProfile } from "../go-chat-startup-profile";
+import { GoChatBrowserDriver } from "../browser/chat";
+import { createDesktopChatBrowser } from "../chat/host";
+import { startDesktopGoCore } from "../core/host";
+import { captureChatStartupProfile } from "../chat/startup";
 import { startProcessAudit } from "../operations/audit";
 import {
   recordedCompaction,

@@ -1,11 +1,8 @@
 import { useState } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
-import {
-  folderAccessChecked,
-  folderDisplayName,
-} from "../../../src/ui/folder-access-state";
-import { GuidedWorkspaceAccess } from "../../../src/ui/guided-workspace-access";
-import { onboardingFacts } from "../../../src/ui/guided-onboarding";
+import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
+import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
+import { onboardingFacts } from "../../../src/ui/onboarding";
 import type {
   RendererFacade,
   WindowSnapshot,

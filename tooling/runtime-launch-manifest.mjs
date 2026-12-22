@@ -120,18 +120,10 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.codesign",
-      desktop + "executable-discovery.ts",
+      "apps/desktop/host/discovery.ts",
       "runCodesign",
       "execFile",
       "CODESIGN_PATH",
-      "legacy-system-tool",
-    ),
-    launch(
-      "desktop.acl-listing",
-      desktop + "tunnel-client-adoption.ts",
-      "aclOutcome",
-      "execFile",
-      '"/bin/ls"',
       "legacy-system-tool",
     ),
     launch(
@@ -178,7 +170,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.connector-probe",
-      desktop + "secure-mcp-connector-runtime.ts",
+      "apps/desktop/connector/runtime.ts",
       "runCommand",
       "execFile",
       "command.executablePath",
@@ -187,7 +179,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.connector-runtime",
-      desktop + "secure-mcp-connector-runtime.ts",
+      "apps/desktop/connector/runtime.ts",
       "startProcess",
       "spawn",
       "electronPath",
@@ -196,7 +188,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.tunnel-probe",
-      desktop + "tunnel-client-probe.ts",
+      "apps/desktop/connector/executable.ts",
       "runProbe",
       "execFile",
       "command.executablePath",
@@ -352,7 +344,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.recovery-go",
-      "apps/desktop/bridge/empty-recovery-child.ts",
+      "apps/desktop/bridge/empty.ts",
       "prepareEmptyRecoveryChild",
       "spawn",
       "executable",
@@ -361,7 +353,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-recovery-go",
-      "apps/desktop/bridge/preserved-recovery-child.ts",
+      "apps/desktop/bridge/preserved.ts",
       "preparePreservedRecoveryChild",
       "spawn",
       "executable",
@@ -370,7 +362,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-inspection-go",
-      "apps/desktop/bridge/preserved-inspection-child.ts",
+      "apps/desktop/bridge/inspection.ts",
       "runPreservedInspectionChild",
       "spawn",
       "executable",
@@ -379,7 +371,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.terminal-go",
-      "apps/desktop/bridge/terminal-recorder.ts",
+      "apps/desktop/bridge/recorder.ts",
       "recordTerminal",
       "spawn",
       "executable",
@@ -419,7 +411,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       expressions: ["selected.executable", "message.executable"],
     },
     {
-      file: desktop + "secure-mcp-connector-runtime.ts",
+      file: "apps/desktop/connector/runtime.ts",
       symbol: "CONNECTOR_GROUP_ANCHOR",
       classification: "app-owned-go-executable",
       expressions: ["process.argv[1]"],
@@ -508,7 +500,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     {
       id: "user.git-hooks-python",
       classification: "optional-user-hook-runtime",
-      owner: "apps/desktop/bridge/shell-support.ts",
+      owner: "apps/desktop/bridge/support.ts",
       detail:
         "Optional user repository hooks may use CLT Python; not an app helper and not counted as eliminated.",
     },

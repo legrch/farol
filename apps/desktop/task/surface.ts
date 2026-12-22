@@ -1,6 +1,6 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/task-surface-status";
+import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 
 // The live-task surface: publishing the task list to the window, the command
 // results every task command returns, the lifecycle a settled route sets and

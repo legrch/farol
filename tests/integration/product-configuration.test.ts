@@ -15,8 +15,8 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
   workspaceCheckEvidence,
-} from "../../src/apps/desktop/product-configuration";
-import { PrivateConnectorKeyStore } from "../../src/apps/desktop/connector-key-store";
+} from "../../apps/desktop/configuration/product";
+import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -32,11 +32,11 @@ import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
   resumeComputerConnector,
   shouldResumeComputerConnector,
-} from "../../src/apps/desktop/connector-resume-policy";
+} from "../../apps/desktop/connector/resumption";
 import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
-import { GuidedWorkspaceAccess } from "../../src/ui/guided-workspace-access";
-import { onboardingFacts } from "../../src/ui/guided-onboarding";
+import { GuidedWorkspaceAccess } from "../../src/ui/workspace";
+import { onboardingFacts } from "../../src/ui/onboarding";
 const roots: string[] = [];
 
 describe("workspace stopped publication revision", () => {

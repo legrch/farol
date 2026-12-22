@@ -1,4 +1,4 @@
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 
 // Where the embedded ChatGPT page starts. Ordinary launches use the real home;
 // only the E2E lane may point it at a loopback fixture, and only over plain

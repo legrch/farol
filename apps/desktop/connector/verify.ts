@@ -1,28 +1,28 @@
 import type { BrowserWindow, MessageBoxOptions } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   currentConnectorAttachment,
   type waitForConnectorAppReceipt,
-} from "../../../src/apps/desktop/connector-app-receipt-wait";
+} from "./wait";
 import type {
   confirmSeparateAppVerificationAttempt,
   connectorAppVerificationAttemptExists,
   prepareConnectorAppVerificationAttempt,
   SeparateAppVerification,
-} from "../../../src/apps/desktop/connector-app-verification-attempt";
-import type { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+} from "./attempt";
+import type { connectorVerificationProof } from "./proof";
+import type { ProductConfigurationService } from "../configuration/product";
+import type { SecureMcpConnectorRuntime } from "./runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/separate-app-verification";
-import type { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";
-import type { DesktopGoCore } from "../go-core-host";
+import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
+import type { prepareConnectorCheckDocument } from "../bridge/readiness";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,

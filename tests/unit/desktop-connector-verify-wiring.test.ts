@@ -98,10 +98,10 @@ describe("connector verify wiring in main", () => {
     expect(source).toMatch(/\n {2}function connectorCheck\(/);
     // The effectful steps are the modules' own, never a copy in the assembly.
     expect(source).toContain(
-      'import { connectorVerificationProof } from "../../../src/apps/desktop/connector-verification-proof";',
+      'import { connectorVerificationProof } from "./proof";',
     );
     expect(source).toContain(
-      'import { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";',
+      'import { prepareConnectorCheckDocument } from "../bridge/readiness";',
     );
   });
 

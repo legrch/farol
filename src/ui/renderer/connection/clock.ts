@@ -2,7 +2,7 @@ import {
   ConnectionStatusViewSchema,
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../../../../apps/desktop/renderer/connection-status";
+} from "../../../../apps/desktop/renderer/status";
 import type { WindowSnapshot } from "../contract";
 
 export type ConnectionStatusRead = Readonly<{

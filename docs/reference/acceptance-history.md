@@ -178,7 +178,7 @@ qualifies normal Electron execution, installation or a live provider.
 - [Desktop design](../design.md) — existing Watch Rail and browser-overlay decisions;
   the separate React presentation replacement is outside this checkpoint.
 
-The current source connects [the Electron Go host](../../apps/desktop/go-core-host.ts)
+The current source connects [the Electron Go host](../../apps/desktop/core/host.ts)
 to [native Go composition](../../boot/boot.go). Trusted authority publication
 and Chat admission precede Computer catalogue/bootstrap/read. The native Chat
 owner now composes its browser exchange, bounded in-memory result retention and

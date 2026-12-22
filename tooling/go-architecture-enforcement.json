@@ -1133,11 +1133,6 @@
     },
     {
       "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/start/start.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/consent"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
       "file": "modules/chat/infra/native/recovery/preserved.go",
       "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
     },
@@ -1463,51 +1458,6 @@
     },
     {
       "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/consent.go",
-      "detail": "errors.New(\"chat_account_authorization_invalid\") #2"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/consent.go",
-      "detail": "errors.New(\"chat_account_authorization_invalid\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/consent.go",
-      "detail": "errors.New(\"chat_account_conversation_crossed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/consent.go",
-      "detail": "errors.New(\"chat_account_selection_crossed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/consent.go",
-      "detail": "errors.New(\"chat_account_unavailable\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/model.go",
-      "detail": "errors.New(\"chat_model_approval_crossed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/model.go",
-      "detail": "errors.New(\"chat_model_capture_invalid\") #2"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/model.go",
-      "detail": "errors.New(\"chat_model_capture_invalid\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/app/capabilities/consent/model.go",
-      "detail": "errors.New(\"chat_model_selection_crossed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
       "file": "modules/chat/app/services/history/authority.go",
       "detail": "errors.New(\"chat_history_authority_invalid\") #2"
     },
@@ -1665,11 +1615,6 @@
       "code": "GO_ERROR_INLINE",
       "file": "modules/chat/desktop/turn/caller.go",
       "detail": "errors.New(\"chat_caller_return_unavailable\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/desktop/turn/consent.go",
-      "detail": "errors.New(\"chat_account_authorization_invalid\")"
     },
     {
       "code": "GO_ERROR_INLINE",

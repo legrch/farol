@@ -8,7 +8,7 @@ import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
-} from "../../src/apps/desktop/chatgpt-task-journal";
+} from "../../src/apps/desktop/chatgpt/journal";
 import {
   fixtureBuildId,
   guidedSettingsFixture,

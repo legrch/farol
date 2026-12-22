@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
+import { runDesktopStartupBoundary } from "./reason";
 import { createSequence } from "./sequence";
 
 function deferred() {

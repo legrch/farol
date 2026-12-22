@@ -1,8 +1,8 @@
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
-import type { ConnectionStatusView } from "../../../apps/desktop/renderer/connection-status";
-import type { NavigationShortcuts } from "../../pkg/ipc/navigation-shortcuts";
-import type { AgentDraftStore } from "../agent-draft";
+import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
+import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
+import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";
 import type { CredentialRecovery } from "../../pkg/product-settings/connector-uncertainty";
@@ -19,7 +19,7 @@ import type {
   InstalledUpdateCommand,
   InstalledUpdateView,
 } from "../../modules/release/contract/installed-update";
-import type { WindowState } from "../../pkg/ipc/shell-state";
+import type { WindowState } from "../../pkg/ipc/shell";
 import type {
   ChatHistoryContext,
   ChatHistoryQuery,
@@ -355,7 +355,7 @@ export interface RendererFacade {
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,
-    pending: import("../guided-workspace-access").WorkspaceReadbackBinding,
+    pending: import("../workspace").WorkspaceReadbackBinding,
   ): Intent | null;
   readChatHistory(query: ChatHistoryQuery): Promise<ChatHistoryReply>;
   readRetiredReplies?(query: unknown): Promise<unknown>;

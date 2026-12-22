@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ChatGptOpenResult,
   ChatGptRoute,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
-import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/task-surface-status";
+import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 
 // The live-task surface helpers over scripted owners. Main's window is a field

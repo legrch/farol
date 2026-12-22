@@ -12,17 +12,17 @@ import path from "node:path";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/go-core-host.ts";
+} from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration.ts";
+} from "../../apps/desktop/configuration/product.ts";
 import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 import { operationsDirectoryFromLifecycleRoot } from "../../apps/desktop/operations/paths.ts";
-import { ProcessAuditCollector } from "../../apps/desktop/operations/process-audit-collector.ts";
+import { ProcessAuditCollector } from "../../apps/desktop/operations/collector.ts";
 
 import { createOrdinaryGitEnvironment } from "../fixtures/ordinary-git-environment.mjs";
 import {

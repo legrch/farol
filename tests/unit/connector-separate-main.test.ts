@@ -1,13 +1,13 @@
 import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { confirmSeparateAppVerificationAttempt } from "../../src/apps/desktop/connector-app-verification-attempt";
-import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/separate-app-verification";
+import { confirmSeparateAppVerificationAttempt } from "../../apps/desktop/connector/attempt";
+import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/verification";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/connector-workspace-selection";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/connector-check-readiness";
-import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app-receipt-wait";
-import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof";
+import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness";
+import { currentConnectorAttachment } from "../../apps/desktop/connector/wait";
+import { connectorVerificationProof } from "../../apps/desktop/connector/proof";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
@@ -20,9 +20,9 @@ import {
   ConnectionCheckRefusal,
   connectionCheckDigest,
   connectionCheckRuntimeReady,
-} from "../../apps/desktop/connection-check-command";
+} from "../../apps/desktop/connector/connection";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
-import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt-route";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/route";
 import type {
   ComputerCheckAdvanceRequest,
   ComputerCheckObserveResponse,

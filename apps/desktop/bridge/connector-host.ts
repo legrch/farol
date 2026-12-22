@@ -6,7 +6,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { BridgeError, type Client } from "./client.ts";
-import { ConnectorVerificationBridge } from "./connector-verification.ts";
+import { ConnectorVerificationBridge } from "./verification.ts";
 import {
   validate,
   type Context,
