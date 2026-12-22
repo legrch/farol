@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"strings"
 	"sync"
 	"testing"
@@ -190,7 +191,7 @@ func TestAJoinedRefusalNeverLowersUncertainty(t *testing.T) {
 		{"a later refusal holds", errors.Join(clean, held), false, "UPDATE_CLEAN", true},
 		{"an earlier refusal holds", errors.Join(held, clean), false, "UPDATE_HELD", true},
 		{"an invalid code still holds", &release.Refusal{Code: "private text", RecoveryRequired: &yes}, false, "UPDATE_FALLBACK", true},
-		{"typed nil", typedNil, false, "UPDATE_FALLBACK", false},
+		{"typed nil", typedNil, false, "UPDATE_FALLBACK", true},
 		{"typed nil first", errors.Join(typedNil, clean), true, "UPDATE_FALLBACK", true},
 		{"cycle", &selfCaused{}, false, "UPDATE_FALLBACK", true},
 		{"refusal beside a cycle", errors.Join(clean, &selfCaused{}), false, "UPDATE_CLEAN", true},
@@ -199,6 +200,35 @@ func TestAJoinedRefusalNeverLowersUncertainty(t *testing.T) {
 			got := within(t, func() release.Failure { return classified(c.err, "UPDATE_FALLBACK", c.uncertain) })
 			if want := (release.Failure{Code: c.code, RecoveryRequired: c.required}); got != want {
 				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// A cause that itself reports an unknown outcome is stronger than the caller's
+// default and than any clean refusal beside or inside it.
+func TestAnExplicitUnknownCauseRequiresRecovery(t *testing.T) {
+	no := false
+	clean := &release.Refusal{Code: "UPDATE_CLEAN", RecoveryRequired: &no}
+	var typedNil *updaterdomain.Failure
+	for _, c := range []struct {
+		name string
+		err  error
+	}{
+		{"beside", errors.Join(clean, updaterdomain.Fail(nil, true, clean))},
+		{"before", errors.Join(updaterdomain.Fail(nil, true, clean), clean)},
+		{"around", updaterdomain.Fail(nil, true, clean)},
+		{"single wrapper", &release.HelperRecoveryFailure{Uncertain: true, Cause: clean}},
+		{"cleanup probe", errors.Join(clean, &release.ProcessProbeFailure{Kind: release.ProcessProbeCleanupUnknown})},
+		{"typed nil beside", errors.Join(clean, typedNil)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, r, _ := fixture()
+			r.discover = func(context.Context) (*client.Discovery, error) { return nil, c.err }
+			initialize(t, s)
+			check(t, s, false)
+			if v := snapshot(t, s); v.Code != "UPDATE_CLEAN" || !v.RecoveryRequired {
+				t.Fatalf("view %+v", v)
 			}
 		})
 	}

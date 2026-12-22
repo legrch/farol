@@ -5,7 +5,6 @@ package wait
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -260,37 +259,32 @@ func (op *operation) observe(probe client.ProcessProbe, running bool) (client.Pr
 	return observation, nil
 }
 
-// observationError reads the whole cause graph. A cancellation keeps its own
-// code. The failure is certain only when every branch ends in a probe failure
-// that is certain; anything else, or a graph too large to read, is not.
+// observationError reads the whole cause graph. A cancellation in any branch
+// keeps its own code. The failure is certain only when every branch ends in a
+// probe failure that is certain; a cause that reports an unknown outcome, a
+// missing or foreign cause, or a graph too large to read, is not.
 func observationError(err error) error {
-	var first *release.ProcessProbeFailure
-	found, canceled, certain := false, false, true
+	canceled, certain := false, true
 	complete := updaterdomain.Walk(err, func(e error) bool {
-		if matches(e, context.Canceled) {
+		probe, _ := e.(*release.ProcessProbeFailure)
+		if matches(e, context.Canceled) || probe != nil && probe.Kind == release.ProcessProbeCanceled {
 			canceled = true
 			return false
 		}
-		switch f := e.(type) {
-		case *release.ProcessProbeFailure:
-			if !found {
-				found, first = true, f
-			}
-			certain = certain && f != nil && (f.Kind == release.ProcessProbeUnknown || f.Kind == release.ProcessProbeInput)
-		case interface{ Unwrap() []error }:
-			children := f.Unwrap()
-			certain = certain && len(children) > 0 && !slices.Contains(children, nil)
-		case interface{ Unwrap() error }:
-			certain = certain && f.Unwrap() != nil
+		unknown, answered := updaterdomain.Verdict(e)
+		certain = certain && !unknown
+		switch e.(type) {
+		case interface{ Unwrap() []error }, interface{ Unwrap() error }:
 		default:
-			certain = false
+			// A leaf: only a probe failure can end a certain branch.
+			certain = certain && answered && probe != nil
 		}
 		return true
 	})
-	if canceled || first != nil && first.Kind == release.ProcessProbeCanceled {
+	if canceled {
 		return failure("context_cancelled", true)
 	}
-	return failure("process_unknown", !complete || !certain || !found)
+	return failure("process_unknown", !complete || !certain)
 }
 
 // matches is errors.Is for one node of a walk; errors.Is itself never returns

@@ -93,8 +93,9 @@ and prevents another launch. Invalid or expired preflight does not launch a chil
 unknown/refusal remains `process_unknown` with `Uncertain=false`. Startup,
 deadline, cleanup and unclassified failures remain uncertain. A joined error is
 certain only when every branch is a certain probe failure and the whole graph
-fits the updater's 128-cause walk. Cancellation after observation begins is
-uncertain. Neither flag value authorizes retry or settles
+fits the updater's 128-cause walk, and no cause in it reports an unknown outcome.
+A probe cancellation in any branch reports `context_cancelled`. Cancellation
+after observation begins is uncertain. Neither flag value authorizes retry or settles
 an application effect. An absent snapshot accompanied by an error proves nothing.
 
 Two seams were listed here as blockers before selection:

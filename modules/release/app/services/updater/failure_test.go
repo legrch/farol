@@ -304,3 +304,24 @@ func TestUpdaterLogCodeBoundsTheWalk(t *testing.T) {
 		})
 	}
 }
+
+// A typed-nil cause is never unwrapped, and the codes beside it still answer.
+func TestUpdaterLogCodeSkipsTypedNilCauses(t *testing.T) {
+	var typedNil *updaterdomain.Failure
+	var hollow *panicked
+	execution := &executionapp.Failure{Phase: "refused", Code: "operation_exists"}
+	native := &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{typedNil, "helper_failed"},
+		{errors.Join(typedNil, execution), "operation_exists"},
+		{errors.Join(typedNil, native), "digest"},
+		{errors.Join(hollow, native), "digest"},
+	} {
+		if got := logCode(c.err); got != c.want {
+			t.Fatalf("logCode = %q, want %q", got, c.want)
+		}
+	}
+}

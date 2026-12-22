@@ -42,7 +42,13 @@ func join(uncertain bool, causes ...error) error {
 type panicked struct{ value any }
 
 func (p *panicked) Error() string { return "release_closed_helper_callback_panicked" }
-func (p *panicked) Unwrap() error { e, _ := p.value.(error); return e }
+func (p *panicked) Unwrap() error {
+	if p == nil {
+		return nil
+	}
+	e, _ := p.value.(error)
+	return e
+}
 
 func panicOf(p any) error { return &panicked{value: p} }
 

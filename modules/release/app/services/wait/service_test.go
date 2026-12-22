@@ -762,6 +762,15 @@ func TestAJoinedProbeFailureNeverLosesUncertainty(t *testing.T) {
 		{"canceled after a cleanup", errors.Join(cleanup, context.Canceled), "context_cancelled", true},
 		{"canceled kind first", errors.Join(canceled, certain), "context_cancelled", true},
 	}
+	rows = append(rows,
+		row{"canceled after certain", errors.Join(certain, canceled), "context_cancelled", true},
+		row{"canceled after a cleanup kind", errors.Join(cleanup, canceled), "context_cancelled", true},
+		row{"canceled before a cleanup kind", errors.Join(canceled, cleanup), "context_cancelled", true},
+		row{"explicit unknown beside", errors.Join(certain, updaterdomain.Fail(nil, true, certain)), "process_unknown", true},
+		row{"explicit unknown around", updaterdomain.Fail(nil, true, certain), "process_unknown", true},
+		row{"explicit unknown wrapper", &release.HelperRecoveryFailure{Uncertain: true, Cause: certain}, "process_unknown", true},
+		row{"typed nil failure after", errors.Join(certain, (*updaterdomain.Failure)(nil)), "process_unknown", true},
+		row{"typed nil failure before", errors.Join((*updaterdomain.Failure)(nil), certain), "process_unknown", true})
 	for name, sibling := range map[string]error{
 		"cleanup": cleanup, "deadline": probe(release.ProcessProbeDeadline), "context deadline": context.DeadlineExceeded,
 		"foreign": errors.New("private"), "malformed": probe(release.ProcessProbeFailureKind(99)), "typed nil": typedNil,
@@ -788,5 +797,23 @@ func TestAJoinedProbeFailureNeverLosesUncertainty(t *testing.T) {
 				t.Fatal("the failure walk did not end")
 			}
 		})
+	}
+}
+
+// The measurement must not turn an explicitly unknown probe error into a clean
+// launch identity refusal.
+func TestMeasureKeepsAnExplicitUnknownUncertain(t *testing.T) {
+	certain := &release.ProcessProbeFailure{Kind: release.ProcessProbeUnknown}
+	for name, probeErr := range map[string]error{
+		"beside": errors.Join(certain, updaterdomain.Fail(nil, true, certain)),
+		"around": updaterdomain.Fail(nil, true, certain),
+	} {
+		probe := &measureProbe{observeErr: probeErr}
+		_, err := wait.Waits{}.Measure(context.Background(), epoch.Add(time.Second), 7, probe, &clock{now: epoch})
+		var refusal *release.HelperRecoveryFailure
+		var f *updaterdomain.Failure
+		if errors.As(err, &refusal) && refusal.Code == "launch_helper_identity" || !errors.As(err, &f) || !f.Uncertain() {
+			t.Fatalf("%s: %#v", name, err)
+		}
 	}
 }

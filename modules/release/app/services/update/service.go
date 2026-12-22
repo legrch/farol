@@ -63,11 +63,14 @@ func (s *Service) finish(change func()) {
 // classified keeps the code of the first refusal. Only an error that is that
 // refusal, alone or in single wrappers, may lower the caller's default. Beside
 // anything else, a second clean refusal included, the default holds and any
-// refusal may still raise it. A graph too large to read is uncertain.
+// refusal may still raise it. A cause that reports an unknown outcome itself,
+// or a graph too large to read, requires recovery whatever the default.
 func classified(err error, code string, uncertain bool) release.Failure {
 	var first *release.Refusal
-	found, sole, held := false, true, false
+	found, sole, held, unsure := false, true, false, false
 	complete := updaterdomain.Walk(err, func(e error) bool {
+		unknown, _ := updaterdomain.Verdict(e)
+		unsure = unsure || unknown
 		switch f := e.(type) {
 		case *release.Refusal:
 			if !found {
@@ -79,10 +82,10 @@ func classified(err error, code string, uncertain bool) release.Failure {
 		}
 		return true
 	})
-	required := uncertain || held || !complete
+	required := uncertain || held || unsure || !complete
 	if first != nil && validCode(first.Code) {
 		code = first.Code
-		if complete && sole && first.RecoveryRequired != nil {
+		if complete && !unsure && sole && first.RecoveryRequired != nil {
 			required = *first.RecoveryRequired
 		}
 	}
