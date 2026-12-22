@@ -496,6 +496,7 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	}
 	probe := &observeClock{Clock: s.clock, s: s}
 	s.clock = probe
+	s.sessionFixture().SetClock(probe)
 	connectorOpen(t, s, "open", in)
 	return s, access, probe, in
 }

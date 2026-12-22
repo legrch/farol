@@ -15,6 +15,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -82,7 +83,8 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte(original))
 	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
-	store := runtime.settingsDelivery.store.(*deliveryStoreFixture)
+	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	withDeliveryStore(t, runtime, store)
 	out := nativeSettingsCall(t, runtime, "computer.settings.delivery.apply", deliveryOperation, wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
 	if out.Status != "ok" {
 		t.Fatalf("edit: %#v", out)
@@ -125,7 +127,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		}
 	})
 	// Restore the actual saved pending fixture into the distinct delivery owner.
-	next.settingsDelivery.store = store
+	withDeliveryStore(t, next, store)
 	observed := nativeSettingsCall(t, next, "computer.settings.delivery.observe", "observe", wire.SettingsDeliveryObserve{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Pending: offered.Pending})
 	var redelivered wire.SettingsDeliveryResult
 	if observed.Status != "ok" || json.Unmarshal(observed.Data, &redelivered) != nil || redelivered.Result == nil || redelivered.Result.Phase != "completed" || redelivered.Result.ComputerGeneration != "1" {

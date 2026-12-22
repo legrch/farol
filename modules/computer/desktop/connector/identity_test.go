@@ -272,3 +272,11 @@ func reason(err error) error {
 	}
 	return err
 }
+
+func TestIDsAreFreshHostIdentifiers(t *testing.T) {
+	first, err := IDs{}.NewID()
+	second, again := IDs{}.NewID()
+	if err != nil || again != nil || first == second || !desktop.ValidID(first) || !desktop.ValidID(second) {
+		t.Fatal(first, second, err, again)
+	}
+}

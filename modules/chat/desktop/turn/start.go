@@ -76,6 +76,9 @@ func (a *admission) Admit(ctx context.Context, capture chatport.ModelSelectionCa
 // cancellation around admission, an admission error and anything unexpected stay
 // unknown.
 func startFailure(err error) error {
+	if errors.Is(err, start.ErrUnanswered) {
+		return refusal(err.Error())
+	}
 	var failure *start.Failure
 	if !errors.As(err, &failure) {
 		return err

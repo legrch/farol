@@ -14,6 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -649,6 +650,9 @@ func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.
 	return done
 }
 
+// connectorRecoveryOrigin is the closed origin the session service keeps.
+type connectorRecoveryOrigin = session.Closed[*connectorParts]
+
 // recoveryOrigin is the recovery origin of the endpoint's last closed slot,
 // built from its kept wire Open result as the Close built it.
 func recoveryOrigin(t *testing.T, s *computerConnector) port.ConnectorRecoveryOrigin {
@@ -675,7 +679,7 @@ func TestConnectorRecoveryReservedAfterSettingsEarlyCheckRefusesEdit(t *testing.
 	origin := recoveryOrigin(t, s)
 	claims := operationClaims(s.root)
 	done := pauseSettingsEditInRefresh(t, s, context.Background(), "paused-edit", recoverySettingsEdit(in))
-	reserveErr := s.ReserveRecovery(context.Background(), origin)
+	reserveErr := s.sessionFixture().ReserveRecovery(context.Background(), origin)
 	s.root.effects.Unlock()
 	edit := <-done
 	if reserveErr != nil {
@@ -688,7 +692,7 @@ func TestConnectorRecoveryReservedAfterSettingsEarlyCheckRefusesEdit(t *testing.
 		journal.admits != 0 || native.calls != 0 || !ledgerRecoveryReserved(s.mutations) {
 		t.Fatal("refused edit recorded, claimed, reached an effect or released the reservation")
 	}
-	if err := s.CheckRecovery(context.Background(), origin); err != nil {
+	if err := s.sessionFixture().CheckRecovery(context.Background(), origin); err != nil {
 		t.Fatal("refused edit unsettled the reserved ledger", err)
 	}
 	s.mutations.ReleaseRecovery()
@@ -721,7 +725,7 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 	}()
 	<-entered
 	record, ok := ledgerRecord(s.mutations, "pending-edit")
-	reserveErr := s.ReserveRecovery(context.Background(), origin)
+	reserveErr := s.sessionFixture().ReserveRecovery(context.Background(), origin)
 	reserved := ledgerRecoveryReserved(s.mutations)
 	close(release)
 	edit := <-done
@@ -737,7 +741,7 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 	if record, ok = ledgerRecord(s.mutations, "pending-edit"); !ok || record.pending || !record.settled {
 		t.Fatal("completed edit did not settle its record")
 	}
-	if err := s.ReserveRecovery(context.Background(), origin); err != nil {
+	if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); err != nil {
 		t.Fatal("settled ledger refused recovery", err)
 	}
 	if out, err := s.mutations.edit(context.Background(), "reserved-edit", recoverySettingsEdit(in)); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
@@ -797,7 +801,7 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 			if operationClaimed(s.root, "cancelled-edit") != test.want.recorded || (native.calls == 1) != test.want.effect || native.calls > 1 {
 				t.Fatal("cancelled edit claimed or reached an effect", native.calls)
 			}
-			if err := s.ReserveRecovery(context.Background(), origin); (err == nil) != test.want.reserve {
+			if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); (err == nil) != test.want.reserve {
 				t.Fatal("recovery reservation after cancellation", err)
 			}
 			if test.want.reserve {
@@ -844,4 +848,125 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 			t.Fatal("released reservation still refused a fresh edit", out, err)
 		}
 	})
+}
+
+// recoveryWaitsForLedger reports whether a goroutine running the named
+// recovery operation is blocked on a mutex.
+func recoveryWaitsForLedger(operation string) bool {
+	buffer := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buffer, true)
+		if n < len(buffer) {
+			buffer = buffer[:n]
+			break
+		}
+		buffer = make([]byte, 2*len(buffer))
+	}
+	for _, g := range strings.Split(string(buffer), "\n\n") {
+		header, _, _ := strings.Cut(g, "\n")
+		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) && strings.Contains(g, operation+"(") {
+			return true
+		}
+	}
+	return false
+}
+
+// Lock order: recovery reads consent under the approval projection, the Store,
+// the root fence and the root state, releases all of them and only then takes
+// the operation ledger. While a ledger holder blocks the reservation or the
+// recheck, none of the authority gates is held.
+func TestConnectorRecoveryReleasesAuthorityHoldsBeforeTheLedger(t *testing.T) {
+	for _, name := range []string{"ReserveRecovery", "CheckRecovery"} {
+		t.Run(name, func(t *testing.T) {
+			s, _, _, _, in := connectorMutationFixture(t)
+			_, disposition := closeRecoveryFixture(t, s, in)
+			if disposition != "settled" {
+				t.Fatal(disposition)
+			}
+			origin := recoveryOrigin(t, s)
+			if name == "CheckRecovery" {
+				if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); err != nil {
+					t.Fatal(err)
+				}
+			}
+			gate := s.mutations.fixture().Gate()
+			gate.Lock()
+			done := make(chan error, 1)
+			go func() {
+				if name == "ReserveRecovery" {
+					done <- s.sessionFixture().ReserveRecovery(context.Background(), origin)
+					return
+				}
+				done <- s.sessionFixture().CheckRecovery(context.Background(), origin)
+			}()
+			heldEventually(t, "the ledger wait", func() bool { return recoveryWaitsForLedger(name) })
+			held := []bool{!s.root.approvalProjection.TryLock(), mutexHeld(&s.root.guard.mu), mutexHeld(&s.root.mu), mutexHeld(&s.root.effects)}
+			if !held[0] {
+				s.root.approvalProjection.Unlock()
+			}
+			gate.Unlock()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(held, []bool{false, false, false, false}) {
+				t.Fatal("projection, fence, state or effects held across the ledger wait", held)
+			}
+			s.mutations.ReleaseRecovery()
+		})
+	}
+}
+
+// Consent is current only strictly before its expiry, for the reservation and
+// for the recheck.
+func TestConnectorRecoveryRefusesExpiredConsent(t *testing.T) {
+	s, access, _, _, in := connectorMutationFixture(t)
+	_, disposition := closeRecoveryFixture(t, s, in)
+	if disposition != "settled" {
+		t.Fatal(disposition)
+	}
+	origin := recoveryOrigin(t, s)
+	access.clock.now = access.approval.ExpiresAt
+	if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); !connectorStoreUnavailable(err) || ledgerRecoveryReserved(s.mutations) {
+		t.Fatal("expired consent reserved the ledger", err)
+	}
+	access.clock.now = access.approval.ExpiresAt.Add(-time.Millisecond)
+	if err := s.sessionFixture().ReserveRecovery(context.Background(), origin); err != nil {
+		t.Fatal("current consent refused", err)
+	}
+	access.clock.now = access.approval.ExpiresAt
+	if err := s.sessionFixture().CheckRecovery(context.Background(), origin); !connectorStoreUnavailable(err) {
+		t.Fatal("expired consent passed the recheck", err)
+	}
+	s.mutations.ReleaseRecovery()
+}
+
+// The ledger the Close named stays the owner of the reservation: when
+// composition replaces it during the recovery Open, the recheck refuses, the
+// original reservation is released and the replacement is never reserved.
+func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
+	s, _, _, _, in := connectorMutationFixture(t)
+	in, disposition := closeRecoveryFixture(t, s, in)
+	if disposition != "settled" {
+		t.Fatal(disposition)
+	}
+	original := s.mutations
+	deps, _, _ := chatMutationDependencies()
+	replacement, err := settingsMutationIngress(s.root, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := s.start
+	reserved := false
+	s.start = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		reserved = ledgerRecoveryReserved(original)
+		s.mutations = replacement
+		return start(ctx, binding, methods)
+	}
+	out, err := s.Open(context.Background(), "recovery-swapped", in)
+	if out != nil || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("a replaced ledger passed the recheck", out, err)
+	}
+	if !reserved || ledgerRecoveryReserved(original) || ledgerRecoveryReserved(replacement) {
+		t.Fatal("the original reservation was not released exactly", reserved, ledgerRecoveryReserved(original), ledgerRecoveryReserved(replacement))
+	}
 }

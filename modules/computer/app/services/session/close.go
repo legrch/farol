@@ -80,7 +80,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 		s.closed.OwnerStopped = true
 		s.closed.Retired = true
 	}
-	disposition := s.root.RecoveryDisposition(ctx, *s.closed)
+	disposition := s.recoveryDisposition(ctx, s.closed.Recovery(), false)
 	digest, err := cmd.Acknowledge(disposition)
 	if err != nil {
 		return nil, s.unavailable()

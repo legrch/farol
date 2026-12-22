@@ -12,6 +12,9 @@ type Fixture struct{ s *Service }
 // FixtureOf returns the test seam of s.
 func FixtureOf(s *Service) Fixture { return Fixture{s: s} }
 
+// GuardGate is the gate of one slot's guard.
+func (f Fixture) GuardGate(g *Guard) Gate { return g.gate }
+
 // Revision is the fence revision.
 func (f Fixture) Revision() uint64 { return f.s.revision }
 

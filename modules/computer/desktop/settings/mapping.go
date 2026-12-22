@@ -14,6 +14,16 @@ func PendingToWire(p *delivery.Pending) *wire.SettingsStorePending {
 	}
 	return &wire.SettingsStorePending{Backend: p.Backend, OperationId: p.OperationID, ProfileId: p.ProfileID, WorkspaceId: p.WorkspaceID, RelativePath: p.RelativePath, ComputerGeneration: strconv.FormatUint(p.ComputerGeneration, 10), BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt}
 }
+
+// pendingFromWire reads a caller's copy of a retained publication; the delivery
+// service judges its values.
+func pendingFromWire(p wire.SettingsStorePending) (delivery.Pending, error) {
+	generation, err := strconv.ParseUint(p.ComputerGeneration, 10, 64)
+	if err != nil {
+		return delivery.Pending{}, delivery.ErrInvalid
+	}
+	return delivery.Pending{Backend: p.Backend, OperationID: p.OperationId, ProfileID: p.ProfileId, WorkspaceID: p.WorkspaceId, RelativePath: p.RelativePath, ComputerGeneration: generation, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt}, nil
+}
 func snapshotToWire(v delivery.Snapshot) wire.SettingsStoreSnapshot {
 	return wire.SettingsStoreSnapshot{Revision: strconv.FormatUint(v.Revision, 10), Current: wire.SettingsStoreIdentity{ProfileId: v.Current.ProfileID, OwnerId: v.Current.OwnerID, ComputerId: v.Current.ComputerID, Generation: strconv.FormatUint(v.Current.Generation, 10)}, Pending: PendingToWire(v.Pending), VerificationInvalidated: v.VerificationInvalidated}
 }

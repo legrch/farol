@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 // HealthQuery asks for the connection health of the slot Binding names. The
@@ -71,7 +72,7 @@ func (s *Service[A]) stoppedHealth(ctx context.Context, q HealthQuery) (*HealthR
 	}
 	origin := *s.closed
 	if origin.Consumed || !origin.OwnerStopped || !origin.Retired || q.Snapshot != nil || q.Binding != origin.Binding ||
-		q.ExpectedInstanceID != origin.Binding.RuntimeID || s.root.RecoveryDisposition(ctx, origin) != "settled" {
+		q.ExpectedInstanceID != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, origin.Recovery(), false) != string(ledger.SettledLedger) {
 		return nil, s.unavailable()
 	}
 	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, origin.Attachment, q.ExpectedInstanceID)
@@ -79,7 +80,7 @@ func (s *Service[A]) stoppedHealth(ctx context.Context, q HealthQuery) (*HealthR
 		return nil, err
 	}
 	if ctx.Err() != nil || s.closed == nil || s.closed.sequence != origin.sequence || s.current != nil ||
-		s.root.RecoveryDisposition(ctx, origin) != "settled" {
+		s.recoveryDisposition(ctx, origin.Recovery(), false) != string(ledger.SettledLedger) {
 		return nil, s.unavailable()
 	}
 	return healthResultOf(observed), nil
