@@ -10,7 +10,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createStartupStage } from "./stage";
+import { holdStartup, createStartupStage } from "./stage";
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -110,5 +110,17 @@ describe("startup stage marker", () => {
     expect(() =>
       stage({ FAROL_E2E: "1", HOME: missing })("lock-primary"),
     ).not.toThrow();
+  });
+});
+
+describe("holdStartup", () => {
+  it("marks both sides of the hold and skips a zero delay", async () => {
+    const calls: unknown[] = [];
+    const stage = (name: string) => calls.push(name);
+    const wait = async (ms: number) => calls.push(ms);
+    await holdStartup(0, stage, wait);
+    expect(calls).toEqual([]);
+    await holdStartup(5, stage, wait);
+    expect(calls).toEqual(["before-delay", 5, "delay-complete"]);
   });
 });

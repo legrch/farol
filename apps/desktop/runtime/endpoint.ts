@@ -62,3 +62,31 @@ export async function startModelEndpoint(lifecycle: {
     // Model failure does not abort unrelated app startup.
   }
 }
+
+export type ModelStartPorts<Lifecycle extends { start(): Promise<unknown> }> =
+  Omit<ModelEndpointPorts<Lifecycle>, "syntheticReply"> &
+    Readonly<{
+      env: Readonly<Record<string, string | undefined>>;
+      publish: (lifecycle: Lifecycle | null) => void;
+    }>;
+
+/**
+ * Builds the endpoint, publishes it to its owner and then starts it. A request
+ * gets a synthetic reply only with FAROL_E2E=1 and the reply variable both set.
+ */
+export async function openModelEndpoint<
+  Lifecycle extends { start(): Promise<unknown> },
+>(ports: ModelStartPorts<Lifecycle>): Promise<void> {
+  const modelSyntheticReply =
+    ports.env.FAROL_E2E === "1"
+      ? ports.env.FAROL_MODEL_E2E_SYNTHETIC_REPLY
+      : undefined;
+  const lifecycle = createModelEndpoint({
+    ...ports,
+    syntheticReply: modelSyntheticReply,
+  });
+  ports.publish(lifecycle);
+  // Published to the owner above, before the start is awaited: a Quit during
+  // the start still sees and closes it.
+  if (lifecycle) await startModelEndpoint(lifecycle);
+}
