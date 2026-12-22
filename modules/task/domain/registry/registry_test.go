@@ -93,7 +93,8 @@ func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	refused(t, r, ErrRevision)(r.Rename("task-1", "Other"))
 	refused(t, r, ErrRevision)(r.Pin("task-1", true))
 	refused(t, r, ErrRevision)(r.Close("task-1"))
-	refused(t, r, ErrRevision)(r.Begin("task-1", 1))
+	refused(t, r, ErrRevision)(r.Open("task-1", 1))
+	refused(t, r, ErrRevision)(r.Launch("task-1", 1))
 	// What is no change stays allowed, and so does what takes no step.
 	ok(t)(r.Rename("task-1", idle.Label))
 	ok(t)(r.SetConversation("task-1", "https://chatgpt.com/c/a"))
@@ -142,7 +143,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	}
 	var next Registry
 	var err error
-	op := d.pick("owner", "thread", "begin", "settle", "start", "finish", "observe", "window",
+	op := d.pick("owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
 		"assign", "agent", "context", "conversation", "rename", "pin", "close")
 	if d.random.IntN(60) == 0 {
 		op = "restart"
@@ -152,12 +153,14 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 		next, err = r.AdmitOwner(id, d.pick("a", "s", "t", "u", "v", "w", "x", "y"), d.pick("a", "s", "1", "2", "3", "4", "5", "6", "7", "8"))
 	case "thread":
 		next, err = r.AdmitThread(id, d.pick("1", "2", "3", "4", "5", "6", "7", "8"))
-	case "begin":
+	case "open":
 		if d.random.IntN(2) == 0 {
 			d.epochs[id]++
 			epoch = d.epochs[id]
 		}
-		next, err = r.Begin(id, epoch)
+		next, err = r.Open(id, epoch)
+	case "launch":
+		next, err = r.Launch(id, epoch)
 	case "settle":
 		next, err = r.Settle(id, epoch, TurnResult(d.pick("completed", "outcome_unknown")))
 	case "start":
@@ -264,6 +267,9 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 			if op != "restart" && slices.Equal(published(r), published(next)) != (r.Revision() == next.Revision()) {
 				t.Fatalf("%s: revision %d to %d for %+v to %+v", op, r.Revision(), next.Revision(), published(r), published(next))
 			}
+			if op == "launch" && !slices.EqualFunc(r.Live(), next.Live(), func(a, b Live) bool { return a.Lifecycle == b.Lifecycle }) {
+				t.Fatalf("launch wrote a lifecycle: %+v to %+v", r.Live(), next.Live())
+			}
 			holds(t, next)
 			// Another transition of the same state leaves the first one's result.
 			kept := snapshot(next)
@@ -274,7 +280,7 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 			r = next
 		}
 	}
-	for _, op := range []string{"owner", "thread", "begin", "settle", "start", "finish", "observe", "window",
+	for _, op := range []string{"owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
 		"assign", "agent", "context", "conversation", "rename", "pin", "close", "restart"} {
 		if done[op] == 0 {
 			t.Errorf("no %s ever succeeded", op)

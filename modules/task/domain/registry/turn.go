@@ -54,9 +54,36 @@ type Ticket struct {
 	Settled bool
 }
 
-// Begin puts an admitted turn of a task in flight. A record that a Cancel
-// already opened for the epoch, during the admission, is kept.
-func (r Registry) Begin(id string, epoch uint64) (Registry, error) {
+// A turn is admitted in two transitions, in today's order. Open marks the task
+// running before the admission is awaited, so that a turn an update must wait
+// for is written before anything can submit it; Launch publishes it in flight
+// once the admission succeeded. A Cancel may run between the two. An admission
+// that fails after Open takes no transition: the task stays running with
+// nothing in flight.
+
+// Open takes the epoch of a turn being admitted and marks its task running.
+// Whatever is already recorded of that epoch came after the mark, a Cancel
+// among it, and stands.
+func (r Registry) Open(id string, epoch uint64) (Registry, error) {
+	if epoch == 0 {
+		return r, ErrValue
+	}
+	return r.change(id, func(e *entry) (uint64, error) {
+		if epoch < e.turn.epoch {
+			return 0, ErrStale
+		}
+		if epoch == e.turn.epoch {
+			return 0, nil
+		}
+		e.turn = turn{epoch: epoch}
+		return e.move(Running), nil
+	})
+}
+
+// Launch puts the admitted turn of an epoch in flight. It writes no lifecycle:
+// that was done before the admission, and a Cancel since may have written its
+// result.
+func (r Registry) Launch(id string, epoch uint64) (Registry, error) {
 	if epoch == 0 {
 		return r, ErrValue
 	}
@@ -65,12 +92,11 @@ func (r Registry) Begin(id string, epoch uint64) (Registry, error) {
 			return 0, ErrStale
 		}
 		e.turn = e.turn.at(epoch)
-		steps := e.move(Running)
-		if !e.inFlight {
-			e.inFlight = true
-			steps++
+		if e.inFlight {
+			return 0, nil
 		}
-		return steps, nil
+		e.inFlight = true
+		return 1, nil
 	})
 }
 

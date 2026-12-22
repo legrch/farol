@@ -9,6 +9,12 @@ func running(t *testing.T) Registry {
 	return ok(t)(Registry{}.AdmitThread("t", "turn-t"))
 }
 
+// began is a turn admitted and in flight, in today's order.
+func began(t *testing.T, r Registry, id string, epoch uint64) Registry {
+	t.Helper()
+	return ok(t)(ok(t)(r.Open(id, epoch)).Launch(id, epoch))
+}
+
 func ticket(t *testing.T, r Registry, epoch uint64) Ticket {
 	t.Helper()
 	found, err := r.ticket("t", epoch)
@@ -42,10 +48,10 @@ func flight(t *testing.T, r Registry, want bool) {
 }
 
 func TestSettleWritesTheResultOfATurnNobodyCancelled(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	is(t, r, Idle)
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	is(t, r, Running)
 	r = ok(t)(r.Settle("t", 2, TurnUnknown))
 	is(t, r, Unknown)
@@ -56,7 +62,7 @@ func TestACancelTakesTheRoutesEpoch(t *testing.T) {
 	if got := ticket(t, r, 0); got != (Ticket{TaskID: "t", TurnID: "turn-t"}) {
 		t.Fatalf("%+v", got)
 	}
-	r = ok(t)(r.Begin("t", 1))
+	r = began(t, r, "t", 1)
 	if got := ticket(t, r, 1); got != (Ticket{TaskID: "t", TurnID: "turn-t", Epoch: 1, InFlight: true}) {
 		t.Fatalf("%+v", got)
 	}
@@ -77,7 +83,7 @@ func TestACancelBeforeAnyTurnIsAppliedAsItIs(t *testing.T) {
 }
 
 func TestATurnStaysUnknownAfterItsUnknownCancel(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	r = ok(t)(r.FinishCancel(cancel(t, r, 1), 1, CancelUnknown))
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	is(t, r, Unknown)
@@ -86,14 +92,14 @@ func TestATurnStaysUnknownAfterItsUnknownCancel(t *testing.T) {
 	is(t, r, Unknown)
 	is(t, ok(t)(r.Observe("t", ActivityIdle)), Unknown)
 	// The next turn starts clean.
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	r = ok(t)(r.Settle("t", 2, TurnCompleted))
 	is(t, r, Idle)
 }
 
 func TestACancelNeverOverwritesATurnThatSettledBeforeIt(t *testing.T) {
 	for _, state := range []TurnResult{TurnCompleted, TurnUnknown} {
-		r := ok(t)(running(t).Begin("t", 1))
+		r := began(t, running(t), "t", 1)
 		r = ok(t)(r.Settle("t", 1, state))
 		late := ticket(t, r, 1)
 		refused(t, r, ErrStale)(r.FinishCancel(late, 1, CancelConfirmed))
@@ -109,7 +115,7 @@ func TestACancelNeverOverwritesATurnThatSettledBeforeIt(t *testing.T) {
 }
 
 func TestAConfirmedCancelStandsOverTheAbortsSettlement(t *testing.T) {
-	begun := ok(t)(running(t).Begin("t", 1))
+	begun := began(t, running(t), "t", 1)
 	first := cancel(t, begun, 1)
 
 	settledFirst := ok(t)(begun.Settle("t", 1, TurnUnknown))
@@ -124,11 +130,11 @@ func TestAConfirmedCancelStandsOverTheAbortsSettlement(t *testing.T) {
 }
 
 func TestAnUnknownOrStaleCancelDoesNotOverwriteAnotherResult(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	old := cancel(t, r, 1)
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	refused(t, r, ErrStale)(r.FinishCancel(old, 1, CancelUnknown))
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	refused(t, r, ErrStale)(r.FinishCancel(old, 2, CancelConfirmed))
 	refused(t, r, ErrStale)(r.FinishCancel(old, 2, CancelUnknown))
 	// The replacing turn's own end is not skipped.
@@ -137,25 +143,25 @@ func TestAnUnknownOrStaleCancelDoesNotOverwriteAnotherResult(t *testing.T) {
 
 func TestACancelFromBeforeAnyTurnWritesNothingOnceOneIsAdmitted(t *testing.T) {
 	early := ticket(t, running(t), 0)
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	refused(t, r, ErrStale)(r.FinishCancel(early, 1, CancelConfirmed))
 	refused(t, r, ErrStale)(r.FinishCancel(early, 1, CancelUnknown))
 
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	late := ticket(t, r, 1)
 	refused(t, r, ErrStale)(r.FinishCancel(late, 1, CancelConfirmed))
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	refused(t, r, ErrStale)(r.FinishCancel(late, 2, CancelConfirmed))
 }
 
 func TestACancelWritesNothingAfterASuccessorRanAndEnded(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	old := ticket(t, r, 1)
 	if old.InFlight {
 		t.Fatal(old)
 	}
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	r = ok(t)(r.Settle("t", 2, TurnCompleted))
 	if ticket(t, r, 2).InFlight {
 		t.Fatal("a settled turn in flight")
@@ -177,28 +183,90 @@ func TestTheEpochOfAnAdmissionThatHasNotFinished(t *testing.T) {
 	}
 	r = ok(t)(r.FinishCancel(during, 1, CancelUnknown))
 	is(t, ok(t)(r.Settle("t", 1, TurnCompleted)), Unknown)
-	// Beginning that turn keeps what its Cancel recorded.
-	r = ok(t)(r.Begin("t", 1))
-	is(t, r, Running)
+	// Putting that turn in flight keeps what its Cancel recorded.
+	r = ok(t)(r.Launch("t", 1))
+	is(t, r, Unknown)
 	is(t, ok(t)(r.Settle("t", 1, TurnCompleted)), Unknown)
 }
 
+func TestACancelBeforeTheAdmissionCompletesKeepsItsResult(t *testing.T) {
+	for result, want := range map[CancelResult]Lifecycle{CancelConfirmed: Cancelled, CancelUnknown: Unknown} {
+		r := began(t, running(t), "t", 1)
+		r = ok(t)(r.Settle("t", 1, TurnCompleted))
+		r = ok(t)(r.Open("t", 2))
+		is(t, r, Running)
+		flight(t, r, false)
+		r = ok(t)(r.FinishCancel(cancel(t, r, 2), 2, result))
+		is(t, r, want)
+		// Neither a repeated mark nor the admission's end takes the result back.
+		is(t, ok(t)(r.Open("t", 2)), want)
+		r = ok(t)(r.Launch("t", 2))
+		is(t, r, want)
+		flight(t, r, true)
+		r = ok(t)(r.Settle("t", 2, TurnCompleted))
+		is(t, r, want)
+		flight(t, r, false)
+	}
+}
+
+// A task still unknown from before can be cancelled as soon as the route has
+// advanced, so a Cancel can be recorded even before the mark arrives.
+func TestOpenKeepsWhatIsAlreadyRecordedOfItsEpoch(t *testing.T) {
+	for result, want := range map[CancelResult]Lifecycle{CancelConfirmed: Cancelled, CancelUnknown: Unknown} {
+		r := ok(t)(running(t).Observe("t", ActivityUnknown))
+		r = ok(t)(r.FinishCancel(cancel(t, r, 1), 1, result))
+		r = ok(t)(r.Open("t", 1))
+		is(t, r, want)
+		r = ok(t)(r.Launch("t", 1))
+		is(t, r, want)
+	}
+	// A settled turn is not marked running again either.
+	r := began(t, running(t), "t", 1)
+	r = ok(t)(r.Settle("t", 1, TurnCompleted))
+	is(t, ok(t)(r.Open("t", 1)), Idle)
+}
+
+// Today a turn refused after its mark stays running with nothing in flight
+// (apps/desktop/task/context.ts:199-201, surface.ts:116-123, turns.ts:114), so
+// there is no transition that undoes the mark.
+func TestAnAdmissionThatFailsAfterItsMarkStaysRunning(t *testing.T) {
+	r := admit(t, Registry{}, 1)
+	r = ok(t)(r.Open("task-1", 1))
+	r = ok(t)(r.Window("task-1", false))
+	if task, _ := r.Task("task-1"); task.Lifecycle != Running || task.TurnInFlight {
+		t.Fatalf("%+v", task)
+	}
+	r = began(t, r, "task-1", 2)
+	if task, _ := r.Task("task-1"); task.Lifecycle != Running || !task.TurnInFlight {
+		t.Fatalf("%+v", task)
+	}
+}
+
+func TestLaunchWritesNoLifecycle(t *testing.T) {
+	for _, from := range lifecycles {
+		next := ok(t)(at(t, from).Launch("task-1", 1))
+		if task, _ := next.Task("task-1"); task.Lifecycle != from || !task.TurnInFlight || next.Revision() != 2 {
+			t.Errorf("%s: %+v at %d", from, task, next.Revision())
+		}
+	}
+}
+
 func TestATurnIsInFlightFromItsBeginningUntilItsEnd(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	flight(t, r, true)
 	r = ok(t)(r.Settle("t", 1, TurnCompleted))
 	flight(t, r, false)
 
 	// A cancelled turn leaves flight when it settles, though that writes
 	// nothing.
-	r = ok(t)(r.Begin("t", 2))
+	r = began(t, r, "t", 2)
 	r = ok(t)(r.FinishCancel(cancel(t, r, 2), 2, CancelConfirmed))
 	flight(t, r, true)
 	r = ok(t)(r.Settle("t", 2, TurnUnknown))
 	flight(t, r, false)
 	is(t, r, Cancelled)
 
-	r = ok(t)(r.Begin("t", 3))
+	r = began(t, r, "t", 3)
 	r = ok(t)(r.FinishCancel(cancel(t, r, 3), 3, CancelUnknown))
 	flight(t, r, true)
 	flight(t, ok(t)(r.Settle("t", 3, TurnCompleted)), false)
@@ -208,17 +276,22 @@ func TestATurnIsInFlightFromItsBeginningUntilItsEnd(t *testing.T) {
 // lifecycle is one revision step.
 func TestTheFlightMarkAndItsRevisionSteps(t *testing.T) {
 	r := admit(t, Registry{}, 1)
-	refused(t, r, ErrMissing)(r.Begin("missing", 1))
+	refused(t, r, ErrMissing)(r.Open("missing", 1))
+	refused(t, r, ErrMissing)(r.Launch("missing", 1))
 	refused(t, r, ErrMissing)(r.Settle("missing", 1, TurnCompleted))
 	// Ending what was never begun leaves an idle task as it is.
 	if next := ok(t)(r.Settle("task-1", 0, TurnCompleted)); next.Revision() != 1 {
 		t.Fatal(next.Revision())
 	}
-	r = ok(t)(r.Begin("task-1", 1))
+	r = ok(t)(r.Open("task-1", 1))
+	if task, _ := r.Task("task-1"); r.Revision() != 2 || task.TurnInFlight || task.Lifecycle != Running {
+		t.Fatalf("%d %+v", r.Revision(), task)
+	}
+	r = ok(t)(r.Launch("task-1", 1))
 	if r.Revision() != 3 {
 		t.Fatalf("idle to running in flight took %d", r.Revision()-1)
 	}
-	if again := ok(t)(r.Begin("task-1", 1)); again.Revision() != 3 {
+	if again := began(t, r, "task-1", 1); again.Revision() != 3 {
 		t.Fatal(again.Revision())
 	}
 	r = ok(t)(r.Observe("task-1", ActivityUnknown))
@@ -237,7 +310,7 @@ func TestTheFlightMarkAndItsRevisionSteps(t *testing.T) {
 }
 
 func TestAClosedTaskTakesNoCancel(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	old := cancel(t, r, 1)
 	r = ok(t)(r.Close("t"))
 	refused(t, r, ErrMissing)(r.FinishCancel(old, 1, CancelConfirmed))
@@ -247,16 +320,22 @@ func TestAClosedTaskTakesNoCancel(t *testing.T) {
 	// The same thread admitted again has a route that counts from the start: the
 	// old ticket's epoch comes back, for another admission.
 	r = ok(t)(r.AdmitThread("t", "turn-again"))
-	r = ok(t)(r.Begin("t", 1))
+	r = began(t, r, "t", 1)
 	refused(t, r, ErrStale)(r.FinishCancel(old, 1, CancelConfirmed))
 	refused(t, r, ErrStale)(r.FinishCancel(old, 1, CancelUnknown))
 }
 
 func TestAnEpochOlderThanTheTurnsIsRefused(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	old := cancel(t, r, 1)
-	r = ok(t)(r.Begin("t", 2))
-	refused(t, r, ErrStale)(r.Begin("t", 1))
+	// Both transitions refuse it, after the mark of a newer turn and after its
+	// flight.
+	opened := ok(t)(r.Open("t", 2))
+	refused(t, opened, ErrStale)(opened.Open("t", 1))
+	refused(t, opened, ErrStale)(opened.Launch("t", 1))
+	r = ok(t)(opened.Launch("t", 2))
+	refused(t, r, ErrStale)(r.Open("t", 1))
+	refused(t, r, ErrStale)(r.Launch("t", 1))
 	refused(t, r, ErrStale)(r.Settle("t", 1, TurnCompleted))
 	refused(t, r, ErrStale)(r.Settle("t", 0, TurnCompleted))
 	// A page epoch read before the last admission does not revive its ticket.
@@ -278,7 +357,7 @@ func TestOnlyRunningWorkIsCancelled(t *testing.T) {
 	want(r, 0, ErrIdle)
 	want(ok(t)(r.Window("task-1", false)), 0, ErrIdle)
 	want(ok(t)(r.Observe("task-1", ActivityUnknown)), 0, ErrIdle)
-	r = ok(t)(r.Begin("task-1", 1))
+	r = began(t, r, "task-1", 1)
 	want(r, 1, nil)
 	confirmed := ok(t)(r.FinishCancel(Ticket{TaskID: "task-1", TurnID: "turn-1", Epoch: 1, InFlight: true}, 1, CancelConfirmed))
 	want(confirmed, 1, ErrIdle)
@@ -298,9 +377,10 @@ func TestOnlyRunningWorkIsCancelled(t *testing.T) {
 }
 
 func TestRefusesATurnValueItDoesNotKnow(t *testing.T) {
-	r := ok(t)(running(t).Begin("t", 1))
+	r := began(t, running(t), "t", 1)
 	open := cancel(t, r, 1)
-	refused(t, r, ErrValue)(r.Begin("t", 0))
+	refused(t, r, ErrValue)(r.Open("t", 0))
+	refused(t, r, ErrValue)(r.Launch("t", 0))
 	refused(t, r, ErrValue)(r.Settle("t", 1, "idle"))
 	refused(t, r, ErrValue)(r.FinishCancel(open, 1, "not_running"))
 }
