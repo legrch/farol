@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
+	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	"reflect"
 	"strings"
 	"testing"
@@ -372,7 +376,7 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 				t.Fatal("read result", read)
 			}
 			if promote {
-				computer.accountClock = &accountSendClock{now: 1}
+				computer.setAccountClock(&accountSendClock{now: 1})
 				_ = taskWireTestData[wire.ChatReadIntentAccountApproved](t, peer.call("chat.readintent.account.approve", "wire-account", chatComputerWireJSON(t, readAccountInput(a))), "ChatReadIntentAccountApproved")
 				_ = taskWireTestData[wire.ChatReadIntentResolved](t, peer.call("chat.readintent.resolve", "wire-resolve", chatComputerWireJSON(t, readSelectionInput(a))), "ChatReadIntentResolved")
 				h := taskWireTestData[wire.ChatHandle](t, peer.call("chat.readintent.promote", "wire-send", chatComputerWireJSON(t, readIntentPromotion(a))), "ChatHandle")
@@ -678,7 +682,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
-			computer.accountClock = &accountSendClock{now: 1}
+			computer.setAccountClock(&accountSendClock{now: 1})
 			o := &owner{computer: computer, receipt: a}
 			for _, step := range test.setup {
 				step(t, o)
@@ -745,7 +749,7 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
-			computer.accountClock = &accountSendClock{now: 1}
+			computer.setAccountClock(&accountSendClock{now: 1})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			l := late{ctx: ctx, computer: computer, receipt: a}
@@ -810,7 +814,8 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "CHAT_ADMISSION_UNKNOWN" || !operationClaimed(computer, "lost-chat") || store.admits != 0 {
 			t.Fatal("Chat failure", out, err, store.admits)
 		}
-		if !computer.tasks["task"] || !computer.turns["turn"] || computer.readIntents["lost-chat"] != nil || !computer.rootState().Unknown() {
+		tasks, turns := computer.reads().Consumed()
+		if _, captured := computer.reads().Lookup("lost-chat"); !tasks["task"] || !turns["turn"] || captured || !computer.rootState().Unknown() {
 			t.Fatal("identities not consumed before Chat")
 		}
 	})
@@ -821,9 +826,52 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || store.admits != 1 {
 			t.Fatal("Store failure", out, err, store.admits)
 		}
-		c := computer.readIntents["refused-store"]
-		if c == nil || c.owner == nil || c.admission != nil || c.route != nil || c.activation != nil || computer.route != nil || !computer.rootState().Unknown() {
+		c, ok := computer.reads().Lookup("refused-store")
+		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || computer.route != nil || !computer.rootState().Unknown() {
 			t.Fatal("Chat owner not captured before the Store")
 		}
 	})
+}
+
+// The read intents moved to the computer module. These keep the composition
+// tests' calls, and their view of the captured previews, over the same root.
+func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
+	return s.intentDesktop().Admit(ctx, operation, in)
+}
+func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountApprove) (*wire.ChatReadIntentAccountApproved, error) {
+	return s.intentDesktop().Approve(ctx, operation, in)
+}
+func (s *ComputerIngress) revokeReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountRevoke) (*wire.ChatReadIntentWithdrawn, error) {
+	return s.intentDesktop().Revoke(ctx, operation, in)
+}
+func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in wire.ChatReadIntentResolve) (*wire.ChatReadIntentResolved, error) {
+	return s.intentDesktop().Resolve(ctx, operation, in)
+}
+func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in wire.ChatReadIntentPromote) (*wire.ChatHandle, error) {
+	return s.intentDesktop().Promote(ctx, operation, in)
+}
+func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in wire.ChatReadIntentWithdraw) (*wire.ChatReadIntentWithdrawn, error) {
+	return s.intentDesktop().Withdraw(ctx, operation, in)
+}
+func readAccountOutcome(shape string, value any, err error) (*desktop.Outcome, error) {
+	return intentdesktop.Outcome(shape, value, err)
+}
+func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
+func (s *ComputerIngress) capturedRead(a wire.ChatComputerAdmissionResponse) (intentsvc.Preview, error) {
+	return s.reads().Captured(computerport.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision})
+}
+func (s *ComputerIngress) setAccountClock(clock computerport.IntentClock) {
+	s.reads().SetApprovals(clock)
+}
+func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
+	t.Helper()
+	if _, err := s.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: intentChat(conversation.New(chat), nil)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// consumed counts the Task and Turn IDs the root has admitted.
+func (s *ComputerIngress) consumed() int {
+	tasks, turns := s.reads().Consumed()
+	return len(tasks) + len(turns)
 }

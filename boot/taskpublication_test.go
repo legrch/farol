@@ -826,9 +826,10 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
 	p.ingress.mu.Lock()
-	installed, captured := p.ingress.route, p.ingress.readIntents["admit-crossed"]
+	installed := p.ingress.route
 	p.ingress.mu.Unlock()
-	if installed != route || captured == nil || captured.admission != nil || captured.route != nil || captured.activation != nil {
+	captured, found := p.ingress.reads().Lookup("admit-crossed")
+	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
 		t.Fatal("crossed admission installed a route or a usable capture")
 	}
 	if selected, err := p.ingress.selectedRoute(); err == nil || selected != nil {

@@ -60,17 +60,6 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 		methods[name] = method
 	}
 
-	methods["chat.turn"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-		if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ChatComputerAdmissionRequest", r.Body) != nil {
-			return desktop.InvalidRequest()
-		}
-		var body wire.ChatComputerAdmissionRequest
-		if json.Unmarshal(r.Body, &body) != nil {
-			return desktop.InvalidRequest()
-		}
-		value, err := s.Admit(ctx, r.OperationID, body)
-		return desktop.Result(value, err)
-	}}
 	// Selector closures capture the actual holder, not a nil startup route or a
 	// mutable method map; the selected route itself rechecks its immutable fence.
 	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.readdiagnosticauthorize", "computer.workspace.list", "computer.workspace.search"} {
@@ -86,10 +75,7 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 			return selected.Methods(s.peer)[name].Handle(ctx, r)
 		}}
 	}
-	for name, method := range s.readAccountMethods() {
-		methods[name] = method
-	}
-	for name, method := range s.readIntentMethods() {
+	for name, method := range s.intentDesktop().Methods() {
 		methods[name] = method
 	}
 	return methods
