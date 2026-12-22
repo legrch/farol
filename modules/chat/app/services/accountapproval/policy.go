@@ -110,10 +110,21 @@ func (s *Service) fresh(observation port.AccountObservation) error {
 	return nil
 }
 
+// ApproveCommand is one explicit owner selection at the expected revision.
+type ApproveCommand struct {
+	ApprovalID       string
+	ExpectedRevision uint64
+	Observation      port.AccountObservation
+}
+
+// ApproveResult holds the private grant; only its own service accepts it.
+type ApproveResult struct{ Grant *Grant }
+
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // Grant. A used ID is never evicted/reused, including after withdrawal.
-func (s *Service) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation port.AccountObservation) (*Grant, error) {
+func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
+	approvalID, expectedRevision, observation := cmd.ApprovalID, cmd.ExpectedRevision, cmd.Observation
 	if s == nil || s.gate == nil {
 		return nil, Invalid
 	}
@@ -146,40 +157,50 @@ func (s *Service) Approve(ctx context.Context, approvalID string, expectedRevisi
 	g := &Grant{owner: s, approval: port.AccountApproval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
 	s.usedIDs[approvalID] = struct{}{}
 	s.current = g
-	return g, nil
+	return &ApproveResult{Grant: g}, nil
 }
+
+// RevokeCommand withdraws at the expected revision.
+type RevokeCommand struct{ ExpectedRevision uint64 }
+
+type RevokeResult struct{ Revision uint64 }
 
 // Revoke always permits withdrawal at ID capacity and without consulting time.
 // A no-op still checks CAS. No observation failure invents this owner decision.
-func (s *Service) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
+func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult, error) {
 	if s == nil || s.gate == nil {
-		return 0, Invalid
+		return nil, Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.ready(ctx); err != nil {
-		return 0, err
+		return nil, err
 	}
-	if expectedRevision != s.revision {
-		return 0, Mismatch
+	if cmd.ExpectedRevision != s.revision {
+		return nil, Mismatch
 	}
 	if s.current != nil {
 		s.current = nil
 		s.revision++
 	}
-	return s.revision, nil
+	return &RevokeResult{Revision: s.revision}, nil
 }
 
-func (s *Service) Revision(ctx context.Context) (uint64, error) {
+// RevisionQuery reads the revision the next command must name.
+type RevisionQuery struct{}
+
+type RevisionResult struct{ Revision uint64 }
+
+func (s *Service) Revision(ctx context.Context, _ RevisionQuery) (*RevisionResult, error) {
 	if s == nil || s.gate == nil {
-		return 0, Invalid
+		return nil, Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.ready(ctx); err != nil {
-		return 0, err
+		return nil, err
 	}
-	return s.revision, nil
+	return &RevisionResult{Revision: s.revision}, nil
 }
 
 func (g *Grant) current(scope port.AccountScope, approvalID string) error {

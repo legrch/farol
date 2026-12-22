@@ -71,20 +71,17 @@ func (c RuntimeCatalogue) MarshalJSON() ([]byte, error) {
 	}{c.Status, c.Source, c.Scope, c.ObservedAt, models})
 }
 
-type CatalogueContract struct {
-	service *app.Service
-	decoder port.TaskModelCatalogueDecoder
-}
+type CatalogueContract struct{ service *app.Service }
 
 func NewCatalogue(service *app.Service, decoder port.TaskModelCatalogueDecoder) *CatalogueContract {
-	return &CatalogueContract{service: service, decoder: decoder}
+	return &CatalogueContract{service: app.NewCatalogue(service, decoder)}
 }
 
 func (c *CatalogueContract) Describe(ctx context.Context, in CatalogueRequest) (*CatalogueResponse, error) {
-	if c == nil || c.service == nil || c.decoder == nil || ctx == nil || ctx.Err() != nil {
+	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}
-	view, err := c.service.Describe(in.Config, in.Harness, in.Catalogue, c.decoder)
+	view, err := c.service.Describe(ctx, app.DescribeQuery{Config: in.Config, Harness: in.Harness, Catalogue: in.Catalogue})
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}

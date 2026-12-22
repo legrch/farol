@@ -24,7 +24,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 		t.Fatal(err)
 	}
 	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
-	h, err := s.Admit(context.Background(), i.Binding, digest)
+	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestReadIntentCodecPromotionRoundtripAndOriginalAdmission(t *testing.T) {
 	r, p, s, h, i := readIntentCodecOwner(t)
 	ctx := context.Background()
 	admitted := codecRoundtrip(t, r, p).Writes[0]
-	c, err := s.PromoteConversation(ctx, h, i)
+	c, err := promoteOn(s, ctx, h, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +44,10 @@ func TestReadIntentCodecPromotionRoundtripAndOriginalAdmission(t *testing.T) {
 		t.Fatal("promotion rewrote admission/storage version")
 	}
 	raw := append([]byte(nil), p.raw...)
-	if duplicate, err := s.PromoteConversation(ctx, h, i); err != nil || duplicate != c || !bytes.Equal(p.raw, raw) {
+	if duplicate, err := promoteOn(s, ctx, h, i); err != nil || duplicate != c || !bytes.Equal(p.raw, raw) {
 		t.Fatal("duplicate wrote journal", err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -59,7 +59,7 @@ func TestReadIntentCodecPromotionRoundtripAndOriginalAdmission(t *testing.T) {
 
 func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
 	r, p, s, h, i := readIntentCodecOwner(t)
-	if _, err := s.PromoteConversation(context.Background(), h, i); err != nil {
+	if _, err := promoteOn(s, context.Background(), h, i); err != nil {
 		t.Fatal(err)
 	}
 	stored := codecRoundtrip(t, r, p)
@@ -104,7 +104,7 @@ func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
 func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 	r, p, s, h, _ := readIntentCodecOwner(t)
 	admitted := codecRoundtrip(t, r, p)
-	if err := s.WithdrawReadIntent(context.Background(), h); err != nil {
+	if err := withdrawOn(s, context.Background(), h); err != nil {
 		t.Fatal(err)
 	}
 	stored := codecRoundtrip(t, r, p)
@@ -112,7 +112,7 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 		t.Fatal("withdrawal changed codec contract")
 	}
 	raw := append([]byte(nil), p.raw...)
-	if err := s.WithdrawReadIntent(context.Background(), h); err != nil || !bytes.Equal(raw, p.raw) {
+	if err := withdrawOn(s, context.Background(), h); err != nil || !bytes.Equal(raw, p.raw) {
 		t.Fatal("withdrawal duplicate rewrote storage", err)
 	}
 	// The preexisting admission + enqueue representation still has no promotion

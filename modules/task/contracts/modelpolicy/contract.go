@@ -35,8 +35,8 @@ func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
-	result := c.service.Resolve(in.Config, in.Selection)
-	if ctx.Err() != nil {
+	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: in.Config, Selection: in.Selection})
+	if ctx.Err() != nil || err != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
 	out := &Response{Status: string(result.Status)}

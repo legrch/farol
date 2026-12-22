@@ -24,6 +24,15 @@ import (
 // This is neither a provider/live billing nor a shipping boot qualification.
 type compositionClock struct{ now uint64 }
 
+// inferred keeps the outcome value shape; the operation never reports an error.
+func inferred(s *inference.Service, ctx context.Context, b inference.Binding, input []inference.InputItem) inference.Outcome {
+	out, err := s.Infer(ctx, inference.InferCommand{Binding: b, Input: input})
+	if err != nil || out == nil {
+		panic("inference without an outcome")
+	}
+	return out.Outcome
+}
+
 func (c *compositionClock) NowMillis() uint64 { return c.now }
 
 type selectedAccount struct {
@@ -174,10 +183,11 @@ func newComposed(t *testing.T) *composed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := f.owner.Approve(context.Background(), "controlled-consent", 0, observation)
+	minted, err := f.owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "controlled-consent", ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant := minted.Grant
 	selection := inference.Selection{Backend: inference.PlanBackend, Account: inference.AccountIdentity{Issuer: "https://auth.openai.com", Subject: "controlled-subject", ClientID: "controlled-issued-client", HostID: "urn:uuid:11111111-1111-4111-8111-111111111111", Epoch: 1}, ConsentID: "controlled-consent", ConsentRevision: 1, Model: inference.ModelSelection{Slug: "controlled-model", Effort: "high", CapabilityEvidence: "controlled-account-catalogue", CatalogueEpoch: 1}}
 	f.selected = &selectedAccount{selection: selection, observation: observation}
 	authority, err := planresponses.NewConsentFence(grant, scope, selection, f.selected)
@@ -202,7 +212,7 @@ func newComposed(t *testing.T) *composed {
 
 func TestProductionCompositionControlledSelectedTextSummary(t *testing.T) {
 	f := newComposed(t)
-	got := f.service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(f.service, context.Background(), f.binding, f.input)
 	if got.State != inference.Completed || got.Text != "Synthetic summary: café 🌊." || f.http.calls != 1 || f.http.closes != 1 || f.publication.count != 1 || f.ledger.settles != 1 || f.ledger.last.Text != "" {
 		t.Fatalf("composition did not complete: %+v", got)
 	}
@@ -218,7 +228,7 @@ func TestProductionCompositionControlledSelectedTextSummary(t *testing.T) {
 	if json.Unmarshal(f.http.seen["input"], &items) != nil || len(items) != 2 || items[0]["role"] != "developer" || items[1]["content"] != f.input[1].Content {
 		t.Fatal("explicit ordered history lost")
 	}
-	_ = f.service.Infer(context.Background(), f.binding, f.input)
+	_ = inferred(f.service, context.Background(), f.binding, f.input)
 	if f.http.calls != 1 || f.publication.count != 1 {
 		t.Fatal("original operation retried")
 	}
@@ -242,7 +252,7 @@ func TestProductionCompositionStreamFailuresNeverPublishOrRetry(t *testing.T) {
 			case "empty valid text":
 				f.http.body = strings.Replace(summaryStream, `Synthetic summary: café 🌊.`, "", 1)
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if kind == "empty valid text" {
 				if got.State != inference.Completed || got.Text != "" || f.publication.count != 1 {
 					t.Fatal("valid empty completed text rejected")
@@ -250,7 +260,7 @@ func TestProductionCompositionStreamFailuresNeverPublishOrRetry(t *testing.T) {
 			} else if got.State == inference.Completed || got.Text != "" || f.publication.count != 0 {
 				t.Fatalf("failure became answer: %+v", got)
 			}
-			_ = f.service.Infer(context.Background(), f.binding, f.input)
+			_ = inferred(f.service, context.Background(), f.binding, f.input)
 			if f.http.calls != 1 || f.http.closes != 1 {
 				t.Fatal("uncertain stream replayed or retained body")
 			}
@@ -273,7 +283,7 @@ func TestProductionCompositionSelectionAndPrivateGrantWithdrawal(t *testing.T) {
 				f.http.before = f.selected.change
 			case "revoke during HTTP":
 				f.http.before = func() {
-					if _, err := f.owner.Revoke(context.Background(), 1); err != nil {
+					if _, err := f.owner.Revoke(context.Background(), accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -282,7 +292,7 @@ func TestProductionCompositionSelectionAndPrivateGrantWithdrawal(t *testing.T) {
 			case "consumer close":
 				f.http.before = cancel
 			}
-			got := f.service.Infer(ctx, f.binding, f.input)
+			got := inferred(f.service, ctx, f.binding, f.input)
 			if got.Text != "" || f.publication.count != 0 {
 				t.Fatal("output under changed account/consent/delivery")
 			}
@@ -349,7 +359,7 @@ type compositionRefresh struct {
 	err     error
 }
 
-func (p *compositionRefresh) Refresh(ctx context.Context, r inference.RefreshRequest) (*inference.RefreshResult, error) {
+func (p *compositionRefresh) Refresh(ctx context.Context, r inference.RefreshInput) (*inference.RefreshResult, error) {
 	p.calls++
 	if _, ok := ctx.Deadline(); !ok {
 		p.t.Fatal("refresh IO context is unbounded")
@@ -405,7 +415,7 @@ func TestProductionCompositionRealCredentialRotationAndLostReply(t *testing.T) {
 			case "account changes during refresh":
 				provider.after = f.selected.change
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if provider.calls != 1 {
 				t.Fatal("rotation not one-shot")
 			}
@@ -419,7 +429,7 @@ func TestProductionCompositionRealCredentialRotationAndLostReply(t *testing.T) {
 			if stage == "lost rotation reply" && got.Code != inference.CredentialRefreshUnknown {
 				t.Fatal("refresh uncertainty collapsed")
 			}
-			_ = f.service.Infer(context.Background(), f.binding, f.input)
+			_ = inferred(f.service, context.Background(), f.binding, f.input)
 			if provider.calls != 1 || f.http.calls > 1 || f.publication.count > 1 {
 				t.Fatal("consumed operation replayed")
 			}
@@ -432,7 +442,7 @@ func TestProductionCompositionDeadlineBoundsSecretOwnerIO(t *testing.T) {
 	f.binding.DeadlineMillis = uint64(time.Now().Add(30 * time.Millisecond).UnixMilli())
 	_, store, provider := composedCredentialManager(t, f)
 	store.wait = true
-	got := f.service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(f.service, context.Background(), f.binding, f.input)
 	if got.State != inference.NotSent || provider.calls != 0 || f.http.calls != 0 || f.publication.count != 0 {
 		t.Fatal("expired secret read authorized IO")
 	}
@@ -449,11 +459,11 @@ func TestProductionCompositionPublicationClosesOrExpiresOperation(t *testing.T) 
 			} else {
 				f.publication.after = func() { f.clock.now = f.binding.DeadlineMillis }
 			}
-			got := f.service.Infer(ctx, f.binding, f.input)
+			got := inferred(f.service, ctx, f.binding, f.input)
 			if got.State != inference.Unknown || got.RemoteState != inference.Completed || got.Code != inference.PublicationUnknown || got.Text != "" || f.publication.count != 1 || f.http.calls != 1 {
 				t.Fatalf("publication lifetime uncertainty lost: %+v", got)
 			}
-			_ = f.service.Infer(ctx, f.binding, f.input)
+			_ = inferred(f.service, ctx, f.binding, f.input)
 			if f.publication.count != 1 || f.http.calls != 1 {
 				t.Fatal("late publication replayed")
 			}
@@ -516,7 +526,7 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				f.input = input
 				var err error
 				f.binding.Context.InputHash, err = inference.InputHash(intent.SHA256{}, input)
-				if err != nil || inference.ValidateRequest(inference.Request{Model: f.binding.Selection.Model, Input: input, DeadlineMillis: f.binding.DeadlineMillis}) != nil {
+				if err != nil || inference.ValidateRequest(inference.Dispatch{Model: f.binding.Selection.Model, Input: input, DeadlineMillis: f.binding.DeadlineMillis}) != nil {
 					t.Fatal("counterexample does not pass app structural validation")
 				}
 				var credentials inference.Credentials = f.credentials
@@ -531,7 +541,7 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got := service.Infer(context.Background(), f.binding, input)
+				got := inferred(service, context.Background(), f.binding, input)
 				writes, refreshes := 0, 0
 				if refresh {
 					writes, refreshes = store.writes, provider.calls

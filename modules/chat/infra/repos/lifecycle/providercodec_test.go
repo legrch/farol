@@ -78,11 +78,11 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 		t.Fatal(err)
 	}
 	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := s.PrepareNext(ctx, 100)
+	prepared, err := prepareOn(s, ctx, 100)
 	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderHome || prepared.ConversationID != "" {
 		t.Fatal("new conversation did not prepare exact home", prepared, err)
 	}
@@ -142,11 +142,11 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 	completeCodecConversation(t, first)
 	input.Binding.OperationID, input.Binding.TurnID = "follow-operation", "follow-turn"
 	input.Binding.TurnGeneration++
-	second, err := s.FollowConversation(ctx, first, input)
+	second, err := followOn(s, ctx, first, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := s.PrepareNext(ctx, 100)
+	prepared, err := prepareOn(s, ctx, 100)
 	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderBound || prepared.ConversationID != codecProviderCID {
 		t.Fatal("followup lost adopted CID", prepared, err)
 	}

@@ -10,9 +10,9 @@ func TestIdentityPreservesCanonicalResolveBytes(t *testing.T) {
 	d := &decoder{p: fixture()}
 	hash := goodDigest()
 	s := New(d, hash, []string{"codex"})
-	resolved := s.Resolve(nil, nil)
+	resolved := resolved(s, nil, nil)
 	before := string(hash.input)
-	identity := s.Identity(nil)
+	identity := identified(s, nil)
 	if identity.Status != Ready || identity.ConfigSHA256 != resolved.ConfigSHA256 || string(hash.input) != before {
 		t.Fatalf("canonical identity changed: %+v", identity)
 	}
@@ -29,7 +29,7 @@ func TestIdentityPreservesCanonicalResolveBytes(t *testing.T) {
 		delete(d.p.Harnesses, "codex")
 		d.p.DefaultHarness = "future"
 		digest := goodDigest()
-		got := New(d, digest, supported).Identity(nil)
+		got := identified(New(d, digest, supported), nil)
 		if got.Status != Ready || !strings.Contains(string(digest.input), "fixture/future") || d.requestCalls != 0 {
 			t.Fatalf("no-codex identity: %+v", got)
 		}
@@ -52,18 +52,18 @@ func TestIdentityClassesAndUnavailable(t *testing.T) {
 			if tc.name == "semantic invalid" {
 				tc.d.p.DefaultHarness = "absent"
 			}
-			got := New(tc.d, tc.digest, nil).Identity(nil)
+			got := identified(New(tc.d, tc.digest, nil), nil)
 			if got.Status != tc.want || got.ConfigSHA256 != "" {
 				t.Fatalf("%+v", got)
 			}
 		})
 	}
 	for _, s := range []*Service{nil, New(nil, nil, nil), New(&decoder{p: fixture()}, nil, nil)} {
-		if got := s.Identity(nil); got.Status != Unavailable {
+		if got := identified(s, nil); got.Status != Unavailable {
 			t.Fatalf("%+v", got)
 		}
 	}
-	if got := New(&decoder{p: fixture()}, goodDigest(), nil).Identity(make([]byte, MaxPolicyBytes+1)); got.Status != ConfigInvalid {
+	if got := identified(New(&decoder{p: fixture()}, goodDigest(), nil), make([]byte, MaxPolicyBytes+1)); got.Status != ConfigInvalid {
 		t.Fatal(got)
 	}
 }

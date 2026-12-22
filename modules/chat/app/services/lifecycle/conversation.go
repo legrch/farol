@@ -33,10 +33,34 @@ var _ port.ConversationOwner = (*Conversation)(nil)
 
 type observationKey struct{}
 
-func (s *Service) CreateConversation(ctx context.Context, input port.ConversationInput) (*Conversation, error) {
-	return s.createConversation(ctx, input, port.ConversationTarget{Mode: port.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, nil)
+// CreateConversationCommand is the first turn of a new saved conversation.
+type CreateConversationCommand struct{ Input port.ConversationInput }
+
+// CreateConversationResult accompanies an error too: a turn that was admitted
+// but not queued stays owned by its caller.
+type CreateConversationResult struct{ Conversation *Conversation }
+
+func (s *Service) CreateConversation(ctx context.Context, cmd CreateConversationCommand) (*CreateConversationResult, error) {
+	input := cmd.Input
+	c, err := s.createConversation(ctx, input, port.ConversationTarget{Mode: port.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}, nil, nil)
+	if c == nil {
+		return nil, err
+	}
+	return &CreateConversationResult{Conversation: c}, err
 }
-func (s *Service) FollowConversation(ctx context.Context, previous *Conversation, input port.ConversationInput) (*Conversation, error) {
+
+// FollowConversationCommand is the next turn after a settled one.
+type FollowConversationCommand struct {
+	Previous *Conversation
+	Input    port.ConversationInput
+}
+
+// FollowConversationResult accompanies an error too: a turn that was admitted
+// but not queued stays owned by its caller.
+type FollowConversationResult struct{ Conversation *Conversation }
+
+func (s *Service) FollowConversation(ctx context.Context, cmd FollowConversationCommand) (*FollowConversationResult, error) {
+	previous, input := cmd.Previous, cmd.Input
 	if s == nil || ctx == nil || previous == nil || previous.owner != s || previous.handle == nil {
 		return nil, Invalid
 	}
@@ -60,7 +84,11 @@ func (s *Service) FollowConversation(ctx context.Context, previous *Conversation
 	target := port.ConversationTarget{Mode: port.OwnedSaved, Required: input.Required, ConversationID: previous.providerID, Selection: input.Selection, PreviousUserTurnID: h.output.UserID, PreviousReplyID: h.output.ReplyID, Resolution: input.Resolution}
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
-	return s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
+	c, err := s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
+	if c == nil {
+		return nil, err
+	}
+	return &FollowConversationResult{Conversation: c}, err
 }
 
 // followSettled reads prerequisites under the owning gate. Follow keeps its
@@ -119,7 +147,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input port.Convers
 	if err := retained.current(ctx); err != nil {
 		return c, err
 	}
-	_, err = s.Apply(ctx, h, Change{Action: Enqueue})
+	_, err = s.transition(ctx, h, Change{Action: Enqueue})
 	if err != nil {
 		return c, err
 	}
@@ -166,10 +194,11 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
-	view, err := s.Send(context.WithValue(ctx, observationKey{}, h), h, prompt, deadline, h.fixed.OperationID)
+	sent, err := s.Send(context.WithValue(ctx, observationKey{}, h), SendCommand{Admission: h, Prompt: prompt, DeadlineMillis: deadline, FailureResultID: h.fixed.OperationID})
 	if err != nil {
 		return err
 	}
+	view := sent.Turn
 	if view.HasResult {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
@@ -186,7 +215,7 @@ func (c *Conversation) Cancel(ctx context.Context) error {
 	if c == nil || c.owner == nil || c.handle == nil {
 		return Invalid
 	}
-	_, err := c.owner.Cancel(ctx, c.handle, c.handle.fixed.OperationID)
+	_, err := c.owner.Cancel(ctx, CancelCommand{Admission: c.handle, ResultID: c.handle.fixed.OperationID})
 	return err
 }
 
@@ -251,7 +280,7 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 		return Invalid
 	}
 	s, h := c.owner, c.handle
-	view, err := s.Apply(ctx, h, Change{Action: Acknowledge, ResultID: resultID})
+	view, err := s.transition(ctx, h, Change{Action: Acknowledge, ResultID: resultID})
 	if err != nil {
 		return err
 	}
@@ -267,7 +296,7 @@ func (s *Service) releaseIfReady(ctx context.Context, h *Handle, view turn.Snaps
 	if released {
 		return nil
 	}
-	_, err := s.Apply(ctx, h, Change{Action: Release, Reservation: view.Reservation})
+	_, err := s.transition(ctx, h, Change{Action: Release, Reservation: view.Reservation})
 	return err
 }
 
@@ -328,7 +357,7 @@ func (c *Conversation) Resume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.Apply(ctx, h, Change{Action: Resume, Binding: view.Binding})
+	_, err = s.transition(ctx, h, Change{Action: Resume, Binding: view.Binding})
 	return err
 }
 

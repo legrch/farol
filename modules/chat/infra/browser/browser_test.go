@@ -448,11 +448,11 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 		t.Run(map[bool]string{false: "followup", true: "lost-send"}[lost], func(t *testing.T) {
 			s, e, r, i := serviceFixture(t)
 			ctx := context.Background()
-			c, err := s.CreateConversation(ctx, i)
+			c, err := createOn(s, ctx, i)
 			if err != nil {
 				t.Fatal(err)
 			}
-			binding, err := s.PrepareNext(ctx, deadline)
+			binding, err := prepareOn(s, ctx, deadline)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -492,11 +492,11 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 			nextInput.Binding.TurnID = "turn-2"
 			nextInput.Binding.OperationID = "operation-2"
 			nextInput.Binding.TurnGeneration++
-			next, err := s.FollowConversation(ctx, c, nextInput)
+			next, err := followOn(s, ctx, c, nextInput)
 			if err != nil {
 				t.Fatal(err)
 			}
-			nextBinding, err := s.PrepareNext(ctx, deadline)
+			nextBinding, err := prepareOn(s, ctx, deadline)
 			if err != nil || nextBinding.ConversationID != "conversation" || binding.ConversationID != "" || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
 				t.Fatalf("next=%+v %v", nextBinding, err)
 			}
@@ -631,10 +631,11 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			grant, err := owner.Approve(context.Background(), "explicit-approval", 0, approved)
+			minted, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "explicit-approval", ExpectedRevision: 0, Observation: approved})
 			if err != nil {
 				t.Fatal(err)
 			}
+			grant := minted.Grant
 			snapshot := browserport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
 			if variant == "changed" {
 				snapshot.PrincipalKey = strings.Repeat("d", 64)
@@ -686,4 +687,28 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			}
 		})
 	}
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
 }

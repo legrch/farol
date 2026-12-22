@@ -1,6 +1,7 @@
 package modelpolicy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,21 @@ import (
 
 // Synthetic configured values prove policy only, never native harness support,
 // catalogue availability, entitlement, permission or provider execution.
+func resolved(s *Service, config, selection []byte) ResolveResult {
+	out, err := s.Resolve(context.Background(), ResolveQuery{Config: config, Selection: selection})
+	if err != nil {
+		panic(err)
+	}
+	return *out
+}
+func identified(s *Service, config []byte) IdentityResult {
+	out, err := s.Identity(context.Background(), IdentityQuery{Config: config})
+	if err != nil {
+		panic(err)
+	}
+	return *out
+}
+
 func ptr(s string) *string { return &s }
 func fixture() *port.TaskModelPolicy {
 	return &port.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]port.TaskModelHarness{
@@ -77,7 +93,7 @@ func TestStatusOrdering(t *testing.T) {
 			d := &decoder{p: fixture()}
 			tc.edit(d)
 			digest := goodDigest()
-			got := New(d, digest, []string{"codex"}).Resolve(nil, nil)
+			got := resolved(New(d, digest, []string{"codex"}), nil, nil)
 			if got.Status != tc.want || d.requestCalls != tc.requests || d.policyCalls != 1 {
 				t.Fatalf("got %+v; decoder calls %d/%d", got, d.policyCalls, d.requestCalls)
 			}
@@ -105,7 +121,7 @@ func TestSelectionValues(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &decoder{p: fixture(), r: tc.request}
-			r := New(d, goodDigest(), []string{"codex"}).Resolve(nil, nil)
+			r := resolved(New(d, goodDigest(), []string{"codex"}), nil, nil)
 			if r.Status != Ready || r.Selection.Harness != "codex" || r.Selection.ModelAlias != tc.alias || r.Selection.Model != tc.model || (r.Selection.Effort == nil) != (tc.effort == nil) {
 				t.Fatalf("got %+v", r)
 			}
@@ -117,7 +133,7 @@ func TestSelectionValues(t *testing.T) {
 	// An explicit supported choice can bypass an unsupported configured default.
 	d := &decoder{p: fixture(), r: port.TaskModelPolicyRequest{Harness: ptr("codex")}}
 	d.p.DefaultHarness = "future"
-	if got := New(d, goodDigest(), []string{"codex"}).Resolve(nil, nil); got.Status != Ready {
+	if got := resolved(New(d, goodDigest(), []string{"codex"}), nil, nil); got.Status != Ready {
 		t.Fatal(got)
 	}
 }
@@ -160,7 +176,7 @@ func TestPolicyValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := fixture()
 			tc.edit(p)
-			if r := New(&decoder{p: p}, goodDigest(), []string{"codex"}).Resolve(nil, nil); r.Status != ConfigInvalid {
+			if r := resolved(New(&decoder{p: p}, goodDigest(), []string{"codex"}), nil, nil); r.Status != ConfigInvalid {
 				t.Fatal(r)
 			}
 		})
@@ -208,20 +224,20 @@ func TestExactASCIILimits(t *testing.T) {
 
 func TestDependenciesAndDigestFailures(t *testing.T) {
 	for _, svc := range []*Service{nil, New(nil, goodDigest(), nil), New(&decoder{p: fixture()}, nil, []string{"codex"})} {
-		if r := svc.Resolve(nil, nil); r.Status != Unavailable || r.Selection != nil {
+		if r := resolved(svc, nil, nil); r.Status != Unavailable || r.Selection != nil {
 			t.Fatal(r)
 		}
 	}
 	for _, value := range []string{"", strings.Repeat("A", 64), strings.Repeat("a", 63), strings.Repeat("a", 65), strings.Repeat("g", 64)} {
-		if r := New(&decoder{p: fixture()}, &digester{value: value}, []string{"codex"}).Resolve(nil, nil); r.Status != Unavailable {
+		if r := resolved(New(&decoder{p: fixture()}, &digester{value: value}, []string{"codex"}), nil, nil); r.Status != Unavailable {
 			t.Fatal(r)
 		}
 	}
-	if r := New(&decoder{p: fixture()}, &digester{err: errors.New("failure")}, []string{"codex"}).Resolve(nil, nil); r.Status != Unavailable {
+	if r := resolved(New(&decoder{p: fixture()}, &digester{err: errors.New("failure")}, []string{"codex"}), nil, nil); r.Status != Unavailable {
 		t.Fatal(r)
 	}
 	// Missing digester cannot override an earlier policy refusal.
-	if r := New(&decoder{}, nil, nil).Resolve(nil, nil); r.Status != ConfigMissing {
+	if r := resolved(New(&decoder{}, nil, nil), nil, nil); r.Status != ConfigMissing {
 		t.Fatal(r)
 	}
 }
@@ -229,17 +245,17 @@ func TestDependenciesAndDigestFailures(t *testing.T) {
 func TestWireBoundsAndOrdering(t *testing.T) {
 	d := &decoder{p: fixture()}
 	s := New(d, goodDigest(), []string{"codex"})
-	if r := s.Resolve(make([]byte, MaxPolicyBytes+1), nil); r.Status != ConfigInvalid || d.policyCalls != 0 {
+	if r := resolved(s, make([]byte, MaxPolicyBytes+1), nil); r.Status != ConfigInvalid || d.policyCalls != 0 {
 		t.Fatal(r)
 	}
-	if r := s.Resolve(make([]byte, MaxPolicyBytes), make([]byte, MaxSelectionBytes+1)); r.Status != SelectionInvalid || d.policyCalls != 1 || d.requestCalls != 0 {
+	if r := resolved(s, make([]byte, MaxPolicyBytes), make([]byte, MaxSelectionBytes+1)); r.Status != SelectionInvalid || d.policyCalls != 1 || d.requestCalls != 0 {
 		t.Fatal(r)
 	}
-	if r := s.Resolve(nil, make([]byte, MaxSelectionBytes)); r.Status != Ready {
+	if r := resolved(s, nil, make([]byte, MaxSelectionBytes)); r.Status != Ready {
 		t.Fatal(r)
 	}
 	d.p = nil
-	if r := s.Resolve(nil, make([]byte, MaxSelectionBytes+1)); r.Status != ConfigMissing {
+	if r := resolved(s, nil, make([]byte, MaxSelectionBytes+1)); r.Status != ConfigMissing {
 		t.Fatal(r)
 	}
 }
@@ -251,7 +267,7 @@ func TestIndependentInputsAndReturns(t *testing.T) {
 	supported := []string{"codex"}
 	s := New(d, goodDigest(), supported)
 	supported[0] = "future"
-	first := s.Resolve(nil, nil)
+	first := resolved(s, nil, nil)
 	if first.Status != Ready {
 		t.Fatal(first)
 	}
@@ -260,16 +276,16 @@ func TestIndependentInputsAndReturns(t *testing.T) {
 	if *first.Selection.Effort != "explicit" {
 		t.Fatal("retained request pointer")
 	}
-	second := s.Resolve(nil, nil)
+	second := resolved(s, nil, nil)
 	*second.Selection.Effort = "caller"
 	second.Selection.Model = "caller"
-	third := s.Resolve(nil, nil)
+	third := resolved(s, nil, nil)
 	if third.Selection.Model != "fixture/small" || *third.Selection.Effort != "changed" || *first.Selection.Effort != "explicit" {
 		t.Fatal("shared return state")
 	}
 	// Without a request override, default-effort pointers are copied too.
 	d.r = port.TaskModelPolicyRequest{}
-	resolvedDefault := s.Resolve(nil, nil)
+	resolvedDefault := resolved(s, nil, nil)
 	*p.Harnesses["codex"].Models["small"].DefaultEffort = "later"
 	if *resolvedDefault.Selection.Effort != "changed" {
 		t.Fatal("retained default pointer")
@@ -293,7 +309,7 @@ func TestConcurrentResolve(t *testing.T) {
 	for range 32 {
 		wg.Go(func() {
 			for range 50 {
-				r := s.Resolve(nil, nil)
+				r := resolved(s, nil, nil)
 				if r.Status != Ready || *r.Selection.Effort != "medium" {
 					t.Error(r)
 					return

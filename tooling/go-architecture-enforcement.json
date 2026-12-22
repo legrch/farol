@@ -11,7 +11,7 @@
     "GO_BOOT_TEST": [],
     "GO_BOOT_FILE": [],
     "GO_BOOT_LOGIC": [],
-    "GO_OPERATION_SHAPE": [],
+    "GO_OPERATION_SHAPE": ["task"],
     "GO_CAPABILITY_DIRECTION": [],
     "GO_INFRA_SERVICE": [],
     "GO_DTO_ALIAS": ["command"]
@@ -1300,68 +1300,8 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/accountapproval/policy.go",
-      "detail": "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/accountapproval/policy.go",
-      "detail": "Service.Revision must take (context.Context, RevisionCommand or RevisionQuery) and return (*RevisionResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/accountapproval/policy.go",
-      "detail": "Service.Revoke must take (context.Context, RevokeCommand or RevokeQuery) and return (*RevokeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/chat/app/services/admission/service.go",
       "detail": "Service.WithCurrent must take (context.Context, WithCurrentCommand or WithCurrentQuery) and return (*WithCurrentResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/materialize.go",
-      "detail": "Service.Materialize must take (context.Context, MaterializeCommand or MaterializeQuery) and return (*MaterializeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/plan.go",
-      "detail": "Service.MaterializePlan must take (context.Context, MaterializePlanCommand or MaterializePlanQuery) and return (*MaterializePlanResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/port.go",
-      "detail": "Application type PublishRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/port.go",
-      "detail": "Application type SummaryRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Service.AddSummary must take (context.Context, AddSummaryCommand or AddSummaryQuery) and return (*AddSummaryResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Service.Prepare must take (context.Context, PrepareCommand or PrepareQuery) and return (*PrepareResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Service.Publish must take (context.Context, PublishCommand or PublishQuery) and return (*PublishResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Service.Recover must take (context.Context, RecoverCommand or RecoverQuery) and return (*RecoverResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/contextcheckpoint/service.go",
-      "detail": "Service.Window must take (context.Context, WindowCommand or WindowQuery) and return (*WindowResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -1385,58 +1325,8 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/inference/credentials.go",
-      "detail": "Application type RefreshRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/inference/service.go",
-      "detail": "Service.Infer must take (context.Context, InferCommand or InferQuery) and return (*InferResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/inference/types.go",
-      "detail": "Application type Request uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/chat/app/services/lifecycle/authority.go",
       "detail": "Service.CreateConversationAuthorized must take (context.Context, CreateConversationAuthorizedCommand or CreateConversationAuthorizedQuery) and return (*CreateConversationAuthorizedResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/browser.go",
-      "detail": "Service.PrepareNext must take (context.Context, PrepareNextCommand or PrepareNextQuery) and return (*PrepareNextResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/browser.go",
-      "detail": "Service.PreparedOwner must take (context.Context, PreparedOwnerCommand or PreparedOwnerQuery) and return (*PreparedOwnerResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/browser.go",
-      "detail": "Service.Send must take (context.Context, SendCommand or SendQuery) and return (*SendResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "Service.CreateConversation must take (context.Context, CreateConversationCommand or CreateConversationQuery) and return (*CreateConversationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "Service.FollowConversation must take (context.Context, FollowConversationCommand or FollowConversationQuery) and return (*FollowConversationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/intent.go",
-      "detail": "Service.PromoteConversation must take (context.Context, PromoteConversationCommand or PromoteConversationQuery) and return (*PromoteConversationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/intent.go",
-      "detail": "Service.WithdrawReadIntent must take (context.Context, WithdrawReadIntentCommand or WithdrawReadIntentQuery) and return (*WithdrawReadIntentResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -1446,32 +1336,7 @@
     {
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/chat/app/services/lifecycle/retirement.go",
-      "detail": "Service.FreezeAdmissions must take (context.Context, FreezeAdmissionsCommand or FreezeAdmissionsQuery) and return (*FreezeAdmissionsResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/retirement.go",
       "detail": "Service.Retire must take (context.Context, RetireCommand or RetireQuery) and return (*RetireResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/service.go",
-      "detail": "Service.Admit must take (context.Context, AdmitCommand or AdmitQuery) and return (*AdmitResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/service.go",
-      "detail": "Service.Apply must take (context.Context, ApplyCommand or ApplyQuery) and return (*ApplyResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/service.go",
-      "detail": "Service.Cancel must take (context.Context, CancelCommand or CancelQuery) and return (*CancelResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/service.go",
-      "detail": "Service.Finish must take (context.Context, FinishCommand or FinishQuery) and return (*FinishResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",
@@ -1487,31 +1352,6 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/terminal.go",
       "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/currentsettings/compare.go",
-      "detail": "Service.Compare must take (context.Context, CompareCommand or CompareQuery) and return (*CompareResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/currentsource/service.go",
-      "detail": "Service.Resolve must take (context.Context, ResolveCommand or ResolveQuery) and return (*ResolveResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/modelpolicy/catalogue.go",
-      "detail": "Service.Describe must take (context.Context, DescribeCommand or DescribeQuery) and return (*DescribeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/modelpolicy/identity.go",
-      "detail": "Service.Identity must take (context.Context, IdentityCommand or IdentityQuery) and return (*IdentityResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/task/app/services/modelpolicy/policy.go",
-      "detail": "Service.Resolve must take (context.Context, ResolveCommand or ResolveQuery) and return (*ResolveResult, error)"
     },
     {
       "code": "GO_PACKAGE_DIR",

@@ -36,7 +36,10 @@ func (d *decoder) Decode(raw []byte) (port.TaskCurrentSettingsFacts, error) {
 type identityPolicy struct{ service *modelpolicy.Service }
 
 func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
-	identity := p.service.Identity(raw)
+	identity, err := p.service.Identity(context.Background(), modelpolicy.IdentityQuery{Config: raw})
+	if err != nil {
+		return port.TaskSettingsPolicyIdentity{}, err
+	}
 	switch identity.Status {
 	case modelpolicy.Ready:
 		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil

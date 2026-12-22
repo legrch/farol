@@ -236,12 +236,12 @@ func TestRelayRequiresPreparedAcceptedRunningToolsEnabledOwner(t *testing.T) {
 				i.Selection.ConnectorGrantID = ""
 				i.Required.Connector = false
 			}
-			c, err := s.CreateConversation(context.Background(), i)
+			c, err := createOn(s, context.Background(), i)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if phase != "pending" {
-				if _, err := s.PrepareNext(context.Background(), 100); err != nil {
+				if _, err := prepareOn(s, context.Background(), 100); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -266,7 +266,7 @@ func TestRelayRequiresPreparedAcceptedRunningToolsEnabledOwner(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "frozen":
-				if err := s.FreezeAdmissions(context.Background()); err != nil {
+				if err := freezeOn(s, context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			case "unknown":
@@ -450,7 +450,7 @@ func TestRelayCancelledContextClosedOwnerAndRetirementRefuse(t *testing.T) {
 	t.Run("retirement", func(t *testing.T) {
 		s, c, _, _, _, correlation := relayRunning(t)
 		call := relayBegin(t, c, correlation)
-		if err := s.FreezeAdmissions(context.Background()); err != nil {
+		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.retirementTurns(); err == nil {

@@ -81,9 +81,20 @@ func reference(source contextbudget.Source, d Digester) (contextbudget.SourceRef
 	return contextbudget.SourceRef{Binding: source.Binding, Revision: source.Revision, FirstSequence: first.Sequence, LastSequence: last.Sequence, FirstEventID: first.ID, LastEventID: last.ID, SHA256: digest}, nil
 }
 
+// PrepareCommand names the owner-issued identities of one selection.
+type PrepareCommand struct {
+	Binding                   contextbudget.Binding
+	CheckpointID, OperationID string
+	Policy                    contextbudget.Policy
+}
+
+// PrepareResult holds the retained plan; only its own service accepts it.
+type PrepareResult struct{ Prepared *Prepared }
+
 // Prepare performs no summary, provider dispatch or storage effect. Source
 // reads and current checks run outside the service gate. IDs come from the owner.
-func (s *Service) Prepare(ctx context.Context, b contextbudget.Binding, id, operation string, p contextbudget.Policy) (*Prepared, error) {
+func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+	b, id, operation, p := cmd.Binding, cmd.CheckpointID, cmd.OperationID, cmd.Policy
 	if s == nil || ctx == nil || ctx.Err() != nil || !b.Valid() || !opaque.Valid(id) || !opaque.Valid(operation) || !p.Valid() {
 		return nil, Invalid
 	}
@@ -147,7 +158,7 @@ func (s *Service) Prepare(ctx context.Context, b contextbudget.Binding, id, oper
 	s.preparedBytes += len(encoded)
 	s.operations[operation] = prepared
 	s.deps.Gate.Unlock()
-	return prepared, nil
+	return &PrepareResult{Prepared: prepared}, nil
 }
 func (s *Service) capture(p *Prepared) (contextbudget.Window, error) {
 	if p == nil || p.owner != s || s.operations[p.operation] != p {
@@ -156,28 +167,43 @@ func (s *Service) capture(p *Prepared) (contextbudget.Window, error) {
 	return cloneWindow(p.window), nil
 }
 
+// WindowQuery names one retained plan.
+type WindowQuery struct{ Prepared *Prepared }
+
+type WindowResult struct{ Window contextbudget.Window }
+
 // Window exposes an independent value. Editing it cannot change a publish plan.
-func (s *Service) Window(ctx context.Context, p *Prepared) (contextbudget.Window, error) {
+func (s *Service) Window(ctx context.Context, query WindowQuery) (*WindowResult, error) {
+	p := query.Prepared
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return contextbudget.Window{}, Invalid
+		return nil, Invalid
 	}
 	s.deps.Gate.Lock()
 	w, err := s.capture(p)
 	s.deps.Gate.Unlock()
 	if err != nil {
-		return contextbudget.Window{}, err
+		return nil, err
 	}
 	if s.deps.Source.Check(ctx, w.Source) != nil || ctx.Err() != nil {
-		return contextbudget.Window{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
-	return w, nil
+	return &WindowResult{Window: w}, nil
 }
+
+// AddSummaryCommand asks for one summary of a retained plan.
+type AddSummaryCommand struct {
+	Prepared      *Prepared
+	PromptVersion string
+}
+
+type AddSummaryResult struct{}
 
 // AddSummary is optional and one-shot per original operation, including errors.
 // Safe original context remains available after invalid/interrupted summaries.
-func (s *Service) AddSummary(ctx context.Context, p *Prepared, version string) error {
+func (s *Service) AddSummary(ctx context.Context, cmd AddSummaryCommand) (*AddSummaryResult, error) {
+	p, version := cmd.Prepared, cmd.PromptVersion
 	if s == nil || ctx == nil || ctx.Err() != nil || !opaque.Valid(version) || s.deps.Summary == nil {
-		return Invalid
+		return nil, Invalid
 	}
 	s.deps.Gate.Lock()
 	w, err := s.capture(p)
@@ -189,45 +215,51 @@ func (s *Service) AddSummary(ctx context.Context, p *Prepared, version string) e
 	}
 	s.deps.Gate.Unlock()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if s.deps.Source.Check(ctx, w.Source) != nil || ctx.Err() != nil {
-		return contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
-	summary, err := s.deps.Summary.Summarize(ctx, SummaryRequest{p.id, p.operation, w.Source, version, append([]contextbudget.Event{}, w.Events...)})
+	summary, err := s.deps.Summary.Summarize(ctx, SummaryInput{p.id, p.operation, w.Source, version, append([]contextbudget.Event{}, w.Events...)})
 	if err != nil || summary == nil {
-		return SummaryFailed
+		return nil, SummaryFailed
 	}
 	returnedSummary := *summary
 	if ctx.Err() != nil || s.deps.Source.Check(ctx, w.Source) != nil {
-		return contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
 	if returnedSummary.PromptVersion != version {
-		return SummaryFailed
+		return nil, SummaryFailed
 	}
 	next, err := contextbudget.WithSummary(w, returnedSummary, p.policy, s.deps.Estimator)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if p.publishing || p.unknown || p.publication != nil || p.publishFailure != nil {
-		return Conflict
+		return nil, Conflict
 	}
 	before, _ := json.Marshal(p.window)
 	after, _ := json.Marshal(next)
 	delta := len(after) - len(before)
 	if len(after) > MaxCheckpointBytes || delta > MaxPreparedBytes-s.preparedBytes {
-		return Capacity
+		return nil, Capacity
 	}
 	s.preparedBytes += delta
 	p.window = next
-	return nil
+	return &AddSummaryResult{}, nil
 }
+
+// PublishCommand names the retained plan to publish.
+type PublishCommand struct{ Prepared *Prepared }
+
+type PublishResult struct{ Publication Publication }
 
 // Publish calls the accepted storage owner once. Errors, nil/mismatched receipts
 // or loss of the current source after IO retain UNKNOWN, never a retry or ACK.
-func (s *Service) Publish(ctx context.Context, p *Prepared) (*Publication, error) {
+func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
+	p := cmd.Prepared
 	if s == nil || ctx == nil || ctx.Err() != nil || s.deps.Store == nil {
 		return nil, Invalid
 	}
@@ -248,7 +280,7 @@ func (s *Service) Publish(ctx context.Context, p *Prepared) (*Publication, error
 		if s.deps.Source.Check(ctx, w.Source) != nil || ctx.Err() != nil {
 			return nil, contextbudget.Stale
 		}
-		return &copy, nil
+		return &PublishResult{Publication: copy}, nil
 	}
 	if err == nil {
 		p.publishing = true
@@ -272,7 +304,7 @@ func (s *Service) Publish(ctx context.Context, p *Prepared) (*Publication, error
 	if err != nil || !contextbudget.Digest(digest) {
 		return nil, s.notPublished(p, Invalid)
 	}
-	receipt, err := s.deps.Store.Publish(ctx, PublishRequest{checkpoint, w.Source, digest})
+	receipt, err := s.deps.Store.Publish(ctx, Intent{checkpoint, w.Source, digest})
 	if errors.Is(err, PublishRefused) && receipt == nil {
 		return nil, s.notPublished(p, PublishRefused)
 	}
@@ -288,8 +320,7 @@ func (s *Service) Publish(ctx context.Context, p *Prepared) (*Publication, error
 	defer s.deps.Gate.Unlock()
 	p.publication = &retained
 	p.publishing = false
-	returned := retained
-	return &returned, nil
+	return &PublishResult{Publication: retained}, nil
 }
 func (s *Service) notPublished(p *Prepared, err error) error {
 	s.deps.Gate.Lock()
@@ -306,50 +337,60 @@ func (s *Service) uncertain(p *Prepared) error {
 	return PublicationUnknown
 }
 
+// RecoverQuery names one published operation and the policy to recompute with.
+type RecoverQuery struct {
+	Binding                   contextbudget.Binding
+	CheckpointID, OperationID string
+	Policy                    contextbudget.Policy
+}
+
+type RecoverResult struct{ Window contextbudget.Window }
+
 // Recover observes only. It verifies the stored digest, reloads original source,
 // and recomputes the selected window. It cannot republish or restore authority.
-func (s *Service) Recover(ctx context.Context, b contextbudget.Binding, id, operation string, p contextbudget.Policy) (contextbudget.Window, error) {
+func (s *Service) Recover(ctx context.Context, query RecoverQuery) (*RecoverResult, error) {
+	b, id, operation, p := query.Binding, query.CheckpointID, query.OperationID, query.Policy
 	if s == nil || ctx == nil || ctx.Err() != nil || s.deps.Store == nil || !b.Valid() || !opaque.Valid(id) || !opaque.Valid(operation) || !p.Valid() {
-		return contextbudget.Window{}, Invalid
+		return nil, Invalid
 	}
 	saved, err := s.deps.Store.Observe(ctx, id, operation)
 	if err != nil || saved == nil {
-		return contextbudget.Window{}, Unavailable
+		return nil, Unavailable
 	}
 	if !opaque.Valid(saved.Checkpoint.ID) || !opaque.Valid(saved.Checkpoint.OperationID) || !contextbudget.Digest(saved.SHA256) || !saved.Expected.Valid() || !boundedWindow(saved.Checkpoint.Window) {
-		return contextbudget.Window{}, Invalid
+		return nil, Invalid
 	}
 	// Take independent bytes before further external calls.
 	copy := *saved
 	copy.Checkpoint.Window = cloneWindow(saved.Checkpoint.Window)
 	if copy.Checkpoint.ID != id || copy.Checkpoint.OperationID != operation || copy.Expected != copy.Checkpoint.Window.Source || copy.Expected.Binding != b {
-		return contextbudget.Window{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
 	raw, err := json.Marshal(copy.Checkpoint)
 	if err != nil || len(raw) > MaxCheckpointBytes {
-		return contextbudget.Window{}, Invalid
+		return nil, Invalid
 	}
 	digest, err := s.deps.Digests.Digest(raw)
 	if err != nil || !contextbudget.Digest(digest) || digest != copy.SHA256 {
-		return contextbudget.Window{}, Invalid
+		return nil, Invalid
 	}
 	source, err := s.deps.Source.Read(ctx, b)
 	if err != nil {
-		return contextbudget.Window{}, Unavailable
+		return nil, Unavailable
 	}
 	ref, err := reference(source, s.deps.Digests)
 	if err != nil {
-		return contextbudget.Window{}, err
+		return nil, err
 	}
 	if ref != copy.Expected || ctx.Err() != nil || s.deps.Source.Check(ctx, ref) != nil {
-		return contextbudget.Window{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
 	w, err := contextbudget.Recover(copy.Checkpoint, source, ref, p, s.deps.Estimator)
 	if err != nil {
-		return contextbudget.Window{}, err
+		return nil, err
 	}
 	if ctx.Err() != nil || s.deps.Source.Check(ctx, ref) != nil {
-		return contextbudget.Window{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
-	return w, nil
+	return &RecoverResult{Window: w}, nil
 }

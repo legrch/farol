@@ -27,20 +27,20 @@ func TestActualStrictWirePreflightRejectsProducerJSONBeforeOwnerEffects(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			prepared, err := service.Prepare(context.Background(), f.source.value.Binding, "strict-checkpoint", "strict-operation", f.policy)
+			prepared, err := service.Prepare(context.Background(), cp.PrepareCommand{Binding: f.source.value.Binding, CheckpointID: "strict-checkpoint", OperationID: "strict-operation", Policy: f.policy})
 			if err != nil {
 				t.Fatal(err)
 			}
-			projection, err := service.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
+			projection, err := service.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: f.source.value.Binding})
 			if err != nil {
 				t.Fatal(err)
 			}
-			view, err := projection.View(context.Background())
+			view, err := projection.Plan.View(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
 			c := f.capture
-			c.Plan = projection
+			c.Plan = projection.Plan
 			s := c.Estimate.Snapshot()
 			s.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
 			c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, s.Observation, s.Estimate)
@@ -96,20 +96,20 @@ func TestRuntimePreservesOriginalInstructionWithoutInventingTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := service.Prepare(context.Background(), f.source.value.Binding, "instruction-checkpoint", "instruction-operation", f.policy)
+	prepared, err := service.Prepare(context.Background(), cp.PrepareCommand{Binding: f.source.value.Binding, CheckpointID: "instruction-checkpoint", OperationID: "instruction-operation", Policy: f.policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	projection, err := service.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
+	projection, err := service.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: f.source.value.Binding})
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := projection.View(context.Background())
+	view, err := projection.Plan.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := f.capture
-	c.Plan = projection
+	c.Plan = projection.Plan
 	s := c.Estimate.Snapshot()
 	s.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
 	c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, s.Observation, s.Estimate)

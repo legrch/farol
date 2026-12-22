@@ -3,6 +3,7 @@ package inference_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -15,6 +16,15 @@ import (
 type clock struct {
 	now     uint64
 	samples []uint64
+}
+
+// inferred keeps the outcome value shape; the operation never reports an error.
+func inferred(s *inference.Service, ctx context.Context, b inference.Binding, input []inference.InputItem) inference.Outcome {
+	out, err := s.Infer(ctx, inference.InferCommand{Binding: b, Input: input})
+	if err != nil || out == nil {
+		panic("inference without an outcome")
+	}
+	return out.Outcome
 }
 
 func (c *clock) NowMillis() uint64 {
@@ -68,20 +78,20 @@ func (c *credentials) Acquire(context.Context, inference.Selection) (inference.C
 
 type transport struct {
 	outcome   inference.Outcome
-	preflight func(inference.Request) error
+	preflight func(inference.Dispatch) error
 	after     func()
 	calls     int
-	request   inference.Request
+	request   inference.Dispatch
 }
 
-func (t *transport) Preflight(r inference.Request) error {
+func (t *transport) Preflight(r inference.Dispatch) error {
 	if t.preflight != nil {
 		return t.preflight(r)
 	}
 	return inference.ValidateRequest(r)
 }
 
-func (t *transport) Infer(ctx context.Context, c inference.Credential, r inference.Request) inference.Outcome {
+func (t *transport) Infer(ctx context.Context, c inference.Credential, r inference.Dispatch) inference.Outcome {
 	t.calls++
 	t.request = r
 	if t.after != nil {
@@ -96,10 +106,13 @@ type ledger struct {
 	reserveError, settleError error
 	afterReserve, afterSettle func()
 	stored                    inference.Outcome
+	binding                   inference.Binding
+	digest                    string
 }
 
 func (l *ledger) Reserve(ctx context.Context, b inference.Binding, digest string) (bool, error) {
 	l.reservations++
+	l.binding, l.digest = b, digest
 	if l.reserveError != nil {
 		return false, l.reserveError
 	}
@@ -166,11 +179,11 @@ func newFixture(t *testing.T) *fixture {
 
 func TestSelectedSummaryPublishesOnlyFinalOnceAndJournalContainsNoText(t *testing.T) {
 	f := newFixture(t)
-	got := f.service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(f.service, context.Background(), f.binding, f.input)
 	if got.State != inference.Completed || got.Text != "Controlled summary." || f.publication.calls != 1 || f.transport.calls != 1 || f.ledger.stored.Text != "" || f.transport.request.Model != f.binding.Selection.Model || f.transport.request.DeadlineMillis != f.binding.DeadlineMillis {
 		t.Fatalf("unexpected completion: %+v", got)
 	}
-	if again := f.service.Infer(context.Background(), f.binding, f.input); again.Code != inference.AlreadyReserved || f.transport.calls != 1 || f.publication.calls != 1 {
+	if again := inferred(f.service, context.Background(), f.binding, f.input); again.Code != inference.AlreadyReserved || f.transport.calls != 1 || f.publication.calls != 1 {
 		t.Fatal("consumed operation redispatched")
 	}
 }
@@ -192,7 +205,7 @@ func TestWithdrawalAroundEachIOPreventsSendOrDisclosure(t *testing.T) {
 			case "settle":
 				f.ledger.afterSettle = withdraw
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if got.Text != "" || f.publication.calls != 0 {
 				t.Fatal("withdrawn output published")
 			}
@@ -211,7 +224,7 @@ func TestRefusalBeforeWriteAndConsumerCloseAfterIORemainDistinct(t *testing.T) {
 	t.Run("deadline", func(t *testing.T) {
 		f := newFixture(t)
 		f.c.now = 100
-		got := f.service.Infer(context.Background(), f.binding, f.input)
+		got := inferred(f.service, context.Background(), f.binding, f.input)
 		if got.State != inference.NotSent || f.transport.calls != 0 || f.ledger.reservations != 0 {
 			t.Fatal("expired dispatch")
 		}
@@ -220,7 +233,7 @@ func TestRefusalBeforeWriteAndConsumerCloseAfterIORemainDistinct(t *testing.T) {
 		f := newFixture(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		f.transport.after = cancel
-		got := f.service.Infer(ctx, f.binding, f.input)
+		got := inferred(f.service, ctx, f.binding, f.input)
 		if got.State != inference.Suppressed || got.RemoteState != inference.Completed || f.publication.calls != 0 || f.transport.calls != 1 {
 			t.Fatal("local disconnect changed remote outcome")
 		}
@@ -228,7 +241,7 @@ func TestRefusalBeforeWriteAndConsumerCloseAfterIORemainDistinct(t *testing.T) {
 	t.Run("expired during IO", func(t *testing.T) {
 		f := newFixture(t)
 		f.transport.after = func() { f.c.now = 100 }
-		got := f.service.Infer(context.Background(), f.binding, f.input)
+		got := inferred(f.service, context.Background(), f.binding, f.input)
 		if got.State != inference.Suppressed || f.publication.calls != 0 {
 			t.Fatal("late text disclosed")
 		}
@@ -253,7 +266,7 @@ func TestCredentialAndContextMismatchRefuseWithoutFallback(t *testing.T) {
 			case "backend":
 				f.binding.Selection.Backend = "api-key"
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if got.State != inference.NotSent || got.Text != "" || f.transport.calls != 0 || f.publication.calls != 0 {
 				t.Fatal("invalid selection dispatched")
 			}
@@ -277,7 +290,7 @@ func TestFailedAndUncertainIOCannotPublishPartialOrReplay(t *testing.T) {
 			case "private diagnostic":
 				f.transport.outcome = inference.Outcome{State: inference.Unknown, Code: "synthetic private detail"}
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if got.Text != "" || f.publication.calls != 0 || strings.Contains(string(got.Code), "private") {
 				t.Fatal("failed output leaked")
 			}
@@ -285,7 +298,7 @@ func TestFailedAndUncertainIOCannotPublishPartialOrReplay(t *testing.T) {
 				t.Fatal("journal retained text")
 			}
 			if kind != "reserve" {
-				_ = f.service.Infer(context.Background(), f.binding, f.input)
+				_ = inferred(f.service, context.Background(), f.binding, f.input)
 				if f.transport.calls != 1 {
 					t.Fatal("uncertain operation replayed")
 				}
@@ -297,7 +310,7 @@ func TestFailedAndUncertainIOCannotPublishPartialOrReplay(t *testing.T) {
 func TestOrderedFunctionHistoryCannotLoseOrInventResults(t *testing.T) {
 	f := newFixture(t)
 	valid := []inference.InputItem{{Kind: "message", Role: "user", Content: "previous"}, {Kind: "function_call", CallID: "call-a", Name: "read_selected", Arguments: `{"path":"synthetic"}`}, {Kind: "function_call_output", CallID: "call-a", Content: "result"}, {Kind: "message", Role: "user", Content: "summarize"}}
-	r := inference.Request{Model: f.binding.Selection.Model, Input: valid}
+	r := inference.Dispatch{Model: f.binding.Selection.Model, Input: valid}
 	if inference.ValidateRequest(r) != nil {
 		t.Fatal("complete history rejected")
 	}
@@ -328,11 +341,11 @@ func TestPublicationUncertaintyNeverClaimsSuppressionOrReplays(t *testing.T) {
 					return nil
 				}
 			}
-			got := f.service.Infer(context.Background(), f.binding, f.input)
+			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if got.State != inference.Unknown || got.RemoteState != inference.Completed || got.Code != inference.PublicationUnknown || got.Text != "" || f.publication.calls != 1 {
 				t.Fatalf("publication uncertainty misclassified: %+v", got)
 			}
-			_ = f.service.Infer(context.Background(), f.binding, f.input)
+			_ = inferred(f.service, context.Background(), f.binding, f.input)
 			if f.transport.calls != 1 || f.publication.calls != 1 {
 				t.Fatal("uncertain publication replayed")
 			}
@@ -343,7 +356,7 @@ func TestPublicationUncertaintyNeverClaimsSuppressionOrReplays(t *testing.T) {
 func TestCredentialRefreshUncertaintyIsPreservedWithoutPrivateDetail(t *testing.T) {
 	f := newFixture(t)
 	f.credentials.err = inference.CredentialRefreshUnknown
-	got := f.service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(f.service, context.Background(), f.binding, f.input)
 	if got.State != inference.NotSent || got.Code != inference.CredentialRefreshUnknown || f.transport.calls != 0 {
 		t.Fatalf("refresh uncertainty lost: %+v", got)
 	}
@@ -354,7 +367,7 @@ func TestZeroAndRollbackClockAfterCredentialsRefuseDispatch(t *testing.T) {
 		f := newFixture(t)
 		f.c.now = 20
 		f.credentials.after = func() { f.c.now = now }
-		got := f.service.Infer(context.Background(), f.binding, f.input)
+		got := inferred(f.service, context.Background(), f.binding, f.input)
 		if got.State != inference.NotSent || f.transport.calls != 0 || f.publication.calls != 0 {
 			t.Fatal("invalid clock authorized IO")
 		}
@@ -364,7 +377,7 @@ func TestZeroAndRollbackClockAfterCredentialsRefuseDispatch(t *testing.T) {
 func TestCredentialExpirySampleParticipatesInClockFence(t *testing.T) {
 	f := newFixture(t)
 	f.c.samples = []uint64{10, 10, 10, 20, 19}
-	got := f.service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(f.service, context.Background(), f.binding, f.input)
 	if got.State != inference.NotSent || f.credentials.calls != 1 || f.transport.calls != 0 || f.publication.calls != 0 {
 		t.Fatal("rollback from credential expiry sample authorized dispatch")
 	}
@@ -415,7 +428,7 @@ func FuzzOperationWithdrawalAndNoReplay(f *testing.F) {
 				return nil
 			}
 		}
-		got := fixture.service.Infer(ctx, fixture.binding, fixture.input)
+		got := inferred(fixture.service, ctx, fixture.binding, fixture.input)
 		if got.State == inference.Completed || got.Text != "" || fixture.ledger.stored.Text != "" {
 			t.Fatal("withdrawn/uncertain data became a final answer")
 		}
@@ -423,7 +436,7 @@ func FuzzOperationWithdrawalAndNoReplay(f *testing.F) {
 		if !utf8.Valid(payload) && (requests != 0 || publications != 0) {
 			t.Fatal("invalid UTF8 crossed inference boundary")
 		}
-		_ = fixture.service.Infer(ctx, fixture.binding, fixture.input)
+		_ = inferred(fixture.service, ctx, fixture.binding, fixture.input)
 		if fixture.transport.calls != requests || fixture.publication.calls != publications || requests > 1 || publications > 1 {
 			t.Fatal("original operation replayed")
 		}
@@ -439,7 +452,7 @@ func TestPreflightCannotMutateOriginalRequestOrLifetime(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			calls := 0
-			f.transport.preflight = func(r inference.Request) error {
+			f.transport.preflight = func(r inference.Dispatch) error {
 				calls++
 				r.Input[0].Content = "replacement"
 				r.Model.Slug = "replacement"
@@ -458,7 +471,7 @@ func TestPreflightCannotMutateOriginalRequestOrLifetime(t *testing.T) {
 				}
 				return nil
 			}
-			got := f.service.Infer(ctx, f.binding, f.input)
+			got := inferred(f.service, ctx, f.binding, f.input)
 			if calls != 1 || f.input[0] != original[0] {
 				t.Fatal("preflight changed caller input or did not run")
 			}
@@ -493,7 +506,7 @@ func TestIntentDigestionCannotExtendPreflightAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := service.Infer(context.Background(), f.binding, f.input)
+	got := inferred(service, context.Background(), f.binding, f.input)
 	if d.calls != 2 || got.State != inference.NotSent || f.ledger.reservations != 0 || f.credentials.calls != 0 || f.transport.calls != 0 {
 		t.Fatal("intent digest withdrawal entered owner IO")
 	}
@@ -502,15 +515,43 @@ func TestIntentDigestionCannotExtendPreflightAuthority(t *testing.T) {
 func TestPreflightDoesNotReopenConsumedUnknownOperation(t *testing.T) {
 	f := newFixture(t)
 	f.transport.outcome = inference.Outcome{State: inference.Unknown, Code: "INFERENCE_TRANSPORT_UNKNOWN"}
-	if got := f.service.Infer(context.Background(), f.binding, f.input); got.State != inference.Unknown {
+	if got := inferred(f.service, context.Background(), f.binding, f.input); got.State != inference.Unknown {
 		t.Fatal("original unknown not preserved")
 	}
-	f.transport.preflight = func(inference.Request) error { return inference.Invalid }
-	if got := f.service.Infer(context.Background(), f.binding, f.input); got.Code != inference.Invalid {
+	f.transport.preflight = func(inference.Dispatch) error { return inference.Invalid }
+	if got := inferred(f.service, context.Background(), f.binding, f.input); got.Code != inference.Invalid {
 		t.Fatal("invalid preflight accepted")
 	}
 	f.transport.preflight = nil
-	if got := f.service.Infer(context.Background(), f.binding, f.input); got.Code != inference.AlreadyReserved || f.credentials.calls != 1 || f.transport.calls != 1 || f.ledger.settlements != 1 || !f.ledger.used[f.binding.OperationID] {
+	if got := inferred(f.service, context.Background(), f.binding, f.input); got.Code != inference.AlreadyReserved || f.credentials.calls != 1 || f.transport.calls != 1 || f.ledger.settlements != 1 || !f.ledger.used[f.binding.OperationID] {
 		t.Fatal("validation reopened the original consumed operation")
+	}
+}
+
+type capturedDigester struct{ last []byte }
+
+func (d *capturedDigester) Digest(raw []byte) (string, error) {
+	d.last = append([]byte(nil), raw...)
+	return (intent.SHA256{}).Digest(raw)
+}
+
+// The ledger recognizes a repeated operation by the digest of these bytes.
+func TestReservedIntentBytesAreStable(t *testing.T) {
+	f := newFixture(t)
+	d := &capturedDigester{}
+	service, err := inference.New(inference.Options{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inferred(service, context.Background(), f.binding, f.input); got.State != inference.Completed {
+		t.Fatal(got)
+	}
+	const want = `{"Binding":{"OperationID":"operation","ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","Selection":{"Backend":"chatgpt-plan-responses","Account":{"Issuer":"https://auth.openai.com","Subject":"subject","ClientID":"issued-client","HostID":"urn:uuid:11111111-1111-4111-8111-111111111111","Epoch":1},"ConsentID":"consent","ConsentRevision":1,"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1}},"Context":{"CheckpointID":"checkpoint","InputHash":"d67a551c295164c5efddb08fb2b964225f19febe1587b8c6fc2fc3b352091523","EstimatedTokens":10,"TokenLimit":100},"DeadlineMillis":100},"Request":{"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1},"Input":[{"Kind":"message","Role":"developer","Content":"Summarize selected text.","CallID":"","Name":"","Arguments":""},{"Kind":"message","Role":"user","Content":"A controlled document.","CallID":"","Name":"","Arguments":""}],"DeadlineMillis":100}}`
+	if string(d.last) != want {
+		t.Fatalf("intent bytes changed: %s", d.last)
+	}
+	digest, err := (intent.SHA256{}).Digest([]byte(want))
+	if err != nil || f.ledger.reservations != 1 || f.ledger.digest != digest || !reflect.DeepEqual(f.ledger.binding, f.binding) {
+		t.Fatal("reservation does not hold the digest of the intent", f.ledger.reservations, f.ledger.digest, err)
 	}
 }

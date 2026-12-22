@@ -117,7 +117,7 @@ func TestDeliveryCheckThenWithdrawalIssuesNothing(t *testing.T) {
 			}
 			switch kind {
 			case "freeze":
-				if err := s.FreezeAdmissions(context.Background()); err != nil {
+				if err := freezeOn(s, context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			case "cancel":
@@ -127,7 +127,7 @@ func TestDeliveryCheckThenWithdrawalIssuesNothing(t *testing.T) {
 			case "unknown":
 				s.unknown = true
 			case "awaiting-owner":
-				if _, err := s.Apply(context.Background(), c.handle, Change{Action: AwaitOwner, Binding: relayView(t, s, c).Binding}); err != nil {
+				if _, err := applyOn(s, context.Background(), c.handle, Change{Action: AwaitOwner, Binding: relayView(t, s, c).Binding}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -152,7 +152,7 @@ func TestDeliveryLostIssueReplyAndFreezeKeepOriginalSettlement(t *testing.T) {
 	if group, err := call.IssueDelivery(context.Background()); err == nil || group != nil {
 		t.Fatal("lost reply reissued")
 	}
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	before, writes := ownerReadProbe(t, c), j.count()
