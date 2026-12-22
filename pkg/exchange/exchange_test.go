@@ -218,6 +218,71 @@ func TestExpiredCallIsNeverDelivered(t *testing.T) {
 	call.Release()
 }
 
+// scriptedDeadline passes on demand while no timer fires, which is the window
+// between an absolute deadline and the context that enforces it.
+type scriptedDeadline struct {
+	context.Context
+	passed atomic.Bool
+}
+
+func (c *scriptedDeadline) Deadline() (time.Time, bool) {
+	if c.passed.Load() {
+		return time.Unix(0, 0), true
+	}
+	return soon(time.Minute), true
+}
+
+func TestCompleteAcceptsNoReplyPastItsCallOrLifetime(t *testing.T) {
+	for _, variant := range []string{"deadline-before", "deadline-during", "cancel-during", "lifetime-during"} {
+		t.Run(variant, func(t *testing.T) {
+			q, cancelRoot := newQueue(t, 1)
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx := &scriptedDeadline{Context: base}
+			call, err := q.Submit(ctx, soon(time.Hour), Command{ID: "a"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer call.Release()
+			poll(t, q)
+			accepted := 0
+			accept := func(Command) (string, error) {
+				accepted++
+				switch variant {
+				case "deadline-during":
+					ctx.passed.Store(true)
+				case "cancel-during":
+					cancel()
+				case "lifetime-during":
+					cancelRoot()
+				}
+				return "late", nil
+			}
+			if variant == "deadline-before" {
+				ctx.passed.Store(true)
+				if err := q.Complete("a", accept); !errors.Is(err, ErrNotCurrent) || accepted != 0 || len(call.answer) != 0 {
+					t.Fatal("expired call decoded a reply", err, accepted)
+				}
+				return
+			}
+			want := context.Canceled
+			if variant == "deadline-during" {
+				want = context.DeadlineExceeded
+			}
+			if err := q.Complete("a", accept); !errors.Is(err, want) || accepted != 1 {
+				t.Fatal("expiry during accept became success", err, accepted)
+			}
+			if got := <-call.answer; got.value != "" || !errors.Is(got.err, want) {
+				t.Fatal("waiter received the late value", got.value, got.err)
+			}
+			ctx.passed.Store(false)
+			if !errors.Is(q.Complete("a", echo("corrected")), ErrNotCurrent) {
+				t.Fatal("consumed call answered again")
+			}
+		})
+	}
+}
+
 func TestWaitEndsWithQueueLifetime(t *testing.T) {
 	q, cancelRoot := newQueue(t, 1)
 	call := submit(t, q, context.Background(), "a")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,6 +150,57 @@ func TestSettingsStoreExchangeLostReplyFencesLateReadback(t *testing.T) {
 			}
 			if _, err := s.Load(context.Background()); err == nil || len(s.queue.State().Waiting) != 0 {
 				t.Fatal("retry after lost reply")
+			}
+		})
+	}
+}
+
+// settingsDeadline passes after a set number of reads while no timer fires. The
+// first read sits a little later, so a consumer that copies it as its own bound
+// still leaves this context the earlier of the two.
+type settingsDeadline struct {
+	context.Context
+	at          time.Time
+	reads, left atomic.Int64
+}
+
+func (c *settingsDeadline) Deadline() (time.Time, bool) {
+	if c.reads.Add(1) == 1 {
+		return c.at.Add(time.Millisecond), true
+	}
+	if c.left.Add(-1) < 0 {
+		return time.Unix(0, 0), true
+	}
+	return c.at, true
+}
+
+// A committed reply that lands past its deadline, or whose validation outlasts
+// it, leaves the publication unknown and fences the exchange for good.
+func TestSettingsStoreExchangeFencesAnExpiredPublication(t *testing.T) {
+	for name, reads := range map[string]int64{"before-validation": 0, "while-validating": 1} {
+		t.Run(name, func(t *testing.T) {
+			s, _, before, pending := settingsStoreExchangeFixture(t)
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx := &settingsDeadline{Context: base, at: time.Now().Add(5 * time.Second)}
+			ctx.left.Store(1 << 30)
+			done := startSettingsSave(s, ctx, delivery.Change{Expected: before, Next: &pending})
+			call := nextSettingsStoreCall(t, s)
+			snapshot := snapshotToWire(before)
+			committed := wire.SettingsStoreReplaceResult{Status: "committed", Snapshot: &snapshot}
+			ctx.left.Store(reads)
+			if finishSettingsStoreCall(t, s, call, committed) == nil {
+				t.Fatal("expired reply accepted")
+			}
+			// An unvalidated reply queues nothing, so only the caller's end wakes it.
+			if reads == 0 {
+				cancel()
+			}
+			if out := awaitSettingsSave(t, done); out.err == nil || out.value.Publication != delivery.PublicationUnknown || out.value.Readback != nil {
+				t.Fatal("expired publication became known", out)
+			}
+			if !s.queue.State().Fenced || s.QuiescePolling() == nil || finishSettingsStoreCall(t, s, call, committed) == nil {
+				t.Fatal("expired publication left the exchange open")
 			}
 		})
 	}
