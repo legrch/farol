@@ -17,7 +17,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -62,17 +65,17 @@ func taskProfileIdentity(peer wire.Context, owner string, chat *ChatIngress) boo
 
 // CodexTaskTurn is one trusted Codex turn selection with its concrete values.
 type CodexTaskTurn struct {
-	Scope      port.CurrentBinding
+	Scope      task.CurrentBinding
 	Selection  codexclient.Selection
 	Followup   codexclient.FollowupQualification
-	Authority  port.Authority
-	Delivery   port.Delivery
+	Authority  peerport.Authority
+	Delivery   peerport.Delivery
 	ChatHandle string
 	Parent     controlct.Parent
 }
 
-func (in CodexTaskTurn) turn() port.ProfileTurn {
-	return port.ProfileTurn{Scope: in.Scope, Selection: codexclient.ProfileSelection{Selection: in.Selection, Followup: in.Followup},
+func (in CodexTaskTurn) turn() capability.ProfileTurn {
+	return capability.ProfileTurn{Scope: in.Scope, Selection: codexclient.ProfileSelection{Selection: in.Selection, Followup: in.Followup},
 		Authority: in.Authority, Delivery: in.Delivery, ChatHandle: in.ChatHandle, Parent: task.Parent(in.Parent)}
 }
 
@@ -97,13 +100,13 @@ func (p *TaskProfile) retained(taskIDs ...string) *profile.RetainedResult {
 }
 
 // ownedClients is the lifetime's copy of the original clients it owns.
-func (p *TaskProfile) ownedClients() map[port.ProfileClient]string {
+func (p *TaskProfile) ownedClients() map[clientport.ProfileClient]string {
 	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
 	return out.Clients
 }
 
 // route is the original Task route the lifetime retained for one turn.
-func (f *taskProfileTestFixture) route(t *testing.T, scope port.CurrentBinding) *taskrepo.Route {
+func (f *taskProfileTestFixture) route(t *testing.T, scope task.CurrentBinding) *taskrepo.Route {
 	t.Helper()
 	record := f.profile.retained(scope.TaskID).Selected[scope.TaskID]
 	if record == nil || record.Turns[scope].Route == nil {
@@ -260,7 +263,7 @@ func TestTaskProfileCloseFencesBeforeJournalRetirementAndRetainsError(t *testing
 	original := errors.New("controlled-journal-close-unknown")
 	f.profile.journal.Retire = func() error {
 		f.closed.Add(1)
-		if err := f.route(t, f.input.Scope).WithCurrent(ctx, func(b *port.CurrentBinding) error {
+		if err := f.route(t, f.input.Scope).WithCurrent(ctx, func(b *task.CurrentBinding) error {
 			if b != nil {
 				t.Fatal("journal closed before admission fenced")
 			}
@@ -290,7 +293,7 @@ type taskProfileBlockedAdmission struct {
 	release chan struct{}
 }
 
-func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, r uint64, next task.Task) (*port.Admission, error) {
+func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, r uint64, next task.Task) (*repo.Admission, error) {
 	out, err := j.taskRuntimeTestMemory.Admit(ctx, i, r, next)
 	close(j.entered)
 	<-j.release
@@ -451,8 +454,8 @@ func TestTaskProfileDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 // crosses: the journal of the retained route, then the selected authority and,
 // last, the initiating parent. None of them is called under the profile lock.
 type taskProfileOrder struct {
-	port.AdmissionJournal
-	port.Authority
+	repo.AdmissionJournal
+	peerport.Authority
 	t                 *testing.T
 	free              func() bool
 	armed             bool
@@ -469,11 +472,11 @@ func (o *taskProfileOrder) log(call string) {
 	}
 	o.calls = append(o.calls, call)
 }
-func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*port.Operation, error) {
+func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
 	o.log("lookup")
 	return o.AdmissionJournal.Lookup(ctx, id)
 }
-func (o *taskProfileOrder) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+func (o *taskProfileOrder) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	o.log("read")
 	return o.AdmissionJournal.Read(ctx, id)
 }

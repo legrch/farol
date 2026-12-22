@@ -8,7 +8,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	app "github.com/legrch/farol/modules/task/app/services/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
@@ -16,7 +16,7 @@ import (
 
 // Join validates the transported source and asks the Task owner to join it with
 // the grant. The returned exact read pair is the adapter's own wire copy.
-func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant port.TaskGrant) (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 	query := app.JoinQuery{ProfileID: profile, Grant: grant}
 	if source != nil {
 		if desktop.ValidateValue("TaskCodexSource", *source) != nil {
@@ -25,7 +25,7 @@ func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCode
 		query.Source = publicationSource(source)
 	}
 	if read != nil {
-		query.Read = &port.TaskPublicationRead{ThreadID: read.ThreadId, TurnID: read.TurnId}
+		query.Read = &peer.TaskPublicationRead{ThreadID: read.ThreadId, TurnID: read.TurnId}
 	}
 	result, err := app.New().Join(ctx, query)
 	if err != nil {
@@ -38,11 +38,11 @@ func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCode
 	return result.Selection, exact, nil
 }
 
-func publicationSource(in *wire.TaskCodexSource) *port.TaskPublicationSource {
+func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 	root := func(r wire.TaskSourceRoot) task.Root {
 		return task.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
-	out := &port.TaskPublicationSource{
+	out := &peer.TaskPublicationSource{
 		ProjectID: in.ProjectId, WorkspaceID: in.WorkspaceId, Project: root(in.Project), Writer: root(in.Writer),
 		ModelAlias: in.ModelAlias, Model: in.Model, ConfigDigest: in.ConfigDigest,
 		ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSha256, SocketPath: in.SocketPath, ExpectedCodexHome: in.ExpectedCodexHome,
@@ -57,7 +57,7 @@ func publicationSource(in *wire.TaskCodexSource) *port.TaskPublicationSource {
 		out.Effort = *in.Effort
 	}
 	if q := in.Followup; q != nil {
-		out.Followup = &port.TaskPublicationFollowup{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
+		out.Followup = &peer.TaskPublicationFollowup{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
 	}
 	return out
 }

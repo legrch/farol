@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -13,7 +12,7 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 	ctx := context.Background()
 	calls := map[string]func(authority) error{
 		"resolve": func(a authority) error {
-			b, err := a.Resolve(ctx, port.Selection{})
+			b, err := a.Resolve(ctx, task.Selection{})
 			if err != nil && b != (task.Binding{}) {
 				return errors.New("withdrawn resolution disclosed a binding")
 			}

@@ -1,4 +1,4 @@
-package port
+package repo
 
 import (
 	"context"
@@ -32,5 +32,5 @@ type ReservationJournal interface {
 // is trusted composition; request IDs cannot select another admission or turn.
 type SelectedReservation interface {
 	ReservationJournal
-	Selection() CurrentBinding
+	Selection() task.CurrentBinding
 }

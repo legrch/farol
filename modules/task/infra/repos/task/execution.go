@@ -3,13 +3,13 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-var _ port.EventJournal = (*Filesystem)(nil)
-var _ port.EventJournal = (*Route)(nil)
-var _ port.RetainedLookup = (*Route)(nil)
+var _ repo.EventJournal = (*Filesystem)(nil)
+var _ repo.EventJournal = (*Route)(nil)
+var _ repo.RetainedLookup = (*Route)(nil)
 
 func (j *Filesystem) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	j.mu.Lock()
@@ -56,7 +56,7 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	if op == nil || e.RunID != o.taskID {
 		return task.ErrIdentity
 	}
-	journal, ok := o.store.(port.EventJournal)
+	journal, ok := o.store.(repo.EventJournal)
 	if !ok {
 		return task.ErrUnsupported
 	}
@@ -83,7 +83,7 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	}
 	return nil
 }
-func (r *Route) LookupRetained(ctx context.Context, id string) (*port.Operation, error) {
+func (r *Route) LookupRetained(ctx context.Context, id string) (*repo.Operation, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
 		r.Fence()

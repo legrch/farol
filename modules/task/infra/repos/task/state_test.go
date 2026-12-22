@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -41,7 +41,7 @@ func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
 		ProfileID  string
 		Version    uint8
 		Revision   uint64
-		Tasks      map[string]port.Snapshot
+		Tasks      map[string]repo.Snapshot
 		Operations map[string]oldOperation
 	}
 	old := oldImage{image.ProfileID, image.Version, image.Revision, image.Tasks, map[string]oldOperation{}}
@@ -117,7 +117,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 					t.Fatal(err)
 				}
 				a := i.Admission
-				route, err := owner.Select(port.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
+				route, err := owner.Select(task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -125,7 +125,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil || op.Intent != i || op.Receipt.State != state || op.Settled != (state != task.Uncertain) {
 					t.Fatal("reopen changed guarded evidence", op, err)
 				}
-				if err := route.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error {
+				if err := route.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error {
 					if b != nil {
 						t.Fatal("reopen restored positive admission")
 					}

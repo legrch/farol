@@ -1,6 +1,8 @@
-package port
+package capability
 
-import "context"
+import (
+	"context"
+)
 
 // TaskSourceModelSelection is the complete saved model binding, never authority.
 type TaskSourceModelSelection struct {

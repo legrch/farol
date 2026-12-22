@@ -25,7 +25,8 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	storeport "github.com/legrch/farol/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -167,19 +168,19 @@ type nativeReadOpening struct {
 	lifetime context.Context
 }
 
-func (p *nativeReadOpening) OpenSelected(ctx context.Context) (port.SelectedSource, error) {
+func (p *nativeReadOpening) OpenSelected(ctx context.Context) (capability.SelectedSource, error) {
 	p.lifetime = ctx
 	return p.codexReadProfiles.OpenSelected(ctx)
 }
 
 // Observes the one scratch close, which ends the original cleanup.
 type nativeReadDirectory struct {
-	port.SelectedDirectory
+	storeport.SelectedDirectory
 	budget   context.Context
 	released chan struct{}
 }
 
-func (d *nativeReadDirectory) Close(ctx context.Context, joins port.SelectedJoins) error {
+func (d *nativeReadDirectory) Close(ctx context.Context, joins storeport.SelectedJoins) error {
 	d.budget = ctx
 	defer close(d.released)
 	return d.SelectedDirectory.Close(ctx, joins)
@@ -871,9 +872,9 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 	if _, err := profiles.OpenSelected(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	refused := func() port.SelectedSelection {
+	refused := func() capability.SelectedSelection {
 		t.Helper()
-		out, err := profiles.Select(context.Background(), port.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
+		out, err := profiles.Select(context.Background(), storeport.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
 		if err != task.ErrUnavailable {
 			t.Fatal("read of an unpublished selection was not unavailable", err)
 		}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -30,7 +30,7 @@ func newFollowupFixture(t *testing.T) (*Client, *pipeFixture) {
 	f.handle = func(q fixtureRequest) (any, bool) { return followupResponse(f, q) }
 	return c, f
 }
-func followupDispatch(s Selection, id string) port.Dispatch {
+func followupDispatch(s Selection, id string) client.Dispatch {
 	d := dispatch(s, id)
 	d.Intent.Action, d.Intent.Expected = task.Continue, completeRef()
 	d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "farol-session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "fresh-farol-turn"}

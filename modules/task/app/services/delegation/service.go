@@ -4,20 +4,19 @@ package delegation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Service holds the one scope trusted composition selected; no request can
 // replace it.
-type Service struct{ selected port.CurrentBinding }
+type Service struct{ selected task.CurrentBinding }
 
-func New(selected port.CurrentBinding) *Service { return &Service{selected} }
+func New(selected task.CurrentBinding) *Service { return &Service{selected} }
 
 // AdmitQuery carries the owner's current admission, nil when absent or revoked.
 // Active requires one, as observing a running task does.
 type AdmitQuery struct {
-	Current *port.CurrentBinding
+	Current *task.CurrentBinding
 	Active  bool
 }
 type AdmitResult struct{}

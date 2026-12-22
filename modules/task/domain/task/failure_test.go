@@ -1,10 +1,8 @@
-package port
+package task
 
 import (
 	"errors"
 	"testing"
-
-	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func TestClaudeProcessFailureKeepsUnknownOutcome(t *testing.T) {
@@ -12,9 +10,9 @@ func TestClaudeProcessFailureKeepsUnknownOutcome(t *testing.T) {
 		outcome string
 		is, not error
 	}{
-		{"outcome_unknown", task.ErrUnknown, task.ErrState},
-		{"refused", task.ErrState, task.ErrUnknown},
-		{"", task.ErrState, task.ErrUnknown},
+		{"outcome_unknown", ErrUnknown, ErrState},
+		{"refused", ErrState, ErrUnknown},
+		{"", ErrState, ErrUnknown},
 	} {
 		var err error = &ClaudeProcessFailure{Code: "CLAUDE_PROCESS_FAILED", Outcome: tc.outcome}
 		if !errors.Is(err, tc.is) || errors.Is(err, tc.not) {

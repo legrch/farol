@@ -1,7 +1,8 @@
 # Existing Task owner workflow runtime
 
 The package is `modules/task/infra/workflow` (formerly `workflowruntime`); the
-consumer-owned workflow ports and DTOs live in `modules/task/app/port`.
+consumer-owned workflow ports and DTOs live in `modules/task/app/ports`
+(`capability`, with the store in `repo` and the Chat turn in `peer`).
 
 This adapter joins the finite Workflow application to the same Task profile
 journal, lifecycle owners and published control facades used by ordinary tasks.
@@ -12,8 +13,8 @@ credential store or admission-epoch producer.
 already selected turns: the captured associations, the readiness check around
 every step, the recheck of each distinct initiating parent and the control that
 serves each call. It reads the Chat turn and the journal's store through
-`port.WorkflowChats` and `port.WorkflowStores`, and runs rounds through a
-`port.WorkflowRunner`. Here `Held` issues the store handle (equal only for the
+`peer.WorkflowChats` and `repo.WorkflowStores`, and runs rounds through a
+`capability.WorkflowRunner`. Here `Held` issues the store handle (equal only for the
 same filesystem object), `Controls` reads the retained control facades and
 `Runners` builds the runtime of one capture. No production code composes a
 workflow yet.
@@ -27,7 +28,7 @@ Mutations delegate to `CancelExact`, `DeliverExact`, `ContinueExact` and
 `ResumeExact`; they never replace the atomic Task dispatch/reference guards.
 
 `New` takes the existing concrete `task.Filesystem`, these Tasks, a composer,
-a `port.WorkflowEngines` factory (boot passes the workflow service's
+a `capability.WorkflowEngines` factory (boot passes the workflow service's
 `NewEngine`, so this package imports no service), the actual initiating-parent
 recheck and a trusted global capacity. `Activate`
 explicitly retains the exact immutable content-free plan before one finite

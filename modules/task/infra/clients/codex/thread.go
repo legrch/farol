@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -112,19 +112,19 @@ type selectedPort struct{ reader thread.Reader }
 
 // SelectedPort serves the Task read port over a published selected reader. Its
 // failures pass through unchanged. No reader yields no port.
-func SelectedPort(reader thread.Reader) port.SelectedReader {
+func SelectedPort(reader thread.Reader) clientport.SelectedReader {
 	if reader == nil {
 		return nil
 	}
 	return selectedPort{reader}
 }
 
-func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*port.SelectedThread, error) {
+func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*clientport.SelectedThread, error) {
 	out, err := p.reader.Read(ctx, thread.Request{IncludeResult: includeResult})
 	if err != nil || out == nil {
 		return nil, err
 	}
-	return &port.SelectedThread{
+	return &clientport.SelectedThread{
 		Binding: selectedBinding(out.Selection.Binding), Reference: selectedReference(out.Selection.Reference),
 		Lifecycle: task.Lifecycle(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot,
 		Retained: out.Retained, ResultEvidence: out.ResultEvidence,
@@ -133,7 +133,7 @@ func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*po
 
 // ClaimedPort is SelectedPort over the opaque reader a lifetime's claim hands
 // back. A claim that produced none has no port.
-func ClaimedPort(claimed any) port.SelectedReader {
+func ClaimedPort(claimed any) clientport.SelectedReader {
 	reader, _ := claimed.(thread.Reader)
 	return SelectedPort(reader)
 }

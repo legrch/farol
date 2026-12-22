@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	policyapp "github.com/legrch/farol/modules/task/app/services/policy"
 	sourceapp "github.com/legrch/farol/modules/task/app/services/source"
 	policycontract "github.com/legrch/farol/modules/task/contracts/policy"
@@ -23,15 +23,15 @@ import (
 // Codex selection. Neither selection nor source eligibility is mocked here.
 type modelResolver struct{ policy *policycontract.Contract }
 
-func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (port.TaskSourceModelResolution, error) {
+func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
 	out, err := r.policy.Resolve(ctx, policycontract.Request{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
 	if err != nil {
-		return port.TaskSourceModelResolution{}, err
+		return capability.TaskSourceModelResolution{}, err
 	}
-	mapped := port.TaskSourceModelResolution{Status: out.Status}
+	mapped := capability.TaskSourceModelResolution{Status: out.Status}
 	if out.Selection != nil {
 		s := out.Selection
-		mapped.Selection = &port.TaskSourceModelSelection{Harness: s.Harness, ModelAlias: s.ModelAlias, Model: s.Model, Effort: s.Effort, ConfigSHA256: out.ConfigSHA256}
+		mapped.Selection = &capability.TaskSourceModelSelection{Harness: s.Harness, ModelAlias: s.ModelAlias, Model: s.Model, Effort: s.Effort, ConfigSHA256: out.ConfigSHA256}
 	}
 	return mapped, nil
 }

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -32,7 +32,7 @@ func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if original := ProfileRoute(route); original == nil || port.SelectedJournal(original) != route || original.Selection() != ownerSelection() {
+	if original := ProfileRoute(route); original == nil || repo.SelectedJournal(original) != route || original.Selection() != ownerSelection() {
 		t.Fatal("original route lost", original)
 	}
 	if ProfileRoute(nil) != nil {

@@ -1,4 +1,4 @@
-package port
+package task
 
 import (
 	"encoding/json"
@@ -6,7 +6,7 @@ import (
 )
 
 func TestTaskSettingsNumberMarshalsAsNumber(t *testing.T) {
-	raw, err := json.Marshal([]any{TaskSettingsNumber("18446744073709551615e0"), "18446744073709551615e0"})
+	raw, err := json.Marshal([]any{SettingsNumber("18446744073709551615e0"), "18446744073709551615e0"})
 	if err != nil || string(raw) != `[18446744073709551615e0,"18446744073709551615e0"]` {
 		t.Fatalf("canonical bytes %s, %v", raw, err)
 	}

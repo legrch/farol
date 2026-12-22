@@ -5,7 +5,10 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
@@ -55,13 +58,13 @@ func OpenChild[J interface{ Close() error }](bound bool, profileID string, child
 // Select composes the selected turn's facade inside Task's selection: build
 // runs over the retained route and original client, and nothing is retained
 // unless it succeeds. An absent lifetime is a refused input.
-func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, turn port.ProfileTurn, build func(port.SelectedJournal, port.ProfileClient, port.Authority) (*Ingress, error)) (*Ingress, error) {
+func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, turn capability.ProfileTurn, build func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority) (*Ingress, error)) (*Ingress, error) {
 	if !present {
 		return nil, &Failure{"TASK_RUNTIME_INPUT_INVALID"}
 	}
 	var ingress *Ingress
 	_, err := lifetime.Select(ctx, profilesvc.SelectCommand{Turn: turn,
-		Build: func(route port.SelectedJournal, client port.ProfileClient, authority port.Authority) (any, error) {
+		Build: func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (any, error) {
 			built, err := build(route, client, authority)
 			if err != nil {
 				return nil, err

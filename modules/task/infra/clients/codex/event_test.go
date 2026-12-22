@@ -13,7 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/observation"
 	task "github.com/legrch/farol/modules/task/domain/task"
@@ -23,12 +24,12 @@ import (
 
 type eventJournal struct {
 	mu        sync.Mutex
-	op        *port.Operation
-	snapshot  *port.Snapshot
+	op        *repo.Operation
+	snapshot  *repo.Snapshot
 	failEvent bool
 }
 
-func (j *eventJournal) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || j.op.Intent.OperationID != id {
@@ -38,7 +39,7 @@ func (j *eventJournal) Lookup(_ context.Context, id string) (*port.Operation, er
 	out.Events.Events = append([]task.ExecutionEvent(nil), out.Events.Events...)
 	return &out, nil
 }
-func (j *eventJournal) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *eventJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.snapshot == nil || j.snapshot.Task.ID != id {
@@ -47,7 +48,7 @@ func (j *eventJournal) Read(_ context.Context, id string) (*port.Snapshot, error
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *eventJournal) Admit(_ context.Context, i task.Intent, revision uint64, next task.Task) (*port.Admission, error) {
+func (j *eventJournal) Admit(_ context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op != nil {
@@ -56,9 +57,9 @@ func (j *eventJournal) Admit(_ context.Context, i task.Intent, revision uint64, 
 	if revision != 0 {
 		return nil, task.ErrConflict
 	}
-	j.op = &port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	j.snapshot = &port.Snapshot{Task: next, Pending: i.OperationID, Revision: 1}
-	return &port.Admission{Operation: *j.op, Snapshot: *j.snapshot, Claimed: true}, nil
+	j.op = &repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	j.snapshot = &repo.Snapshot{Task: next, Pending: i.OperationID, Revision: 1}
+	return &repo.Admission{Operation: *j.op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (j *eventJournal) Progress(_ context.Context, id string, ref task.Reference) error {
 	j.mu.Lock()
@@ -82,7 +83,7 @@ func (j *eventJournal) Finish(_ context.Context, id string, receipt task.Receipt
 	j.snapshot.Revision++
 	return nil
 }
-func (j *eventJournal) Observe(_ context.Context, before port.Snapshot, next task.Task) error {
+func (j *eventJournal) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if before.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || next.Reference != j.snapshot.Task.Reference {
@@ -117,7 +118,7 @@ type eventAuthority struct {
 	denied  bool
 }
 
-func (a *eventAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *eventAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 func (a *eventAuthority) Recheck(_ context.Context, b task.Binding) error {
@@ -137,12 +138,12 @@ func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *ev
 	j := &eventJournal{}
 	a := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = a.Recheck
-	s, err := tasksvc.New(j, a, map[task.Provider]port.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
+	s, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := a.binding
-	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: port.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}
+	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}
 	return s, j, a, req
 }
 func sendEvent(conn net.Conn, method string, params map[string]any) error {
@@ -308,7 +309,7 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 // The follow-up adapter uses the same concrete client/mapper and existing
 // eventJournal. The second journal stands for an already-admitted new intent;
 // Root/Owner/common-wire composition remains a separate integration check.
-func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, port.Dispatch, *eventJournal) {
+func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, client.Dispatch, *eventJournal) {
 	t.Helper()
 	c, f := newFollowupFixture(t)
 	f.handle = func(q fixtureRequest) (any, bool) {

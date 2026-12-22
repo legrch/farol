@@ -3,7 +3,6 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -15,7 +14,7 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 		return err
 	}
 	a := intent.Admission
-	scope := port.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
+	scope := task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
 	s.d.Gate.Lock()
 	record := s.tasks[intent.TaskID]
 	if record == nil || record.selection.Binding() != intent.Binding || record.parent != intent.Parent || !a.Valid() || a.TaskID != intent.TaskID || (intent.Action != task.Create && intent.Action != task.Continue && intent.Action != task.Message) {
@@ -48,7 +47,7 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent) error
 	if err = selected.authority.Recheck(ctx, intent.Binding); err != nil {
 		return err
 	}
-	err = selected.route.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+	err = selected.route.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 		if current == nil || *current != scope {
 			return task.ErrState
 		}

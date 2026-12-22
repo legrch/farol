@@ -7,7 +7,8 @@ import (
 	"time"
 
 	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 )
@@ -19,7 +20,7 @@ type providerTestFixture struct {
 	admitError      error
 	recheck         func() (task.Capabilities, error)
 	options         ProviderOptions
-	dispatch        port.Dispatch
+	dispatch        client.Dispatch
 	progressRecords int
 }
 
@@ -238,11 +239,11 @@ func TestProviderRetainsOneHost(t *testing.T) {
 type providerTestHost struct {
 	selection Selection
 	operation string
-	route     port.SelectedJournal
+	route     repo.SelectedJournal
 	err       error
 }
 
-func (h *providerTestHost) Provider(s Selection, operation string, route port.SelectedJournal) (port.Provider, error) {
+func (h *providerTestHost) Provider(s Selection, operation string, route repo.SelectedJournal) (client.Provider, error) {
 	h.selection, h.operation, h.route = s, operation, route
 	return nil, h.err
 }
@@ -277,7 +278,7 @@ func TestDeferredHoldsWhatCompositionGaveAndComposesOnItsRoute(t *testing.T) {
 	if native, held = absent.Held(); native != nil || held.(*computerprocess.Contract) != nil {
 		t.Fatal("absent host invented", native, held)
 	}
-	route := port.SelectedJournal(nil)
+	route := repo.SelectedJournal(nil)
 	if _, err := d.Native(route); err != broken || host.operation != "operation" || host.selection.SessionID != selection.SessionID || host.route != route {
 		t.Fatal(err, host)
 	}

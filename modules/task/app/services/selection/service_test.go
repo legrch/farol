@@ -9,32 +9,34 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-type readerFunc func(context.Context, bool) (*port.SelectedThread, error)
+type readerFunc func(context.Context, bool) (*client.SelectedThread, error)
 
-func (f readerFunc) ReadSelected(ctx context.Context, include bool) (*port.SelectedThread, error) {
+func (f readerFunc) ReadSelected(ctx context.Context, include bool) (*client.SelectedThread, error) {
 	return f(ctx, include)
 }
 
 type fakeSource struct {
-	reader          port.SelectedReader
+	reader          client.SelectedReader
 	unattempted     bool
 	err, closeErr   error
 	selecting       func()
 	selects, closes atomic.Int32
-	scratch         port.SelectedScratch
+	scratch         store.SelectedScratch
 }
 
-func (s *fakeSource) Select(_ context.Context, scratch port.SelectedScratch) (port.SelectedSelection, error) {
+func (s *fakeSource) Select(_ context.Context, scratch store.SelectedScratch) (capability.SelectedSelection, error) {
 	s.selects.Add(1)
 	s.scratch = scratch
 	if s.selecting != nil {
 		s.selecting()
 	}
-	return port.SelectedSelection{Reader: s.reader, Unattempted: s.unattempted}, s.err
+	return capability.SelectedSelection{Reader: s.reader, Unattempted: s.unattempted}, s.err
 }
 
 func (s *fakeSource) Close(context.Context) error {
@@ -45,17 +47,17 @@ func (s *fakeSource) Close(context.Context) error {
 type fakeDirectory struct {
 	err, closeErr error
 	opens, closes atomic.Int32
-	joins         port.SelectedJoins
+	joins         store.SelectedJoins
 	budget        context.Context
 	released      chan struct{}
 }
 
-func (d *fakeDirectory) Open(context.Context) (port.SelectedScratch, error) {
+func (d *fakeDirectory) Open(context.Context) (store.SelectedScratch, error) {
 	d.opens.Add(1)
-	return port.SelectedScratch{Path: "/app/tmp/selected"}, d.err
+	return store.SelectedScratch{Path: "/app/tmp/selected"}, d.err
 }
 
-func (d *fakeDirectory) Close(ctx context.Context, joins port.SelectedJoins) error {
+func (d *fakeDirectory) Close(ctx context.Context, joins store.SelectedJoins) error {
 	d.closes.Add(1)
 	d.joins, d.budget = joins, ctx
 	close(d.released)
@@ -70,7 +72,7 @@ type fakeProfiles struct {
 	opens            atomic.Int32
 }
 
-func (p *fakeProfiles) OpenSelected(ctx context.Context) (port.SelectedSource, error) {
+func (p *fakeProfiles) OpenSelected(ctx context.Context) (capability.SelectedSource, error) {
 	p.opens.Add(1)
 	p.lifetime = ctx
 	if p.entered != nil {
@@ -83,7 +85,7 @@ func (p *fakeProfiles) OpenSelected(ctx context.Context) (port.SelectedSource, e
 	return p.source, p.err
 }
 
-func dependencies(directory port.SelectedDirectory, profiles port.SelectedProfiles) Dependencies {
+func dependencies(directory store.SelectedDirectory, profiles capability.SelectedProfiles) Dependencies {
 	return Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now}
 }
 
@@ -95,8 +97,8 @@ type fixture struct {
 	unblock   sync.Once
 }
 
-func observed(_ context.Context, include bool) (*port.SelectedThread, error) {
-	thread := &port.SelectedThread{Lifecycle: task.Completed, Source: "stored"}
+func observed(_ context.Context, include bool) (*client.SelectedThread, error) {
+	thread := &client.SelectedThread{Lifecycle: task.Completed, Source: "stored"}
 	if include {
 		thread.Text = "retained"
 	}

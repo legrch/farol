@@ -1,19 +1,10 @@
-package port
+package repo
 
 import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/domain/task"
 )
-
-// CurrentBinding projects an already admitted coding task and its exact current
-// turn from the trusted lifecycle owner. SessionID is the Farol authority session,
-// not a Codex thread or Claude session. Provider lineage is a separate fact.
-type CurrentBinding struct {
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
-	ParticipantID, TurnID      string
-}
 
 // CurrentTaskAdmission is selected by trusted composition for this coding task
 // before native execution. It must not derive permission from request IDs,
@@ -34,7 +25,7 @@ type CurrentBinding struct {
 // requires a qualified durable AdmissionJournal and exclusive composition.
 // Ordinary Chat turns require the Chat owner's separate contract.
 type CurrentTaskAdmission interface {
-	WithCurrent(context.Context, func(*CurrentBinding) error) error
+	WithCurrent(context.Context, func(*task.CurrentBinding) error) error
 }
 
 // AdmissionJournal extends the existing Task journal with an atomic revoke CAS.
@@ -58,7 +49,7 @@ type AdmissionJournal interface {
 type SelectedJournal interface {
 	Journal
 	CurrentTaskAdmission
-	Selection() CurrentBinding
+	Selection() task.CurrentBinding
 	// Fence closes this route in memory synchronously, without IO, after an
 	// unknown effect or persistence result. It cannot reopen through reads.
 	Fence()

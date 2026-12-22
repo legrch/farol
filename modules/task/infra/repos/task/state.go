@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -22,8 +22,8 @@ type filesystemImage struct {
 	ProfileID  string
 	Version    uint8
 	Revision   uint64
-	Tasks      map[string]port.Snapshot
-	Operations map[string]port.Operation
+	Tasks      map[string]repo.Snapshot
+	Operations map[string]repo.Operation
 	// Omitted for byte-identical old v1 images. Old binaries refuse enriched state.
 	Workflows *workflowImage `json:",omitempty"`
 }
@@ -33,7 +33,7 @@ type filesystemEnvelope struct {
 }
 
 func filesystemEmpty(profile string) *filesystemImage {
-	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]port.Snapshot{}, Operations: map[string]port.Operation{}}
+	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]repo.Snapshot{}, Operations: map[string]repo.Operation{}}
 }
 func filesystemHash(bytes []byte) string {
 	digest := sha256.Sum256(bytes)
@@ -152,7 +152,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 		return false
 	}
 	creates := map[string]int{}
-	creation := map[string]port.Operation{}
+	creation := map[string]repo.Operation{}
 	deliveries := map[string]map[task.Reference]bool{}
 	for id, op := range image.Operations {
 		i := op.Intent
@@ -266,17 +266,17 @@ func filesystemImageValid(image *filesystemImage) bool {
 	}
 	return len(image.Tasks) != 0 || len(image.Operations) == 0
 }
-func filesystemPending(image *filesystemImage, id string) (port.Operation, port.Snapshot, error) {
+func filesystemPending(image *filesystemImage, id string) (repo.Operation, repo.Snapshot, error) {
 	if !task.ID(id) {
-		return port.Operation{}, port.Snapshot{}, task.ErrInvalid
+		return repo.Operation{}, repo.Snapshot{}, task.ErrInvalid
 	}
 	op, found := image.Operations[id]
 	if !found {
-		return port.Operation{}, port.Snapshot{}, task.ErrNotFound
+		return repo.Operation{}, repo.Snapshot{}, task.ErrNotFound
 	}
 	snapshot := image.Tasks[op.Intent.TaskID]
 	if op.Settled || snapshot.Pending != id {
-		return port.Operation{}, port.Snapshot{}, task.ErrState
+		return repo.Operation{}, repo.Snapshot{}, task.ErrState
 	}
 	return op, snapshot, nil
 }

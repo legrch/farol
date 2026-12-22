@@ -7,14 +7,14 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 )
 
 type JSONDecoder struct{}
 
 var errInvalid = errors.New("invalid Task model policy JSON")
 
-func (JSONDecoder) DecodePolicy(raw []byte) (*port.TaskModelPolicy, error) {
+func (JSONDecoder) DecodePolicy(raw []byte) (*client.TaskModelPolicy, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
@@ -37,7 +37,7 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*port.TaskModelPolicy, error) {
 	if !ok {
 		return nil, errInvalid
 	}
-	p := &port.TaskModelPolicy{DefaultHarness: name, Harnesses: make(map[string]port.TaskModelHarness, len(harnesses))}
+	p := &client.TaskModelPolicy{DefaultHarness: name, Harnesses: make(map[string]client.TaskModelHarness, len(harnesses))}
 	for name, value := range harnesses {
 		h, ok := object(value, "defaultModel", "models")
 		if !ok {
@@ -51,7 +51,7 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*port.TaskModelPolicy, error) {
 		if !ok {
 			return nil, errInvalid
 		}
-		harness := port.TaskModelHarness{DefaultModel: def, Models: make(map[string]port.TaskModel, len(models))}
+		harness := client.TaskModelHarness{DefaultModel: def, Models: make(map[string]client.TaskModel, len(models))}
 		for alias, value := range models {
 			m, ok := object(value, "model", "defaultEffort")
 			if !ok {
@@ -65,29 +65,29 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*port.TaskModelPolicy, error) {
 			if !ok {
 				return nil, errInvalid
 			}
-			harness.Models[alias] = port.TaskModel{Model: model, DefaultEffort: effort}
+			harness.Models[alias] = client.TaskModel{Model: model, DefaultEffort: effort}
 		}
 		p.Harnesses[name] = harness
 	}
 	return p, nil
 }
 
-func (JSONDecoder) DecodeSelection(raw []byte) (port.TaskModelPolicyRequest, error) {
+func (JSONDecoder) DecodeSelection(raw []byte) (client.TaskModelPolicyRequest, error) {
 	v, err := decode(raw, 4096)
 	if err != nil {
-		return port.TaskModelPolicyRequest{}, err
+		return client.TaskModelPolicyRequest{}, err
 	}
 	o, ok := object(v, "harness", "model", "effort")
 	if !ok {
-		return port.TaskModelPolicyRequest{}, errInvalid
+		return client.TaskModelPolicyRequest{}, errInvalid
 	}
 	harness, hOK := optionalString(o, "harness")
 	model, mOK := optionalString(o, "model")
 	effort, eOK := optionalString(o, "effort")
 	if !hOK || !mOK || !eOK {
-		return port.TaskModelPolicyRequest{}, errInvalid
+		return client.TaskModelPolicyRequest{}, errInvalid
 	}
-	return port.TaskModelPolicyRequest{Harness: harness, Model: model, Effort: effort}, nil
+	return client.TaskModelPolicyRequest{Harness: harness, Model: model, Effort: effort}, nil
 }
 
 func optionalString(o map[string]any, key string) (*string, bool) {

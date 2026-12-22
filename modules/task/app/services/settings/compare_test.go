@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	app "github.com/legrch/farol/modules/task/app/services/settings"
 	policy "github.com/legrch/farol/modules/task/infra/policy"
@@ -48,17 +49,17 @@ const fixtureJSON = `{
 
 type identityPolicy struct{ service *modelapp.Service }
 
-func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
+func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
 	identity := identify(p.service, raw)
 	switch identity.Status {
 	case modelapp.Ready:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
 	case modelapp.ConfigMissing:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyMissing}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}, nil
 	case modelapp.ConfigInvalid:
-		return port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyInvalid}, nil
+		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}, nil
 	default:
-		return port.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
+		return capability.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
 	}
 }
 
@@ -267,13 +268,13 @@ func TestOrderInvarianceAndInertFacts(t *testing.T) {
 }
 
 type factsDecoder struct {
-	facts  port.TaskCurrentSettingsFacts
+	facts  client.TaskCurrentSettingsFacts
 	cancel context.CancelFunc
 	calls  int
 	err    error
 }
 
-func (d *factsDecoder) Decode(raw []byte) (port.TaskCurrentSettingsFacts, error) {
+func (d *factsDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
 	d.calls++
 	if len(raw) > 0 {
 		raw[0] = 'x'
@@ -339,13 +340,13 @@ func TestFailureAndNoMutation(t *testing.T) {
 }
 
 type policyResult struct {
-	identity port.TaskSettingsPolicyIdentity
+	identity capability.TaskSettingsPolicyIdentity
 	err      error
 	cancel   context.CancelFunc
 	calls    int
 }
 
-func (p *policyResult) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyIdentity, error) {
+func (p *policyResult) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
 	p.calls++
 	if len(raw) > 0 {
 		raw[0] = 'x'
@@ -357,10 +358,10 @@ func (p *policyResult) IdentifyTaskPolicy(raw []byte) (port.TaskSettingsPolicyId
 }
 func TestIdentityPortRefusalAndCancellation(t *testing.T) {
 	for _, p := range []*policyResult{
-		{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: "bad"}},
-		{identity: port.TaskSettingsPolicyIdentity{Kind: 99}},
-		{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyMissing, SHA256: strings.Repeat("a", 64)}},
-		{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyInvalid, SHA256: strings.Repeat("a", 64)}},
+		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: "bad"}},
+		{identity: capability.TaskSettingsPolicyIdentity{Kind: 99}},
+		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing, SHA256: strings.Repeat("a", 64)}},
+		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid, SHA256: strings.Repeat("a", 64)}},
 		{err: errors.New("private source contents")},
 	} {
 		changed, err := compared(app.New(native.JSONDecoder{}, p), context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
@@ -370,7 +371,7 @@ func TestIdentityPortRefusalAndCancellation(t *testing.T) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &policyResult{identity: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: strings.Repeat("a", 64)}, cancel: cancel}
+	p := &policyResult{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: strings.Repeat("a", 64)}, cancel: cancel}
 	changed, err := compared(app.New(native.JSONDecoder{}, p), ctx, []byte(fixtureJSON), []byte(fixtureJSON))
 	if changed || err == nil || p.calls != 1 {
 		t.Fatal("continued after identity cancellation")

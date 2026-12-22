@@ -1,22 +1,45 @@
-package port
+package capability
 
 import (
 	"context"
-	"errors"
 
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
-var (
-	ErrWorkflowInvalid     = errors.New("WORKFLOW_INPUT_INVALID")
-	ErrWorkflowUnknown     = errors.New("WORKFLOW_OUTCOME_UNKNOWN")
-	ErrWorkflowIdentity    = errors.New("WORKFLOW_IDENTITY_MISMATCH")
-	ErrWorkflowUnavailable = errors.New("WORKFLOW_UNAVAILABLE")
-	ErrWorkflowState       = errors.New("WORKFLOW_STATE_REFUSED")
-)
+// WorkflowComposer supplies transient input, separately from content-free plan
+// identity. Only dependency outputs already accepted by the workflow service are
+// exposed.
+type WorkflowComposer interface {
+	Compose(context.Context, wf.Step, map[string]string) (WorkflowSelection, string, error)
+}
+
+// WorkflowAdmission belongs to the trusted runtime. It rechecks the exact parent
+// and serializes global resource reservations at the actual launch boundary. It
+// must reject paused/closed parents and enforce capacity across simultaneous
+// callers/workflows. A policy budget in Tick alone is not an authority grant.
+// Do invokes the callback at most once; errors after invocation stay unknown.
+// The runtime retains unknown reservations until supported reconciliation.
+type WorkflowAdmission interface {
+	Do(context.Context, wf.Parent, string, func() error) error
+}
+
+// WorkflowEngine runs finite rounds over one immutable plan. Runtime owns the
+// per-plan admission, so it receives engines through a WorkflowEngines factory
+// and never imports the service that implements them.
+type WorkflowEngine interface {
+	Tick(context.Context, wf.Plan, wf.Budget, WorkflowMode) (WorkflowReport, error)
+	Cancel(context.Context, wf.Plan) (WorkflowReport, error)
+	Deliver(context.Context, wf.Plan) (WorkflowReport, error)
+}
+
+// WorkflowEngines builds an engine over the consumer-selected Task, composer
+// and admission ports.
+type WorkflowEngines func(WorkflowTasks, WorkflowComposer, WorkflowAdmission) (WorkflowEngine, error)
 
 type WorkflowReference struct{ SessionID, ThreadID, TurnID, InvocationID string }
+
 type WorkflowReceiptState string
 
 const (
@@ -36,7 +59,9 @@ type WorkflowRecord struct {
 	Output                      string
 	CancelRequested             bool
 }
+
 type WorkflowSelection struct{ Provider, ProjectID, WorkspaceID, ModelAlias, Effort string }
+
 type WorkflowLaunch struct {
 	TaskID, OperationID, Message string
 	Selection                    WorkflowSelection
@@ -50,10 +75,12 @@ type WorkflowTarget struct {
 	TaskID, OperationID, ExpectedDispatchID string
 	Reference                               WorkflowReference
 }
+
 type WorkflowFollowup struct {
 	TaskID, OperationID, ExpectedDispatchID, Message string
 	Resume                                           bool
 }
+
 type WorkflowResult struct {
 	TaskID, DispatchID string
 	Reference          WorkflowReference
@@ -110,35 +137,12 @@ type WorkflowProgress struct {
 	Delivery                    WorkflowDeliveryState
 	Cancellation                WorkflowCancellationState
 }
+
 type WorkflowReport struct {
 	WorkflowID string
 	Steps      []WorkflowProgress
 	Started    []string
 }
-
-// WorkflowChat is one retained Chat turn as a workflow holds it. Conversation is
-// the actual conversation object, nil without one, so two values are equal only
-// for that object with the same binding.
-type WorkflowChat struct {
-	ID           string
-	Conversation any
-	Binding      ProfileChatBinding
-}
-
-// WorkflowChats reads the registry entry of a handle afresh on every call.
-type WorkflowChats func(handle string) (WorkflowChat, error)
-
-// WorkflowStore is the concrete Task filesystem that takes part in global
-// admission. Implementations are comparable handles of that exact object, never
-// of its path or an ID.
-type WorkflowStore interface {
-	Plan(context.Context, string) (wf.Plan, error)
-	Lookup(context.Context, string) (*Operation, error)
-}
-
-// WorkflowStores reports the journal's store at the time of the call, or false
-// when the journal cannot take part.
-type WorkflowStores func() (WorkflowStore, bool)
 
 // WorkflowControls reads the control facades a lifetime retains as opaque values.
 type WorkflowControls interface {
@@ -171,4 +175,4 @@ type WorkflowRunner interface {
 
 // WorkflowRunners builds the runner of one captured workflow over the store it
 // captured.
-type WorkflowRunners func(WorkflowStore, WorkflowRoutes, WorkflowComposer, WorkflowParents, int) (WorkflowRunner, error)
+type WorkflowRunners func(repo.WorkflowStore, WorkflowRoutes, WorkflowComposer, WorkflowParents, int) (WorkflowRunner, error)

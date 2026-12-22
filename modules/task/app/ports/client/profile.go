@@ -1,4 +1,4 @@
-package port
+package client
 
 import (
 	"context"
@@ -26,43 +26,6 @@ type ProfileClients interface {
 	Open(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (ProfileClient, error)
 }
 
-// ProfileOwner is the one journal owner of a Task ID. Implementations are
-// comparable handles of that exact owner.
-type ProfileOwner interface {
-	Select(CurrentBinding) (SelectedJournal, error)
-}
-
-// ProfileJournal is the already qualified Task journal of one lifetime.
-type ProfileJournal interface {
-	Owner(taskID string) (ProfileOwner, error)
-	// Unreadable is AdmissionJournal's: no new turn can ever work over it.
-	Unreadable() bool
-	Close() error
-}
-
-// ProfileParent reads the actual initiating Chat turn on every call.
-type ProfileParent interface {
-	RecheckParent(context.Context, task.Parent) error
-}
-
-// ProfileChatBinding is Task's independent projection of a Chat turn's identity.
-type ProfileChatBinding struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
-	TaskEpoch                                                uint64
-	ParticipantID, TurnID, OperationID                       string
-	TurnGeneration                                           uint64
-}
-
-// ProfileChat is one retained Chat turn. Admission captures the current-owner
-// projection of that exact conversation; its result selects a parent on it.
-type ProfileChat struct {
-	Binding   ProfileChatBinding
-	Admission func() (func(task.Parent) (ProfileParent, error), error)
-}
-
-// ProfileChats is the trusted Chat registry of the same backend.
-type ProfileChats func(handle string) (ProfileChat, error)
-
 // ProfileGate serializes retained state. Production supplies a mutex.
 type ProfileGate interface {
 	Lock()
@@ -75,27 +38,10 @@ type ProfileFlag interface {
 	Store(bool)
 }
 
-// ProfileBuild composes one turn's runtime over the retained route and original
-// client and returns its control facade, which the lifetime keeps opaque.
-type ProfileBuild func(SelectedJournal, ProfileClient, Authority) (any, error)
-
-// ProfileTurn is a trusted turn selection, never a renderer or wire body.
-type ProfileTurn struct {
-	Scope      CurrentBinding
-	Selection  ProfileSelection
-	Authority  Authority
-	Delivery   Delivery
-	Parent     task.Parent
-	ChatHandle string
-}
-
-// ProfileSurface publishes a selected turn and returns its opaque address.
-type ProfileSurface func(context.Context, ProfileTurn) (string, error)
-
 // ProfileAuthority is the parent-independent part of Authority, which stays
 // fixed across the follow-up turns of one selection.
 type ProfileAuthority interface {
-	Resolve(context.Context, Selection) (task.Binding, error)
+	Resolve(context.Context, task.Selection) (task.Binding, error)
 	Recheck(context.Context, task.Binding) error
 }
 

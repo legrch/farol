@@ -1,4 +1,4 @@
-package port
+package client
 
 // TaskRuntimeCatalogue is an observation, never policy or execution authority.
 // Status is ready or unavailable; only fields belonging to that state are set.

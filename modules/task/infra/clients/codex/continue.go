@@ -6,20 +6,20 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // Continue starts one new vendor turn after the exact latest completed parent.
 // The owning Task service must first persist a new intent with higher-epoch
 // admission and a new Farol turn. This producer never mints or advances either.
-func (c *Client) Continue(parent context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Continue(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return c.continueTurn(parent, d, progress, nil)
 }
 
 // prepare stages observed follow-up metadata inside the same dispatch gate. It
 // never publishes a partial new lineage or makes a second provider call.
-func (c *Client) continueTurn(parent context.Context, d port.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
+func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
 	if !c.followup.valid(c.selection) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
 	}

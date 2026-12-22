@@ -6,25 +6,25 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 )
 
 type selectorTestProfile struct{ name string }
 
 func (selectorTestProfile) Available(context.Context) error { return nil }
-func (selectorTestProfile) SelectCodex(context.Context, port.ProfileTurn) (*Ingress, error) {
+func (selectorTestProfile) SelectCodex(context.Context, capability.ProfileTurn) (*Ingress, error) {
 	return nil, errors.New("not selected here")
 }
 func (selectorTestProfile) Close(context.Context) error { return nil }
 
 func TestNewSelectorNeedsAComposedSurfaceAndLifetime(t *testing.T) {
 	profile := selectorTestProfile{"own"}
-	composed, err := NewSurface[port.ProfileTurn](profile, map[string]*Ingress{})
+	composed, err := NewSurface[capability.ProfileTurn](profile, map[string]*Ingress{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	lifetime := profileTestNew(t).Service
-	for _, surface := range []*Surface[port.ProfileTurn]{nil, {}} {
+	for _, surface := range []*Surface[capability.ProfileTurn]{nil, {}} {
 		selector, err := NewSelector(surface, profile, nil, &sync.Mutex{})
 		var failure *Failure
 		if selector != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
@@ -37,7 +37,7 @@ func TestNewSelectorNeedsAComposedSurfaceAndLifetime(t *testing.T) {
 		t.Fatal(selector)
 	}
 	// An empty surface, or one over another profile, is refused beside a valid lifetime.
-	for _, surface := range []*Surface[port.ProfileTurn]{{}, {profile: selectorTestProfile{"other"}}} {
+	for _, surface := range []*Surface[capability.ProfileTurn]{{}, {profile: selectorTestProfile{"other"}}} {
 		selector, err = NewSelector(surface, profile, lifetime, &sync.Mutex{})
 		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 		if selector != nil {

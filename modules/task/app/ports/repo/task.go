@@ -1,4 +1,4 @@
-package port
+package repo
 
 import (
 	"context"
@@ -6,25 +6,12 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-type Selection struct {
-	Provider                                   task.Provider
-	ProjectID, WorkspaceID, ModelAlias, Effort string
-}
-
-// Resolve must use approved saved-project/worktree routing and selected model catalogue.
-// Recheck measures the same physical roots and current grant before disclosure/effects.
-type Authority interface {
-	Resolve(context.Context, Selection) (task.Binding, error)
-	Recheck(context.Context, task.Binding) error
-	// RecheckParent verifies trusted initiating-chat authority; caller IDs alone
-	// never authorize delivery to another root task.
-	RecheckParent(context.Context, task.Parent) error
-}
 type Snapshot struct {
 	Task     task.Task
 	Revision uint64
 	Pending  string
 }
+
 type Operation struct {
 	// Missing in old records means no native reservation proof. Omit zero keeps
 	// their canonical bytes and intent fingerprints unchanged.
@@ -35,6 +22,7 @@ type Operation struct {
 	Receipt     task.Receipt
 	Settled     bool
 }
+
 type Admission struct {
 	Operation Operation
 	Snapshot  Snapshot
@@ -64,29 +52,4 @@ type Journal interface {
 	Progress(context.Context, string, task.Reference) error
 	Finish(context.Context, string, task.Receipt, task.Task) error
 	Observe(context.Context, Snapshot, task.Task) error
-}
-type Dispatch struct {
-	Intent  task.Intent
-	Message string
-}
-type Observation struct {
-	Reference task.Reference
-	Lifecycle task.Lifecycle
-	Result    string
-}
-
-// A selected provider never retries or falls back. Supports is selected-host
-// capability/model evidence, not a CLI-version inference or permission grant.
-// Rejected receipts attest no effect; otherwise report uncertainty. Dispatch must
-// finish all progress callbacks before returning. Callback failure is binding.
-type Provider interface {
-	Supports(context.Context, task.Binding) (task.Capabilities, error)
-	Dispatch(context.Context, Dispatch, func(task.Reference) error) (task.Receipt, error)
-	Observe(context.Context, task.Binding, task.Reference) (Observation, error)
-}
-
-// Delivery addresses the initiating parent's exact thread/turn. A provider final
-// result is not this acknowledgement. Unknown delivery cannot be re-sent.
-type Delivery interface {
-	Send(context.Context, task.Parent, string, task.Reference, string) (task.Receipt, error)
 }

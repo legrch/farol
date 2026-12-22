@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	delegationsvc "github.com/legrch/farol/modules/task/app/services/delegation"
 	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
@@ -72,7 +71,7 @@ type Selected struct {
 	Admission   *admissionct.Contract
 	Control     *controlct.Contract
 	Observation *observationct.Contract
-	Scope       port.CurrentBinding
+	Scope       task.CurrentBinding
 	Binding     task.Binding
 	Parent      controlct.Parent
 }
@@ -84,7 +83,7 @@ type Ingress struct {
 	control     *controlct.Contract
 	observation *observationct.Contract
 	judge       *delegationsvc.Service
-	scope       port.CurrentBinding
+	scope       task.CurrentBinding
 	binding     controlct.Binding
 	selection   controlct.Selection
 	parent      controlct.Parent
@@ -123,7 +122,7 @@ func New(in Selected) (*Ingress, error) {
 
 // Control lets the profile route a later effect to this same selection, and
 // Scope names the turn it was selected for.
-func (g *Ingress) Scope() port.CurrentBinding   { return g.scope }
+func (g *Ingress) Scope() task.CurrentBinding   { return g.scope }
 func (g *Ingress) Control() *controlct.Contract { return g.control }
 
 func refusal(err error) error {
@@ -157,9 +156,9 @@ func (g *Ingress) ready(ctx context.Context) error {
 }
 func (g *Ingress) selectedAdmission(ctx context.Context, requireActive bool) error {
 	err := g.admission.WithCurrent(ctx, func(b *admissionct.Binding) error {
-		var current *port.CurrentBinding
+		var current *task.CurrentBinding
 		if b != nil {
-			current = &port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+			current = &task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 		}
 		_, err := g.judge.Admit(ctx, delegationsvc.AdmitQuery{Current: current, Active: requireActive})
 		switch {

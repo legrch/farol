@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 )
 
 // Synthetic configured values prove policy only, never native harness support,
@@ -29,29 +29,29 @@ func identified(s *Service, config []byte) IdentityResult {
 }
 
 func ptr(s string) *string { return &s }
-func fixture() *port.TaskModelPolicy {
-	return &port.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]port.TaskModelHarness{
-		"codex": {DefaultModel: "small", Models: map[string]port.TaskModel{
+func fixture() *client.TaskModelPolicy {
+	return &client.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]client.TaskModelHarness{
+		"codex": {DefaultModel: "small", Models: map[string]client.TaskModel{
 			"small":       {Model: "fixture/small", DefaultEffort: ptr("medium")},
 			"plain":       {Model: "fixture/plain"},
 			"constructor": {Model: "fixture/own"},
 		}},
-		"future": {DefaultModel: "small", Models: map[string]port.TaskModel{"small": {Model: "fixture/future"}}},
+		"future": {DefaultModel: "small", Models: map[string]client.TaskModel{"small": {Model: "fixture/future"}}},
 	}}
 }
 
 type decoder struct {
-	p                         *port.TaskModelPolicy
-	r                         port.TaskModelPolicyRequest
+	p                         *client.TaskModelPolicy
+	r                         client.TaskModelPolicyRequest
 	policyErr, requestErr     error
 	policyCalls, requestCalls int
 }
 
-func (d *decoder) DecodePolicy([]byte) (*port.TaskModelPolicy, error) {
+func (d *decoder) DecodePolicy([]byte) (*client.TaskModelPolicy, error) {
 	d.policyCalls++
 	return d.p, d.policyErr
 }
-func (d *decoder) DecodeSelection([]byte) (port.TaskModelPolicyRequest, error) {
+func (d *decoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error) {
 	d.requestCalls++
 	return d.r, d.requestErr
 }
@@ -110,14 +110,14 @@ func TestStatusOrdering(t *testing.T) {
 func TestSelectionValues(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
-		request      port.TaskModelPolicyRequest
+		request      client.TaskModelPolicyRequest
 		alias, model string
 		effort       *string
 	}{
-		{"default", port.TaskModelPolicyRequest{}, "small", "fixture/small", ptr("medium")},
-		{"explicit effort", port.TaskModelPolicyRequest{Effort: ptr("Future_9-X")}, "small", "fixture/small", ptr("Future_9-X")},
-		{"absent effort", port.TaskModelPolicyRequest{Model: ptr("plain")}, "plain", "fixture/plain", nil},
-		{"own constructor", port.TaskModelPolicyRequest{Model: ptr("constructor")}, "constructor", "fixture/own", nil},
+		{"default", client.TaskModelPolicyRequest{}, "small", "fixture/small", ptr("medium")},
+		{"explicit effort", client.TaskModelPolicyRequest{Effort: ptr("Future_9-X")}, "small", "fixture/small", ptr("Future_9-X")},
+		{"absent effort", client.TaskModelPolicyRequest{Model: ptr("plain")}, "plain", "fixture/plain", nil},
+		{"own constructor", client.TaskModelPolicyRequest{Model: ptr("constructor")}, "constructor", "fixture/own", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &decoder{p: fixture(), r: tc.request}
@@ -131,7 +131,7 @@ func TestSelectionValues(t *testing.T) {
 		})
 	}
 	// An explicit supported choice can bypass an unsupported configured default.
-	d := &decoder{p: fixture(), r: port.TaskModelPolicyRequest{Harness: ptr("codex")}}
+	d := &decoder{p: fixture(), r: client.TaskModelPolicyRequest{Harness: ptr("codex")}}
 	d.p.DefaultHarness = "future"
 	if got := resolved(New(d, goodDigest(), []string{"codex"}), nil, nil); got.Status != Ready {
 		t.Fatal(got)
@@ -141,36 +141,36 @@ func TestSelectionValues(t *testing.T) {
 func TestPolicyValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		edit func(*port.TaskModelPolicy)
+		edit func(*client.TaskModelPolicy)
 	}{
-		{"empty default", func(p *port.TaskModelPolicy) { p.DefaultHarness = "" }},
-		{"missing harness default", func(p *port.TaskModelPolicy) { p.DefaultHarness = "absent" }},
-		{"zero harnesses", func(p *port.TaskModelPolicy) { p.Harnesses = nil }},
-		{"too many harnesses", func(p *port.TaskModelPolicy) {
+		{"empty default", func(p *client.TaskModelPolicy) { p.DefaultHarness = "" }},
+		{"missing harness default", func(p *client.TaskModelPolicy) { p.DefaultHarness = "absent" }},
+		{"zero harnesses", func(p *client.TaskModelPolicy) { p.Harnesses = nil }},
+		{"too many harnesses", func(p *client.TaskModelPolicy) {
 			for i := range 17 {
 				p.Harnesses[fmt.Sprintf("h%d", i)] = p.Harnesses["codex"]
 			}
 		}},
-		{"invalid harness key", func(p *port.TaskModelPolicy) { p.Harnesses["Bad"] = p.Harnesses["codex"] }},
-		{"zero models", func(p *port.TaskModelPolicy) { p.Harnesses["codex"] = port.TaskModelHarness{DefaultModel: "small"} }},
-		{"too many models", func(p *port.TaskModelPolicy) {
+		{"invalid harness key", func(p *client.TaskModelPolicy) { p.Harnesses["Bad"] = p.Harnesses["codex"] }},
+		{"zero models", func(p *client.TaskModelPolicy) { p.Harnesses["codex"] = client.TaskModelHarness{DefaultModel: "small"} }},
+		{"too many models", func(p *client.TaskModelPolicy) {
 			for i := range 65 {
-				p.Harnesses["codex"].Models[fmt.Sprintf("m%d", i)] = port.TaskModel{Model: "fixture/m"}
+				p.Harnesses["codex"].Models[fmt.Sprintf("m%d", i)] = client.TaskModel{Model: "fixture/m"}
 			}
 		}},
-		{"missing model default", func(p *port.TaskModelPolicy) {
+		{"missing model default", func(p *client.TaskModelPolicy) {
 			h := p.Harnesses["codex"]
 			h.DefaultModel = "absent"
 			p.Harnesses["codex"] = h
 		}},
-		{"invalid model key", func(p *port.TaskModelPolicy) {
-			p.Harnesses["codex"].Models["bad..name"] = port.TaskModel{Model: "fixture/m"}
+		{"invalid model key", func(p *client.TaskModelPolicy) {
+			p.Harnesses["codex"].Models["bad..name"] = client.TaskModel{Model: "fixture/m"}
 		}},
-		{"invalid unselected model", func(p *port.TaskModelPolicy) {
-			p.Harnesses["future"].Models["small"] = port.TaskModel{Model: "bad model"}
+		{"invalid unselected model", func(p *client.TaskModelPolicy) {
+			p.Harnesses["future"].Models["small"] = client.TaskModel{Model: "bad model"}
 		}},
-		{"empty optional effort", func(p *port.TaskModelPolicy) {
-			p.Harnesses["future"].Models["small"] = port.TaskModel{Model: "fixture/m", DefaultEffort: ptr("")}
+		{"empty optional effort", func(p *client.TaskModelPolicy) {
+			p.Harnesses["future"].Models["small"] = client.TaskModel{Model: "fixture/m", DefaultEffort: ptr("")}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,11 +208,11 @@ func TestExactASCIILimits(t *testing.T) {
 	}
 	// Both exact count limits are allowed, independently of the raw JSON limit.
 	p := fixture()
-	p.Harnesses = map[string]port.TaskModelHarness{}
+	p.Harnesses = map[string]client.TaskModelHarness{}
 	for i := range 16 {
-		h := port.TaskModelHarness{DefaultModel: "m0", Models: map[string]port.TaskModel{}}
+		h := client.TaskModelHarness{DefaultModel: "m0", Models: map[string]client.TaskModel{}}
 		for j := range 64 {
-			h.Models[fmt.Sprintf("m%d", j)] = port.TaskModel{Model: "fixture/m"}
+			h.Models[fmt.Sprintf("m%d", j)] = client.TaskModel{Model: "fixture/m"}
 		}
 		p.Harnesses[fmt.Sprintf("h%d", i)] = h
 	}
@@ -262,7 +262,7 @@ func TestWireBoundsAndOrdering(t *testing.T) {
 
 func TestIndependentInputsAndReturns(t *testing.T) {
 	p := fixture()
-	request := port.TaskModelPolicyRequest{Effort: ptr("explicit")}
+	request := client.TaskModelPolicyRequest{Effort: ptr("explicit")}
 	d := &decoder{p: p, r: request}
 	supported := []string{"codex"}
 	s := New(d, goodDigest(), supported)
@@ -284,7 +284,7 @@ func TestIndependentInputsAndReturns(t *testing.T) {
 		t.Fatal("shared return state")
 	}
 	// Without a request override, default-effort pointers are copied too.
-	d.r = port.TaskModelPolicyRequest{}
+	d.r = client.TaskModelPolicyRequest{}
 	resolvedDefault := resolved(s, nil, nil)
 	*p.Harnesses["codex"].Models["small"].DefaultEffort = "later"
 	if *resolvedDefault.Selection.Effort != "changed" {
@@ -294,9 +294,9 @@ func TestIndependentInputsAndReturns(t *testing.T) {
 
 type staticDecoder struct{}
 
-func (staticDecoder) DecodePolicy([]byte) (*port.TaskModelPolicy, error) { return fixture(), nil }
-func (staticDecoder) DecodeSelection([]byte) (port.TaskModelPolicyRequest, error) {
-	return port.TaskModelPolicyRequest{}, nil
+func (staticDecoder) DecodePolicy([]byte) (*client.TaskModelPolicy, error) { return fixture(), nil }
+func (staticDecoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error) {
+	return client.TaskModelPolicyRequest{}, nil
 }
 
 type staticDigest struct{}

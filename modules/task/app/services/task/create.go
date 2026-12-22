@@ -3,13 +3,13 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type CreateCommand struct {
 	OperationID, TaskID, Message string
-	Selection                    port.Selection
+	Selection                    task.Selection
 	Parent                       task.Parent
 }
 type CreateResult struct {
@@ -48,7 +48,7 @@ func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult,
 	if !resolved.Capabilities.Create {
 		return nil, task.ErrUnsupported
 	}
-	before := port.Snapshot{Task: task.Task{ID: req.TaskID, Binding: resolved.Binding, Parent: req.Parent, Lifecycle: task.Unknown}}
+	before := repo.Snapshot{Task: task.Task{ID: req.TaskID, Binding: resolved.Binding, Parent: req.Parent, Lifecycle: task.Unknown}}
 	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: resolved.Binding, Parent: req.Parent}
 	result, err := s.execute(ctx, mutation, intent, before)
 	if err != nil {

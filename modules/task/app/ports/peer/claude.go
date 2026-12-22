@@ -1,8 +1,7 @@
-package port
+package peer
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 // ClaudeInvocation is transient input to ONE selected Computer operation. It
@@ -12,11 +11,14 @@ type ClaudeInvocation struct {
 	Arguments                                               []string
 	Input                                                   []byte
 }
+
 type ClaudePreparation struct{ OperationID, RuntimeID, SessionID, ModelID, AdmissionID, Digest string }
+
 type ClaudeRead struct {
 	Handle                     string
 	StdoutOffset, StderrOffset uint64
 }
+
 type ClaudeObservation struct {
 	Handle, State, RootState, GroupCleanup, DescendantCleanup                               string
 	RootWaited, OutputDrained, OutputLimitReached, CancelRequested, TimedOut, AuthorityLost bool
@@ -25,6 +27,7 @@ type ClaudeObservation struct {
 	Stdout, Stderr                                                                          []byte
 	StdoutNext, StderrNext, StdoutBytes, StderrBytes                                        uint64
 }
+
 type ClaudeCancellation struct{ Status string }
 
 // Prepare echo is correlation only. Provider identity must come from actual
@@ -34,16 +37,4 @@ type ClaudeProcess interface {
 	Start(context.Context, string) (string, error)
 	Read(context.Context, ClaudeRead) (ClaudeObservation, error)
 	Cancel(context.Context, string) (ClaudeCancellation, error)
-}
-
-// Classified selected-process failure; no provider payload enters diagnostics.
-type ClaudeProcessFailure struct{ Code, Outcome, Retry string }
-
-func (e *ClaudeProcessFailure) Error() string { return e.Code }
-
-func (e *ClaudeProcessFailure) Unwrap() error {
-	if e.Outcome == "outcome_unknown" {
-		return task.ErrUnknown
-	}
-	return task.ErrState
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -36,7 +35,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(*Binding) error
 		return &Failure{"TASK_UNAVAILABLE"}
 	}
 	var inspected error
-	err := c.controller.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+	err := c.controller.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 		var out *Binding
 		if current != nil {
 			out = &Binding{OwnerID: current.OwnerID, SessionID: current.SessionID, TaskID: current.TaskID,

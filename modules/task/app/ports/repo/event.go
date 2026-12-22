@@ -1,4 +1,4 @@
-package port
+package repo
 
 import (
 	"context"
@@ -17,10 +17,4 @@ type EventJournal interface {
 // renews the old admission or provides another operation's execution capability.
 type RetainedLookup interface {
 	LookupRetained(context.Context, string) (*Operation, error)
-}
-
-// ObservedProvider binds metadata to the same actual dispatch/connection. The
-// optional seam preserves existing providers and never dispatches a second turn.
-type ObservedProvider interface {
-	DispatchObserved(context.Context, Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
 }
