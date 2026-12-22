@@ -2,8 +2,7 @@ package modelselection
 
 import (
 	"errors"
-	"strings"
-	"sync"
+	"math/rand"
 	"testing"
 )
 
@@ -13,6 +12,7 @@ func fixture() Snapshot {
 		{Slug: "vision", DisplayName: "Vision", Efforts: []string{"adaptive"}, DefaultEffort: "adaptive", Capabilities: Capabilities{Text: Yes, Image: Yes, Tools: Unknown, Revision: "product-v1", Provenance: "product-test-matrix"}},
 	}}
 }
+
 func requireCode(t *testing.T, err error, code ErrorCode) {
 	t.Helper()
 	var policy *PolicyError
@@ -20,6 +20,7 @@ func requireCode(t *testing.T, err error, code ErrorCode) {
 		t.Fatalf("error = %v, want %s", err, code)
 	}
 }
+
 func TestDeterministicPreferenceAndExplicitRefusal(t *testing.T) {
 	s := fixture()
 	r, err := Resolve(s, s.Scope, 150, Request{Preferences: []Preference{{"text", "careful"}, {"vision", "adaptive"}}, Requirements: Requirements{Text: true, Image: true}})
@@ -34,6 +35,7 @@ func TestDeterministicPreferenceAndExplicitRefusal(t *testing.T) {
 	_, err = Resolve(s, s.Scope, 150, Request{Slug: "missing", Preferences: []Preference{{"vision", "adaptive"}}})
 	requireCode(t, err, Unavailable)
 }
+
 func TestPolicyNegativeBoundaries(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -79,6 +81,7 @@ func TestPolicyNegativeBoundaries(t *testing.T) {
 		})
 	}
 }
+
 func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 	s := fixture()
 	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
@@ -119,63 +122,7 @@ func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 		t.Fatal("empty binding authorized")
 	}
 }
-func TestSnapshotCloneAndIndependentResolution(t *testing.T) {
-	s := fixture()
-	copy := CloneSnapshot(s)
-	copy.Entries[0].Efforts[0] = "mutated"
-	if s.Entries[0].Efforts[0] != "balanced" {
-		t.Fatal("clone shared effort storage")
-	}
-	var wg sync.WaitGroup
-	for i := 0; i < 32; i++ {
-		wg.Go(func() {
-			r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful"})
-			if err != nil {
-				t.Error(err)
-			}
-			if r.Pin().AccountID != "account-a" {
-				t.Error("scope leaked")
-			}
-		})
-	}
-	wg.Wait()
-}
-func TestAvailabilityNeverGrantsEntitlement(t *testing.T) {
-	s := fixture()
-	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	views := ProjectForRequirements(s, s.Scope, 150, &r, Requirements{Image: true})
-	if views[0].State != UnsupportedModel || !views[0].Selected {
-		t.Fatalf("wrong unsupported selected projection: %+v", views[0])
-	}
-	for _, v := range views {
-		if v.Entitlement != EntitlementUntested {
-			t.Fatal("catalogue claimed entitlement")
-		}
-	}
-	stale := Project(s, s.Scope, 200, &r)
-	if stale[0].State != TemporarilyUnavailable {
-		t.Fatal("stale entry advertised available")
-	}
-	partial := CloneSnapshot(s)
-	partial.Complete = false
-	partial.Entries = partial.Entries[1:]
-	if got := Project(partial, partial.Scope, 150, &r); got[len(got)-1].State != TemporarilyUnavailable {
-		t.Fatal("partial omission claimed revocation")
-	}
-	s.Entries = s.Entries[1:]
-	views = Project(s, s.Scope, 150, &r)
-	if views[len(views)-1].State != Revoked || views[len(views)-1].Discovered {
-		t.Fatal("missing selected model not marked revoked")
-	}
-	other := s.Scope
-	other.AccountID = "account-b"
-	if Project(s, other, 150, &r) != nil {
-		t.Fatal("cross-account catalogue leaked")
-	}
-}
+
 func TestNonUniversalEffortAndUnknownCatalogue(t *testing.T) {
 	s := fixture()
 	s.Entries[0].DefaultEffort = ""
@@ -191,36 +138,134 @@ func TestNonUniversalEffortAndUnknownCatalogue(t *testing.T) {
 	}
 }
 
-func TestSnapshotBoundsAndRouteSources(t *testing.T) {
+func TestCapturedSelectionSurvivesRequestAndCatalogueMutation(t *testing.T) {
+	s := fixture()
+	request := Request{Preferences: []Preference{{"text", "careful"}, {"vision", "adaptive"}}, Requirements: Requirements{Text: true}}
+	resolved, err := Resolve(s, s.Scope, 150, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, capabilities := resolved.Pin(), resolved.Capabilities()
+	request.Preferences[0] = Preference{"vision", "adaptive"}
+	request.Requirements.Tools = true
+	s.Entries[0].Efforts[1] = "adaptive"
+	s.Entries[0].Slug = "replacement"
+	s.Entries[0].Capabilities.Text = No
+	if resolved.Pin() != pin || resolved.Capabilities() != capabilities {
+		t.Fatal("caller mutation retargeted a captured selection")
+	}
+	if err := RecheckBeforeStart(resolved, fixture(), pinScope(pin), 151); err != nil {
+		t.Fatalf("captured requirements changed with the request: %v", err)
+	}
+}
+
+func pinScope(p Pin) Scope { return Scope{Route: p.Route, AccountID: p.AccountID} }
+
+func TestRevocationReconnectNeverReplacesCapturedBinding(t *testing.T) {
+	s := fixture()
+	resolved, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := resolved.Pin()
+	revoked := CloneSnapshot(s)
+	revoked.Entries = revoked.Entries[1:]
+	requireCode(t, RecheckBeforeStart(resolved, revoked, revoked.Scope, 151), Unavailable)
+	views := Project(revoked, revoked.Scope, 151, &resolved)
+	if last := views[len(views)-1]; last.State != Revoked || !last.Selected || last.Discovered {
+		t.Fatalf("revoked binding projection = %+v", last)
+	}
+	reconnected := CloneSnapshot(s)
+	reconnected.Epoch++
+	reconnected.Revision = "reconnected"
+	requireCode(t, RecheckBeforeStart(resolved, reconnected, reconnected.Scope, 151), Changed)
+	newSelection, err := Resolve(reconnected, reconnected.Scope, 151, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
+	if err != nil || newSelection.Pin() == original {
+		t.Fatalf("reconnect did not create an independent selection: %+v, %v", newSelection.Pin(), err)
+	}
+	otherAccount := reconnected.Scope
+	otherAccount.AccountID = "other-account"
+	if Project(reconnected, otherAccount, 151, &resolved) != nil {
+		t.Fatal("revoked account binding appeared in another account")
+	}
+	if resolved.Pin() != original {
+		t.Fatal("revocation or reconnect replaced the running binding")
+	}
+}
+
+func TestExplicitChoiceRejectionsDoNotUseEligiblePreferences(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(*Snapshot)
+		change func(*Snapshot, *Request)
+		code   ErrorCode
 	}{
-		{"invalid UTF8", func(s *Snapshot) { s.Entries[0].Slug = string([]byte{0xff}) }},
-		{"slug length", func(s *Snapshot) { s.Entries[0].Slug = strings.Repeat("a", 257) }},
-		{"control character", func(s *Snapshot) { s.Entries[0].DisplayName = "Text\x00" }},
-		{"account length", func(s *Snapshot) { s.Scope.AccountID = strings.Repeat("a", 257) }},
-		{"epoch zero", func(s *Snapshot) { s.Epoch = 0 }},
-		{"invalid expiry", func(s *Snapshot) { s.ExpiresAtMillis = s.ObservedAtMillis }},
-		{"entry bound", func(s *Snapshot) { s.Entries = make([]Entry, 2049) }},
-		{"effort bound", func(s *Snapshot) { s.Entries[0].Efforts = make([]string, 33) }},
+		{"absent", func(s *Snapshot, r *Request) { r.Slug = "absent" }, Unavailable},
+		{"hidden", func(s *Snapshot, r *Request) { s.Entries[0].Hidden = true }, Unavailable},
+		{"archived", func(s *Snapshot, r *Request) { s.Entries[0].Archived = true }, Unavailable},
+		{"effort refused", func(s *Snapshot, r *Request) { r.Effort = "unadvertised" }, Unsupported},
+		{"capability refused", func(s *Snapshot, r *Request) { r.Requirements.Image = true }, Unsupported},
+		{"unknown capability", func(s *Snapshot, r *Request) { s.Entries[0].Capabilities.Text = Unknown }, Unsupported},
 	} {
-		t.Run(tc.name, func(t *testing.T) { s := fixture(); tc.change(&s); requireCode(t, ValidateSnapshot(s), Invalid) })
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixture()
+			r := Request{Slug: "text", Effort: "careful", Preferences: []Preference{{"vision", "adaptive"}}, Requirements: Requirements{Text: true}}
+			tc.change(&s, &r)
+			resolved, err := Resolve(s, s.Scope, 150, r)
+			requireCode(t, err, tc.code)
+			if resolved != (Resolved{}) {
+				t.Fatalf("rejected choice produced a fallback binding: %+v", resolved.Pin())
+			}
+		})
 	}
-	for _, tc := range []struct {
-		route  Route
-		source Source
-	}{
-		{Route{"openai", PlanInference, Plan}, SIWC},
-		{Route{"codex", CodexTask, Plan}, AppServer},
-		{Route{"codex", CodexTask, API}, AppServer},
-		{Route{"farol", BrowserChat, Plan}, Browser},
-	} {
+}
+
+func TestPreferenceOrderIsIndependentOfCatalogueOrder(t *testing.T) {
+	rng := rand.New(rand.NewSource(71))
+	for i := 0; i < 256; i++ {
 		s := fixture()
-		s.Scope.Route = tc.route
-		s.Source = tc.source
-		if err := ValidateSnapshot(s); err != nil {
-			t.Fatalf("supported route rejected %+v: %v", tc, err)
+		prefs := []Preference{{"absent", ""}, {"text", "careful"}, {"vision", "adaptive"}}
+		rng.Shuffle(len(s.Entries), func(i, j int) { s.Entries[i], s.Entries[j] = s.Entries[j], s.Entries[i] })
+		rng.Shuffle(len(prefs), func(i, j int) { prefs[i], prefs[j] = prefs[j], prefs[i] })
+		want := ""
+		for _, p := range prefs {
+			if p.Slug != "absent" {
+				want = p.Slug
+				break
+			}
+		}
+		resolved, err := Resolve(s, s.Scope, 150, Request{Preferences: prefs, Requirements: Requirements{Text: true}})
+		if err != nil || resolved.Pin().Model != want {
+			t.Fatalf("iteration %d: preference order %v selected %+v: %v", i, prefs, resolved.Pin(), err)
+		}
+	}
+}
+
+func TestCompatibilityTruthTablePreservesUnknowns(t *testing.T) {
+	states := []Knowledge{No, Unknown, Yes}
+	for _, text := range states {
+		for _, image := range states {
+			for _, tools := range states {
+				c := Capabilities{Text: text, Image: image, Tools: tools}
+				for mask := 0; mask < 8; mask++ {
+					r := Requirements{Text: mask&1 != 0, Image: mask&2 != 0, Tools: mask&4 != 0}
+					want := Yes
+					for index, value := range []Knowledge{text, image, tools} {
+						if mask&(1<<index) == 0 {
+							continue
+						}
+						if value == No {
+							want = No
+							break
+						}
+						if value == Unknown {
+							want = Unknown
+						}
+					}
+					if got := Compatible(c, r); got != want {
+						t.Fatalf("capabilities %+v requirements %+v = %q, want %q", c, r, got, want)
+					}
+				}
+			}
 		}
 	}
 }

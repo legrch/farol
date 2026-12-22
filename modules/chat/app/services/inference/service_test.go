@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/services/inference"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -111,6 +112,7 @@ func (l *ledger) Reserve(ctx context.Context, b inference.Binding, digest string
 	}
 	return true, nil
 }
+
 func (l *ledger) Settle(ctx context.Context, b inference.Binding, o inference.Outcome) error {
 	l.settlements++
 	l.stored = o
@@ -365,5 +367,150 @@ func TestCredentialExpirySampleParticipatesInClockFence(t *testing.T) {
 	got := f.service.Infer(context.Background(), f.binding, f.input)
 	if got.State != inference.NotSent || f.credentials.calls != 1 || f.transport.calls != 0 || f.publication.calls != 0 {
 		t.Fatal("rollback from credential expiry sample authorized dispatch")
+	}
+}
+
+// Synthetic ports exercise owned app lifetime policy, not provider cancellation
+// or durable owner implementations. Actual production HTTP/grant composition is
+// covered independently in the adapter package.
+func FuzzOperationWithdrawalAndNoReplay(f *testing.F) {
+	for stage := uint8(0); stage < 9; stage++ {
+		f.Add(stage, []byte("selected café 🌊"))
+	}
+	f.Fuzz(func(t *testing.T, stage uint8, payload []byte) {
+		if len(payload) > 1024 {
+			payload = payload[:1024]
+		}
+		fixture := newFixture(t)
+		fixture.input[1].Content = string(payload)
+		hash, err := inference.InputHash(intent.SHA256{}, fixture.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture.binding.Context.InputHash = hash
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		switch stage % 9 {
+		case 0:
+			fixture.credentials.value.Account.Epoch++
+		case 1:
+			fixture.credentials.after = func() { fixture.a.current = false }
+		case 2:
+			fixture.transport.after = func() { fixture.a.current = false }
+		case 3:
+			fixture.transport.outcome = inference.Outcome{State: inference.Unknown, Code: "INFERENCE_TRANSPORT_UNKNOWN"}
+		case 4:
+			fixture.transport.outcome = inference.Outcome{State: inference.Failed, Code: "INFERENCE_MODEL_DENIED"}
+		case 5:
+			fixture.transport.after = cancel
+		case 6:
+			fixture.ledger.afterSettle = func() { fixture.c.now = fixture.binding.DeadlineMillis }
+		case 7:
+			fixture.publication.err = errors.New("synthetic private diagnostic")
+		case 8:
+			fixture.a.after = func() error {
+				if fixture.publication.calls > 0 {
+					return inference.Withdrawn
+				}
+				return nil
+			}
+		}
+		got := fixture.service.Infer(ctx, fixture.binding, fixture.input)
+		if got.State == inference.Completed || got.Text != "" || fixture.ledger.stored.Text != "" {
+			t.Fatal("withdrawn/uncertain data became a final answer")
+		}
+		requests, publications := fixture.transport.calls, fixture.publication.calls
+		if !utf8.Valid(payload) && (requests != 0 || publications != 0) {
+			t.Fatal("invalid UTF8 crossed inference boundary")
+		}
+		_ = fixture.service.Infer(ctx, fixture.binding, fixture.input)
+		if fixture.transport.calls != requests || fixture.publication.calls != publications || requests > 1 || publications > 1 {
+			t.Fatal("original operation replayed")
+		}
+	})
+}
+
+func TestPreflightCannotMutateOriginalRequestOrLifetime(t *testing.T) {
+	for _, stage := range []string{"input mutation", "withdrawal", "cancel", "deadline", "clock rollback", "error"} {
+		t.Run(stage, func(t *testing.T) {
+			f := newFixture(t)
+			f.c.now = 20
+			original := append([]inference.InputItem(nil), f.input...)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			f.transport.preflight = func(r inference.Request) error {
+				calls++
+				r.Input[0].Content = "replacement"
+				r.Model.Slug = "replacement"
+				r.DeadlineMillis = 1000
+				switch stage {
+				case "withdrawal":
+					f.a.current = false
+				case "cancel":
+					cancel()
+				case "deadline":
+					f.c.now = f.binding.DeadlineMillis
+				case "clock rollback":
+					f.c.now = 19
+				case "error":
+					return inference.Invalid
+				}
+				return nil
+			}
+			got := f.service.Infer(ctx, f.binding, f.input)
+			if calls != 1 || f.input[0] != original[0] {
+				t.Fatal("preflight changed caller input or did not run")
+			}
+			if stage == "input mutation" {
+				if got.State != inference.Completed || f.transport.request.Input[0] != original[0] || f.transport.request.Model != f.binding.Selection.Model || f.transport.request.DeadlineMillis != f.binding.DeadlineMillis {
+					t.Fatal("preflight retargeted the immutable send")
+				}
+			} else if got.State != inference.NotSent || f.ledger.reservations != 0 || f.credentials.calls != 0 || f.transport.calls != 0 || f.publication.calls != 0 {
+				t.Fatalf("invalidated preflight entered owner IO: %+v", got)
+			}
+		})
+	}
+}
+
+type preflightDigester struct {
+	calls int
+	after func()
+}
+
+func (d *preflightDigester) Digest(raw []byte) (string, error) {
+	d.calls++
+	if d.calls == 2 {
+		d.after()
+	}
+	return (intent.SHA256{}).Digest(raw)
+}
+
+func TestIntentDigestionCannotExtendPreflightAuthority(t *testing.T) {
+	f := newFixture(t)
+	d := &preflightDigester{after: func() { f.a.current = false }}
+	service, err := inference.New(inference.Options{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := service.Infer(context.Background(), f.binding, f.input)
+	if d.calls != 2 || got.State != inference.NotSent || f.ledger.reservations != 0 || f.credentials.calls != 0 || f.transport.calls != 0 {
+		t.Fatal("intent digest withdrawal entered owner IO")
+	}
+}
+
+func TestPreflightDoesNotReopenConsumedUnknownOperation(t *testing.T) {
+	f := newFixture(t)
+	f.transport.outcome = inference.Outcome{State: inference.Unknown, Code: "INFERENCE_TRANSPORT_UNKNOWN"}
+	if got := f.service.Infer(context.Background(), f.binding, f.input); got.State != inference.Unknown {
+		t.Fatal("original unknown not preserved")
+	}
+	f.transport.preflight = func(inference.Request) error { return inference.Invalid }
+	if got := f.service.Infer(context.Background(), f.binding, f.input); got.Code != inference.Invalid {
+		t.Fatal("invalid preflight accepted")
+	}
+	f.transport.preflight = nil
+	if got := f.service.Infer(context.Background(), f.binding, f.input); got.Code != inference.AlreadyReserved || f.credentials.calls != 1 || f.transport.calls != 1 || f.ledger.settlements != 1 || !f.ledger.used[f.binding.OperationID] {
+		t.Fatal("validation reopened the original consumed operation")
 	}
 }

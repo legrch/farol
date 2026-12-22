@@ -8,8 +8,11 @@
       "path": "github.com/legrch/farol/modules/chat/app/services/contextcheckpoint",
       "module": "go.mod",
       "files": [
-        "modules/chat/app/services/contextcheckpoint/composition_test.go",
-        "modules/chat/app/services/contextcheckpoint/plan_test.go"
+        "modules/chat/app/services/contextcheckpoint/codec_test.go",
+        "modules/chat/app/services/contextcheckpoint/materialize_test.go",
+        "modules/chat/app/services/contextcheckpoint/plan_test.go",
+        "modules/chat/app/services/contextcheckpoint/result_test.go",
+        "modules/chat/app/services/contextcheckpoint/service_test.go"
       ],
       "topLevelTests": [
         "TestActualRequestExactLimitsAndSingleUnitOverflow",
@@ -43,7 +46,11 @@
       "dir": "modules/chat/domain/contextbudget",
       "path": "github.com/legrch/farol/modules/chat/domain/contextbudget",
       "module": "go.mod",
-      "files": ["modules/chat/domain/contextbudget/policy_test.go"],
+      "files": [
+        "modules/chat/domain/contextbudget/budget_test.go",
+        "modules/chat/domain/contextbudget/exchange_test.go",
+        "modules/chat/domain/contextbudget/select_test.go"
+      ],
       "topLevelTests": [
         "TestAllBudgetDimensionsAndReservationsAreEnforced",
         "TestBindingAndSourceRangeCannotBeSubstituted",
@@ -77,6 +84,7 @@
       "module": "go.mod",
       "files": [
         "modules/chat/infra/planruntime/journal_test.go",
+        "modules/chat/infra/planruntime/prepare_test.go",
         "modules/chat/infra/planruntime/runtime_test.go"
       ],
       "topLevelTests": [

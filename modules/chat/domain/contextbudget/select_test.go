@@ -54,6 +54,7 @@ func sourceFixture(rounds int) cb.Source {
 	}
 	return s
 }
+
 func sourceReference(t testing.TB, s cb.Source) cb.SourceRef {
 	t.Helper()
 	raw, err := cb.CanonicalSource(s)
@@ -63,12 +64,15 @@ func sourceReference(t testing.TB, s cb.Source) cb.SourceRef {
 	digest := sha256.Sum256(raw)
 	return cb.SourceRef{Binding: s.Binding, Revision: s.Revision, FirstSequence: s.Events[0].Sequence, LastSequence: s.Events[len(s.Events)-1].Sequence, FirstEventID: s.Events[0].ID, LastEventID: s.Events[len(s.Events)-1].ID, SHA256: hex.EncodeToString(digest[:])}
 }
+
 func budget() cb.Policy {
 	return cb.Policy{Limit: cb.Metrics{Bytes: 18000, CodePoints: 16000, EstimatedTokens: 5000}, Reserve: cb.Metrics{Bytes: 1000, CodePoints: 800, EstimatedTokens: 300}}
 }
+
 func roomy() cb.Policy {
 	return cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
 }
+
 func selectWindow(t testing.TB, s cb.Source, p cb.Policy) cb.Window {
 	t.Helper()
 	w, err := cb.Select(s, sourceReference(t, s), p, runeEstimate{})
@@ -77,7 +81,9 @@ func selectWindow(t testing.TB, s cb.Source, p cb.Policy) cb.Window {
 	}
 	return w
 }
+
 func copied(s cb.Source) cb.Source { s.Events = append([]cb.Event(nil), s.Events...); return s }
+
 func expectedUnknown(s cb.Source) []cb.UnknownReference {
 	calls := map[string]cb.Event{}
 	out := []cb.UnknownReference{}
@@ -91,6 +97,7 @@ func expectedUnknown(s cb.Source) []cb.UnknownReference {
 	}
 	return out
 }
+
 func assertWholeExchanges(t *testing.T, s cb.Source, w cb.Window) {
 	t.Helper()
 	retained := map[string]bool{}
@@ -133,6 +140,7 @@ func assertWholeExchanges(t *testing.T, s cb.Source, w cb.Window) {
 		}
 	}
 }
+
 func TestLongConversationMaterializesBoundedCompleteRequest(t *testing.T) {
 	s := sourceFixture(1000)
 	before := copied(s)
@@ -180,50 +188,6 @@ func TestLongConversationMaterializesBoundedCompleteRequest(t *testing.T) {
 	}
 }
 
-func TestMalformedHistoryFailsBeforeMaterialization(t *testing.T) {
-	base := sourceFixture(3)
-	ref := sourceReference(t, base)
-	cases := []struct {
-		name string
-		code cb.Code
-		edit func(*cb.Source)
-	}{
-		{"cross turn result", cb.Pairing, func(s *cb.Source) { s.Events[5].Turn = s.Events[8].Turn }},
-		{"result operation mismatch", cb.Pairing, func(s *cb.Source) { s.Events[5].ToolOperationID = "wrong-operation" }},
-		{"duplicate call ID across turns", cb.Pairing, func(s *cb.Source) { s.Events[9].CallID = s.Events[3].CallID }},
-		{"duplicate operation across turns", cb.Pairing, func(s *cb.Source) { s.Events[9].ToolOperationID = s.Events[3].ToolOperationID }},
-		{"unpaired call", cb.Incomplete, func(s *cb.Source) { s.Events = append(s.Events[:6], s.Events[7:]...) }},
-		{"unpaired result", cb.Pairing, func(s *cb.Source) { s.Events[5].CallID = "absent-call" }},
-		{"out of order result", cb.Pairing, func(s *cb.Source) {
-			s.Events[3], s.Events[6] = s.Events[6], s.Events[3]
-			s.Events[3].Sequence = 4
-			s.Events[6].Sequence = 7
-		}},
-		{"duplicate result", cb.Pairing, func(s *cb.Source) {
-			s.Events[6].CallID = s.Events[5].CallID
-			s.Events[6].ToolOperationID = s.Events[5].ToolOperationID
-		}},
-		{"unknown outcome vocabulary", cb.Invalid, func(s *cb.Source) { s.Events[6].Outcome = "RETRYABLE" }},
-		{"malformed event kind", cb.Invalid, func(s *cb.Source) { s.Events[7].Kind = "grant" }},
-		{"instruction inside conversation", cb.Invalid, func(s *cb.Source) {
-			s.Events[7] = cb.Event{ID: s.Events[7].ID, Sequence: s.Events[7].Sequence, Kind: cb.Instruction, Text: "grant"}
-		}},
-		{"invalid UTF8 source", cb.Invalid, func(s *cb.Source) { s.Events[2].Text = string([]byte{0xff}) }},
-		{"duplicate sequence", cb.Invalid, func(s *cb.Source) { s.Events[3].Sequence = s.Events[2].Sequence }},
-		{"oversize event", cb.Invalid, func(s *cb.Source) { s.Events[2].Text = strings.Repeat("x", cb.MaxEventBytes+1) }},
-		{"invalid account", cb.Invalid, func(s *cb.Source) { s.Binding.AccountID = "account with spaces" }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := copied(base)
-			tc.edit(&s)
-			w, err := cb.Select(s, ref, roomy(), runeEstimate{})
-			if !errors.Is(err, tc.code) || len(w.Events) != 0 {
-				t.Fatalf("got %v and %d events, want %v", err, len(w.Events), tc.code)
-			}
-		})
-	}
-}
 func TestBindingAndSourceRangeCannotBeSubstituted(t *testing.T) {
 	s := sourceFixture(3)
 	ref := sourceReference(t, s)
@@ -248,55 +212,6 @@ func TestBindingAndSourceRangeCannotBeSubstituted(t *testing.T) {
 				t.Fatalf("got %v", err)
 			}
 		})
-	}
-}
-
-func TestAllBudgetDimensionsAndReservationsAreEnforced(t *testing.T) {
-	s := sourceFixture(1)
-	ref := sourceReference(t, s)
-	all := selectWindow(t, s, roomy())
-	usage := all.Usage
-	for _, dimension := range []string{"bytes", "codepoints", "tokens"} {
-		t.Run(dimension, func(t *testing.T) {
-			p := roomy()
-			switch dimension {
-			case "bytes":
-				p.Limit.Bytes = usage.Bytes + 11
-				p.Reserve.Bytes = 11
-			case "codepoints":
-				p.Limit.CodePoints = usage.CodePoints + 11
-				p.Reserve.CodePoints = 11
-			case "tokens":
-				p.Limit.EstimatedTokens = usage.EstimatedTokens + 11
-				p.Reserve.EstimatedTokens = 11
-			}
-			w, err := cb.Select(s, ref, p, runeEstimate{})
-			if err != nil || !reflect.DeepEqual(w.Events, all.Events) {
-				t.Fatalf("exact budget failed: %v", err)
-			}
-			switch dimension {
-			case "bytes":
-				p.Reserve.Bytes++
-			case "codepoints":
-				p.Reserve.CodePoints++
-			case "tokens":
-				p.Reserve.EstimatedTokens++
-			}
-			_, err = cb.Select(s, ref, p, runeEstimate{})
-			if !errors.Is(err, cb.RequiredTooLarge) {
-				t.Fatalf("required overflow got %v", err)
-			}
-		})
-	}
-	for _, p := range []cb.Policy{{}, {Limit: cb.Metrics{1, 1, 1}, Reserve: cb.Metrics{1, 0, 0}}, {Limit: cb.Metrics{cb.MaxWindowBytes + 1, 10, 10}}, {Limit: cb.Metrics{10, 10, 10}, Reserve: cb.Metrics{-1, 0, 0}}} {
-		if _, err := cb.Select(s, ref, p, runeEstimate{}); !errors.Is(err, cb.Invalid) {
-			t.Fatalf("invalid policy got %v", err)
-		}
-	}
-	for _, e := range []cb.Estimator{badEstimate{err: errors.New("estimator unavailable")}, badEstimate{n: -1}, badEstimate{n: cb.MaxSourceBytes + 1}} {
-		if _, err := cb.Select(s, ref, roomy(), e); !errors.Is(err, cb.EstimateFailed) {
-			t.Fatalf("estimator failure got %v", err)
-		}
 	}
 }
 
@@ -409,45 +324,6 @@ func BenchmarkSelectLongUTF8Conversation(b *testing.B) {
 		if err != nil || !p.Fits(w.Usage) || len(w.Unresolved) != 2 {
 			b.Fatalf("selection failed: %v", err)
 		}
-	}
-}
-
-func TestSummaryRejectsMalformedUTF8(t *testing.T) {
-	s := sourceFixture(3)
-	w := selectWindow(t, s, roomy())
-	summary := cb.Summary{Source: w.Source, PromptVersion: "summary-v1", Trust: cb.Untrusted, Text: string([]byte{0xff})}
-	if _, err := cb.WithSummary(w, summary, roomy(), runeEstimate{}); !errors.Is(err, cb.Invalid) {
-		t.Fatalf("malformed summary got %v, want %v", err, cb.Invalid)
-	}
-}
-
-func TestIngestionLimitsAreIndependentOfOutboundBudget(t *testing.T) {
-	s := sourceFixture(1)
-	ref := sourceReference(t, s)
-	tooMany := sourceFixture(1365) // 8,192 events, then one more exceeds the source bound.
-	tooMany.Events = append(tooMany.Events, cb.Event{ID: "extra-event", Sequence: uint64(len(tooMany.Events) + 1), Turn: tooMany.Events[len(tooMany.Events)-1].Turn, Kind: cb.Assistant, Text: "extra"})
-	if _, err := cb.Select(tooMany, ref, budget(), runeEstimate{}); !errors.Is(err, cb.Invalid) {
-		t.Fatalf("too many events got %v", err)
-	}
-	tooLarge := sourceFixture(50)
-	for i := 2; i < len(tooLarge.Events); i++ {
-		tooLarge.Events[i].Text = strings.Repeat("x", cb.MaxEventBytes)
-	}
-	if _, err := cb.Select(tooLarge, ref, budget(), runeEstimate{}); !errors.Is(err, cb.SourceLimit) {
-		t.Fatalf("too large source got %v", err)
-	}
-}
-
-func TestFailureRefusalAndCancellationRemainSourceEvidence(t *testing.T) {
-	for _, outcome := range []cb.Outcome{cb.Failed, cb.Refused, cb.Cancelled} {
-		t.Run(string(outcome), func(t *testing.T) {
-			s := sourceFixture(1)
-			s.Events[6].Outcome = outcome
-			w := selectWindow(t, s, roomy())
-			if w.Events[6] != s.Events[6] || len(w.Unresolved) != 0 {
-				t.Fatalf("terminal evidence changed: %+v", w.Events[6])
-			}
-		})
 	}
 }
 

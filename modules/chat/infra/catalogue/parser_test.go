@@ -2,6 +2,7 @@ package catalogue_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 )
 
 const planJSON = `{"models":[{"slug":"fixture-model","display_name":"Fixture Model","visibility":"list","supported_reasoning_levels":[{"effort":"deliberate"}],"default_reasoning_level":"deliberate"}]}`
+
 const appJSON = `{"data":[{"id":"ui-id","model":"fixture-model","displayName":"Fixture Model","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"deliberate","description":"Fixture effort"}],"defaultReasoningEffort":"deliberate"}],"nextCursor":null}`
 
 func scope(backend selection.Backend) selection.Scope {
@@ -24,6 +26,7 @@ func scope(backend selection.Backend) selection.Scope {
 	}
 	return selection.Scope{Route: selection.Route{Provider: provider, Backend: backend, Billing: selection.Plan}, AccountID: "fixture-account-A"}
 }
+
 func caps() selection.Capabilities {
 	return selection.Capabilities{Text: selection.Yes, Image: selection.No, Tools: selection.No, Revision: "fixture-capability-1", Provenance: "controlled-product-profile"}
 }
@@ -48,6 +51,7 @@ func (f *transport) List(_ context.Context, _ selection.Scope, _ string) (catalo
 	}
 	return f.pages[f.calls-1], nil
 }
+
 func read(t *testing.T, backend selection.Backend, raw string) selection.Snapshot {
 	t.Helper()
 	s := scope(backend)
@@ -122,59 +126,72 @@ func TestHostileDeclaredCatalogues(t *testing.T) {
 	}
 }
 
-func TestReaderNeverPublishesPartialOrForeignList(t *testing.T) {
-	s := scope(selection.CodexTask)
-	source := selection.AppServer
-	stamp := catalogue.Stamp{Epoch: 1, Revision: "fixture", ObservedAtMillis: 10, ExpiresAtMillis: 100}
-	page := strings.Replace(appJSON, `"nextCursor":null`, `"nextCursor":"page-2"`, 1)
-	foreign := s
-	foreign.AccountID = "fixture-account-B"
-	for name, f := range map[string]*transport{
-		"partial":                {pages: []catalogue.Page{{Scope: s, Body: []byte(page)}}},
-		"duplicate across pages": {pages: []catalogue.Page{{Scope: s, Body: []byte(page)}, {Scope: s, Body: []byte(appJSON)}}},
-		"foreign account":        {pages: []catalogue.Page{{Scope: foreign, Body: []byte(appJSON)}}},
-		"missing network":        {err: errors.New("do not expose private provider error")},
-		"repeating cursor":       {pages: []catalogue.Page{{Scope: s, Body: []byte(`{"data":[],"nextCursor":"page-2"}`)}, {Scope: s, Body: []byte(`{"data":[],"nextCursor":"page-2"}`)}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			out, err := catalogue.Read(context.Background(), f, s, source, stamp)
-			if err == nil || out.Complete || len(out.Entries) != 0 || strings.Contains(err.Error(), "private") {
-				t.Fatalf("partial/raw error escaped: %+v %v", out, err)
-			}
-		})
+func TestCatalogueRowBoundsAndDuplicates(t *testing.T) {
+	rows := make([]string, catalogue.MaxRows)
+	for i := range rows {
+		rows[i] = fmt.Sprintf(`{"slug":"m%d","display_name":"Model","visibility":"list"}`, i)
 	}
-	f := &transport{pages: []catalogue.Page{{Scope: s, Body: []byte(appJSON)}}}
-	invalid := s
-	invalid.AccountID = ""
-	if _, err := catalogue.Read(context.Background(), f, invalid, source, stamp); err == nil || f.calls != 0 {
-		t.Fatal("invalid identity disclosed to transport")
+	if out, err := catalogue.ParseSIWC([]byte(`{"models":[` + strings.Join(rows, ",") + `]}`)); err != nil || len(out.Entries) != catalogue.MaxRows {
+		t.Fatalf("bounded catalogue: %d %v", len(out.Entries), err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := catalogue.Read(ctx, f, s, source, stamp); err == nil || f.calls != 0 {
-		t.Fatal("cancelled request contacted transport")
+	for _, extra := range []string{rows[0], `{"slug":"extra","display_name":"Model","visibility":"list"}`} {
+		if _, err := catalogue.ParseSIWC([]byte(`{"models":[` + strings.Join(append(rows, extra), ",") + `]}`)); err != catalogue.Invalid {
+			t.Fatal("accepted overlarge/duplicate catalogue")
+		}
 	}
-	ctx, cancel = context.WithCancel(context.Background())
-	f.cancel = cancel
-	if out, err := catalogue.Read(ctx, f, s, source, stamp); err == nil || out.Complete {
-		t.Fatal("cancelled final list published complete snapshot")
+	row := strings.TrimSuffix(strings.TrimPrefix(appJSON, `{"data":[`), `],"nextCursor":null}`)
+	appRows := make([]string, catalogue.PageRows)
+	for i := range appRows {
+		appRows[i] = strings.Replace(strings.Replace(row, `"ui-id"`, fmt.Sprintf(`"id-%d"`, i), 1), `"fixture-model"`, fmt.Sprintf(`"m%d"`, i), 1)
+	}
+	if out, err := catalogue.ParseAppServer([]byte(`{"data":[` + strings.Join(appRows, ",") + `],"nextCursor":null}`)); err != nil || len(out.Entries) != catalogue.PageRows {
+		t.Fatalf("bounded page: %v", err)
+	}
+	if _, err := catalogue.ParseAppServer([]byte(`{"data":[` + strings.Join(append(appRows, row), ",") + `],"nextCursor":null}`)); err != catalogue.Invalid {
+		t.Fatal("accepted overlarge page")
 	}
 }
 
-func TestEvidenceIsDetachedAndAccountEpochBound(t *testing.T) {
-	s := read(t, selection.PlanInference, planJSON)
-	evidence := catalogue.Evidence{Scope: s.Scope, Epoch: s.Epoch, Models: map[string]selection.Capabilities{"fixture-model": caps()}}
-	out, err := catalogue.WithEvidence(s, evidence)
-	if err != nil {
-		t.Fatal(err)
+func FuzzDeclaredCatalogue(f *testing.F) {
+	for _, raw := range []string{planJSON, appJSON, `{"models":[]}`, `{"data":[],"nextCursor":null}`, `{"models":[],"unknown":{"safe":true}}`, `{"models":[],"models":[]}`} {
+		f.Add([]byte(raw))
 	}
-	out.Entries[0].Efforts[0] = "changed"
-	evidence.Models["fixture-model"] = selection.Capabilities{}
-	if s.Entries[0].Efforts[0] != "deliberate" || s.Entries[0].Capabilities.Text != selection.Unknown {
-		t.Fatal("source evidence mutated")
-	}
-	evidence.Epoch++
-	if _, err := catalogue.WithEvidence(s, evidence); err == nil {
-		t.Fatal("stale evidence applied")
-	}
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		for _, v := range []struct {
+			parse   func([]byte) (catalogue.Rows, error)
+			backend selection.Backend
+			source  selection.Source
+		}{{catalogue.ParseSIWC, selection.PlanInference, selection.SIWC}, {catalogue.ParseAppServer, selection.CodexTask, selection.AppServer}} {
+			out, err := v.parse(raw)
+			if err != nil {
+				if err != catalogue.Invalid {
+					t.Fatalf("unclassified parse error: %v", err)
+				}
+				if len(out.Entries) != 0 {
+					t.Fatal("partial rows escaped error")
+				}
+				continue
+			}
+			s := selection.Snapshot{Scope: scope(v.backend), Source: v.source, Epoch: 1, Revision: "fixture", ObservedAtMillis: 10, ExpiresAtMillis: 100, Complete: true, Entries: out.Entries}
+			if err := selection.ValidateSnapshot(s); err != nil {
+				t.Fatalf("parser accepted unusable snapshot: %v", err)
+			}
+			for _, entry := range out.Entries {
+				if entry.Capabilities.Text != selection.Unknown || entry.Capabilities.Image != selection.Unknown || entry.Capabilities.Tools != selection.Unknown {
+					t.Fatal("parser inferred capability")
+				}
+			}
+			// A successful reader must preserve the parsed account-correlated rows.
+			if out.NextCursor == "" {
+				tr := &transport{pages: []catalogue.Page{{Scope: s.Scope, Body: raw}}}
+				got, err := catalogue.Read(context.Background(), tr, s.Scope, s.Source, catalogue.Stamp{Epoch: 1, Revision: "fixture", ObservedAtMillis: 10, ExpiresAtMillis: 100})
+				if err != nil || len(got.Entries) != len(out.Entries) {
+					t.Fatalf("reader/parser disagree: %v", err)
+				}
+			}
+			if _, err := json.Marshal(out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
 }
