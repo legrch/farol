@@ -38,7 +38,7 @@ func TestJoinMapsTheWireSourceAndCopiesTheReadPair(t *testing.T) {
 	source, grant := publicationFixture()
 	read := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
 	got, exact, err := Join(context.Background(), &source, &read, "profile", grant)
-	if err != nil || got == nil || exact == nil || exact == &read || *exact != read {
+	if err != nil || got == nil || exact == nil || *exact != (peer.TaskPublicationRead{ThreadID: "thread", TurnID: "turn"}) {
 		t.Fatal(got, exact, err)
 	}
 	b := got.Binding
@@ -75,17 +75,17 @@ func TestJoinRefusesInvalidWireAndUnjoinedRead(t *testing.T) {
 	unnamed.ProjectId = ""
 	crossed := grant
 	crossed.Generation = 8
-	for name, call := range map[string]func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error){
-		"offset instant": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+	for name, call := range map[string]func() (*peer.TaskPublication, *peer.TaskPublicationRead, error){
+		"offset instant": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &offset, nil, "profile", grant)
 		},
-		"invalid id": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"invalid id": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &unnamed, nil, "profile", grant)
 		},
-		"owner refusal": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"owner refusal": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), &source, &read, "profile", crossed)
 		},
-		"read without source": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"read without source": func() (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 			return Join(context.Background(), nil, &read, "profile", grant)
 		},
 	} {

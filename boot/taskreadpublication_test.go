@@ -26,8 +26,19 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// currentCodexPublication reads both projections of the root's publication in
+// one visit, as Task's peer does.
+func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
+	return s.taskPublication().Current(ctx, hostID, scratch)
+}
+
+// currentCodexReadAuthority is the same visit with the exact read it names.
+func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	return s.taskPublication().Authority(ctx, hostID, scratch)
+}
+
 // publishedPair joins a source and its read pair as publication does.
-func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
 	if err != nil {
 		return nil, nil, err
@@ -85,10 +96,10 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	selected := wire.TaskCodexReadSelection{ThreadId: "019a106c-42a2-7a82-9540-58482fa9618b", TurnId: "Turn_09-Az"}
 	want := controlct.Reference{ThreadID: selected.ThreadId, TurnID: selected.TurnId}
 	_, parsed, err := publishedPair(p, &p.metadata, &selected)
-	if err != nil || parsed == &selected || *parsed != selected {
+	if err != nil || parsed == nil || *parsed != (peer.TaskPublicationRead{ThreadID: selected.ThreadId, TurnID: selected.TurnId}) {
 		t.Fatal("parser did not value-copy exact metadata", parsed, err)
 	}
-	parsed.TurnId = "changed-parser-copy"
+	parsed.TurnID = "changed-parser-copy"
 	if selected.TurnId != want.TurnID {
 		t.Fatal("parser copy aliases input")
 	}
@@ -112,7 +123,7 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	if err != nil || copied == nil {
 		t.Fatal(err)
 	}
-	copied.ThreadId, copied.TurnId = "changed-copy-thread", "changed-copy-turn"
+	copied.ThreadID, copied.TurnID = "changed-copy-thread", "changed-copy-turn"
 	a, ref, err = p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 	if err != nil || a != original || ref != want {
 		t.Fatal("caller or returned alias changed publication", a, ref, err)
@@ -321,13 +332,14 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	root, fence := p.ingress, &countedFence{}
 	var err error
-	root.root, err = publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: fence, State: &root.mu,
+	service, err := publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: fence, State: &root.mu,
 		Claims: root.claimSet, Store: heldStore(root), Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
 		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: settingsdesktop.PublicationUnknown})
 	if err != nil {
 		t.Fatal(err)
 	}
+	root.bind(service)
 	selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 		t.Fatal(err)

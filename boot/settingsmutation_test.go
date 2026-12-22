@@ -30,8 +30,7 @@ import (
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -42,7 +41,7 @@ import (
 type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
-type taskSelection = taskpublication.Selection[codexclient.AuthoritySnapshot]
+type taskSelection = publicationpeer.Selection
 
 // SettingsMutationIngress is these composition tests' view of one mutation
 // owner beside its root. dependencies and selftest are the owner's own.
@@ -453,7 +452,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.root = service
+	root.bind(service)
 	root.intents, err = computerIntents(root)
 	if err != nil {
 		panic(err)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -279,7 +280,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 
 // Alter the real retained publication under its original lock order. This
 // injects classified owner states not all representable by Publish's wire DTO.
-func mutateTaskReadPublication(p *taskPublicationFixture, change func(*codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection)) {
+func mutateTaskReadPublication(p *taskPublicationFixture, change func(*codexclient.AuthoritySnapshot, *peer.TaskPublicationRead)) {
 	p.ingress.guard.mu.Lock()
 	defer p.ingress.guard.mu.Unlock()
 	p.ingress.mu.Lock()
@@ -290,39 +291,39 @@ func mutateTaskReadPublication(p *taskPublicationFixture, change func(*codexclie
 }
 
 func TestTaskReadSourceCapturedAuthorityAndExactRefNeverRetarget(t *testing.T) {
-	changes := map[string]func(*codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection){
-		"thread": func(_ *codexclient.AuthoritySnapshot, r *wire.TaskCodexReadSelection) { r.ThreadId = "other-thread" },
-		"turn":   func(_ *codexclient.AuthoritySnapshot, r *wire.TaskCodexReadSelection) { r.TurnId = "other-turn" },
-		"profile": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+	changes := map[string]func(*codexclient.AuthoritySnapshot, *peer.TaskPublicationRead){
+		"thread": func(_ *codexclient.AuthoritySnapshot, r *peer.TaskPublicationRead) { r.ThreadID = "other-thread" },
+		"turn":   func(_ *codexclient.AuthoritySnapshot, r *peer.TaskPublicationRead) { r.TurnID = "other-turn" },
+		"profile": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.ProfileID = "other-profile"
 		},
-		"project": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"project": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.ProjectID = "other-project"
 		},
-		"writer": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"writer": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.Writer.Inode = "other-inode"
 		},
-		"model": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"model": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.Model = "other-model"
 		},
-		"effort": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"effort": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.Effort = "low"
 		},
-		"digest": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"digest": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.Binding.ConfigDigest = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 		},
-		"grant": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"grant": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Selection.ExpiresAt = a.Selection.ExpiresAt.Add(-time.Second)
 		},
-		"revoked":    func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) { a.Approved = false },
-		"generation": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) { a.ComputerGeneration++ },
-		"followup": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"revoked":    func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) { a.Approved = false },
+		"generation": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) { a.ComputerGeneration++ },
+		"followup": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.Followup = codexclient.FollowupQualification{}
 		},
-		"unknown": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"unknown": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.State = codexclient.AuthorityUnknown
 		},
-		"refused": func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+		"refused": func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 			a.State = codexclient.AuthorityRefused
 		},
 	}
@@ -417,9 +418,9 @@ func TestTaskReadSourceLateChangesAndExpiryFenceDisclosure(t *testing.T) {
 					}
 					switch mode {
 					case "ref":
-						mutateTaskReadPublication(p, func(_ *codexclient.AuthoritySnapshot, read *wire.TaskCodexReadSelection) { read.TurnId = "other-turn" })
+						mutateTaskReadPublication(p, func(_ *codexclient.AuthoritySnapshot, read *peer.TaskPublicationRead) { read.TurnID = "other-turn" })
 					case "snapshot":
-						mutateTaskReadPublication(p, func(a *codexclient.AuthoritySnapshot, _ *wire.TaskCodexReadSelection) {
+						mutateTaskReadPublication(p, func(a *codexclient.AuthoritySnapshot, _ *peer.TaskPublicationRead) {
 							a.Selection.Binding.Model = "other-model"
 						})
 					case "expiry":
@@ -689,8 +690,8 @@ func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
 	other := current.peer
 	other.BackendGeneration += "-restarted"
 	for name, crossed := range map[string]*ComputerIngress{
-		"owner": {peer: current.peer, ownerID: current.ownerID + "-other"},
-		"peer":  {peer: other, ownerID: current.ownerID},
+		"owner": withClaims(&ComputerIngress{peer: current.peer, ownerID: current.ownerID + "-other"}),
+		"peer":  withClaims(&ComputerIngress{peer: other, ownerID: current.ownerID}),
 	} {
 		input.Current = crossed
 		if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); reader != nil || err != task.ErrIdentity {

@@ -26,6 +26,7 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -70,6 +71,8 @@ type ComputerIngress struct {
 		mu sync.Mutex // the activation fence
 	}
 	root *publication.Service
+	// published is the one contract a neighbor reads root through.
+	published *publicationct.Contract
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
@@ -104,10 +107,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, workspacect.StoreUnavailable()
 	}
 	s := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
-	s.root, err = computerRoot(s)
+	root, err := computerRoot(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
+	s.bind(root)
 	s.intents, err = computerIntents(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -118,6 +122,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, err
 	}
 	return s, nil
+}
+
+// bind gives the root its publication service and the contract over it.
+func (s *ComputerIngress) bind(service *publication.Service) {
+	s.root, s.published = service, publicationct.New(service)
 }
 
 // computerRoot builds the root's publication service over the root's lock
@@ -174,13 +183,6 @@ func (s *ComputerIngress) held(q publication.HeldQuery) publication.HeldResult {
 		return publication.HeldResult{}
 	}
 	return *out
-}
-
-// withCurrent runs inspect over the current root state under guard.mu, then
-// mu.
-func (s *ComputerIngress) withCurrent(inspect func(publication.Current) error) error {
-	_, err := s.root.WithCurrent(context.Background(), publication.WithCurrentQuery{Inspect: inspect})
-	return err
 }
 
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own

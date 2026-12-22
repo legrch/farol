@@ -35,6 +35,7 @@ import (
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -464,7 +465,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	digest := sha256.Sum256(raw)
 	want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: "2", SettingsRevision: "5", Generation: "7", ApprovalDigest: hex.EncodeToString(digest[:]), PublishOperationId: "publish-receipt"}
 	if *out != want || p.ingress.receipt() != want || !published.Renewable || published.Current != nil || published.RefreshCount != 0 ||
-		taskpublication.Carried[codexclient.AuthoritySnapshot](published.Carried()) != (taskSelection{}) || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
+		publicationpeer.Selected(published.Carried()) != (taskSelection{}) || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
 		!p.ingress.rootState().Inactive(2) || p.ingress.rootState().Unknown() {
 		t.Fatalf("receipt or retained publication: %+v %+v", *out, p.ingress.receipt())
 	}

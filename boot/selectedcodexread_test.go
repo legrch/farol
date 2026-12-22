@@ -220,7 +220,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 					_, _ = s.root.rootState().Withdraw()
 				case "reference":
 					s.root.mu.Lock()
-					s.root.task().Read.TurnId = "other"
+					s.root.task().Read.TurnID = "other"
 					s.root.mu.Unlock()
 				case "authority":
 					s.root.mu.Lock()
@@ -296,7 +296,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 				s.root.mu.Unlock()
 			case "reference":
 				s.root.mu.Lock()
-				s.root.task().Read.ThreadId = "other"
+				s.root.task().Read.ThreadID = "other"
 				s.root.mu.Unlock()
 			case "withdraw":
 				_, _ = s.root.rootState().Withdraw()

@@ -15,8 +15,8 @@ import (
 )
 
 // Join validates the transported source and asks the Task owner to join it with
-// the grant. The returned exact read pair is the adapter's own wire copy.
-func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
+// the grant. The returned values are Task's own and name no wire type.
+func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection, profile string, grant peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
 	query := app.JoinQuery{ProfileID: profile, Grant: grant}
 	if source != nil {
 		if desktop.ValidateValue("TaskCodexSource", *source) != nil {
@@ -31,11 +31,7 @@ func Join(ctx context.Context, source *wire.TaskCodexSource, read *wire.TaskCode
 	if err != nil {
 		return nil, nil, err
 	}
-	var exact *wire.TaskCodexReadSelection
-	if result.Read != nil {
-		exact = &wire.TaskCodexReadSelection{ThreadId: result.Read.ThreadID, TurnId: result.Read.TurnID}
-	}
-	return result.Selection, exact, nil
+	return result.Selection, result.Read, nil
 }
 
 func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {

@@ -29,6 +29,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	storeport "github.com/legrch/farol/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -344,12 +345,12 @@ func TestNativeCodexReadCurrentWithdrawalAndChangedExactReferenceFenceDisclosure
 						_, err := p.ingress.Deactivate(context.Background(), "native-read-withdraw")
 						return err
 					}
-					mutateTaskReadPublication(p, func(a *codexclient.AuthoritySnapshot, ref *wire.TaskCodexReadSelection) {
+					mutateTaskReadPublication(p, func(a *codexclient.AuthoritySnapshot, ref *peer.TaskPublicationRead) {
 						switch change {
 						case "thread":
-							ref.ThreadId = "other-thread"
+							ref.ThreadID = "other-thread"
 						case "turn":
-							ref.TurnId = "other-turn"
+							ref.TurnID = "other-turn"
 						case "model":
 							a.Selection.Binding.Model = "other-model"
 						case "socket":
