@@ -1,11 +1,11 @@
 package policy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/policy"
 )
 
@@ -71,17 +71,27 @@ func (c RuntimeCatalogue) MarshalJSON() ([]byte, error) {
 	}{c.Status, c.Source, c.Scope, c.ObservedAt, models})
 }
 
-type CatalogueContract struct{ service *app.Service }
+// describer is what this contract asks of the policy service that composition
+// joined to the runtime catalogue decoder.
+type describer interface {
+	Describe(context.Context, app.DescribeQuery) (*app.DescribeResult, error)
+}
 
-func NewCatalogue(service *app.Service, decoder client.TaskModelCatalogueDecoder) *CatalogueContract {
-	return &CatalogueContract{service: app.NewCatalogue(service, decoder)}
+type CatalogueContract struct{ service describer }
+
+func NewCatalogue(service describer) *CatalogueContract {
+	// A nil service must stay absent so that Describe refuses it.
+	if service == (*app.Service)(nil) {
+		return &CatalogueContract{}
+	}
+	return &CatalogueContract{service: service}
 }
 
 func (c *CatalogueContract) Describe(ctx context.Context, in CatalogueRequest) (*CatalogueResponse, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}
-	view, err := c.service.Describe(ctx, app.DescribeQuery{Config: in.Config, Harness: in.Harness, Catalogue: in.Catalogue})
+	view, err := c.service.Describe(ctx, app.DescribeQuery{Config: bytes.Clone(in.Config), Harness: in.Harness, Catalogue: bytes.Clone(in.Catalogue)})
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}

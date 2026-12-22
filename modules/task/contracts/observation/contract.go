@@ -43,10 +43,15 @@ type Failure struct{ Code string }
 
 func (e *Failure) Error() string { return e.Code }
 
-type Contract struct{ service *tasksvc.Service }
+// executions is what this contract asks of the owning Task service.
+type executions interface {
+	Execution(context.Context, tasksvc.ExecutionQuery) (*tasksvc.ExecutionResult, error)
+}
 
-func New(service *tasksvc.Service) (*Contract, error) {
-	if service == nil {
+type Contract struct{ service executions }
+
+func New(service executions) (*Contract, error) {
+	if service == nil || service == (*tasksvc.Service)(nil) {
 		return nil, &Failure{"TASK_UNAVAILABLE"}
 	}
 	return &Contract{service}, nil

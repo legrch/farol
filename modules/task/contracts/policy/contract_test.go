@@ -3,8 +3,10 @@ package policy_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/policy"
 	contract "github.com/legrch/farol/modules/task/contracts/policy"
 	native "github.com/legrch/farol/modules/task/infra/policy"
@@ -67,5 +69,66 @@ func TestTypedNilServiceIsUnavailable(t *testing.T) {
 	var failure *contract.Failure
 	if out != nil || !errors.As(err, &failure) || failure.Code != "TASK_MODEL_POLICY_UNAVAILABLE" {
 		t.Fatalf("%+v %v", out, err)
+	}
+}
+
+// retaining keeps what each call gave and answered, as a service that holds on
+// to its values would.
+type retaining struct {
+	query     app.ResolveQuery
+	described app.DescribeQuery
+	effort    string
+	view      *app.DescribeResult
+}
+
+func (r *retaining) Resolve(_ context.Context, query app.ResolveQuery) (*app.ResolveResult, error) {
+	r.query = query
+	return &app.ResolveResult{Status: app.Ready, ConfigSHA256: strings.Repeat("a", 64), Selection: &app.Selection{Harness: "codex", ModelAlias: "z", Model: "present", Effort: &r.effort}}, nil
+}
+
+func (r *retaining) Describe(_ context.Context, query app.DescribeQuery) (*app.DescribeResult, error) {
+	r.described = query
+	return r.view, nil
+}
+
+func TestCallerBytesDoNotReachWhatTheServiceHolds(t *testing.T) {
+	held := &retaining{}
+	config, selection, catalogue := []byte("config"), []byte("selection"), []byte("catalogue")
+	if _, err := contract.New(held).Resolve(context.Background(), contract.Request{Config: config, Selection: selection}); err != nil {
+		t.Fatal(err)
+	}
+	config[0], selection[0] = 'x', 'x'
+	if string(held.query.Config) != "config" || string(held.query.Selection) != "selection" {
+		t.Fatalf("held %q %q", held.query.Config, held.query.Selection)
+	}
+	config[0] = 'c'
+	contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Config: config, Catalogue: catalogue, Harness: "codex"})
+	config[0], catalogue[0] = 'x', 'x'
+	if string(held.described.Config) != "config" || string(held.described.Catalogue) != "catalogue" || held.described.Harness != "codex" {
+		t.Fatalf("held %q %q %q", held.described.Config, held.described.Catalogue, held.described.Harness)
+	}
+}
+
+func TestChangedResponsesDoNotReachWhatTheServiceHolds(t *testing.T) {
+	configError, effort, available := "config-error", "high", true
+	held := &retaining{effort: "high", view: &app.DescribeResult{Harness: "codex", ConfigError: &configError,
+		Catalogue:  client.TaskRuntimeCatalogue{Status: "ready", Models: []client.TaskRuntimeModel{{ID: "one", SupportedEfforts: []string{"high"}, DefaultEffort: &effort}}},
+		Configured: []app.ConfiguredModel{{Alias: "z", DefaultEffort: &effort, EffortAvailable: &available}}}}
+	resolved, err := contract.New(held).Resolve(context.Background(), contract.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*resolved.Selection.Effort = "changed"
+	described, err := contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Harness: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*described.ConfigError = "changed"
+	*described.Configured[0].DefaultEffort = "changed"
+	*described.Configured[0].EffortAvailable = false
+	*described.Catalogue.Models[0].DefaultEffort = "changed"
+	described.Catalogue.Models[0].SupportedEfforts[0] = "changed"
+	if held.effort != "high" || configError != "config-error" || effort != "high" || !available || held.view.Catalogue.Models[0].SupportedEfforts[0] != "high" {
+		t.Fatalf("held %q %q %q %v %+v", held.effort, configError, effort, available, held.view.Catalogue.Models[0])
 	}
 }

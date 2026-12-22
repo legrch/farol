@@ -78,3 +78,25 @@ func TestNewRefusesTypedNilService(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+type held struct{ result *tasksvc.ExecutionResult }
+
+func (h held) Execution(context.Context, tasksvc.ExecutionQuery) (*tasksvc.ExecutionResult, error) {
+	return h.result, nil
+}
+
+func TestChangedResponsesDoNotReachWhatTheServiceHolds(t *testing.T) {
+	owned := held{&tasksvc.ExecutionResult{Page: task.EventPage{Events: []task.ExecutionEvent{{EventID: "event"}}}}}
+	contract, err := observation.New(owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := contract.Read(context.Background(), observation.Request{})
+	if err != nil || len(out.Events) != 1 {
+		t.Fatal(out, err)
+	}
+	out.Events[0].EventID = "changed"
+	if owned.result.Page.Events[0].EventID != "event" {
+		t.Fatal("caller changed the held page")
+	}
+}

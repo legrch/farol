@@ -72,14 +72,24 @@ func Classify(err error) *Failure {
 	return &Failure{Code: code}
 }
 
+// selected is what this contract asks of the owning Task read service.
+type selected interface {
+	Read(context.Context, selection.ReadQuery) (*selection.ReadResult, error)
+}
+
 // Contract publishes the owning Task read service; it adds no lifecycle.
-type Contract struct{ service *selection.Service }
+type Contract struct{ service selected }
 
 // New publishes service. A nil service refuses every read as unavailable.
-func New(service *selection.Service) *Contract { return &Contract{service: service} }
+func New(service selected) *Contract { return &Contract{service: service} }
 
 func (c *Contract) Read(ctx context.Context, request Request) (*Response, error) {
-	result, err := c.service.Read(ctx, selection.ReadQuery{IncludeResult: request.IncludeResult})
+	service := c.service
+	if service == nil {
+		// The nil service owns the refusal of an absent selection.
+		service = (*selection.Service)(nil)
+	}
+	result, err := service.Read(ctx, selection.ReadQuery{IncludeResult: request.IncludeResult})
 	if err != nil {
 		return nil, Classify(err)
 	}

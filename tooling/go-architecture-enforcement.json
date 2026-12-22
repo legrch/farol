@@ -1411,11 +1411,6 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/task/contracts/policy/catalogue.go",
-      "detail": "github.com/legrch/farol/modules/task/app/ports/client"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/task/contracts/policy/catalogue.go",
       "detail": "github.com/legrch/farol/modules/task/app/services/policy"
     },
     {

@@ -20,9 +20,20 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ controller *admissioncap.Controller }
+// gate is the owner's synchronous callback over its current binding.
+type gate interface {
+	WithCurrent(context.Context, func(*task.CurrentBinding) error) error
+}
 
-func New(controller *admissioncap.Controller) *Contract { return &Contract{controller} }
+type Contract struct{ controller gate }
+
+func New(controller gate) *Contract {
+	// A nil owner must stay absent so that WithCurrent refuses it.
+	if controller == (*admissioncap.Controller)(nil) {
+		return &Contract{}
+	}
+	return &Contract{controller}
+}
 
 // WithCurrent preserves the owner's synchronous, no-IO gate through explicit
 // DTO conversion. The Computer peer maps this value to its consumer-owned port.

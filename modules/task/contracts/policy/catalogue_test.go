@@ -17,7 +17,7 @@ const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaul
 const catalogueReady = `{"status":"ready","source":"model/list","scope":"fixture","observedAt":0,"models":[{"id":"one","model":"present","displayName":"First","hidden":true,"supportedEfforts":[]},{"id":"two","model":"present","displayName":"Second","hidden":false,"supportedEfforts":["high"]}]}`
 
 func newCatalogue() *contract.CatalogueContract {
-	return contract.NewCatalogue(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}), native.JSONDecoder{})
+	return contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}), native.JSONDecoder{}))
 }
 func describe(t *testing.T, config, catalogue string) *contract.CatalogueResponse {
 	t.Helper()
@@ -130,11 +130,11 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 	cancel()
 	request := contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"}
 	ctxAfter, cancelAfter := context.WithCancel(context.Background())
-	after := contract.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter})
+	after := contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter}))
 	for _, tt := range []struct {
 		contract *contract.CatalogueContract
 		ctx      context.Context
-	}{{nil, context.Background()}, {newCatalogue(), nil}, {newCatalogue(), ctx}, {after, ctxAfter}, {contract.NewCatalogue(nil, native.JSONDecoder{}), context.Background()}, {contract.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), nil), context.Background()}} {
+	}{{nil, context.Background()}, {newCatalogue(), nil}, {newCatalogue(), ctx}, {after, ctxAfter}, {contract.NewCatalogue(app.NewCatalogue(nil, native.JSONDecoder{})), context.Background()}, {contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), nil)), context.Background()}, {contract.NewCatalogue(nil), context.Background()}} {
 		if out, err := tt.contract.Describe(tt.ctx, request); out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_UNAVAILABLE" {
 			t.Fatalf("unexpected %v %v", out, err)
 		}
@@ -168,7 +168,7 @@ func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 
 func TestCatalogueTypedNilServiceIsUnavailable(t *testing.T) {
 	var missing *app.Service
-	out, err := contract.NewCatalogue(missing, native.JSONDecoder{}).Describe(context.Background(), contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"})
+	out, err := contract.NewCatalogue(app.NewCatalogue(missing, native.JSONDecoder{})).Describe(context.Background(), contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"})
 	if out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_UNAVAILABLE" {
 		t.Fatal(out, err)
 	}

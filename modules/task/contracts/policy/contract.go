@@ -3,6 +3,7 @@
 package policy
 
 import (
+	"bytes"
 	"context"
 
 	app "github.com/legrch/farol/modules/task/app/services/policy"
@@ -27,15 +28,26 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ service *app.Service }
+// resolver is what this contract asks of the model policy service.
+type resolver interface {
+	Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error)
+}
 
-func New(service *app.Service) *Contract { return &Contract{service: service} }
+type Contract struct{ service resolver }
+
+func New(service resolver) *Contract {
+	// A nil service must stay absent so that Resolve refuses it.
+	if service == (*app.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
 
 func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
-	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: in.Config, Selection: in.Selection})
+	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: bytes.Clone(in.Config), Selection: bytes.Clone(in.Selection)})
 	if ctx.Err() != nil || err != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
