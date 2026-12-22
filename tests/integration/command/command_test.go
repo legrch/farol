@@ -186,7 +186,7 @@ func applicationCases() []applicationCase {
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("run-install-release-swap", "-evidence string\n    \tprivate attempt evidence\n  -installed string\n    \tcanonical installation slot\n  -manifest string\n    \tverified release manifest\n  -staged-app string\n    \tprivate staged bundle\n") + "INSTALL_INPUT_INVALID\n"})
-	// serve stays in Run after the one-shot commands; its flag refusals pin it.
+	// serve is a table entry too, owned by modules/computer/command/launch.
 	refuse("serve", silent, silentExtra,
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("serve", applicationServeFlags)})
 	return cases
@@ -995,16 +995,17 @@ func serveProfile(t *testing.T) string {
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(parent, "serve-launch-")
+	created, err := os.MkdirTemp(parent, "serve-launch-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := os.RemoveAll(root); err != nil {
+		if err := os.RemoveAll(created); err != nil {
 			t.Error(err)
 		}
 	})
-	if root, err = filepath.EvalSymlinks(root); err != nil {
+	root, err := filepath.EvalSymlinks(created)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, child := range []string{"computer", "chat", "task"} {
