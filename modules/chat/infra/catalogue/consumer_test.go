@@ -192,7 +192,7 @@ func TestTaskFacingMappingComposesExistingTaskResolveContract(t *testing.T) {
 	b := task.Binding{Provider: task.Codex, ProfileID: "fixture-profile", HostID: "fixture-host", ProjectID: "fixture-project", WorkspaceID: "fixture-writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: m.ModelAlias, Model: m.Pin.Model, Effort: m.Pin.Effort, ConfigDigest: "fixture-config"}
 	a := &taskAuthority{cache: c, scope: s, resolved: r, mapping: m, binding: b}
 	p := &taskProvider{binding: b}
-	service, err := taskservice.New(&unusedJournal{}, a, map[task.Provider]taskclient.Provider{task.Codex: p}, nil, func([]byte) string { return "fixture-digest" }, progress.NewProgress)
+	service, err := taskservice.New(&unusedJournal{}, a, map[task.Provider]taskclient.Provider{task.Codex: p}, nil, func(task.Intent, string, string) string { return "fixture-digest" }, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
