@@ -282,7 +282,7 @@ func (r *replay) admit() any {
 		answer = RecordReplayed
 	case r.failSync:
 		// What was written stays.
-		r.records[turn.key], r.failSync, answer = true, false, RecordUnavailable
+		r.records[turn.key], r.failSync, answer = true, false, RecordUnknown
 	default:
 		r.records[turn.key] = true
 		if len(r.synced) == 0 {

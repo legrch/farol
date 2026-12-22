@@ -5,7 +5,7 @@ package route
 // domain/turn: it stands in for the adapter, so HTTP statuses, stream numbering,
 // text comparison, the host's connection and the page are its own. The grant
 // rows are pure and stay in domain/turn. The record store here is a stand-in
-// too: a failed sync answers unavailable, as the table states it.
+// too, and answers a failed sync as the real one does, with unknown.
 
 import (
 	"bytes"
@@ -277,7 +277,7 @@ func (r *replayed) admit() any {
 	case r.failSync:
 		// What was written stays.
 		r.w.records.kept[held.key], r.failSync = intent, false
-		r.w.records.forced, r.w.records.admit = true, repo.TurnUnavailable
+		r.w.records.forced, r.w.records.admit = true, repo.TurnUnknown
 	case len(r.synced) == 0:
 		r.synced = []string{"file", "directory"}
 	}

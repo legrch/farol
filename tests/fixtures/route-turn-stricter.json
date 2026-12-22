@@ -652,14 +652,22 @@
       "reason": "A completion after the host side ended is not a checked completion: the task is unknown.",
       "was": {
         "held": [],
-        "task": { "t1": ["idle"] },
-        "record": { "a": "kept" },
+        "task": {
+          "t1": ["idle"]
+        },
+        "record": {
+          "a": "kept"
+        },
         "acknowledged": []
       },
       "now": {
         "held": [],
-        "task": { "t1": ["outcome_unknown"] },
-        "record": { "a": "kept" },
+        "task": {
+          "t1": ["outcome_unknown"]
+        },
+        "record": {
+          "a": "kept"
+        },
         "acknowledged": []
       }
     },
@@ -669,15 +677,49 @@
       "reason": "A completion after the host side ended is not a checked completion: the task is unknown.",
       "was": {
         "held": ["t2"],
-        "task": { "t1": ["idle"] },
-        "record": { "a": "kept" },
+        "task": {
+          "t1": ["idle"]
+        },
+        "record": {
+          "a": "kept"
+        },
         "acknowledged": []
       },
       "now": {
         "held": ["t2"],
-        "task": { "t1": ["outcome_unknown"] },
-        "record": { "a": "kept" },
+        "task": {
+          "t1": ["outcome_unknown"]
+        },
+        "record": {
+          "a": "kept"
+        },
         "acknowledged": []
+      }
+    },
+    {
+      "name": "a failed sync of the file admits no task and starts no page, and the repeat stays refused",
+      "event": 1,
+      "reason": "A record that may have been created and is not durable is unknown, as the record store answers: nothing says it was never written.",
+      "was": {
+        "http": 503,
+        "code": "FAROL_TURN_JOURNAL_UNAVAILABLE"
+      },
+      "now": {
+        "http": 409,
+        "code": "FAROL_TURN_STATE_UNKNOWN"
+      }
+    },
+    {
+      "name": "a failed sync of the directory admits no task and starts no page, and the repeat stays refused",
+      "event": 1,
+      "reason": "A record that may have been created and is not durable is unknown, as the record store answers: nothing says it was never written.",
+      "was": {
+        "http": 503,
+        "code": "FAROL_TURN_JOURNAL_UNAVAILABLE"
+      },
+      "now": {
+        "http": 409,
+        "code": "FAROL_TURN_STATE_UNKNOWN"
       }
     }
   ]
