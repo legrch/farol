@@ -4,8 +4,6 @@ package policy
 
 import (
 	"context"
-	"encoding/json"
-	"sort"
 	"strings"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
@@ -111,11 +109,7 @@ func (s *Service) Resolve(_ context.Context, query ResolveQuery) (*ResolveResult
 	if s.digester == nil {
 		return &ResolveResult{Status: Unavailable}, nil
 	}
-	identity, err := canonicalPolicy(*p)
-	if err != nil {
-		return &ResolveResult{Status: Unavailable}, nil
-	}
-	digest, err := s.digester.Digest(identity)
+	digest, err := s.digester.Digest(*p)
 	if err != nil || !kerneldigest.Valid(digest) {
 		return &ResolveResult{Status: Unavailable}, nil
 	}
@@ -152,32 +146,6 @@ func validPolicy(p client.TaskModelPolicy) bool {
 		}
 	}
 	return true
-}
-
-// Restricted ASCII strings make these array bytes identical to JSON.stringify.
-// Missing defaultEffort is null; harness names and aliases are sorted.
-func canonicalPolicy(p client.TaskModelPolicy) ([]byte, error) {
-	names := make([]string, 0, len(p.Harnesses))
-	for name := range p.Harnesses {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	harnesses := make([]any, 0, len(names))
-	for _, name := range names {
-		h := p.Harnesses[name]
-		aliases := make([]string, 0, len(h.Models))
-		for alias := range h.Models {
-			aliases = append(aliases, alias)
-		}
-		sort.Strings(aliases)
-		models := make([]any, 0, len(aliases))
-		for _, alias := range aliases {
-			m := h.Models[alias]
-			models = append(models, []any{alias, m.Model, m.DefaultEffort})
-		}
-		harnesses = append(harnesses, []any{name, h.DefaultModel, models})
-	}
-	return json.Marshal([]any{"farol-task-policy/1", p.DefaultHarness, harnesses})
 }
 
 func optional(v *string, valid func(string) bool) bool { return v == nil || valid(*v) }

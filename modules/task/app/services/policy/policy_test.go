@@ -61,13 +61,13 @@ func (d *decoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error)
 type digester struct {
 	value string
 	err   error
-	input []byte
+	input client.TaskModelPolicy
 	calls int
 }
 
-func (d *digester) Digest(raw []byte) (string, error) {
+func (d *digester) Digest(p client.TaskModelPolicy) (string, error) {
 	d.calls++
-	d.input = append([]byte(nil), raw...)
+	d.input = p
 	return d.value, d.err
 }
 func goodDigest() *digester { return &digester{value: strings.Repeat("a", 64)} }
@@ -303,7 +303,9 @@ func (staticDecoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, err
 
 type staticDigest struct{}
 
-func (staticDigest) Digest([]byte) (string, error) { return strings.Repeat("a", 64), nil }
+func (staticDigest) Digest(client.TaskModelPolicy) (string, error) {
+	return strings.Repeat("a", 64), nil
+}
 
 func TestConcurrentResolve(t *testing.T) {
 	s := New(staticDecoder{}, staticDigest{}, []string{"codex"})

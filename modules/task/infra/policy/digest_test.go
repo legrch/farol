@@ -1,10 +1,27 @@
 package policy
 
-import "testing"
+import (
+	"testing"
 
-func TestSHA256DigesterIsLowercaseSHA256(t *testing.T) {
-	got, err := (SHA256Digester{}).Digest([]byte("abc"))
-	if err != nil || got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
-		t.Fatalf("digest %q, %v", got, err)
+	"github.com/legrch/farol/modules/task/app/ports/client"
+)
+
+// The configured-policy identity: the exact hash input and its digest. A
+// restricted alphabet keeps every string free of JSON escapes.
+func TestIdentityGoldenDigest(t *testing.T) {
+	effort := "medium"
+	configured := client.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]client.TaskModelHarness{
+		"codex": {DefaultModel: "small", Models: map[string]client.TaskModel{
+			"small":       {Model: "fixture/small", DefaultEffort: &effort},
+			"plain":       {Model: "fixture/plain"},
+			"constructor": {Model: "fixture/own"},
+		}},
+		"future": {DefaultModel: "small", Models: map[string]client.TaskModel{"small": {Model: "fixture/future"}}},
+	}}
+	const input = `["farol-task-policy/1","codex",[["codex","small",[["constructor","fixture/own",null],["plain","fixture/plain",null],["small","fixture/small","medium"]]],["future","small",[["small","fixture/future",null]]]]]`
+	raw, err := canonicalPolicy(configured)
+	got, digestErr := (SHA256Digester{}).Digest(configured)
+	if err != nil || digestErr != nil || string(raw) != input || got != "d9d45d1c556d92281ebe6e2f6e5c8fe2a00b906a7591772c364061c1d34960e1" {
+		t.Fatalf("changed bytes: PolicySHA %s\n%s %v %v", got, raw, err, digestErr)
 	}
 }

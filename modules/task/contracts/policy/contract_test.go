@@ -33,9 +33,9 @@ func TestResolvePublishesSelectionOnlyWhenReady(t *testing.T) {
 
 type cancellingDigester struct{ cancel context.CancelFunc }
 
-func (d cancellingDigester) Digest(raw []byte) (string, error) {
+func (d cancellingDigester) Digest(p client.TaskModelPolicy) (string, error) {
 	d.cancel()
-	return native.SHA256Digester{}.Digest(raw)
+	return native.SHA256Digester{}.Digest(p)
 }
 
 func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {

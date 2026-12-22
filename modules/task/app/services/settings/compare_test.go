@@ -288,7 +288,7 @@ func (d *factsDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, erro
 
 type badDigest struct{}
 
-func (badDigest) Digest([]byte) (string, error) {
+func (badDigest) Digest(client.TaskModelPolicy) (string, error) {
 	return "", errors.New("private data must not escape")
 }
 func TestFailureAndNoMutation(t *testing.T) {
