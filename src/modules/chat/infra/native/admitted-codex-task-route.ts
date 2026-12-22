@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import type { HandoffRequest } from "../../app/service/persistent-codex-handoff";
-import type { CodexModelCatalogueResult } from "../../app/port/codex-model-catalogue";
+import type { HandoffRequest } from "../../app/service/codex";
+import type { CodexModelCatalogueResult } from "../../app/port/models";
 import type {
   CodexTaskRoute,
   CodexTaskReadContext,

@@ -1,6 +1,6 @@
 import type { ClaudeCommandRunner } from "../../../chat/contract/claude-task-route";
 import type { SandboxedWorkspaceShell } from "../native/sandboxed-workspace-shell";
-import type { ExecutionFenceReader } from "../mcp/execution-fence";
+import type { ExecutionFenceReader } from "../mcp/fence";
 /** Use Computer's owned Seatbelt process lifecycle; never add a second runner. */
 export class ClaudeTaskProcessPeer implements ClaudeCommandRunner {
   private readonly unverifiedLeases = new Set<object>();

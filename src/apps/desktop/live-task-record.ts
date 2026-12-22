@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ProductTaskSchema } from "../../modules/chat/contract/product-task";
 
 // The record shape `live-tasks.json` has on disk, owned here and nowhere
-// else. `PrivateLiveTaskStore` (live-task-store.ts) parses and writes it;
+// else. `PrivateLiveTaskStore` (task/store.ts) parses and writes it;
 // the promotion reader (`tooling/promotion-obligations.mjs`) validates the
 // same file against the same definition before deciding whether anything
 // is still running. Until this module existed the reader carried a

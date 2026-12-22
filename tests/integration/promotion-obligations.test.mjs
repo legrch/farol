@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
+import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import {
   MAX_RUN_MARKER_BYTES,
   writeRunMarker,
@@ -39,7 +39,7 @@ async function userData() {
   return root;
 }
 
-// Every real writer of this state (live-task-store.ts, the quit receipt,
+// Every real writer of this state (task/store.ts, the quit receipt,
 // configuration/product.ts) creates its file owner-only; F3-3's reader now
 // insists on that too, so fixtures must earn the same mode a default
 // `fs.writeFile` under this machine's umask would not reliably give them.
@@ -47,7 +47,7 @@ async function writeFile(file, content) {
   await fs.writeFile(file, content, { mode: 0o600 });
 }
 
-// S35-03/1: the real store (live-task-store.ts) requires every one of these
+// S35-03/1: the real store (task/store.ts) requires every one of these
 // fields — `ProductTaskSchema` is a strict object — so a fixture that skips
 // one is not "a smaller idle task", it is exactly the malformed record the
 // owning store would refuse. Keep this in sync with `fixtureTask()` in
@@ -591,7 +591,7 @@ describe("Q-08 activation obligations", () => {
       "live-tasks.json",
     );
     // The decisive negative control: a record with no `revision` and no
-    // `updatedAt`. `live-task-store.ts`'s own `recordSchema` is a strict
+    // `updatedAt`. `task/store.ts`'s own `recordSchema` is a strict
     // object that requires both, so its `PrivateLiveTaskStore.load()` would
     // refuse this exact record with `LIVE_TASK_STATE_CORRUPT`. A promotion
     // that instead read `tasks: []` and called it "nothing is running" would

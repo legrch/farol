@@ -1,12 +1,12 @@
 import type { DeferredGate } from "../../../../pkg/async/deferred-gate";
 import type { Clock } from "../../../../pkg/kernel/app/clock";
-import { RunReadonlyComputerAction } from "../../app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../app/service/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 import type { ReadonlyComputerContract } from "../../contract/readonly-computer-contract";
 import { ReadonlyComputerContractHandler } from "../readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../repo/in-memory-authorities";

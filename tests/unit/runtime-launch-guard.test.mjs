@@ -10,7 +10,10 @@ import {
   assertRuntimeLaunchManifest,
   verifyRuntimeExecutableClosure,
 } from "../../tooling/runtime-launch-manifest.mjs";
-import { inspectRuntimeLaunches } from "../../tooling/check-runtime-launches.mjs";
+import {
+  checkRuntimeLaunches,
+  inspectRuntimeLaunches,
+} from "../../tooling/check-runtime-launches.mjs";
 import { readFileSync } from "node:fs";
 
 // Synthetic source/files only. Fixture hashes are local test expectations, never
@@ -53,8 +56,8 @@ describe("semantic runtime launch ratchet", () => {
       ),
     );
     expect(rows.map((row) => `${row.file}:${row.symbol}`).sort()).toEqual([
-      "src/modules/computer/infra/native/native-readonly-workspace.ts:runHelper",
-      "src/modules/computer/infra/native/workspace-snapshot.ts:spawnSnapshotHelper",
+      "src/modules/computer/infra/native/readonly.ts:runHelper",
+      "src/modules/computer/infra/native/snapshot.ts:spawnSnapshotHelper",
     ]);
     // The update helper and the slot-binding publisher are the attested Go
     // executable alone; neither has an interpreter, so each row names only the
@@ -91,6 +94,22 @@ describe("semantic runtime launch ratchet", () => {
       count: 1,
     });
   });
+  it("leaves a co-located test out of the inventory but not its subject", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-launch-"));
+    roots.push(root);
+    await fs.mkdir(path.join(root, "src"));
+    const source =
+      'import { spawn } from "node:child_process"; export function entry(){ spawn("/usr/bin/python3", []); }';
+    for (const name of ["fixture.ts", "fixture.test.ts"])
+      await fs.writeFile(path.join(root, "src", name), source);
+    const result = await checkRuntimeLaunches(
+      root,
+      manifest({ roots: ["src"], resources: [], boundaries: [] }),
+    );
+    expect(result.issues.join("\n")).toContain("src/fixture.ts");
+    expect(result.issues.join("\n")).not.toContain("fixture.test.ts");
+  });
+
   it("ignores line movement and comments without weakening function/command identity", () => {
     const source =
       'import { spawn } from "node:child_process"; export function entry(){ spawn("/usr/bin/python3", []); }';

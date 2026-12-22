@@ -24,7 +24,7 @@ export type LiveTaskAdmission =
 // own refusal, deterministically, not from a race.
 // `verify` is the fencing check taken immediately before the durable write:
 // the lease must still be the one lock everybody else honours (see
-// `verifyPromotionLease` in `promotion-lease.ts`). A hold that no longer
+// `verifyPromotionLease` in `update/lease.ts`). A hold that no longer
 // verifies is treated exactly like a lease that was never acquired.
 export type PromotionLeaseHold = Readonly<{
   release(): Promise<void>;

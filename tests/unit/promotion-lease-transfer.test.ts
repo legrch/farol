@@ -62,7 +62,7 @@ vi.mock("node:fs/promises", () => {
   };
 });
 
-import * as desktop from "../../src/apps/desktop/promotion-lease";
+import * as desktop from "../../apps/desktop/update/lease";
 // @ts-expect-error Tooling deliberately runs as plain JavaScript.
 import * as tooling from "../../tooling/promotion-lease.mjs";
 

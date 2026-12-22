@@ -3,17 +3,17 @@ import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
-import type { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import type { TaskMutationGate } from "../task/gate";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
-import { createQuitUpdatePreparation } from "../../../src/apps/desktop/quit-update-preparation";
+import { createQuitUpdatePreparation } from "../quit/preparation";
 import { createUpdateAbortConnectorRecovery } from "../connector/resumption";
 import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
 import type {
   InstalledUpdateRuntimeOptions,
   InstalledUpdateResourcesOrigin,
-} from "../../../src/apps/desktop/installed-update-runtime";
+} from "./runtime";
 import {
   InstalledUpdateCommandSchema,
   isRetiredInstalledUpdateCommand,
@@ -30,8 +30,8 @@ import {
   verifyPromotionLease,
   releasePromotionLease,
   type PromotionLeaseHandle,
-} from "../../../src/apps/desktop/promotion-lease";
-import { withStartupPromotionLease } from "../../../src/apps/desktop/startup-promotion-lease";
+} from "./lease";
+import { withStartupPromotionLease } from "./promotion";
 
 export type InstalledUpdateOwner = Readonly<{
   snapshot(): InstalledUpdateView;

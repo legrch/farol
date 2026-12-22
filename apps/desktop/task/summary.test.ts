@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProductAgentInput } from "../../../src/apps/desktop/product-agent-store";
+import type { ProductAgentInput } from "./inputs";
 import {
   productAgentAssignmentBinding,
   productAgentAssignmentMatches,

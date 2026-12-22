@@ -6,6 +6,7 @@ import {
   RUNTIME_LAUNCH_MANIFEST,
   assertRuntimeLaunchManifest,
 } from "./runtime-launch-manifest.mjs";
+import { isColocatedTest } from "./test-placement.mjs";
 
 const apis = new Set([
   "spawn",
@@ -632,7 +633,9 @@ export async function checkRuntimeLaunches(
       if (entry.isDirectory()) await walk(name);
       else if (
         /\.(?:tsx?|jsx?|[cm]?[jt]s|go)$/u.test(name) &&
-        !name.endsWith("_test.go")
+        !name.endsWith("_test.go") &&
+        // A test beside its subject never enters a bundle (test-placement).
+        !isColocatedTest(name)
       )
         sources.set(name, await fs.readFile(path.join(root, name), "utf8"));
     }

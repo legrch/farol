@@ -235,7 +235,7 @@ export const historyTurnSchema = z
   .passthrough();
 
 // Candidate evidence requirement follows the existing retainedThreadSchema in
-// src/apps/desktop/codex-chatgpt-host-route.ts, not an attested host capability.
+// apps/desktop/provider/route.ts, not an attested host capability.
 // inspectCodexHostContract does not verify that ThreadReadResponse exposes model
 // or modelProvider, and Agent's persisted correlation has no admitted route
 // binding. Neutral recovery remains unavailable for production composition

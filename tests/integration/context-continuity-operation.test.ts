@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,
-} from "../../src/apps/desktop/codex-context-continuity";
+} from "../../apps/desktop/provider/continuity";
 import type {
   CheckpointContent,
   CheckpointEnvelope,
@@ -15,8 +15,8 @@ import type { ContextBinding } from "../../src/modules/chat/domain/context-conti
 import {
   replayHostCheckpoint,
   type HostCompactionHandoff,
-} from "../../src/modules/chat/infra/client/host-compaction-codec";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+} from "../../src/modules/chat/infra/client/codec";
+import { PrivateContextStore } from "../../src/modules/chat/infra/repo/context";
 
 // These cases pin the OPERATION surviving a world that moves underneath it:
 // a checkpoint write that fails mid-compaction, a retry after that failure,

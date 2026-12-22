@@ -7,12 +7,12 @@ import type {
   AgentSpawnReceipt,
   AgentSpawnRequest,
   AgentWaitReceipt,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import type {
   AgentAuthorityPort,
   DelegatedAgentAuthority,
-} from "../../src/modules/agent/app/port/execution-authority";
-import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignment-repository";
+} from "../../src/modules/agent/app/port/authority";
+import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignments";
 import {
   agentAssignmentCommandFingerprint,
   RunAgentAssignment,

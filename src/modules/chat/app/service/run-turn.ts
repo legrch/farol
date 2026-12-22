@@ -1,13 +1,13 @@
 import type { Clock } from "../../../../pkg/kernel/app/clock";
-import type { ActivityRecorder } from "../port/activity-recorder";
-import type { ComputerCapability } from "../port/computer-capability";
-import type { ClientEvent, EventPublisher } from "../port/event-publisher";
+import type { ActivityRecorder } from "../port/recorder";
+import type { ComputerCapability } from "../port/computer";
+import type { ClientEvent, EventPublisher } from "../port/events";
 import type {
   ChatProvider,
   ProviderEvent,
   ProviderSession,
 } from "../port/provider";
-import type { TurnRepository } from "../port/turn-repository";
+import type { TurnRepository } from "../port/turns";
 import {
   acceptSubmission,
   activateSubmission,

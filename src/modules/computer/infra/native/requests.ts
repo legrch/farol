@@ -1,8 +1,8 @@
-import type { WorkspaceMutationRequest } from "../../app/port/mutable-workspace";
+import type { WorkspaceMutationRequest } from "../../app/port/mutable";
 import type {
   ReadonlyWorkspaceRequest,
   WorkspaceReadRange,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 import {
   MAX_MUTATION_BYTES,
   MAX_SOURCE_BYTES,

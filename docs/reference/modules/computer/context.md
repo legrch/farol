@@ -1,7 +1,7 @@
 # Computer workspace context prerequisite
 
 This context-only source checkpoint preserves the existing TS
-`workspace.context` behavior from `run-readonly-computer-action.ts`,
+`workspace.context` behavior from `service/readonly.ts`,
 `workspace-catalogue.ts` and `workspace-bootstrap.ts`. It adds no product route,
 recursive context catalogue, instruction reader, consent, Task/Turn state or
 retry. The frozen search compatibility prerequisite is unrelated.

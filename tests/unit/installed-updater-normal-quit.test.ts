@@ -4,7 +4,7 @@ import {
   type InstalledUpdaterPorts,
   type ReadyUpdate,
   type UpdateHandoff,
-} from "../../src/modules/release/app/installed-updater";
+} from "../../src/modules/release/app/installed";
 import { parseInstallOnQuitPreference } from "../../src/modules/release/domain/installed-update";
 import {
   InstallOnQuitPreferenceSchema,

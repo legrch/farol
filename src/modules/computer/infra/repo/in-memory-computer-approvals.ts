@@ -1,5 +1,5 @@
-import type { ComputerApprovalRepository } from "../../app/port/computer-approval-repository";
-import type { ComputerApproval } from "../../domain/execution-authority";
+import type { ComputerApprovalRepository } from "../../app/port/approvals";
+import type { ComputerApproval } from "../../domain/authority";
 
 export class InMemoryComputerApprovalRepository implements ComputerApprovalRepository {
   private readonly approvals = new Map<string, ComputerApproval>();

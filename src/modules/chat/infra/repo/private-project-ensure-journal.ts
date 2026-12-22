@@ -8,7 +8,7 @@ import type {
   ProjectEnsureIntent,
   ProjectEnsureJournal,
 } from "../../app/port/codex-project-ensure";
-import type { HandoffWorkspace } from "../../app/service/persistent-codex-handoff";
+import type { HandoffWorkspace } from "../../app/service/codex";
 
 const absolute = z
   .string()

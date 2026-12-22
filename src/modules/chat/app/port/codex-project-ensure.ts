@@ -1,12 +1,9 @@
-import type {
-  CodexProjectCatalogueHost,
-  ProjectMatch,
-} from "./codex-project-catalogue";
+import type { CodexProjectCatalogueHost, ProjectMatch } from "./projects";
 import type {
   HandoffAuthority,
   HandoffMutationGate,
   HandoffWorkspace,
-} from "../service/persistent-codex-handoff";
+} from "../service/codex";
 
 export type ProjectEnsureRequest = Readonly<{
   key: string;

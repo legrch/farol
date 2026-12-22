@@ -5,7 +5,7 @@ import type {
   ChatComputerRequest,
   ChatComputerResult,
   ComputerCapability,
-} from "../../app/port/computer-capability";
+} from "../../app/port/computer";
 import {
   ReadonlyComputerCallResponseSchema,
   type ReadonlyComputerCallRequest,

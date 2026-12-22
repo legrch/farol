@@ -1,4 +1,4 @@
-import type { OwnedCloser } from "../../../src/apps/desktop/quit-drain";
+import type { OwnedCloser } from "../quit/drain";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";

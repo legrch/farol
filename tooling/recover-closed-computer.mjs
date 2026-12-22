@@ -257,9 +257,7 @@ async function run() {
     const output = path.join(scratch, "recovery.cjs");
     const { build } = await import("esbuild");
     await build({
-      entryPoints: [
-        path.join(root, "src/apps/desktop/closed-computer-recovery.ts"),
-      ],
+      entryPoints: [path.join(root, "apps/desktop/recovery/computer.ts")],
       outfile: output,
       bundle: true,
       platform: "node",

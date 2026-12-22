@@ -3,11 +3,11 @@ import {
   success,
   type Result,
 } from "../../../../pkg/kernel/domain/result";
-import type { AgentHost } from "../port/agent-host";
+import type { AgentHost } from "../port/host";
 import type {
   AssignmentRepository,
   StoredAssignment,
-} from "../port/assignment-repository";
+} from "../port/assignments";
 import {
   cancelChildAssignment,
   completeAssignment,

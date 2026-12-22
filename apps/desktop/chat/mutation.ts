@@ -14,7 +14,7 @@ import {
 import {
   canonicalJson,
   type ResolvedCodexNativeToolCall,
-} from "../../../src/apps/desktop/codex-native-tool-registry";
+} from "../provider/registry";
 import type {
   CodexCallerRelayInvocation,
   CodexCallerRelayOwnedResult,

@@ -6,19 +6,19 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { ReadonlyWorkspaceRequest } from "../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspaceRequest } from "../../src/modules/computer/app/port/readonly";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import {
   discoverLinkedGitMetadata,
   executeNativeVerificationCommand,
   isUnderAnyPrefix,
   statusArguments,
   type SnapshotFactory,
-} from "../../src/modules/computer/infra/native/native-verification-command";
-import { createWorkspaceSnapshot } from "../../src/modules/computer/infra/native/workspace-snapshot";
+} from "../../src/modules/computer/infra/native/verification";
+import { createWorkspaceSnapshot } from "../../src/modules/computer/infra/native/snapshot";
 import { approvedRootOf } from "../fixtures/root-identity";
 
 const executeFile = promisify(execFile);
@@ -83,7 +83,7 @@ function workspace(
 }
 
 // The same production wiring `NativeReadonlyWorkspace` builds internally
-// (native-readonly-workspace.ts), exposed directly for the tests that call
+// (native/readonly.ts), exposed directly for the tests that call
 // `executeNativeVerificationCommand` below the workspace layer.
 function snapshotFactory(): SnapshotFactory {
   return (snapshotRequest) =>
@@ -138,7 +138,7 @@ function cString(value: string): string {
 }
 
 // A stand-in for Git (the same pattern this file's other fixtures and
-// native-verification-command-failures.test.ts's mocked spawn use). It
+// native/verification.test.ts's mocked spawn use). It
 // answers the tracked-path listing (`ls-files -z --stage`) with `listing`
 // -- an empty string means "nothing tracked" -- and answers the fixed status
 // command by running `probe` (C statements that set `allowed` to non-zero
@@ -1233,7 +1233,7 @@ int main(void) {
         },
         // After every pathname check has passed: move the approved folder away
         // and put another repository at its path. The snapshot's own
-        // descriptor-bound identity check (workspace-snapshot.ts / safe_open.py)
+        // descriptor-bound identity check (native/snapshot.ts / safe_open.py)
         // is what must catch this, not just the outer cheap check that already
         // ran before this hook.
         beforeSnapshot: async () => {
@@ -1991,7 +1991,7 @@ int main(void) {
 
   // N02d: the Seatbelt write grant names exactly the snapshot's index and
   // index lock. Every working-tree file inside the snapshot is a clone on an
-  // inode of its own (workspace-snapshot.ts / safe_open.py), so no write
+  // inode of its own (native/snapshot.ts / safe_open.py), so no write
   // through the snapshot could reach the owner's bytes in any case; the
   // literal grant additionally keeps the fixed command from altering its own
   // evidence. These tests substitute a stand-in for the Git binary

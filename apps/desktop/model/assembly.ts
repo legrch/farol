@@ -2,9 +2,9 @@ import {
   desktopCodexChildHomes,
   desktopCodexConfigPath,
 } from "../host/settings";
-import { detectCodexHostPresence } from "../../../src/apps/desktop/farol-model-host-presence";
+import { detectCodexHostPresence } from "./presence";
 import { FAROL_MODEL_ENABLED } from "../host/features";
-import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
+import { ROUTE_B_MODEL } from "../runtime/route";
 import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
 import { createModelHost, type ModelHostPorts } from "../runtime/model";
 

@@ -12,9 +12,9 @@ import type {
   AgentSpawnRequest,
   AgentRejoin,
   AgentWaitReceipt,
-} from "../../app/port/agent-host";
+} from "../../app/port/host";
 import type { AgentComputer } from "../../app/port/computer";
-import type { AgentWorkspaceProbe } from "../../app/port/workspace-probe";
+import type { AgentWorkspaceProbe } from "../../app/port/probe";
 import type { ChildCorrelation } from "../../domain/assignment";
 import { canonicalAbsolutePath, compatible, validDuration } from "./grant";
 import { baseInstructions, childPrompt, parentPrompt } from "./prompt";

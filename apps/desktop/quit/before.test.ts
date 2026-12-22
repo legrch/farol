@@ -36,8 +36,7 @@ describe("before-quit listener", () => {
   });
 
   it("closes the real gap: the drain alone lets a quit through once it is done", async () => {
-    const { createQuitDrain } =
-      await import("../../../src/apps/desktop/quit-drain");
+    const { createQuitDrain } = await import("./drain");
     let quit = 0;
     let exiting = false;
     const drain = createQuitDrain({

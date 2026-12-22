@@ -9,7 +9,7 @@ const lease = vi.hoisted(() => ({
   release: vi.fn(),
   verify: vi.fn(),
 }));
-vi.mock("../../../src/apps/desktop/promotion-lease", () => ({
+vi.mock("../update/lease", () => ({
   acquirePromotionLease: lease.acquire,
   releasePromotionLease: lease.release,
   verifyPromotionLease: lease.verify,

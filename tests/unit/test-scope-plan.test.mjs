@@ -54,7 +54,7 @@ describe("source test scopes", () => {
     );
   });
   it("keeps repository config native helpers outside unit and fast scopes", () => {
-    const pure = "tests/unit/repository-config-access.test.ts";
+    const pure = "src/modules/computer/infra/native/secrets.test.ts";
     const native = "tests/integration/repository-config-access.test.ts";
     for (const scope of ["unit", "fast"]) {
       const selected = selectedFiles(planTests(scope, files));

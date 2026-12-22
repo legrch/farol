@@ -1,7 +1,4 @@
-import type {
-  HandoffModelBinding,
-  HandoffWorkspace,
-} from "../service/persistent-codex-handoff";
+import type { HandoffModelBinding, HandoffWorkspace } from "../service/codex";
 export type ClaudeRequest = Readonly<{
   key: string;
   workspaceId: string;

@@ -30,7 +30,7 @@ import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,
-} from "../../../src/apps/desktop/summary-fence-recovery";
+} from "../recovery/fence";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 

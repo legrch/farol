@@ -8,8 +8,8 @@ import { WebSocketServer } from "ws";
 import {
   SharedCodexProxyHost,
   CodexProxyFailure,
-} from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/infra/native/proxy";
+import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 
 // Real HTTP parser and WebSocket framing over in-memory pipes; no listen/connect.
 const cleanups: Array<() => Promise<void>> = [];

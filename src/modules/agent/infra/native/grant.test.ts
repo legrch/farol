@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isWithin } from "../../../../pkg/kernel/domain/within";
-import type { AgentSpawnRequest } from "../../app/port/agent-host";
+import type { AgentSpawnRequest } from "../../app/port/host";
 import {
   canonicalAbsolutePath,
   compatible,

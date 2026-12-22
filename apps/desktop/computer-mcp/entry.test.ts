@@ -128,27 +128,24 @@ vi.mock("../bridge/connector-client", () => ({
     }
   },
 }));
-vi.mock(
-  "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle",
-  () => ({
-    PrivateMcpLifecycle: class {
-      async join() {
-        ports.join();
-        return { release: ports.release };
-      }
-      isStopping = ports.isStopping;
-      closeHandlers() {
-        ports.admissionClosed = true;
-        ports.closeHandlers();
-      }
-      waitForHandlers = ports.waitForHandlers;
-      enterHandler() {
-        if (ports.admissionClosed) return null;
-        return () => {};
-      }
-    },
-  }),
-);
+vi.mock("../../../src/modules/computer/infra/mcp/lifecycle", () => ({
+  PrivateMcpLifecycle: class {
+    async join() {
+      ports.join();
+      return { release: ports.release };
+    }
+    isStopping = ports.isStopping;
+    closeHandlers() {
+      ports.admissionClosed = true;
+      ports.closeHandlers();
+    }
+    waitForHandlers = ports.waitForHandlers;
+    enterHandler() {
+      if (ports.admissionClosed) return null;
+      return () => {};
+    }
+  },
+}));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     expect(ports.operationsLabels).toHaveBeenCalledOnce();
@@ -160,7 +157,7 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({
     return { close: ports.handleClose };
   },
 }));
-vi.mock("../../../src/modules/computer/infra/mcp/execution-fence", () => ({
+vi.mock("../../../src/modules/computer/infra/mcp/fence", () => ({
   PrivateExecutionFence: class {
     async acquireAdmission() {
       return { admitted: true as const, release: async () => {} };

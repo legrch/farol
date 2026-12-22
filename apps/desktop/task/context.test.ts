@@ -14,7 +14,7 @@ import {
   LiveTaskRegistry,
   type PromotionLeaseGuard,
 } from "../../../src/apps/desktop/live-task-registry";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import { TaskMutationGate } from "./gate";
 import {
   createContextHost,
   type ContextBinding,

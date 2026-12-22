@@ -1,4 +1,4 @@
-import type { CheckpointStore } from "../../app/port/checkpoint-store";
+import type { CheckpointStore } from "../../app/port/checkpoints";
 import type { CheckpointEnvelope } from "../../domain/checkpoint";
 import {
   sameContextBinding,

@@ -5,12 +5,12 @@ import {
   deriveTaskGrant,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import {
   HOME_CREDENTIAL_STORES,
   credentialStorePolicy,
-} from "../../src/modules/computer/infra/native/home-secret-stores";
-import { DEFAULT_DENIED_PATHS } from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/secrets";
+import { DEFAULT_DENIED_PATHS } from "../../src/modules/computer/infra/native/readonly";
 import { buildWorkspaceShellProfile } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
 
 // Pure policy/profile tests: no filesystem effects and no claim of native

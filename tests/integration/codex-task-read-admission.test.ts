@@ -8,7 +8,7 @@ import {
   type HandoffHost,
   type HandoffJournal,
   type HandoffRecord,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { taskGrantPolicy } from "../fixtures/task-policy";
 

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { CodexAgentWorkspaceProbe } from "../../src/apps/desktop/codex-agent-workspace-probe";
-import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/execution-authority";
+import { CodexAgentWorkspaceProbe } from "../../apps/desktop/task/probe";
+import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
 import { ComputerExecutionAuthorityPeer } from "../../src/modules/agent/infra/peer/computer-execution-authority-peer";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
 import { DelegateExecutionAuthority } from "../../src/modules/computer/app/service/delegate-execution-authority";
 import {
   ExecutionAuthorityDelegationResponseSchema,
@@ -15,7 +15,7 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { ExecutionAuthorityContractHandler } from "../../src/modules/computer/infra/authority-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";

@@ -1,7 +1,7 @@
 import path from "node:path";
 
-import type { ComputerApproval } from "../../domain/execution-authority";
-import { DEFAULT_DENIED_PATHS } from "./native-readonly-workspace";
+import type { ComputerApproval } from "../../domain/authority";
+import { DEFAULT_DENIED_PATHS } from "./readonly";
 
 type Workspace = ComputerApproval["workspaces"][number];
 export type EffectiveWorkspace = Readonly<{

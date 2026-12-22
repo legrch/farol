@@ -7,11 +7,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import {
   createWorkspaceSnapshot,
   type WorkspaceSnapshotOptions,
-} from "../../src/modules/computer/infra/native/workspace-snapshot";
+} from "../../src/modules/computer/infra/native/snapshot";
 import { approvedRootOf } from "../fixtures/root-identity";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");

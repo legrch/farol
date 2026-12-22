@@ -24,7 +24,7 @@ import type {
 import {
   canonicalJson,
   type ResolvedCodexNativeToolCall,
-} from "../../../src/apps/desktop/codex-native-tool-registry.ts";
+} from "../provider/registry.ts";
 
 export type GoChatIdentity = Omit<ChatCallerScope, "model">;
 export type GoChatRequest = Readonly<{

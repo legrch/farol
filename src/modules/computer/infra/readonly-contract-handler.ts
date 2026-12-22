@@ -1,4 +1,4 @@
-import type { RunReadonlyComputerAction } from "../app/service/run-readonly-computer-action";
+import type { RunReadonlyComputerAction } from "../app/service/readonly";
 import {
   ReadonlyComputerCallRequestSchema,
   type ReadonlyComputerCallResponse,

@@ -2,7 +2,7 @@ import type { Stats } from "node:fs";
 import type {
   ContextAdmission,
   ContextAdmissionResult,
-} from "../../app/port/context-repository";
+} from "../../app/port/context";
 import {
   sameCompactionRequest,
   sameContextBinding,

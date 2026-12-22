@@ -4,7 +4,7 @@ import type {
   AgentAuthorityPort,
   AgentDelegationRequest,
   AgentAuthorityCapability,
-} from "../../app/port/execution-authority";
+} from "../../app/port/authority";
 import {
   ExecutionAuthorityDelegationResponseSchema,
   type ExecutionAuthorityContract,

@@ -15,14 +15,14 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { SandboxedWorkspaceShell } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
-import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/shell-watchdog-source";
+import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { CurrentOwnerComputerApprovals } from "../../src/modules/computer/infra/repo/current-owner-computer-approvals";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
+import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 
 const binding = {
   ownerId: "owner-test",

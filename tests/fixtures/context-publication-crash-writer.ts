@@ -10,7 +10,7 @@ import {
 import {
   PrivateContextStore,
   type StoredContextSource,
-} from "../../src/modules/chat/infra/repo/private-context-store";
+} from "../../src/modules/chat/infra/repo/context";
 
 const [stateRoot, crashPoint] = process.argv.slice(2);
 if (

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import {
   ClientEventSchema,
   type ClientEventDto,
-} from "../../../src/modules/chat/contract/client-event";
+} from "../../../src/modules/chat/contract/events";
 
 import type { BrowserWindow } from "electron";
 import { channels as runtimeChannels } from "../../../src/pkg/ipc/channels";

@@ -1,7 +1,7 @@
 import {
   GITHUB_RELEASES_API,
   GITHUB_RELEASE_REPOSITORY,
-} from "../../domain/github-release-contract";
+} from "../../domain/github";
 
 const CDN_HOST = "release-assets.githubusercontent.com";
 

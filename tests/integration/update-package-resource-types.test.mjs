@@ -29,10 +29,7 @@ beforeAll(async () => {
   bundledVerifier = path.join(harnessRoot, "verifier.mjs");
   buildSync({
     entryPoints: [
-      path.join(
-        root,
-        "src/modules/release/infra/native/update-package-verifier.ts",
-      ),
+      path.join(root, "src/modules/release/infra/native/verifier.ts"),
     ],
     outfile: bundledVerifier,
     bundle: true,

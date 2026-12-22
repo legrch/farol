@@ -6,7 +6,7 @@ import {
 import type {
   AssignmentRepository,
   StoredAssignment,
-} from "../port/assignment-repository";
+} from "../port/assignments";
 import type {
   AssignmentErrorCode,
   ChildCorrelation,
