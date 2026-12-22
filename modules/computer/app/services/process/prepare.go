@@ -121,8 +121,8 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 	if err := s.current(ctx); err != nil {
 		return finish(err)
 	}
-	// Preparation is outside both owner and app gates. It cannot dispatch. Start
-	// remains separately guarded by durable Reserve and the native Start check.
+	// Preparation is outside both owner and app gates. It cannot dispatch. Dispatch
+	// remains separately guarded by durable Reserve and the native start check.
 	prepared, err := s.preparer.Prepare(ctx, invocation.Clone())
 	if err != nil {
 		return finish(boundary(err))

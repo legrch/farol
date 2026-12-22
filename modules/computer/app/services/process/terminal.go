@@ -25,7 +25,7 @@ func (s *Service) CaptureTerminal(ctx context.Context, current ConnectorObservat
 	s.gate.Unlock()
 	var captured *Observation
 	var stdout, stderr []byte
-	request := ReadRequest{Handle: handle}
+	request := OutputQuery{Handle: handle}
 	for page := 0; page < maximumTerminalPages; page++ {
 		out, err := observer.Read(ctx, request)
 		if err != nil {

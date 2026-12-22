@@ -440,13 +440,13 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, first := service.Start(context.Background(), processsvc.StartRequest{OperationID: i.OperationID})
+			out, first := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
 			if mode == "started" || mode == "incomplete-cohort" {
 				if first != nil || out == nil || out.Handle != "selected-child" || p.calls != 1 || p.deadline != i.Deadline {
 					t.Fatal("first start", out, first)
 				}
 				if mode == "incomplete-cohort" {
-					read, err := service.Read(context.Background(), processsvc.ReadRequest{Handle: "selected-child"})
+					read, err := service.Output(context.Background(), processsvc.OutputQuery{Handle: "selected-child"})
 					if err != nil || read == nil || read.State != processsvc.Unknown {
 						t.Fatal("reservation implied terminal", read, err)
 					}
@@ -456,7 +456,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				if out != nil || !errors.As(first, &f) || !f.Unknown {
 					t.Fatal("original uncertainty lost", first)
 				}
-				_, second := service.Start(context.Background(), processsvc.StartRequest{OperationID: i.OperationID})
+				_, second := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
 				if second != first {
 					t.Fatal("original unknown forgotten")
 				}
@@ -470,7 +470,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err = restarted.Start(context.Background(), processsvc.StartRequest{OperationID: i.OperationID})
+			out, err = restarted.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
 			var f *processsvc.Failure
 			if out != nil || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
 				t.Fatal("restart minted permission", out, err)

@@ -2,10 +2,10 @@ package process
 
 import "context"
 
-type StartRequest struct{ OperationID string }
-type StartResponse struct{ OperationID, Handle string }
+type DispatchCommand struct{ OperationID string }
+type DispatchResult struct{ OperationID, Handle string }
 
-func (s *Service) Start(ctx context.Context, request StartRequest) (*StartResponse, error) {
+func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*DispatchResult, error) {
 	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID {
 		return nil, fail("PROCESS_OPERATION_MISMATCH", false)
 	}
@@ -41,8 +41,8 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (*StartRespon
 			s.gate.Unlock()
 			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
 		}
-		var response *StartResponse
-		err := s.withCurrent(ctx, func() error { response = &StartResponse{s.intent.OperationID, handle}; return nil })
+		var response *DispatchResult
+		err := s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
 		if err != nil {
 			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
 		}
@@ -50,7 +50,7 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (*StartRespon
 	}
 	s.pending = true
 	s.gate.Unlock()
-	finish := func(err error) (*StartResponse, error) {
+	finish := func(err error) (*DispatchResult, error) {
 		s.gate.Lock()
 		s.pending = false
 		s.refusal = err
@@ -88,8 +88,8 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (*StartRespon
 	s.gate.Unlock()
 	// Lost disclosure cannot classify an already dispatched effect as refused.
 	// Keep the exact owning child for collection without replaying its start.
-	var response *StartResponse
-	err = s.withCurrent(ctx, func() error { response = &StartResponse{s.intent.OperationID, handle}; return nil })
+	var response *DispatchResult
+	err = s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
 	if err != nil {
 		return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
 	}

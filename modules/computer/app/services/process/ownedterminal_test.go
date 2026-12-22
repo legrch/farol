@@ -271,7 +271,7 @@ func TestOwnedCompletionPendingDoesNotStartAnotherWait(t *testing.T) {
 func TestOwnedCompletionLostStartDisclosureStillUsesRetainedChild(t *testing.T) {
 	f := newOwnedFixture(t, []byte("known bytes"), nil, false)
 	f.launch.after = func() { f.lease.closed = true }
-	if out, err := f.s.Start(context.Background(), StartRequest{"operation"}); out != nil || err == nil || !f.s.started || f.s.child != f.child {
+	if out, err := f.s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil || !f.s.started || f.s.child != f.child {
 		t.Fatal("fixture did not retain child after lost disclosure", err)
 	}
 	accesses := f.lease.accesses
@@ -317,7 +317,7 @@ func TestOwnedCompletionAllowsPendingCancelButCaptureWaitsForACK(t *testing.T) {
 			t.Fatal("pending cancel blocked completion or escaped retention fence", err)
 		}
 	}
-	if _, err := f.s.Cancel(context.Background(), CancelRequest{"owned-child"}); err != nil {
+	if _, err := f.s.Stop(context.Background(), StopCommand{"owned-child"}); err != nil {
 		t.Fatal(err)
 	}
 	out, err := f.s.capture(context.Background())
@@ -357,7 +357,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 						t.Fatal("capture exposed the child's retained byte slices")
 					}
 				}
-				if out, err := f.s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := f.s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted public execution READ", err)
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
@@ -367,7 +367,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 					t.Fatal(err)
 				}
 				read.revoked = true
-				if out, err := observer.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
+				if out, err := observer.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
 				}
 				if out, err := f.s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
@@ -379,7 +379,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if out, err := originalObserver.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
+				if out, err := originalObserver.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted Task/Chat observation", err)
 				}
 			})

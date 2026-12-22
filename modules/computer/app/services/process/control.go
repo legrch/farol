@@ -15,7 +15,7 @@ type CancelCommand struct {
 }
 
 // CancelResult is the cancellation acknowledgement.
-type CancelResult struct{ Response *CancelResponse }
+type CancelResult struct{ Response *StopResult }
 
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
@@ -94,7 +94,7 @@ func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResul
 	// No owner or ledger lock spans a child call. Stop may remain necessary
 	// after the original execution lease expires; it never renews or
 	// dispatches work.
-	out, err := p.service.Cancel(ctx, CancelRequest{Handle: handle})
+	out, err := p.service.Stop(ctx, StopCommand{Handle: handle})
 	if err != nil {
 		if failure, ok := engine(err).(*Failure); ok && !failure.Unknown {
 			finish(false)

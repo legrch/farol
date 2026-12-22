@@ -51,11 +51,11 @@ func (c *Connector) Lease(ctx context.Context, query LeaseQuery) (*LeaseResult, 
 type ReadQuery struct {
 	Slot        port.Slot
 	OperationID string
-	Request     ReadRequest
+	Request     OutputQuery
 }
 
 // ReadResult is one output window.
-type ReadResult struct{ Response *ReadResponse }
+type ReadResult struct{ Response *OutputResult }
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
@@ -106,7 +106,7 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 type ColdQuery struct {
 	Lease       *ReadLease
 	OperationID string
-	Request     ReadRequest
+	Request     OutputQuery
 }
 
 // Cold looks up a stored result. It belongs only to an already admitted
@@ -160,7 +160,7 @@ func (c *Connector) Cold(ctx context.Context, query ColdQuery) (*ReadResult, err
 }
 
 // observed maps one engine read as the process contract does.
-func observed(out *ReadResponse, err error) (*ReadResult, error) {
+func observed(out *OutputResult, err error) (*ReadResult, error) {
 	if err != nil {
 		return nil, engine(err)
 	}

@@ -137,7 +137,7 @@ func TestPrepareExpiryRevokeGenerationAndAdmissionWin(t *testing.T) {
 			if err == nil || p.calls != 1 {
 				t.Fatal("reprepared refusal")
 			}
-			_, err = s.Start(context.Background(), StartRequest{"operation"})
+			_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 			if err == nil || p.selected.calls != 0 || r.calls != 0 {
 				t.Fatal("refused prepare dispatched")
 			}
@@ -152,7 +152,7 @@ func TestPrepareDriftBeforeStartIsUnknownAndNeverReserves(t *testing.T) {
 	}
 	p.selected.invocation.ModelID = "changed"
 	for i := 0; i < 2; i++ {
-		_, err = s.Start(context.Background(), StartRequest{"operation"})
+		_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 		unknown(t, err)
 	}
 	if p.calls != 1 || p.selected.calls != 0 || r.calls != 0 {
@@ -185,12 +185,12 @@ func TestPrepareChangedScopeAndUnknownRefusalNeverRetry(t *testing.T) {
 }
 func TestPreparePendingAndUnpreparedStartCannotDispatch(t *testing.T) {
 	s, p, _, _, r, request := prepareSetup(t)
-	_, err := s.Start(context.Background(), StartRequest{"operation"})
+	_, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 	prepareCode(t, err, "PROCESS_NOT_PREPARED")
 	p.before = func() {
 		_, err := s.Prepare(context.Background(), request)
 		prepareCode(t, err, "PROCESS_PREPARATION_PENDING")
-		_, err = s.Start(context.Background(), StartRequest{"operation"})
+		_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 		prepareCode(t, err, "PROCESS_START_PENDING")
 	}
 	_, err = s.Prepare(context.Background(), request)
@@ -245,7 +245,7 @@ func TestPrepareCurrentAdmissionStillGatesStartAfterReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.p.Grant.AuthorityID = "reissued-other-admission"
-	_, err = s.Start(context.Background(), StartRequest{"operation"})
+	_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 	prepareCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	if r.calls != 0 || p.selected.calls != 0 {
 		t.Fatal("admission rebind launched")
@@ -283,7 +283,7 @@ func TestPrepareObserverDriftLatchesUnknownBeforeAnyStart(t *testing.T) {
 	_, err = s.Prepare(context.Background(), request)
 	unknown(t, err)
 	p.selected.seal = original
-	_, err = s.Start(context.Background(), StartRequest{"operation"})
+	_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 	unknown(t, err)
 	if p.selected.calls != 0 || r.calls != 0 || p.calls != 1 {
 		t.Fatal("unknown preparation became execution")

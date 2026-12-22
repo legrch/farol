@@ -52,7 +52,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				if err != nil || workspace.calls != 0 {
 					t.Fatal("constructor performed observation or refused valid value", err)
 				}
-				request := ReadRequest{Handle: result.Observation.Handle}
+				request := OutputQuery{Handle: result.Observation.Handle}
 				var gotOut, gotErr []byte
 				for {
 					out, err := o.Read(context.Background(), request)
@@ -68,7 +68,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				if !bytes.Equal(gotOut, stdout) || !bytes.Equal(gotErr, stderr) || !reflect.DeepEqual(result, before) {
 					t.Fatal("read changed original value or lost bytes")
 				}
-				out, err := o.Read(context.Background(), ReadRequest{Handle: request.Handle, StdoutOffset: uint64(len(stdout)), StderrOffset: uint64(len(stderr))})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: request.Handle, StdoutOffset: uint64(len(stdout)), StderrOffset: uint64(len(stderr))})
 				if err != nil || len(out.Observation.Stdout)+len(out.Observation.Stderr) != 0 {
 					t.Fatal("EOF window refused", err)
 				}
@@ -92,7 +92,7 @@ func TestRetainedObserverFreshLifetimeAndImmutableCopies(t *testing.T) {
 	result.Intent.Seal.RootIdentity.Inode = "replacement"
 	result.Observation.Stdout[0], result.Observation.Stderr[0], *result.Observation.ExitCode = 0, 0, 99
 	for i := 0; i < 2; i++ {
-		out, err := o.Read(context.Background(), ReadRequest{Handle: before.Observation.Handle})
+		out, err := o.Read(context.Background(), OutputQuery{Handle: before.Observation.Handle})
 		if err != nil || !reflect.DeepEqual(out.Observation, before.Observation) {
 			t.Fatal("caller or response mutation reached retained value", out, err)
 		}
@@ -134,7 +134,7 @@ func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 	for i := 0; i < 16; i++ {
 		readers.Go(func() {
 			for n := 0; n < 4; n++ {
-				out, err := o.Read(context.Background(), ReadRequest{Handle: result.Observation.Handle})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: result.Observation.Handle})
 				if err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
 					t.Error("concurrent retained output changed", err)
 					return
@@ -153,7 +153,7 @@ func TestRetainedObserverPreservesSignalMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: result.Observation.Handle}); err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: result.Observation.Handle}); err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
 		t.Fatal("retained signal facts changed", out, err)
 	}
 }
@@ -232,16 +232,16 @@ func TestRetainedObserverRejectsHandleAndOffsetsBeforePhysical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, request := range []ReadRequest{{}, {Handle: "foreign"}, {Handle: result.Observation.Handle, StdoutOffset: 4}, {Handle: result.Observation.Handle, StderrOffset: 4}, {Handle: result.Observation.Handle, StdoutOffset: MaximumOutput + 1}, {Handle: result.Observation.Handle, StderrOffset: ^uint64(0)}} {
+	for _, request := range []OutputQuery{{}, {Handle: "foreign"}, {Handle: result.Observation.Handle, StdoutOffset: 4}, {Handle: result.Observation.Handle, StderrOffset: 4}, {Handle: result.Observation.Handle, StdoutOffset: MaximumOutput + 1}, {Handle: result.Observation.Handle, StderrOffset: ^uint64(0)}} {
 		if out, err := o.Read(context.Background(), request); out != nil || err == nil || workspace.calls != 0 {
 			t.Fatal("invalid request disclosed or observed", out, err)
 		}
 	}
-	if out, err := o.Read(nil, ReadRequest{Handle: result.Observation.Handle}); out != nil || err == nil {
+	if out, err := o.Read(nil, OutputQuery{Handle: result.Observation.Handle}); out != nil || err == nil {
 		t.Fatal("nil context accepted")
 	}
 	var absent *RetainedObserver
-	if out, err := absent.Read(context.Background(), ReadRequest{}); out != nil || err == nil {
+	if out, err := absent.Read(context.Background(), OutputQuery{}); out != nil || err == nil {
 		t.Fatal("nil observer accepted")
 	}
 }
@@ -312,7 +312,7 @@ func TestRetainedObserverCurrentDenialsBeforeAndDuringPhysical(t *testing.T) {
 					workspace.before = change
 					wantPhysical = 1
 				}
-				out, err := o.Read(context.Background(), ReadRequest{Handle: result.Observation.Handle})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: result.Observation.Handle})
 				if out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
 					t.Fatal("current denial disclosed or observed unexpectedly", out, err, workspace.calls)
 				}
@@ -351,7 +351,7 @@ func TestRetainedObserverPhysicalRefusalsAndCancellation(t *testing.T) {
 			case "cancelled-during":
 				workspace.before = cancel
 			}
-			if out, err := o.Read(ctx, ReadRequest{Handle: result.Observation.Handle}); out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
+			if out, err := o.Read(ctx, OutputQuery{Handle: result.Observation.Handle}); out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
 				t.Fatal("physical refusal disclosed", out, err)
 			}
 		})
@@ -412,7 +412,7 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				out, err := o.Read(context.Background(), ReadRequest{Handle: result.Observation.Handle})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: result.Observation.Handle})
 				if out != nil || err == nil || workspace.calls != at-1 || strings.Contains(err.Error(), "private") {
 					t.Fatal("late owner callback disclosed", out, err, workspace.calls)
 				}

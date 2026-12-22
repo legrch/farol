@@ -62,7 +62,7 @@ func connectorLease(selected ConnectorReservationScope, lease Execution) (*conne
 	return &connectorExecution{Execution: lease, selected: selected, binding: b, deadline: lease.Deadline()}, nil
 }
 
-// NewForConnector captures original provenance before Start. Trusted root must
+// NewForConnector captures original provenance before Dispatch. Trusted root must
 // supply the SAME scope to the existing reservation adapter and this constructor.
 // There is no setter, restore path, new journal or retrospective identity binding.
 func NewForConnector(operationID string, selected ConnectorReservationScope, lease Execution, prepared Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {

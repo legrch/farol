@@ -171,7 +171,7 @@ func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared)
 }
 func start(t *testing.T, s *Service) {
 	t.Helper()
-	out, err := s.Start(context.Background(), StartRequest{"operation"})
+	out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 	if err != nil || out == nil || out.Handle != "owned-child" {
 		t.Fatalf("start: %v %v", out, err)
 	}
@@ -192,7 +192,7 @@ func TestOneAttemptAndImmutableDeadline(t *testing.T) {
 	if p.calls != 1 || r.calls != 1 || !p.deadline.Equal(original) {
 		t.Fatalf("replayed/reset deadline: %d %d %v", p.calls, r.calls, p.deadline)
 	}
-	if _, err := s.Start(context.Background(), StartRequest{"other"}); err == nil {
+	if _, err := s.Dispatch(context.Background(), DispatchCommand{"other"}); err == nil {
 		t.Fatal("crossed operation")
 	}
 	if p.calls != 1 {
@@ -219,7 +219,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			case "filesystem-unknown":
 				p.err = &NativeFailure{Unknown: true, FilesystemUnsupported: true}
 			}
-			_, first := s.Start(context.Background(), StartRequest{"operation"})
+			_, first := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 			if first == nil {
 				t.Fatal("accepted")
 			}
@@ -229,7 +229,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			if mode == "filesystem-refused" && first.Error() != "PROCESS_FILESYSTEM_UNSUPPORTED" {
 				t.Fatal("filesystem refusal lost", first)
 			}
-			_, second := s.Start(context.Background(), StartRequest{"operation"})
+			_, second := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 			if second != first {
 				t.Fatal("forgot irreversible outcome")
 			}
@@ -247,7 +247,7 @@ func TestRestartObservesExistingReservationOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = restarted.Start(context.Background(), StartRequest{"operation"})
+	_, err = restarted.Dispatch(context.Background(), DispatchCommand{"operation"})
 	unknown(t, err)
 	if p.calls != 1 {
 		t.Fatal("restart redispatched")
@@ -269,13 +269,13 @@ func TestRevocationGenerationAndClockExpiryBeforeEffect(t *testing.T) {
 			case "final-guard-revoke":
 				p.before = func() { e.revoked = true }
 			}
-			if out, err := s.Start(context.Background(), StartRequest{"operation"}); err == nil || out != nil {
+			if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil || out != nil {
 				t.Fatal("accepted stale authority")
 			}
 			if mode != "final-guard-revoke" && p.calls != 0 {
 				t.Fatal("native attempt after denial")
 			}
-			if _, err := s.Start(context.Background(), StartRequest{"operation"}); err == nil {
+			if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil {
 				t.Fatal("refusal reset")
 			}
 			if p.calls > 1 {
@@ -295,7 +295,7 @@ func TestCurrentOwnerContractFailuresDoNotDiscloseOrExecute(t *testing.T) {
 			} else {
 				e.rawError = errors.New("private owner unavailable")
 			}
-			out, err := s.Start(context.Background(), StartRequest{"operation"})
+			out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
 			if out != nil || err == nil || p.calls != 0 {
 				t.Fatal("owner failure accepted")
 			}
@@ -310,12 +310,12 @@ func TestRootWaitIsNotCohortTerminal(t *testing.T) {
 	start(t, s)
 	code := 0
 	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified, OutputDrained: true}
-	out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Unknown || !out.Observation.Waited {
 		t.Fatalf("false terminal: %v %v", out, err)
 	}
 	p.child.observation.DescendantCleanup = CleanupConfirmed
-	out, err = s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err = s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Unknown {
 		t.Fatal("cleared unknown using later positive")
 	}
@@ -325,7 +325,7 @@ func TestQualifiedBoundaryDoubleCanSupplyTerminalFacts(t *testing.T) {
 	start(t, s)
 	code := 0
 	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
-	out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Terminal {
 		t.Fatal(out, err)
 	}
@@ -338,14 +338,14 @@ func TestFinalDisclosureRevocationAndMalformedOffsets(t *testing.T) {
 	p.child.observation.StdoutBytes = 3
 	p.child.observation.StdoutNext = 3
 	p.child.afterRead = func() { e.revoked = true }
-	out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err == nil || out != nil {
 		t.Fatal("disclosed after revoke")
 	}
 	e.revoked = false
 	p.child.afterRead = nil
 	p.child.observation.StdoutNext = 4
-	out, err = s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err = s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if out != nil {
 		t.Fatal("malformed bytes disclosed")
 	}
@@ -356,15 +356,15 @@ func TestCancelRequestUnknownIsStickyAndCleanupOutlivesDisclosureLease(t *testin
 	start(t, s)
 	c.now = e.deadline
 	e.revoked = true
-	out, err := s.Cancel(context.Background(), CancelRequest{"owned-child"})
+	out, err := s.Stop(context.Background(), StopCommand{"owned-child"})
 	if err != nil || out.Status != CancelRequested {
 		t.Fatal(out, err)
 	}
-	out, err = s.Cancel(context.Background(), CancelRequest{"owned-child"})
+	out, err = s.Stop(context.Background(), StopCommand{"owned-child"})
 	if err != nil || out.Status != CancelRequested || p.child.cancels != 1 {
 		t.Fatal("cancel replay")
 	}
-	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err == nil || out != nil {
+	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); err == nil || out != nil {
 		t.Fatal("cleanup renewed output authority")
 	}
 }
@@ -378,13 +378,13 @@ func TestCancelRefusalStaysUnknownAndAlreadyTerminalDoesNotPublishCompletion(t *
 			} else {
 				p.child.cancelStatus = AlreadyTerminal
 			}
-			out, err := s.Cancel(context.Background(), CancelRequest{"owned-child"})
+			out, err := s.Stop(context.Background(), StopCommand{"owned-child"})
 			if mode == "refused" {
 				unknown(t, err)
 			} else if err != nil || out.Status != AlreadyTerminal || s.terminal || s.uncertain {
 				t.Fatal("no-effect cancel ACK was lost or published terminal state")
 			}
-			s.Cancel(context.Background(), CancelRequest{"owned-child"})
+			s.Stop(context.Background(), StopCommand{"owned-child"})
 			if p.child.cancels != 1 {
 				t.Fatal("retried cancellation")
 			}
@@ -396,17 +396,17 @@ func TestAlreadyTerminalCancelAllowsIndependentTerminalRead(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	p.child.cancelStatus = AlreadyTerminal
-	ack, err := s.Cancel(context.Background(), CancelRequest{"owned-child"})
+	ack, err := s.Stop(context.Background(), StopCommand{"owned-child"})
 	if err != nil || ack.Status != AlreadyTerminal || s.terminal {
 		t.Fatal("cancel alone supplied terminal publication", ack, err)
 	}
 	code := 0
 	p.child.observation = Observation{Handle: "owned-child", Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
-	out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Terminal || !s.terminal || s.uncertain {
 		t.Fatal("independent terminal observation was poisoned by no-effect cancel", out, err)
 	}
-	if ack, err = s.Cancel(context.Background(), CancelRequest{"owned-child"}); err != nil || ack.Status != AlreadyTerminal || p.child.cancels != 1 {
+	if ack, err = s.Stop(context.Background(), StopCommand{"owned-child"}); err != nil || ack.Status != AlreadyTerminal || p.child.cancels != 1 {
 		t.Fatal("cached no-effect cancellation was repeated", ack, err)
 	}
 }
@@ -415,17 +415,17 @@ func TestOwningHandleCannotDriftOrSelectReplacement(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	p.child.handle = "replacement"
-	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || p.child.reads != 0 {
+	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || p.child.reads != 0 {
 		t.Fatal("drifting producer was read")
 	}
-	if out, err := s.Cancel(context.Background(), CancelRequest{Handle: "replacement"}); out != nil || err == nil || p.child.cancels != 0 {
+	if out, err := s.Stop(context.Background(), StopCommand{Handle: "replacement"}); out != nil || err == nil || p.child.cancels != 0 {
 		t.Fatal("body selected replacement")
 	}
-	if out, err := s.Start(context.Background(), StartRequest{"operation"}); out != nil || err == nil || p.calls != 1 {
+	if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil || p.calls != 1 {
 		t.Fatal("start reselected owning handle")
 	}
 	p.child.handle = "owned-child"
-	if out, err := s.Start(context.Background(), StartRequest{"operation"}); out != nil || err == nil {
+	if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil {
 		t.Fatal("handle drift unknown was cleared")
 	}
 }
@@ -434,7 +434,7 @@ func TestRootExitWithIncompleteOutputCannotBeTerminal(t *testing.T) {
 	start(t, s)
 	code := 0
 	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}
-	out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Unknown {
 		t.Fatal("unqualified output drain became terminal")
 	}
