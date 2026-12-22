@@ -15,10 +15,10 @@ Native capabilities of this module are selected by Go-aware desktop builds:
 The updater policy and controller are not cut over. The active updater remains
 the TypeScript `app/installed.ts` and `update/runtime.ts`, which
 decide when to check, download, apply, recover or roll back and then start the
-selected Go helper. The Go policy in `domain/update.go` and
-`app/services/update` has no production caller, and neither has
-[the state machine](#updater-state-machine) in `domain/update`. Package,
-installation and release acceptance of the helper switch are still open.
+selected Go helper. The Go [state machine](#updater-state-machine) in
+`domain/update` and its owner, [the updater service](#updater-service), have no
+production caller. Package, installation and release acceptance of the helper
+switch are still open.
 
 The module began as additive preparation from accepted base
 `1eb30bd23df22c9581d277280f8e0699612786b5`, without changes to the installed
@@ -42,11 +42,10 @@ policy needs its own runtime wiring, build closure and fresh source acceptance.
 - [Go installed-helper recovery policy](helper-recovery.md)
 - [Source relocation record](relocation.md) (historical; the move was not completed)
 
-`domain/update.go` owns the pure updater policy. `app/services/update` serializes
-one lifetime through consumer-owned ports. Domain, application and port DTOs are
-independent; the service maps them explicitly. The application performs no native
-execution, filesystem, networking or ambient timing. A clock is injected. The
-service has no background discovery/restart loop and exports no transport method.
+`domain/update` owns the pure updater rules and `app/services/update` owns one
+lifetime of them. The application performs no native execution, filesystem,
+networking or ambient timing. A clock and a timer are injected. The service has
+no background discovery/restart loop and exports no transport method.
 
 `domain/recovery.go` classifies exact measured physical pairs and process evidence.
 It does not mutate directories, clear journals, replay apply, or issue launch.
@@ -99,28 +98,75 @@ nothing is sent without present consent.
   without an error. An explicit download or restart is its own consent.
 
 The Go test also names the rows that belong to a later decoder, because their
-values have no Go type. `domain/update.go` and `app/services/update` are the
-older, partial policy that this package is to replace.
+values have no Go type. The table is also replayed through the service, with the
+same rows and the same differences.
+
+## Updater service
+
+`app/services/update` holds one state of the rules, applies one input at a time
+under one gate and calls no port while it holds it. The clock is read once per
+input; a failed read is the rules' unreadable clock.
+
+- Effects leave through one ordered outbox. One consumer takes them (`Next`) and
+  answers by effect identity (`Answer`, `Progress`). An effect is handed out at
+  most once and nothing is sent again. A consumer that gives up while it waits
+  has taken nothing; one that vanishes afterwards leaves the effect outstanding.
+- An answer for an effect that is not outstanding, not yet taken or of another
+  kind changes nothing and is returned as refused.
+- Answers are typed values. The service passes their codes and package facts on,
+  so the adapter that will decode them must admit only closed code spellings and
+  verified package facts.
+- A command waits for its completion with the caller's context. Giving up does
+  not cancel the operation: the completion is dropped and the caller holds its
+  own context error, which is neither a result nor a refusal. `Status` shows what
+  happened.
+- A notice effect (`notice`, `noticeSeen`, `noticeFailureResolved`) has five
+  seconds from the hand-out. Then it expires and a later answer is refused. Only
+  the service expires an effect.
+- `Close` follows the rules: it waits for the issued operation, the preference
+  write and the notice write, and every caller gets the same answer. The
+  consumer ends with `ErrClosed` once the drained outbox is empty.
+- `Lose` is the end of the desktop channel. It answers every outstanding effect,
+  oldest first, and everything those answers issue. New commands are then refused
+  as unavailable until a new service is built; `Close` and `Status` still serve.
+
+What `Lose` answers. A taken effect may have happened, so it is always `Lost`.
+A queued one certainly never left, so it gets the answer of the rules that says
+it did not happen:
+
+| Effect                                | Never handed out                                           | Handed out: what `Lost` leaves                         |
+| ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
+| `publish`                             | done, so a confirmed result stays                          | an announcement is abandoned; a result becomes unknown |
+| `recover`                             | refused `UPDATE_RECOVERY_UNAVAILABLE`, recovery required   | `UPDATE_RECOVERY_UNAVAILABLE`, recovery                |
+| `discover`                            | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_CHECK_FAILED`, no recovery                     |
+| `download`                            | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_STAGING_OUTCOME_UNKNOWN`                       |
+| `prepareLocal`                        | refused `UPDATE_LOCAL_IMPORT_UNAVAILABLE`, no recovery     | `UPDATE_LOCAL_IMPORT_UNKNOWN`                          |
+| `retain`                              | refused `UPDATE_INTERRUPTED`; a replacement still recovers | `UPDATE_STAGING_OUTCOME_UNKNOWN`                       |
+| `skip`, `defer`                       | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_SKIP_`/`LATER_OUTCOME_UNKNOWN`                 |
+| `restart`, `restore`                  | blocked `UPDATE_HELPER_NOT_STARTED`                        | `UPDATE_HANDOFF_UNKNOWN`                               |
+| `applyOnQuit`                         | blocked `UPDATE_QUIT_OWNER_UNAVAILABLE`                    | unknown `UPDATE_HANDOFF_UNKNOWN`                       |
+| `notice`                              | notices blocked `UPDATE_INTERRUPTED`                       | `UPDATE_NOTICE_OUTCOME_UNKNOWN`                        |
+| `noticeSeen`, `noticeFailureResolved` | refused `UPDATE_INTERRUPTED`                               | `UPDATE_NOTICE_OUTCOME_UNKNOWN`                        |
+| reading a preference                  | blocked `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE`  | `..._PREFERENCE_UNREADABLE`                            |
+| writing a preference                  | refused `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE`  | unknown `..._PREFERENCE_OUTCOME_UNKNOWN`               |
+
+The codes are existing ones. The rules decide what follows: for example a lost
+publication of a confirmed retention makes it unknown.
 
 ## Preserved lifecycle behavior
 
 - Recovery observes retained state; it never downloads or dispatches a helper.
 - Ready requires verified bytes and confirmed durable retention. Later changes
   presentation only. Apply stays blocked until an explicit check clears one of
-  the active updater's six known transient admission blockers without another
+  the active updater's seven known transient admission blockers without another
   download. Unknown and unclassified blockers remain retained. Every subsequent
   apply must reacquire native admission.
 - Readiness ACK is not installed success. Accepted/unknown handoff prevents
   further dispatch in that lifetime; malformed results are unknown.
-- A classified refusal lowers the caller's recovery default only when the whole
-  error is that refusal, alone or in single wrappers. Joined with anything else,
-  another clean refusal included, it keeps its code and the default holds; any
-  joined refusal can still require recovery. A cause that itself reports an
-  unknown outcome, a typed-nil cause, or a graph beyond the updater's 128-cause
-  walk requires recovery.
 - A known discovery failure preserves independently measured local rollback.
   Uncertain staging/retention or restore handoff removes that action and fences
-  additional work. Raw adapter error text never becomes a presentation error.
+  additional work. Raw adapter error text must never become a presentation
+  error.
 - Close cancels only network requests and waits for the issued durable operation.
   A completed verified download still reaches Retain after Close. Caller wait
   expiry returns uncertainty; it cannot claim cleanup or helper termination.
@@ -130,7 +176,7 @@ older, partial policy that this package is to replace.
   helper proves nothing. Unknown and permission errors remain blocked.
 
 `domain/testdata/recovery.json` contains symbolic, independent crash vectors;
-`app/services/update/service_test.go` uses policy doubles. Neither supplies native
+the tests of `app/services/update` use a scripted desktop. Neither supplies native
 filesystem/process, package, GitHub, provider or installed acceptance evidence.
 Restore-intent clearing, rejected-target inode receipts, durable journal publication
 and current-alpha physical state migration remain native parity work after handoff.
@@ -168,7 +214,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/release/app/installed.ts`                              | `domain/update.go` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. Core must map the existing restart intention to Apply through its accepted generated bridge before the TS controller leaves the active route.                                                                                                                                                               |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. Core must carry the service's commands and effects through its accepted generated bridge before the TS controller leaves the active route.                                                                                                                                                                     |
 | `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
 | `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
