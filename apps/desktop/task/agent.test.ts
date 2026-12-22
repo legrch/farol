@@ -23,8 +23,9 @@ import {
   type ProductAgentHostPorts,
   type ProductAgentSession,
 } from "./agent";
+import { localOwner } from "../../../tests/support/tasks";
 
-// The native Product Agent host over a real registry, a real private Agent
+// The native Product Agent host over the local task owner and a real registry, a real private Agent
 // store in a temporary root, the real transition reservation and the real task
 // gate. Main's owners are scripted: each `let` is a field the ports read afresh
 // and write through the setters, the clock and the two timers are driven by the
@@ -346,6 +347,14 @@ async function build(
     enabled: true,
     onPersist: null as null | (() => void),
   };
+  const { owner } = localOwner({
+    registry,
+    save: async () => {
+      log("persist");
+      state.onPersist?.();
+      if (state.persistFails) throw new Error("PERSIST_FAILED");
+    },
+  });
   const ports: Ports = {
     taskFailure: (error) => {
       log(`failure:${error}`);
@@ -366,7 +375,7 @@ async function build(
       },
     }),
     productAgentStore: () => state.store,
-    liveTaskRegistry: registry,
+    owner,
     taskMutations: gate,
     authorityTransitions: reservation,
     activeProductAgentSession: () => state.session,
@@ -378,11 +387,6 @@ async function build(
     setPersistedProductAgentExpiry: (value) => {
       log(`expiry:${value ? "set" : "null"}`);
       state.expiry = value;
-    },
-    persistLiveTaskState: async () => {
-      log("persist");
-      state.onPersist?.();
-      if (state.persistFails) throw new Error("PERSIST_FAILED");
     },
     publishTasksState: () => log("publish"),
     statePaths: () => ({
@@ -531,6 +535,7 @@ async function build(
     ports,
     events,
     registry,
+    owner,
     store,
     gate,
     reservation,
@@ -970,13 +975,16 @@ describe("the summary a task carries", () => {
     const { source, input } = h.running();
     const summary = h.host.productAgentUnknownSummary(input);
     await expect(
-      h.host.persistProductAgentSummary(source.taskId, summary),
+      h.host.persistProductAgentSummary(h.owner.ref(source.taskId), summary),
     ).resolves.toBe(true);
     expect(h.events).toEqual(["persist", "publish"]);
     expect(h.live(source).agent?.phase).toBe("outcome_unknown");
     h.events.length = 0;
     await expect(
-      h.host.persistProductAgentSummary(randomUUID(), summary),
+      h.host.persistProductAgentSummary(
+        { taskId: randomUUID(), turnId: randomUUID() },
+        summary,
+      ),
     ).resolves.toBe(false);
     expect(h.events).toEqual([]);
   });
@@ -987,10 +995,11 @@ describe("the summary a task carries", () => {
     h.state.persistFails = true;
     await expect(
       h.host.persistProductAgentSummary(
-        source.taskId,
+        h.owner.ref(source.taskId),
         h.host.productAgentUnknownSummary(input),
       ),
-    ).rejects.toThrow("PERSIST_FAILED");
+      // A save that may have happened: the owner's answer, not a refusal.
+    ).rejects.toThrow("TASK_STATE_UNCONFIRMED");
     expect(h.events).toEqual(["persist"]);
   });
 });
@@ -1401,6 +1410,21 @@ describe("cancelling a live session", () => {
       );
     },
   );
+
+  // The stop is of the task as it was admitted when it was asked for: one
+  // closed and admitted again while the stop ran is another task.
+  it("writes nothing on a task admitted again while the stop was out", async () => {
+    const { h, source, input, session } = await live();
+    h.state.cancel = () => {
+      h.registry.remove(source.taskId);
+      h.registry.admit({ ...source, turnId: randomUUID() });
+      return durable(input, "cancelled");
+    };
+    h.events.length = 0;
+    await h.host.cancelProductAgentSession(session);
+    expect(h.events).not.toContain("persist");
+    expect(h.live(source).agent).toBeUndefined();
+  });
 
   it("keeps an unconfirmed stop unknown when the task is gone or the save failed", async () => {
     for (const lose of ["gone", "save"] as const) {

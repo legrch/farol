@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { agentCells } from "../host/state";
 import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
 
@@ -9,14 +8,15 @@ import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
 function fixture() {
   const agent = agentCells();
   const tasks: unknown[] = [];
-  const liveTaskRegistry = new LiveTaskRegistry(5);
-  vi.spyOn(liveTaskRegistry, "snapshot").mockImplementation(
-    () => ({ tasks }) as never,
-  );
+  const owner = {
+    get state() {
+      return { revision: 1, tasks } as never;
+    },
+  };
   const authorityTransitions = vi.fn();
   const native = assembleProductAgent({
     agent,
-    liveTaskRegistry,
+    owner,
     authorityTransitions,
   } as unknown as NativeAssemblyPorts);
   return { agent, tasks, native, authorityTransitions };

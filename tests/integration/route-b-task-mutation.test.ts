@@ -39,7 +39,7 @@ const threadA = "0199c0de-0000-7000-8000-00000000d001";
 function compose(gate: TaskMutationGate) {
   const admitted: string[] = [];
   const residue = deferred();
-  const lifecycle = createRouteBTaskLifecycle<null>({
+  const lifecycle = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
@@ -59,10 +59,7 @@ function compose(gate: TaskMutationGate) {
     removeAgentInput: async () => {
       await residue.promise;
     },
-    snapshotTasks: () => null,
-    removeTask: () => true,
-    rollbackTasks: () => undefined,
-    persist: async () => undefined,
+    removeTask: async () => ({ status: "done", value: null }),
     deleteContext: async () => "none" as const,
     disposeRoute: () => undefined,
   });
@@ -111,7 +108,7 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
   function existing() {
     const events: string[] = [];
     const running = deferred();
-    const lifecycle = createRouteBTaskLifecycle<null>({
+    const lifecycle = createRouteBTaskLifecycle({
       owns: () => false,
       existingSurface: () => surface,
       beginTurn: (taskId) => events.push(`begin:${taskId}`),
@@ -126,10 +123,7 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
       admissionReady: () => true,
       admitTask: async () => ({ ok: false as const, code: "UNUSED" }),
       removeAgentInput: async () => undefined,
-      snapshotTasks: () => null,
-      removeTask: () => true,
-      rollbackTasks: () => undefined,
-      persist: async () => undefined,
+      removeTask: async () => ({ status: "done", value: null }),
       deleteContext: async () => "none" as const,
       disposeRoute: () => undefined,
     });

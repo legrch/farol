@@ -31,6 +31,11 @@ async function factoryBody() {
   return { source, owner, body, lent };
 }
 
+const localSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/local.ts",
+);
+
 const stateSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/state.ts",
@@ -39,9 +44,12 @@ const stateSource = path.resolve(
 describe("task surface wiring in main", () => {
   it("publishes every rollback of the live task registry", async () => {
     const { owner } = await factoryBody();
-    expect(owner).toContain(
-      "liveTaskRegistry.onRollback(() => publishTasksState());",
+    expect(owner).toContain("    publishTasksState,\n");
+    const local = (await readFile(localSource, "utf8")).replace(/\s+/g, " ");
+    expect(local).toContain(
+      "const publish = (): void => ports.publishTasksState();",
     );
+    expect(local).toContain("registry.onRollback(publish);");
   });
 
   it("lends the window as a late getter and the demo flag by value", async () => {
@@ -60,12 +68,8 @@ describe("task surface wiring in main", () => {
 
   it("shares each const owner and helper by reference", async () => {
     const { owner, body, lent } = await factoryBody();
-    for (const name of [
-      "channels",
-      "liveTaskRegistry",
-      "liveTaskRoutes",
-      "persistLiveTaskState",
-    ]) {
+    expect(body).toContain(" owner: taskOwner,");
+    for (const name of ["channels", "liveTaskRoutes"]) {
       expect(body).toContain(` ${name},`);
       // A shared owner must stay a const or a function, not become a lent `let`.
       expect(owner).not.toMatch(new RegExp(`\\blet ${name}\\b`));
@@ -133,14 +137,6 @@ describe("task surface wiring in main", () => {
       "return taskSurface().taskSuccess(taskId)",
     );
     wrapper(
-      "function surfaceLiveTaskPersistenceFailure(taskId: string): void {",
-      "taskSurface().surfaceLiveTaskPersistenceFailure(taskId)",
-    );
-    wrapper(
-      'function setLiveTaskLifecycle(\n  taskId: string,\n  lifecycle: ProductTask["lifecycle"],\n): void {',
-      "taskSurface().setLiveTaskLifecycle(taskId, lifecycle)",
-    );
-    wrapper(
       "async function openLiveTaskSurface(taskId: string): Promise<boolean> {",
       "return taskSurface().openLiveTaskSurface(taskId)",
     );
@@ -149,7 +145,7 @@ describe("task surface wiring in main", () => {
       "TASK_SURFACE_UNREACHABLE",
       "const recordSurfaceFailure",
       "ProductTaskCommandResultSchema.parse({",
-      "liveTaskRegistry.setLifecycle(",
+      "registry.setLifecycle(",
       "channels.tasksState",
     ]) {
       expect(source).not.toContain(fragment);

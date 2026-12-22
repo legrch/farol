@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import { PrivateLiveTaskStore } from "./store";
+import type { PrivateLiveTaskStore } from "./store";
 import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
@@ -24,14 +24,22 @@ import {
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
 import { createTurnLifecycle } from "./turns";
+import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { localOwner, scriptedStore } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
   type TaskCommandError,
   type TaskCommandsPorts,
 } from "./command";
 
-// The `task.*` command switch over a real registry, a real private Agent
-// store in a temporary root and the real command schema. Main's owners are
+// Only the cases over the real route need it; no window is opened.
+vi.mock("electron", () => ({
+  BrowserWindow: class {},
+  session: { fromPartition: vi.fn() },
+}));
+
+// The `task.*` command switch over the local task owner and a real registry, a
+// real private Agent store in a temporary root and the real command schema. Main's owners are
 // scripted: each `let` is a field the ports read afresh and write through the
 // setters, and every effect appends to one ordered log. No window, route,
 // provider or installed profile runs.
@@ -211,6 +219,12 @@ function deferred<T = void>() {
   return { promise, resolve };
 }
 
+// The hold of a scripted route, which has no Send to hold back.
+const holdSend = () => () => undefined;
+
+// Every answer already given has been taken.
+const answered = () => new Promise((resolve) => setImmediate(resolve));
+
 const start = (taskId: string, extra: Record<string, unknown> = {}) => ({
   kind: "task.start-agent",
   taskId,
@@ -229,24 +243,29 @@ async function build(
 ) {
   const events: string[] = [];
   const registry = new LiveTaskRegistry(5);
-  // As main wires it: a rollback is published wherever it runs.
-  registry.onRollback(() => events.push("publishTasks"));
   for (const seeded of options.tasks ?? [])
     expect(registry.admit(seeded).status).toBe("admitted");
   const agentStore = new PrivateProductAgentStore({
     root: path.join(await temporaryRoot(), "agent"),
   });
   const routes = new Map<string, Route>();
-  const conversationUrls = new Map<string, string | null>();
   const gate = new TaskMutationGate();
   const state = {
     selected: options.tasks?.[0]?.taskId ?? "",
     section: "settings" as SurfaceSection,
     overlay: "task-menu" as ShellOverlay,
     setupOpen: true,
+    // The save of the live tasks, scripted: it logs, runs what a case puts in
+    // its window and fails where the case says so.
     store:
       (options.withStore ?? true)
-        ? new PrivateLiveTaskStore({ root: await temporaryRoot() })
+        ? scriptedStore(async (stored) => {
+            if (turnSaves.delete((stored as { revision: number }).revision))
+              return;
+            events.push("persist");
+            state.duringPersist?.();
+            if (state.persistFails) throw new Error("PERSIST_FAILED");
+          })
         : (null as PrivateLiveTaskStore | null),
     expiry: null as Readonly<{ taskId: string; timer: NodeJS.Timeout }> | null,
     session: null as Readonly<{ taskId: string }> | null,
@@ -265,31 +284,67 @@ async function build(
   const log = (event: string) => events.push(event);
   const fakeRoute = (id: string): Route => ({
     setTitle: (title) => log(`title:${id}:${title}`),
+    holdSend,
     cancelActiveTask: vi.fn(async () => "cancelled" as const),
   });
-  // The real turn lifecycle: the route's `settled` writes the registry, as in
-  // main, and a thread's turn is admitted through `turns.surfaces`.
   // The route's page-turn epoch: its admission of a thread's turn advances it.
   const epochs = new Map<string, number>();
   // Threads whose admitted turn has not begun running, which the route refuses
   // a Cancel for.
   const admitting = new Set<string>();
+  const turnEpoch = (taskId: string) => epochs.get(taskId) ?? 0;
+  // A turn's own writes are logged as the lifecycle its end set, apart from
+  // what a command publishes and saves.
+  const turnSaves = new Set<number>();
+  let turnWriting = false;
+  const asTurn = <T>(write: () => T): T => {
+    turnWriting = true;
+    try {
+      return write();
+    } finally {
+      turnWriting = false;
+    }
+  };
+  // The real owner and turn lifecycle: the route's `settled` writes the task,
+  // as in main, and a thread's turn is admitted through `turns.surfaces`.
+  const { owner } = localOwner({
+    registry,
+    ports: {
+      liveTaskStore: () => state.store,
+      setLiveTaskStore: (value) => {
+        log(`store:${value === null ? "null" : "set"}`);
+        state.store = value;
+      },
+      publishTasksState: () => {
+        if (!turnWriting) log("publishTasks");
+      },
+      agentStartRolledBack: async (taskId) => {
+        await state.agentStore!.remove(taskId).catch(() => undefined);
+      },
+    },
+  });
   const turns = createTurnLifecycle({
     surfaceFor: async (threadId) => {
       epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
       admitting.add(threadId);
       return { ok: true, surface: fakeRoute("thread") as never };
     },
-    apply: (taskId, lifecycle) => {
-      log(`settled:${lifecycle}`);
-      registry.setLifecycle(taskId, lifecycle);
+    owner: {
+      ref: owner.ref,
+      launch: (turn, epoch) => asTurn(() => owner.launch(turn, epoch)),
+      settle: (turn, epoch, result) => {
+        const before = registry.get(turn.taskId)?.lifecycle;
+        const answer = asTurn(() => owner.settle(turn, epoch, result));
+        const after = registry.get(turn.taskId)!.lifecycle;
+        if (after !== before) turnSaves.add(registry.snapshot().revision);
+        // A confirmed Cancel's turn writes nothing at its end.
+        if (after !== "cancelled") log(`settled:${after}`);
+        return answer;
+      },
     },
-    epoch: (taskId) => epochs.get(taskId) ?? 0,
+    epoch: turnEpoch,
     endAdmission: (taskId) => {
       admitting.delete(taskId);
-    },
-    inFlight: (taskId, value) => {
-      registry.setTurnInFlight(taskId, value);
     },
   });
   const ports: Ports = {
@@ -304,9 +359,10 @@ async function build(
     },
     demoMode: false,
     taskMutations: gate,
-    liveTaskRegistry: registry,
+    owner,
+    writable: owner.writable,
+    turnEpoch,
     liveTaskRoutes: routes,
-    liveTaskConversationUrls: conversationUrls,
     selectedTaskId: () => state.selected,
     setSelectedTaskId: (value) => {
       log(`selected:${value}`);
@@ -323,11 +379,6 @@ async function build(
     setSetupOpen: (value) => {
       log(`setup:${value}`);
       state.setupOpen = value;
-    },
-    liveTaskStore: () => state.store,
-    setLiveTaskStore: (value) => {
-      log(`store:${value === null ? "null" : "set"}`);
-      state.store = value;
     },
     productAgentEnabled: true,
     activeProductAgentSession: () => state.session,
@@ -346,7 +397,6 @@ async function build(
     }),
     productAgentStore: () => state.agentStore,
     chatGptRoute: () => state.route,
-    turnLifecycle: turns,
     routeBTaskLifecycle: {
       close: async (taskId) => {
         log(`close:${taskId}`);
@@ -364,12 +414,6 @@ async function build(
       log(`open:${taskId}`);
       return state.surfaceOpens;
     },
-    persistLiveTaskState: async () => {
-      log("persist");
-      state.duringPersist?.();
-      if (state.persistFails) throw new Error("PERSIST_FAILED");
-    },
-    surfaceLiveTaskPersistenceFailure: (taskId) => log(`surface:${taskId}`),
     chatGptTaskAdmissionReady: () => state.admissionReady,
     createLiveChatGptRoute: (taskId, label) => {
       log(`route:${label}`);
@@ -384,7 +428,7 @@ async function build(
       parentDelivery: "not_applicable",
       resultAvailable: false,
     }),
-    persistProductAgentSummary: async (taskId, summary) => {
+    persistProductAgentSummary: async ({ taskId }, summary) => {
       log(`summary:${taskId}:${summary.phase}`);
       return true;
     },
@@ -406,7 +450,7 @@ async function build(
     events,
     registry,
     routes,
-    conversationUrls,
+    owner,
     gate,
     state,
     agentStore,
@@ -415,6 +459,50 @@ async function build(
     failure,
     run: (value: unknown) => commands.run(value),
   };
+}
+
+// The real route over a scripted page, so that what a Cancel holds back is the
+// real Send loop. `sends` counts the Send scripts that reached the page, and the
+// answer to one cannot be read, which ends the turn right there.
+function sendingRoute() {
+  const route = new ChatGptRoute({
+    homeUrl: "https://chatgpt.com/",
+    initialUrl: "https://chatgpt.com/",
+    e2eOrigin: null,
+    parent: () => null,
+  });
+  vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
+  const page = { sends: 0 };
+  let prepared = false;
+  Reflect.set(route, "load", "loaded");
+  Reflect.set(route, "routeWindow", {
+    isDestroyed: () => false,
+    webContents: {
+      getURL: () => "https://chatgpt.com/",
+      executeJavaScript: async (script: string) => {
+        if (script.includes("return { composerVisible: composer,"))
+          return { composerVisible: true, signInVisible: false };
+        if (script.includes("const running = [")) return { running: false };
+        if (
+          script.includes("farol.cancel.turn") &&
+          !script.includes("navigated")
+        )
+          return true;
+        if (!prepared) {
+          prepared = true;
+          return {
+            ready: true,
+            baselineAssistantCount: 0,
+            baselineUserCount: 0,
+            baselineMessageIds: [],
+          };
+        }
+        page.sends += 1;
+        return "unreadable";
+      },
+    },
+  });
+  return { route, page };
 }
 
 describe("the refusal guards at the top", () => {
@@ -586,6 +674,7 @@ describe("task.rename and task.pin", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: (title) => h.events.push(`title:${title}`),
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(
@@ -619,6 +708,7 @@ describe("task.rename and task.pin", () => {
     h.state.persistFails = true;
     h.routes.set(only.taskId, {
       setTitle: () => h.events.push("title"),
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(
@@ -967,6 +1057,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "not_running",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -981,6 +1072,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "page_changed",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -996,6 +1088,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "not_yet_bound",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1011,10 +1104,15 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     const stopping = deferred<"cancelled">();
     const cancelActiveTask = vi.fn(() => stopping.promise);
-    h.routes.set(only.taskId, { setTitle: () => undefined, cancelActiveTask });
+    h.routes.set(only.taskId, {
+      setTitle: () => undefined,
+      holdSend,
+      cancelActiveTask,
+    });
     const first = h.run({ kind: "task.cancel", taskId: only.taskId });
-    // The route was reached in the tick of the request: nothing was awaited
-    // between the admission of the Cancel and the capture its click rests on.
+    // The route is reached as soon as the owner's ticket answers, before
+    // anything else can happen.
+    await answered();
     expect(cancelActiveTask).toHaveBeenCalledTimes(1);
     // Refused without waiting for the first one to settle.
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1033,6 +1131,107 @@ describe("task.cancel", () => {
     expect(cancelActiveTask).toHaveBeenCalledTimes(1);
   });
 
+  describe("of a turn that is not sent yet", () => {
+    // A turn admitted on the real route and waiting for its dispatch intent to
+    // be written, its last step before Send.
+    async function unsent() {
+      const only = task(1, { lifecycle: "running" });
+      const { route, page } = sendingRoute();
+      const h = await build({
+        tasks: [only],
+        overrides: { turnEpoch: () => route.pageTurnEpoch() },
+      });
+      h.routes.set(only.taskId, route);
+      route.admitRouteBTurn();
+      const intent = deferred();
+      const reached = deferred();
+      const turn = route.runReadonlyTask("hello", [], {
+        onDispatchIntent: () => {
+          reached.resolve();
+          return intent.promise;
+        },
+      });
+      await reached.promise;
+      const cancel = () => h.run({ kind: "task.cancel", taskId: only.taskId });
+      return { h, only, page, turn, intent, cancel };
+    }
+
+    const sent = { state: "outcome_unknown", code: "CHATGPT_TASK_ERROR" };
+    const stoppedUnsent = {
+      state: "failed_before_submit",
+      code: "CHATGPT_TASK_CANCELLED",
+    };
+
+    it("sends nothing when the turn's last step is already queued", async () => {
+      const { h, only, page, turn, intent, cancel } = await unsent();
+      intent.resolve();
+      expect(await cancel()).toEqual({
+        ok: true,
+        selectedTaskId: only.taskId,
+      });
+      expect(await turn).toMatchObject(stoppedUnsent);
+      expect(page.sends).toBe(0);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
+    });
+
+    it("sends nothing while the owner's ticket takes a round trip", async () => {
+      const { h, only, page, turn, intent, cancel } = await unsent();
+      const ticket = h.owner.cancel;
+      vi.spyOn(h.owner, "cancel").mockImplementation(async (ref, epoch) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return ticket(ref, epoch);
+      });
+      intent.resolve();
+      expect(await cancel()).toEqual({
+        ok: true,
+        selectedTaskId: only.taskId,
+      });
+      expect(await turn).toMatchObject(stoppedUnsent);
+      expect(page.sends).toBe(0);
+    });
+
+    it.each([
+      [{ status: "refused", code: "TASK_NOT_RUNNING" }, "TASK_NOT_RUNNING"],
+      [{ status: "unavailable" }, "TASK_STATE_UNAVAILABLE"],
+      [{ status: "unknown", seen: null }, "TASK_CANCEL_FAILED"],
+    ] as const)(
+      "sends once, after the answer, on a ticket answered %o",
+      async (answer, error) => {
+        const { h, page, turn, intent, cancel } = await unsent();
+        const answering = deferred();
+        vi.spyOn(h.owner, "cancel").mockImplementation(async () => {
+          await answering.promise;
+          return answer as never;
+        });
+        intent.resolve();
+        const cancelling = cancel();
+        await answered();
+        expect(page.sends).toBe(0);
+        answering.resolve();
+        expect(await cancelling).toEqual(h.failure(error));
+        expect(await turn).toMatchObject(sent);
+        expect(page.sends).toBe(1);
+      },
+    );
+
+    it("lets the Send go when the ticket throws", async () => {
+      const { h, page, turn, intent, cancel } = await unsent();
+      const answering = deferred();
+      vi.spyOn(h.owner, "cancel").mockImplementation(async () => {
+        await answering.promise;
+        throw new Error("TICKET_LOST");
+      });
+      intent.resolve();
+      const cancelling = cancel();
+      await answered();
+      expect(page.sends).toBe(0);
+      answering.resolve();
+      await expect(cancelling).rejects.toThrow("TICKET_LOST");
+      expect(await turn).toMatchObject(sent);
+      expect(page.sends).toBe(1);
+    });
+  });
+
   describe("against a Codex thread's own turn settling", () => {
     // A thread's turn is admitted, cancelled and settled through the real turn
     // lifecycle. What differs per case is only the order the route reports in.
@@ -1045,6 +1244,7 @@ describe("task.cancel", () => {
       const h = await build({ tasks: [only] });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: () => cancelActiveTask(h),
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1237,6 +1437,7 @@ describe("task.cancel", () => {
         const cancelActiveTask = vi.fn(async () => "cancelled" as const);
         h.routes.set(only.taskId, {
           setTitle: () => undefined,
+          holdSend,
           cancelActiveTask,
         });
         expect(
@@ -1251,6 +1452,7 @@ describe("task.cancel", () => {
         const cancelActiveTask = vi.fn(async () => "cancelled" as const);
         h.routes.set(only.taskId, {
           setTitle: () => undefined,
+          holdSend,
           cancelActiveTask,
         });
         await h.run({ kind: "task.cancel", taskId: only.taskId });
@@ -1263,6 +1465,7 @@ describe("task.cancel", () => {
       const h = await build({ tasks: [only] });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () => {
           // The Codex host starts a turn while the Cancel runs.
           await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1284,6 +1487,7 @@ describe("task.cancel", () => {
       // page of its own, so nothing is clicked.
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () =>
           h.admitting.has(only.taskId) ? "page_changed" : "cancelled",
       });
@@ -1313,6 +1517,7 @@ describe("task.cancel", () => {
       );
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask,
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1324,6 +1529,7 @@ describe("task.cancel", () => {
     it("names the ticket's epoch to the route", async () => {
       const { h, cancelActiveTask, command, releases } = await twoTurns();
       const first = h.run(command);
+      await answered();
       expect(cancelActiveTask).toHaveBeenCalledExactlyOnceWith(1);
       releases[0]!("cancelled");
       await first;
@@ -1345,6 +1551,7 @@ describe("task.cancel", () => {
     it("refuses at once a Cancel of the turn admitted since an older Cancel started, and never waits for it", async () => {
       const { h, only, cancelActiveTask, command, releases } = await twoTurns();
       const older = h.run(command);
+      await answered();
       expect(cancelActiveTask).toHaveBeenCalledTimes(1);
       // The turn ends and the successor is admitted while the older Cancel
       // is still pending.
@@ -1369,6 +1576,7 @@ describe("task.cancel", () => {
       // The owner asks again after the first attempt settled, and that Cancel
       // is its own, for the turn running now.
       const again = h.run(command);
+      await answered();
       expect(cancelActiveTask).toHaveBeenCalledTimes(2);
       releases[1]?.("cancelled");
       expect(await again).toEqual({ ok: true, selectedTaskId: only.taskId });
@@ -1392,6 +1600,7 @@ describe("task.cancel", () => {
       });
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask,
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
@@ -1431,6 +1640,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "cancelled",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual({
@@ -1446,6 +1656,7 @@ describe("task.cancel", () => {
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
+      holdSend,
       cancelActiveTask: async () => "outcome_unknown",
     });
     expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
@@ -1465,6 +1676,7 @@ describe("task.cancel", () => {
       h.state.persistFails = true;
       h.routes.set(only.taskId, {
         setTitle: () => undefined,
+        holdSend,
         cancelActiveTask: async () => answer,
       });
       const result = await h.run({ kind: "task.cancel", taskId: only.taskId });
@@ -1481,8 +1693,10 @@ describe("task.cancel", () => {
         "publishTasks",
         "persist",
         "store:null",
-        `surface:${only.taskId}`,
+        // The owner surfaces the failed save: the task is shown unknown.
+        "publishTasks",
       ]);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
       // A later command now sees the store gone, before any route is reached.
       expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
         h.failure("TASK_STATE_UNAVAILABLE"),
@@ -1526,7 +1740,7 @@ describe("task.create-chatgpt", () => {
       lifecycle: "idle",
     });
     expect(result).toEqual({ ok: true, selectedTaskId: created?.taskId });
-    expect(h.conversationUrls.get(created!.taskId)).toBeNull();
+    expect(h.owner.conversationUrl(created!.taskId)).toBeNull();
     expect(h.routes.has(created!.taskId)).toBe(true);
     expect(h.state).toMatchObject({
       selected: created!.taskId,

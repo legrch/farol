@@ -12,12 +12,13 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
+import { localOwner } from "../../../tests/support/tasks";
 
 // The live-task surface helpers over scripted owners. Main's window is a field
 // the getter reads afresh, the route is a scripted stand-in whose open settles
 // when the test says so, and the layout, focus and persistence ports record
-// the order they are called in. A real registry holds the saved tasks and the
-// real schema parses the results; no window, surface, provider or profile runs.
+// the order they are called in. The local task owner over a real registry
+// holds the saved tasks and the real schema parses the results; no window, surface, provider or profile runs.
 const tasksChannel = "farol:tasks-state";
 
 function task(lifecycle: ProductTask["lifecycle"] = "idle") {
@@ -69,6 +70,12 @@ function build(
   const order: string[] = [];
   const statuses: TaskSurfaceStatus[] = [];
   const persist = vi.fn(options.persist ?? (() => Promise.resolve()));
+  const { owner } = localOwner({
+    registry,
+    save: persist,
+    // The surface's own publication, as the desktop wires the two.
+    ports: { publishTasksState: () => subject.publishTasksState() },
+  });
   const ports: TaskSurfacePorts<ProductTaskCommandResult> = {
     currentWindow: () =>
       state.window === null
@@ -83,11 +90,10 @@ function build(
     demoMode: options.demoMode ?? false,
     channels: { tasksState: tasksChannel },
     desktopAdmission: { closed: () => state.closed },
-    liveTaskRegistry: registry,
+    owner,
     liveTaskRoutes: routes,
     taskSurfaceFailures: failures,
     parseResult: (candidate) => ProductTaskCommandResultSchema.parse(candidate),
-    persistLiveTaskState: persist,
     publishTaskSurfaceStatus: (status) => {
       statuses.push(status);
       order.push(`status:${status.state}`);
@@ -111,6 +117,7 @@ function build(
     routes.set(taskId, { open });
     return { pending, open };
   }
+  const subject = createTaskSurface(ports);
   return {
     state,
     registry,
@@ -122,13 +129,12 @@ function build(
     persist,
     admit,
     route,
-    subject: createTaskSurface(ports),
+    subject,
   };
 }
 
 const opened: OpenResult = { status: "opened" };
 const unreachable: OpenResult = { status: "unreachable" };
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe("publishTasksState", () => {
   it("sends the registry snapshot on the tasks channel", () => {
@@ -203,64 +209,6 @@ describe("taskFailure and taskSuccess", () => {
   it("lets a refused parse reach the caller, never a half result", () => {
     const h = build();
     expect(() => h.subject.taskFailure("NOT_A_COMMAND_ERROR")).toThrow();
-  });
-});
-
-describe("setLiveTaskLifecycle", () => {
-  it("sets, publishes and then persists the new lifecycle", async () => {
-    const h = build();
-    const saved = h.admit();
-    h.subject.setLiveTaskLifecycle(saved.taskId, "running");
-    expect(h.registry.get(saved.taskId)?.lifecycle).toBe("running");
-    expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]?.state).toEqual(h.registry.snapshot());
-    expect(h.persist).toHaveBeenCalledTimes(1);
-    await flush();
-    expect(h.registry.get(saved.taskId)?.lifecycle).toBe("running");
-  });
-
-  it("does nothing when the lifecycle is already the requested one", () => {
-    const h = build();
-    const saved = h.admit("running");
-    h.subject.setLiveTaskLifecycle(saved.taskId, "running");
-    expect(h.sent).toEqual([]);
-    expect(h.persist).not.toHaveBeenCalled();
-  });
-
-  it("surfaces a failed save as an unknown outcome and never repeats it", async () => {
-    const h = build({ persist: () => Promise.reject(new Error("DISK")) });
-    const saved = h.admit();
-    h.subject.setLiveTaskLifecycle(saved.taskId, "running");
-    await flush();
-    expect(h.persist).toHaveBeenCalledTimes(1);
-    expect(h.registry.get(saved.taskId)?.lifecycle).toBe("outcome_unknown");
-    // The lifecycle change and the surfaced failure each publish once.
-    expect(h.sent).toHaveLength(2);
-    expect(h.sent[1]?.state).toEqual(h.registry.snapshot());
-  });
-
-  it("does not publish or persist for an unknown task", () => {
-    const h = build();
-    h.subject.setLiveTaskLifecycle("missing", "running");
-    expect(h.sent).toEqual([]);
-    expect(h.persist).not.toHaveBeenCalled();
-  });
-});
-
-describe("surfaceLiveTaskPersistenceFailure", () => {
-  it("marks the task unknown and publishes", () => {
-    const h = build();
-    const saved = h.admit();
-    h.subject.surfaceLiveTaskPersistenceFailure(saved.taskId);
-    expect(h.registry.get(saved.taskId)?.lifecycle).toBe("outcome_unknown");
-    expect(h.sent).toHaveLength(1);
-  });
-
-  it("ignores an unknown task", () => {
-    const h = build();
-    h.subject.surfaceLiveTaskPersistenceFailure("missing");
-    expect(h.sent).toEqual([]);
-    expect(h.persist).not.toHaveBeenCalled();
   });
 });
 

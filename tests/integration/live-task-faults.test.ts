@@ -6,11 +6,10 @@ import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle"
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
 import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
-import { createTaskPersist } from "../../apps/desktop/task/persist";
+import { createLocalTaskOwner } from "../../apps/desktop/task/local";
 import { PrivateLiveTaskStore } from "../../apps/desktop/task/store";
 import { productAgentAssignmentBinding } from "../../apps/desktop/task/summary";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
-import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import { activationObligations } from "../../apps/desktop/update/obligations";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
@@ -206,64 +205,72 @@ async function build(seed: ProductTask[]) {
     demoMode: false,
     channels: { tasksState: "tasks" },
     desktopAdmission: { closed: () => false },
-    liveTaskRegistry: registry,
+    owner: {
+      get state() {
+        return owner.state;
+      },
+      ref: (taskId) => owner.ref(taskId),
+      observe: (task, fact) => owner.observe(task, fact),
+    },
     liveTaskRoutes: routes,
     taskSurfaceFailures: new Map(),
     parseResult: (candidate) => candidate as never,
-    persistLiveTaskState: () => persist.persist(),
     publishTaskSurfaceStatus: () => undefined,
     applyLayout: () => undefined,
     focusForLayoutAfterRendererCommit: () => undefined,
   });
-  const persist = createTaskPersist({
-    liveTaskStore: () => state.store,
-    setLiveTaskStore: (value) => {
-      state.store = value;
+  const owner = createLocalTaskOwner(
+    {
+      liveTaskStore: () => state.store,
+      setLiveTaskStore: (value) => {
+        state.store = value;
+      },
+      liveTaskPersistence: () => state.chain,
+      setLiveTaskPersistence: (value) => {
+        state.chain = value;
+      },
+      liveTaskRegistryRestored: () => true,
+      setLiveTaskRegistryRestored: () => undefined,
+      setSelectedTaskId: () => undefined,
+      chatGptHomeUrl: () => "https://chatgpt.com/",
+      liveTaskRoutes: routes,
+      statePaths: () => ({ liveTasks: root }),
+      createLiveChatGptRoute: () => ({ dispose: () => undefined }),
+      openStore: opened,
+      publishTasksState: surface.publishTasksState,
+      agentStartRolledBack: async (taskId) => {
+        await inputs.remove(taskId).catch(() => undefined);
+      },
+      newId: () => "new-task",
+      env: {},
     },
-    liveTaskPersistence: () => state.chain,
-    setLiveTaskPersistence: (value) => {
-      state.chain = value;
-    },
-    setLiveTaskRegistryRestored: () => undefined,
-    setSelectedTaskId: () => undefined,
-    chatGptHomeUrl: () => "https://chatgpt.com/",
-    liveTaskRegistry: registry,
-    liveTaskRoutes: routes,
-    liveTaskConversationUrls: new Map(),
-    statePaths: () => ({ liveTasks: root }),
-    createLiveChatGptRoute: () => ({ dispose: () => undefined }),
-    openStore: opened,
-    publishTasksState: surface.publishTasksState,
-    surfaceLiveTaskPersistenceFailure:
-      surface.surfaceLiveTaskPersistenceFailure,
-    env: {},
-  });
+    registry,
+  );
   const route = {
     setTitle: () => undefined,
+    holdSend: () => () => undefined,
     cancelActiveTask: async () => "cancelled" as const,
   };
   const commandRoutes = new Map(seed.map((value) => [value.taskId, route]));
-  const turns = createTurnLifecycle({
-    surfaceFor: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
-    apply: surface.setLiveTaskLifecycle,
-    epoch: () => 0,
-    endAdmission: () => undefined,
-    inFlight: () => undefined,
-  });
   const close = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
     liveTask: (taskId) => registry.get(taskId) !== null,
-    markRunning: persist.markRunningDurable,
+    markRunning: async (taskId) => {
+      const task = owner.ref(taskId);
+      return task !== null && (await owner.begin(task, 0)).status !== "refused";
+    },
     mutationInFlight: () => false,
     admissionReady: () => true,
     admitTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
     removeAgentInput: async () => undefined,
-    snapshotTasks: () => registry.snapshot(),
-    removeTask: (taskId) => registry.remove(taskId) !== null,
-    rollbackTasks: (before, mutated) => registry.rollback(before, mutated),
-    persist: () => persist.persist(),
+    removeTask: (taskId) => {
+      const task = owner.ref(taskId);
+      return task
+        ? owner.close(task)
+        : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
+    },
     deleteContext: async () => "none",
     disposeRoute: () => undefined,
   });
@@ -274,18 +281,15 @@ async function build(seed: ProductTask[]) {
     desktopAdmission: { closed: () => false },
     demoMode: false,
     taskMutations: new TaskMutationGate(),
-    liveTaskRegistry: registry,
+    owner,
+    writable: owner.writable,
+    turnEpoch: () => 0,
     liveTaskRoutes: commandRoutes,
-    liveTaskConversationUrls: new Map(),
     selectedTaskId: () => "",
     setSelectedTaskId: () => undefined,
     setSection: () => undefined,
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
-    liveTaskStore: () => state.store,
-    setLiveTaskStore: (value: PrivateLiveTaskStore | null) => {
-      state.store = value;
-    },
     persistedProductAgentExpiry: () => null,
     productAgentEnabled: true,
     activeProductAgentSession: () => null,
@@ -300,15 +304,11 @@ async function build(seed: ProductTask[]) {
     now: () => Date.parse(stamp),
     chatGptRoute: () => ({}),
     routeBTaskLifecycle: close,
-    turnLifecycle: turns,
     randomUUID: () => "new-task",
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: surface.publishTasksState,
     openLiveTaskSurface: async () => true,
-    persistLiveTaskState: () => persist.persist(),
-    surfaceLiveTaskPersistenceFailure:
-      surface.surfaceLiveTaskPersistenceFailure,
     chatGptTaskAdmissionReady: () => true,
     createLiveChatGptRoute: () => route,
   } as unknown as Parameters<typeof createTaskCommands>[0]);
@@ -317,7 +317,7 @@ async function build(seed: ProductTask[]) {
     registry,
     state,
     surface,
-    persist,
+    owner,
     commands,
     inputs,
     executeProductAgent,
@@ -371,7 +371,7 @@ async function build(seed: ProductTask[]) {
 // A harness that has read its seed back, as the app does at start.
 async function started(seed: ProductTask[]) {
   const harness = await build(seed);
-  await harness.persist.initialize();
+  await harness.owner.open();
   return harness;
 }
 
@@ -403,8 +403,8 @@ describe.each(points)("a durable write that fails %s", (point) => {
     h.fail(point);
     // What `admitRouteBTask` calls; it answers TASK_STATE_UNAVAILABLE.
     await expect(
-      h.registry.admitDurable(task("thread", "running"), h.persist.persist),
-    ).rejects.toThrow();
+      h.owner.admit({ origin: "thread", threadId: "thread", epoch: 1 }),
+    ).resolves.toMatchObject({ status: "unknown" });
 
     expect(h.memory()).toEqual([]);
     expect(await h.disk()).toEqual(
@@ -451,7 +451,9 @@ describe.each(points)("a durable write that fails %s", (point) => {
     const h = await started([task("a")]);
     h.fail(point);
 
-    await expect(h.persist.markRunningDurable("a")).resolves.toBe(true);
+    await expect(h.owner.begin(h.owner.ref("a")!, 0)).resolves.toMatchObject({
+      status: "unknown",
+    });
 
     expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
     // Before the rename a turn runs that no update can see: deliberate today.
@@ -461,10 +463,11 @@ describe.each(points)("a durable write that fails %s", (point) => {
 
   it("settle: the ended turn shows an unknown outcome", async () => {
     const h = await started([task("a")]);
-    await h.persist.markRunningDurable("a");
+    await h.owner.begin(h.owner.ref("a")!, 0);
     h.fail(point);
 
-    h.surface.setLiveTaskLifecycle("a", "completed");
+    // The activity report that ends a running task's turn.
+    void h.owner.observe(h.owner.ref("a")!, { activity: "idle" });
     await h.state.chain;
     await new Promise((resolve) => setImmediate(resolve));
 
@@ -477,7 +480,7 @@ describe.each(points)("a durable write that fails %s", (point) => {
 
   it("Cancel: the receipt states the click, the store closes", async () => {
     const h = await started([task("a")]);
-    await h.persist.markRunningDurable("a");
+    await h.owner.begin(h.owner.ref("a")!, 0);
     h.fail(point);
 
     const result = await h.commands.run({ kind: "task.cancel", taskId: "a" });
@@ -519,7 +522,7 @@ describe.each(points)("a durable write that fails %s", (point) => {
     const h = await build([task("a", "running")]);
     h.fail(point);
 
-    await h.persist.initialize();
+    await h.owner.open();
 
     expect(h.memory()).toEqual([["a", "outcome_unknown"]]);
     expect(h.registry.snapshot().revision).toBe(2);

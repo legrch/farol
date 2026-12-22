@@ -4,11 +4,13 @@ import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/rout
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
+import { localOwner } from "../../../tests/support/tasks";
 
 // The three route builders over scripted owners. Main's `let`s are fields the
 // ports read afresh, the route class is `openRoute` (it records the options it
 // is given and returns a numbered stand-in), and no window, surface, provider
-// or profile runs. A real registry holds the saved tasks the callbacks look up.
+// or profile runs. The local task owner over a real registry holds the saved
+// tasks the callbacks report about.
 const home = "https://chatgpt.com/";
 const fixtureOrigin = "http://127.0.0.1:4567";
 const fixtureHome = `${fixtureOrigin}/`;
@@ -32,6 +34,8 @@ function task(lifecycle: ProductTask["lifecycle"] = "idle") {
 
 type Stand = Readonly<{ id: number }>;
 
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 function build(
   options: Readonly<{
     runtime?: string;
@@ -46,20 +50,18 @@ function build(
   };
   const registry = new LiveTaskRegistry(5);
   const managed = new Set<Stand>();
-  const conversationUrls = new Map<string, string | null>();
   const opened: { options: ChatGptRouteOptions; route: Stand }[] = [];
   const stderr: string[] = [];
-  const lifecycles: { taskId: string; lifecycle: string }[] = [];
-  const failures: string[] = [];
   const surfaceRequests: string[] = [];
   const persist = vi.fn(() => Promise.resolve());
+  const { owner } = localOwner({ registry, save: persist });
+  const lifecycleOf = (taskId: string) => registry.get(taskId)?.lifecycle;
   const ports: TaskRoutesPorts<Stand> = {
     window: () => null,
     chatGptHomeUrl: () => state.homeUrl,
     chatGptE2eOrigin: () => state.e2eOrigin,
     managedChatGptRoutes: managed,
-    liveTaskRegistry: registry,
-    liveTaskConversationUrls: conversationUrls,
+    owner,
     activeDesktopIdentity: {
       chatGptPartition: "persist:farol-dev-chatgpt",
       displayName: "Farol Dev",
@@ -67,13 +69,6 @@ function build(
     channels: { browserHistoryState: "farol:browser-history-state" },
     displayProductName: "Farol Dev",
     runtimeEnvironment: options.runtime ?? "dev",
-    persistLiveTaskState: persist,
-    surfaceLiveTaskPersistenceFailure: (taskId) => {
-      failures.push(taskId);
-    },
-    setLiveTaskLifecycle: (taskId, lifecycle) => {
-      lifecycles.push({ taskId, lifecycle });
-    },
     chatGptWindowPresentationOption: () => ({
       windowPresentation: { mode: "hidden" },
     }),
@@ -97,11 +92,10 @@ function build(
     state,
     registry,
     managed,
-    conversationUrls,
+    owner,
+    lifecycleOf,
     opened,
     stderr,
-    lifecycles,
-    failures,
     surfaceRequests,
     persist,
     subject: createTaskRoutes(ports),
@@ -310,25 +304,28 @@ describe("live route", () => {
     );
 
     unknownOptions?.onConversationChanged?.("https://chatgpt.com/c/x");
+    await flush();
     expect(subject.persist).not.toHaveBeenCalled();
-    expect(subject.conversationUrls.has("unknown-task")).toBe(false);
+    expect(subject.owner.conversationUrl("unknown-task")).toBeNull();
 
     savedOptions?.onConversationChanged?.("https://chatgpt.com/c/a");
-    expect(subject.conversationUrls.get(saved.taskId)).toBe(
+    expect(subject.owner.conversationUrl(saved.taskId)).toBe(
       "https://chatgpt.com/c/a",
     );
+    await flush();
     expect(subject.persist).toHaveBeenCalledTimes(1);
 
     // The same address again is not a change.
     savedOptions?.onConversationChanged?.("https://chatgpt.com/c/a");
+    await flush();
     expect(subject.persist).toHaveBeenCalledTimes(1);
 
     // A lost address is a change too.
     savedOptions?.onConversationChanged?.(null);
-    expect(subject.conversationUrls.get(saved.taskId)).toBeNull();
+    expect(subject.owner.conversationUrl(saved.taskId)).toBeNull();
+    await flush();
     expect(subject.persist).toHaveBeenCalledTimes(2);
-    await Promise.resolve();
-    expect(subject.failures).toEqual([]);
+    expect(subject.lifecycleOf(saved.taskId)).toBe("idle");
   });
 
   it("surfaces a failed save once and never repeats it", async () => {
@@ -340,8 +337,8 @@ describe("live route", () => {
     subject.opened[0]?.options.onConversationChanged?.(
       "https://chatgpt.com/c/a",
     );
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(subject.failures).toEqual([saved.taskId]);
+    await flush();
+    expect(subject.lifecycleOf(saved.taskId)).toBe("outcome_unknown");
     expect(subject.persist).toHaveBeenCalledTimes(1);
   });
 
@@ -359,38 +356,39 @@ describe("live route", () => {
       subject.registry.admit(saved);
       subject.subject.live(saved.taskId, "Saved");
       subject.opened[0]?.options.onTaskActivityChanged?.(state);
-      expect(subject.lifecycles, `${state} from ${before}`).toEqual([
-        { taskId: saved.taskId, lifecycle: after },
-      ]);
+      expect(subject.lifecycleOf(saved.taskId), `${state} from ${before}`).toBe(
+        after,
+      );
     }
 
     const unknown = build();
+    const revision = unknown.registry.snapshot().revision;
     unknown.subject.live("unknown-task", "Unknown");
     unknown.opened[0]?.options.onTaskActivityChanged?.("running");
-    expect(unknown.lifecycles).toEqual([]);
+    expect(unknown.registry.snapshot().revision).toBe(revision);
   });
 
-  it("records the address and then the activity when the surface closes", () => {
+  it("records the address and then the activity when the surface closes", async () => {
     const subject = build();
-    const saved = task("running");
-    subject.registry.admit(saved);
-    subject.subject.live(saved.taskId, "Saved");
-    const closed = subject.opened[0]?.options.onClosed;
+    const running = task("running");
+    const settling = task("running");
+    subject.registry.admit(running);
+    subject.registry.admit(settling);
+    subject.subject.live(running.taskId, "Running");
+    subject.subject.live(settling.taskId, "Settling");
+    const [first, second] = subject.opened.map((entry) => entry.options);
 
-    closed?.("https://chatgpt.com/c/z", true);
-    expect(subject.conversationUrls.get(saved.taskId)).toBe(
+    first?.onClosed?.("https://chatgpt.com/c/z", true);
+    expect(subject.owner.conversationUrl(running.taskId)).toBe(
       "https://chatgpt.com/c/z",
     );
-    expect(subject.lifecycles).toEqual([
-      { taskId: saved.taskId, lifecycle: "outcome_unknown" },
-    ]);
+    expect(subject.lifecycleOf(running.taskId)).toBe("outcome_unknown");
+    await flush();
+    // The address and the lifecycle are one write each.
+    expect(subject.persist).toHaveBeenCalledTimes(2);
 
-    closed?.("https://chatgpt.com/c/z", false);
-    expect(subject.persist).toHaveBeenCalledTimes(1);
-    expect(subject.lifecycles.at(-1)).toEqual({
-      taskId: saved.taskId,
-      lifecycle: "completed",
-    });
+    second?.onClosed?.("https://chatgpt.com/c/y", false);
+    expect(subject.lifecycleOf(settling.taskId)).toBe("completed");
   });
 });
 

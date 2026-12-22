@@ -1,4 +1,5 @@
 import { windowHost } from "../support/window-host";
+import { SUBMIT_WINDOW_MS } from "../../apps/desktop/chat/task";
 import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11437,6 +11438,70 @@ describe("ChatGPT route cancellation binding", () => {
     expect(h.bindScripts()).toHaveLength(1);
     outliveTaskDeadline();
     await h.turn;
+  });
+
+  // A turn admitted and not sent yet: its dispatch intent is held open, the
+  // last step before Send. `held` takes a hold at that moment.
+  async function turnBeforeSend(epochsBack = 0) {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(prepared)
+      // Unreadable, so the turn ends right after its Send.
+      .mockResolvedValue("unreadable");
+    const { candidate } = routeWith(execute, {});
+    candidate.admitRouteBTurn();
+    let write = () => {};
+    const writing = new Promise<void>((resolve) => (write = resolve));
+    const onDispatchIntent = vi.fn(() => writing);
+    const turn = candidate.runReadonlyTask("hello", [], { onDispatchIntent });
+    await vi.waitFor(() => expect(onDispatchIntent).toHaveBeenCalled());
+    const hold = () =>
+      candidate.holdSend(candidate.pageTurnEpoch() - epochsBack);
+    // The Send script is the second one after the preparation's.
+    const sent = () => execute.mock.calls.length - 1;
+    return { turn, write, hold, sent };
+  }
+  const afterSend = { state: "outcome_unknown", code: "CHATGPT_TASK_ERROR" };
+
+  it("holds no Send for an epoch another turn replaced", async () => {
+    const h = await turnBeforeSend(1);
+    h.hold();
+    h.write();
+    await expect(h.turn).resolves.toMatchObject(afterSend);
+    expect(h.sent()).toBe(1);
+  });
+
+  it("waits for the release of every hold before it sends", async () => {
+    const h = await turnBeforeSend();
+    const first = h.hold();
+    const second = h.hold();
+    h.write();
+    await new Promise((resolve) => setImmediate(resolve));
+    first();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(h.sent()).toBe(0);
+    second();
+    await expect(h.turn).resolves.toMatchObject(afterSend);
+    expect(h.sent()).toBe(1);
+  });
+
+  it("never sends a turn held past its submit window", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+    });
+    try {
+      const h = await turnBeforeSend();
+      h.hold();
+      h.write();
+      await vi.advanceTimersByTimeAsync(SUBMIT_WINDOW_MS);
+      await expect(h.turn).resolves.toMatchObject({
+        state: "failed_before_submit",
+        code: "CHATGPT_SUBMIT_UNAVAILABLE",
+      });
+      expect(h.sent()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("binds a Route B turn's cancel to the conversation the turn pinned", async () => {

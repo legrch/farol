@@ -1,5 +1,5 @@
 import type { CodexContextController } from "../provider/context";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import { taskOf, type TaskOwner } from "../task/owner";
 import type { Result } from "../../../src/pkg/kernel/domain/result";
 import type { Cell } from "../host/cell";
 import type { ContextBinding } from "../task/context";
@@ -47,7 +47,7 @@ type HandoffBuilder = (
 export type ContextFixturePorts = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
   demoMode: boolean;
-  liveTaskRegistry: Pick<LiveTaskRegistry, "get">;
+  taskOwner: Pick<TaskOwner, "state">;
   contextHost: Readonly<{
     controller: Pick<Cell<CodexContextController | null>, "get">;
   }>;
@@ -60,7 +60,7 @@ export function createContextFixture(ports: ContextFixturePorts) {
   const {
     env,
     demoMode,
-    liveTaskRegistry,
+    taskOwner,
     contextHost,
     contextBinding,
     contextModel,
@@ -109,7 +109,7 @@ export function createContextFixture(ports: ContextFixturePorts) {
     if (env.FAROL_E2E !== "1" || demoMode) {
       return { error: "IPC_CONTROL_INVALID" };
     }
-    const task = liveTaskRegistry.get(taskId);
+    const task = taskOf(taskOwner, taskId);
     const controller = contextHost.controller.get();
     if (!task || task.provider !== "chatgpt" || !controller) {
       return { error: "CONTEXT_FIXTURE_UNAVAILABLE" };
@@ -131,7 +131,7 @@ export function createContextFixture(ports: ContextFixturePorts) {
       return compacted.ok
         ? {
             ok: true,
-            phase: liveTaskRegistry.get(taskId)?.context?.phase ?? null,
+            phase: taskOf(taskOwner, taskId)?.context?.phase ?? null,
           }
         : { error: compacted.error.code };
     }
@@ -189,7 +189,7 @@ export function createContextFixture(ports: ContextFixturePorts) {
     return confirmed.ok
       ? {
           ok: true,
-          phase: liveTaskRegistry.get(taskId)?.context?.phase ?? null,
+          phase: taskOf(taskOwner, taskId)?.context?.phase ?? null,
         }
       : { error: confirmed.error.code };
   }

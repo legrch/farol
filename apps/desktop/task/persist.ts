@@ -1,4 +1,4 @@
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
 import type {
   LiveTaskStoreRecord,
   PrivateLiveTaskStore,
@@ -6,13 +6,13 @@ import type {
 } from "./store";
 import { withinQuitDeadline } from "../quit/drain";
 
-// The live tasks' durable state: how the registry becomes the stored record,
-// how saves are chained, how a task is marked running durably and how the
-// record is restored at startup. Main keeps every owner, the surface publish
-// and the persistence-failure surface; each `let` there is a late getter or a
-// setter here, so a change made while a save waits is seen on the next read.
-// The registry and the two maps are the owners' own objects, shared by
-// reference. Nothing here retries: a failed save is returned, never repeated.
+// The durable half of the local task owner (`local.ts`): how the registry
+// becomes the stored record, how saves are chained, how a task is marked running
+// durably and how the record is restored at startup. Main keeps the store and
+// save-chain cells; each `let` there is a late getter or a setter here, so a
+// change made while a save waits is seen on the next read. The registry and the
+// two maps are the owner's own objects, shared by reference. Nothing here
+// retries: a failed save is returned, never repeated.
 
 // The only thing restore does to a route it staged is dispose it again.
 type LiveTaskRoute = Readonly<{ dispose: () => void }>;
@@ -25,10 +25,18 @@ export type TaskPersistPorts = Readonly<{
   setLiveTaskRegistryRestored: (value: boolean) => void;
   setSelectedTaskId: (value: string) => void;
   chatGptHomeUrl: () => string;
-  liveTaskRegistry: Pick<
-    LiveTaskRegistry,
-    "snapshot" | "restore" | "markRunningDurable"
-  >;
+  liveTaskRegistry: Readonly<{
+    snapshot(): ProductTasksState;
+    restore(state: ProductTasksState): void;
+    markRunningDurable(
+      taskId: string,
+      persist: () => Promise<void>,
+      hooks: Readonly<{
+        onPublish: () => void;
+        onPersistFailure: () => void;
+      }>,
+    ): Promise<boolean>;
+  }>;
   liveTaskRoutes: Map<string, LiveTaskRoute>;
   liveTaskConversationUrls: Map<string, string | null>;
   statePaths: () => Readonly<{ liveTasks: string }>;
@@ -109,6 +117,14 @@ export function createTaskPersist(ports: TaskPersistPorts) {
     return write;
   }
 
+  // Until no save is queued or running; whether the last one was kept.
+  async function drainLiveTaskSaves(): Promise<boolean> {
+    let last: Promise<void>;
+    do await (last = liveTaskPersistence());
+    while (last !== liveTaskPersistence());
+    return !unsaved;
+  }
+
   // Quit: waits for `writers`, those still to queue a save, then until no save
   // is queued or running, and takes no more. It rejects when the last one
   // failed, or when all this has not ended by `deadlineAt`; either way no save
@@ -119,6 +135,7 @@ export function createTaskPersist(ports: TaskPersistPorts) {
   ): Promise<void> {
     const ended = async (): Promise<void> => {
       await writers;
+      // The loop of `drain`, inline: no tick may pass before the seal.
       let last: Promise<void>;
       do await (last = liveTaskPersistence());
       while (last !== liveTaskPersistence());
@@ -235,6 +252,7 @@ export function createTaskPersist(ports: TaskPersistPorts) {
     stored: storedLiveTaskState,
     persist: persistLiveTaskState,
     close: closeLiveTaskSaves,
+    drain: drainLiveTaskSaves,
     markRunningDurable: markLiveTaskRunningDurable,
     initialize: initializeLiveTaskState,
   };

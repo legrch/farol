@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { runProductAgentAssignment } from "../../../src/apps/desktop/product-agent-assignment";
 import type { ProductAgentInput } from "./inputs";
+import type {
+  ProductTask,
+  ProductTaskAgent,
+} from "../../../src/modules/chat/contract/product-task";
 
 // Pure builders for the summary a task carries about its Product Agent, the
 // assignment binding digest and the identity handed to the assignment store.
 // Nothing here reads a clock, a store or a host.
 
-export type ProductTask = Parameters<LiveTaskRegistry["admitDurable"]>[0];
-export type ProductTaskAgent = NonNullable<ProductTask["agent"]>;
+export type { ProductTask, ProductTaskAgent };
 type RunDependencies = Parameters<typeof runProductAgentAssignment>[3];
 export type AgentHostPort = RunDependencies["host"];
 export type Assignments = RunDependencies["assignments"];

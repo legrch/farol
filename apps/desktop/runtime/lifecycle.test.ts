@@ -34,10 +34,8 @@ import {
   type TaskContextDeletion,
 } from "./lifecycle";
 import { deleteTaskContext } from "../task/cleanup";
-import type {
-  ProductTask,
-  ProductTasksState,
-} from "../../../src/modules/chat/contract/product-task";
+import { localOwner } from "../../../tests/support/tasks";
+import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import {
   createContextSession,
   type ContextBinding,
@@ -226,6 +224,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const registry = new LiveTaskRegistry(5, promotion);
     const routes = new Map<string, TaskSurface>();
     const persist = vi.fn(async () => undefined);
+    const { owner } = localOwner({ registry, save: persist });
     const agentInputRemovals: string[] = [];
     const admitTask = vi.fn(async (threadId: string) => {
       const admitted = registry.admit(
@@ -256,68 +255,70 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       release: (key) => journal.release(key),
     };
     let route: RouteBRuntime | null = null;
-    const lifecycle: RouteBTaskLifecycle =
-      createRouteBTaskLifecycle<ProductTasksState>({
-        owns: (taskId) => route?.owns(taskId) ?? false,
-        existingSurface: (taskId) => routes.get(taskId) ?? null,
-        beginTurn: () => undefined,
-        liveTask: (taskId) => registry.get(taskId) !== null,
-        markRunning: async (taskId) => {
-          if (hooks.markRunningRefused?.has(taskId)) return false;
-          if (!hooks.markRunningLease) {
-            registry.setLifecycle(taskId, "running");
-            return true;
-          }
-          const outcome = await promotion.withPromotionLease(async (fence) => {
-            const before = registry.snapshot();
-            if (!registry.setLifecycle(taskId, "running")) return;
-            const mutated = registry.snapshot();
-            try {
-              await fence();
-              await persist();
-            } catch (error) {
-              if (error instanceof PromotionLeaseLost) {
-                registry.rollback(before, mutated);
-                throw error;
-              }
+    const lifecycle: RouteBTaskLifecycle = createRouteBTaskLifecycle({
+      owns: (taskId) => route?.owns(taskId) ?? false,
+      existingSurface: (taskId) => routes.get(taskId) ?? null,
+      beginTurn: () => undefined,
+      liveTask: (taskId) => registry.get(taskId) !== null,
+      markRunning: async (taskId) => {
+        if (hooks.markRunningRefused?.has(taskId)) return false;
+        if (!hooks.markRunningLease) {
+          registry.setLifecycle(taskId, "running");
+          return true;
+        }
+        const outcome = await promotion.withPromotionLease(async (fence) => {
+          const before = registry.snapshot();
+          if (!registry.setLifecycle(taskId, "running")) return;
+          const mutated = registry.snapshot();
+          try {
+            await fence();
+            await persist();
+          } catch (error) {
+            if (error instanceof PromotionLeaseLost) {
+              registry.rollback(before, mutated);
+              throw error;
             }
-          });
-          return outcome.ok;
-        },
-        mutationInFlight: () => false,
-        admissionReady: () => true,
-        admitTask,
-        removeAgentInput: async (taskId) => {
-          // The gate pauses a close inside its cleanup; the residue removal
-          // an admission performs passes through.
-          if (
-            hooks.removal &&
-            hooks.removal.taskId === taskId &&
-            lifecycle.closing(taskId)
-          ) {
-            hooks.removal.gate.open();
-            await hooks.removal.gate.wait();
           }
-          agentInputRemovals.push(taskId);
-        },
-        snapshotTasks: () => registry.snapshot(),
-        removeTask: (taskId) => registry.remove(taskId) !== null,
-        rollbackTasks: (before, mutated) => registry.rollback(before, mutated),
-        persist,
-        deleteContext: async (taskId) => {
-          const forced =
-            hooks.contextDeletion?.taskId === taskId
-              ? hooks.contextDeletion.outcomes.shift()
-              : undefined;
-          if (forced) return forced;
-          return deleteTaskContext(controller.store, binding(taskId));
-        },
-        disposeRoute: (taskId) => {
-          const surface = routes.get(taskId);
-          routes.delete(taskId);
-          surface?.dispose();
-        },
-      });
+        });
+        return outcome.ok;
+      },
+      mutationInFlight: () => false,
+      admissionReady: () => true,
+      admitTask,
+      removeAgentInput: async (taskId) => {
+        // The gate pauses a close inside its cleanup; the residue removal
+        // an admission performs passes through.
+        if (
+          hooks.removal &&
+          hooks.removal.taskId === taskId &&
+          lifecycle.closing(taskId)
+        ) {
+          hooks.removal.gate.open();
+          await hooks.removal.gate.wait();
+        }
+        agentInputRemovals.push(taskId);
+      },
+      // The removal and its save are the local owner's, over this registry.
+      removeTask: (taskId) => {
+        const task = owner.ref(taskId);
+        return task
+          ? owner.close(task)
+          : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
+      },
+      deleteContext: async (taskId) => {
+        const forced =
+          hooks.contextDeletion?.taskId === taskId
+            ? hooks.contextDeletion.outcomes.shift()
+            : undefined;
+        if (forced) return forced;
+        return deleteTaskContext(controller.store, binding(taskId));
+      },
+      disposeRoute: (taskId) => {
+        const surface = routes.get(taskId);
+        routes.delete(taskId);
+        surface?.dispose();
+      },
+    });
     route = await startRouteBRuntime({
       stateRoot: root,
       surfaces: {

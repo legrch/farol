@@ -253,7 +253,7 @@ export function composeStatus(
     return (contextFixtureCache ??= createContextFixture({
       env: process.env,
       demoMode,
-      liveTaskRegistry: done.liveTaskRegistry,
+      taskOwner: done.taskOwner,
       contextHost: done.contextHost,
       contextBinding: done.contextBinding,
       contextModel: base.contextModel,

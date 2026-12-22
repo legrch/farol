@@ -120,7 +120,8 @@ function host({
     presentationAction: () => "show-and-focus",
     // The startup splash is a separate native window outside this host.
     closeStartupSplash: () => undefined,
-    liveTaskRegistry: { get: () => ({ lifecycle: "idle" }) },
+    // Every task the surface asks about is held and idle.
+    taskOf: () => ({ lifecycle: "idle" }),
   };
   const record = (kind: string, detail?: string | number) => {
     events.push({ kind, detail, late: interrupted });
@@ -239,7 +240,13 @@ function host({
     publishTaskSurfaceStatus: (status: { taskId: string }) => {
       record("publish-task", status.taskId);
     },
-    setLiveTaskLifecycle: (taskId: string) => record("task-lifecycle", taskId),
+    owner: {
+      ref: (taskId: string) => ({ taskId, turnId: "turn" }),
+      // An idle task changes only when its surface fails.
+      observe: (task: { taskId: string }, fact: { window: string }) => {
+        if (fact.window === "failed") record("task-lifecycle", task.taskId);
+      },
+    },
     failTaskSurface: (taskId: string) => record("fail-task", taskId),
     nativeViewVisibility: {
       detachHost: () => record("detach-host"),

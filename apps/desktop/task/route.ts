@@ -1,22 +1,19 @@
 import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
-import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import type { TaskOwner } from "./owner";
 
 // The three ChatGPT route builders: the managed route every ChatGPT surface
 // shares, the live route a saved task owns and the context-summary fallback.
-// Main keeps every owner, the persistence and the window; each `let` there is
-// a late getter here, so a change made while a route is built is seen at use.
+// Main keeps every owner and the window; each `let` there is a late getter
+// here, so a change made while a route is built is seen at use.
 // The route class itself is the `openRoute` port, so what is built is the
 // caller's route type and nothing here knows how a route opens a surface.
-
-type Lifecycle = NonNullable<ReturnType<LiveTaskRegistry["get"]>>["lifecycle"];
 
 export type TaskRoutesPorts<Route> = Readonly<{
   window: ChatGptRouteOptions["parent"];
   chatGptHomeUrl: () => string;
   chatGptE2eOrigin: () => string | null;
   managedChatGptRoutes: Set<Route>;
-  liveTaskRegistry: Pick<LiveTaskRegistry, "get">;
-  liveTaskConversationUrls: Map<string, string | null>;
+  owner: Pick<TaskOwner, "ref" | "observe">;
   activeDesktopIdentity: Readonly<{
     chatGptPartition: NonNullable<ChatGptRouteOptions["partition"]>;
     displayName: string;
@@ -24,9 +21,6 @@ export type TaskRoutesPorts<Route> = Readonly<{
   channels: Readonly<{ browserHistoryState: string }>;
   displayProductName: string;
   runtimeEnvironment: string;
-  persistLiveTaskState: () => Promise<void>;
-  surfaceLiveTaskPersistenceFailure: (taskId: string) => void;
-  setLiveTaskLifecycle: (taskId: string, lifecycle: Lifecycle) => void;
   chatGptWindowPresentationOption: () => Pick<
     ChatGptRouteOptions,
     "windowPresentation"
@@ -45,15 +39,11 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
     chatGptHomeUrl,
     chatGptE2eOrigin,
     managedChatGptRoutes,
-    liveTaskRegistry,
-    liveTaskConversationUrls,
+    owner,
     activeDesktopIdentity,
     channels,
     displayProductName,
     runtimeEnvironment,
-    persistLiveTaskState,
-    surfaceLiveTaskPersistenceFailure,
-    setLiveTaskLifecycle,
     chatGptWindowPresentationOption,
     liveChatGptSurfaceFactory,
     openRoute,
@@ -107,28 +97,17 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
       routeHomeUrl = fixtureUrl.href;
       if (initialUrl === chatGptHomeUrl()) routeInitialUrl = routeHomeUrl;
     }
+    // What the route reports about its own page. A task that is gone takes no
+    // report, and the owner surfaces its own failed save.
     const recordConversationUrl = (conversationUrl: string | null) => {
-      if (!liveTaskRegistry.get(taskId)) return;
-      if (liveTaskConversationUrls.get(taskId) === conversationUrl) return;
-      liveTaskConversationUrls.set(taskId, conversationUrl);
-      void persistLiveTaskState().catch(() =>
-        surfaceLiveTaskPersistenceFailure(taskId),
-      );
+      const ref = owner.ref(taskId);
+      if (ref) void owner.observe(ref, { conversation: conversationUrl });
     };
     const recordTaskActivity = (
       state: "idle" | "running" | "outcome_unknown",
     ) => {
-      const task = liveTaskRegistry.get(taskId);
-      if (!task) return;
-      const lifecycle =
-        state === "running"
-          ? "running"
-          : state === "outcome_unknown"
-            ? "outcome_unknown"
-            : task.lifecycle === "running"
-              ? "completed"
-              : task.lifecycle;
-      setLiveTaskLifecycle(taskId, lifecycle);
+      const ref = owner.ref(taskId);
+      if (ref) void owner.observe(ref, { activity: state });
     };
     return createManagedChatGptRoute({
       homeUrl: routeHomeUrl,
