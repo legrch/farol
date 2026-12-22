@@ -66,6 +66,27 @@ and served as `task.registry.*`, and the desktop app does not call any of these
 methods yet: `apps/desktop/task/store.ts` and `apps/desktop/update/lease.ts`
 still do all the work of the shipping app.
 
+`apps/desktop/bridge/registry.ts` is the desktop's client of those methods, and
+nothing composes it yet. It sends each command once and answers done, refused,
+unavailable or unknown; after an unknown it reads once and offers what it saw,
+without calling that durable. It holds the state in the product's shape and the
+registry's order, never takes an older revision, and reads again when the
+revision moved by anything but what the answered task shows, so another writer's
+change is not passed over. The core gets
+`--state-directory` only under the composition option `liveTasks`, which is off:
+the two owners of the file must never both run.
+`tests/contract/task-registry.test.ts` holds the client to the real service
+through `tests/fixtures/task-registry`, on macOS and Linux.
+
+In the shipping app, Quit admits no further Route B turn, then waits, within
+one deadline, for each admitted turn to report its end and for the store's
+queued saves before the core closes, and saves nothing after. A turn or a save
+that did not end, and a last save that failed, are recorded as unconfirmed,
+`live-task-saves`. When the desktop switches, `task.registry.drain` takes the
+saves' part of that wait. A Cancel
+names the page-turn epoch its ticket was taken for, and the route clicks nothing
+at another one.
+
 `app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
 explicit absolute directory. It reads and writes the store's `live-tasks.json`:
 the same modes, schema 1 and bytes, with no version change and no second file.

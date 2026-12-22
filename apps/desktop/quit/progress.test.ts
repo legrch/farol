@@ -67,6 +67,21 @@ describe("Quit progress shows only what the drain reports", () => {
     ]);
   });
 
+  it("names a task save that did not confirm", () => {
+    const failed = run([
+      { stage: "closer-begin", closer: 0, name: "live-task-saves" },
+      {
+        stage: "closer-end",
+        closer: 0,
+        name: "live-task-saves",
+        result: "failed",
+      },
+    ]);
+    expect(presentQuitProgress(failed, 3_000).lines).toEqual([
+      "Task saving did not confirm it stopped",
+    ]);
+  });
+
   it("names an owner that failed to confirm", () => {
     const failed = run([
       { stage: "closer-begin", closer: 0, name: "go-core" },
