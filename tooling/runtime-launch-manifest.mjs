@@ -262,7 +262,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // Volume identity observation for the native workspace anchor.
     launch(
       "computer.workspace-volume-identity",
-      "modules/computer/infra/lease/darwin.go",
+      "modules/computer/infra/lease/anchor_darwin.go",
       "darwinOperations.metadata",
       "go.CommandContext",
       '"/usr/sbin/diskutil"',
