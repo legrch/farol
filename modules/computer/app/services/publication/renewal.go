@@ -24,16 +24,29 @@ func (r *Refusal) Error() string { return r.Cause.Error() }
 // Unwrap exposes the cause.
 func (r *Refusal) Unwrap() error { return r.Cause }
 
-// unclaimed types the refusal of a call that claimed and wrote nothing. A cause
-// that reports an unknown effect, and every refusal of an unknown root, stays
-// untyped. It takes R.
-func (s *Service) unclaimed(err error) error {
-	if err == nil || failure.Marked(err) {
-		return err
+// Uncertain is a failure of an unknown root: whatever its cause says, an earlier
+// or this call's own write has no confirmed outcome.
+type Uncertain struct{ Cause error }
+
+func (u *Uncertain) Error() string { return u.Cause.Error() }
+
+// Unwrap exposes the cause.
+func (u *Uncertain) Unwrap() error { return u.Cause }
+
+// disclosed types the failure of one call. Every failure of an unknown root is
+// Uncertain, and one that claimed and wrote nothing is a Refusal. A failure
+// after the claim on a known root, and a cause that reports an unknown effect,
+// keep their own classification. It takes R.
+func (s *Service) disclosed(claimed bool, err error) error {
+	if err == nil {
+		return nil
 	}
 	s.state.Lock()
 	defer s.state.Unlock()
 	if s.unknown {
+		return &Uncertain{Cause: err}
+	}
+	if claimed || failure.Marked(err) {
 		return err
 	}
 	return &Refusal{Cause: err}
@@ -126,15 +139,11 @@ func (s *Service) attached() *Renewal {
 // publication and the sole Store; no request body can select it or supply
 // renewable or current proof, and the original Settings receipt and the
 // connector participant and launch stay immutable. Every error returned before
-// the claim is a Refusal; one after it may follow a claim or a write.
+// the claim is a Refusal, and every error of an unknown root is Uncertain.
 func (s *Service) refresh(ctx context.Context, scope *Renewal) (err error) {
 	claimed := false
 	// Deferred first, so it runs after E and P are released.
-	defer func() {
-		if !claimed {
-			err = s.unclaimed(err)
-		}
-	}()
+	defer func() { err = s.disclosed(claimed, err) }()
 	if ctx == nil || ctx.Err() != nil {
 		return s.unavailable()
 	}

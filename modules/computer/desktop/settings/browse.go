@@ -18,7 +18,8 @@ import (
 // Chat or Task admission. Refresh renews the owner approval before a read,
 // Select returns the browsing contract under the requested publication and
 // Ready reports a native workspace. A publicationsvc.Refusal from any of them is
-// a refused outcome; any other unclassified error stays unknown.
+// a refused outcome, a publicationsvc.Uncertain is always unknown, and any
+// other unclassified error stays unknown.
 type Browse struct {
 	Ready   bool
 	Refresh func(context.Context) error
@@ -121,9 +122,10 @@ func (a Browse) Methods() map[string]desktop.Method {
 	}
 }
 
-// admit is what list, inspect and search require before they refresh.
+// admit is what list, inspect and search require before they refresh. An ended
+// context is the refresh's to refuse: only it knows whether the root is unknown.
 func (a Browse) admit(ctx context.Context, shape string, in any) error {
-	if ctx == nil || ctx.Err() != nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
+	if ctx == nil || desktop.ValidateValue(shape, in) != nil || !a.Ready {
 		return unread()
 	}
 	return nil
@@ -151,6 +153,11 @@ func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Ou
 			return desktop.InvalidRequest()
 		}
 		value, err := read(ctx, body)
+		// Checked first: a classified cause must not make an unknown root known.
+		var uncertain *publicationsvc.Uncertain
+		if errors.As(err, &uncertain) {
+			return nil, err
+		}
 		var failure *browsect.Failure
 		if errors.As(err, &failure) {
 			return &desktop.Outcome{Status: "refused", Code: failure.Code}, nil
@@ -163,8 +170,9 @@ func browseMethod[In, Out any](shape string, read func(context.Context, In) (*Ou
 	}}
 }
 
-// refused discloses a refusal that claimed and wrote nothing, so the desktop
-// stays usable. A coded cause keeps its own outcome; any other means the
+// refused discloses a refusal whose own step claimed and wrote nothing, so the
+// desktop stays usable. An earlier renewal in the same read was acknowledged:
+// its effect is known, as it is when the native read then fails. A coded cause keeps its own outcome; any other means the
 // authority is unavailable.
 func refused(refusal *publicationsvc.Refusal) (*desktop.Outcome, error) {
 	if out, unclassified := desktop.Result(nil, refusal); unclassified == nil {

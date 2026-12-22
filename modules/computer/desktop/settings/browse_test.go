@@ -169,10 +169,11 @@ func TestBrowseChecksBeforeRefresh(t *testing.T) {
 			}
 			continue
 		}
-		for _, out := range []*desktop.Outcome{unready, cancelled} {
-			if out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(order) != 0 {
-				t.Fatal(read, out, ready, ended, order)
-			}
+		// Only the refresh knows whether the root is unknown, so it, and not
+		// the route, refuses an ended context.
+		if unready == nil || unready.Status != "refused" || unready.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" ||
+			cancelled != nil || !refused(ended) || strings.Join(order, ",") != "refresh" {
+			t.Fatal(read, unready, ready, cancelled, ended, order)
 		}
 	}
 	order := []string{}
@@ -260,6 +261,24 @@ func TestBrowseDisclosesAnUnclaimedRefusal(t *testing.T) {
 						t.Fatal(read, stage, code, out, err)
 					}
 				}
+			}
+		}
+	}
+}
+
+// An unknown root stays unknown whatever its failure is classified or typed as.
+func TestBrowseKeepsAnUncertainRootUnknown(t *testing.T) {
+	for _, read := range browseReads {
+		for name, cause := range map[string]error{
+			"classified": authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store"),
+			"browse":     &browsect.Failure{Code: "WORKSPACE_NOT_FOUND"},
+		} {
+			uncertain := &publicationsvc.Uncertain{Cause: cause}
+			order := []string{}
+			a := browsing(&browseOwner{}, &order)
+			a.Refresh = func(context.Context) error { return uncertain }
+			if out, err := browseCall(t, a, context.Background(), read, "", browseBody(t, read)); out != nil || err != error(uncertain) {
+				t.Fatal(read, name, out, err)
 			}
 		}
 	}

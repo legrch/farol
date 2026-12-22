@@ -19,6 +19,8 @@ type selectorFixture struct {
 	published []port.ProfileTurn
 	refused   error
 	onPublish func()
+	// retain alters what the surface selects; nil selects the published turn.
+	retain func(port.ProfileTurn) *port.ProfileTurn
 }
 
 func newSelectorFixture(t *testing.T) *selectorFixture {
@@ -35,8 +37,14 @@ func newSelectorFixture(t *testing.T) *selectorFixture {
 			if f.refused != nil {
 				return "", f.refused
 			}
-			if _, err := f.service.Select(ctx, f.command(turn)); err != nil {
-				return "", err
+			chosen := &turn
+			if f.retain != nil {
+				chosen = f.retain(turn)
+			}
+			if chosen != nil {
+				if _, err := f.service.Select(ctx, f.command(*chosen)); err != nil {
+					return "", err
+				}
 			}
 			f.published = append(f.published, turn)
 			if f.onPublish != nil {
@@ -132,7 +140,16 @@ func TestBeginRefusals(t *testing.T) {
 		"chat":      {func(_ *selectorFixture, c *BeginCommand) { c.ChatHandle = "missing" }, "classified", nil},
 		"surface":   {func(f *selectorFixture, _ *BeginCommand) { f.refused = broken }, "", broken},
 		"closed":    {func(f *selectorFixture, _ *BeginCommand) { f.closed.Store(true) }, "", task.ErrUnavailable},
-		"late":      {func(f *selectorFixture, _ *BeginCommand) { f.onPublish = func() { f.closed.Store(true) } }, "TASK_RUNTIME_OWNER_UNAVAILABLE", nil},
+		"unselected": {func(f *selectorFixture, _ *BeginCommand) {
+			f.retain = func(port.ProfileTurn) *port.ProfileTurn { return nil }
+		}, "TASK_RUNTIME_OWNER_UNAVAILABLE", nil},
+		"sibling": {func(f *selectorFixture, _ *BeginCommand) {
+			f.retain = func(turn port.ProfileTurn) *port.ProfileTurn {
+				turn.Scope.TurnID = "sibling"
+				return &turn
+			}
+		}, "TASK_RUNTIME_OWNER_UNAVAILABLE", nil},
+		"late": {func(f *selectorFixture, _ *BeginCommand) { f.onPublish = func() { f.closed.Store(true) } }, "TASK_RUNTIME_OWNER_UNAVAILABLE", nil},
 		"full": {func(f *selectorFixture, _ *BeginCommand) {
 			for n := range maxSelections {
 				f.selector.turns[strconv.Itoa(n)] = nil
@@ -214,6 +231,29 @@ func TestContinueSelectsTheNextScopeOfACompletedDispatchOnce(t *testing.T) {
 	wantClassified(t, err, task.ErrState)
 }
 
+func TestTurnsListsOnlyIssuedAddresses(t *testing.T) {
+	f := newSelectorFixture(t)
+	handle, _ := f.completed(t)
+	f.onPublish = f.settleNext
+	reads, pending := 0, -1
+	// The second completed read is the last step before the follow-up is issued.
+	f.onRead = func() {
+		if reads++; reads == 2 {
+			pending = len(f.turns(t))
+		}
+	}
+	out, err := f.follow(handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 {
+		t.Fatal("provisional address observed", pending)
+	}
+	if turns := f.turns(t); len(turns) != 2 || turns[out.HandleID].Route == nil {
+		t.Fatal("issued follow-up not observed", len(turns))
+	}
+}
+
 // settleNext keeps the follow-up's route answering with the original state.
 func (f *selectorFixture) settleNext() {
 	f.settle(f.routes[len(f.routes)-1], f.published[len(f.published)-1])
@@ -285,6 +325,9 @@ func TestContinueRefusals(t *testing.T) {
 			}
 			if record := f.selector.turns[handle]; record.advanced || record.selecting {
 				t.Fatal("failed follow-up consumed the original address")
+			}
+			if turns := f.turns(t); len(turns) != 1 || turns[handle].Route != port.SelectedJournal(route) {
+				t.Fatal("observation returned a handle that was never issued", len(turns))
 			}
 		})
 	}
