@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -159,7 +159,7 @@ func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
 			return authority.Recheck, nil
 		},
 		Reader: func(client port.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
-			reader, err := NewSelectedThreadReader(ProfileClient(client), selected, func(ctx context.Context, got selectedthread.Selection) error {
+			reader, err := NewSelectedThreadReader(ProfileClient(client), selected, func(ctx context.Context, got thread.Selection) error {
 				if got != selected {
 					return task.ErrIdentity
 				}
@@ -201,11 +201,11 @@ func PublishedOwner(gate func(context.Context, func(current bool) error) error, 
 }
 
 // ReadSelection is the published form of one bound thread reference.
-func ReadSelection(b task.Binding, ref controlct.Reference) selectedthread.Selection {
+func ReadSelection(b task.Binding, ref controlct.Reference) thread.Selection {
 	root := func(r task.Root) controlct.Root {
 		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
-	return selectedthread.Selection{Binding: controlct.Binding{
+	return thread.Selection{Binding: controlct.Binding{
 		Provider: controlct.Provider(b.Provider), ProfileID: b.ProfileID, HostID: b.HostID,
 		ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer),
 		ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest,

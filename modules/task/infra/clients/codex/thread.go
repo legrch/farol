@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -14,8 +14,8 @@ import (
 // connection, Task admission, journal, result cache or proxy cleanup lifetime.
 type SelectedThreadReader struct {
 	client   *Client
-	selected selectedthread.Selection
-	recheck  func(context.Context, selectedthread.Selection) error
+	selected thread.Selection
+	recheck  func(context.Context, thread.Selection) error
 }
 
 func selectedBinding(b control.Binding) task.Binding {
@@ -35,13 +35,13 @@ func selectedReference(r control.Reference) task.Reference {
 // mandatory fresh selection/grant recheck, including the native thread/turn.
 // The Client's existing binding/grant and physical checks remain mandatory too.
 // A read-only selection never qualifies native execution policy or Task control.
-func NewSelectedThreadReader(client *Client, selected selectedthread.Selection, recheck func(context.Context, selectedthread.Selection) error) (*SelectedThreadReader, error) {
+func NewSelectedThreadReader(client *Client, selected thread.Selection, recheck func(context.Context, thread.Selection) error) (*SelectedThreadReader, error) {
 	if client == nil || recheck == nil {
-		return nil, &selectedthread.Failure{Code: "TASK_UNAVAILABLE"}
+		return nil, &thread.Failure{Code: "TASK_UNAVAILABLE"}
 	}
 	b, ref := selectedBinding(selected.Binding), selectedReference(selected.Reference)
 	if b != client.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
-		return nil, &selectedthread.Failure{Code: "TASK_IDENTITY_MISMATCH"}
+		return nil, &thread.Failure{Code: "TASK_IDENTITY_MISMATCH"}
 	}
 	return &SelectedThreadReader{client: client, selected: selected, recheck: recheck}, nil
 }
@@ -58,7 +58,7 @@ func selectedReadFailure(err error) error {
 	case errors.Is(err, task.ErrUnavailable), errors.Is(err, task.ErrUnsupported):
 		code = "TASK_UNAVAILABLE"
 	}
-	return &selectedthread.Failure{Code: code}
+	return &thread.Failure{Code: code}
 }
 
 func (r *SelectedThreadReader) check(ctx context.Context) error {
@@ -74,12 +74,12 @@ func (r *SelectedThreadReader) check(ctx context.Context) error {
 	return nil
 }
 
-func (r *SelectedThreadReader) Read(ctx context.Context, req selectedthread.Request) (*selectedthread.Response, error) {
+func (r *SelectedThreadReader) Read(ctx context.Context, req thread.Request) (*thread.Response, error) {
 	if ctx == nil {
-		return nil, &selectedthread.Failure{Code: "TASK_INPUT_INVALID"}
+		return nil, &thread.Failure{Code: "TASK_INPUT_INVALID"}
 	}
 	if r == nil || r.client == nil || r.recheck == nil {
-		return nil, &selectedthread.Failure{Code: "TASK_UNAVAILABLE"}
+		return nil, &thread.Failure{Code: "TASK_UNAVAILABLE"}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, selectedReadFailure(err)
@@ -87,16 +87,16 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req selectedthread.Requ
 	ref := selectedReference(r.selected.Reference)
 	out, err := r.client.observe(ctx, selectedBinding(r.selected.Binding), ref, r.check)
 	if err != nil {
-		var failure *selectedthread.Failure
+		var failure *thread.Failure
 		if errors.As(err, &failure) {
 			return nil, failure
 		}
 		return nil, selectedReadFailure(err)
 	}
 	if out.Reference != ref || !out.Lifecycle.Valid() || out.Lifecycle == task.Unknown || out.Lifecycle == task.Refused {
-		return nil, &selectedthread.Failure{Code: "TASK_OBSERVATION_UNKNOWN"}
+		return nil, &thread.Failure{Code: "TASK_OBSERVATION_UNKNOWN"}
 	}
-	response := &selectedthread.Response{Selection: r.selected, Lifecycle: control.Lifecycle(out.Lifecycle), Source: "stored", Snapshot: "non_atomic"}
+	response := &thread.Response{Selection: r.selected, Lifecycle: control.Lifecycle(out.Lifecycle), Source: "stored", Snapshot: "non_atomic"}
 	if out.Lifecycle == task.Completed {
 		response.ResultEvidence = "provider_history"
 		if req.IncludeResult {
@@ -106,13 +106,13 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req selectedthread.Requ
 	return response, nil
 }
 
-var _ selectedthread.Reader = (*SelectedThreadReader)(nil)
+var _ thread.Reader = (*SelectedThreadReader)(nil)
 
-type selectedPort struct{ reader selectedthread.Reader }
+type selectedPort struct{ reader thread.Reader }
 
 // SelectedPort serves the Task read port over a published selected reader. Its
 // failures pass through unchanged. No reader yields no port.
-func SelectedPort(reader selectedthread.Reader) port.SelectedReader {
+func SelectedPort(reader thread.Reader) port.SelectedReader {
 	if reader == nil {
 		return nil
 	}
@@ -120,7 +120,7 @@ func SelectedPort(reader selectedthread.Reader) port.SelectedReader {
 }
 
 func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*port.SelectedThread, error) {
-	out, err := p.reader.Read(ctx, selectedthread.Request{IncludeResult: includeResult})
+	out, err := p.reader.Read(ctx, thread.Request{IncludeResult: includeResult})
 	if err != nil || out == nil {
 		return nil, err
 	}
@@ -134,6 +134,6 @@ func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*po
 // ClaimedPort is SelectedPort over the opaque reader a lifetime's claim hands
 // back. A claim that produced none has no port.
 func ClaimedPort(claimed any) port.SelectedReader {
-	reader, _ := claimed.(selectedthread.Reader)
+	reader, _ := claimed.(thread.Reader)
 	return SelectedPort(reader)
 }

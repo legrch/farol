@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	"github.com/legrch/farol/modules/task/domain/task"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 )
 
 func modelPolicy() *modelapp.Service {

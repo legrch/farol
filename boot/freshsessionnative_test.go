@@ -17,8 +17,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"

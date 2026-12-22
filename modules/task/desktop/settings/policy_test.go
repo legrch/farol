@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
+	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 )
 
 func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {

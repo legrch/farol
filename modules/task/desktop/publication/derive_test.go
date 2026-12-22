@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
+	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 

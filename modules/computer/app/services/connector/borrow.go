@@ -7,17 +7,25 @@ import (
 )
 
 // Borrowed presents one Service as the participant owner its slot's Open, Close
-// and verification borrow: the session service may not import this one, so the
-// composition root hands it this view. It adds no check and no state.
+// and verification borrow, and as the current execution admission of its route:
+// neither port shares the Service's operation shape, and the session service may
+// not import this package. It adds no check and no state.
 type Borrowed struct{ s *Service }
 
 var (
-	_ port.ConnectorParticipant = Borrowed{}
-	_ port.VerificationOwner    = Borrowed{}
+	_ port.ConnectorParticipant      = Borrowed{}
+	_ port.VerificationOwner         = Borrowed{}
+	_ port.CurrentExecutionAdmission = Borrowed{}
 )
 
 // Borrow returns the view of s. A nil s refuses as the Service does.
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
+
+// WithCurrent is Service.WithCurrent.
+func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+	_, err := b.s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
+	return err
+}
 
 // Publish is Service.Publish.
 func (b Borrowed) Publish(ctx context.Context) error {

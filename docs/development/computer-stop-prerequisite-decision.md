@@ -54,7 +54,7 @@ Relevant existing owners:
 - `modules/computer/app/services/migration/owner.go`: `Prerequisite.Completed`
   currently accepts a boolean, which does not bind an original operation.
 
-`settingsdelivery` is a workspace FILE-EDIT service, not a ProductSettings journal.
+`app/services/delivery` is a workspace FILE-EDIT service, not a ProductSettings journal.
 Operations audit and a legacy run/stopping marker are not effect receipts.
 No new writer, database, provider call, or approval owner is authorized here.
 

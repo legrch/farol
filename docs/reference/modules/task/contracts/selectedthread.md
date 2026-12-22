@@ -39,7 +39,7 @@ from read selection or configured creation policies.
 sticky failure, handler drain and one fixed two-second cleanup budget, with an
 unproved close reported as unknown. It reaches the profile, its scratch and the
 reader only through the passive `app/port` selection ports.
-`selectedthread.Contract` publishes it as a `Reader` and `Classify` names the
+`thread.Contract` publishes it as a `Reader` and `Classify` names the
 public failure code. Boot constructs the service and adapts the retained
 `TaskProfile`; it holds no lifecycle policy.
 

@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
@@ -45,7 +45,7 @@ func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) er
 	return nil
 }
 
-func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func(*computerConnector, *taskReadSourceFixture, *selectedthread.Response) error) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
+func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func(*computerConnector, *taskReadSourceFixture, *thread.Response) error) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
 	return selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		if !selected {
@@ -54,7 +54,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 		reader := f.selectReader(t)
 		if len(afterRead) != 0 {
 			original := reader
-			reader = selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+			reader = thread.ReaderFunc(func(ctx context.Context, in thread.Request) (*thread.Response, error) {
 				out, err := original.Read(ctx, in)
 				if err == nil {
 					err = afterRead[0](s, f, out)
@@ -189,7 +189,7 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 	for _, withdraw := range []bool{false, true} {
 		t.Run(map[bool]string{false: "original-reader", true: "withdrawn"}[withdraw], func(t *testing.T) {
 			s, f, endpoint, _ := selectedReadConnectorFixture(t, true)
-			s.root.codexRead.Reader = codexclient.SelectedPort(selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+			s.root.codexRead.Reader = codexclient.SelectedPort(thread.ReaderFunc(func(context.Context, thread.Request) (*thread.Response, error) {
 				t.Fatal("registered route replaced original reader")
 				return nil, task.ErrUnknown
 			}))
@@ -214,7 +214,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 		"refused": {Status: "refused", Code: "TASK_STATE_REFUSED"},
 	} {
 		t.Run(mode, func(t *testing.T) {
-			_, f, endpoint, _ := selectedReadConnectorFixture(t, true, func(s *computerConnector, f *taskReadSourceFixture, out *selectedthread.Response) error {
+			_, f, endpoint, _ := selectedReadConnectorFixture(t, true, func(s *computerConnector, f *taskReadSourceFixture, out *thread.Response) error {
 				switch mode {
 				case "withdraw":
 					_, _ = s.root.rootState().Withdraw()
@@ -249,7 +249,7 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 				case "lost":
 					return task.ErrUnknown
 				case "private-error":
-					return &selectedthread.Failure{Code: "private provider detail"}
+					return &thread.Failure{Code: "private provider detail"}
 				case "lease-expired":
 					f.publication.store.clock.now = f.publication.store.clock.now.Add(time.Minute)
 				}
@@ -271,7 +271,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 			asked := 0
 			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 				original := f.selectReader(t)
-				s.root.codexRead = selectedRead("codex", selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+				s.root.codexRead = selectedRead("codex", thread.ReaderFunc(func(ctx context.Context, in thread.Request) (*thread.Response, error) {
 					asked++
 					if _, bounded := ctx.Deadline(); !bounded {
 						t.Error("read outlives its lease")
@@ -317,7 +317,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 func TestSelectedCodexReadWireAbsentAnswerStaysUnknown(t *testing.T) {
 	_, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		f.selectReader(t)
-		s.root.codexRead = selectedRead("codex", selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		s.root.codexRead = selectedRead("codex", thread.ReaderFunc(func(context.Context, thread.Request) (*thread.Response, error) {
 			return nil, nil
 		}))
 	})

@@ -5,8 +5,8 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	app "github.com/legrch/farol/modules/task/app/services/currentsource"
-	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
+	app "github.com/legrch/farol/modules/task/app/services/source"
+	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 

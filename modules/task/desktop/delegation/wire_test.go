@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -175,8 +175,8 @@ func TestSelectedOutcomeKeepsUncertaintyAndSanitizes(t *testing.T) {
 		{context.DeadlineExceeded, "unknown", "TASK_REQUEST_CANCELLED"},
 		{task.ErrUnknown, "unknown", "TASK_OBSERVATION_UNKNOWN"},
 		{errors.New("other"), "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&selectedthread.Failure{Code: "private provider detail"}, "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&selectedthread.Failure{Code: "TASK_STATE_REFUSED"}, "refused", "TASK_STATE_REFUSED"},
+		{&thread.Failure{Code: "private provider detail"}, "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{&thread.Failure{Code: "TASK_STATE_REFUSED"}, "refused", "TASK_STATE_REFUSED"},
 	} {
 		out, err := SelectedOutcome(c.err)
 		if err != nil || out.Status != c.status || out.Code != c.code || len(out.Data) != 0 {

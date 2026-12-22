@@ -551,16 +551,35 @@ describe("preflight has no native/allocation capability", () => {
     ["an adapter without the command name", "inert adapter", wiredEntry],
     ["a commented-out registration", adapterSource, `\t// ${wiredEntry}`],
     ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
+    ["a block-commented registration", adapterSource, `/*\n${wiredEntry}\n*/`],
+    ["a block-commented command name", `/*\n${adapterSource}\n*/`, wiredEntry],
+    [
+      "a registration inside a raw string",
+      adapterSource,
+      `var text = \`\n${wiredEntry}\n\``,
+    ],
   ])("refuses %s before all effects", async (_name, adapter, entry) => {
     const f = await pairFixture();
     f.selection.mode = "--run-native";
-    await writePublicationAdapter(f.target.root, adapter, entry);
-    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
-      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    for (const name of ["boot/application.go", "boot/boot.go"]) {
+      await writePublicationAdapter(f.target.root, adapter, entry, name);
+      await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+        "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+      );
+      expect(f.counts.allocation).toBe(0);
+      expect(f.counts.helper).toBe(0);
+      expect(f.counts.electron).toBe(0);
+    }
+  });
+  it("keeps a registration after a comment marker inside a string", async () => {
+    const f = await pairFixture();
+    await writePublicationAdapter(
+      f.target.root,
+      adapterSource,
+      `const glob = "a/*"\n${wiredEntry}\n// */`,
     );
-    expect(f.counts.allocation).toBe(0);
-    expect(f.counts.helper).toBe(0);
-    expect(f.counts.electron).toBe(0);
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
   });
   it("allows the actual canonical fixed Git provenance owner on a malformed candidate without native effects", async () => {
     const f = await pairFixture();
