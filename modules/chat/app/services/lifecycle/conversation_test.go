@@ -1449,3 +1449,33 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 		t.Fatal("inspection failure changed", err)
 	}
 }
+
+// An admitted turn whose queueing write is refused stays the caller's: the
+// conversation comes back together with the error.
+func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
+	refuseEnqueue := func(j *journalFixture) {
+		j.hook = func(w port.JournalWrite) {
+			if w.Entry.Kind == string(Enqueue) {
+				j.fault = "error"
+			}
+		}
+	}
+	t.Run("first", func(t *testing.T) {
+		s, b, j, _ := conversationOwner(t)
+		refuseEnqueue(j)
+		c, err := s.CreateConversation(context.Background(), input("1"))
+		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
+			t.Fatal(c, err, len(b.prepares), len(b.sent))
+		}
+	})
+	t.Run("followup", func(t *testing.T) {
+		s, b, j, _ := conversationOwner(t)
+		previous, next := completedFirst(t, s, b)
+		prepares, sent := len(b.prepares), len(b.sent)
+		refuseEnqueue(j)
+		c, err := s.FollowConversation(context.Background(), previous, next)
+		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
+			t.Fatal(c, err, len(b.prepares), len(b.sent))
+		}
+	})
+}

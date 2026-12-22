@@ -609,3 +609,27 @@ func TestFacadeFollowStateUnknownReleaseDoesNotPublish(t *testing.T) {
 		t.Fatal("unknown state read retried or changed retention")
 	}
 }
+
+// refusedEnqueue admits a turn and then refuses the write that queues it.
+type refusedEnqueue struct{ journal }
+
+func (j *refusedEnqueue) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+	if w.Entry.Kind == "enqueue" {
+		return nil, errors.New("fixture enqueue refusal")
+	}
+	return j.journal.Commit(ctx, w)
+}
+
+func TestFacadeCreateReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
+	_, b, input := fixture(t)
+	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := conversation.New(s)
+	h, err := f.Create(context.Background(), input)
+	if h == nil {
+		t.Fatal("the admitted turn lost its handle", err)
+	}
+	assertConversationFailure(t, err, "CHAT_LIFECYCLE_UNSETTLED")
+}
