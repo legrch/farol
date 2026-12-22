@@ -5,6 +5,10 @@ package recovery
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -16,4 +20,49 @@ func Namespaces(context.Context, profile.Root, profile.Root, profile.Root, int) 
 // WithTask is unsupported on this platform.
 func WithTask(context.Context, profile.Root, func() error) error {
 	return profile.Fail(profile.Unsupported)
+}
+
+// Verify is refused: preservation is supported only on Darwin.
+func Verify(context.Context, profile.Binding, profile.Root, profile.Root, *Preservation) error {
+	return handoff.Refused
+}
+
+// RefusePending refuses every profile: the pending intent cannot be proven
+// absent on this platform.
+func RefusePending(profile.Binding) error { return handoff.Refused }
+
+// pending is refused: a prepared recovery is inspected only on Darwin.
+func pending(store.PreparedEmptyInput) (File, error) { return File{}, handoff.Refused }
+
+// archived is refused: a prepared recovery is inspected only on Darwin.
+func archived(context.Context, store.PreparedEmptyInput, capability.HandoffRules) (map[string]File, error) {
+	return nil, handoff.Refused
+}
+
+// preserve is refused: preservation is supported only on Darwin.
+func preserve(context.Context, store.EmptyRecoveryInput, store.EmptyRecoveryInspection, store.RecoveryRechecks) (*Preservation, error) {
+	return nil, handoff.Refused
+}
+
+// preservedInventory cannot be captured on this platform.
+type preservedInventory struct{}
+
+// capturePreserved is refused: the inventory is supported only on Darwin.
+func capturePreserved(context.Context, profile.Binding, string, profile.Root) (*preservedInventory, error) {
+	return nil, handoff.Refused
+}
+
+// Verify is refused: the inventory is supported only on Darwin.
+func (*preservedInventory) Verify(context.Context, *store.RecoveryPreservation) error {
+	return handoff.Refused
+}
+
+// preservedNamespaces is unsupported on this platform.
+func preservedNamespaces(context.Context, profile.Root, profile.Root, profile.Root, int) error {
+	return profile.Fail(profile.Unsupported)
+}
+
+// preserveNonempty is refused: preservation is supported only on Darwin.
+func preserveNonempty(context.Context, store.PreservedRecoveryInput, store.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
+	return nil, recovery.Refused
 }

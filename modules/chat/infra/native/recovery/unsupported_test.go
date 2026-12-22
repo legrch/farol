@@ -7,6 +7,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -16,5 +19,44 @@ func TestNamespacesAndTaskAreUnsupported(t *testing.T) {
 	}
 	if err := WithTask(context.Background(), profile.Root{}, func() error { t.Fatal("visited"); return nil }); !errors.Is(err, profile.Unsupported) {
 		t.Fatal(err)
+	}
+}
+
+func TestPreservationIsRefusedOffDarwin(t *testing.T) {
+	if err := Verify(context.Background(), profile.Binding{}, profile.Root{}, profile.Root{}, &Preservation{}); err != handoff.Refused {
+		t.Fatal(err)
+	}
+	if err := RefusePending(profile.Binding{}); err != handoff.Refused {
+		t.Fatal(err)
+	}
+}
+
+func TestPreparedEvidenceIsRefusedOffDarwin(t *testing.T) {
+	if _, err := pending(store.PreparedEmptyInput{}); err != handoff.Refused {
+		t.Fatal(err)
+	}
+	if files, err := archived(context.Background(), store.PreparedEmptyInput{}, nil); files != nil || err != handoff.Refused {
+		t.Fatal(files, err)
+	}
+}
+
+func TestPreserveIsRefusedOffDarwin(t *testing.T) {
+	if p, err := preserve(context.Background(), store.EmptyRecoveryInput{}, store.EmptyRecoveryInspection{}, store.RecoveryRechecks{}); p != nil || err != handoff.Refused {
+		t.Fatal(p, err)
+	}
+}
+
+func TestPreservedRecoveryIsRefusedOffDarwin(t *testing.T) {
+	if inventory, err := capturePreserved(context.Background(), profile.Binding{}, "op", profile.Root{}); inventory != nil || err != handoff.Refused {
+		t.Fatal(inventory, err)
+	}
+	if err := (&preservedInventory{}).Verify(context.Background(), nil); err != handoff.Refused {
+		t.Fatal(err)
+	}
+	if err := preservedNamespaces(context.Background(), profile.Root{}, profile.Root{}, profile.Root{}, 0); !errors.Is(err, profile.Unsupported) {
+		t.Fatal(err)
+	}
+	if p, err := preserveNonempty(context.Background(), store.PreservedRecoveryInput{}, store.PreservedRecoveryInspection{}, store.PreservedRechecks{}); p != nil || err != recoverydomain.Refused {
+		t.Fatal(p, err)
 	}
 }
