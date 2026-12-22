@@ -5,6 +5,10 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
+// Contract is Computer's published process contract, named for the Task code
+// that holds one without importing Computer.
+type Contract = computer.Contract
+
 // Lease is the one Computer execution that composition admitted for a selected
 // operation, as Task sees it: the correlation to check and the published process
 // contract over that SAME execution. It grants nothing by itself.

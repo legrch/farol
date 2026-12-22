@@ -8,10 +8,23 @@ import (
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	control "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// Current is the published selected read of a runtime that is still open. An
+// absent or withdrawn runtime refuses before its read is asked.
+func Current[H any](runtime *H, state func(*H) (closed bool, read *selection.Service)) *selectedthread.Contract {
+	var read *selection.Service
+	if runtime != nil {
+		if closed, held := state(runtime); !closed {
+			read = held
+		}
+	}
+	return selectedthread.New(read)
+}
 
 // SealedRead is one selected Codex read sealed to the publication it was taken
 // from. It owns no client, admission, journal or native qualification.

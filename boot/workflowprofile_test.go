@@ -429,7 +429,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	p := newTaskProfile(f.profile.peer, f.profile.owner, f.chat.ingress, store, store.Close)
 	p.clients.New = f.profile.clients.New
 	t.Cleanup(func() { _ = p.Close(context.Background()) })
-	ingress, err := p.SelectCodex(ctx, f.input)
+	ingress, err := p.SelectCodex(ctx, f.input.turn())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestWorkflowProfileSharesCapacityWithOrdinaryOriginalTaskIngress(t *testing
 	}
 	input := f.input
 	input.Scope.TaskID = "ordinary-task"
-	other, err := f.profile.SelectCodex(ctx, input)
+	other, err := f.profile.SelectCodex(ctx, input.turn())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -711,7 +711,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 	p.lifetime = profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId,
 		Bound:   func() bool { return taskProfileIdentity(p.peer, p.owner, p.chat) },
 		Journal: p.journal, Clients: p.clients, Gate: &p.gate, Closed: &p.closed,
-		Missing: delegation.Missing, Refuse: taskRuntimeUnavailable, Classify: taskRuntimeError,
+		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure,
 		Chats: func(handle string) (port.ProfileChat, error) {
 			chat, err := chats(handle)
 			if err != nil {
@@ -777,7 +777,7 @@ func workflowProfilePairSetup(t *testing.T, log *workflowProfileParents, change 
 	if change != nil {
 		change(&second)
 	}
-	if _, err = f.profile.SelectCodex(context.Background(), second); err != nil {
+	if _, err = f.profile.SelectCodex(context.Background(), second.turn()); err != nil {
 		t.Fatal(err)
 	}
 	b := f.input.Selection.Binding
@@ -907,7 +907,7 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 		}
 	}
 	// Its one constructor is the only production mention, and nothing calls that.
-	if constructed != nil || !slices.Equal(captured, []string{"taskprofile.go"}) {
+	if constructed != nil || !slices.Equal(captured, []string{"task.go"}) {
 		t.Fatal("a production caller composes a workflow", constructed, captured)
 	}
 }

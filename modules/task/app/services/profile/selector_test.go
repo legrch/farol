@@ -176,6 +176,12 @@ func TestBeginRefusals(t *testing.T) {
 		})
 	}
 	f := newSelectorFixture(t)
+	absent := f.turn()
+	out, err := f.selector.Begin(context.Background(), BeginCommand{Selection: (*fixtureSelection)(nil), Authority: absent.Authority, ChatHandle: "chat", Parent: absent.Parent})
+	wantCode(t, err, "TASK_RUNTIME_INPUT_INVALID")
+	if out != nil || len(f.selector.turns) != 0 {
+		t.Fatal("absent selection published", out)
+	}
 	wantCode(t, f.selector.Ready(nil), "TASK_RUNTIME_INPUT_INVALID")
 	if err := f.selector.Ready(cancelled); err != task.ErrUnavailable {
 		t.Fatal(err)

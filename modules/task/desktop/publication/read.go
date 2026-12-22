@@ -14,3 +14,14 @@ func Reference(read *wire.TaskCodexReadSelection) (controlct.Reference, error) {
 	}
 	return controlct.Reference{ThreadID: read.ThreadId, TurnID: read.TurnId}, nil
 }
+
+// Copy takes the exact pair out of the publication that retains it, so no caller
+// keeps the publication's own pointer once its locks release. An absent pair
+// stays absent.
+func Copy(read *wire.TaskCodexReadSelection) *wire.TaskCodexReadSelection {
+	if read == nil {
+		return nil
+	}
+	out := *read
+	return &out
+}

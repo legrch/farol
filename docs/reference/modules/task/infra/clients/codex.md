@@ -61,8 +61,9 @@ malformed data, cursor cycles, partial results and changed grant/connection epoc
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
-Root's `TaskProfile.SelectPublishedCodexRead` composes this same lazy client with
-the exact thread and turn from the existing Computer authority publication. It
+Task's profile lifetime claims this same lazy client for one read over the exact
+thread and turn of the existing Computer authority publication, which Root names
+to it. It
 retains one reader/client for the profile lifetime, without selecting a Chat
 parent, admitting a Task, or writing either journal. Fresh current-source and
 exact-reference checks surround physical verification and later disclosure.

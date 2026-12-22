@@ -539,3 +539,17 @@ func TestSelectedPortKeepsFailuresAndAbsence(t *testing.T) {
 		t.Fatal("an empty answer became data or a failure", got, err)
 	}
 }
+
+func TestClaimedPortNeedsTheClaimedReader(t *testing.T) {
+	if ClaimedPort(nil) != nil || ClaimedPort("not a reader") != nil {
+		t.Fatal("no claimed reader became a port")
+	}
+	asked := 0
+	port := ClaimedPort(publishedReader(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		asked++
+		return nil, nil
+	}))
+	if _, err := port.ReadSelected(context.Background(), false); err != nil || asked != 1 {
+		t.Fatal(asked, err)
+	}
+}

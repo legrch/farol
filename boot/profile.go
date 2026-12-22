@@ -8,16 +8,13 @@ import "github.com/legrch/farol/pkg/profile"
 type (
 	ProfileBinding = profile.Binding
 	NativeRoot     = profile.Root
-	ProfileCode    = profile.Code
 	ProfileFailure = profile.Failure
 )
 
 const (
-	ProfileInvalid        = profile.Invalid
-	ProfileRefused        = profile.Refused
-	ProfileUnavailable    = profile.Unavailable
-	ProfileUnsupported    = profile.Unsupported
-	ProfileCleanupUnknown = profile.CleanupUnknown
+	ProfileInvalid     = profile.Invalid
+	ProfileRefused     = profile.Refused
+	ProfileUnavailable = profile.Unavailable
 )
 
 // QualifiedProfile copies share one descriptor owner. The zero value and nil
@@ -42,6 +39,5 @@ func (q *QualifiedProfile) Roots() (NativeRoot, NativeRoot, error) { return q.re
 func (q *QualifiedProfile) TaskRoot() (NativeRoot, error)          { return q.retained().TaskRoot() }
 func (q *QualifiedProfile) Close() error                           { return q.retained().Close() }
 
-func profileFailure(code ProfileCode) error     { return profile.Fail(code) }
-func validProfileBinding(b ProfileBinding) bool { return profile.ValidBinding(b) }
-func validProfilePath(path string) bool         { return profile.ValidPath(path) }
+func profileFailure(code profile.Code) error { return profile.Fail(code) }
+func validProfilePath(path string) bool      { return profile.ValidPath(path) }

@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 var filesystemCtx = context.Background()
@@ -525,5 +526,17 @@ func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 		if store.writes != 0 {
 			t.Fatal("unsupported/corrupt image repaired")
 		}
+	}
+}
+
+// The journal is held to the identity the profile qualified, not to the path
+// alone.
+func TestSelectedRootCarriesTheQualifiedIdentity(t *testing.T) {
+	got := selectedRoot(profile.Root{Path: "/fixture/task", ProfileID: "profile", Device: 1, Inode: 2, OwnerUID: 3})
+	if got != (FilesystemRoot{ProfileID: "profile", Path: "/fixture/task", Device: 1, Inode: 2}) {
+		t.Fatal(got)
+	}
+	if j, err := OpenSelected(profile.Root{}); j != nil || err == nil {
+		t.Fatal("unqualified root opened", j, err)
 	}
 }

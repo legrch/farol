@@ -1258,7 +1258,7 @@ type PublishedCodexTaskSource struct {
 }
 
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	c := s.surface.profile.PublishedCodexTurn(PublishedCodexReadSource{Current: input.Current, HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
+	c := s.surface.profile.PublishedCodexTurn(input.Current, codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
 	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
 	return taskSelectorHandle(s.selector.Published(ctx, c))
 }

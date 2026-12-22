@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // FilesystemRoot is an existing, canonical, private Task-only directory approved
@@ -53,6 +54,16 @@ func OpenFilesystem(root FilesystemRoot) (*Filesystem, error) {
 		return nil, err
 	}
 	return j, nil
+}
+
+// OpenSelected opens the journal over a profile's already qualified Task child,
+// held to the identity that qualification saw.
+func OpenSelected(root profile.Root) (*Filesystem, error) {
+	return OpenFilesystem(selectedRoot(root))
+}
+
+func selectedRoot(root profile.Root) FilesystemRoot {
+	return FilesystemRoot{ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode}
 }
 
 // The unexported storage seam supports hermetic logic/fault tests; production

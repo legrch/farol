@@ -298,8 +298,8 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := taskClaudeSetup(t)
 			in := f.inputs
-			selected := *in.Claude
-			process := *selected.Process
+			selected := *claudeOf(in)
+			process := *selected.Process.(*ClaudeProcessInputs)
 			selected.Process, in.Claude = &process, &selected
 			switch mode {
 			case "issuer":
@@ -349,8 +349,16 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 	}
 }
 
+// newTaskClaudeProvider builds the deferred provider over the operation's own
+// native host. Its reservation is explicit, so no route is read.
+func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
+	provider, err := in.Process.Provider(in.Selection, in.OperationID, nil)
+	concrete, _ := provider.(*claude.Provider)
+	return concrete, err
+}
+
 func taskClaudeDispatch(f *taskClaudeFixture) port.Dispatch {
-	q := f.inputs.Claude.Selection
+	q := claudeOf(f.inputs).Selection
 	return port.Dispatch{Message: "initial", Intent: task.Intent{OperationID: "create-1", TaskID: q.Scope.TaskID, Digest: "digest", Action: task.Create, Binding: q.Binding, Admission: q.Scope}}
 }
 func taskClaudeProgress(task.Reference) error { return nil }
@@ -358,21 +366,21 @@ func taskClaudeProgress(task.Reference) error { return nil }
 func TestTaskClaudeProviderRefusesBeforeSelectingAHost(t *testing.T) {
 	f := taskClaudeSetup(t)
 	ctx := context.Background()
-	p, err := newTaskClaudeProvider(f.inputs.Claude)
+	p, err := newTaskClaudeProvider(claudeOf(f.inputs))
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := f.inputs.Claude.Selection.Binding
+	other := claudeOf(f.inputs).Selection.Binding
 	other.Model = "other"
 	if _, err = p.Supports(ctx, other); !errors.Is(err, task.ErrIdentity) || f.qualificationCalls != 0 {
 		t.Fatal("foreign binding qualified", err)
 	}
 	// Qualification never admits a shell, and no active control survives it.
-	caps, err := p.Supports(ctx, f.inputs.Claude.Selection.Binding)
+	caps, err := p.Supports(ctx, claudeOf(f.inputs).Selection.Binding)
 	if err != nil || caps != (task.Capabilities{Create: true, Resume: true}) || f.access.calls != 0 || f.qualificationCalls != 1 {
 		t.Fatal("qualification admitted or widened", caps, err, f.access.calls)
 	}
-	if _, err = p.Observe(ctx, f.inputs.Claude.Selection.Binding, task.Reference{}); !errors.Is(err, task.ErrUnknown) {
+	if _, err = p.Observe(ctx, claudeOf(f.inputs).Selection.Binding, task.Reference{}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("observed without a host", err)
 	}
 	refused := func(code string, r task.Receipt, err error) {
@@ -406,8 +414,8 @@ func TestTaskClaudeProviderIsUnknownWhileItsHostIsSelected(t *testing.T) {
 	ctx := context.Background()
 	entered, release := make(chan struct{}), make(chan struct{})
 	calls := 0
-	in := *f.inputs.Claude
-	process := *in.Process
+	in := *claudeOf(f.inputs)
+	process := *in.Process.(*ClaudeProcessInputs)
 	process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
 		calls++
 		close(entered)
@@ -468,8 +476,8 @@ func TestTaskClaudeProviderIsUnknownWhileItsHostIsSelected(t *testing.T) {
 func TestTaskClaudeProviderKeepsPanicsUnknown(t *testing.T) {
 	f := taskClaudeSetup(t)
 	ctx := context.Background()
-	in := *f.inputs.Claude
-	process := *in.Process
+	in := *claudeOf(f.inputs)
+	process := *in.Process.(*ClaudeProcessInputs)
 	process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) { panic("qualifier") }
 	in.Process = &process
 	p, err := newTaskClaudeProvider(&in)
@@ -494,8 +502,8 @@ func TestTaskClaudeProviderKeepsPanicsUnknown(t *testing.T) {
 
 func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T) {
 	f := taskClaudeSetup(t)
-	f.inputs.Claude.Selection.AdmissionID = "other-authority"
-	f.inputs.Claude.Process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
+	claudeOf(f.inputs).Selection.AdmissionID = "other-authority"
+	claudeOf(f.inputs).Process.(*ClaudeProcessInputs).Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
 		return task.Capabilities{Create: true}, nil
 	}
 	ingress, err := NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
@@ -505,5 +513,37 @@ func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T)
 	r := taskWireTestConnect(t, ingress).call("task.create", "create-1", `{"message":"initial"}`)
 	if r.Result == nil || r.Result.Status == "ok" || f.access.calls == 0 || f.native.prepares != 0 || f.native.starts != 0 {
 		t.Fatal("foreign lease prepared an invocation", r)
+	}
+}
+
+// An absent native prerequisite keeps its public code, and a typed-nil
+// reservation is an invalid choice, never replaced by the route's journal.
+func TestTaskClaudeAbsentHostPrerequisiteKeepsItsCode(t *testing.T) {
+	for _, mode := range []string{"issuer", "preparer", "reservation", "clock", "qualifier"} {
+		t.Run(mode, func(t *testing.T) {
+			f := taskClaudeSetup(t)
+			in := f.inputs
+			selected := *claudeOf(in)
+			process := *selected.Process.(*ClaudeProcessInputs)
+			selected.Process, in.Claude = &process, &selected
+			switch mode {
+			case "issuer":
+				process.Issuer = nil
+			case "preparer":
+				process.Preparer = nil
+			case "reservation":
+				var missing *taskClaudeNative
+				process.Reservations = missing
+			case "clock":
+				process.Clock = nil
+			case "qualifier":
+				process.Recheck = nil
+			}
+			r, err := NewTaskRuntime(in)
+			if r != nil {
+				t.Fatal("missing prerequisite composed a runtime")
+			}
+			runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+		})
 	}
 }

@@ -50,7 +50,7 @@ func (j *taskReservationTestMemory) ReserveNative(_ context.Context, in task.Nat
 }
 func taskReservationDefault(t *testing.T, f *taskClaudeFixture) {
 	t.Helper()
-	f.inputs.Claude.Process.Reservations = nil
+	claudeOf(f.inputs).Process.(*ClaudeProcessInputs).Reservations = nil
 	var err error
 	f.ingress, err = NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
 	if err != nil {

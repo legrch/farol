@@ -241,3 +241,14 @@ func TestPublishedTurnAsksTheLifetimeBeforeEveryPublicationRead(t *testing.T) {
 		t.Fatal(selection, err)
 	}
 }
+
+func TestProfileReadOverCarriesTheScratchIdentity(t *testing.T) {
+	read := ProfileRead{Source: "publication", HostID: "cpu-host"}
+	over := read.Over(port.SelectedScratch{Path: "/cpu/scratch", Device: 4, Inode: 5})
+	if over.ScratchRoot != "/cpu/scratch" || over.ScratchDevice != 4 || over.ScratchInode != 5 || over.Source != read.Source || over.HostID != read.HostID {
+		t.Fatal(over)
+	}
+	if read.ScratchRoot != "" || read.ScratchInode != 0 {
+		t.Fatal("selection rewrote the composed read")
+	}
+}
