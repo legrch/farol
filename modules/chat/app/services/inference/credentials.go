@@ -76,7 +76,8 @@ type CredentialPolicy interface {
 	Current(context.Context, Selection) error
 }
 
-type RefreshRequest struct {
+// RefreshInput is the one rotating credential handed to the provider.
+type RefreshInput struct {
 	Account         AccountIdentity
 	ConsentID       string
 	ConsentRevision uint64
@@ -98,7 +99,7 @@ type RefreshResult struct {
 type RefreshProvider interface {
 	// Returns a detached immutable value. Opaque errors may follow rotation;
 	// they never attest that retrying the old refresh token is safe.
-	Refresh(context.Context, RefreshRequest) (*RefreshResult, error)
+	Refresh(context.Context, RefreshInput) (*RefreshResult, error)
 }
 
 type credentialKey struct {
@@ -380,7 +381,7 @@ func (m *CredentialManager) Acquire(ctx context.Context, s Selection) (Credentia
 		// new explicit consent flow can replace it, but Acquire does not replay it.
 		return Credential{}, err
 	}
-	result, err := m.provider.Refresh(ctx, RefreshRequest{Account: r.Account, ConsentID: r.ConsentID, ConsentRevision: r.ConsentRevision,
+	result, err := m.provider.Refresh(ctx, RefreshInput{Account: r.Account, ConsentID: r.ConsentID, ConsentRevision: r.ConsentRevision,
 		RefreshToken: r.RefreshToken, RequestedScopes: append([]string(nil), r.RequestedScopes...), Generation: r.Generation})
 	if err != nil || result == nil {
 		m.unknown(ctx, s, reserved)

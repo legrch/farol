@@ -22,8 +22,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func fixtureRequest() inference.Request {
-	return inference.Request{Model: inference.ModelSelection{Slug: "fixture-model", CapabilityEvidence: "fixture-capability-v1", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "Summarize selected text."}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
+func fixtureRequest() inference.Dispatch {
+	return inference.Dispatch{Model: inference.ModelSelection{Slug: "fixture-model", CapabilityEvidence: "fixture-capability-v1", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "Summarize selected text."}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
 }
 
 func fixtureCredential() inference.Credential {
@@ -105,25 +105,25 @@ func TestDefaultRequestOmitsOptionalFields(t *testing.T) {
 }
 
 func TestInvalidRequestNeverTouchesTransport(t *testing.T) {
-	cases := map[string]func(*inference.Request){
-		"system":                  func(r *inference.Request) { r.Input[0].Role = "system" },
-		"empty_kind":              func(r *inference.Request) { r.Input[0].Kind = "" },
-		"unknown_kind":            func(r *inference.Request) { r.Input[0].Kind = "computer_call" },
-		"unknown_effort":          func(r *inference.Request) { r.Model.Effort = "unlimited" },
-		"effort_without_evidence": func(r *inference.Request) { r.Model.Effort = "high"; r.Model.CapabilityEvidence = "" },
-		"empty_model":             func(r *inference.Request) { r.Model.Slug = "" },
-		"invalid_utf8":            func(r *inference.Request) { r.Input[0].Content = "\xff" },
-		"oversized":               func(r *inference.Request) { r.Input[0].Content = strings.Repeat("x", inference.MaxInputBytes+1) },
-		"unresolved_call": func(r *inference.Request) {
+	cases := map[string]func(*inference.Dispatch){
+		"system":                  func(r *inference.Dispatch) { r.Input[0].Role = "system" },
+		"empty_kind":              func(r *inference.Dispatch) { r.Input[0].Kind = "" },
+		"unknown_kind":            func(r *inference.Dispatch) { r.Input[0].Kind = "computer_call" },
+		"unknown_effort":          func(r *inference.Dispatch) { r.Model.Effort = "unlimited" },
+		"effort_without_evidence": func(r *inference.Dispatch) { r.Model.Effort = "high"; r.Model.CapabilityEvidence = "" },
+		"empty_model":             func(r *inference.Dispatch) { r.Model.Slug = "" },
+		"invalid_utf8":            func(r *inference.Dispatch) { r.Input[0].Content = "\xff" },
+		"oversized":               func(r *inference.Dispatch) { r.Input[0].Content = strings.Repeat("x", inference.MaxInputBytes+1) },
+		"unresolved_call": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call", CallID: "call_1", Name: "lookup", Arguments: `{}`}}
 		},
-		"output_before_call": func(r *inference.Request) {
+		"output_before_call": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call_output", CallID: "call_1", Content: "result"}}
 		},
-		"duplicate_argument_key": func(r *inference.Request) {
+		"duplicate_argument_key": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call", CallID: "call_1", Name: "lookup", Arguments: `{"x":1,"x":2}`}, {Kind: "function_call_output", CallID: "call_1", Content: "result"}}
 		},
-		"missing_deadline": func(r *inference.Request) { r.DeadlineMillis = 0 },
+		"missing_deadline": func(r *inference.Dispatch) { r.DeadlineMillis = 0 },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -338,7 +338,7 @@ func (w *prepareByteWriter) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestPreparedBytesUseActualImmutableTransportBuilder(t *testing.T) {
-	r := inference.Request{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "café λ🙂"}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
+	r := inference.Dispatch{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "café λ🙂"}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
 	transport := New(nil)
 	first, err := transport.PrepareRequest(r)
 	if err != nil {
@@ -358,7 +358,7 @@ func TestPreparedBytesUseActualImmutableTransportBuilder(t *testing.T) {
 }
 
 func TestPreparedBytesRejectStrictGrammarWithoutEffects(t *testing.T) {
-	r := inference.Request{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "function_call", CallID: "call", Name: "observe", Arguments: `{"a":1,"a":2}`}, {Kind: "function_call_output", CallID: "call", Content: "data"}}}
+	r := inference.Dispatch{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "function_call", CallID: "call", Name: "observe", Arguments: `{"a":1,"a":2}`}, {Kind: "function_call_output", CallID: "call", Content: "data"}}}
 	c := New(nil)
 	if _, err := c.PrepareRequest(r); err == nil || c.Preflight(r) == nil {
 		t.Fatal("strict preparation accepted duplicate original keys")

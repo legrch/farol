@@ -45,7 +45,7 @@ func ValidSelection(s Selection) bool {
 
 // ValidateRequest refuses unresolved prior function rounds, rather than silently
 // deleting them from a no-tools request. Input order is retained byte-for-byte.
-func ValidateRequest(r Request) error {
+func ValidateRequest(r Dispatch) error {
 	if !opaque.Valid(r.Model.Slug) || !opaque.Valid(r.Model.CapabilityEvidence) || r.Model.CatalogueEpoch == 0 || len(r.Input) == 0 || len(r.Input) > MaxInputItems {
 		return Invalid
 	}
