@@ -2,9 +2,6 @@ package boot
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"maps"
 	"sync"
 	"time"
@@ -28,15 +25,12 @@ import (
 type connectorEndpoint = port.ConnectorTransport
 type connectorStart func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error)
 
-// Open attempts are bounded per recent window; the session service owns it.
-const (
-	connectorOpenBurst  = session.OpenBurst
-	connectorOpenWindow = session.OpenWindow
-)
-
 // One slot belongs to this backend lifetime; the session service is the only
-// writer of its state. Boot keeps the parts the service never inspects.
+// writer of its state. The adapter's Host and Checks are its wire and check
+// operations; boot keeps the parts the service never inspects.
 type computerConnector struct {
+	connectordesktop.Host
+	connectordesktop.Checks
 	session   *session.Service[*connectorParts]
 	root      *ComputerIngress
 	journal   port.ConnectorJournal
@@ -78,11 +72,12 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 	var err error
 	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock,
 		Timers: systemclock.System{}, Root: s, OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable,
-		Settings: s, Gate: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
+		Settings: s, Gate: s, Home: s, IDs: connectordesktop.IDs{}, Codec: connectordesktop.Codec{LifecycleRoot: validProfilePath}, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
 	if err != nil {
 		cancel()
 		return nil, computerUnavailable()
 	}
+	s.Host, s.Checks = connectordesktop.Host{Sessions: s.session, Home: s}, connectordesktop.Checks{Sessions: s.session}
 	return s, nil
 }
 
@@ -99,28 +94,6 @@ func (s *computerConnector) Resumable() bool {
 }
 func (s *computerConnector) WithdrawConnector(ctx context.Context, participantID string) error {
 	return s.journal.WithdrawConnector(ctx, participantID)
-}
-
-// Open is reachable only on the inherited host pipe. Its caller supplies exact
-// acknowledged settings provenance, never workspaces/capabilities or execution
-// IDs. The wire request is validated before the session's admission, as for
-// Close; the session service owns the Open sequence.
-func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
-	if desktop.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, computerUnavailable()
-	}
-	cmd := session.OpenCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
-		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
-	if in.RecoveryFrom != nil {
-		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
-		cmd.RecoveryFrom = &from
-	}
-	out, err := s.session.Open(ctx, cmd)
-	if err != nil {
-		return nil, err
-	}
-	result := connectordesktop.OpenedToWire(out.Opened)
-	return &result, nil
 }
 
 // Open ports the session service calls. Each reads boot state when called,
@@ -170,31 +143,15 @@ func (s *computerConnector) Composition() port.ConnectorComposition {
 	return port.ConnectorComposition{Write: s.mutations != nil, Shell: s.processes != nil && s.mutations != nil,
 		Foreign: s.mutations != nil && s.mutations.computer != s.root}
 }
-func (s *computerConnector) NewID() (string, error)              { return desktop.NewID() }
-func (s *computerConnector) ValidLifecycleRoot(path string) bool { return validProfilePath(path) }
-func (s *computerConnector) ValidEndpoint(endpoint connectordomain.Endpoint) bool {
-	return desktop.ValidateValue("ComputerConnectorEndpoint", connectordesktop.EndpointToWire(endpoint)) == nil
-}
-func (s *computerConnector) ValidOpened(opened connectordomain.Opened) bool {
-	return desktop.ValidateValue("ComputerConnectorOpened", connectordesktop.OpenedToWire(opened)) == nil
-}
-
-// EncodeLaunch is the original launch file: one JSON line of the opened
-// report under its lifecycle root and challenge.
-func (s *computerConnector) EncodeLaunch(opened connectordomain.Opened, lifecycleRoot, challenge string) ([]byte, error) {
-	data, err := json.Marshal(struct {
-		Schema          string                       `json:"schema"`
-		Opened          wire.ComputerConnectorOpened `json:"opened"`
-		LifecycleRoot   string                       `json:"lifecycleRoot"`
-		ChallengeSHA256 string                       `json:"challengeSha256"`
-	}{"farol-go-connector/1", connectordesktop.OpenedToWire(opened), lifecycleRoot, challenge})
-	if err != nil {
-		return nil, err
-	}
-	return append(data, '\n'), nil
-}
 func (s *computerConnector) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
 	return s.journal.WithSnapshot(ctx, participantID, inspect)
+}
+
+// ApprovalGeneration is the Access Store's current approval generation, the
+// check's one port that reads the root.
+func (s *computerConnector) ApprovalGeneration(ctx context.Context) (uint64, bool, error) {
+	status, err := s.root.store.Status(ctx)
+	return status.Generation, status.ApprovalPresent, err
 }
 
 // Guard builds the slot's host guard; the slot's parts hold it from here on.
@@ -252,55 +209,6 @@ func (s *computerConnector) AttachRenewal(parts *connectorParts) {
 // Renew is one proactive renewal attempt, bounded to five seconds.
 func (s *computerConnector) Renew(ctx context.Context, parts *connectorParts) error {
 	_, err := s.root.root.Refresh(ctx, publication.RefreshCommand{Renewal: parts.renewal, Bound: 5 * time.Second})
-	return err
-}
-
-// Close validates the wire request and hands the slot's Close to the session
-// service. The acknowledgement digest is taken over the exact reply bytes.
-func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
-	if desktop.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, computerUnavailable()
-	}
-	parent := ""
-	if in.OriginalStopParent != nil {
-		parent = *in.OriginalStopParent
-	}
-	var result *wire.ComputerConnectorClosed
-	_, err := s.session.Close(ctx, session.CloseCommand{OperationID: operation, Binding: connectordesktop.BindingFromWire(in.Binding),
-		OriginalStopParent: parent, Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations,
-		Acknowledge: func(recovery string) (string, error) {
-			result = &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true, Recovery: &recovery}
-			bytes, err := json.Marshal(result)
-			if err != nil {
-				return "", err
-			}
-			d := sha256.Sum256(bytes)
-			return hex.EncodeToString(d[:]), nil
-		}})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-// CurrentStopBinding captures the active original Go connector before C7
-// durable Stop admission. It exposes no endpoint token or new host authority.
-func (s *computerConnector) CurrentStopBinding(ctx context.Context) (connectorsvc.StopConnectorBinding, error) {
-	out, err := s.session.CurrentStopBinding(ctx, session.CurrentStopBindingQuery{})
-	if err != nil {
-		return connectorsvc.StopConnectorBinding{}, err
-	}
-	b := out.Binding
-	return connectorsvc.StopConnectorBinding{BuildID: b.BuildID, BackendGeneration: b.BackendGeneration,
-		RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}, nil
-}
-
-// VerifyOriginalClose proves the ORIGINAL Go close acknowledgement retained
-// by this endpoint owner. It does not replay Close or infer success from idle.
-func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
-	_, err := s.session.VerifyOriginalClose(ctx, session.VerifyOriginalCloseQuery{ParentID: parentID, OperationID: operationID,
-		ReceiptDigest: receiptDigest, BackendGeneration: backendGeneration, RuntimeID: runtimeID})
 	return err
 }
 

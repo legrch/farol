@@ -110,6 +110,12 @@ func connectorOriginalStopClose(t *testing.T, s *computerConnector, operation st
 	return hex.EncodeToString(sum[:])
 }
 
+// Open attempts are bounded per recent window; the session service owns it.
+const (
+	connectorOpenBurst  = session.OpenBurst
+	connectorOpenWindow = session.OpenWindow
+)
+
 type connectorEndpointFixture struct {
 	value      wire.ComputerConnectorEndpoint
 	methods    map[string]desktop.Method
@@ -1771,7 +1777,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "(*ComputerIngress).refreshCurrentApproval(") && strings.Contains(g, "(*computerConnector).Open(") {
+			strings.Contains(g, "(*ComputerIngress).refreshCurrentApproval(") && strings.Contains(g, "connector.Host.Open(") {
 			return true
 		}
 	}
