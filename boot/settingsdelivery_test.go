@@ -694,3 +694,118 @@ func TestSettingsDeliveryRootMethodsRefuseBeforeAnyEffect(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A lifetime that only retires still owes the retained pending one exact
+// observation: without it a fresh owner could prove nothing and would retire.
+func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
+	t.Run("missing-record", func(t *testing.T) {
+		s, store, j, n, in := deliveryFixture(t)
+		pending := deliveryPendingFixture(store, in)
+		store.value.Pending = &pending
+		if err := s.freezeForRetirement(context.Background()); !errors.Is(err, delivery.ErrEffectUnsettled) {
+			t.Fatal("unobserved pending retired", err)
+		}
+		if store.reads == 0 || store.saves != 0 || n.calls != 0 || j.admits != 0 {
+			t.Fatal("reconciliation was not observation only", store.reads, store.saves, n.calls, j.admits)
+		}
+	})
+	t.Run("completed-record", func(t *testing.T) {
+		s, store, j, n, in := deliveryFixture(t)
+		if _, err := s.apply(context.Background(), deliveryOperation, in); err != nil {
+			t.Fatal(err)
+		}
+		m, err := settingsMutationIngress(s.mutations.computer, s.mutations.dependencies)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restarted, err := NewSettingsDeliveryIngress(m, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loads := j.loads
+		if err := restarted.freezeForRetirement(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if j.loads == loads || n.calls != 1 || j.admits != 1 || j.saves != 1 || store.saves != 1 {
+			t.Fatal("reconciliation repeated or skipped", j.loads, n.calls, j.admits, j.saves, store.saves)
+		}
+	})
+	t.Run("apply", func(t *testing.T) {
+		s, store, j, n, in := deliveryFixture(t)
+		pending := deliveryPendingFixture(store, in)
+		pending.OperationID = "00000000-0000-4000-8000-000000000006"
+		store.value.Pending = &pending
+		if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrEffectUnsettled) {
+			t.Fatal("a second edit over an unsettled pending", err)
+		}
+		if store.saves != 0 || n.calls != 0 || j.admits != 0 {
+			t.Fatal("retained pending permitted an edit")
+		}
+	})
+}
+
+// Freezing is permanent even when the owner never initialized.
+func TestSettingsDeliveryRootFailedFreezeStaysFrozen(t *testing.T) {
+	s, store, _, n, in := deliveryFixture(t)
+	lost := errors.New("lost load")
+	s.store = deliveryLoadFault{store, lost}
+	if err := s.freezeForRetirement(context.Background()); !errors.Is(err, lost) {
+		t.Fatal(err)
+	}
+	if _, err := s.apply(context.Background(), deliveryOperation, in); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		t.Fatal("apply after failed freeze", err)
+	}
+	pending := deliveryPendingFixture(store, in)
+	if _, err := s.observe(context.Background(), wire.SettingsDeliveryObserve{Pending: *settingsdesktop.PendingToWire(&pending)}); !errors.Is(err, delivery.ErrEffectUnsettled) {
+		t.Fatal("observe after failed freeze", err)
+	}
+	if err := s.freezeForRetirement(context.Background()); !errors.Is(err, lost) {
+		t.Fatal("failure was not sticky", err)
+	}
+	if store.reads != 1 || n.calls != 0 {
+		t.Fatal("frozen ingress performed IO")
+	}
+}
+
+// deliveryDeadlines records the deadline each storage read runs under.
+type deliveryDeadlines struct {
+	*deliveryStoreFixture
+	seen *[]time.Time
+}
+
+func (s deliveryDeadlines) Load(ctx context.Context) (delivery.Snapshot, error) {
+	until, _ := ctx.Deadline()
+	*s.seen = append(*s.seen, until)
+	return s.deliveryStoreFixture.Load(ctx)
+}
+
+func TestSettingsDeliveryRootRoutesRunUnderTheAdvertisedDeadline(t *testing.T) {
+	s, store, _, _, in := deliveryFixture(t)
+	var seen []time.Time
+	s.store = deliveryDeadlines{store, &seen}
+	call := func(method string, body any) *desktop.Outcome {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		out, err := s.Methods()[method].Handle(context.Background(), desktop.Request{OperationID: deliveryOperation, Body: raw})
+		if err != nil || out.Status != "ok" {
+			t.Fatalf("%s %+v %v", method, out, err)
+		}
+		return out
+	}
+	until := time.Now().Add(9 * time.Second).UnixMilli()
+	deadline := strconv.FormatInt(until, 10)
+	var applied wire.SettingsDeliveryResult
+	if err := json.Unmarshal(call("computer.settings.delivery.apply", wire.SettingsDeliveryApply{DeadlineMillis: deadline, Request: in.Request}).Data, &applied); err != nil {
+		t.Fatal(err)
+	}
+	call("computer.settings.delivery.observe", wire.SettingsDeliveryObserve{DeadlineMillis: deadline, Pending: applied.Pending})
+	call("computer.settings.delivery.ack", wire.SettingsDeliveryACK{DeadlineMillis: deadline, ReceiptId: *applied.ReceiptId, Pending: applied.Pending})
+	if len(seen) == 0 {
+		t.Fatal("no storage read")
+	}
+	for _, got := range seen {
+		if got.UnixMilli() != until {
+			t.Fatal("storage ran outside the advertised deadline", got)
+		}
+	}
+}

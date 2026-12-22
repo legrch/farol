@@ -633,3 +633,40 @@ func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc
 func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)
 }
+
+// The two mutation routes keep their closed bounds, and only classified
+// failures become outcomes: a consumed attempt stays a method error.
+func TestSettingsMutationRoutesBoundsAndUnclassifiedFailures(t *testing.T) {
+	s, _, j, n, in := settingsEditFixture(t)
+	methods := s.Methods()
+	if len(methods) != 2 || !methods["computer.settings.edit"].Concurrent || !methods["computer.settings.mutation.read"].Concurrent {
+		t.Fatal("method set", methods)
+	}
+	body := []byte(chatComputerWireJSON(t, in))
+	read := []byte(chatComputerWireJSON(t, settingsRead("op", in)))
+	refused := func(name, method, operation string, raw []byte) {
+		t.Helper()
+		out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatalf("%s: %+v %v", name, out, err)
+		}
+	}
+	refused("oversized", "computer.settings.edit", "op", append(append([]byte{}, body...), []byte(strings.Repeat(" ", 512*1024))...))
+	refused("duplicate", "computer.settings.edit", "op", append([]byte(`{"workspaceId":"work",`), body[1:]...))
+	refused("duplicate-read", "computer.settings.mutation.read", "", append([]byte(`{"workspaceId":"work",`), read[1:]...))
+	refused("empty-read", "computer.settings.mutation.read", "", []byte(`{}`))
+	if n.calls != 0 || j.admits != 0 {
+		t.Fatal("refused request reached the engine")
+	}
+	out, err := methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
+	if err != nil || out.Status != "ok" {
+		t.Fatal(out, err)
+	}
+	out, err = methods["computer.settings.edit"].Handle(context.Background(), desktop.Request{OperationID: "op", Body: body})
+	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("unclassified failure was mapped", out, err)
+	}
+	if n.calls != 1 {
+		t.Fatal("replayed effect")
+	}
+}
