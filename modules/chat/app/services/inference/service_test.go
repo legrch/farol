@@ -514,3 +514,27 @@ func TestPreflightDoesNotReopenConsumedUnknownOperation(t *testing.T) {
 		t.Fatal("validation reopened the original consumed operation")
 	}
 }
+
+type capturedDigester struct{ last []byte }
+
+func (d *capturedDigester) Digest(raw []byte) (string, error) {
+	d.last = append([]byte(nil), raw...)
+	return (intent.SHA256{}).Digest(raw)
+}
+
+// The ledger recognizes a repeated operation by the digest of these bytes.
+func TestReservedIntentBytesAreStable(t *testing.T) {
+	f := newFixture(t)
+	d := &capturedDigester{}
+	service, err := inference.New(inference.Options{Clock: f.c, Deadline: controlledDeadline{}, Digester: d, Credentials: f.credentials, Transport: f.transport, Authority: f.a, Ledger: f.ledger, Publication: f.publication})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := service.Infer(context.Background(), f.binding, f.input); got.State != inference.Completed {
+		t.Fatal(got)
+	}
+	const want = `{"Binding":{"OperationID":"operation","ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","Selection":{"Backend":"chatgpt-plan-responses","Account":{"Issuer":"https://auth.openai.com","Subject":"subject","ClientID":"issued-client","HostID":"urn:uuid:11111111-1111-4111-8111-111111111111","Epoch":1},"ConsentID":"consent","ConsentRevision":1,"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1}},"Context":{"CheckpointID":"checkpoint","InputHash":"d67a551c295164c5efddb08fb2b964225f19febe1587b8c6fc2fc3b352091523","EstimatedTokens":10,"TokenLimit":100},"DeadlineMillis":100},"Request":{"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1},"Input":[{"Kind":"message","Role":"developer","Content":"Summarize selected text.","CallID":"","Name":"","Arguments":""},{"Kind":"message","Role":"user","Content":"A controlled document.","CallID":"","Name":"","Arguments":""}],"DeadlineMillis":100}}`
+	if string(d.last) != want {
+		t.Fatalf("intent bytes changed: %s", d.last)
+	}
+}
