@@ -675,3 +675,30 @@ func TestTaskReadSourceProfileCloseRetainsLateOriginalLaunchUncertainty(t *testi
 	}
 	f.noAdmission(t)
 }
+
+// A publication of another backend or owner is never claimed, and the refusal
+// leaves the lifetime's one read free.
+func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
+	f := newTaskReadSourceFixture(t)
+	input := f.input
+	current := input.Current
+	profile := f.publication.f.profile
+	if !profile.claimRead(current, input.read()).Published {
+		t.Fatal("own publication refused")
+	}
+	other := current.peer
+	other.BackendGeneration += "-restarted"
+	for name, crossed := range map[string]*ComputerIngress{
+		"owner": {peer: current.peer, ownerID: current.ownerID + "-other"},
+		"peer":  {peer: other, ownerID: current.ownerID},
+	} {
+		input.Current = crossed
+		if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); reader != nil || err != task.ErrIdentity {
+			t.Fatal("crossed publication claimed", name, err)
+		}
+	}
+	input.Current = current
+	if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); err != nil || reader == nil {
+		t.Fatal("refusal consumed the read", err)
+	}
+}

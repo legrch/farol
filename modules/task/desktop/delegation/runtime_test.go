@@ -245,3 +245,16 @@ func TestChosenKeepsAnExplicitPortAndATypedNil(t *testing.T) {
 func TestRefuseIsTheCompositionRefusal(t *testing.T) {
 	delegationTestFailure(t, Refuse("TASK_RUNTIME_UNAVAILABLE"), "TASK_RUNTIME_UNAVAILABLE")
 }
+
+// Open refuses a binding it cannot validate first, so the switch is asked
+// directly: a provider it does not know takes no executor that happens to be
+// present.
+func TestSelectedProviderRefusesAnUnknownProvider(t *testing.T) {
+	in, _ := openTestInputs(t)
+	in.Binding.Provider, in.Claude = "other", &openTestClaude{}
+	provider, err := selectedProvider(in)
+	if provider != nil {
+		t.Fatal("unknown provider took an executor", provider)
+	}
+	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+}
