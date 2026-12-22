@@ -95,6 +95,9 @@ export type DesktopCoreSelection = Readonly<{
   // Trusted opt-in only. Ordinary Electron startup leaves this unselected;
   // saved source metadata is not native/provider qualification.
   codexRead?: NativeCodexReadSelection;
+  // Off unless composed. Gives this core the live tasks under `stateRoot`,
+  // where the desktop's own store keeps them: the two must never both own them.
+  liveTasks?: boolean;
   // Compiled into this host by the exact production builder, not environment,
   // renderer data, a runtime file's own claim or a freshly measured binary hash.
   compiledArtifact: unknown;
@@ -933,6 +936,9 @@ async function startSelectedDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
+      ...(selection.liveTasks === true
+        ? { stateDirectory: selection.stateRoot }
+        : {}),
       ...(shellMetadata ? { shellMetadata } : {}),
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }

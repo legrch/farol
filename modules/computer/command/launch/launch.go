@@ -30,6 +30,9 @@ type Launch[R Read, S any] struct {
 	PreviousHostDrainConfirmed    bool
 	SettingsMutations             bool
 	CodexRead                     R
+	// StateDirectory is the one directory holding the live tasks and the update's
+	// promotion lease. Empty when the host did not name one.
+	StateDirectory string `json:",omitempty"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.
 	Shell S `json:"-"`
@@ -48,6 +51,9 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 	}
 	var none R
 	if l.CodexRead != none && !l.CodexRead.Valid() {
+		return refusal
+	}
+	if l.StateDirectory != "" && !profile.ValidPath(l.StateDirectory) {
 		return refusal
 	}
 	if ctx == nil || ctx.Err() != nil || !valid(l.OwnerID) || !valid(l.ComputerID) || !valid(generation) || !profile.ValidPath(l.Home) || (l.StoreMode != "create" && l.StoreMode != "open") {
@@ -69,4 +75,13 @@ func (l Launch[R, S]) Settings(compose func() error) error {
 		return nil
 	}
 	return compose()
+}
+
+// State composes what lives in this launch's state directory. A launch without
+// one composes nothing.
+func (l Launch[R, S]) State(compose func(directory string) error) error {
+	if l.StateDirectory == "" {
+		return nil
+	}
+	return compose(l.StateDirectory)
 }

@@ -30,7 +30,12 @@ export function goRefusal(error: unknown): Readonly<{
 }
 
 // A durable admission that did not admit: replayed, conflicting or unknown.
-export function admissionCode(admission: string): string {
+export function admissionCode(
+  admission: string,
+):
+  | "FAROL_TURN_ALREADY_SUBMITTED"
+  | "FAROL_TURN_INTENT_CONFLICT"
+  | "FAROL_TURN_STATE_UNKNOWN" {
   return admission === "replayed"
     ? "FAROL_TURN_ALREADY_SUBMITTED"
     : admission === "conflict"

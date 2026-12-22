@@ -21,6 +21,25 @@ vi.mock("../host/lease", () => ({
   },
 }));
 
+// The turns' end, held by a test; otherwise the real turn lifecycle.
+const turnsEnded = vi.hoisted(() => ({
+  close: null as null | (() => Promise<void>),
+}));
+vi.mock("./turns", async (original) => {
+  const real = await original<typeof import("./turns")>();
+  return {
+    createTurnLifecycle: (
+      ...args: Parameters<typeof real.createTurnLifecycle>
+    ) => {
+      const lifecycle = real.createTurnLifecycle(...args);
+      return {
+        ...lifecycle,
+        close: () => turnsEnded.close?.() ?? lifecycle.close(),
+      };
+    },
+  };
+});
+
 import { agentCells, taskCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 
@@ -120,5 +139,25 @@ describe("task assembly", () => {
     ).resolves.toEqual({ status: "promotion_pending" });
     expect(admission.acquire).toHaveBeenCalledTimes(2);
     expect(work).not.toHaveBeenCalled();
+  });
+
+  it("stops the turns' admission for Quit and closes the saves behind their end", async () => {
+    let end!: () => void;
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    const close = vi.fn(() => ended);
+    turnsEnded.close = close;
+    const tasks = assembleTasks(fixture().ports);
+    tasks.stopTaskAdmission();
+    expect(close).toHaveBeenCalledOnce();
+    const closed = vi.fn();
+    const closing = tasks.closeLiveTaskSaves(Date.now() + 5_000).then(closed);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(closed).not.toHaveBeenCalled();
+    end();
+    await closing;
+    expect(closed).toHaveBeenCalledOnce();
+    turnsEnded.close = null;
   });
 });

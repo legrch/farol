@@ -229,6 +229,16 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     return taskPersist().persist();
   }
 
+  // Quit: no Route B turn is admitted from here on, and the saves close behind
+  // the ends of those admitted before.
+  function stopTaskAdmission(): void {
+    void thread.routeBTurns.close();
+  }
+
+  function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
+    return taskPersist().close(deadlineAt, thread.routeBTurns.close());
+  }
+
   function createManagedChatGptRoute(
     options: ChatGptRouteOptions,
   ): ChatGptRoute {
@@ -372,6 +382,8 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextBinding: thread.contextHost.binding,
     productTasksState,
     initializeLiveTaskState,
+    stopTaskAdmission,
+    closeLiveTaskSaves,
     createManagedChatGptRoute,
     taskFailure,
     openLiveTaskSurface,

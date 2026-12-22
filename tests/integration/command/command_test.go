@@ -212,6 +212,7 @@ const applicationServeFlags = "-child-launch string\n    \texact child launch id
 	"  -settings-mutations\n    \tqualified version 2 profile mutation storage; no migration\n" +
 	"  -shell-support-fd int\n    \toptional inherited trusted Shell metadata descriptor; only 3 is supported\n" +
 	"  -startup-mode string\n    \tnormal runtime or fresh start (default \"normal\")\n" +
+	"  -state-directory value\n    \toptional desktop state directory of the live tasks and the promotion lease\n" +
 	"  -store-mode string\n    \tknown first create or existing open; no fallback\n"
 
 func TestApplicationRunPinsCommandRefusals(t *testing.T) {

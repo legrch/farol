@@ -16,6 +16,7 @@ import {
   type CodexChatGptConversation,
   type CodexChatGptProviderRuntime,
 } from "../../apps/desktop/provider/chatgpt";
+import { localOwner } from "../../apps/desktop/provider/local";
 
 // Parity between the outer Farol Model bridge and the inner Route B
 // provider, written against the contract being landed in
@@ -294,10 +295,12 @@ async function realInner(): Promise<RouteBTarget> {
       token: INNER_TOKEN,
       conversation: compactedConversation,
       compaction: { compact },
-      turns: {
-        admit: async () => "admitted",
-        release: async () => undefined,
-      },
+      owner: localOwner({
+        journal: {
+          admit: async () => "admitted",
+          release: async () => undefined,
+        },
+      }),
     } as unknown as Parameters<typeof startCodexChatGptProvider>[0]);
   closers.push(async () => {
     await runtime?.close();

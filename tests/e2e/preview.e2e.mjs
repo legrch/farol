@@ -4410,6 +4410,8 @@ async function runLiveTaskPersistenceFaultProof() {
   const instance = await launch([], "hidden", "ordinary", {
     environment: { FAROL_E2E_LIVE_TASK_SAVE_SUCCESSES: "1" },
   });
+  // Set once a save is seen to fail: a Quit then confirms no clean stop.
+  let saveFailed = false;
   try {
     await completeSetup(instance, false, false, true, false);
     const created = await instance.window.evaluate(() =>
@@ -4500,6 +4502,7 @@ async function runLiveTaskPersistenceFaultProof() {
     );
     assert.equal(rename.ok, false);
     assert.equal(rename.error, "TASK_STATE_UNAVAILABLE");
+    saveFailed = true;
     assert.equal(rename.state.tasks[0]?.label, "ChatGPT task 1");
     assert.equal(rename.state.tasks[0]?.lifecycle, "outcome_unknown");
 
@@ -4540,7 +4543,9 @@ async function runLiveTaskPersistenceFaultProof() {
       )}\n`,
     );
   } finally {
-    await close(instance);
+    await close(instance, {
+      expectedUnconfirmed: saveFailed ? ["live-task-saves"] : null,
+    });
   }
 }
 

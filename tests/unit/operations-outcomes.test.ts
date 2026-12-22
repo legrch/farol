@@ -575,7 +575,7 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "modules/chat/domain/turn/turn.go",
   );
   expect(declared.get("UPDATE_HANDOFF_UNKNOWN")).toContain(
-    "modules/release/domain/update.go",
+    "modules/release/domain/update/handoff.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
     "apps/desktop/browser/chat.ts",

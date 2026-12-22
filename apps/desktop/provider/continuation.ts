@@ -1,5 +1,6 @@
 import { canonicalJson } from "./registry";
-import { currentCallEntry, outputText, turnKey } from "./identity";
+import { currentCallEntry, digest, outputText, turnKey } from "./identity";
+import type { Replay, TurnMention } from "./owner";
 import {
   bindingFingerprint,
   identityFromRequest,
@@ -7,87 +8,91 @@ import {
 } from "./request";
 import { record } from "./shape";
 
-// Checks that the input of a continuation request replays every tool call the
-// turn issued, byte for byte, and carries a bounded output for the pending
-// one. It reads; the turn alone changes state.
+// Reads what a request says about tool calls into the digests and facts the
+// turn owner compares. It decides nothing.
 
-type Issued = Readonly<{
-  callId: string;
-  itemId: string;
-  name: string;
-  namespace: string | null;
-  encodedArguments: string;
-  outputCanonical: string | null;
-}>;
+const text = (value: unknown) => (typeof value === "string" ? value : null);
 
-export type ContinuationTurn<T extends Issued> = Readonly<{
-  key: string;
-  tag: string;
-  binding: string;
-  issued: ReadonlyMap<string, T>;
-  pending: T;
-}>;
+// Covers a call as the host has to send it back, byte for byte.
+export function callDigest(
+  itemId: unknown,
+  name: unknown,
+  encodedArguments: unknown,
+  namespace: unknown,
+): string {
+  return digest(
+    JSON.stringify([
+      text(itemId),
+      text(name),
+      text(encodedArguments),
+      namespace === null ? null : (text(namespace) ?? false),
+    ]),
+  );
+}
 
-export function validateContinuation<T extends Issued>(
-  data: ResponseRequest,
-  turn: ContinuationTurn<T>,
-): Readonly<{ callId: string; output: string; outputCanonical: string }> {
-  if (turnKey(identityFromRequest(data)) !== turn.key) {
-    throw new Error("FAROL_CONTINUATION_IDENTITY_INVALID");
-  }
-  if (bindingFingerprint(data) !== turn.binding) {
-    throw new Error("FAROL_CONTINUATION_BINDING_INVALID");
-  }
-  if (!Array.isArray(data.input)) {
-    throw new Error("FAROL_CONTINUATION_INPUT_INVALID");
-  }
-  const calls = new Map<string, Record<string, unknown>>();
-  const outputs = new Map<string, Record<string, unknown>>();
-  for (const item of data.input) {
-    if (!currentCallEntry(item, turn.tag) || !record(item)) continue;
-    const callId = String(item.call_id);
-    const target = item.type === "function_call" ? calls : outputs;
-    if (target.has(callId)) {
-      throw new Error("FAROL_CONTINUATION_CARDINALITY_INVALID");
-    }
-    target.set(callId, item);
-  }
-  if (calls.size !== turn.issued.size || outputs.size !== turn.issued.size) {
-    throw new Error("FAROL_CONTINUATION_CARDINALITY_INVALID");
-  }
-  let pendingOutput: string | null = null;
-  let pendingCanonical: string | null = null;
-  for (const [callId, issued] of turn.issued) {
-    const call = calls.get(callId);
-    const output = outputs.get(callId);
-    if (
-      !call ||
-      !output ||
-      call.id !== issued.itemId ||
-      call.name !== issued.name ||
-      call.arguments !== issued.encodedArguments ||
-      (call.namespace ?? null) !== issued.namespace
-    ) {
-      throw new Error("FAROL_CONTINUATION_CALL_INVALID");
-    }
-    const normalized = outputText(output.output);
-    if (normalized === null) {
-      throw new Error("FAROL_CONTINUATION_OUTPUT_INVALID");
-    }
-    const canonical = canonicalJson(output.output);
-    if (issued === turn.pending) {
-      pendingOutput = normalized;
-      pendingCanonical = canonical;
-    } else if (issued.outputCanonical !== canonical) {
-      throw new Error("FAROL_CONTINUATION_REPLAY_INVALID");
-    }
-  }
-  if (pendingOutput === null || pendingCanonical === null) {
-    throw new Error("FAROL_CONTINUATION_OUTPUT_INVALID");
-  }
-  return {
-    callId: turn.pending.callId,
-    output: pendingOutput,
-    outputCanonical: pendingCanonical,
+export function mentionsOf(data: ResponseRequest): TurnMention[] {
+  if (!Array.isArray(data.input)) return [];
+  return data.input.flatMap((item) =>
+    record(item) && typeof item.call_id === "string"
+      ? [
+          {
+            id: item.call_id,
+            call:
+              item.type === "function_call" ||
+              item.type === "function_call_output",
+          },
+        ]
+      : [],
+  );
+}
+
+// The replay of the calls of one turn; the other items are the host's history.
+export function replayOf(data: ResponseRequest, tag: string): Replay {
+  const calls: { id: string; digest: string }[] = [];
+  const outputs: { id: string; digest: string | null }[] = [];
+  const replay = {
+    key: digest(turnKey(identityFromRequest(data))),
+    binding: bindingFingerprint(data),
+    unreadable: !Array.isArray(data.input),
+    calls,
+    outputs,
   };
+  if (!Array.isArray(data.input)) return replay;
+  for (const item of data.input) {
+    if (!currentCallEntry(item, tag) || !record(item)) continue;
+    const id = String(item.call_id);
+    if (item.type === "function_call") {
+      calls.push({
+        id,
+        digest: callDigest(
+          item.id,
+          item.name,
+          item.arguments,
+          item.namespace ?? null,
+        ),
+      });
+    } else {
+      outputs.push({
+        id,
+        digest:
+          outputText(item.output) === null
+            ? null
+            : digest(canonicalJson(item.output)),
+      });
+    }
+  }
+  return replay;
+}
+
+// The text of the output the owner accepted for one call.
+export function outputOf(data: ResponseRequest, callId: string): string {
+  const item = Array.isArray(data.input)
+    ? data.input.find(
+        (entry) =>
+          record(entry) &&
+          entry.type === "function_call_output" &&
+          entry.call_id === callId,
+      )
+    : undefined;
+  return (record(item) ? outputText(item.output) : null) ?? "";
 }

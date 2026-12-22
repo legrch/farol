@@ -3,33 +3,38 @@ package update
 import (
 	"context"
 	"errors"
+
+	rules "github.com/legrch/farol/modules/release/domain/update"
 )
 
-var ErrInvalidAction = errors.New("UPDATE_ACTION_INVALID")
-
 type CloseCommand struct{}
-type CloseResult struct{ Drained bool }
+type CloseResult struct{}
 
+// Close stops new work and waits until the rules report the updater drained and
+// the timer owner has returned. Every call starts the close, also one whose
+// caller already gave up.
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
-	s.mu.Lock()
-	first := s.state.Close()
-	drained, cancelled := s.drained, s.cancelled
-	s.mu.Unlock()
-	if first {
-		s.runtime.CancelPending()
-		close(cancelled)
+	call, done, err := s.start(rules.Command{Kind: rules.Close})
+	if err != nil {
+		return nil, err
 	}
-	// All concurrent Close calls observe the same network-cancel completion and
-	// current operation. Deadline expiry reports uncertainty, never cleanup.
-	select {
-	case <-cancelled:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	_, err = s.await(ctx, call, done)
+	if err != nil && !errors.Is(err, ErrUnconfirmed) {
+		return nil, err
 	}
-	select {
-	case <-drained:
-		return &CloseResult{Drained: true}, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	// Drained: no bounded effect is left and none can be issued again.
+	s.gate.Lock()
+	watching := s.watching
+	s.gate.Unlock()
+	if watching != nil {
+		select {
+		case <-watching:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
+	if err != nil {
+		return nil, err
+	}
+	return &CloseResult{}, nil
 }

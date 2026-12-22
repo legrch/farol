@@ -31,6 +31,7 @@ import { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay
 import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
 import type { ProviderTurnJournal } from "../../apps/desktop/provider/journal";
 import { CHATGPT_MODEL_ID } from "../../src/pkg/model-route/contract";
+import { localOwner } from "../../apps/desktop/provider/local";
 
 function journal(): ProviderTurnJournal {
   const intents = new Map<string, string>();
@@ -251,7 +252,7 @@ async function assembly(
         model: CHATGPT_MODEL_ID,
         token,
         conversation,
-        turns: journal(),
+        owner: localOwner({ journal: journal() }),
       },
     );
     ownedProvider = provider;

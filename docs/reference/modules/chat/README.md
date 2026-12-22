@@ -32,6 +32,248 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Route B turn records
+
+`infra/repos/admission` implements the passive `TurnAdmissionStore` port
+(`app/ports/repo/admission.go`): the durable guard against submitting one Route B
+turn twice. Nothing opens it yet; the TypeScript provider
+(`apps/desktop/provider/journal.ts`) still admits every turn. It keeps the same
+directory, file names, bytes and modes, so each side reads the other's records
+and a rollback keeps every one of them.
+`tests/fixtures/provider-turn-records.json` states that format.
+
+The caller canonicalizes and hashes the turn identity and its intent; the store
+takes the two digests only. `Admit` answers exactly one of `admitted`,
+`replayed`, `conflict`, `unknown` (a record exists but cannot be read back, or
+this call may have created one and could not make it durable) and `unavailable`
+(this call certainly created nothing). Only `admitted` permits submission, and a
+record is never removed because a sync failed. `Release` answers `released`,
+`unknown` or `unavailable`, and is called only for a turn that provably never
+reached the provider.
+
+The record directory must be an absolute path to a private directory of the
+current user; another mode is repaired, and a directory swapped during a call is
+noticed. At its first admission a repository removes regular record files whose
+modification time is strictly older than 30 days.
+
+Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
+opened directory, the sweep included, so that repositories in one process or in
+several cannot remove each other's new records. A call waits for it for at most
+two seconds, or until its context ends, and then answers `unavailable`; there is
+no lock file. The TypeScript provider does not take the lock, so only one of the
+two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+nothing. As in the TypeScript journal, the entry of a newly created record
+directory in its parent is not synced. The tests inject faults and kill
+processes; they are no power-loss or installed evidence.
+
+## Route B turns
+
+A Codex host's turns on the Farol model route (Route B) are a second product
+with its own rules, kept as the pure value `turn.Route` in `domain/turn` and
+owned by `route.Service` in `app/services/route`. Nothing calls the service yet:
+the TypeScript provider and runtime still decide every Route B turn, and
+`tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
+Switching to it is one later change that also removes the TypeScript rules.
+
+`Route` and `Queue` do not share state because their rules are opposite:
+
+| Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |
+| ----------------------- | ----------------------------- | --------------------------------------- |
+| Capacity                | five views, the sixth waits   | eight open turns, the ninth is refused  |
+| Turn that ended unknown | keeps its view for good       | the thread's next turn runs             |
+| Cancel after a Send     | always unknown                | cancelled when the page proves the stop |
+| Who numbers a turn      | the caller's `TurnGeneration` | `Route` mints the page-turn epoch       |
+
+`Route` owns thread holds, one turn or summary per thread, the limit, the epoch,
+the one outstanding Send grant, the one outstanding Stop, tool calls and how a
+turn settles. A transition
+returns the next value and a closed answer and leaves its input unchanged. It
+holds IDs, digests and facts only; parsing, canonical JSON, digests, stream
+numbering and text comparison stay in the adapter.
+
+An admission runs `Receive`, `Admit` (the durable record's answer), `Claim`,
+`Advance` (the epoch), then `Start` or `Refuse`. A started turn takes `Grant`,
+`Report`, `Call`, `Output`, `Deliver`, `Break`, `Cancel` and `Stopped`, and ends
+with `Settle`. `Lost`, `Expire`, `Drain` and `Close` end the host side only: the
+slot is freed while the thread stays held until the page returns.
+
+An answer can arrive twice, late or for a replaced turn. Each names the question
+it answers, and any other one changes nothing:
+
+| Answer                                | What identifies it                                |
+| ------------------------------------- | ------------------------------------------------- |
+| `Admit`, `Abandon`                    | the turn's `ID`, never reused, while it is held   |
+| `Claim`, `Advance`, `Start`, `Refuse` | the turn's `ID` and the step it has reached       |
+| `Report`                              | the `ID`, the epoch and the outstanding `GrantID` |
+| `Stopped`                             | the thread and the outstanding `StopID`           |
+| `Output`                              | the `ID`, the pending call and every earlier one  |
+| `Lost`                                | the `ID` and the open response's `RoundID`        |
+| `Summarized`                          | the thread and the running `SummaryID`            |
+| `Settle`                              | the `ID`, once: a turn has one page run           |
+| `Deliver`, `Break`                    | the `ID`: they state facts, which repeating keeps |
+
+At most one Stop of a turn is out. A `Cancel` meanwhile answers `join`, and no
+Send is granted until the answer. A Stop stays out when its turn settles and is
+dropped when the thread's next turn is numbered. After an unknown Stop only the
+page can say the turn was cancelled: a later `Cancel` asks it again.
+
+`Settle` believes a page only as far as the turn supports it. A claim it does not
+support is unknown for the host, the record and the task. A record is released
+only when nothing can have been sent: a page that says nothing was submitted is
+believed only if every grant was reported as withheld, declined or nothing to
+press. A grant still unreported under a drain or a close leaves the task unknown.
+
+### Stricter on purpose
+
+`Route` differs from today's behaviour in these answers, always towards safety.
+[`route-turn-stricter.json`](../../../../tests/fixtures/route-turn-stricter.json)
+names each row and event with the answer the shared table has and the one `Route`
+gives:
+
+- a completion the rules reject, or a `not_submitted` the turn contradicts,
+  leaves the task unknown, where today's task is idle (`KNOWN` in the table);
+- that includes a completion that arrives after an expiry or a close;
+- a record that could not be made durable answers
+  `FAROL_TURN_STATE_UNKNOWN`, not `FAROL_TURN_JOURNAL_UNAVAILABLE`: it may have
+  been written.
+
+### The owner
+
+`route.Service` holds one `Route` behind one gate. A transition is taken and
+published under the gate, every port is called outside it, and after a call only
+the answer of the next transition is believed. It takes IDs, digests and facts
+only: no prompt, argument, output or answer text enters it. A refusal is a
+`turn.Code`.
+
+| Port                          | What the service asks of it                                 |
+| ----------------------------- | ----------------------------------------------------------- |
+| `repo.TurnAdmissionStore`     | the durable record: admit and release                       |
+| `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
+| `client.Page`                 | ask a thread's page to stop its turn                        |
+| `client.Host`                 | hear an expiry or a close; acknowledge delivered context    |
+| `client.Clock`                | the time and one alarm for each admitted turn's lifetime    |
+| `client.CallEntropy`          | what makes a tool call ID unguessable                       |
+| `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
+
+An admission is `Receive`, `Admit`, `Begin`, then `Start` or `Refuse`, so that
+the adapter can do its own work between the steps:
+
+- `Admit` writes the record. Only a record proven written admits the turn.
+- `Begin` claims the thread, numbers the turn and asks the registry to mark its
+  task running. A registry that refuses, or does not prove the mark, refuses the
+  turn and its record is released, since nothing was sent. After an unproven
+  answer that names the admission, the service also asks the registry to settle
+  that epoch.
+- `Start` asks the registry to launch the turn. No Send is granted before the
+  launch is proven, and one that is not ends the turn as a page run that
+  submitted nothing.
+- A lost host, an expiry or a `Close` once `Begin` was called ends the host side
+  and denies every grant, but does not undo the admission: `Start` still
+  launches. The caller, which hears of all three, can `Refuse` instead.
+
+A grant to press Send cannot be revoked from the owner's process. Only the page
+can fence its own dispatch, so `client.Page.Stop` answers `cancelled` only as a
+promise: the page proved the stop, fenced the epoch, uses no grant of it
+afterwards, also none already given, and reported the outcome of every grant it
+used before it answered. A page that cannot promise that answers
+`outcome_unknown`. A report that may have sent and arrives after such a proof is
+logged as `FAROL_ROUTE_B_SEND_AFTER_STOP`; the task is unknown again where the
+registry has not recorded the Cancel, and the record stays.
+
+A `Grant` that a Stop denied stays denied, whatever the Stop comes to. `Cancel`
+before `Start` answers `page_changed`. A Cancel of a turn that cannot have sent is
+written to the registry without touching the page. Otherwise the service takes
+the registry's ticket, asks the page once and writes the result under the ticket;
+every Cancel that joined hears that answer, also when the one who asked gave up
+and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer is
+`page_changed`; nor is the page of a successor turn clicked.
+
+`Settle` releases the record when the rules say so, then acknowledges the context
+when they say so, then writes the registry, and only then answers the host. A
+write that fails does not change that answer: a record that stays refuses a repeat
+of the turn, and a task left running is restored as unknown at a later start. The
+registry gets every settled turn, as unknown where the rules leave the task
+untouched.
+
+`Lost` takes only the response that is open: a report after its `Finish` changes
+nothing. An admitted turn is published with its deadline before its alarm is
+armed, and one already due expires at once.
+
+`Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
+attempts, which then count as unknown, and disarms the alarms. It returns once
+that is done or its context has ended, and says which: a registry call that is
+out or waiting its turn is neither cancelled nor overtaken, so an unconfirmed
+`Close` leaves the service closed and can be asked again. `Close` cannot promise
+that no click follows a grant given before it: such a turn keeps its record and
+settles as unknown, and one that never settles leaves its task running, which a
+later start restores as unknown. Both are safe to repeat and to call at once.
+
+What the service needs of the task registry:
+
+- Every call answers in finite time, as unreadable if it must.
+- The calls of one thread reach it one at a time, in the order of the transitions
+  that decided them.
+- `Begin` admits the task when the thread has none and names that admission;
+  every later call names it, so that a late write of a closed task cannot reach
+  the task admitted again for the same thread. A launch without a proven begin is
+  refused.
+- Epochs start at 1 for each thread of a process, only increase and are not reset
+  when a thread's task is closed and admitted again. A registry therefore must
+  take a higher epoch for a new admission, and one `Service` must live as long as
+  the registry it writes to: a second one would offer epochs already passed.
+
+What the caller of the service must still do:
+
+- answer every new turn of `Receive` with `Admit` or `Abandon`, every `Begin`
+  with `Start` or `Refuse`, and every `Start` with one `Settle`;
+- hash the request, its intent and each tool call, and keep the call's digest free
+  of the call ID, which the service mints;
+- name the page's own request in `Call`;
+- `Finish` each response written to its end, and report one that could not be
+  written with `Lost` and its `RoundID`;
+- report `Deliver` only for output it accepted, `answer` only for non-empty answer
+  text, and `Break` when the page's stream does not continue it;
+- `Grant` before every Send and `Report` what came back under the number `Grant`
+  gave, before it settles the turn or answers a Stop as proven;
+- reject the pending call that `Lost` or `Host.Ended` names;
+- implement `Page.Stop` with the promise above, so that it ends with its context
+  and bounds itself, and `Host` so that it does not call the service before it
+  returns.
+
+## Route B turn records
+
+`infra/repos/admission` implements the passive `TurnAdmissionStore` port
+(`app/ports/repo/admission.go`): the durable guard against submitting one Route B
+turn twice. Nothing opens it yet; the TypeScript provider
+(`apps/desktop/provider/journal.ts`) still admits every turn. It keeps the same
+directory, file names, bytes and modes, so each side reads the other's records
+and a rollback keeps every one of them.
+`tests/fixtures/provider-turn-records.json` states that format.
+
+The caller canonicalizes and hashes the turn identity and its intent; the store
+takes the two digests only. `Admit` answers exactly one of `admitted`,
+`replayed`, `conflict`, `unknown` (a record exists but cannot be read back, or
+this call may have created one and could not make it durable) and `unavailable`
+(this call certainly created nothing). Only `admitted` permits submission, and a
+record is never removed because a sync failed. `Release` answers `released`,
+`unknown` or `unavailable`, and is called only for a turn that provably never
+reached the provider.
+
+The record directory must be an absolute path to a private directory of the
+current user; another mode is repaired, and a directory swapped during a call is
+noticed. At its first admission a repository removes regular record files whose
+modification time is strictly older than 30 days.
+
+Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
+opened directory, the sweep included, so that repositories in one process or in
+several cannot remove each other's new records. A call waits for it for at most
+two seconds, or until its context ends, and then answers `unavailable`; there is
+no lock file. The TypeScript provider does not take the lock, so only one of the
+two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+nothing. As in the TypeScript journal, the entry of a newly created record
+directory in its parent is not synced. The tests inject faults and kill
+processes; they are no power-loss or installed evidence.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and

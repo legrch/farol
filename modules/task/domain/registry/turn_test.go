@@ -183,8 +183,10 @@ func TestTheEpochOfAnAdmissionThatHasNotFinished(t *testing.T) {
 	}
 	r = ok(t)(r.FinishCancel(during, 1, CancelUnknown))
 	is(t, ok(t)(r.Settle("t", 1, TurnCompleted)), Unknown)
-	// Putting that turn in flight keeps what its Cancel recorded.
-	r = ok(t)(r.Launch("t", 1))
+	// The Cancel recorded the epoch and opened nothing.
+	refused(t, r, ErrStale)(r.Launch("t", 1))
+	// Marking and putting that turn in flight keeps what its Cancel recorded.
+	r = began(t, r, "t", 1)
 	is(t, r, Unknown)
 	is(t, ok(t)(r.Settle("t", 1, TurnCompleted)), Unknown)
 }
@@ -244,10 +246,45 @@ func TestAnAdmissionThatFailsAfterItsMarkStaysRunning(t *testing.T) {
 
 func TestLaunchWritesNoLifecycle(t *testing.T) {
 	for _, from := range lifecycles {
-		next := ok(t)(at(t, from).Launch("task-1", 1))
-		if task, _ := next.Task("task-1"); task.Lifecycle != from || !task.TurnInFlight || next.Revision() != 2 {
-			t.Errorf("%s: %+v at %d", from, task, next.Revision())
+		marked := ok(t)(at(t, from).Open("task-1", 1))
+		for _, fact := range []Activity{ActivityIdle, ActivityUnknown} {
+			before := ok(t)(marked.Observe("task-1", fact))
+			want, _ := before.Task("task-1")
+			next := ok(t)(before.Launch("task-1", 1))
+			if task, _ := next.Task("task-1"); task.Lifecycle != want.Lifecycle || !task.TurnInFlight || next.Revision() != before.Revision()+1 {
+				t.Errorf("%s: %+v at %d", from, task, next.Revision())
+			}
 		}
+	}
+}
+
+// A flight starts only from an open mark: not from nothing, not from an epoch
+// only a Cancel or an end recorded, and not after the turn ended.
+func TestOnlyAnOpenTurnIsLaunched(t *testing.T) {
+	r := running(t)
+	refused(t, r, ErrStale)(r.Launch("t", 1))
+	opened := ok(t)(r.Open("t", 1))
+	refused(t, opened, ErrStale)(opened.Launch("t", 2))
+	flying := ok(t)(opened.Launch("t", 1))
+	// Said again, it changes nothing.
+	if again := ok(t)(flying.Launch("t", 1)); again.Revision() != flying.Revision() {
+		t.Fatal(again.Revision())
+	}
+	for _, from := range []Registry{opened, flying} {
+		ended := ok(t)(from.Settle("t", 1, TurnCompleted))
+		refused(t, ended, ErrStale)(ended.Launch("t", 1))
+		// A repeated mark does not reopen it.
+		marked := ok(t)(ended.Open("t", 1))
+		refused(t, marked, ErrStale)(marked.Launch("t", 1))
+		flight(t, marked, false)
+	}
+	for _, result := range []CancelResult{CancelConfirmed, CancelUnknown} {
+		// A Cancel between the mark and the flight leaves the turn open.
+		cancelled := ok(t)(opened.FinishCancel(cancel(t, opened, 1), 1, result))
+		flight(t, ok(t)(cancelled.Launch("t", 1)), true)
+		// One at an epoch nobody marked does not open it.
+		unmarked := ok(t)(r.FinishCancel(cancel(t, r, 1), 1, result))
+		refused(t, unmarked, ErrStale)(unmarked.Launch("t", 1))
 	}
 }
 

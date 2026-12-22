@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { RouteBSurfaceAdmission } from "../runtime/route";
 import { createTurnLifecycle } from "./turns";
 
 function build() {
@@ -244,5 +245,137 @@ describe("turn lifecycle", () => {
     h.lifecycle.forget("t");
     h.gone.add("t");
     expect(h.lifecycle.finishCancel(ticket, "cancelled")).toBe(false);
+  });
+});
+
+// Quit's half: admission stops, and the end of every admitted turn is waited for.
+describe("turn lifecycle at Quit", () => {
+  function held() {
+    const written: string[] = [];
+    const flights: string[] = [];
+    let route = true;
+    let epoch = 0;
+    const admissions: ((value: RouteBSurfaceAdmission) => void)[] = [];
+    const surfaceFor = vi.fn(
+      () =>
+        new Promise<RouteBSurfaceAdmission>((resolve) => {
+          epoch += 1;
+          admissions.push(resolve);
+        }),
+    );
+    const lifecycle = createTurnLifecycle({
+      surfaceFor,
+      apply: (taskId, value) => written.push(`${taskId}:${value}`),
+      epoch: () => (route ? epoch : null),
+      endAdmission: () => {},
+      inFlight: (taskId, value) => flights.push(`${taskId}:${value}`),
+    });
+    const ended = vi.fn();
+    const close = () => void lifecycle.close().then(ended);
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+    const admit = { ok: true, surface: {} as never } as const;
+    return {
+      lifecycle,
+      written,
+      flights,
+      admissions,
+      surfaceFor,
+      ended,
+      close,
+      flush,
+      admit,
+      disposeRoute: () => {
+        route = false;
+      },
+    };
+  }
+  const refused = { ok: false, code: "TASK_ROUTE_UNAVAILABLE" };
+
+  it("admits nothing from the call on, and ends at once with no turn", async () => {
+    const h = held();
+    h.close();
+    expect(await h.lifecycle.surfaces.surfaceFor("t")).toEqual(refused);
+    expect(h.surfaceFor).not.toHaveBeenCalled();
+    await h.flush();
+    expect(h.ended).toHaveBeenCalledOnce();
+  });
+
+  it("waits for each admitted turn's own end, after its route is gone", async () => {
+    const h = held();
+    for (const [index, thread] of ["one", "two"].entries()) {
+      const turn = h.lifecycle.surfaces.surfaceFor(thread);
+      h.admissions[index]!(h.admit);
+      await turn;
+    }
+    h.close();
+    h.close();
+    h.disposeRoute();
+    await h.lifecycle.surfaces.settled?.("one", "outcome_unknown");
+    await h.flush();
+    expect(h.ended).not.toHaveBeenCalled();
+    await h.lifecycle.surfaces.settled?.("two", "completed");
+    await h.flush();
+    expect(h.ended).toHaveBeenCalledTimes(2);
+    expect(h.written).toEqual(["one:outcome_unknown", "two:idle"]);
+  });
+
+  it("keeps what a Cancel found when the turn ends after its route is gone", async () => {
+    for (const [result, written] of [
+      ["cancelled", []],
+      ["outcome_unknown", ["t:outcome_unknown"]],
+    ] as const) {
+      const h = held();
+      const turn = h.lifecycle.surfaces.surfaceFor("t");
+      h.admissions[0]!(h.admit);
+      await turn;
+      const ticket = h.lifecycle.startCancel("t");
+      expect(h.lifecycle.finishCancel(ticket, result)).toBe(true);
+      h.disposeRoute();
+      await h.lifecycle.surfaces.settled?.("t", "completed");
+      expect(h.written).toEqual(written);
+    }
+  });
+
+  it.each([
+    ["admitted", { ok: true, surface: {} as never }],
+    [
+      "saved and left without its surface",
+      { ok: false, code: "TASK_SURFACE_UNREACHABLE" },
+    ],
+  ] as const)(
+    "ends a turn %s only after Quit began, never submitted",
+    async (_name, answer) => {
+      const h = held();
+      const turn = h.lifecycle.surfaces.surfaceFor("t");
+      h.close();
+      await h.flush();
+      expect(h.ended).not.toHaveBeenCalled();
+      h.admissions[0]!(answer);
+      expect(await turn).toEqual(refused);
+      expect(h.written).toEqual(["t:idle"]);
+      expect(h.flights.at(-1)).toBe("t:false");
+      await h.flush();
+      expect(h.ended).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("writes nothing for a refused or failed admission, and stops waiting for it", async () => {
+    const h = held();
+    const refusal = h.lifecycle.surfaces.surfaceFor("t");
+    h.close();
+    h.admissions[0]!({ ok: false, code: "TASK_ROUTE_BUSY" });
+    expect(await refusal).toEqual({ ok: false, code: "TASK_ROUTE_BUSY" });
+    await h.flush();
+    expect(h.ended).toHaveBeenCalledOnce();
+    expect(h.written).toEqual([]);
+
+    const broken = held();
+    broken.surfaceFor.mockRejectedValueOnce(new Error("disk"));
+    await expect(broken.lifecycle.surfaces.surfaceFor("t")).rejects.toThrow(
+      "disk",
+    );
+    broken.close();
+    await broken.flush();
+    expect(broken.ended).toHaveBeenCalledOnce();
   });
 });

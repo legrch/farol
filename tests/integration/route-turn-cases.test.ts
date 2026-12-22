@@ -27,6 +27,7 @@ import {
 } from "../../apps/desktop/runtime/route";
 import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import table from "../fixtures/route-turn-cases.json" with { type: "json" };
+import { delayedOwner } from "../support/owner";
 
 type Sync = "file" | "directory";
 type Channel = "status" | "commentary" | "answer";
@@ -197,6 +198,7 @@ function syncControl(records: string) {
     fail(of: Sync) {
       failing = of;
     },
+    blocked: () => held.size > 0,
     async reached(of: Sync) {
       if (held.has(of)) return;
       await new Promise<void>((resolve) => awaited.set(of, resolve));
@@ -241,7 +243,8 @@ async function heard(response: Response): Promise<{
     : { verdict: "completed", call: null };
 }
 
-async function startHarness() {
+async function startHarness(seed: number | null) {
+  const late = seed === null ? null : delayedOwner(seed);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-turn-cases-"));
   const clock = virtualClock();
   let lastServer: ServerResponse | null = null;
@@ -273,6 +276,12 @@ async function startHarness() {
   const admissions = new Map<string, readonly Sync[]>();
   let refusal: string | null = null;
   let toolOutput: (() => void) | null = null;
+
+  // Waits until a late owner has nothing left to answer, unless it is waiting
+  // for a sync the case holds.
+  const answered = async () => {
+    while (late && late.pending() > 0 && !syncs.blocked()) await tick();
+  };
 
   const recordOf = async (turn: Turn) => {
     const key = canonicalJson(identity(turn.name, turn.thread));
@@ -363,6 +372,7 @@ async function startHarness() {
     surfaces: lifecycle.surfaces,
     relay,
     journal,
+    ...(late ? { wrapOwner: late.wrap } : {}),
     compaction: {
       compact: vi.fn(),
       prepareTurn: async ({ body }) => {
@@ -574,10 +584,12 @@ async function startHarness() {
       } as ChatGptReadonlyTaskResult);
     }
     await tick();
+    await answered();
     await Promise.all(releases);
   }
 
   async function check(expected: Readonly<Record<string, unknown>>) {
+    await answered();
     const actual: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(expected)) {
       if (field === "activeTurns") {
@@ -734,6 +746,7 @@ async function startHarness() {
 
   return {
     run: apply,
+    violations: () => late?.violations ?? [],
     async close() {
       syncs.releaseAll();
       await runtime.close();
@@ -747,16 +760,27 @@ async function startHarness() {
   };
 }
 
-describe("Route B turn cases", () => {
+// The same table holds for an owner that answers at once, as today's does, and
+// for one that answers late, as an owner in another process would.
+const owners = [
+  ["today's owner", null],
+  ["late answers, seed 1", 1],
+  ["late answers, seed 2", 2],
+  ["late answers, seed 3", 3],
+] as const;
+
+describe.each(owners)("Route B turn cases with %s", (_name, seed) => {
   let harness: Awaited<ReturnType<typeof startHarness>>;
 
   beforeEach(async () => {
-    harness = await startHarness();
+    harness = await startHarness(seed);
   });
 
   afterEach(async () => {
+    const violations = [...harness.violations()];
     await harness.close();
     vi.restoreAllMocks();
+    expect(violations).toEqual([]);
   });
 
   async function replay(events: readonly Step[]) {

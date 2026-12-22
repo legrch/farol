@@ -498,7 +498,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           !(task.lifecycle === "outcome_unknown" && ticket.inFlight)
         )
           return taskFailure("TASK_NOT_RUNNING");
-        const result = await route.cancelActiveTask();
+        // The route checks the ticket's epoch again before it clicks. Only a
+        // missing route has none, and that was refused above.
+        const result = await route.cancelActiveTask(ticket.epoch ?? -1);
         if (result === "not_running") return taskFailure("TASK_NOT_RUNNING");
         // The page is not the one this Cancel is bound to: nothing was
         // clicked, so the task and its record stay exactly as they were.
