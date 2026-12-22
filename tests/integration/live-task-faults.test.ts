@@ -448,12 +448,21 @@ describe.each(points)("a change whose save is %s", (point) => {
   it("open: a run that cannot save what it reconciles has no tasks", async () => {
     const h = await build([task("a", "running")]);
     h.fail(point);
-    await expect(h.owner.open()).resolves.not.toMatchObject({
-      status: "done",
-    });
+    await expect(h.owner.open()).resolves.toEqual(
+      unconfirmed(point)
+        ? { status: "unknown", code: code(point), seen: null }
+        : { status: "refused", code: code(point) },
+    );
     expect(h.owner.state).toBeNull();
     expect(h.owner.writable()).toBe(false);
     expect(await h.disk()).toEqual([["a", "running"]]);
     expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
+    // What may have been stored is not proven saved: an update waits, and Quit
+    // leaves no clean receipt.
+    await expect(h.owner.saved()).resolves.toBe(!unconfirmed(point));
+    const quit = h.owner.seal(Date.now() + 5_000, Promise.resolve());
+    await (unconfirmed(point)
+      ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
+      : expect(quit).resolves.toBeUndefined());
   });
 });

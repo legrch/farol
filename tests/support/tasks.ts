@@ -454,10 +454,15 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           draft.revision += 1;
           try {
             await save(stored(draft));
-          } catch {
+          } catch (error) {
+            if (!(error instanceof Unconfirmed)) {
+              return { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
+            }
+            fenced = true;
             return {
-              status: "unavailable",
-              code: "TASK_STATE_UNAVAILABLE",
+              status: "unknown",
+              code: "TASK_STATE_UNCONFIRMED",
+              seen: null,
             };
           }
         }

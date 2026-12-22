@@ -290,6 +290,17 @@ describe("a change that was not saved", () => {
     await expect(h.owner.edit(h.ref, { pinned: true })).resolves.toEqual(
       notSaved,
     );
+    await expect(h.owner.saved()).resolves.toBe(false);
+  });
+
+  // The client lives on and a read is answered, which proves nothing durable.
+  it("holds an update after any answer Go could not confirm", async () => {
+    const h = await build();
+    h.state.fail = new Unconfirmed();
+    await expect(h.owner.edit(h.ref, { pinned: true })).resolves.toMatchObject({
+      status: "unknown",
+    });
+    await expect(h.owner.saved()).resolves.toBe(false);
   });
 
   it("keeps a task whose close was not saved", async () => {

@@ -424,7 +424,8 @@ export function createRemoteTaskOwner(
       // Go answers a read after the change it was running.
       return (
         (await command((go) => go.read())).status === "done" &&
-        owed.size + lost.size === 0
+        owed.size + lost.size === 0 &&
+        !unconfirmed
       );
     },
     seal: async (deadlineAt, writers) => {
