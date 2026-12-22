@@ -140,3 +140,21 @@ func TestDrainAndShellWithoutAProducer(t *testing.T) {
 		t.Fatal("retirement refusal", processRetirement())
 	}
 }
+
+func TestDrainRefusesAnUnreadableLedger(t *testing.T) {
+	d := connectorDependencies(t)
+	writer := Writer{}
+	d.Writer = func() Writer { return writer }
+	c, err := New(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DrainProcesses(context.Background()); err != nil {
+		t.Fatal("nothing to drain", err)
+	}
+	writer.Records = connectorRecords{}
+	var failure *mutationct.Failure
+	if err := c.DrainProcesses(context.Background()); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
+		t.Fatal("an unreadable ledger was reported drained", err)
+	}
+}

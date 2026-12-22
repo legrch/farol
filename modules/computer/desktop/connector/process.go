@@ -244,8 +244,14 @@ func processRetirement() error {
 }
 
 // DrainProcesses drains the connector process operations for a native
-// retirement.
+// retirement. Without a mutation owner there is nothing to drain; an owner
+// whose ledger cannot be read may still hold attempts, so it is unknown.
 func (c *Connector) DrainProcesses(ctx context.Context) error {
+	if w := c.writer(); w.Records != nil {
+		if _, err := w.Records.Processes(); err != nil {
+			return processRetirement()
+		}
+	}
 	_, err := c.ProcessConnector().Drain(ctx, processsvc.DrainCommand{})
 	return err
 }
