@@ -40,31 +40,28 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
 	expected := bindingFor(r, digest)
-	s.gate.Lock()
-	if s.binding != nil && *s.binding != expected {
-		s.gate.Unlock()
-		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
-	}
-	cached, publication, blocked := s.terminal, s.publication, s.blocked
-	if cached != nil && cached.Phase() == state.Prepared {
-		// A peer may still finish; re-observe this SAME durable key without effects.
-		cached = nil
-	}
-	if cached != nil {
-		copy := cached.Clone()
-		cached = &copy
-	}
-	s.gate.Unlock()
-	if cached != nil {
-		return s.disclose(ctx, r, convert(r.Operation).Path(), cached, publication)
-	}
-	if blocked != nil {
-		// This attempt was already lost or refused. A journal that now looks empty
-		// or cannot be read must not replace what it retained.
-		return nil, blocked
-	}
-	record, err := s.repository.Load(ctx, expected.Identity)
+	held, err := s.retained(expected)
 	if err != nil {
+		return nil, err
+	}
+	if held.record != nil {
+		return s.disclose(ctx, r, convert(r.Operation).Path(), held.record, held.publication)
+	}
+	record, loadErr := s.repository.Load(ctx, expected.Identity)
+	// An attempt can start or end while the journal is read, so what it retained
+	// is asked again before the journal's answer is believed.
+	if held, err = s.retained(expected); err != nil {
+		return nil, err
+	}
+	if held.record != nil {
+		return s.disclose(ctx, r, convert(r.Operation).Path(), held.record, held.publication)
+	}
+	if held.blocked != nil && !recorded(record, loadErr, expected) {
+		// This attempt was already lost or refused. A journal that shows nothing,
+		// an unfinished record or an error must not replace what it retained.
+		return nil, held.blocked
+	}
+	if loadErr != nil {
 		return nil, storeUnavailable()
 	}
 	if record == nil {
@@ -78,6 +75,43 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, storeUnavailable()
 	}
 	return s.disclose(ctx, r, convert(r.Operation).Path(), record, "durable")
+}
+
+// retention is what this service's own attempt left: a settled record with its
+// publication, or the answer of an attempt that has none.
+type retention struct {
+	record      *state.State
+	publication string
+	blocked     error
+}
+
+// retained reads the attempt's facts in one hold of the gate. A Prepared record
+// is not settled: a peer may still finish it, so the journal is asked again for
+// the SAME durable key without effects.
+func (s *Service) retained(expected state.Binding) (retention, error) {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	if s.binding != nil && *s.binding != expected {
+		return retention{}, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
+	}
+	if s.pending {
+		return retention{}, authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
+	}
+	if s.terminal != nil && s.terminal.Phase() != state.Prepared {
+		copy := s.terminal.Clone()
+		return retention{record: &copy, publication: s.publication}, nil
+	}
+	return retention{blocked: s.blocked}, nil
+}
+
+// recorded reports whether the journal holds the finished record of exactly this
+// request.
+func recorded(record *state.State, err error, expected state.Binding) bool {
+	if err != nil || record == nil || record.Phase() == state.Prepared {
+		return false
+	}
+	_, err = record.Recover(expected)
+	return err == nil
 }
 
 func digestInput(r CheckQuery) port.MutationDigestInput {

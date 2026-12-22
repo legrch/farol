@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadIntentBridge } from "../../apps/desktop/bridge/read-intent.ts";
 import { buildChatGptReadonlyTaskPrompt } from "../../src/apps/desktop/chatgpt-readonly-task.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import {
   requiresOperationID,
   type ChatComputerAdmissionResponse,
@@ -313,6 +313,14 @@ describe("captured read intent transport", () => {
       expect(f.request).toHaveBeenCalledTimes(1);
     },
   );
+  it("retains a busy refusal that no correlated reply confirmed", async () => {
+    const f = fixture();
+    const fault = new BridgeError("refused", busy);
+    f.request.mockRejectedValueOnce(fault);
+    for (let i = 0; i < 2; i++)
+      await expect(f.bridge.promote(input)).rejects.toBe(fault);
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
   it("retains every other effect a busy Chat refused", async () => {
     for (const call of [
       (bridge: ReadIntentBridge) => bridge.withdraw(admission),

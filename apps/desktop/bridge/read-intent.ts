@@ -15,6 +15,14 @@ import {
   type ChatHandle,
 } from "./wire.ts";
 
+// A refusal that Go itself answered for this operation. A protocol fault can
+// carry the same state and code without proving that Go saw the call.
+class ConfirmedRefusal extends BridgeError {
+  constructor(code: string) {
+    super("refused", code);
+  }
+}
+
 // Transport for the already captured Go owner. No new task/turn identity,
 // automatic cancellation, replacement admission or retry is created here.
 export class ReadIntentBridge {
@@ -96,8 +104,7 @@ export class ReadIntentBridge {
         // one refusal leaves nothing behind and the admission may be asked
         // again. Every other failure stays the attempt's answer.
         if (
-          error instanceof BridgeError &&
-          error.state === "refused" &&
+          error instanceof ConfirmedRefusal &&
           error.code === "CHAT_LIFECYCLE_BUSY"
         )
           this.promotions.delete(key);
@@ -257,6 +264,8 @@ export class ReadIntentBridge {
       result.context.backendGeneration !== context.backendGeneration
     )
       throw new BridgeError("unknown", "read_intent_response_context");
+    if (result.status === "refused")
+      throw new ConfirmedRefusal(result.code ?? "read_intent_request_failed");
     if (result.status !== "ok")
       throw new BridgeError(
         result.status,
