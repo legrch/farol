@@ -1013,7 +1013,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	inspected := false
 	err := f.owner.WithCurrent(c, func(*port.TaskBinding) error { inspected = true; return nil })
 	var failure *authority.Failure
-	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || inspected {
+	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || failure.Source != "native-workspace" || inspected {
 		t.Fatal("cancelled request", inspected, err)
 	}
 	f.guard.check = nil
@@ -1025,6 +1025,23 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
 	f.guard.change(func(g *guard) { g.current = true })
 	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
+}
+
+// A cancellation never hides a host lost in the same check.
+func TestCancellationDoesNotHideALostHost(t *testing.T) {
+	f := newFixture(t)
+	if err := f.owner.Publish(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	f.guard.check = func() { cancel(); f.guard.current = false }
+	refused(t, f.owner.WithCurrent(c, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	f.guard.check = nil
+	f.guard.change(func(g *guard) { g.current = true })
+	if binding, err := f.owner.Reconnect(ctx); err == nil || binding != nil {
+		t.Fatal("a lost host was reopened")
+	}
 }
 
 // A publication is the opposite case: one cancelled under the guard never

@@ -560,6 +560,44 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 		t.Fatal("shutdown replayed")
 	}
 }
+
+// A list whose caller gives up while the real guard waits for its gate is a
+// plain refusal, and the connector keeps serving. A host lost during the same
+// wait still ends the connector.
+func TestComputerConnectorSurvivesACancelledGuardWait(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		t.Run(map[bool]string{false: "host current", true: "host lost"}[lost], func(t *testing.T) {
+			s, _, native, endpoint, in := newConnectorFixture(t)
+			out := connectorOpen(t, s, "open", in)
+			e := out.Execution
+			body := wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "cancelled", WorkspaceId: "work", RelativePath: "."}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			gate := connectorGuardGate(s, connectorKeptGuard(s))
+			gate.Lock()
+			done := connectorGateCall(ctx, endpoint.methods["computer.workspace.list"], "", body)
+			stacks := make([]byte, 1<<20)
+			for deadline := time.Now().Add(10 * time.Second); !strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), "publication.(*Guard).WithConnectorCurrent"); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					gate.Unlock()
+					t.Fatal("the list never waited for the guard")
+				}
+			}
+			cancel()
+			if lost {
+				s.root.rootState().Withdraw()
+			}
+			gate.Unlock()
+			got := connectorGateResultOf(t, "cancelled list", done)
+			if got.err != nil || got.out == nil || got.out.Status != "refused" || (got.out.Code == "WORKSPACE_REQUEST_CANCELLED") == lost || native.calls != 0 {
+				t.Fatal("cancelled list", got.out, got.err, native.calls)
+			}
+			if value := connectorListFixture(t, endpoint.methods, out); (value.Status == "ok") == lost {
+				t.Fatal("next list", value)
+			}
+		})
+	}
+}
 func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 	for _, mode := range []string{"before", "during", "disclosure", "lost", "foreign"} {
 		t.Run(mode, func(t *testing.T) {

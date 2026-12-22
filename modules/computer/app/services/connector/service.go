@@ -240,7 +240,7 @@ func (s *Service) WithCurrent(ctx context.Context, inspect func(*port.TaskBindin
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if ctx.Err() != nil {
-		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
 	if s.phase == unavailable || s.phase == withdrawn {
 		return failure()
@@ -251,7 +251,7 @@ func (s *Service) WithCurrent(ctx context.Context, inspect func(*port.TaskBindin
 	// to be current.
 	return s.guarded(context.WithoutCancel(ctx), func() error {
 		if ctx.Err() != nil {
-			return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+			return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 		}
 		if s.phase != active {
 			return inspect(nil)
