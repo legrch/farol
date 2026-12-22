@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -321,6 +322,37 @@ func TestObserveStatusAcknowledgesOnlyTheArmedCheckOnItsOwnSocket(t *testing.T) 
 		}
 		if acknowledge != row.acknowledge || got != row.echo || (echo == nil) != (row.echo == "") {
 			t.Fatal(row.name, acknowledge, got)
+		}
+	}
+}
+
+// The connection-check journal as stored: absent scope, receipt, challenge and
+// document digest are omitted.
+func TestCheckJournalGoldenBytes(t *testing.T) {
+	request := Request{OperationID: "operation", Fingerprint: "fingerprint", ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+	scope := Scope{Mode: Bootstrap, ScopeDigest: "scope", BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615", ComputerGeneration: "2", TunnelID: "tunnel", AppName: "a<b>&c\u2028ж", WorkspaceID: "work", ChallengeDigest: "challenge-digest", Challenge: "<&>", AttachmentDigest: "", CheckID: "", Model: "temporary-instant", PromptDigest: "prompt", DocumentDigest: "document"}
+	older := scope
+	older.Mode, older.Challenge, older.DocumentDigest, older.CheckID, older.AttachmentDigest = Status, "", "", "check", "attachment"
+	for _, tc := range []struct {
+		name  string
+		value Journal
+		want  string
+	}{
+		{"CheckNil", Journal{}, `{"entries":null}`},
+		{"CheckEmpty", Journal{Entries: []Entry{}}, `{"entries":[]}`},
+		{"CheckFull", Journal{Entries: []Entry{
+			{Request: request, Phase: Claimed},
+			{Request: request, Phase: Prepared, Scope: &scope},
+			{Request: request, Phase: Verified, Scope: &older, Receipt: &Receipt{CheckID: "check", Kind: "status", Digest: "receipt"}},
+		}}, `{"entries":[{"request":{"operationId":"operation","fingerprint":"fingerprint","profileId":"profile","ownerId":"owner","computerId":"computer"},"phase":"claimed"},{"request":{"operationId":"operation","fingerprint":"fingerprint","profileId":"profile","ownerId":"owner","computerId":"computer"},"phase":"prepared","scope":{"mode":"bootstrap","scopeDigest":"scope","buildId":"build","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"18446744073709551615","computerGeneration":"2","tunnelId":"tunnel","appName":"a\u003cb\u003e\u0026c\u2028ж","workspaceId":"work","challengeDigest":"challenge-digest","challenge":"\u003c\u0026\u003e","attachmentDigest":"","checkId":"","model":"temporary-instant","promptDigest":"prompt","documentDigest":"document"}},{"request":{"operationId":"operation","fingerprint":"fingerprint","profileId":"profile","ownerId":"owner","computerId":"computer"},"phase":"verified","scope":{"mode":"status","scopeDigest":"scope","buildId":"build","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"18446744073709551615","computerGeneration":"2","tunnelId":"tunnel","appName":"a\u003cb\u003e\u0026c\u2028ж","workspaceId":"work","challengeDigest":"challenge-digest","attachmentDigest":"attachment","checkId":"check","model":"temporary-instant","promptDigest":"prompt"},"receipt":{"checkId":"check","kind":"status","digest":"receipt"}}]}`},
+	} {
+		got, err := json.Marshal(tc.value)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("GOLDEN %s %s GOLDEND %v", tc.name, got, err)
+		}
+		var read Journal
+		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
+			t.Error(tc.name, "no longer reads", err)
 		}
 	}
 }

@@ -2,6 +2,8 @@ package connector_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -204,5 +206,21 @@ func TestConnectionCheckUnrecordedReceiptKeepsTheSlot(t *testing.T) {
 	native.digest, store.verify = strings.Repeat("e", 64), errors.New("receipt ACK lost")
 	if _, err := owner.Confirm(ctx, checkID); err == nil || native.retired != 0 || store.entry().Phase != check.SendAcknowledged {
 		t.Fatal("unrecorded receipt released the slot", err)
+	}
+}
+
+// The scope digest covers exactly these bytes: the claimed request, the
+// selection with the native proof filled in, and the native binding.
+func TestConnectionCheckScopeDigestInputBytes(t *testing.T) {
+	const want = `{"request":{"operationId":"00000000-0000-4000-8000-000000000001","fingerprint":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","profileId":"profile","ownerId":"owner","computerId":"computer"},"selected":{"mode":"status","appName":"a\u003cb\u003e\u0026c\u2028ж","model":"temporary-instant","tunnelId":"tunnel","workspaceId":"work","challenge":"","challengeDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","attachmentDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","computerGeneration":"1","documentDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},"native":{"BuildID":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":"1","ComputerGeneration":"1","ChallengeDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","ProofDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ProofWorkspaceID":"work","ProofCurrent":true}}`
+	owner, store, _ := claimedCheck(t)
+	selection := statusSelection()
+	selection.AppName = "a<b>&c\u2028ж"
+	if _, _, err := owner.Prepare(ctx, checkID, selection); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(want))
+	if got := store.entry().Scope.ScopeDigest; got != hex.EncodeToString(sum[:]) {
+		t.Fatalf("scope digest %s is not the digest of the pinned input", got)
 	}
 }

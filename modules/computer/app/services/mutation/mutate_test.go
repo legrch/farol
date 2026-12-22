@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -209,5 +210,23 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	}
 	if settled(&ConnectorResult{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResult{Publication: "memory", Phase: "completed"}, nil) {
 		t.Fatal("settlement")
+	}
+}
+
+// The request limit counts the encoded bytes, HTML escapes included: "<" costs
+// six. The frame below is the request around its content.
+func TestMutateRequestLimitCountsEncodedBytes(t *testing.T) {
+	const frame = `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Content":"","ExpectedSHA256":null}}`
+	room := 512*1024 - len(frame)
+	content := strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
+	h := newMutationHarness(t)
+	over := h.command("over")
+	over.Request.Operation = Write{RelativePath: "note.md", Content: content + "x"}
+	_, err := h.c.Mutate(context.Background(), over)
+	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
+	exact := h.command("exact")
+	exact.Request.Operation = Write{RelativePath: "note.md", Content: content}
+	if _, err := h.c.Mutate(context.Background(), exact); err != nil || len(h.l.claims) != 1 {
+		t.Fatal("the exact limit was refused", err)
 	}
 }
