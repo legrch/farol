@@ -35,10 +35,11 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 ## Route B turns
 
 A Codex host's turns on the Farol model route (Route B) are a second product
-with its own rules, kept as the pure value `turn.Route` in `domain/turn`. Nothing
-calls it yet: the TypeScript provider and runtime still decide every Route B
-turn, and `tests/fixtures/route-turn-cases.json` is the behaviour both are held
-to. Switching to it is one later change that also removes the TypeScript rules.
+with its own rules, kept as the pure value `turn.Route` in `domain/turn` and
+owned by `route.Service` in `app/services/route`. Nothing calls the service yet:
+the TypeScript provider and runtime still decide every Route B turn, and
+`tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
+Switching to it is one later change that also removes the TypeScript rules.
 
 `Route` and `Queue` do not share state because their rules are opposite:
 
@@ -82,33 +83,88 @@ Send is granted until the answer. A Stop stays out when its turn settles and is
 dropped when the thread's next turn is numbered. After an unknown Stop only the
 page can say the turn was cancelled: a later `Cancel` asks it again.
 
-The owner of a `Route` must:
+### The owner
 
-- serialize transitions and publish each next value before acting on its answer;
-- answer every new `Receipt` with `Admit` or `Abandon`, and every claimed turn
-  with `Refuse`, or `Start` and then `Settle`;
-- remove the durable record when an answer says `Release`, before the host hears
-  the end, and never otherwise;
-- call `Advance` before the first effect of the task admission that a Cancel
-  could see, and give the task registry that number;
-- ask `Grant` before every Send and `Report` what came back under the number
-  `Grant` gave; a lost answer is never asked again;
-- on `ask_page`, ask the page once and hand the answer to `Stopped` under that
-  `StopID`, then to every `Cancel` that answered `join` with the same number;
-  call `Stopped` also when the attempt itself fails, as unknown, or no further
-  Stop or grant of that turn is possible;
-- keep the `RoundID` of each response it opens, from `Receipt` or `Reply`, and
-  name it in `Lost`;
-- draw a call's entropy once for each request of the page, so that a repeated
-  request is not a second call;
-- treat output that has no open response as a broken stream (`Break`);
-- refuse a continuation that arrives while a response is still open, before
-  `Output`: the value does not know when a response closes;
-- report a delivery only for output it accepted, and `answer` only for
-  non-empty answer text;
-- give the task registry the settled turn even when `Settle` leaves the task
-  untouched: a proven Stop already decided its lifecycle there;
-- run a timer for `Expire`.
+`route.Service` holds one `Route` behind one gate. A transition is taken and
+published under the gate, every port is called outside it, and after a call only
+the answer of the next transition is believed. It takes IDs, digests and facts
+only: no prompt, argument, output or answer text enters it. A refusal is a
+`turn.Code`.
+
+| Port                          | What the service asks of it                                 |
+| ----------------------------- | ----------------------------------------------------------- |
+| `repo.TurnAdmissionStore`     | the durable record: admit and release                       |
+| `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
+| `client.Page`                 | ask a thread's page to stop its turn                        |
+| `client.Host`                 | hear an expiry or a close; acknowledge delivered context    |
+| `client.Clock`                | the time and one alarm for each admitted turn's lifetime    |
+| `client.CallEntropy`          | what makes a tool call ID unguessable                       |
+| `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
+
+An admission is `Receive`, `Admit`, `Begin`, then `Start` or `Refuse`, so that
+the adapter can do its own work between the steps:
+
+- `Admit` writes the record. Only a record proven written admits the turn.
+- `Begin` claims the thread, numbers the turn and asks the registry to mark its
+  task running. A registry that refuses, or does not prove the mark, refuses the
+  turn and its record is released, since nothing was sent. After an unproven
+  answer that names the admission, the service also asks the registry to settle
+  that epoch.
+- `Start` asks the registry to launch the turn. No Send is granted before the
+  launch is proven, and one that is not ends the turn as a page run that
+  submitted nothing.
+- A lost host, an expiry or a `Close` once `Begin` was called ends the host side
+  and denies every grant, but does not undo the admission: `Start` still
+  launches. The caller, which hears of all three, can `Refuse` instead.
+
+A `Grant` that a Stop denied stays denied, whatever the Stop comes to. `Cancel`
+before `Start` answers `page_changed`. A Cancel of a turn that cannot have sent is
+written to the registry without touching the page. Otherwise the service takes
+the registry's ticket, asks the page once and writes the result under the ticket;
+every Cancel that joined hears that answer, also when the one who asked gave up
+and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer is
+`page_changed`; nor is the page of a successor turn clicked.
+
+`Settle` releases the record when the rules say so, then acknowledges the context
+when they say so, then writes the registry, and only then answers the host. A
+write that fails does not change that answer: a record that stays refuses a repeat
+of the turn, and a task left running is restored as unknown at a later start. The
+registry gets every settled turn, as unknown where the rules leave the task
+untouched.
+
+`Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
+attempts, which then count as unknown, disarms the alarms and returns once the
+service has no goroutine of its own. Both are safe to repeat and to call at once.
+
+What the service needs of the task registry:
+
+- The calls of one thread reach it one at a time, in the order of the transitions
+  that decided them.
+- `Begin` admits the task when the thread has none and names that admission;
+  every later call names it, so that a late write of a closed task cannot reach
+  the task admitted again for the same thread. A launch without a proven begin is
+  refused.
+- Epochs start at 1 for each thread of a process, only increase and are not reset
+  when a thread's task is closed and admitted again. A registry therefore must
+  take a higher epoch for a new admission, and one `Service` must live as long as
+  the registry it writes to: a second one would offer epochs already passed.
+
+What the caller of the service must still do:
+
+- answer every new turn of `Receive` with `Admit` or `Abandon`, every `Begin`
+  with `Start` or `Refuse`, and every `Start` with one `Settle`;
+- hash the request, its intent and each tool call, and keep the call's digest free
+  of the call ID, which the service mints;
+- name the page's own request in `Call`;
+- `Finish` each response written to its end, and report one that could not be
+  written with `Lost` and its `RoundID`;
+- report `Deliver` only for output it accepted, `answer` only for non-empty answer
+  text, and `Break` when the page's stream does not continue it;
+- `Grant` before every Send and `Report` what came back under the number `Grant`
+  gave;
+- reject the pending call that `Lost` or `Host.Ended` names;
+- implement `Page.Stop` so that it ends with its context and bounds itself, and
+  `Host` so that it does not call the service before it returns.
 
 ## Route B turn records
 
