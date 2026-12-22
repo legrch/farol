@@ -1,16 +1,30 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"log"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
+	chatclock "github.com/legrch/farol/modules/chat/infra/clock"
+	owner "github.com/legrch/farol/modules/task/app/services/registry"
+	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
+	"github.com/legrch/farol/modules/task/infra/id"
+	"github.com/legrch/farol/modules/task/infra/lease"
+	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // served runs the fixture and answers one request after another.
@@ -93,6 +107,80 @@ func TestFixtureServesATurnAndItsTask(t *testing.T) {
 	// A turn in flight does not hold the close back.
 	if code := end(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+// The close boot composes: the turn service writes the end of a turn that is in
+// flight, here a Cancel whose Stop is out, before the live tasks are given up.
+// The file is read as the close left it; the next open would call a task left
+// running unknown too.
+func TestTheTurnsCloseBeforeTheLiveTasksAreGivenUp(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory = filepath.Join(directory, "state")
+	files, err := repository.New(filepath.Join(directory, "live-tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admission, err := lease.NewAdmission(directory, fixtureBuild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks := owner.New(owner.Dependencies{Repository: files, Lease: admission, Clock: clock.System{}, IDs: id.Random{},
+		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}})
+	turns, queue, err := container.Turns(func(compose func(string) error) error { return compose(directory) }, tasks, chatclock.System{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods, err := desktop.Merge(desktopadapter.Methods(tasks), routedesktop.Methods(turns, queue))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(method, body string) string {
+		request := desktop.Request{Body: json.RawMessage(body)}
+		if wire.RequiresOperationID(method) {
+			request.OperationID = "operation"
+		}
+		outcome, err := methods[method].Handle(context.Background(), request)
+		if err != nil || outcome.Status != "ok" {
+			t.Error(method, outcome, err)
+			return ""
+		}
+		return string(outcome.Data)
+	}
+	call("task.registry.open", `{}`)
+	call("chat.route.receive", turn)
+	call("chat.route.admit", `{"turn":"1","intent":"`+strings.Repeat("b", 64)+`"}`)
+	call("chat.route.begin", `{"turn":"1"}`)
+	call("chat.route.start", `{"turn":"1"}`)
+	call("chat.route.grant", `{"turn":"1","epoch":"1"}`)
+	cancelled := make(chan string, 1)
+	go func() { cancelled <- call("chat.route.cancel", `{"thread":"t","epoch":"1"}`) }()
+	if got := call("chat.route.next", `{}`); !strings.Contains(got, `"stop"`) {
+		t.Fatal(got)
+	}
+	if err := container.CloseTasks(turns, tasks)(); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-cancelled; got != `{"stop":"outcome_unknown"}` {
+		t.Fatal(got)
+	}
+	var stored strings.Builder
+	entries, err := os.ReadDir(filepath.Join(directory, "live-tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		raw, err := os.ReadFile(filepath.Join(directory, "live-tasks", entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored.Write(raw)
+	}
+	if !strings.Contains(stored.String(), `"outcome_unknown"`) {
+		t.Fatal(stored.String())
 	}
 }
 
