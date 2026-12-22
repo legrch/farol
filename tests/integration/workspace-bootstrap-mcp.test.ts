@@ -21,6 +21,7 @@ import {
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { rootIdentityOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 let root = "";
 const close: (() => Promise<void>)[] = [];
@@ -121,7 +122,7 @@ async function connect(
   const native = new NativeReadonlyWorkspace({
     helperPath: path.resolve("resources/native/safe_open.py"),
     helper: SAFE_OPEN_HELPER,
-    attestInterpreter: async () => "/usr/bin/python3",
+    attestInterpreter: async () => helperInterpreter,
   });
   const handler = new ReadonlyComputerContractHandler(
     new RunReadonlyComputerAction(
@@ -298,7 +299,11 @@ describe("approved workspace instruction bootstrap through MCP", () => {
   });
   it("binds bootstrap to an actual selected linked worktree, not the primary checkout", async () => {
     const run = promisify(execFile);
-    const git = (await run("/usr/bin/xcrun", ["--find", "git"])).stdout.trim();
+    // Only the fixture's own repository: the reviewed Apple Git on macOS.
+    const git =
+      process.platform === "darwin"
+        ? (await run("/usr/bin/xcrun", ["--find", "git"])).stdout.trim()
+        : "/usr/bin/git";
     const templates = path.join(root, "empty-templates");
     const hooks = path.join(root, "hostile-hooks");
     const sentinel = path.join(root, "hook-was-run");

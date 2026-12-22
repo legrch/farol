@@ -87,6 +87,9 @@ describe("co-located tests never reach the build", () => {
       expect(inputs.length).toBeGreaterThan(0);
       for (const input of inputs)
         expect(() => assertNotTestInput(input)).not.toThrow();
+      // tests/support holds no test-named file, so the rule above misses it:
+      // its stand-ins (the Linux lock and helper) are for tests alone.
+      expect(inputs.filter((input) => input.startsWith("tests/"))).toEqual([]);
     },
   );
 

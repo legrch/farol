@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +17,8 @@ import {
 } from "./readonly";
 import type { ReadonlyWorkspaceRequest } from "../../app/port/readonly";
 import { approvedRootOf } from "../../../../../tests/fixtures/root-identity";
+import { foreignRoot } from "../../../../../tests/support/foreign";
+import { helperInterpreter } from "../../../../../tests/support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
@@ -33,7 +42,7 @@ function reader(helperPath = sourceHelper): NativeReadonlyWorkspace {
   return new NativeReadonlyWorkspace({
     helperPath,
     helper: SAFE_OPEN_HELPER,
-    attestInterpreter: async () => "/usr/bin/python3",
+    attestInterpreter: async () => helperInterpreter,
   });
 }
 
@@ -76,7 +85,7 @@ describe("native readonly Computer workspace", () => {
       const native = new NativeReadonlyWorkspace({
         helperPath: sourceHelper,
         helper: SAFE_OPEN_HELPER,
-        attestInterpreter: async () => "/usr/bin/python3",
+        attestInterpreter: async () => helperInterpreter,
         homeDirectory: root,
       });
       for (const selected of [root, store]) {
@@ -522,8 +531,8 @@ describe("native readonly Computer workspace", () => {
   );
 
   it("still refuses a root owned by another user", async () => {
-    // A system folder is owned by root, not by the user running the helper.
-    const foreign = "/Library";
+    const { root: foreign, dispose } = await foreignRoot();
+    onTestFinished(dispose);
     await expect(
       reader().execute({
         workspace: {
@@ -744,7 +753,7 @@ describe("native readonly Computer workspace", () => {
       return new NativeReadonlyWorkspace({
         helperPath: sourceHelper,
         helper: SAFE_OPEN_HELPER,
-        attestInterpreter: async () => "/usr/bin/python3",
+        attestInterpreter: async () => helperInterpreter,
         homeDirectory: home,
       });
     }

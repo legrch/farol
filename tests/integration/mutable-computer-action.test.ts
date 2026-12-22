@@ -31,6 +31,7 @@ import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/i
 import { InMemoryWorkspaceMutationRepository } from "../../src/modules/computer/infra/repo/in-memory-workspace-mutations";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import { rootIdentityOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 const clock = { now: () => 1_000 };
 const nextRoot = path.resolve(import.meta.dirname, "../..");
@@ -229,7 +230,7 @@ describe("authorized mutable Computer action", () => {
     const native = new NativeReadonlyWorkspace({
       helperPath: sourceHelper,
       helper: SAFE_OPEN_HELPER,
-      attestInterpreter: async () => "/usr/bin/python3",
+      attestInterpreter: async () => helperInterpreter,
     });
     await expect(
       service(
@@ -252,7 +253,7 @@ describe("authorized mutable Computer action", () => {
     const native = new NativeReadonlyWorkspace({
       helperPath: sourceHelper,
       helper: SAFE_OPEN_HELPER,
-      attestInterpreter: async () => "/usr/bin/python3",
+      attestInterpreter: async () => helperInterpreter,
     });
     await expect(
       service(

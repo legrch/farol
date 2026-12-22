@@ -29,10 +29,11 @@ existing full runner; other scopes and their deadlines are unchanged.
 Some deferred integration files mix portable policy with physical host
 requirements. Their portable cases are also NOT RUN in this profile unless a
 mixed-file selector explicitly includes them. The selected build-provenance,
-promotion flow and CLI, installed update runtime, response-schema and connector
-launch loader cases remain in Cloud. Do not describe this partial selection as
-full native coverage or as proof that every deferred failure is native. Existing
-full CI still runs those files without these selectors.
+promotion flow and CLI, installed update runtime, connector launch loader,
+native Computer reader, read-only Computer MCP and supervised backup cases
+remain in Cloud. Do not describe this partial selection as full native coverage
+or as proof that every deferred failure is native. Existing full CI still runs
+those files without these selectors.
 
 ## Kernel locks on Linux
 
@@ -47,15 +48,26 @@ the native scope still runs every suite in `nativeLockFiles`, including those
 Cloud also runs. A change to `src/pkg/lock`, the promotion lease, the execution
 fence or the MCP lifetime lock needs that native run.
 
-Required resources differ: Darwin APIs, strict physical ancestor ownership,
-the fixed `/private/tmp` connector route, the release producer's fixed trusted
-Node paths, and the legacy helper's supported Python3.9 are distinct conditions.
-Shell activation does not authenticate those resources. In particular, Python3.13
-emits a deprecation warning for the legacy helper's `sre_parse` import, while
-the production adapter deliberately refuses unexpected stderr. Do not suppress
-stderr, relax interpreter attestation or widen supported product dependencies
-to make a fixture pass. Go-aware normal file/search operations do not select
-that legacy helper.
+## Computer helper on Linux
+
+The reviewed workspace helper (`resources/native/safe_open.py`) exchanges names
+with macOS `renameatx_np` and runs under Apple's attested interpreter. Its bytes
+and digest do not change for Linux. Tests there hand the client, through its
+`attestInterpreter` option, the stand-in `tests/support/linuxhelper.py`: it runs
+only the pinned bytes with `/usr/bin/python3` and answers `renameatx_np` with
+`renameat2`. It refuses to load on macOS and no application bundle reaches
+`tests/`. Python 3.11 and later print a deprecation warning when the helper
+imports `sre_parse`, and the production adapter deliberately refuses any stderr;
+the stand-in silences that one import and nothing else. A green Linux run says
+nothing about Apple's interpreter or the macOS exchange, so the native scope
+still runs every suite in `nativeHelperFiles`.
+
+Required resources differ: Darwin APIs, the fixed `/private/tmp` connector
+route, the release producer's fixed trusted Node paths, and Apple's Python are
+distinct conditions. Shell activation does not authenticate those resources. Do
+not suppress the product's stderr refusal, relax interpreter attestation or
+widen supported product dependencies to make a fixture pass. Go-aware normal
+file/search operations do not select that legacy helper.
 
 ## Independent Shell qualification
 

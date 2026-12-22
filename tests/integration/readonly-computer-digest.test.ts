@@ -9,6 +9,7 @@ import {
   SAFE_OPEN_HELPER,
 } from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 const digest = (raw: Buffer) => createHash("sha256").update(raw).digest("hex");
 let root = "";
@@ -19,7 +20,7 @@ const native = () =>
       "../../resources/native/safe_open.py",
     ),
     helper: SAFE_OPEN_HELPER,
-    attestInterpreter: async () => "/usr/bin/python3",
+    attestInterpreter: async () => helperInterpreter,
   });
 const descriptor = () => ({
   workspaceId: "digest-fixture",
