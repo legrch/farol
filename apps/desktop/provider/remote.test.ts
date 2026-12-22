@@ -60,6 +60,9 @@ function scriptedBridge() {
   const sent: unknown[][] = [];
   // The answers that stand in for the next requests of a method, undecided.
   const scripted = new Map<Method, Override>();
+  // Answers for several requests of a method in a row, and for all of them.
+  const queued = new Map<Method, Override[]>();
+  const always = new Map<Method, Override>();
   const rounds = new Map<number, number>();
   const stages = new Map<number, "admitted" | "claimed" | "started">();
   let callbacks!: RouteTurnCallbacks;
@@ -172,7 +175,10 @@ function scriptedBridge() {
       (...args: unknown[]) => {
         if (!channel) return Promise.resolve(lost("route_turn_channel_lost"));
         sent.push([method, ...args]);
-        const override = scripted.get(method as Method);
+        const override =
+          queued.get(method as Method)?.shift() ??
+          always.get(method as Method) ??
+          scripted.get(method as Method);
         if (override) {
           scripted.delete(method as Method);
           return Promise.resolve(override);
@@ -187,6 +193,8 @@ function scriptedBridge() {
     journal,
     sent,
     scripted,
+    queued,
+    always,
     poll,
     methods: () => sent.map(([method]) => method),
     callbacks: () => callbacks,
@@ -732,6 +740,188 @@ describe("a refusal of the transport", () => {
     expect(bridge.methods().at(-1)).toBe("refuse");
     expect(owner.held("thread")).toBe(false);
   });
+});
+
+// The calls that end or free something. A transport without room ran nothing,
+// so they are asked again; nothing else is.
+describe("a call the transport had no room for", () => {
+  type Act = () => Promise<unknown>;
+  type Setup = (owner: RouteTurnOwner) => Promise<Act>;
+  const claimed = async (owner: RouteTurnOwner) => {
+    const { turn } = await admitted(owner);
+    await owner.claim(turn);
+    return turn;
+  };
+  const calls: [string, Method, Setup][] = [
+    [
+      "a refuse",
+      "refuse",
+      async (owner) => {
+        const turn = await claimed(owner);
+        return () => owner.refuse(turn, "TASK_BUSY");
+      },
+    ],
+    [
+      "a settle",
+      "settle",
+      async (owner) => {
+        const { turn } = await started(owner);
+        return () => owner.settle(turn, completed);
+      },
+    ],
+    [
+      "the refuse of a settle",
+      "refuse",
+      async (owner) => {
+        const turn = await claimed(owner);
+        return () => owner.settle(turn, unsent);
+      },
+    ],
+    [
+      "the lost of a settle",
+      "lost",
+      async (owner) => {
+        const { turn } = await admitted(owner);
+        return () => owner.settle(turn, unsent);
+      },
+    ],
+    [
+      "the lost of an ended host",
+      "lost",
+      async (owner) => {
+        const { turn } = await admitted(owner);
+        return () => owner.end(turn, "unstarted", 1);
+      },
+    ],
+    [
+      "a summarized",
+      "summarized",
+      async (owner) => {
+        await owner.summarize("thread");
+        return () => owner.summarized("thread");
+      },
+    ],
+    [
+      "an abandon",
+      "abandon",
+      async (owner) => {
+        const { turn } = await received(owner);
+        return () => owner.abandon(turn);
+      },
+    ],
+  ];
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // How the call ends once every pause has passed, within two seconds.
+  async function run(
+    method: Method,
+    setup: Setup,
+    script: (bridge: ReturnType<typeof scriptedBridge>) => void,
+  ) {
+    const { owner, bridge } = remote();
+    const act = await setup(owner);
+    const earlier = bridge.sent.length;
+    script(bridge);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let end = "open";
+    void act().then(
+      () => (end = "done"),
+      (error: Error) => (end = error.message),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    return {
+      end,
+      held: owner.held("thread"),
+      sent: bridge
+        .methods()
+        .slice(earlier)
+        .filter((sent) => sent === method).length,
+    };
+  }
+
+  describe.each(calls)("%s", (_name, method, setup) => {
+    it.each(["handler_backpressure", "backpressure"])(
+      "is asked again after one %s",
+      async (code) => {
+        await expect(
+          run(method, setup, (bridge) =>
+            bridge.queued.set(method, [refused(code)]),
+          ),
+        ).resolves.toEqual({ end: "done", held: false, sent: 2 });
+      },
+    );
+
+    it("is lost after five tries and keeps the hold", async () => {
+      await expect(
+        run(method, setup, (bridge) =>
+          bridge.always.set(method, refused("handler_backpressure")),
+        ),
+      ).resolves.toEqual({
+        end: "FAROL_TURN_STATE_UNKNOWN",
+        held: true,
+        sent: 5,
+      });
+    });
+
+    it("is not asked again once an answer is lost", async () => {
+      await expect(
+        run(method, setup, (bridge) =>
+          bridge.queued.set(method, [
+            refused("handler_backpressure"),
+            lost("response_timeout"),
+          ]),
+        ),
+      ).resolves.toEqual({
+        end: "FAROL_TURN_STATE_UNKNOWN",
+        held: true,
+        sent: 2,
+      });
+    });
+
+    it("is lost at once under any other transport refusal", async () => {
+      await expect(
+        run(method, setup, (bridge) =>
+          bridge.always.set(method, refused("route_turn_closed")),
+        ),
+      ).resolves.toEqual({
+        end: "FAROL_TURN_STATE_UNKNOWN",
+        held: true,
+        sent: 1,
+      });
+    });
+
+    it("is not asked again after a refusal of Go", async () => {
+      await expect(
+        run(method, setup, (bridge) =>
+          bridge.always.set(method, refused("FAROL_TURN_STATE_INVALID")),
+        ),
+      ).resolves.toMatchObject({ held: true, sent: 1 });
+    });
+  });
+
+  it.each([
+    ["admit", "abandon"],
+    ["begin", "lost"],
+  ] as const)(
+    "frees the turn of a refused %s through backpressure",
+    async (method, freeing) => {
+      const { owner, bridge } = remote();
+      const { turn } = await received(owner);
+      if (method === "begin") await owner.admit(turn, sha("1"));
+      bridge.queued.set(method, [refused("handler_backpressure")]);
+      bridge.queued.set(freeing, [refused("handler_backpressure")]);
+      await (method === "admit"
+        ? owner.admit(turn, sha("1"))
+        : owner.claim(turn));
+      await vi.waitFor(() => expect(owner.held("thread")).toBe(false));
+      expect(bridge.methods().filter((sent) => sent === freeing)).toHaveLength(
+        2,
+      );
+    },
+  );
 });
 
 describe("codes on the way to Go", () => {

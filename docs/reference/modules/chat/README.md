@@ -302,11 +302,16 @@ the codes the wire takes.
   again. A thread stays held unless an answer proves the hold gone, so it can
   stay held until the app restarts. A turn whose `begin` answer was lost is left
   to Go.
+- A call that ends or frees something (`refuse`, `settle`, `lost`, `summarized`,
+  `abandon`) is asked again only while the transport had no room to run it, five
+  times in under two seconds. Under any other transport refusal, or when the
+  tries run out, it counts as lost and the thread stays held.
 - A Stop for a thread this process never heard of is `not_running`; one whose
   epoch it has not heard is `outcome_unknown`; any other goes to the page with a
   bound of 140 seconds.
 - Once the channel is lost no turn or summary is taken, a running page gets no
-  grant, its response ends unknown and its thread stays held.
+  grant, also not one Go answers afterwards, its response ends unknown and its
+  thread stays held.
 - Go's `Settle` takes only a started turn. One that no page was asked for ends
   with `lost`, one claimed and never started with `refuse`; both release the
   record.

@@ -66,6 +66,11 @@ const STOP_MS = 140_000;
 const CODE = /^[A-Z][A-Z0-9_]{0,127}$/u;
 const CLOSED = "route_turn_closed";
 
+// The transport's words for a call it had no room to run, and the pauses before
+// that call is asked again: five tries in under two seconds.
+const BUSY: readonly string[] = ["backpressure", "handler_backpressure"];
+const PAUSES_MS = [100, 200, 400, 800];
+
 const UNKNOWN = "FAROL_TURN_STATE_UNKNOWN";
 const INVALID = "FAROL_TURN_STATE_INVALID";
 
@@ -114,6 +119,22 @@ const lost = () => new Error(UNKNOWN);
 function done<T>(answer: RouteAnswer<T>): T {
   if (answer.status !== "done") throw lost();
   return answer.value;
+}
+
+// For the calls that end or free something. One refused for want of room ran
+// nothing and is asked again; a lost answer and a refusal of Go never are. A
+// call that did not run has no answer to read, so it is lost. The first try
+// leaves in the step of the caller.
+async function freeing<T>(
+  ask: () => Promise<RouteAnswer<T>>,
+): Promise<RouteAnswer<T>> {
+  for (let attempt = 0; ; attempt += 1) {
+    const answer = await ask();
+    if (answer.status !== "refused" || CODE.test(answer.code)) return answer;
+    const pause = PAUSES_MS[attempt];
+    if (pause === undefined || !BUSY.includes(answer.code)) throw lost();
+    await new Promise<void>((resolve) => setTimeout(resolve, pause));
+  }
 }
 
 type Turn = {
@@ -226,7 +247,7 @@ export function remoteOwner(
   // Go's `Lost`. It frees a turn that never reached a page.
   const leave = async (ref: TurnRef, turn: Turn, round = turn.round) => {
     turn.ended = true;
-    const answer = await link.lost(ref, round);
+    const answer = await freeing(() => link.lost(ref, round));
     if (
       answer.status === "done" &&
       answer.value.ended &&
@@ -309,10 +330,14 @@ export function remoteOwner(
       if (CODE.test(answer.code)) {
         forget(ref, turn);
       } else {
-        // The call never ran, so the reservation is still there.
-        void link.abandon(ref).then((abandoned) => {
-          if (abandoned.status === "done") forget(ref, turn);
-        });
+        // The call never ran, so the reservation is still there. One that
+        // cannot be abandoned keeps its hold.
+        void freeing(() => link.abandon(ref)).then(
+          (abandoned) => {
+            if (abandoned.status === "done") forget(ref, turn);
+          },
+          () => undefined,
+        );
       }
       return {
         kind: "refused",
@@ -326,7 +351,7 @@ export function remoteOwner(
 
     abandon: async (ref) => {
       const turn = turns.get(ref);
-      const answer = await link.abandon(ref);
+      const answer = await freeing(() => link.abandon(ref));
       if (answer.status === "lost") throw lost();
       if (answer.status === "done" && turn) forget(ref, turn);
     },
@@ -351,7 +376,7 @@ export function remoteOwner(
         if (CODE.test(answer.code)) forget(ref, turn);
         else {
           turn.stage = "admitted";
-          void leave(ref, turn);
+          void leave(ref, turn).catch(() => undefined);
         }
         return { kind: "refused", code };
       }
@@ -385,10 +410,8 @@ export function remoteOwner(
     refuse: async (ref, code) => {
       const turn = turns.get(ref);
       if (turn) turn.stage = "refusing";
-      const answer = await link.refuse(
-        ref,
-        CODE.test(code) ? code : "TASK_ROUTE_UNAVAILABLE",
-      );
+      const under = CODE.test(code) ? code : "TASK_ROUTE_UNAVAILABLE";
+      const answer = await freeing(() => link.refuse(ref, under));
       if (answer.status === "lost") {
         // Unknown under a turn code: Go holds nothing of the turn.
         if (CODE.test(answer.code)) turn?.unhold();
@@ -474,7 +497,7 @@ export function remoteOwner(
           // as a lost host, which releases its record.
           const answer = failed(code);
           turn.stage = "settling";
-          done(await link.lost(ref, turn.round));
+          done(await freeing(() => link.lost(ref, turn.round)));
           forget(ref, turn);
           return answer;
         }
@@ -489,7 +512,7 @@ export function remoteOwner(
         case "claimed": {
           // Claimed and never started: no page ran for it.
           turn.stage = "settling";
-          const answer = await link.refuse(ref, code);
+          const answer = await freeing(() => link.refuse(ref, code));
           if (answer.status === "lost" && CODE.test(answer.code)) {
             turn.unhold();
           }
@@ -499,12 +522,8 @@ export function remoteOwner(
         }
         case "started": {
           turn.stage = "settling";
-          const settlement = done(
-            await link.settle(ref, {
-              ...page,
-              code: page.code === null ? null : code,
-            }),
-          );
+          const end = { ...page, code: page.code === null ? null : code };
+          const settlement = done(await freeing(() => link.settle(ref, end)));
           turn.unhold();
           // With a call pending Go still waits for its output.
           if (settlement.host.kind === "waiting") turn.stage = "returned";
@@ -541,8 +560,12 @@ export function remoteOwner(
           asked.push(leave(ref, turn));
         }
       }
-      const answers = await Promise.all(asked);
-      if (answers.some((answer) => answer.status === "lost")) throw lost();
+      const answers = await Promise.allSettled(asked);
+      const unheard = answers.some(
+        (answer) =>
+          answer.status === "rejected" || answer.value.status === "lost",
+      );
+      if (unheard) throw lost();
     },
 
     summarize: async (thread) => {
@@ -567,7 +590,7 @@ export function remoteOwner(
       if (!taken) return;
       if (taken.released) throw lost();
       taken.released = true;
-      done(await link.summarized(thread, taken.summary));
+      done(await freeing(() => link.summarized(thread, taken.summary)));
       summaries.delete(thread);
       taken.unhold();
     },
