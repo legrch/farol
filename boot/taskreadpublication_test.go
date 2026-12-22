@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -20,7 +21,7 @@ import (
 
 // publishedPair joins a source and its read pair as publication does.
 func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
-	approval, err := parseDesktopApproval(p.approval, "owner", "computer")
+	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
 	if err != nil {
 		return nil, nil, err
 	}

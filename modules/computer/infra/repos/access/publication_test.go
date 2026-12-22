@@ -1,0 +1,91 @@
+package access
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+)
+
+// bareStore has none of the Store's optional publication reads and writes.
+type bareStore struct{ Held }
+
+// wholeStore has all of them and records which one was reached.
+type wholeStore struct {
+	bareStore
+	reached []string
+	failure error
+}
+
+func (s *wholeStore) Status(context.Context) (Status, error) {
+	s.reached = append(s.reached, "status")
+	return Status{Revision: 7, Generation: 3, ApprovalPresent: true}, s.failure
+}
+func (s *wholeStore) WithOwnerApproval(_ context.Context, inspect func(Status, *authority.Approval) error) error {
+	s.reached = append(s.reached, "owner")
+	return inspect(Status{Revision: 8, Generation: 4, ApprovalPresent: true}, &authority.Approval{OwnerID: "owner"})
+}
+func (s *wholeStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+	s.reached = append(s.reached, "renew")
+	return s.failure
+}
+func (s *wholeStore) TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (Status, error) {
+	s.reached = append(s.reached, "transition")
+	return Status{Revision: 9, Generation: 5}, s.failure
+}
+
+// The publication service reads the Store held when it
+// calls, sees its status as a plain value, and is refused each optional
+// capability the Store lacks.
+func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
+	ctx := context.Background()
+	var current Held = bareStore{}
+	unavailable := errors.New("unavailable")
+	held := NewPublication(func() Held { return current }, func() error { return unavailable })
+	if held.Renewable() {
+		t.Fatal("renewable without the renewal publication")
+	}
+	if err := held.WithOwnerApproval(ctx, func(port.ApprovalStatus, *authority.Approval) error { t.Fatal("inspected"); return nil }); err != unavailable {
+		t.Fatal(err)
+	}
+	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != unavailable {
+		t.Fatal(err)
+	}
+	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (port.ApprovalStatus{}) || err != unavailable {
+		t.Fatal(got, err)
+	}
+	failure := errors.New("store failure")
+	store := &wholeStore{failure: failure}
+	current = store
+	if !held.Renewable() {
+		t.Fatal("renewal publication unseen")
+	}
+	if got, err := held.Status(ctx); got != (port.ApprovalStatus{Revision: 7, Generation: 3, ApprovalPresent: true}) || err != failure {
+		t.Fatal(got, err)
+	}
+	refused := errors.New("refused by inspect")
+	if err := held.WithOwnerApproval(ctx, func(status port.ApprovalStatus, a *authority.Approval) error {
+		if status != (port.ApprovalStatus{Revision: 8, Generation: 4, ApprovalPresent: true}) || a.OwnerID != "owner" {
+			t.Fatal(status, a)
+		}
+		return refused
+	}); err != refused {
+		t.Fatal(err)
+	}
+	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != failure {
+		t.Fatal(err)
+	}
+	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (port.ApprovalStatus{Revision: 9, Generation: 5}) || err != failure {
+		t.Fatal(got, err)
+	}
+	if strings.Join(store.reached, ",") != "status,owner,renew,transition" {
+		t.Fatal(store.reached)
+	}
+	if held.OutcomeUnknown(failure) || !held.OutcomeUnknown(&CommitFailure{Unknown: true}) {
+		t.Fatal("outcome classification")
+	}
+}

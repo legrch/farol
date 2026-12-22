@@ -6,6 +6,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	"github.com/legrch/farol/transport/desktop"
 	"testing"
 	"time"
@@ -71,9 +72,9 @@ func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
 func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.FilePolicy) {
 	s, j, native, _, in := newConnectorFixture(t)
 	unused := &settingsNativeFixture{}
-	owners := &computerFileOwners{legacyRead: native, rootRead: unused}
+	owners := &filesystem.Policies{LegacyRead: native, RootRead: unused}
 	if policy == authority.RootScopedFiles {
-		owners.legacyRead, owners.rootRead = unused, native
+		owners.LegacyRead, owners.RootRead = unused, native
 	}
 	s.root.native = owners
 	j.approval.FilePolicy = policy

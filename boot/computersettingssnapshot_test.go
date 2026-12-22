@@ -80,7 +80,7 @@ func TestSettingsSnapshotCrossedPublicationNeverReads(t *testing.T) {
 			case "workspace":
 				in.WorkspaceId = "outside"
 			}
-			out, err := root.settingsSnapshot(context.Background(), in)
+			out, err := root.settingsReads().Snapshot(context.Background(), in)
 			if err == nil || out != nil || native.calls != 0 {
 				t.Fatalf("crossed %s reached read: %+v %v calls=%d", key, out, err, native.calls)
 			}
@@ -109,7 +109,7 @@ func TestSettingsSnapshotFinalCurrentGuard(t *testing.T) {
 					root.setKnown(nil)
 				}
 			}
-			out, err := root.settingsSnapshot(context.Background(), in)
+			out, err := root.settingsReads().Snapshot(context.Background(), in)
 			if err == nil || out != nil || native.calls != 1 {
 				t.Fatalf("late %s disclosed %+v %v calls=%d", change, out, err, native.calls)
 			}

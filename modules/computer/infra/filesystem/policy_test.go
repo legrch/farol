@@ -1,4 +1,4 @@
-package boot
+package filesystem
 
 import (
 	"context"
@@ -26,11 +26,11 @@ func (d *searchFileOwnerDouble) Search(ctx context.Context, request port.SearchR
 	return d.response, d.err
 }
 
-func TestComputerFileOwnersSearchPreservesSelectedProducer(t *testing.T) {
+func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		t.Run(string(policy), func(t *testing.T) {
 			legacy, root := &searchFileOwnerDouble{}, &searchFileOwnerDouble{}
-			owners := &computerFileOwners{legacyRead: legacy, rootRead: root}
+			owners := &Policies{LegacyRead: legacy, RootRead: root}
 			chosen, unused := legacy, root
 			if policy == authority.RootScopedFiles {
 				chosen, unused = root, legacy
@@ -51,9 +51,9 @@ func TestComputerFileOwnersSearchPreservesSelectedProducer(t *testing.T) {
 	}
 }
 
-func TestComputerFileOwnersSearchRefusesMissingCapabilityAndUnknownPolicy(t *testing.T) {
+func TestPoliciesSearchRefusesMissingCapabilityAndUnknownPolicy(t *testing.T) {
 	unused := &searchFileOwnerDouble{}
-	owners := &computerFileOwners{legacyRead: &fileOwnerDouble{}, rootRead: unused}
+	owners := &Policies{LegacyRead: &fileOwnerDouble{}, RootRead: unused}
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, "unknown"} {
 		if _, err := owners.Search(context.Background(), port.SearchRequest{Workspace: port.Descriptor{FilePolicy: policy}}); err == nil {
 			t.Fatal("missing capability or invalid policy accepted")
@@ -89,7 +89,7 @@ func (d *diagnosticPolicyDouble) BindReadDiagnostic(port.ReadRequest, []byte) (s
 
 func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 	legacy, root := &diagnosticPolicyDouble{}, &diagnosticPolicyDouble{}
-	owners := &computerFileOwners{legacyRead: legacy, rootRead: root}
+	owners := &Policies{LegacyRead: legacy, RootRead: root}
 	request := port.ReadRequest{Workspace: port.Descriptor{FilePolicy: authority.RootScopedFiles}, RelativePath: "note.md"}
 	root.err = errors.New("refused")
 	if err := owners.AuthorizeReadDiagnostic(context.Background(), request); err != root.err || root.calls != 1 || legacy.calls != 0 || root.reads != 0 {
@@ -115,7 +115,7 @@ func (d *scratchFileOwnerDouble) MutateScratch(_ context.Context, _ port.Mutatio
 func TestScratchFileOwnerRequiresSelectedBoundProducer(t *testing.T) {
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		legacy, root := &scratchFileOwnerDouble{}, &scratchFileOwnerDouble{}
-		owners := &computerFileOwners{legacyMutation: legacy, rootMutation: root}
+		owners := &Policies{LegacyMutation: legacy, RootMutation: root}
 		request := port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: policy}}
 		binding := mutation.ScratchCleanupBinding{Directory: mutation.DirectoryIdentity{Device: "7", Inode: "12"}}
 		if _, err := owners.MutateScratch(context.Background(), request, binding); err != nil {
@@ -130,7 +130,7 @@ func TestScratchFileOwnerRequiresSelectedBoundProducer(t *testing.T) {
 		}
 	}
 	ordinary := &fileOwnerDouble{}
-	owners := &computerFileOwners{legacyMutation: ordinary}
+	owners := &Policies{LegacyMutation: ordinary}
 	if _, err := owners.MutateScratch(context.Background(), port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: authority.LegacyProtectedFiles}}, mutation.ScratchCleanupBinding{}); err == nil || ordinary.mutations != 0 {
 		t.Fatal("fell back to generic mutation")
 	}
@@ -152,10 +152,10 @@ func (d *fileOwnerDouble) Mutate(_ context.Context, r port.MutationRequest) (*po
 	return &port.MutationReceipt{}, nil
 }
 
-func TestComputerFileOwnersSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T) {
+func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T) {
 	for _, mode := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		legacy, root := &fileOwnerDouble{}, &fileOwnerDouble{}
-		owners := &computerFileOwners{legacyRead: legacy, rootRead: root, legacyMutation: legacy, rootMutation: root}
+		owners := &Policies{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
 		d := port.Descriptor{FilePolicy: mode, Root: "/synthetic/work", ApprovedRoot: port.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}
 		if _, err := owners.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: "selected"}); err != nil {
 			t.Fatal(err)
@@ -178,9 +178,9 @@ func TestComputerFileOwnersSelectSameCapturedModeWithoutDroppingRestrictions(t *
 	}
 }
 
-func TestComputerFileOwnersUnknownPolicyNeverTouchesAProducer(t *testing.T) {
+func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	d := &fileOwnerDouble{}
-	owners := &computerFileOwners{legacyRead: d, rootRead: d, legacyMutation: d, rootMutation: d}
+	owners := &Policies{LegacyRead: d, RootRead: d, LegacyMutation: d, RootMutation: d}
 	if _, err := owners.Read(context.Background(), port.ReadRequest{Workspace: port.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown read policy accepted")
 	}
@@ -193,7 +193,154 @@ func TestComputerFileOwnersUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	if d.reads+d.lists+d.mutations != 0 {
 		t.Fatal("unknown policy reached a producer")
 	}
-	if _, err := newComputerFileOwners("../invalid"); err == nil {
+	if _, err := NewPolicies("../invalid"); err == nil {
 		t.Fatal("invalid trusted home accepted")
+	}
+}
+
+// routedOwner has every optional file capability and records which ran.
+type routedOwner struct {
+	fileOwnerDouble
+	ran []string
+}
+
+func (d *routedOwner) Inspect(context.Context, port.ListRequest) (*port.DirectoryBinding, error) {
+	d.ran = append(d.ran, "inspect")
+	return nil, nil
+}
+func (d *routedOwner) Search(context.Context, port.SearchRequest) (*port.SearchResponse, error) {
+	d.ran = append(d.ran, "search")
+	return nil, nil
+}
+func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, port.ReadRequest) error {
+	d.ran = append(d.ran, "authorize")
+	return nil
+}
+func (d *routedOwner) BindReadDiagnostic(port.ReadRequest, []byte) (string, error) {
+	d.ran = append(d.ran, "bind")
+	return "", nil
+}
+func (d *routedOwner) ReadScratch(context.Context, port.ReadRequest, port.ScratchReadBinding) (*port.ReadResponse, error) {
+	d.ran = append(d.ran, "readscratch")
+	return nil, nil
+}
+func (d *routedOwner) ListScratch(context.Context, port.ListRequest, port.ScratchReadBinding) (*port.ListResponse, error) {
+	d.ran = append(d.ran, "listscratch")
+	return nil, nil
+}
+func (d *routedOwner) SearchScratch(context.Context, port.SearchRequest, port.ScratchReadBinding) (*port.SearchResponse, error) {
+	d.ran = append(d.ran, "searchscratch")
+	return nil, nil
+}
+func (d *routedOwner) MutateScratch(context.Context, port.MutationRequest, mutation.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+	d.ran = append(d.ran, "mutatescratch")
+	return nil, nil
+}
+func (d *routedOwner) CreateStagedScratch(context.Context, port.MutationRequest, int, port.Root) (*port.MutationReceipt, error) {
+	d.ran = append(d.ran, "createstaged")
+	return nil, nil
+}
+func (d *routedOwner) RemoveEmptyScratch(context.Context, port.ScratchCleanupRequest) error {
+	d.ran = append(d.ran, "removeempty")
+	return nil
+}
+func (d *routedOwner) RemoveScratchFile(context.Context, port.ScratchFileCleanupRequest) error {
+	d.ran = append(d.ran, "removefile")
+	return nil
+}
+
+// Every optional capability runs on the producer of the request's
+// file policy. An unknown policy and a missing capability fail with that
+// capability's own code and never reach the other policy's producer.
+func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
+	ctx := context.Background()
+	read := func(p authority.FilePolicy) port.ReadRequest {
+		return port.ReadRequest{Workspace: port.Descriptor{FilePolicy: p}}
+	}
+	list := func(p authority.FilePolicy) port.ListRequest {
+		return port.ListRequest{Workspace: port.Descriptor{FilePolicy: p}}
+	}
+	search := func(p authority.FilePolicy) port.SearchRequest {
+		return port.SearchRequest{Workspace: port.Descriptor{FilePolicy: p}}
+	}
+	write := func(p authority.FilePolicy) port.MutationRequest {
+		return port.MutationRequest{Workspace: port.MutationDescriptor{FilePolicy: p}}
+	}
+	const helper, request = "WORKSPACE_HELPER_FAILED (native-workspace)", "WORKSPACE_INVALID_REQUEST (file-policy)"
+	calls := map[string]struct {
+		missing string
+		call    func(*Policies, authority.FilePolicy) error
+	}{
+		"inspect": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.Inspect(ctx, list(p))
+			return err
+		}},
+		"search": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.Search(ctx, search(p))
+			return err
+		}},
+		"authorize": {helper, func(o *Policies, p authority.FilePolicy) error {
+			return o.AuthorizeReadDiagnostic(ctx, read(p))
+		}},
+		"bind": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.BindReadDiagnostic(read(p), nil)
+			return err
+		}},
+		"readscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.ReadScratch(ctx, read(p), port.ScratchReadBinding{})
+			return err
+		}},
+		"listscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.ListScratch(ctx, list(p), port.ScratchReadBinding{})
+			return err
+		}},
+		"searchscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.SearchScratch(ctx, search(p), port.ScratchReadBinding{})
+			return err
+		}},
+		"mutatescratch": {request, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.MutateScratch(ctx, write(p), mutation.ScratchCleanupBinding{})
+			return err
+		}},
+		"createstaged": {request, func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.CreateStagedScratch(ctx, write(p), 1, port.Root{})
+			return err
+		}},
+		"removeempty": {request, func(o *Policies, p authority.FilePolicy) error {
+			return o.RemoveEmptyScratch(ctx, port.ScratchCleanupRequest{Workspace: write(p).Workspace})
+		}},
+		"removefile": {request, func(o *Policies, p authority.FilePolicy) error {
+			return o.RemoveScratchFile(ctx, port.ScratchFileCleanupRequest{Workspace: write(p).Workspace})
+		}},
+	}
+	for name, c := range calls {
+		for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
+			legacy, root := &routedOwner{}, &routedOwner{}
+			chosen, other := legacy, root
+			if policy == authority.RootScopedFiles {
+				chosen, other = root, legacy
+			}
+			owners := &Policies{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
+			if err := c.call(owners, policy); err != nil || len(chosen.ran) != 1 || chosen.ran[0] != name || len(other.ran) != 0 {
+				t.Fatal(name, policy, err, chosen.ran, other.ran)
+			}
+			if err := c.call(owners, "unknown"); err == nil || err.Error() != request || len(chosen.ran) != 1 || len(other.ran) != 0 {
+				t.Fatal(name, "unknown policy", err)
+			}
+			// The selected producer lacks the capability; the other has it.
+			plain := &fileOwnerDouble{}
+			owners = &Policies{LegacyRead: plain, RootRead: other, LegacyMutation: plain, RootMutation: other}
+			if policy == authority.RootScopedFiles {
+				owners = &Policies{LegacyRead: other, RootRead: plain, LegacyMutation: other, RootMutation: plain}
+			}
+			if err := c.call(owners, policy); err == nil || err.Error() != c.missing || len(other.ran) != 0 || plain.reads+plain.lists+plain.mutations != 0 {
+				t.Fatal(name, policy, "missing capability", err, other.ran)
+			}
+		}
+		for _, owners := range []*Policies{nil, {}} {
+			if err := c.call(owners, authority.LegacyProtectedFiles); err == nil {
+				t.Fatal(name, "absent producer accepted")
+			}
+		}
 	}
 }

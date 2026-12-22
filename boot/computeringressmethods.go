@@ -9,6 +9,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -17,11 +18,12 @@ import (
 // ownerMethods is the closed owner-publication and Settings-read surface.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
+	reads := s.settingsReads().Methods()
 	return map[string]desktop.Method{
-		"computer.settings.list":     s.settingsListMethod(),
-		"computer.settings.inspect":  s.settingsInspectMethod(),
-		"computer.settings.search":   s.settingsSearchMethod(),
-		"computer.settings.snapshot": s.settingsSnapshotMethod(),
+		"computer.settings.list":     reads["computer.settings.list"],
+		"computer.settings.inspect":  reads["computer.settings.inspect"],
+		"computer.settings.search":   reads["computer.settings.search"],
+		"computer.settings.snapshot": reads["computer.settings.snapshot"],
 		"computer.continuity.status": continuity.ForOwner(s.continuityOwner).Methods()["computer.continuity.status"],
 		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
@@ -39,7 +41,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			// Reject the closed existing projection before either root claim or native IO.
-			if _, err := parseDesktopApproval(body.Approval, s.ownerID, s.computerID); err != nil {
+			if _, err := settingsdesktop.ParseApproval(body.Approval, s.ownerID, s.computerID); err != nil {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.Publish(ctx, r.OperationID, body)
