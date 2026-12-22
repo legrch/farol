@@ -25,16 +25,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/browserexchange.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/browsermapping.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chataccountauthorization.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -438,42 +428,6 @@
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
       "amount": 12
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "switch statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1352,11 +1306,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/browserexchange_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/chataccountauthorization_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2214,16 +2163,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/application.go",
       "detail": "File name outside the admitted vocabulary: application"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/browserexchange.go",
-      "detail": "File name outside the admitted vocabulary: browserexchange"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/browsermapping.go",
-      "detail": "File name outside the admitted vocabulary: browsermapping"
     },
     {
       "code": "GO_FILE_WORD",
@@ -4614,11 +4553,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/domain/modelselection/types.go",
       "detail": "Behavior without types_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/browser/exchange.go",
-      "detail": "Behavior without exchange_test.go"
     },
     {
       "code": "GO_TEST_MISSING",
