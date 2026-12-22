@@ -156,6 +156,32 @@ root in bounded batches and sets no total entry ceiling on it. Original Chat,
 mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
 
+### Chat root lock
+
+A claim file cannot exclude an owner that has not created it yet, so the Chat root
+directory itself carries a non-blocking `flock`. It adds no file, name or format.
+A fresh session takes it exclusive after checking the directory's identity and
+before it creates `fresh-session.claim`. The ordinary handoff and lifecycle
+writers and a result owner in `create` mode take it shared before their first
+create, so the three owners of one process coexist and the existing claims still
+decide between two ordinary processes. A held lock is that owner's existing
+refusal, with nothing created or written; an unresolved handoff publication stays
+unknown.
+
+Under the shared lock, a root that has none of the three legacy claims but holds
+`fresh-session.claim` or a `fresh-<hash>` directory also refuses an ordinary
+owner: a claim made there would leave a partial legacy owner and end every later
+fresh session. Openers that only take an existing claim (inspection, retired
+successor, archive and recovery reads, results in `open` mode) do not take the
+lock, because that claim already excludes them. The new `fresh-<hash>/chat` root
+is another directory, locked shared by its own ordinary owners.
+
+The lock is taken before any claim and is never waited for. It lives on the
+directory descriptor its holder already owns. That descriptor is opened
+close-on-exec, never duplicated or passed to a child, and closed after the claims,
+so a clean Close reports a failed close as before and process death frees the
+lock. An older Farol version does not know this lock and is not excluded by it.
+
 Desktop holds the existing MCP exclusive lifetime lock through Go admission.
 Active MCP leases refuse startup; safe old instance markers are retained as
 history. Original prepared launches are revoked, not replayed. Incomplete
