@@ -504,20 +504,11 @@ it never writes a successful predecessor Quit.
 
 Go readonly preparation owns its Go admission without creating a duplicate legacy
 Desktop journal entry. Legacy preparation and cancellation still use the original
-legacy owner. For an older duplicate, startup may select only a fully parsed
-`prepared` / `readonly` record with `result: null`. The original private root,
-file identity, bytes and phase remain pinned under the original startup admission.
-After canonical preserving maintenance and connector reconciliation, the host
-moves that exact file into the existing retired Chat archive as
-`legacy-chatgpt-prepared.json`, under the unchanged recovery pending intent.
-Archive custody and the final owner/intent checks precede cold-start eligibility.
-The maintenance receipt records only `selectedLegacyPreparation` with disposition
-`selected_for_retirement`, including when a later connector reconciliation or move
-refuses. It makes no completed-relocation claim before the move. Physical archive
-custody and the final pending-intent transition establish retirement separately.
-The corresponding Go outcome remains `unobserved`; this relocation supplies no
-legacy dispatch, Go ACK or successful predecessor terminal. Malformed records, attachments, `dispatch_intent`, retained
-results and every other pending obligation retain their existing refusal.
+legacy owner. Earlier releases could move an older duplicate, a `prepared` /
+`readonly` record, into the retired Chat archive as
+`legacy-chatgpt-prepared.json` and name it in the maintenance receipt as
+`selectedLegacyPreparation`. Startup no longer selects or writes either; what an
+earlier release wrote stays in its archive.
 Legacy record opens use nonblocking file descriptors so an unsafe FIFO is refused
 without waiting for another process. Disposable filesystem tests preserve these
 fixtures and qualify neither a live provider nor installed recovery.
