@@ -1080,7 +1080,7 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 	inspect := func(wantBound bool) {
 		t.Helper()
 		calls := 0
-		if out, err := s.WithCurrent(ctx, connector.WithCurrentQuery{Inspect: func(b *port.TaskBinding) error {
+		if out, err := s.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(b *port.TaskBinding) error {
 			calls++
 			if gate.TryLock() || f.guard.gate.TryLock() {
 				t.Fatal("inspected outside a gate")
@@ -1109,10 +1109,10 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 	f := newFixture(t)
 	publish(t, f)
-	out, err := f.owner.WithCurrent(ctx, connector.WithCurrentQuery{})
+	out, err := f.owner.WithCurrent(ctx, connector.WithCurrentCommand{})
 	refused(t, err)
 	var missing *connector.Service
-	absent, err := missing.WithCurrent(ctx, connector.WithCurrentQuery{Inspect: func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }})
+	absent, err := missing.WithCurrent(ctx, connector.WithCurrentCommand{Inspect: func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }})
 	refused(t, err)
 	if out != nil || absent != nil {
 		t.Fatal("result beside refusal", out, absent)

@@ -243,8 +243,9 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	return nil
 }
 
-// WithCurrentQuery runs Inspect over the current task correlation.
-type WithCurrentQuery struct{ Inspect func(*port.TaskBinding) error }
+// WithCurrentCommand runs Inspect over the current task correlation. It is a
+// command: a failed guard makes the owner unavailable, and Inspect may publish.
+type WithCurrentCommand struct{ Inspect func(*port.TaskBinding) error }
 
 // WithCurrentResult is empty: Inspect receives the value under the gates.
 type WithCurrentResult struct{}
@@ -255,7 +256,7 @@ type WithCurrentResult struct{}
 // mkdir or final file publication callback may run native IO under these locks.
 // Trusted root approval renewal may also publish one prepared Store snapshot;
 // staging, durability and readback stay outside, with no owner/Store reentry.
-func (s *Service) WithCurrent(ctx context.Context, q WithCurrentQuery) (*WithCurrentResult, error) {
+func (s *Service) WithCurrent(ctx context.Context, q WithCurrentCommand) (*WithCurrentResult, error) {
 	if err := s.withCurrent(ctx, q.Inspect); err != nil {
 		return nil, err
 	}
@@ -326,8 +327,8 @@ type ExecutionCeilingResult struct {
 // ExecutionCeiling exports a deep copy only after known original publication
 // while this owner is current. Root alone maps it to execution's DTO, constructs
 // the issuer once, and retains it through reconnect. Copies cannot mutate the
-// stored seal or activate this owner; execution must keep using this exact owner
-// as CurrentExecutionAdmission for every operation and final disclosure.
+// stored seal or activate this owner; execution must keep using this exact owner,
+// through Borrow, as CurrentExecutionAdmission for every operation and final disclosure.
 func (s *Service) ExecutionCeiling(ctx context.Context, _ ExecutionCeilingQuery) (*ExecutionCeilingResult, error) {
 	var result *ExecutionCeilingResult
 	err := s.withCurrent(ctx, func(b *port.TaskBinding) error {

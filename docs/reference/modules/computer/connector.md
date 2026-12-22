@@ -87,8 +87,9 @@ passes an independent value exactly once on a successful inspection; unavailable
 owners return a classified failure rather than absence. No owner-held path calls
 the Store. Consumer callbacks cannot reenter or mutate owners. Only
 `MutationRequest.WithPublication` may run one absent workspace-parent mkdir or
-final native file publication/verification/guarded undo under these locks; staging and journal IO
-stay outside.
+final native file publication/verification/guarded undo under these locks. Trusted root approval
+renewal may also publish one prepared Store snapshot there. Staging, durability, readback and
+journal IO stay outside.
 The guard also releases its gate before requesting owner withdrawal.
 
 `Withdraw` makes liveness negative first, then attempts revocation outside the

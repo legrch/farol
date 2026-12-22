@@ -23,7 +23,7 @@ func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // WithCurrent is Service.WithCurrent.
 func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
-	_, err := b.s.WithCurrent(ctx, WithCurrentQuery{Inspect: inspect})
+	_, err := b.s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
 	return err
 }
 
