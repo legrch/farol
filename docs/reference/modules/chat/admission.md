@@ -20,7 +20,7 @@ operation lease.
 
 Trusted Chat admission binds profile/backend incarnation, owner/session/task,
 TaskEpoch, participant, turn/operation and TurnGeneration before calling Computer.
-Only that admission can mint a `port.BoundTurn`; request-body generation, CallID,
+Only that admission can mint a `capability.BoundTurn`; request-body generation, CallID,
 provider status and startup caches cannot do so. TaskEpoch is the admitted task's
 independent epoch, never inferred from TurnGeneration or a browser slot. Slot
 ordinal remains presentation; backend, slot, view and document generations retain
@@ -73,7 +73,7 @@ and positive lifecycle settlement evidence.
 The concrete application owner is the only writer of its live admission registry
 and queue. `infra/gate.Mutex` supplies dedicated injected serialization; pure
 app/domain/contracts import no locks, filesystem or native adapters. The
-consumer-owned `port.Journal` describes a fresh exclusive journal claim and
+consumer-owned `repo.Journal` describes a fresh exclusive journal claim and
 atomic CAS append of content-free transitions. `store.ResultRetention` keeps
 actual delivery bytes separate, with an explicitly supplied accepted byte budget.
 This source checkpoint defines no disk format, boot registration or new capacity

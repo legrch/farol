@@ -1,6 +1,6 @@
 # Lifetime result retention
 
-`NewMemory(lifetime, port.JournalScope, TextLimits())` implements the existing
+`NewMemory(lifetime, journal.Scope, TextLimits())` implements the existing
 Chat-owned `store.ResultRetention`. Inject the same profile/backend scope and
 lifetime used by the real lifecycle owner. Root owns composition; this package
 adds no transport, endpoint, journal or browser behavior.

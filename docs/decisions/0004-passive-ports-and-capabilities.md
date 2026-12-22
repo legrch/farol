@@ -187,6 +187,8 @@ or forwarding package remains, and its rules start to block there.
 4. The split by kind, one module at a time. Chat consent is the pilot for
    `ports/capability`.
 5. Formats, errors and contracts, module by module.
+   Two stored tags of Chat live in `domain/recovery/inspection.go` and
+   `domain/journal/retirement.go`, where no rule reports them.
 
 Two packets never touch the same module. One integrator owns `boot`, the checker
 and its baseline.

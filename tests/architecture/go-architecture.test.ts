@@ -1216,6 +1216,7 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_PORT_SHAPE: [
     "boot",
+    "chat",
     "cmd",
     "command",
     "gen",

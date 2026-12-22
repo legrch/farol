@@ -23,7 +23,7 @@ wire schemas, contracts, existing journals, authority or release behavior.
 
 Construct `contextcheckpoint.New(Dependencies)` with an existing Chat-owned gate,
 source owner, SHA-256 digester and estimator. The service never performs provider
-dispatch. `ResultsSource` reuses `port.DurableResults.Read` for owner-qualified
+dispatch. `ResultsSource` reuses `store.DurableResults.Read` for owner-qualified
 completed answer publications and takes original prompt/tool events from
 `OriginalResults`; it does not turn retained answer text into recovered prompts.
 `OriginalResults.CheckOriginal` must pin the same live activation and disclosure
