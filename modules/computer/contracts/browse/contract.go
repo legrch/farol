@@ -2,15 +2,30 @@
 package browse
 
 import (
+	"context"
 	"errors"
 
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-type Contract struct{ service *app.Service }
+// browser is what this contract asks of the browsing service.
+type browser interface {
+	Inspect(context.Context, app.InspectQuery) (*app.InspectResult, error)
+	List(context.Context, app.ListQuery) (*app.ListResult, error)
+	Search(context.Context, app.SearchQuery) (*app.SearchResult, error)
+	Snapshot(context.Context, app.SnapshotQuery) (*app.SnapshotResult, error)
+}
 
-func New(service *app.Service) *Contract { return &Contract{service: service} }
+type Contract struct{ service browser }
+
+func New(service browser) *Contract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*app.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
 
 type Root struct{ Path, Device, Inode string }
 type Failure struct{ Code, Source, Retry string }

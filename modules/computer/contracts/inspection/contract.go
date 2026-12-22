@@ -183,9 +183,20 @@ type InspectOwnerResponse struct{}
 type InspectEmptyRequest struct{ Root Root }
 type InspectEmptyResponse struct{ Inspection EmptyInspection }
 
-type Contract struct{ service *service.Service }
+// inspector is what this contract asks of the inspection service.
+type inspector interface {
+	InspectAccess(context.Context, service.InspectAccessQuery) (*service.InspectAccessResult, error)
+	InspectSettled(context.Context, service.InspectSettledQuery) (*service.InspectSettledResult, error)
+	InspectInterrupted(context.Context, service.InspectInterruptedQuery) (*service.InspectInterruptedResult, error)
+	InspectPreserved(context.Context, service.InspectPreservedQuery) (*service.InspectPreservedResult, error)
+	InspectClosedEmpty(context.Context, service.InspectClosedEmptyQuery) (*service.InspectClosedEmptyResult, error)
+	InspectOwner(context.Context, service.InspectOwnerQuery) (*service.InspectOwnerResult, error)
+	InspectEmpty(context.Context, service.InspectEmptyQuery) (*service.InspectEmptyResult, error)
+}
 
-func New(s *service.Service) *Contract { return &Contract{service: s} }
+type Contract struct{ service inspector }
+
+func New(s inspector) *Contract { return &Contract{service: s} }
 
 func (c *Contract) InspectAccess(ctx context.Context, r InspectAccessRequest) (*InspectAccessResponse, error) {
 	var visit func(repo.ClosedAccessInspection) error
@@ -293,10 +304,11 @@ func (c *Contract) InspectEmpty(ctx context.Context, r InspectEmptyRequest) (*In
 	return &InspectEmptyResponse{Inspection: empty(result.Inspection)}, nil
 }
 
-// A nil contract delegates to a nil service, which reports ErrUnavailable.
-func (c *Contract) app() *service.Service {
-	if c == nil {
-		return nil
+// A contract without a service delegates to a nil one, which reports
+// ErrUnavailable.
+func (c *Contract) app() inspector {
+	if c == nil || c.service == nil {
+		return (*service.Service)(nil)
 	}
 	return c.service
 }

@@ -25,10 +25,21 @@ type Failure struct{ Code, Retry string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ service *identitysvc.Service }
+// assessor is what this contract asks of the identity service.
+type assessor interface {
+	Assess(context.Context, identitysvc.AssessQuery) (*identitysvc.AssessResult, error)
+}
 
-func New(service *identitysvc.Service) *Contract { return &Contract{service: service} }
-func refuse(code string) error                   { return &Failure{Code: code, Retry: "never"} }
+type Contract struct{ service assessor }
+
+func New(service assessor) *Contract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*identitysvc.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
+func refuse(code string) error { return &Failure{Code: code, Retry: "never"} }
 
 func (c *Contract) Assess(ctx context.Context, request Request) (*Response, error) {
 	if ctx == nil || ctx.Err() != nil {

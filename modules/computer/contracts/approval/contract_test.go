@@ -25,3 +25,19 @@ func TestProjectKeepsOrderAbsentGitAndExclusions(t *testing.T) {
 		t.Fatalf("empty approval %+v", empty)
 	}
 }
+
+func TestProjectionSharesNothingWithTheSavedApproval(t *testing.T) {
+	saved := authority.Approval{
+		Workspaces:    []authority.ApprovedWorkspace{{WorkspaceID: "git", Root: "/git", GitMetadata: &authority.GitMetadata{CommonDirectory: "/common"}}},
+		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "git", Path: "a"}},
+	}
+	got := Project(saved)
+	saved.Workspaces[0].Root, saved.Workspaces[0].GitMetadata.CommonDirectory, saved.ExcludedPaths[0].WorkspaceID = "/changed", "/changed", "changed"
+	if got.Workspaces[0].Root != "/git" || got.Workspaces[0].GitCommonDirectory != "/common" || got.Excluded[0] != "git" {
+		t.Fatalf("projection follows the saved approval %+v", got)
+	}
+	got.Workspaces[0].WorkspaceID, got.Excluded[0] = "caller", "caller"
+	if saved.Workspaces[0].WorkspaceID != "git" || saved.ExcludedPaths[0].WorkspaceID != "changed" {
+		t.Fatalf("saved approval follows the caller %+v", saved)
+	}
+}

@@ -12,9 +12,21 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-type Contract struct{ service *workspacesvc.Service }
+// workspaces is what this contract asks of the workspace service.
+type workspaces interface {
+	AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error)
+	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+	Context(context.Context, workspacesvc.ContextQuery) (*workspacesvc.ContextResult, error)
+	Inspect(context.Context, workspacesvc.InspectQuery) (*workspacesvc.InspectResult, error)
+	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
+	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+	Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
+}
 
-func New(service *workspacesvc.Service) *Contract { return &Contract{service: service} }
+type Contract struct{ service workspaces }
+
+func New(service workspaces) *Contract { return &Contract{service: service} }
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.
 type Failure struct{ Code, Source, Retry, Stage, Reason, DiagnosticBinding string }

@@ -49,3 +49,24 @@ func TestEmptyEntriesMarshalAsArray(t *testing.T) {
 		t.Fatalf("%s %v", encoded, err)
 	}
 }
+
+type heldList struct {
+	browser
+	result *app.ListResult
+}
+
+func (h heldList) List(context.Context, app.ListQuery) (*app.ListResult, error) {
+	return h.result, nil
+}
+
+func TestChangedEntriesDoNotReachTheService(t *testing.T) {
+	held := heldList{result: &app.ListResult{Entries: []string{"kept"}}}
+	out, err := New(held).List(context.Background(), ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Entries[0] = "changed"
+	if held.result.Entries[0] != "kept" {
+		t.Fatal("caller changed the held entries")
+	}
+}

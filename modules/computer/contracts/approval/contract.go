@@ -24,8 +24,12 @@ type Response struct {
 	Excluded []string
 }
 
+// saved is one saved approval, which hands out its own copy.
+type saved interface{ Clone() authority.Approval }
+
 // Project copies one approval, keeping its order and its duplicates.
-func Project(in authority.Approval) Response {
+func Project(approval saved) Response {
+	in := approval.Clone()
 	out := Response{Generation: in.Generation, ExpiresAt: in.ExpiresAt}
 	for _, w := range in.Workspaces {
 		git := ""

@@ -8,17 +8,35 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
+// ownerExecutor and ownerObserver are what this contract asks of the selected
+// owner.
+type ownerExecutor interface {
+	Execute(context.Context, app.OwnerCommand) (*app.OwnerResult, error)
+	Observe(context.Context, app.OwnerObservation) (*app.OwnerResult, error)
+}
+type ownerObserver interface {
+	Observe(context.Context, app.OwnerObservation) (*app.OwnerResult, error)
+}
+
 // The root constructs either a selected one-attempt executor or a read-only
 // retained observer. A request cannot choose owner/profile/computer/generation.
 type OwnerContract struct {
-	executor *app.OwnerService
-	observer *app.OwnerObserver
+	executor ownerExecutor
+	observer ownerObserver
 }
 
-func NewOwnerExecution(service *app.OwnerService) *OwnerContract {
+func NewOwnerExecution(service ownerExecutor) *OwnerContract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*app.OwnerService)(nil) {
+		return &OwnerContract{}
+	}
 	return &OwnerContract{executor: service}
 }
-func NewOwnerObservation(observer *app.OwnerObserver) *OwnerContract {
+func NewOwnerObservation(observer ownerObserver) *OwnerContract {
+	// A nil observer must stay absent so that Observe refuses it.
+	if observer == (*app.OwnerObserver)(nil) {
+		return &OwnerContract{}
+	}
 	return &OwnerContract{observer: observer}
 }
 
