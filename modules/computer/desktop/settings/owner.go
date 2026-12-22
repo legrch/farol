@@ -3,6 +3,7 @@ package settings
 import (
 	"cmp"
 	"context"
+	"reflect"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,8 +23,8 @@ import (
 // function is read when it is called, so the identity, approval and clock are
 // the ones the root holds then.
 type OwnerDependencies struct {
-	// Root is the composing root, compared by identity: a connector of any
-	// other root is not joined to this owner.
+	// Root is a pointer to the composing root, so it compares by identity: a
+	// connector of any other root is not joined to this owner.
 	Root     any
 	Identity func() port.PublicationIdentity
 	// Renew refreshes the current approval; Authority resolves the settings
@@ -57,7 +58,7 @@ type Owner struct {
 
 // NewOwner composes the owner of an identified root over complete write owners.
 func NewOwner(d OwnerDependencies) (*Owner, error) {
-	if d.Root == nil || d.Identity == nil {
+	if !d.complete() {
 		return nil, workspacect.StoreUnavailable()
 	}
 	id := d.Identity()
@@ -69,6 +70,14 @@ func NewOwner(d OwnerDependencies) (*Owner, error) {
 		return nil, workspacect.StoreUnavailable()
 	}
 	return o, nil
+}
+
+// complete reports a root with its own identity and every function the owner
+// calls later. A value that is no pointer could equal another root.
+func (d OwnerDependencies) complete() bool {
+	root := reflect.ValueOf(d.Root)
+	return root.Kind() == reflect.Pointer && !root.IsNil() &&
+		d.Identity != nil && d.Renew != nil && d.Authority != nil && d.Clock != nil && d.Fallback != nil
 }
 
 // compose builds the owner's one ledger and its self-test service: the

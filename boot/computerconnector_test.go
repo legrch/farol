@@ -33,7 +33,6 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// mutations is the root's mutation owner as the connector reads it now.
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
 type computerConnector struct {
@@ -68,6 +67,7 @@ func (s *computerConnector) HoldPublication(fn func() error) error {
 	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
 }
 
+// mutations is the root's mutation owner as the connector reads it now.
 func (s *computerConnector) mutations() *SettingsMutationIngress {
 	return viewMutations(s.root.mutations)
 }
