@@ -10,7 +10,7 @@ import (
 	"os"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
@@ -155,7 +155,7 @@ func (s *state) record(ctx callContext, fd int, expected port.HelperIdentity, po
 	// Fd is used only for this OWNED description, never the borrowed directory.
 	failedFD := int(failed.Fd())
 	defer func() { result = combine(result, s.closeOwned(failed)) }()
-	data, err := records.EncodeRejectedTarget(record(s.operation, pin.identity()))
+	data, err := codec.EncodeRejectedTarget(record(s.operation, pin.identity()))
 	if err != nil {
 		return failure("input", false, false, err)
 	}
@@ -369,11 +369,11 @@ func (s *state) readback(ctx callContext, fd int, complete fingerprint, expected
 	if err := ctx.check(); err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(file, records.MaxHelperRecordBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, codec.MaxHelperRecordBytes+1))
 	if err != nil {
 		return classify(err, false)
 	}
-	if len(data) > records.MaxHelperRecordBytes || int64(len(data)) != before.size || !bytes.Equal(data, expected) {
+	if len(data) > codec.MaxHelperRecordBytes || int64(len(data)) != before.size || !bytes.Equal(data, expected) {
 		return failure("native", true, false, nil)
 	}
 	if err := s.checkpoint("read-bytes"); err != nil {
@@ -395,6 +395,6 @@ func (s *state) readback(ctx callContext, fd int, complete fingerprint, expected
 	}
 	// Exact encoder bytes exclude duplicate keys, unknown fields and Unicode
 	// substitution, without changing the wider legacy persisted decoder.
-	_, err = records.DecodeRejectedTarget(data, record(s.operation, port.HelperIdentity{}).Operation)
+	_, err = codec.DecodeRejectedTarget(data, record(s.operation, port.HelperIdentity{}).Operation)
 	return classify(err, false)
 }

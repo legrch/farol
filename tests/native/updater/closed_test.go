@@ -21,12 +21,12 @@ import (
 	"time"
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/processprobe"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/probe"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	"golang.org/x/sys/unix"
 )
 
@@ -77,7 +77,7 @@ func execNativeTree(t *testing.T, root, plist string) {
 	if err := os.MkdirAll(filepath.Join(root, "Contents", "Resources", "app"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	testdata := filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "appidentity", "testdata")
+	testdata := filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "identity", "testdata")
 	for _, document := range []struct{ from, to string }{{plist, "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
 		data, err := os.ReadFile(filepath.Join(testdata, document.from))
 		if err != nil {
@@ -132,7 +132,7 @@ func execNativeRequireLog(t *testing.T, operation string, want ...[]string) {
 
 func execNativeTestdata(t *testing.T, name string) string {
 	t.Helper()
-	return execNativeRead(t, filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "appidentity", "testdata", name))
+	return execNativeRead(t, filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "identity", "testdata", name))
 }
 
 type execNativeFixture struct {
@@ -204,7 +204,7 @@ func newExecNativeFixture(t *testing.T, trees bool) *execNativeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe, err := processprobe.New(predecessor.cmd.Process.Pid)
+	probe, err := probe.New(predecessor.cmd.Process.Pid)
 	var observed releaseport.ProcessObservation
 	if err == nil {
 		observed, err = probe.Observe(context.Background(), time.Now().Add(2*time.Second))

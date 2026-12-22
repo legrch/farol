@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 type admissionFixture struct {
@@ -116,7 +116,7 @@ func (f *fixture) value(phase string) release.Journal {
 }
 func (f *fixture) encoded(t *testing.T, phase string) []byte {
 	t.Helper()
-	data, err := records.EncodeJournal(record(f.value(phase)))
+	data, err := codec.EncodeJournal(record(f.value(phase)))
 	if err != nil {
 		t.Fatal(err)
 	}

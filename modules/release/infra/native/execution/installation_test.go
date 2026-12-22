@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 )
 
@@ -250,7 +250,7 @@ func TestInstallationComposesActualJournalAndRejectionWithSameOwner(t *testing.T
 			view := f.physical(t, f.repo, "prepared")
 			data, err := os.ReadFile(filepath.Join(f.path, "rejected-target.json"))
 			must(t, err)
-			value, err := records.DecodeRejectedTarget(data, f.record("prepared").Operation)
+			value, err := codec.DecodeRejectedTarget(data, f.record("prepared").Operation)
 			must(t, err)
 			if value.Device != expected.Device || value.Inode != expected.Inode {
 				t.Fatal("record does not bind the actual failed directory")
@@ -300,7 +300,7 @@ func requirePredecessorCompatibleJournal(t *testing.T, root, phase string) {
 	must(t, err)
 	var predecessor struct {
 		Schema string `json:"schema"`
-		records.Operation
+		codec.Operation
 		Phase string `json:"phase"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))

@@ -15,17 +15,17 @@ import (
 
 	releaseport "github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
 	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 )
 
@@ -233,10 +233,10 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 	// owners wrapped: the request and ACK are test-owned, and the journal and
 	// runtime pass through the barriers above.
 	service := updaterapp.New(updaterapp.Dependencies{
-		Custody:      sharedProbeCustody{Custody: updaternative.Custody{Waits: processwait.Waits{}}, input: sharedProbeInput(input), ack: channel},
+		Custody:      sharedProbeCustody{Custody: updaternative.Custody{Waits: wait.Waits{}}, input: sharedProbeInput(input), ack: channel},
 		Installation: installation, Clock: updaternative.Clock{}, Gates: updaternative.Gates{},
 		Protocols:  protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
-		Milestones: executionapp.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{},
+		Milestones: executionapp.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{},
 	})
 	// Emit ends only the test-owned cat after real pre-ACK readiness. Neither
 	// the installed Farol nor its marker is the predecessor or a cleanup target.
@@ -287,7 +287,7 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 			t.Error(err)
 		}
 	}()
-	verifier, err := apptree.New(parent, app, "Farol.app", apptree.Expected{TreeSHA256: expectedDigest, Version: identity.Version, BuildID: identity.BuildID}, appidentity.Verify)
+	verifier, err := tree.New(parent, app, "Farol.app", tree.Expected{TreeSHA256: expectedDigest, Version: identity.Version, BuildID: identity.BuildID}, identitynative.Verify)
 	if err != nil {
 		t.Fatal(err)
 	}

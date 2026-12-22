@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	slotapp "github.com/legrch/farol/modules/release/app/services/slotbinding"
+	slotapp "github.com/legrch/farol/modules/release/app/services/slot"
 	"github.com/legrch/farol/transport/cli"
 )
 

@@ -14,17 +14,17 @@ retirement or installed acceptance.
 ## Prepared ownership and call graph
 
 The owning helper composes Release
-[`processwait`](../../../../modules/release/app/services/processwait/service.go)
+[`wait`](../../../../modules/release/app/services/wait/service.go)
 with its consumer-owned
 [`ProcessProbe` and `ProcessWaitClock` ports](../../../../modules/release/app/port/probe.go).
 The concrete Release
-[`processprobe`](../../../../modules/release/infra/native/processprobe/probe.go)
+[`probe`](../../../../modules/release/infra/native/probe/probe.go)
 binds one immutable PID. Root boot composition validates concrete dependencies
 and injects the native observer and clock. No Computer internals, generic shell
 port, parallel updater, new journal schema or fallback engine is introduced.
 
-1. `processwait.Capture` accepts only a valid positively present start token.
-2. `processwait.New` binds that expected token, probe and clock without observing.
+1. `wait.Capture` accepts only a valid positively present start token.
+2. `wait.New` binds that expected token, probe and clock without observing.
 3. `ConfirmIdentity` consumes one attempt and retains a private successful witness
    on that service. The caller must confirm before readiness.
 4. `WaitExit` consumes one wait after that witness, polls immediately, then sleeps
@@ -56,9 +56,9 @@ dependencies before exposure; the app does not inspect runtime object identity.
 
 ## Native authority and lifecycle
 
-Production `processprobe.New` accepts PID 2..MaxInt32 and supports Darwin only.
+Production `probe.New` accepts PID 2..MaxInt32 and supports Darwin only.
 Unsupported platforms refuse before native observation. Its
-[`native boundary`](../../../../modules/release/infra/native/processprobe/native.go)
+[`native boundary`](../../../../modules/release/infra/native/probe/boundary.go)
 runs only `/bin/ps -p <decimal> -o lstart=`, with cwd `/`, no stdin or shell, and
 exactly `LANG=C.UTF-8` plus `PATH=/usr/bin:/bin`. It inherits no timezone or other
 environment. The token preserves the exact trimmed opaque UTF-8 bytes, 1..128
@@ -88,7 +88,7 @@ and prevents another launch. Invalid or expired preflight does not launch a chil
 
 ## Failure classification and pre-selection blockers
 
-`processwait.Failure` exposes a closed code and `Uncertain` flag. Completed native
+`wait.Failure` exposes a closed code and `Uncertain` flag. Completed native
 unknown/refusal remains `process_unknown` with `Uncertain=false`. Startup,
 deadline, cleanup and unclassified failures remain uncertain. Cancellation after
 observation begins is uncertain. Neither flag value authorizes retry or settles
@@ -115,7 +115,7 @@ while retaining the desktop adapter responsibilities and accepted public DTOs.
 
 ## Evidence and retirement criteria
 
-[`processprobe_test.go`](../../../../modules/release/infra/native/processprobe/processprobe_test.go)
+[`probe_test.go`](../../../../modules/release/infra/native/probe/probe_test.go)
 imports the real app service into the native package. Controlled private native
 fixtures cover completed refusal versus startup/timeout/EOF uncertainty through
 Capture, Confirm and Wait; valid birth, reused birth, late absence, sticky native

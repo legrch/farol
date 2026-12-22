@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"golang.org/x/sys/unix"
 )
 
@@ -57,7 +57,7 @@ func TestNativeReadRejectsUnsafeRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "oversized":
-				if err := os.WriteFile(name, bytes.Repeat([]byte(" "), records.MaxRecordBytes+1), 0o600); err != nil {
+				if err := os.WriteFile(name, bytes.Repeat([]byte(" "), codec.MaxRecordBytes+1), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case "corrupt":
@@ -81,7 +81,7 @@ func TestNativeReadRejectsUnsafeRecords(t *testing.T) {
 			if strings.Contains(err.Error(), f.path) || strings.Contains(err.Error(), "private invalid") {
 				t.Fatal("private bytes leaked")
 			}
-			if kind == "crossed" && !errors.Is(err, records.BindingMismatch) {
+			if kind == "crossed" && !errors.Is(err, codec.BindingMismatch) {
 				t.Fatal(err)
 			}
 		})
@@ -92,7 +92,7 @@ func TestNativeReadBoundsAndSnapshotRaces(t *testing.T) {
 	f := newFixture(t)
 	r := f.open(t)
 	data := f.encoded(t, "prepared")
-	data = append(data, bytes.Repeat([]byte(" "), records.MaxRecordBytes-len(data))...)
+	data = append(data, bytes.Repeat([]byte(" "), codec.MaxRecordBytes-len(data))...)
 	if err := os.WriteFile(filepath.Join(f.path, filename), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func helperContext(t *testing.T) context.Context {
 }
 
 func TestNativeHelperReadExactByteBoundaryAndGenericCompatibility(t *testing.T) {
-	for _, size := range []int{8192, 8193, records.MaxRecordBytes} {
+	for _, size := range []int{8192, 8193, codec.MaxRecordBytes} {
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			f := newFixture(t)
 			r := f.open(t)
@@ -298,7 +298,7 @@ func TestNativeHelperReadExactByteBoundaryAndGenericCompatibility(t *testing.T) 
 				if view != nil {
 					t.Fatal("oversized helper view admitted")
 				}
-				requireError(t, err, records.Oversized)
+				requireError(t, err, codec.Oversized)
 			}
 			if !reflect.DeepEqual(mustRead(t, r), generic) {
 				t.Fatal("helper read changed generic revision")
@@ -313,7 +313,7 @@ func TestNativeHelperReadRejectsUnsafeAndUnboundRecords(t *testing.T) {
 			f := newFixture(t)
 			r := f.open(t)
 			name := filepath.Join(f.path, filename)
-			want := error(records.Invalid)
+			want := error(codec.Invalid)
 			switch kind {
 			case "malformed":
 				if err := os.WriteFile(name, []byte("private invalid input"), 0o600); err != nil {
@@ -324,12 +324,12 @@ func TestNativeHelperReadRejectsUnsafeAndUnboundRecords(t *testing.T) {
 				if err := os.WriteFile(name, data, 0o600); err != nil {
 					t.Fatal(err)
 				}
-				want = records.BindingMismatch
+				want = codec.BindingMismatch
 			case "oversized-malformed":
 				if err := os.WriteFile(name, bytes.Repeat([]byte("!"), 8193), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				want = records.Oversized
+				want = codec.Oversized
 			case "symlink":
 				if err := os.WriteFile(filepath.Join(f.path, "other"), f.encoded(t, "prepared"), 0o600); err != nil {
 					t.Fatal(err)
@@ -680,20 +680,20 @@ func TestGenericOversizedReadKeepsInvalidClassification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = append(data, bytes.Repeat([]byte(" "), records.MaxRecordBytes+1-len(data))...)
+	data = append(data, bytes.Repeat([]byte(" "), codec.MaxRecordBytes+1-len(data))...)
 	if err := os.WriteFile(p, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	view, err := r.Read(context.Background())
-	if view != nil || !errors.Is(err, records.Invalid) || errors.Is(err, records.Oversized) {
+	if view != nil || !errors.Is(err, codec.Invalid) || errors.Is(err, codec.Oversized) {
 		t.Fatalf("generic oversized classification changed: view=%v err=%v", view, err)
 	}
 	view, err = r.ReadHelper(helperContext(t))
-	if view != nil || !errors.Is(err, records.Invalid) {
+	if view != nil || !errors.Is(err, codec.Invalid) {
 		t.Fatalf("helper metadata limit changed: view=%v err=%v", view, err)
 	}
 	view, err = r.CompareAndSwap(context.Background(), strings.Repeat("a", 64), f.value("prepared"))
-	if view != nil || !errors.Is(err, records.Invalid) {
+	if view != nil || !errors.Is(err, codec.Invalid) {
 		t.Fatalf("CAS metadata limit changed: view=%v err=%v", view, err)
 	}
 }

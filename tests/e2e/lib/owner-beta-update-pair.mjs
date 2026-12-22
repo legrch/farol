@@ -270,6 +270,11 @@ const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
 const PUBLICATION_DECLARATION =
   /^\s*(?:const )?Name\s*=\s*"publish-installed-slot-binding"/m;
 const PUBLICATION_REGISTRATION = /^\s*slotcommand\.New\(/m;
+// The installed-update request service: the Release input package of newer
+// candidates, the helperinput package of older ones.
+const INPUT_SERVICE = "modules/release/app/services/input/service.go";
+const LEGACY_INPUT_SERVICE =
+  "modules/release/app/services/helperinput/service.go";
 // present reports whether a source path exists without following it; any
 // failure other than absence propagates.
 async function present(file) {
@@ -370,12 +375,12 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
     );
   } else
     check(entry.includes(PUBLICATION_COMMAND), "HELPER_PROTOCOL_UNSUPPORTED");
+  const inputService = path.join(expected.root, INPUT_SERVICE);
   const input = (
     await readBounded(
-      path.join(
-        expected.root,
-        "modules/release/app/services/helperinput/service.go",
-      ),
+      (await present(inputService))
+        ? inputService
+        : path.join(expected.root, LEGACY_INPUT_SERVICE),
       128 * 1024,
     )
   ).toString("utf8");

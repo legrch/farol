@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
 // The continuation is the desktop's answer to the ready ACK alone. This table

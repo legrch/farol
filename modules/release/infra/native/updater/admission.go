@@ -8,24 +8,24 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
-	"github.com/legrch/farol/modules/release/infra/native/helperlocks"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
-	"github.com/legrch/farol/modules/release/infra/native/processprobe"
-	"github.com/legrch/farol/modules/release/infra/native/slotbinding"
+	"github.com/legrch/farol/modules/release/infra/native/lock"
+	"github.com/legrch/farol/modules/release/infra/native/probe"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"github.com/legrch/farol/modules/release/infra/native/slot"
 )
 
 // closedAdmission is the closed custody proof (port.UpdaterAdmission).
 type closedAdmission struct {
-	files     helperroutes.Files
+	files     route.Files
 	until     time.Time
 	inherited *handoff.Verifier
-	slot      *slotbinding.Verifier
-	update    *helperlocks.Lease
+	slot      *slot.Verifier
+	update    *lock.Lease
 	probeJoin func() error // Original observer only; no replacement observation.
 }
 
 type process struct {
-	probe *processprobe.Probe
+	probe *probe.Probe
 	pid   int
 	start string
 	until time.Time
@@ -57,12 +57,12 @@ func processResult(observation port.ProcessObservation, err error) (handoff.Proc
 	return handoff.ProcessUnknown, port.UpdaterFail(true)
 }
 
-func newClosedAdmission(files helperroutes.Files, lease *os.File, r port.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
-	probe, err := processprobe.New(int(r.PID))
+func newClosedAdmission(files route.Files, lease *os.File, r port.HelperRequest, expected []byte, until time.Time) (port.UpdaterAdmission, error) {
+	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
 	}
-	slot, err := slotbinding.NewVerifier(files.Operation, slotbinding.Identity(files.OperationIdentity), expected, until)
+	slot, err := slot.NewVerifier(files.Operation, slot.Identity(files.OperationIdentity), expected, until)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (a *closedAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
 		return port.UpdaterFail(false)
 	}
-	lease, err := helperlocks.AcquireUpdate(ctx, helperlocks.Directory{File: a.files.Update, Identity: helperlocks.Identity(a.files.UpdateIdentity)}, a.until)
+	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
 	return err
 }
@@ -133,21 +133,21 @@ const (
 // liveAdmission is the live custody proof (port.UpdaterLiveAdmission).
 type liveAdmission struct {
 	quitNote          string
-	files             helperroutes.Files
+	files             route.Files
 	until             time.Time
 	live              *handoff.Live
-	slot              *slotbinding.Verifier
-	update, promotion *helperlocks.Lease
+	slot              *slot.Verifier
+	update, promotion *lock.Lease
 	probeJoin         func() error // Original observer only; no replacement observation.
 	phase             atomic.Int32
 }
 
-func newLiveAdmission(files helperroutes.Files, r port.HelperRequest, expected []byte, until time.Time, waits port.UpdaterWaits) (port.UpdaterLiveAdmission, error) {
-	probe, err := processprobe.New(int(r.PID))
+func newLiveAdmission(files route.Files, r port.HelperRequest, expected []byte, until time.Time, waits port.UpdaterWaits) (port.UpdaterLiveAdmission, error) {
+	probe, err := probe.New(int(r.PID))
 	if err != nil {
 		return nil, err
 	}
-	slot, err := slotbinding.NewVerifier(files.Operation, slotbinding.Identity(files.OperationIdentity), expected, until)
+	slot, err := slot.NewVerifier(files.Operation, slot.Identity(files.OperationIdentity), expected, until)
 	if err != nil {
 		return nil, ctorFail(err, probe)
 	}
@@ -165,7 +165,7 @@ func newLiveAdmission(files helperroutes.Files, r port.HelperRequest, expected [
 // ctorFail joins the original observation after a failed constructor. A clean
 // constructor error stays direct when that observation also ended cleanly, so
 // its classification survives; any Join failure makes it unknown.
-func ctorFail(err error, probe *processprobe.Probe) error {
+func ctorFail(err error, probe *probe.Probe) error {
 	if joined := probe.Join(); joined != nil {
 		return port.UpdaterJoin(false, err, joined)
 	}
@@ -212,7 +212,7 @@ func (a *liveAdmission) AcquireUpdate(ctx context.Context) error {
 	if a.update != nil {
 		return port.UpdaterFail(false)
 	}
-	lease, err := helperlocks.AcquireUpdate(ctx, helperlocks.Directory{File: a.files.Update, Identity: helperlocks.Identity(a.files.UpdateIdentity)}, a.until)
+	lease, err := lock.AcquireUpdate(ctx, lock.Directory{File: a.files.Update, Identity: lock.Identity(a.files.UpdateIdentity)}, a.until)
 	a.update = lease
 	return err
 }
@@ -246,7 +246,7 @@ func (a *liveAdmission) Quit(ctx context.Context) error {
 	if a.phase.Load() != phaseMarked || a.promotion != nil {
 		return port.UpdaterFail(false)
 	}
-	lease, err := helperlocks.AcquirePromotion(ctx, helperlocks.Directory{File: a.files.State, Identity: helperlocks.Identity(a.files.StateIdentity)}, a.until)
+	lease, err := lock.AcquirePromotion(ctx, lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}, a.until)
 	a.promotion = lease
 	if err != nil {
 		return err

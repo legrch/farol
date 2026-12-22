@@ -1,4 +1,4 @@
-package release
+package domain
 
 // Build is measured accepted bundle identity, never a version-label-only claim.
 type Build struct {

@@ -3,7 +3,7 @@
 The desktop selects the Go apply/recovery/rollback helper entries; the retained
 `resources/native/update_helper.py` is no longer dispatched. Its `rename_checked`
 and `exchange_checked` operations have a Go primitive in
-`modules/release/infra/native/installmove`, composed by those entries. This primitive moves directory
+`modules/release/infra/native/move`, composed by those entries. This primitive moves directory
 entries; it owns no update policy, durable journal, admission lease, recovery,
 installation or relaunch decision; those stay with the Release owners that the
 helper entries compose.
@@ -72,7 +72,7 @@ native and installed qualification remain explicit gates.
 ## Private launch tree copying (removed)
 
 `infra/native/installcopy`, the descriptor-relative private launch image copy,
-and the `installmove.PrepareCapturePublication` rename role that published its
+and the `move.PrepareCapturePublication` rename role that published its
 `.launch-capture-*` tree as `launch-Farol.app` were removed on 2026-11-13. Neither
 had a production caller: the selected Go helper relaunches only the permanent
 `Farol.app` slot, and the desktop no longer dispatches the Python helper, the

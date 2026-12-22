@@ -103,7 +103,7 @@ copy only in its package name. The single extractor is the nested module's
 migration with fresh attestation. The transfer and its provenance record remain
 in Git history.
 
-`infra/repos/records` decodes existing current-alpha update journal, retained,
+`infra/repos/codec` decodes existing current-alpha update journal, retained,
 receipt, restore, download and rejected-target records; only the existing helper
 journal has an encoder. All 77 independent record vectors agree with the frozen
 TS closed schemas plus exact operation binding. Parsing/encoding does not read a

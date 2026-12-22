@@ -24,16 +24,16 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	"github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	"github.com/legrch/farol/modules/release/infra/native/identity"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/modules/release/infra/repos/journal"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
 	"github.com/legrch/farol/modules/release/infra/repos/rejection"
 	"golang.org/x/sys/unix"
 )
@@ -93,7 +93,7 @@ func requireNativeRename(t *testing.T, err error) {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{apps: filepath.Join(t.TempDir(), "Applications"), operation: filepath.Join(t.TempDir(), "operation"), routes: func(c context.Context) error { return c.Err() }}
-	open := func(path string) (*os.File, helperroutes.Identity) {
+	open := func(path string) (*os.File, route.Identity) {
 		must(t, os.Mkdir(path, 0700))
 		p, err := os.Open(path)
 		must(t, err)
@@ -108,14 +108,14 @@ func newFixture(t *testing.T) *fixture {
 		must(t, raw.Control(func(fd uintptr) { err = unix.Fstat(int(fd), &s) }))
 		must(t, err)
 		i := snapshot(entryState{present: true, stat: s}).Identity
-		return p, helperroutes.Identity{Device: i.Device, Inode: i.Inode}
+		return p, route.Identity{Device: i.Device, Inode: i.Inode}
 	}
 	app, ai := open(f.apps)
 	op, oi := open(f.operation)
 	r := port.HelperRequest{OperationID: strings.Repeat("e", 32), Source: port.HelperBuild{Digest: strings.Repeat("a", 64), Version: "1.2.3-preview.4", BuildID: strings.Repeat("a", 64)}, Target: port.HelperBuild{Digest: strings.Repeat("c", 64), Version: "1.2.4-preview.4", BuildID: strings.Repeat("d", 64)}}
 	v := release.Journal{Operation: operation(r), Phase: "prepared"}
 	f.journal = &testJournal{view: port.JournalView{Value: &v, Revision: strings.Repeat("a", 64)}}
-	f.config = Config{Request: r, Journal: f.journal, Files: helperroutes.Files{Applications: app, ApplicationsIdentity: ai, Operation: op, OperationIdentity: oi}, Until: time.Now().Add(time.Minute), Reverify: func(c context.Context, got port.HelperRequest) error {
+	f.config = Config{Request: r, Journal: f.journal, Files: route.Files{Applications: app, ApplicationsIdentity: ai, Operation: op, OperationIdentity: oi}, Until: time.Now().Add(time.Minute), Reverify: func(c context.Context, got port.HelperRequest) error {
 		if got.OperationID != r.OperationID {
 			return errors.New("request mismatch")
 		}
@@ -355,7 +355,7 @@ func treeFixture(t *testing.T, f *fixture) {
 	base := filepath.Join(f.apps, "Farol.app")
 	must(t, os.MkdirAll(filepath.Join(base, "Contents/Resources/app"), 0700))
 	for _, p := range []struct{ from, to string }{{"oracle.xml", "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
-		data, err := os.ReadFile(filepath.Join("..", "appidentity", "testdata", p.from))
+		data, err := os.ReadFile(filepath.Join("..", "identity", "testdata", p.from))
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(base, p.to), data, 0600))
 	}
@@ -465,7 +465,7 @@ type compositionFixture struct {
 	config     Config
 }
 
-func compositionIdentity(t *testing.T, file *os.File) helperroutes.Identity {
+func compositionIdentity(t *testing.T, file *os.File) route.Identity {
 	t.Helper()
 	var state unix.Stat_t
 	raw, err := file.SyscallConn()
@@ -473,7 +473,7 @@ func compositionIdentity(t *testing.T, file *os.File) helperroutes.Identity {
 	must(t, raw.Control(func(fd uintptr) { err = unix.Fstat(int(fd), &state) }))
 	must(t, err)
 	id := snapshot(entryState{present: true, stat: state}).Identity
-	return helperroutes.Identity{Device: id.Device, Inode: id.Inode}
+	return route.Identity{Device: id.Device, Inode: id.Inode}
 }
 
 func newCompositionFixture(t *testing.T) *compositionFixture {
@@ -510,7 +510,7 @@ func newCompositionFixtureAt(t *testing.T, directory string, canonicalHome ...bo
 		Device: oi.Device, Inode: oi.Inode, ParentDevice: pi.Device, ParentInode: pi.Inode}}
 	f := &compositionFixture{root: root, path: path, owner: owner}
 	f.repo = f.open(t)
-	f.config = Config{Request: request, Files: helperroutes.Files{
+	f.config = Config{Request: request, Files: route.Files{
 		Applications: app, ApplicationsIdentity: ai, Operation: op, OperationIdentity: oi},
 		Journal: f.repo, Until: time.Now().Add(time.Minute), Reverify: owner.reverify,
 		verifyExecutables: func(context.Context, time.Time, string) error { return nil },
@@ -529,17 +529,17 @@ func (f *compositionFixture) with(ctx context.Context, fn func(port.HelperRecove
 	// This private route seam grants only symbolic authority to disposable files.
 	return with(ctx, f.config, func(ctx context.Context) error { return ctx.Err() }, fn)
 }
-func (f *compositionFixture) record(phase string) records.Journal {
+func (f *compositionFixture) record(phase string) codec.Journal {
 	r := f.owner.request
-	build := func(b port.HelperBuild) records.Build {
-		return records.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
+	build := func(b port.HelperBuild) codec.Build {
+		return codec.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
-	return records.Journal{Schema: "farol.installed-update-journal/1", Operation: records.Operation{
+	return codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{
 		ID: r.OperationID, Source: build(r.Source), Target: build(r.Target)}, Phase: phase}
 }
 func (f *compositionFixture) encoded(t *testing.T, phase string) []byte {
 	t.Helper()
-	data, err := records.EncodeJournal(f.record(phase))
+	data, err := codec.EncodeJournal(f.record(phase))
 	must(t, err)
 	return data
 }
@@ -551,7 +551,7 @@ func (f *compositionFixture) physical(t *testing.T, repo *journal.Repo, phase st
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(f.path, "journal.json"))
 	must(t, err)
-	decoded, err := records.DecodeJournal(data, f.record(phase).Operation)
+	decoded, err := codec.DecodeJournal(data, f.record(phase).Operation)
 	must(t, err)
 	if decoded.Domain() != f.record(phase).Domain() {
 		t.Fatal("physical decoded phase or operation differs")
@@ -703,18 +703,18 @@ func TestCompositionJournalBoundsAndRefusals(t *testing.T) {
 				size := 8192
 				if kind == "8193" {
 					size++
-					cause = records.Oversized
+					cause = codec.Oversized
 				}
 				data = append(data, bytes.Repeat([]byte(" "), size-len(data))...)
 			case "invalid":
-				data, cause = []byte("{invalid journal"), records.Invalid
+				data, cause = []byte("{invalid journal"), codec.Invalid
 			case "crossed":
 				crossed := f.record("prepared")
 				crossed.ID = strings.Repeat("f", 32)
 				var err error
-				data, err = records.EncodeJournal(crossed)
+				data, err = codec.EncodeJournal(crossed)
 				must(t, err)
-				code, cause = "journal_mismatch", records.BindingMismatch
+				code, cause = "journal_mismatch", codec.BindingMismatch
 			case "opaque-closed":
 				must(t, f.repo.Close())
 				code, internal, cause = "internal", true, port.JournalClosed
@@ -836,7 +836,7 @@ func TestCompositionPostCASFenceRefusalRetainsUnknown(t *testing.T) {
 			f.put(t, f.encoded(t, "prepared"))
 			var cause error = &port.HelperRecoveryFailure{Code: "route_changed", Phase: "refused"}
 			if kind == "route-refusal" {
-				cause = &helperroutes.Error{Code: helperroutes.CodeChanged}
+				cause = &route.Error{Code: route.CodeChanged}
 			}
 			if kind == "opaque" {
 				cause = errors.Join(cause, errors.New("private fence failure"))
@@ -987,7 +987,7 @@ func writeLifecycleVector(t *testing.T, root, plist, exe string) {
 	t.Helper()
 	must(t, os.MkdirAll(filepath.Join(root, "Contents/Resources/app"), 0700))
 	for _, document := range []struct{ from, to string }{{plist, "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
-		data, err := os.ReadFile(filepath.Join("..", "appidentity", "testdata", document.from))
+		data, err := os.ReadFile(filepath.Join("..", "identity", "testdata", document.from))
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(root, document.to), data, 0600))
 	}
@@ -1091,7 +1091,7 @@ func newLifecycleFixtureWithExecutable(t *testing.T, base *compositionFixture, e
 	writeLifecycleVector(t, stage, "oracle.bplist", exe)
 	stageFile := lifecycleOpen(t, stage)
 	stageID := compositionIdentity(t, stageFile)
-	stageVerifier, err := apptree.New(f.config.Files.Operation, stageFile, "staged.app", apptree.Expected{TreeSHA256: request.Target.Digest, Version: request.Target.Version, BuildID: request.Target.BuildID}, appidentity.Verify)
+	stageVerifier, err := tree.New(f.config.Files.Operation, stageFile, "staged.app", tree.Expected{TreeSHA256: request.Target.Digest, Version: request.Target.Version, BuildID: request.Target.BuildID}, identity.Verify)
 	must(t, err)
 	_, err = stageVerifier.Verify(context.Background())
 	must(t, err)
@@ -1146,14 +1146,14 @@ func (f *lifecycleFixture) recover(t *testing.T) (phase string, err error) {
 	t.Helper()
 	wire := f.input(t, "recover")
 	err = installScope(f.compositionFixture, context.Background(), func(native port.HelperInstallationRuntime) error {
-		s, err := helperrecovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
+		s, err := recovery.Bind(context.Background(), wire, inputapp.NewRequests(inputnative.JSONDecoder{}), native)
 		if err != nil {
 			return err
 		}
-		if _, err := s.Inspect(context.Background(), helperrecovery.InspectQuery{}); err != nil {
+		if _, err := s.Inspect(context.Background(), recovery.InspectQuery{}); err != nil {
 			return err
 		}
-		result, err := s.Reconcile(context.Background(), helperrecovery.ReconcileCommand{})
+		result, err := s.Reconcile(context.Background(), recovery.ReconcileCommand{})
 		if err != nil {
 			return err
 		}
@@ -1265,7 +1265,7 @@ func (f *lifecycleFixture) diskPhase(t *testing.T) string {
 		return ""
 	}
 	must(t, err)
-	value, err := records.DecodeJournal(data, f.record("prepared").Operation)
+	value, err := codec.DecodeJournal(data, f.record("prepared").Operation)
 	must(t, err)
 	return value.Phase
 }
@@ -1274,7 +1274,7 @@ func (f *lifecycleFixture) rejected(t *testing.T) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(f.path, "rejected-target.json"))
 	must(t, err)
-	value, err := records.DecodeRejectedTarget(data, f.record("rolled_back").Operation)
+	value, err := codec.DecodeRejectedTarget(data, f.record("rolled_back").Operation)
 	must(t, err)
 	if value.Device != f.targetID.Device || value.Inode != f.targetID.Inode {
 		t.Fatal("rejected record lost original target inode")
@@ -1575,7 +1575,7 @@ func TestMilestoneCompositionRefusesWithoutFreshReadiness(t *testing.T) {
 	})
 }
 
-// The exported entry uses the live helperroutes borrow, which raw test
+// The exported entry uses the live route borrow, which raw test
 // descriptors cannot satisfy; it also refuses a nil callback or rejection owner.
 func TestWithAdmittedInstallationRefusesWithoutRealRoutesOrOwners(t *testing.T) {
 	f := newLifecycleFixture(t)
@@ -1648,14 +1648,14 @@ func TestMilestoneCompositionChangedStagedContentIsACleanRefusal(t *testing.T) {
 // never measure, build or open (Python update_helper.py:1388).
 
 // recoverPolicies is the adapter of the original recovery owner, as
-// helperrecovery.Policies composes it for the updater.
+// recovery.Policies composes it for the updater.
 type recoverPolicies struct{}
 
 func (recoverPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
-	return helperrecovery.Policies{}.Observe(ctx, r, o)
+	return recovery.Policies{}.Observe(ctx, r, o)
 }
 func (recoverPolicies) Bind(ctx context.Context, r port.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
-	return helperrecovery.Policies{}.Bind(ctx, r, n)
+	return recovery.Policies{}.Bind(ctx, r, n)
 }
 
 // stage constructs a journal/tree state through the runtime's own effects.
@@ -1857,7 +1857,7 @@ func TestMilestoneRecoverSecondReconcileIsAttemptUnknown(t *testing.T) {
 			t.Fatal("first reconcile", phase, describe(err))
 		}
 		again, err := service.Reconcile(context.Background())
-		var failure *helperrecovery.Failure
+		var failure *recovery.Failure
 		if again != "" || !errors.As(err, &failure) || failure.Code != "recovery_attempt_unknown" || !failure.Uncertain {
 			t.Fatal("a second reconcile was not an unknown attempt", again, err)
 		}
@@ -1877,7 +1877,7 @@ func TestMilestoneRecoverRelaunchUnrecognisedPairRefusesAtReadiness(t *testing.T
 	before := compositionSnapshot(t, f.root)
 	_, ready, err := f.recoverMilestone(t, recoverPolicies{})
 	var failure *executionapp.Failure
-	var recovery *helperrecovery.Failure
+	var recovery *recovery.Failure
 	if ready != nil || err == nil || !errors.As(err, &failure) && !errors.As(err, &recovery) {
 		t.Fatal("an unrecognised pair was inspected as ready", ready, describe(err))
 	}
@@ -1920,7 +1920,7 @@ func TestMilestoneRecoverRelaunchWithoutAPolicyRefusesAtReadiness(t *testing.T) 
 // helper.
 //
 // The shared-install path cannot run end to end here: its Applications parent
-// must be root-owned (installmove.SharedApplicationsParent requires uid 0), so
+// must be root-owned (move.SharedApplicationsParent requires uid 0), so
 // a non-root run cannot even apply into it. Canonical slot binding is covered
 // by launchBound with synthetic paths.
 
@@ -1996,7 +1996,7 @@ func newRelaunchLifecycle(t *testing.T, exe string, open func(*relaunchLifecycle
 		f.builds++
 		f.atBuild = append(f.atBuild, f.diskPhase(t))
 		app := f.app
-		hint, err := helperprotocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{
+		hint, err := protocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{
 			OperationID: f.config.Request.OperationID, Action: f.config.Request.Action, Phase: "completed",
 			BuildID: f.config.Request.Target.BuildID, Helper: self,
 		})
@@ -2584,7 +2584,7 @@ func writeBundle(t *testing.T, path, exe string) {
 		must(t, os.MkdirAll(filepath.Join(path, dir), 0700))
 	}
 	for _, document := range []struct{ from, to string }{{"oracle.xml", "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
-		data, err := os.ReadFile(filepath.Join("..", "appidentity", "testdata", document.from))
+		data, err := os.ReadFile(filepath.Join("..", "identity", "testdata", document.from))
 		must(t, err)
 		must(t, os.WriteFile(filepath.Join(path, document.to), data, 0600))
 	}
@@ -2633,7 +2633,7 @@ func newRelaunchFixture(t *testing.T, open openFunc, exe string) *relaunchFixtur
 		self: port.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "scratch-" + hex.EncodeToString(nonce)}}
 	f.config.MeasureSelf = func(context.Context, time.Time) (port.HelperSelfIdentity, error) { return rf.self, nil }
 	f.config.RelaunchArguments = func(_ context.Context, self port.HelperSelfIdentity) ([]string, error) {
-		hint, err := helperprotocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{OperationID: request.OperationID, Action: request.Action, Phase: "completed", BuildID: request.Target.BuildID, Helper: self})
+		hint, err := protocol.JSONCodec{}.Relaunch(port.HelperRelaunchHint{OperationID: request.OperationID, Action: request.Action, Phase: "completed", BuildID: request.Target.BuildID, Helper: self})
 		if err != nil {
 			return nil, err
 		}

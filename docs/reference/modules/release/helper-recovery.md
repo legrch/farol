@@ -1,6 +1,6 @@
 # Go installed-helper recovery policy
 
-`app/services/helperrecovery` prepares the existing helper's `inspect_recovery`
+`app/services/recovery` prepares the existing helper's `inspect_recovery`
 and `reconcile` behavior in Go. The desktop now selects the Go helpers: its
 updater spawns the attested `farol-backend` in `run-closed-release-helper` or
 `run-live-release-helper` mode and never falls back to
@@ -19,7 +19,7 @@ validation and an observed pair grant no effect authority.
 
 ## Native port implementation
 
-`infra/native/execution.With` implements the runtime port inside one active `helperroutes.WithFiles` borrow. Composition supplies the same parsed request, the existing operation journal, its original absolute deadline, and the existing owner's lease/slot/admission and retained-unknown callbacks. Raw descriptors or request fields do not replace the live borrow. This adapter opens no route, acquires no lease, creates no second journal and selects no CLI route.
+`infra/native/execution.With` implements the runtime port inside one active `route.WithFiles` borrow. Composition supplies the same parsed request, the existing operation journal, its original absolute deadline, and the existing owner's lease/slot/admission and retained-unknown callbacks. Raw descriptors or request fields do not replace the live borrow. This adapter opens no route, acquires no lease, creates no second journal and selects no CLI route.
 
 The adapter observes the five fixed names with no-follow descriptor-relative queries and checks a complete second scan. Only `ENOENT` proves absence. Sequential mutation-sensitive scans are not an atomic namespace snapshot. `rejected-target.json` is a record-presence observation, never an app-tree or namespace-effect operand. App-tree checks compose the existing physical verifier with the pure identity policy. A negative match requires an inspected original verification refusal; opaque, cleanup, native and cancellation failures remain errors. Namespace effects delegate to the existing one-attempt rename/exchange primitive under the owner's fence.
 
@@ -82,7 +82,7 @@ Explicit rollback accepts only verified/completed/launch_requested with an exact
 
 ## Inherited-role process fixture
 
-`helperchannels.TestProcessCompositionInheritedHandshake` starts a fresh Go test
+`channel.TestProcessCompositionInheritedHandshake` starts a fresh Go test
 executable with explicit `os/exec.ExtraFiles`: request fd3, ACK fd4, BORROWED
 regular lease fd5, and continuation fd6. This is a declared fixture ABI matching
 the launcher role layout, not production role authentication or the production helper
@@ -234,8 +234,8 @@ and before any handoff frame, a refusal emits ONE `refused` handoff frame
 quit. `modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
-`handoff.Failure`/`Code`, `slotbinding.VerificationFailure`, `helperroutes.Error`,
-`helperlocks.Failure`, `helperinput`/`helperprotocol` failures, `processwait.Failure`)
+`handoff.Failure`/`Code`, `slot.VerificationFailure`, `route.Error`,
+`lock.Failure`, `input`/`protocol` failures, `wait.Failure`)
 with a well-formed phase and code, and no uncertainty retained before the
 judgement. Readiness cannot rely on its scopes' error chain, which they re-wrap
 as internal, so the updater's `ready` (`readiness.go`) records the clean `Milestone.Inspect` refusal
@@ -268,7 +268,7 @@ request without an install location refuse before any IO.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
-identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `helperrecovery.Policies` adapts `helperrecovery.ObserveCaptured`
+identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `recovery.Policies` adapts `recovery.ObserveCaptured`
 and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper attaches it
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
 helper still refuses recover. A recovery relaunches only when it settled `verified`
@@ -340,7 +340,7 @@ package/OTA acceptance or Python retirement.
 The `execution.NewMilestone` library, used by both selected entries, composes the original apply,
 recovery and rollback policies over one independently copied request from the
 original parser/protocol owner. `execution.NewCaptured` and
-`helperrecovery.NewCaptured` use those captured values without reparsing the wire.
+`recovery.NewCaptured` use those captured values without reparsing the wire.
 Copies of a milestone share one consumed execution attempt, including missing
 readiness, cancellation and concurrent calls. The independently parsing `Bind`
 entries retain their existing behavior.
@@ -365,7 +365,7 @@ offline recover; live recovery delegates its preflight to the original recovery
 policy.
 
 `HelperRecoveryPolicies` is the installation consumer's port. Trusted composition
-must adapt `helperrecovery.ObserveCaptured` and `helperrecovery.NewCaptured` to
+must adapt `recovery.ObserveCaptured` and `recovery.NewCaptured` to
 `Observe` and `Bind`; pure application services import no sibling service. The
 observation-only recovery service cannot reconcile. Missing required policies or
 native dependencies refuse; no substitute recovery engine or runtime is created.

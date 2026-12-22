@@ -1035,36 +1035,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "modules/release/app/services/helperprotocol/slotbinding.go",
-      "detail": "File name outside the admitted vocabulary: slotbinding"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/desktop/darwin.go",
-      "detail": "File name outside the admitted vocabulary: darwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/desktop/other.go",
-      "detail": "File name outside the admitted vocabulary: other"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/process/signatures.go",
-      "detail": "File name outside the admitted vocabulary: signatures"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/processprobe/native.go",
-      "detail": "File name outside the admitted vocabulary: native"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "modules/release/infra/native/processprobe/other.go",
-      "detail": "File name outside the admitted vocabulary: other"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "modules/task/app/port/currentsettings.go",
       "detail": "File name outside the admitted vocabulary: currentsettings"
     },
@@ -1354,11 +1324,6 @@
       "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
     },
     {
-      "code": "GO_PACKAGE_DIR",
-      "file": "modules/release/domain",
-      "detail": "Package clause release must equal domain"
-    },
-    {
       "code": "GO_PACKAGE_NAME",
       "file": "cmd/faroldevcontrol",
       "detail": "Package name outside the admitted vocabulary: faroldevcontrol"
@@ -1437,86 +1402,6 @@
       "code": "GO_PACKAGE_NAME",
       "file": "modules/computer/app/services/settingsdelivery",
       "detail": "Package name outside the admitted vocabulary: settingsdelivery"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/app/services/helperinput",
-      "detail": "Package name outside the admitted vocabulary: helperinput"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/app/services/helperprotocol",
-      "detail": "Package name outside the admitted vocabulary: helperprotocol"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/app/services/helperrecovery",
-      "detail": "Package name outside the admitted vocabulary: helperrecovery"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/app/services/processwait",
-      "detail": "Package name outside the admitted vocabulary: processwait"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/app/services/slotbinding",
-      "detail": "Package name outside the admitted vocabulary: slotbinding"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/appidentity",
-      "detail": "Package name outside the admitted vocabulary: appidentity"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/apptree",
-      "detail": "Package name outside the admitted vocabulary: apptree"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/helperchannels",
-      "detail": "Package name outside the admitted vocabulary: helperchannels"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/helperinput",
-      "detail": "Package name outside the admitted vocabulary: helperinput"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/helperlocks",
-      "detail": "Package name outside the admitted vocabulary: helperlocks"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/helperprotocol",
-      "detail": "Package name outside the admitted vocabulary: helperprotocol"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/helperroutes",
-      "detail": "Package name outside the admitted vocabulary: helperroutes"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/installmove",
-      "detail": "Package name outside the admitted vocabulary: installmove"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/processprobe",
-      "detail": "Package name outside the admitted vocabulary: processprobe"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/native/slotbinding",
-      "detail": "Package name outside the admitted vocabulary: slotbinding"
-    },
-    {
-      "code": "GO_PACKAGE_NAME",
-      "file": "modules/release/infra/repos/records",
-      "detail": "Package name outside the admitted vocabulary: records"
     },
     {
       "code": "GO_PACKAGE_NAME",
@@ -1730,16 +1615,6 @@
     },
     {
       "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/desktop/other.go",
-      "detail": "Behavior without other_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/release/infra/native/processprobe/other.go",
-      "detail": "Behavior without other_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
       "file": "modules/task/app/port/claude.go",
       "detail": "Behavior without claude_test.go"
     },
@@ -1762,21 +1637,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/task/infra/modelpolicy/digest.go",
       "detail": "Behavior without digest_test.go"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "gen/desktop/v1/browser_test.go",
-      "detail": "No browser.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "gen/desktop/v1/chatstart_test.go",
-      "detail": "No chatstart.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "gen/desktop/v1/history_test.go",
-      "detail": "No history.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",
@@ -1957,11 +1817,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "modules/computer/infra/repos/access/publicationnative_test.go",
       "detail": "No publicationnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "modules/release/infra/native/helperchannels/partiallinux_test.go",
-      "detail": "No partiallinux.go beside this test"
     },
     {
       "code": "GO_TEST_ORPHAN",

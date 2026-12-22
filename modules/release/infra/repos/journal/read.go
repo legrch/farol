@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"github.com/legrch/farol/pkg/limit"
 )
 
@@ -37,7 +37,7 @@ func (r *Repo) Read(ctx context.Context) (*port.JournalView, error) {
 // read is descriptor-relative and called under the borrowed serialization gate.
 // Reading an unknown write's physical bytes does not clear retained uncertainty.
 func (r *Repo) read() (*observation, error) {
-	return r.readWithOptions(readOptions{maxBytes: records.MaxRecordBytes})
+	return r.readWithOptions(readOptions{maxBytes: codec.MaxRecordBytes})
 }
 
 type readOptions struct {
@@ -96,10 +96,10 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 	}
 	before, ok := metadata(named)
 	if !ok || !privateFile(named, before) {
-		return nil, records.Invalid
+		return nil, codec.Invalid
 	}
 	if before.Size > int64(options.maxBytes) {
-		return nil, records.Oversized
+		return nil, codec.Oversized
 	}
 	if err := r.checkpoint("read-open"); err != nil {
 		return nil, port.JournalChanged
@@ -180,7 +180,7 @@ func (r *Repo) readWithOptions(options readOptions) (observed *observation, resu
 	if err := options.check(); err != nil {
 		return nil, err
 	}
-	decoded, err := records.DecodeJournal(data, record(release.Journal{Operation: r.operation}).Operation)
+	decoded, err := codec.DecodeJournal(data, record(release.Journal{Operation: r.operation}).Operation)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func (r *Repo) readHelper(ctx context.Context, query func(readOptions) (*observa
 			return nil, journalFailure(port.JournalUnproven, err)
 		}
 	}
-	observed, err := query(readOptions{maxBytes: records.MaxHelperRecordBytes, bound: bound})
+	observed, err := query(readOptions{maxBytes: codec.MaxHelperRecordBytes, bound: bound})
 	if err != nil {
 		return nil, err
 	}

@@ -201,11 +201,11 @@ async function fixture(
     path.join(root, "boot/application.go"),
     'args[0] == "publish-installed-slot-binding" // inert source capability fixture',
   );
-  await fs.mkdir(path.join(root, "modules/release/app/services/helperinput"), {
+  await fs.mkdir(path.join(root, "modules/release/app/services/input"), {
     recursive: true,
   });
   await fs.writeFile(
-    path.join(root, "modules/release/app/services/helperinput/service.go"),
+    path.join(root, "modules/release/app/services/input/service.go"),
     'r.Schema != "farol.installed-update/1" // inert source capability fixture',
   );
   const manifest = {
@@ -492,6 +492,16 @@ describe("preflight has no native/allocation capability", () => {
     expect(f.counts.allocation).toBe(0);
     expect(f.counts.helper).toBe(0);
     expect(f.counts.electron).toBe(0);
+  });
+  it("checks a target that still carries the helperinput request service", async () => {
+    const f = await pairFixture();
+    const services = path.join(f.target.root, "modules/release/app/services");
+    await fs.rename(
+      path.join(services, "input"),
+      path.join(services, "helperinput"),
+    );
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
   });
   // The publication command: older candidates name it in the boot entry, newer
   // ones in the Release command adapter that boot registers.

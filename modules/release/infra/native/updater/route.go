@@ -4,11 +4,11 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // Files is one borrowed route set (port.UpdaterFiles).
-type Files struct{ Routes helperroutes.Files }
+type Files struct{ Routes route.Files }
 
 var _ port.UpdaterFiles = Files{}
 
@@ -27,23 +27,23 @@ func (f Files) Binding() (port.JournalDirectory, bool) {
 // Log writes one diagnostic record under the borrowed operation directory.
 func (f Files) Log(phase, code string) { write(f.Routes.Operation, phase, code) }
 
-// routes holds one opened helperroutes.Routes (port.UpdaterRoutes).
-type routes struct{ routes *helperroutes.Routes }
+// routes holds one opened route.Routes (port.UpdaterRoutes).
+type routes struct{ routes *route.Routes }
 
 func (r routes) WithFiles(ctx context.Context, fn func(port.UpdaterFiles) error) error {
 	if fn == nil {
 		return r.routes.WithFiles(ctx, nil)
 	}
-	return r.routes.WithFiles(ctx, func(borrowed helperroutes.Files) error { return fn(Files{borrowed}) })
+	return r.routes.WithFiles(ctx, func(borrowed route.Files) error { return fn(Files{borrowed}) })
 }
 
 func (r routes) Close() error { return r.routes.Close() }
 
 // files reads the route set an UpdaterFiles carries; anything else refuses.
-func files(f port.UpdaterFiles) (helperroutes.Files, error) {
+func files(f port.UpdaterFiles) (route.Files, error) {
 	borrowed, ok := f.(Files)
 	if !ok {
-		return helperroutes.Files{}, port.UpdaterFail(false)
+		return route.Files{}, port.UpdaterFail(false)
 	}
 	return borrowed.Routes, nil
 }

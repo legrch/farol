@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 const filename = "journal.json"
@@ -84,7 +84,7 @@ func openRepository(ctx context.Context, directory string, operation release.Ope
 	if gate == nil {
 		return nil, port.JournalInvalid
 	}
-	if _, err := records.EncodeJournal(record(release.Journal{Operation: operation, Phase: "prepared"})); err != nil {
+	if _, err := codec.EncodeJournal(record(release.Journal{Operation: operation, Phase: "prepared"})); err != nil {
 		return nil, err
 	}
 	gate.Lock()
@@ -193,7 +193,7 @@ func privateDirectory(info os.FileInfo, state fileState) bool {
 func privateFile(info os.FileInfo, state fileState) bool {
 	return info.Mode().IsRegular() && state.UID == uint64(os.Geteuid()) && state.Links == 1 &&
 		info.Mode().Perm()&0o077 == 0 && info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) == 0 &&
-		state.Size >= 0 && state.Size <= records.MaxRecordBytes
+		state.Size >= 0 && state.Size <= codec.MaxRecordBytes
 }
 
 func (r *Repo) checkDirectory() error {
@@ -274,17 +274,17 @@ func (r *Repo) closeLocked() error {
 	return r.closeErr
 }
 
-func record(value release.Journal) records.Journal {
-	mapBuild := func(b release.Build) records.Build {
-		return records.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
+func record(value release.Journal) codec.Journal {
+	mapBuild := func(b release.Build) codec.Build {
+		return codec.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
-	return records.Journal{Schema: "farol.installed-update-journal/1", Operation: records.Operation{ID: value.Operation.ID, Source: mapBuild(value.Operation.Source), Target: mapBuild(value.Operation.Target)}, Phase: value.Phase, Note: value.Note}
+	return codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{ID: value.Operation.ID, Source: mapBuild(value.Operation.Source), Target: mapBuild(value.Operation.Target)}, Phase: value.Phase, Note: value.Note}
 }
 
 func (r *Repo) revision(state *fileState, data []byte) string {
 	directory := r.directory
 	h := sha256.New()
-	bound, _ := records.EncodeJournal(record(release.Journal{Operation: r.operation, Phase: "prepared"}))
+	bound, _ := codec.EncodeJournal(record(release.Journal{Operation: r.operation, Phase: "prepared"}))
 	h.Write(bound)
 	h.Write([]byte(strconv.FormatUint(r.ancestorState.Device, 10) + "\n" + strconv.FormatUint(r.ancestorState.Inode, 10) + "\n"))
 	// All fields have fixed numeric encodings or bounded encoded journal bytes.

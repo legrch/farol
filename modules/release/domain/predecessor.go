@@ -1,4 +1,4 @@
-package release
+package domain
 
 import "strings"
 

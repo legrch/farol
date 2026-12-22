@@ -22,11 +22,11 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/processprobe"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/probe"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
 )
@@ -90,7 +90,7 @@ type closedHelperNativeTerminal struct {
 
 // closedHelperNativeWitness reads the per-process descriptor flags of the four
 // inherited roles (numbers only; nothing is closed or reconfigured) and spawns a
-// child with NO ExtraFiles, like processprobe's /bin/ps or a relaunch /usr/bin/open.
+// child with NO ExtraFiles, like probe's /bin/ps or a relaunch /usr/bin/open.
 // Any role that is still inheritable shows up as an open /dev/fd entry.
 func closedHelperNativeWitness(receipt *closedHelperNativeTerminal) error {
 	receipt.RoleFlags = map[int]int{}
@@ -388,7 +388,7 @@ func TestClosedHelperNativeInheritedCustody(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Only the existing bound native observer reads this disposable PID. No scan.
-			probe, err := processprobe.New(predecessor.cmd.Process.Pid)
+			probe, err := probe.New(predecessor.cmd.Process.Pid)
 			var observed port.ProcessObservation
 			if err == nil {
 				observed, err = probe.Observe(context.Background(), time.Now().Add(2*time.Second))
