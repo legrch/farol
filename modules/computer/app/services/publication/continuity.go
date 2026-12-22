@@ -41,7 +41,7 @@ func (s *Service) WithdrawForContinuity(ctx context.Context, cmd WithdrawForCont
 	if s.retiring {
 		return nil, s.unavailable()
 	}
-	current, err := s.continuity(ctx, cmd.Original, journal.WithdrawIntent, cmd.Planned)
+	current, err := s.store.TransitionEffectSnapshot(ctx, cmd.Original, journal.WithdrawIntent, cmd.Planned)
 	if err != nil || !current.ApprovalPresent || ctx.Err() != nil {
 		return nil, s.unavailable()
 	}

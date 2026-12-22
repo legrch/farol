@@ -56,3 +56,19 @@ func (f Fixture) Inactive(fence uint64) bool {
 
 // Revoked reports the root's revocation as the claim set reads it.
 func (f Fixture) Revoked() bool { return f.s.revoked() }
+
+// Known is the live record, nil without one. Tests may read and set its
+// fields as they set the record's fields before it moved.
+func (f Fixture) Known() *Known { return f.s.known }
+
+// SetKnown replaces the live record.
+func (f Fixture) SetKnown(known *Known) { f.s.known = known }
+
+// Renewal is the attached renewal.
+func (f Fixture) Renewal() *Renewal { return f.s.renewal }
+
+// WithRenewalCurrent runs inspect while renewal, or the owner's own
+// publication for nil, is current, as Refresh checks it.
+func (f Fixture) WithRenewalCurrent(ctx context.Context, renewal *Renewal, inspect func() error) error {
+	return f.s.withRenewalCurrent(ctx, renewal, inspect)
+}

@@ -46,6 +46,35 @@ func retainedNativeHistoryRead(t *testing.T, runtime *NativeRuntime, method stri
 	return out
 }
 
+func (p *retainedNativePeer) nextCommand(ctx context.Context, deadline uint64) *wire.BrowserCommand {
+	p.t.Helper()
+	body, err := json.Marshal(wire.BrowserNext{DeadlineMillis: desktop.Decimal(deadline)})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	out, err := p.runtime.browser.Methods()["chat.browser.next"].Handle(ctx, desktop.Request{Body: body})
+	if err != nil || out == nil || out.Status != "ok" {
+		p.t.Fatal("missing browser command", err)
+	}
+	c := decodeChat[wire.BrowserNextResult](p.t, out.Data).Command
+	if c == nil {
+		p.t.Fatal("missing browser command")
+	}
+	return c
+}
+
+func (p *retainedNativePeer) reply(ctx context.Context, c *wire.BrowserCommand, body json.RawMessage) {
+	p.t.Helper()
+	raw, err := json.Marshal(wire.BrowserReply{CommandId: c.CommandId, Kind: c.Kind, Body: body})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	out, err := p.runtime.browser.Methods()["chat.browser.reply"].Handle(ctx, desktop.Request{OperationID: c.CommandId, Body: raw})
+	if err != nil || out == nil || out.Status != "ok" {
+		p.t.Fatalf("browser reply refused: %+v %v", out, err)
+	}
+}
+
 func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -54,10 +83,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 	done := make(chan error, 1)
 	go func() { done <- action(deadline) }()
 	for _, kind := range kinds {
-		c, err := p.runtime.browser.next(ctx, deadline)
-		if err != nil || c == nil {
-			p.t.Fatal("missing browser command", err)
-		}
+		c := p.nextCommand(ctx, deadline)
 		commandKind := kind
 		if kind == "accepted" || kind == "answer-delta" || kind == "completed" || kind == "quiescent" {
 			commandKind = "observe"
@@ -99,9 +125,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 		if err != nil {
 			p.t.Fatal(err)
 		}
-		if err := p.runtime.browser.complete(wire.BrowserReply{CommandId: c.CommandId, Kind: c.Kind, Body: body}); err != nil {
-			p.t.Fatal(err)
-		}
+		p.reply(ctx, c, body)
 	}
 	select {
 	case err := <-done:
@@ -249,7 +273,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 				t.Fatal("historical storage read lost exact result", err)
 			}
 		}
-		if next.browser.queue.State().Issued != 0 || p.sends != 2 {
+		if next.browser.State().Issued != 0 || p.sends != 2 {
 			t.Fatal("storage read launched provider work")
 		}
 		// A further empty retirement must not erase the original stored bytes.

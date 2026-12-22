@@ -2354,7 +2354,9 @@ async function native(selected, inputs, report, save) {
               reviewedPaths: [
                 "boot/settingsmutation.go",
                 "boot/settingsdelivery.go",
-                "boot/settingsstore.go",
+                "modules/computer/desktop/settings/exchange.go",
+                "modules/computer/desktop/settings/polling.go",
+                "modules/computer/desktop/settings/mapping.go",
                 "boot/nativeruntime.go",
                 "boot/nativeretirement.go",
                 "modules/computer/app/services/settingsdelivery/service.go",

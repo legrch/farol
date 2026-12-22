@@ -17,8 +17,10 @@ import (
 	"github.com/legrch/farol/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -86,27 +88,27 @@ func (s *state) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalR
 type clock struct{}
 
 func (clock) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }
-func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply, error) {
+func (s *state) Exchange(ctx context.Context, c browserport.Command) (browserport.Reply, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	switch r := c.(type) {
-	case browser.PrepareCommand:
+	case browserport.PrepareCommand:
 		mode, cid := "home", ""
 		if r.Target.Mode == "owned-saved" {
 			mode, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: browser.Binding{ProviderState: mode, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browser.VerifySendCommand:
-		fact := func(v string) browser.ControlFact {
-			return browser.ControlFact{Value: v, Literal: v, Source: "public-control"}
+		return browserport.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: browserport.Binding{ProviderState: mode, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browserport.VerifySendCommand:
+		fact := func(v string) browserport.ControlFact {
+			return browserport.ControlFact{Value: v, Literal: v, Source: "public-control"}
 		}
-		connector := browser.ControlFact{Source: "unknown"}
+		connector := browserport.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browser.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case browser.SendCommand:
+		return browserport.VerifiedReply{Verification: browserport.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browserport.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case browserport.SendCommand:
 		s.mu.Lock()
 		s.receipt.PhysicalSendAttempts++
 		s.receipt.AcceptedSubmissions++
@@ -115,13 +117,13 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		if lost {
 			return nil, errors.New("fixture_reply_lost_after_accepted_send")
 		}
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browser.ObserveCommand:
+		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browserport.ObserveCommand:
 		s.mu.Lock()
 		s.receipt.Observations++
 		waitForTool := s.receipt.Scenario == "tool" && s.receipt.Commits["resolve-computer"] == 0
 		s.mu.Unlock()
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -132,7 +134,7 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "prefix", "Useful before tool. "
 		case 2:
 			if waitForTool {
-				return browser.ObservedReply{}, nil
+				return browserport.ObservedReply{}, nil
 			}
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "suffix", "Continued after tool."
 		case 3:
@@ -140,9 +142,9 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return browser.ObservedReply{}, nil
+			return browserport.ObservedReply{}, nil
 		}
-		return browser.ObservedReply{Events: []browser.Observation{e}}, nil
+		return browserport.ObservedReply{Events: []browserport.Observation{e}}, nil
 	default:
 		return nil, errors.New("fixture_command_unsupported")
 	}
@@ -153,11 +155,11 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 	}
 	s := newState(scenario)
 	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
-	exchange, err := boot.NewBrowserExchange(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
+	exchange, err := browserdesktop.New(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
 	if err != nil {
 		return nil, nil, err
 	}
-	var browserPort browser.Exchange = s
+	var browserPort browserport.Exchange = s
 	if scenario == "reciprocal" {
 		browserPort = exchange
 	}

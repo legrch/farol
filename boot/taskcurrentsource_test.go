@@ -141,7 +141,7 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 			request := sourcePublicationRequest(t, p, facts)
 			claims, revision := p.ingress.claims().Len(), p.store.revision
 			result, err := p.ingress.Publish(ctx, "refused-source-publish", request)
-			if result != nil || err == nil || p.store.updates != 0 || p.store.revision != revision || p.ingress.publication != nil || p.ingress.rootState().Active() {
+			if result != nil || err == nil || p.store.updates != 0 || p.store.revision != revision || p.ingress.known() != nil || p.ingress.rootState().Active() {
 				t.Fatal("failed derivation published or changed approval", result, err)
 			}
 			if fault != "withdrawn-during-resolve" && p.ingress.claims().Len() != claims {
@@ -184,7 +184,7 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			if _, err := p.ingress.Publish(context.Background(), "absent-source-publish", request); err != nil {
 				t.Fatal(err)
 			}
-			if p.ingress.publication.taskCodex != nil || p.ingress.publication.taskCodexRead != nil || p.store.updates != 2 {
+			if p.ingress.task().codex != nil || p.ingress.task().read != nil || p.store.updates != 2 {
 				t.Fatal("absence retained an old source or exact read")
 			}
 			if _, _, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) {
@@ -206,7 +206,7 @@ func TestTaskCurrentSourceClosedIngressRejectsPositiveLegacySelection(t *testing
 		raw, _ = json.Marshal(body)
 		peer := taskWireTestConnectMethods(t, p.ingress.Methods(), p.f.profile.peer)
 		response := peer.call("computer.authority.publish", "legacy-source-publish", string(raw))
-		if response.Result == nil || response.Result.Status == "ok" || p.store.updates != 0 || p.ingress.publication != nil {
+		if response.Result == nil || response.Result.Status == "ok" || p.store.updates != 0 || p.ingress.known() != nil {
 			t.Fatal("legacy positive source route admitted", field, response)
 		}
 	}

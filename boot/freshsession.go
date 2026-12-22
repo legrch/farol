@@ -32,7 +32,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 			fail := func() (*desktop.Outcome, error) {
 				return &desktop.Outcome{Status: "unknown", Code: "FRESH_SESSION_DRAIN_UNCONFIRMED"}, nil
 			}
-			if r.fresh.verify() != nil || r.closeCodexRead() != nil || r.ingress.freezeForRetirement(ctx) != nil {
+			if r.fresh.Verify() != nil || r.closeCodexRead() != nil || r.ingress.freezeForRetirement(ctx) != nil {
 				return fail()
 			}
 			r.historyAuthority.Close()
@@ -48,7 +48,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 			if r.settingsStore != nil && r.settingsStore.QuiescePolling() != nil {
 				return fail()
 			}
-			if r.fresh.verify() != nil {
+			if r.fresh.Verify() != nil {
 				return fail()
 			}
 			return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{"drained":true}`)}, nil

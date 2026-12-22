@@ -32,7 +32,7 @@ func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJourn
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	var err error
 	s.mutations, err = settingsMutationIngress(s.root, deps)

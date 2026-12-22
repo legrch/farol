@@ -23,6 +23,7 @@ import (
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -227,10 +228,13 @@ func (s *computerConnector) mutationMethods(slot *connectorSlot) map[string]desk
 
 // computerRoot builds the root's publication service over the root's lock
 // instances. Its claim set is the root's one claim set, gated by the root
-// state lock, so a poison and a claim stay one serialized decision.
+// state lock, so a poison and a claim stay one serialized decision. The
+// Store, identity and clock are read from the root when used.
 func computerRoot(root *ComputerIngress) (*publication.Service, error) {
 	return publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: &root.guard.mu, State: &root.mu,
-		Claims: root.claimSet, Status: root.storeStatus, Continuity: root.continuitySnapshot, Unavailable: workspacect.StoreUnavailable})
+		Claims: root.claimSet, Store: rootStore{root: root}, Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
+		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
+		PublicationUnknown: publicationUnknown})
 }
 
 // claimSet builds the root's one claim set over the service's state gate.
@@ -240,10 +244,9 @@ func (s *ComputerIngress) claimSet(state publication.Gate, revoked func() bool) 
 	return publication.ClaimFunc(s.claim), err
 }
 
-// storeStatus reads the Store the root currently holds.
-func (s *ComputerIngress) storeStatus(ctx context.Context) (computerport.ApprovalStatus, error) {
-	status, err := s.store.Status(ctx)
-	return computerport.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}, err
+// publicationIdentity is the root identity a publication belongs to.
+func (s *ComputerIngress) publicationIdentity() computerport.PublicationIdentity {
+	return computerport.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
 // held reads the root state under the gates the caller holds (see
@@ -264,10 +267,20 @@ func (s *ComputerIngress) retiring() bool {
 	return s.held(publication.HeldQuery{Effects: true}).Retiring
 }
 
-// current reads the fence and the uncertainty; the caller holds guard.mu,
-// then mu.
-func (s *ComputerIngress) current() publication.HeldResult {
-	return s.held(publication.HeldQuery{Fence: true, State: true})
+// snapshot copies the record and the uncertainty under mu.
+func (s *ComputerIngress) snapshot() publication.SnapshotResult {
+	out, err := s.root.Snapshot(context.Background(), publication.SnapshotQuery{})
+	if err != nil {
+		return publication.SnapshotResult{}
+	}
+	return *out
+}
+
+// withCurrent runs inspect over the current root state under guard.mu, then
+// mu.
+func (s *ComputerIngress) withCurrent(inspect func(publication.Current) error) error {
+	_, err := s.root.WithCurrent(context.Background(), publication.WithCurrentQuery{Inspect: inspect})
+	return err
 }
 
 // inactive reports whether fence may start a publication or an admission.
