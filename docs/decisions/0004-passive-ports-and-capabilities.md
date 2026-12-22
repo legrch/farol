@@ -211,3 +211,9 @@ The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized o
 concatenated text, or a text stored by an earlier statement. A name that hides
 the stored text or the `errors` package, and a tag-shaped string inside the type
 of a field, can be reported although the code is correct. Rename the variable then.
+
+`GO_CONTRACT_SERVICE` counts a struct as a service or capability when an exported
+function of its package builds it, when it is called a `Service`, or when it has
+exported methods and nothing hands it out. An exported variable or constant
+without a declared type is judged by the first name of its initializer, so a
+value that passes through an unexported one is not seen.
