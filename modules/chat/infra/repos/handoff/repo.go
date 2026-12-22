@@ -11,7 +11,11 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -28,7 +32,7 @@ const maxSteps = 1024
 
 type Root struct {
 	Path     string
-	Identity port.JournalRoot
+	Identity journal.Root
 }
 
 // Roots comes from trusted boot qualification. Chat is the fixed existing
@@ -38,17 +42,17 @@ type Roots struct {
 	Parent, Chat Root
 	// Rules judge every record the store reads or writes. Opening refuses
 	// roots without them.
-	Rules port.HandoffRules
+	Rules capability.HandoffRules
 }
 
 // RootsOf maps a qualified profile and its Chat directory: the profile root is
 // the parent, and both directories have the owner that was qualified for Chat.
-func RootsOf(binding profile.Binding, chat profile.Root, rules port.HandoffRules) Roots {
+func RootsOf(binding profile.Binding, chat profile.Root, rules capability.HandoffRules) Roots {
 	return Roots{
 		Rules:     rules,
 		ProfileID: binding.ProfileID,
-		Parent:    Root{Path: binding.Root, Identity: port.JournalRoot{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
-		Chat:      Root{Path: chat.Path, Identity: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Parent:    Root{Path: binding.Root, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
+		Chat:      Root{Path: chat.Path, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
 	}
 }
 
@@ -111,7 +115,7 @@ type preparation struct {
 	owner    *owner
 	index    int
 	expected [32]byte
-	record   port.HandoffRecord
+	record   handoff.Record
 	raw      []byte
 	// prefix is the digest of the records the step was prepared on.
 	prefix  [32]byte
@@ -119,9 +123,9 @@ type preparation struct {
 	settled bool
 }
 
-var _ port.HandoffStore = (*Repository)(nil)
-var _ port.HandoffPreparation = (*preparation)(nil)
-var _ port.HandoffHistoryStore = (*Repository)(nil)
+var _ repo.HandoffStore = (*Repository)(nil)
+var _ repo.HandoffPreparation = (*preparation)(nil)
+var _ repo.HandoffHistoryStore = (*Repository)(nil)
 
 func New(ctx context.Context, roots Roots) (*Repository, error) {
 	if ctx == nil || ctx.Err() != nil {
@@ -133,7 +137,7 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	}
 	return &Repository{owner: &owner{roots: roots, disk: d}}, nil
 }
-func (s *owner) encode(r port.HandoffRecord) ([]byte, error) {
+func (s *owner) encode(r handoff.Record) ([]byte, error) {
 	if s.roots.Rules.Validate(r) != nil {
 		return nil, fail(Invalid, false)
 	}
@@ -147,13 +151,13 @@ func (s *owner) encode(r port.HandoffRecord) ([]byte, error) {
 	}
 	return raw, nil
 }
-func (s *owner) decode(raw []byte) (port.HandoffRecord, error) {
+func (s *owner) decode(raw []byte) (handoff.Record, error) {
 	if len(raw) == 0 || len(raw) > maxBytes || !utf8.Valid(raw) || !boundedDepth(raw) {
-		return port.HandoffRecord{}, fail(Invalid, false)
+		return handoff.Record{}, fail(Invalid, false)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	var r port.HandoffRecord
+	var r handoff.Record
 	if dec.Decode(&r) != nil || dec.Decode(new(any)) != io.EOF {
 		return r, fail(Invalid, false)
 	}
@@ -185,25 +189,25 @@ func (s *owner) uncertain() error {
 	}
 	return fail(Unknown, true)
 }
-func (s *owner) bound(r port.HandoffRecord) bool {
+func (s *owner) bound(r handoff.Record) bool {
 	b := r.Publication.Binding
 	return b.ProfileID == s.roots.ProfileID && b.ParentRoot == s.roots.Parent.Identity && b.ChatRoot == s.roots.Chat.Identity
 }
-func (s *owner) scan(ctx context.Context) (*port.HandoffHead, int, []port.HandoffRecord, error) {
+func (s *owner) scan(ctx context.Context) (*repo.HandoffHead, int, []handoff.Record, error) {
 	return s.scanEach(ctx, nil)
 }
 
 // scanEach shares the exact Load/Publish fences with read-only projections.
 // The visitor sees validated records, but its output cannot be exposed until
 // the complete chain, including the first missing step's inventory, is known.
-func (s *owner) scanEach(ctx context.Context, visit func(port.HandoffRecord) error) (*port.HandoffHead, int, []port.HandoffRecord, error) {
+func (s *owner) scanEach(ctx context.Context, visit func(handoff.Record) error) (*repo.HandoffHead, int, []handoff.Record, error) {
 	return s.scanFrom(ctx, s.disk.read, visit)
 }
 
 // scanFrom is scanEach over the given step reader.
-func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(port.HandoffRecord) error) (*port.HandoffHead, int, []port.HandoffRecord, error) {
-	head := &port.HandoffHead{}
-	history := []port.HandoffRecord{}
+func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(handoff.Record) error) (*repo.HandoffHead, int, []handoff.Record, error) {
+	head := &repo.HandoffHead{}
+	history := []handoff.Record{}
 	for index := 1; index <= maxSteps+1; index++ {
 		raw, present, err := read(ctx, index)
 		if err != nil || ctx.Err() != nil {
@@ -225,46 +229,46 @@ func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([
 			}
 		}
 		d := sha256.Sum256(raw)
-		copy := port.CopyHandoff(r)
-		head = &port.HandoffHead{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+		copy := handoff.CopyRecord(r)
+		head = &repo.HandoffHead{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 		// Replay checks need only these immutable identity projections. Do not
 		// retain every full retirement payload across the bounded chain scan.
-		history = append(history, port.HandoffRecord{Stage: r.Stage, Publication: r.Publication, Consumption: r.Consumption})
+		history = append(history, handoff.Record{Stage: r.Stage, Publication: r.Publication, Consumption: r.Consumption})
 	}
 	return nil, 0, nil, s.uncertain()
 }
 
 // Called only after record/transition validation. The independently scanned
 // prefix, never a caller's head flag, decides cross-build compatibility.
-func crossesBuild(r port.HandoffRecord) bool {
-	return r.Stage == port.HandoffConsumed && r.Consumption.NextBinding.BuildID != r.Publication.Binding.BuildID
+func crossesBuild(r handoff.Record) bool {
+	return r.Stage == handoff.Consumed && r.Consumption.NextBinding.BuildID != r.Publication.Binding.BuildID
 }
 
 // At cycle boundaries no old origin, host lifetime, child launch, successor
 // attempt or generation may be reused, even after several successful cycles.
-func reused(history []port.HandoffRecord, r port.HandoffRecord) bool {
+func reused(history []handoff.Record, r handoff.Record) bool {
 	for _, old := range history {
-		if r.Stage == port.HandoffCaptured && old.Stage == port.HandoffCaptured {
+		if r.Stage == handoff.Captured && old.Stage == handoff.Captured {
 			a, b := old.Publication, r.Publication
 			if a.HandoffID == b.HandoffID || a.Binding.BackendGeneration == b.Binding.BackendGeneration || a.Binding.HostLifetimeID == b.Binding.HostLifetimeID || a.Binding.ChildLaunchID == b.Binding.ChildLaunchID {
 				return true
 			}
 		}
-		if r.Stage == port.HandoffConsumed {
-			if old.Stage == port.HandoffCaptured && (old.Publication.Binding.HostLifetimeID == r.Consumption.NextBinding.HostLifetimeID || old.Publication.Binding.ChildLaunchID == r.Consumption.NextBinding.ChildLaunchID) {
+		if r.Stage == handoff.Consumed {
+			if old.Stage == handoff.Captured && (old.Publication.Binding.HostLifetimeID == r.Consumption.NextBinding.HostLifetimeID || old.Publication.Binding.ChildLaunchID == r.Consumption.NextBinding.ChildLaunchID) {
 				return true
 			}
-			if old.Stage == port.HandoffCaptured && old.Publication.Binding.BackendGeneration == r.Consumption.Next.BackendGeneration {
+			if old.Stage == handoff.Captured && old.Publication.Binding.BackendGeneration == r.Consumption.Next.BackendGeneration {
 				return true
 			}
-			if old.Stage == port.HandoffConsumed && (old.Consumption.Next.BackendGeneration == r.Consumption.Next.BackendGeneration || old.Consumption.AttemptID == r.Consumption.AttemptID) {
+			if old.Stage == handoff.Consumed && (old.Consumption.Next.BackendGeneration == r.Consumption.Next.BackendGeneration || old.Consumption.AttemptID == r.Consumption.AttemptID) {
 				return true
 			}
 		}
 	}
 	return false
 }
-func (r *Repository) Load(ctx context.Context) (*port.HandoffHead, error) {
+func (r *Repository) Load(ctx context.Context) (*repo.HandoffHead, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -279,15 +283,15 @@ func (r *Repository) Load(ctx context.Context) (*port.HandoffHead, error) {
 }
 
 // follows reports whether r may be the step after the validated prefix.
-func (s *owner) follows(head *port.HandoffHead, history []port.HandoffRecord, r port.HandoffRecord) bool {
+func (s *owner) follows(head *repo.HandoffHead, history []handoff.Record, r handoff.Record) bool {
 	return s.bound(r) && s.roots.Rules.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
 }
 
 // after is the head of record r, encoded as raw, following head.
-func after(head *port.HandoffHead, r port.HandoffRecord, raw []byte) *port.HandoffHead {
-	return &port.HandoffHead{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+func after(head *repo.HandoffHead, r handoff.Record, raw []byte) *repo.HandoffHead {
+	return &repo.HandoffHead{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 }
-func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.HandoffRecord) (*port.HandoffHead, error) {
+func (r *Repository) Publish(ctx context.Context, expected [32]byte, next handoff.Record) (*repo.HandoffHead, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -297,7 +301,7 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	if err := s.check(ctx); err != nil {
 		return nil, err
 	}
-	next = port.CopyHandoff(next)
+	next = handoff.CopyRecord(next)
 	raw, err := s.encode(next)
 	if err != nil || !s.bound(next) {
 		return nil, fail(Invalid, false)
@@ -307,7 +311,7 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 		return nil, err
 	}
 	// A Terminated stage is complete only through Prepare and Finalize.
-	if h.Digest != expected || !s.follows(h, history, next) || index > maxSteps || next.Stage == port.HandoffTerminated {
+	if h.Digest != expected || !s.follows(h, history, next) || index > maxSteps || next.Stage == handoff.Terminated {
 		return nil, fail(Refused, false)
 	}
 	if ctx.Err() != nil {
@@ -326,7 +330,7 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 // Prepare writes a Terminated step's attempt and keeps it open; its commit is
 // written only by Finalize. Until then the repository's own reads, like every
 // other reader, refuse the step as UNKNOWN.
-func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.HandoffRecord) (port.HandoffPreparation, error) {
+func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next handoff.Record) (repo.HandoffPreparation, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -336,9 +340,9 @@ func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.H
 	if err := s.check(ctx); err != nil {
 		return nil, err
 	}
-	next = port.CopyHandoff(next)
+	next = handoff.CopyRecord(next)
 	raw, err := s.encode(next)
-	if err != nil || !s.bound(next) || next.Stage != port.HandoffTerminated {
+	if err != nil || !s.bound(next) || next.Stage != handoff.Terminated {
 		return nil, fail(Invalid, false)
 	}
 	prefix, read := digested(s.disk.read)
@@ -379,7 +383,7 @@ func digested(read func(context.Context, int) ([]byte, bool, error)) (sum func()
 // commit can stay visible after a failed final sync: the caller is still told
 // UNKNOWN and never retries, and a complete matching pair proves only that the
 // host had confirmed the reply.
-func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+func (p *preparation) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
 	if ctx == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -476,14 +480,14 @@ func (r *Repository) Close() error {
 
 // Guard is dedicated policy serialization; it is distinct from the repository
 // IO mutex and from the actual retiring lifecycle owner's gate.
-func (r *Repository) Guard() port.Gate {
+func (r *Repository) Guard() domainowner.Gate {
 	if r == nil || r.owner == nil {
 		return nil
 	}
 	return &r.owner.policyGuard
 }
 
-func (r *Repository) Digest(value port.HandoffRecord) ([32]byte, error) {
+func (r *Repository) Digest(value handoff.Record) ([32]byte, error) {
 	if r == nil || r.owner == nil {
 		return [32]byte{}, fail(Invalid, false)
 	}

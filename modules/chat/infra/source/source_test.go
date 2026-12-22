@@ -7,11 +7,18 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -23,53 +30,53 @@ import (
 // no live credentials, native durability, provider call or shipping is proved.
 type journal struct{ revision uint64 }
 
-func (*journal) OpenFresh(_ context.Context, scope port.JournalScope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: scope, Root: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 1000}}, nil
+func (*journal) OpenFresh(_ context.Context, scope domainjournal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: scope, Root: domainjournal.Root{Device: 1, Inode: 2, OwnerUID: 1000}}, nil
 }
-func (j *journal) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision || w.Revision != j.revision+1 {
 		return nil, errors.New("fixture CAS conflict")
 	}
 	j.revision = w.Revision
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type browser struct {
-	events []port.BrowserObservation
+	events []domainbrowser.Observation
 	sent   int
 }
 
-func (*browser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	state, id := port.ProviderHome, ""
-	if r.Target.Mode == port.OwnedSaved {
-		state, id = port.ProviderBound, r.Target.ConversationID
+func (*browser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	state, id := domainbrowser.ProviderHome, ""
+	if r.Target.Mode == conversation.OwnedSaved {
+		state, id = domainbrowser.ProviderBound, r.Target.ConversationID
 	}
-	return &port.PrepareResponse{Readiness: port.Ready, Saved: state == port.ProviderBound, Binding: port.BrowserBinding{ProviderState: state, ConversationID: id, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}}, nil
+	return &client.PrepareResponse{Readiness: client.Ready, Saved: state == domainbrowser.ProviderBound, Binding: domainbrowser.Binding{ProviderState: state, ConversationID: id, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}}, nil
 }
-func (*browser) VerifySend(r port.VerifySendRequest) (*port.SendVerification, error) {
-	facts := port.SelectionFacts{ObservedAtMillis: 1, Model: port.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: port.FactPublicControl}, Effort: port.ControlFact{Value: r.Requested.Effort, Literal: "Effort", Source: port.FactPublicControl}}
-	return &port.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: facts, IntentDigest: r.IntentDigest, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID}, nil
+func (*browser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+	facts := selection.Facts{ObservedAtMillis: 1, Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, Effort: selection.ControlFact{Value: r.Requested.Effort, Literal: "Effort", Source: selection.FactPublicControl}}
+	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: facts, IntentDigest: r.IntentDigest, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID}, nil
 }
-func (b *browser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *browser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sent++
-	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *browser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
+func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	if r.AfterSequence >= uint64(len(b.events)) {
-		return &port.ObserveResponse{}, nil
+		return &domainbrowser.ObserveResponse{}, nil
 	}
 	e := b.events[r.AfterSequence]
 	e.Binding, e.Sequence = r.Binding, r.AfterSequence+1
-	if e.Kind == port.Accepted && r.Binding.ProviderState == port.ProviderHome {
+	if e.Kind == domainbrowser.Accepted && r.Binding.ProviderState == domainbrowser.ProviderHome {
 		e.ProviderConversationID = "original-provider-conversation"
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{e}}, nil
+	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
-func (*browser) Cancel(r port.CancelRequest) (*port.CancelResponse, error) {
-	return &port.CancelResponse{Binding: r.Binding, Status: port.CancelUnknown}, nil
+func (*browser) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
+	return &client.CancelResponse{Binding: r.Binding, Status: client.CancelUnknown}, nil
 }
-func (*browser) Dispose(r port.DisposeRequest) (*port.DisposeResponse, error) {
-	return &port.DisposeResponse{Lease: r.Lease, Confirmed: true}, nil
+func (*browser) Dispose(r client.DisposeRequest) (*client.DisposeResponse, error) {
+	return &client.DisposeResponse{Lease: r.Lease, Confirmed: true}, nil
 }
 
 type disclosure struct {
@@ -103,16 +110,16 @@ func (d *disclosure) WithCurrent(ctx context.Context, inspect func(budget.Bindin
 type estimate struct{}
 
 func (estimate) EstimateTokens(raw string) (int, error) { return len(raw), nil }
-func inputs() (port.ConversationInput, budget.Binding) {
-	b := port.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn-original-1", OperationID: "operation-original-1", TurnGeneration: 1}
-	s := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	return port.ConversationInput{Binding: b, Selection: s, Required: port.RequiredControls{Model: true, Effort: true}, Prompt: "original user prompt <α>"}, budget.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, AccountID: s.AccountID, Provider: s.Provider, ModelID: s.ModelID, Effort: s.Effort, CapabilityEpoch: "capability-original"}
+func inputs() (capability.ConversationInput, budget.Binding) {
+	b := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn-original-1", OperationID: "operation-original-1", TurnGeneration: 1}
+	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	return capability.ConversationInput{Binding: b, Selection: s, Required: selection.RequiredControls{Model: true, Effort: true}, Prompt: "original user prompt <α>"}, budget.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, AccountID: s.AccountID, Provider: s.Provider, ModelID: s.ModelID, Effort: s.Effort, CapabilityEpoch: "capability-original"}
 }
-func owner(t *testing.T) (*lifecycle.Service, *browser, port.ConversationInput, budget.Binding) {
+func owner(t *testing.T) (*lifecycle.Service, *browser, capability.ConversationInput, budget.Binding) {
 	t.Helper()
 	ctx := context.Background()
 	i, binding := inputs()
-	scope := port.JournalScope{ProfileID: i.Binding.ProfileID, BackendGeneration: i.Binding.BackendGeneration}
+	scope := domainjournal.Scope{ProfileID: i.Binding.ProfileID, BackendGeneration: i.Binding.BackendGeneration}
 	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +131,7 @@ func owner(t *testing.T) (*lifecycle.Service, *browser, port.ConversationInput, 
 	}
 	return s, browser, i, binding
 }
-func complete(t *testing.T, s *lifecycle.Service, b *browser, i port.ConversationInput) (*lifecycle.Conversation, port.ConversationInput) {
+func complete(t *testing.T, s *lifecycle.Service, b *browser, i capability.ConversationInput) (*lifecycle.Conversation, capability.ConversationInput) {
 	t.Helper()
 	ctx := context.Background()
 	c, err := createOn(s, ctx, i)
@@ -134,7 +141,7 @@ func complete(t *testing.T, s *lifecycle.Service, b *browser, i port.Conversatio
 	if _, err = prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	b.events = []port.BrowserObservation{{Kind: port.Accepted, UserTurnID: "provider-user-original"}, {Kind: port.AnswerDelta, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original", SegmentID: "segment-original", Text: "original answer β"}, {Kind: port.Completed, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}, {Kind: port.Quiescent, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}}
+	b.events = []domainbrowser.Observation{{Kind: domainbrowser.Accepted, UserTurnID: "provider-user-original"}, {Kind: domainbrowser.AnswerDelta, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original", SegmentID: "segment-original", Text: "original answer β"}, {Kind: domainbrowser.Completed, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}, {Kind: domainbrowser.Quiescent, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}}
 	if err = c.Send(ctx, 100); err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +393,7 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 	}
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*domainbrowser.Binding, error) {
 	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
 	if r == nil {
 		return nil, err
@@ -394,7 +401,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*por
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -402,7 +409,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err

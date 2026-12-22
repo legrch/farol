@@ -4,8 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	modelselection "github.com/legrch/farol/modules/chat/app/services/selection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 type digesterFixture struct{ inputs int }
@@ -17,8 +18,8 @@ func (d *digesterFixture) Digest([]byte) (string, error) {
 
 func TestModelCatalogueResolvesTheMappedConfiguration(t *testing.T) {
 	low, standard := "low", "standard"
-	policy := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]port.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
-	profiles := []port.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []port.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: port.RequiredControls{Model: true, Effort: true, Mode: true}}}
+	policy := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]client.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
+	profiles := []client.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []client.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}}}
 	digests := &digesterFixture{}
 	catalogue, err := NewModelCatalogues(digests).Read(policy, profiles, nil)
 	if err != nil {
@@ -51,7 +52,7 @@ func TestModelCatalogueResolvesTheMappedConfiguration(t *testing.T) {
 
 func TestModelCatalogueKeepsTheMappingRefusal(t *testing.T) {
 	refused := errors.New("mapping")
-	if got, err := NewModelCatalogues(&digesterFixture{}).Read(port.ModelPolicy{}, nil, refused); got != nil || !errors.Is(err, refused) {
+	if got, err := NewModelCatalogues(&digesterFixture{}).Read(client.ModelPolicy{}, nil, refused); got != nil || !errors.Is(err, refused) {
 		t.Fatal(got, err)
 	}
 	var missing *ModelCatalogue

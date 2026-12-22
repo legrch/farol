@@ -7,7 +7,9 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -21,11 +23,11 @@ type Dependencies struct {
 	OwnerID, ProfileID string
 	// Bound reports that composition still joins this owner, backend and Chat.
 	Bound   func() bool
-	Journal port.ProfileJournal
-	Clients port.ProfileClients
-	Chats   port.ProfileChats
-	Gate    port.ProfileGate
-	Closed  port.ProfileFlag
+	Journal repo.ProfileJournal
+	Clients clientport.ProfileClients
+	Chats   peer.ProfileChats
+	Gate    clientport.ProfileGate
+	Closed  clientport.ProfileFlag
 	// Missing reports an absent port, a typed nil included.
 	Missing func(any) bool
 	// Refuse and Classify express refusals in the composition's vocabulary.
@@ -39,23 +41,23 @@ type Dependencies struct {
 type Service struct {
 	d         Dependencies
 	tasks     map[string]*owned
-	clients   map[port.ProfileClient]string
-	routes    []port.SelectedJournal
+	clients   map[clientport.ProfileClient]string
+	routes    []repo.SelectedJournal
 	read      *slot
 	closeDone chan struct{}
 	closeErr  error
 }
 
 type owned struct {
-	owner     port.ProfileOwner
-	selection port.ProfileSelection
+	owner     repo.ProfileOwner
+	selection clientport.ProfileSelection
 	parent    task.Parent
-	client    port.ProfileClient
-	turns     map[port.CurrentBinding]turn
+	client    clientport.ProfileClient
+	turns     map[task.CurrentBinding]turn
 }
 
 type turn struct {
-	route      port.SelectedJournal
+	route      repo.SelectedJournal
 	authority  authority
 	control    any
 	chatHandle string
@@ -63,7 +65,7 @@ type turn struct {
 
 // New is inert: it opens no journal, client or Chat turn.
 func New(d Dependencies) *Service {
-	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[port.ProfileClient]string), closeDone: make(chan struct{})}
+	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]string), closeDone: make(chan struct{})}
 }
 
 type AvailableQuery struct{}

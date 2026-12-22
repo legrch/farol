@@ -1,12 +1,11 @@
 package lifecycle
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // Reject irrelevant fields as well as crossed route evidence before any IO.
-func apply(q *turn.Queue, fixed port.TurnBinding, c Change) (turn.Snapshot, error) {
+func apply(q *turn.Queue, fixed turn.TurnBinding, c Change) (turn.Snapshot, error) {
 	i := identity(fixed)
 	canonical := Change{Action: c.Action}
 	switch c.Action {

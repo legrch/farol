@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/policy"
 )
 
@@ -73,7 +73,7 @@ func (c RuntimeCatalogue) MarshalJSON() ([]byte, error) {
 
 type CatalogueContract struct{ service *app.Service }
 
-func NewCatalogue(service *app.Service, decoder port.TaskModelCatalogueDecoder) *CatalogueContract {
+func NewCatalogue(service *app.Service, decoder client.TaskModelCatalogueDecoder) *CatalogueContract {
 	return &CatalogueContract{service: app.NewCatalogue(service, decoder)}
 }
 

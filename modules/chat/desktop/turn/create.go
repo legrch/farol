@@ -6,8 +6,8 @@ import (
 	"math"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
@@ -56,8 +56,8 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	}
 	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: input.SessionId, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turn, OperationID: operation, TurnGeneration: 1}
 	var previous *conversation.Handle
-	var owner chatport.AccountOwner
-	var model *consent.Model
+	var owner client.AccountOwner
+	var model capability.CapturedModel
 	if input.PreviousHandle != nil {
 		if account != nil {
 			return nil, errors.New("chat_previous_account_refused")
@@ -80,7 +80,12 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 		if account == nil {
 			handle, err = s.facade.Create(ctx, in)
 		} else {
-			authorize, e := authorization(&account.Approved, binding, in.Selection.AccountID, account.Model)
+			// The start captures a model before it admits; without one no Send
+			// of this conversation would recheck it.
+			if account.Model == nil {
+				return nil, errAuthorizationInvalid
+			}
+			authorize, e := authorization(s.consent, &account.Approved, binding, in.Selection.AccountID, account.Model)
 			if e != nil {
 				return nil, e
 			}

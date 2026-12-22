@@ -1,11 +1,13 @@
 package codex
 
-import "github.com/legrch/farol/modules/task/app/port"
+import (
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+)
 
 // Published shapes one joined publication as a current snapshot of this adapter.
 // It names no host or scratch directory until a current read binds them. An
 // absent publication stays absent.
-func Published(in *port.TaskPublication) *AuthoritySnapshot {
+func Published(in *peer.TaskPublication) *AuthoritySnapshot {
 	if in == nil {
 		return nil
 	}

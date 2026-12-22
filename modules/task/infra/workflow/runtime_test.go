@@ -13,7 +13,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	taskservice "github.com/legrch/farol/modules/task/app/services/task"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/contracts/control"
@@ -32,7 +34,7 @@ type runtimeAuthority struct {
 	parentErr error
 }
 
-func (a *runtimeAuthority) Resolve(_ context.Context, s port.Selection) (task.Binding, error) {
+func (a *runtimeAuthority) Resolve(_ context.Context, s task.Selection) (task.Binding, error) {
 	if s.Provider != a.binding.Provider || s.ProjectID != a.binding.ProjectID || s.WorkspaceID != a.binding.WorkspaceID || s.ModelAlias != a.binding.ModelAlias || s.Effort != a.binding.Effort {
 		return task.Binding{}, task.ErrIdentity
 	}
@@ -62,7 +64,7 @@ type runtimeProvider struct {
 func (p *runtimeProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Cancel: p.cancelControlled}, nil
 }
-func (p *runtimeProvider) Dispatch(_ context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *runtimeProvider) Dispatch(_ context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.effects++
@@ -78,14 +80,14 @@ func (p *runtimeProvider) Dispatch(_ context.Context, d port.Dispatch, progress 
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running, CancelRequested: d.Intent.Action == task.Cancel}, nil
 }
-func (p *runtimeProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (port.Observation, error) {
+func (p *runtimeProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (client.Observation, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.observes++
 	if p.terminal {
-		return port.Observation{Reference: ref, Lifecycle: task.Completed, Result: "accepted output"}, nil
+		return client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "accepted output"}, nil
 	}
-	return port.Observation{Reference: ref, Lifecycle: task.Running}, nil
+	return client.Observation{Reference: ref, Lifecycle: task.Running}, nil
 }
 func (p *runtimeProvider) count() int { p.mu.Lock(); defer p.mu.Unlock(); return p.effects }
 
@@ -110,23 +112,23 @@ type runtimeRoutes struct {
 
 func (r *runtimeRoutes) Original(_ context.Context, taskID, _ string) (*control.Contract, error) {
 	if r.missing {
-		return nil, port.ErrWorkflowUnavailable
+		return nil, wf.ErrWorkflowUnavailable
 	}
 	return r.original[taskID], nil
 }
 func (r *runtimeRoutes) Selected(_ context.Context, taskID string) (*control.Contract, error) {
 	return r.selected[taskID], nil
 }
-func (r *runtimeRoutes) Resolve(ctx context.Context, s port.WorkflowSelection) (*control.ResolveResponse, error) {
+func (r *runtimeRoutes) Resolve(ctx context.Context, s capability.WorkflowSelection) (*control.ResolveResponse, error) {
 	return r.resolve.Resolve(ctx, control.ResolveRequest{Selection: selection(s)})
 }
 
 type runtimeComposer struct {
-	selected port.WorkflowSelection
+	selected capability.WorkflowSelection
 	calls    int
 }
 
-func (c *runtimeComposer) Compose(_ context.Context, _ wf.Step, _ map[string]string) (port.WorkflowSelection, string, error) {
+func (c *runtimeComposer) Compose(_ context.Context, _ wf.Step, _ map[string]string) (capability.WorkflowSelection, string, error) {
 	c.calls++
 	return c.selected, "controlled instruction", nil
 }
@@ -143,10 +145,10 @@ func (p *runtimeParent) Recheck(_ context.Context, parent wf.Parent) error {
 	defer p.mu.Unlock()
 	p.calls++
 	if parent != (wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
-		return port.ErrWorkflowIdentity
+		return wf.ErrWorkflowIdentity
 	}
 	if p.closeAfterFirst && p.calls > 1 {
-		return port.ErrWorkflowState
+		return wf.ErrWorkflowState
 	}
 	return p.err
 }
@@ -185,7 +187,7 @@ func runtimeNewFixture(t *testing.T, capacity int, taskIDs ...string) *runtimeFi
 	}
 	f := &runtimeFixture{root: root, store: store, owners: map[string]*taskrepo.Owner{}, routes: &runtimeRoutes{original: map[string]*control.Contract{}, selected: map[string]*control.Contract{}}, provider: &runtimeProvider{}, delivery: &runtimeDelivery{}, parent: &runtimeParent{}}
 	f.authority = &runtimeAuthority{binding: task.Binding{Provider: task.Codex, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "selected-model", Effort: "high", ConfigDigest: "config"}}
-	f.composer = &runtimeComposer{selected: port.WorkflowSelection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
+	f.composer = &runtimeComposer{selected: capability.WorkflowSelection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
 	for _, id := range taskIDs {
 		f.addTask(t, id, store)
 	}
@@ -213,11 +215,11 @@ func (f *runtimeFixture) addTask(t *testing.T, id string, store *taskrepo.Filesy
 		t.Fatal(err)
 	}
 	f.owners[id] = owner
-	route, err := owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session-" + id, TaskID: id, TaskEpoch: 1, ParticipantID: "participant-" + id, TurnID: "farol-turn-" + id})
+	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session-" + id, TaskID: id, TaskEpoch: 1, ParticipantID: "participant-" + id, TurnID: "farol-turn-" + id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := taskservice.NewOwned(route, f.authority, map[task.Provider]port.Provider{task.Codex: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
+	s, err := taskservice.NewOwned(route, f.authority, map[task.Provider]client.Provider{task.Codex: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,15 +249,15 @@ func TestRuntimeRealTaskActivationReconnectAndIndependentParentDelivery(t *testi
 	}
 	f.provider.terminal = true
 	r, err = f.runtime.Reconnect(runtimeCtx, p.ID, runtimeBudget(1))
-	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != port.WorkflowDeliveryPending || f.delivery.calls != 0 {
+	if err != nil || !r.Steps[0].Accepted || r.Steps[0].Delivery != capability.WorkflowDeliveryPending || f.delivery.calls != 0 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryAcknowledged || f.delivery.calls != 1 {
 		t.Fatal("parent ACK replayed", r, err)
 	}
 }
@@ -339,8 +341,8 @@ func TestRuntimeCapacityAcrossIndependentCallsAndOrdinaryTaskFacade(t *testing.T
 	go func() {
 		defer wg.Done()
 		<-start
-		out, e := f.tasks.Create(runtimeCtx, port.WorkflowLaunch{TaskID: "ordinary", OperationID: "ordinary-create", Message: "controlled instruction", Selection: f.composer.selected, Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}})
-		if e == nil && out.State == port.WorkflowKnown {
+		out, e := f.tasks.Create(runtimeCtx, capability.WorkflowLaunch{TaskID: "ordinary", OperationID: "ordinary-create", Message: "controlled instruction", Selection: f.composer.selected, Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}})
+		if e == nil && out.State == capability.WorkflowKnown {
 			mu.Lock()
 			started++
 			mu.Unlock()
@@ -365,11 +367,11 @@ func TestRuntimeUnsupportedCancelAndLostParentACKDoNotUpgradeUnknown(t *testing.
 	f.provider.terminal = true
 	f.delivery.unknown = true
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal(r, err)
 	}
 	r, err = f.runtime.Deliver(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].Delivery != port.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
+	if err != nil || r.Steps[0].Delivery != capability.WorkflowDeliveryUnknown || f.delivery.calls != 1 {
 		t.Fatal("unknown delivery replayed", r, err)
 	}
 }
@@ -380,10 +382,10 @@ func TestTasksReadClassifiedAbsenceAndUnavailableRouteStayDistinct(t *testing.T)
 		t.Fatal(r, err)
 	}
 	f.routes.missing = true
-	if _, err = f.tasks.Read(runtimeCtx, "child", "child-create"); !errors.Is(err, port.ErrWorkflowUnavailable) {
+	if _, err = f.tasks.Read(runtimeCtx, "child", "child-create"); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatal("unavailable became absent", err)
 	}
-	if _, err = f.tasks.Read(nil, "child", "child-create"); !errors.Is(err, port.ErrWorkflowInvalid) {
+	if _, err = f.tasks.Read(nil, "child", "child-create"); !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -398,7 +400,7 @@ func TestRuntimeParentClosureAfterReservationHasImmediateUnknownProjection(t *te
 }
 func TestRuntimeParentRefusedBeforeReservationConsumesNoSlot(t *testing.T) {
 	f := runtimeNewFixture(t, 1, "child", "other")
-	f.parent.err = port.ErrWorkflowState
+	f.parent.err = wf.ErrWorkflowState
 	r, err := f.runtime.Activate(runtimeCtx, runtimePlan("workflow", "child"), runtimeBudget(1))
 	if err != nil || r.Steps[0].State != wf.Unavailable || f.provider.count() != 0 {
 		t.Fatal(r, err)
@@ -478,7 +480,7 @@ func TestTasksExactTargetsRejectDispatchAndReferenceChangesBeforeEffects(t *test
 						t.Fatal(err)
 					}
 				}
-				q := port.WorkflowTarget{TaskID: "child", OperationID: "child-" + action, ExpectedDispatchID: "child-create", Reference: r.Reference}
+				q := capability.WorkflowTarget{TaskID: "child", OperationID: "child-" + action, ExpectedDispatchID: "child-create", Reference: r.Reference}
 				if variant == "dispatch" {
 					q.ExpectedDispatchID = "stale"
 				} else {
@@ -507,7 +509,7 @@ func TestTasksWrongOriginalRouteCannotAdoptAnotherTasksOperation(t *testing.T) {
 	}
 	// Even if composition picks another route, DTO identity cannot be rewritten.
 	f.routes.original["other"] = f.routes.original["child"]
-	if _, err := f.tasks.Read(runtimeCtx, "other", "child-create"); !errors.Is(err, port.ErrWorkflowIdentity) {
+	if _, err := f.tasks.Read(runtimeCtx, "other", "child-create"); !errors.Is(err, wf.ErrWorkflowIdentity) {
 		t.Fatal("cross-task operation adopted", err)
 	}
 }
@@ -523,11 +525,11 @@ func TestTasksContinueUsesFreshSameOwnerScopeAndOriginalExactDispatch(t *testing
 		t.Fatal(err)
 	}
 	owner := f.owners["child"]
-	route, err := owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session-child", TaskID: "child", TaskEpoch: 2, ParticipantID: "participant-child", TurnID: "fresh-farol-turn"})
+	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session-child", TaskID: "child", TaskEpoch: 2, ParticipantID: "participant-child", TurnID: "fresh-farol-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := taskservice.NewOwned(route, f.authority, map[task.Provider]port.Provider{task.Codex: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
+	service, err := taskservice.NewOwned(route, f.authority, map[task.Provider]client.Provider{task.Codex: f.provider}, f.delivery, intent.Fingerprint, progress.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,8 +539,8 @@ func TestTasksContinueUsesFreshSameOwnerScopeAndOriginalExactDispatch(t *testing
 	}
 	f.routes.selected["child"] = facade
 	f.provider.terminal = false
-	out, err := f.tasks.Followup(runtimeCtx, port.WorkflowFollowup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
-	if err != nil || out.State != port.WorkflowKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
+	out, err := f.tasks.Followup(runtimeCtx, capability.WorkflowFollowup{TaskID: "child", OperationID: "child-follow", ExpectedDispatchID: "child-create", Message: "controlled follow-up"})
+	if err != nil || out.State != capability.WorkflowKnown || out.Reference.ThreadID != "provider-child" || out.Reference.TurnID != "child-follow" || f.provider.count() != 2 {
 		t.Fatal(out, err)
 	}
 	original, err := f.tasks.Read(runtimeCtx, "child", "child-create")
@@ -558,7 +560,7 @@ func TestRuntimeControlledCancellationACKKeepsOriginalCapacityOccupied(t *testin
 		t.Fatal(err)
 	}
 	r, err := f.runtime.Cancel(runtimeCtx, p.ID)
-	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != port.WorkflowCancellationAcknowledged || f.provider.count() != 2 {
+	if err != nil || r.Steps[0].State != wf.Running || !r.Steps[0].CancelRequested || r.Steps[0].Cancellation != capability.WorkflowCancellationAcknowledged || f.provider.count() != 2 {
 		t.Fatal("cancel ACK was treated as terminal", r, err)
 	}
 	r, err = f.runtime.Activate(runtimeCtx, runtimePlan("other-workflow", "other"), runtimeBudget(1))
@@ -580,8 +582,8 @@ func TestRunnersBuildOnlyOverTheHeldFilesystem(t *testing.T) {
 	if runner, err := build(held, routes, composer, f.parent, 1); err != nil || runner == nil {
 		t.Fatal(runner, err)
 	}
-	type foreign struct{ port.WorkflowStore }
-	if runner, err := build(foreign{held}, routes, composer, f.parent, 1); runner != nil || err != port.ErrWorkflowUnavailable {
+	type foreign struct{ repo.WorkflowStore }
+	if runner, err := build(foreign{held}, routes, composer, f.parent, 1); runner != nil || err != wf.ErrWorkflowUnavailable {
 		t.Fatal("built over a store this package did not issue", runner, err)
 	}
 	// A refusal is an absent runner, not a typed nil one.

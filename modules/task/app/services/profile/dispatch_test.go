@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -21,10 +21,10 @@ func dispatchFixture(t *testing.T, action task.Action) (*fixture, *fixtureRoute,
 	intent := task.Intent{OperationID: "operation", TaskID: b.TaskID, Action: action, Binding: fixtureBinding(), Parent: in.Parent,
 		Admission: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 		Expected:  task.Reference{ThreadID: "thread", TurnID: "provider-turn"}}
-	route.op = &port.Operation{Intent: intent}
+	route.op = &repo.Operation{Intent: intent}
 	current := b
 	route.current = &current
-	route.state = &port.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Parent: intent.Parent, Reference: intent.Expected, Lifecycle: task.Running, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: task.AdmissionActive}}}
+	route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Parent: intent.Parent, Reference: intent.Expected, Lifecycle: task.Running, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: task.AdmissionActive}}}
 	f.calls = nil
 	return f, route, intent
 }

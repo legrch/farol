@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const minimal = `{"status":"parsed","tasks":null,"nativeHosts":{"generation":"0","route":null,"host":null},"computer":{"computerId":"computer","generation":"9007199254740991","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`
@@ -78,7 +78,7 @@ func TestLosslessNumbers(t *testing.T) {
 		{"9007199254740993", "9007199254740993e0"}, {"18446744073709551615", "18446744073709551615e0"},
 		{"1.0", "1e0"}, {"1e0", "1e0"}, {"-0", "0e0"}, {"0.0100", "1e-2"}, {"123e100000", "123e100000"},
 	} {
-		if got := number(json.Number(tc.raw)); got != port.TaskSettingsNumber(tc.want) {
+		if got := number(json.Number(tc.raw)); got != task.SettingsNumber(tc.want) {
 			t.Fatalf("%s => %s", tc.raw, got)
 		}
 		encoded, err := json.Marshal(number(json.Number(tc.raw)))

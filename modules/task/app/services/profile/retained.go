@@ -3,7 +3,9 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -13,7 +15,7 @@ type RetainedQuery struct {
 	// TaskIDs copies every turn of each named Task.
 	TaskIDs []string
 	// Scopes copies the named turns and no other turn of their Tasks.
-	Scopes []port.CurrentBinding
+	Scopes []task.CurrentBinding
 	// Siblings widens Scopes to every turn of the Tasks they name.
 	Siblings bool
 	// Clients copies the owned clients, which no other field selects.
@@ -29,7 +31,7 @@ type RetainedResult struct {
 	Tasks, Routes int
 	// Clients maps each owned original client to what it was opened for. It is
 	// nil unless the query asked.
-	Clients map[port.ProfileClient]string
+	Clients map[clientport.ProfileClient]string
 	// Selected holds only the named Tasks that have a selection.
 	Selected map[string]*RetainedTask
 	// Read is nil while no selected read has been claimed.
@@ -37,16 +39,16 @@ type RetainedResult struct {
 }
 
 type RetainedTask struct {
-	Owner   port.ProfileOwner
-	Client  port.ProfileClient
+	Owner   repo.ProfileOwner
+	Client  clientport.ProfileClient
 	Binding task.Binding
 	Parent  task.Parent
-	Turns   map[port.CurrentBinding]RetainedTurn
+	Turns   map[task.CurrentBinding]RetainedTurn
 }
 
 type RetainedTurn struct {
-	Route      port.SelectedJournal
-	Parent     port.ProfileParent
+	Route      repo.SelectedJournal
+	Parent     peer.ProfileParent
 	Control    any
 	ChatHandle string
 }
@@ -63,7 +65,7 @@ func (s *Service) Retained(_ context.Context, q RetainedQuery) (*RetainedResult,
 	defer s.d.Gate.Unlock()
 	out := &RetainedResult{Closed: s.d.Closed.Load(), Tasks: len(s.tasks), Routes: len(s.routes), Selected: make(map[string]*RetainedTask, len(q.TaskIDs)+len(q.Scopes))}
 	if q.Clients {
-		out.Clients = make(map[port.ProfileClient]string, len(s.clients))
+		out.Clients = make(map[clientport.ProfileClient]string, len(s.clients))
 		for client, purpose := range s.clients {
 			out.Clients[client] = purpose
 		}
@@ -95,7 +97,7 @@ func (s *Service) copyTask(out map[string]*RetainedTask, id string, every bool) 
 	}
 	copied := out[id]
 	if copied == nil {
-		copied = &RetainedTask{Owner: record.owner, Client: record.client, Binding: record.selection.Binding(), Parent: record.parent, Turns: make(map[port.CurrentBinding]RetainedTurn)}
+		copied = &RetainedTask{Owner: record.owner, Client: record.client, Binding: record.selection.Binding(), Parent: record.parent, Turns: make(map[task.CurrentBinding]RetainedTurn)}
 		out[id] = copied
 	}
 	if every {
@@ -112,7 +114,7 @@ func (t turn) retained() RetainedTurn {
 
 // route finds the journal of one exactly selected turn, or nil. The gate covers
 // the two map lookups only and nothing is copied.
-func (s *Service) route(scope port.CurrentBinding) port.SelectedJournal {
+func (s *Service) route(scope task.CurrentBinding) repo.SelectedJournal {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	record := s.tasks[scope.TaskID]

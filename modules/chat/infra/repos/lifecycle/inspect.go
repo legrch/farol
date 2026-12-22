@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -13,8 +13,8 @@ import (
 // It is diagnostic data, never recovery, admission, successor or replay authority.
 // Boot/Lead still owns whole-profile inventories and all owner decisions.
 type Inspection struct {
-	Scope          port.JournalScope
-	Root           port.JournalRoot
+	Scope          journal.Scope
+	Root           journal.Root
 	SnapshotDigest [32]byte
 	Version        int
 	// Counts cover the current snapshot scope only. WriteCount excludes the

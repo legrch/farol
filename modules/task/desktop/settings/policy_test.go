@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 )
@@ -23,12 +23,12 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 		name    string
 		service *modelapp.Service
 		raw     []byte
-		want    port.TaskSettingsPolicyIdentity
+		want    capability.TaskSettingsPolicyIdentity
 		wantErr bool
 	}{
-		{name: "ready", service: service, raw: valid, want: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyValid, SHA256: digest.ConfigSHA256}},
-		{name: "missing", service: service, raw: nil, want: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyMissing}},
-		{name: "invalid", service: service, raw: []byte(`{}`), want: port.TaskSettingsPolicyIdentity{Kind: port.TaskSettingsPolicyInvalid}},
+		{name: "ready", service: service, raw: valid, want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: digest.ConfigSHA256}},
+		{name: "missing", service: service, raw: nil, want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}},
+		{name: "invalid", service: service, raw: []byte(`{}`), want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}},
 		{name: "unavailable owner", service: nil, raw: valid, wantErr: true},
 	}
 	for _, c := range cases {

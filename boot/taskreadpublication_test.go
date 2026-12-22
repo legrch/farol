@@ -17,7 +17,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -27,7 +27,7 @@ import (
 )
 
 // publishedPair joins a source and its read pair as publication does.
-func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
 	if err != nil {
 		return nil, nil, err

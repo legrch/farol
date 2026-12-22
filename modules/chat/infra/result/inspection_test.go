@@ -5,13 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 func TestClosedInspectionPureResultsEmptyIdentity(t *testing.T) {
-	root := Root{ProfileID: "profile", Identity: port.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}}
-	store := port.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
-	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	root := Root{ProfileID: "profile", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}
+	store := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	digest := [32]byte{1}
 	for _, kind := range []string{"empty", "nonempty", "other-profile", "other-scope", "invalid-scope", "device", "same-inode", "owner", "missing-digest"} {
 		t.Run(kind, func(t *testing.T) {
@@ -40,7 +41,7 @@ func TestClosedInspectionPureResultsEmptyIdentity(t *testing.T) {
 				if err != nil || got.Root != root.Identity || got.StorageRoot != store || got.Scope != scope || got.ClaimDigest != digest || got.ResultCount != 0 {
 					t.Fatal("empty result metadata differs", got, err)
 				}
-				if _, ok := any(got).(port.DurableResults); ok {
+				if _, ok := any(got).(storeport.DurableResults); ok {
 					t.Fatal("diagnostic supplies result authority")
 				}
 			} else if !errors.Is(err, Refused) {
@@ -90,7 +91,7 @@ func TestClosedInspectionPureResultsCallbackAndInput(t *testing.T) {
 			}
 		})
 	}
-	if err := WithClosedInspection(nil, Root{}, port.JournalScope{}, nil); !errors.Is(err, Invalid) {
+	if err := WithClosedInspection(nil, Root{}, journal.Scope{}, nil); !errors.Is(err, Invalid) {
 		t.Fatal("invalid input accepted", err)
 	}
 }

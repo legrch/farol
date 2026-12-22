@@ -4,8 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
@@ -17,8 +18,8 @@ func (digests) Digest([]byte) (string, error) {
 
 func TestCatalogueMapsTheResolvedCapture(t *testing.T) {
 	low, standard := "low", "standard"
-	policy := chatport.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]chatport.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]chatport.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
-	profiles := []chatport.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []chatport.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: chatport.RequiredControls{Model: true, Effort: true, Mode: true}}}
+	policy := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]client.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
+	profiles := []client.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []client.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true}}}
 	catalogue, err := Catalogue(conversation.NewModelCatalogues(digests{}).Read(policy, profiles, nil))
 	if err != nil {
 		t.Fatal(err)

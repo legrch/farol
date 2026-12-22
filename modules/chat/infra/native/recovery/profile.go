@@ -1,7 +1,8 @@
 package recovery
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -9,16 +10,18 @@ import (
 // errors unchanged.
 type Profiles struct{}
 
-var _ port.RecoveryProfiles = Profiles{}
+var _ client.RecoveryProfiles = Profiles{}
 
 // Valid applies profile.ValidBinding.
-func (Profiles) Valid(p port.RecoveryProfile) bool { return profile.ValidBinding(profile.Binding(p)) }
+func (Profiles) Valid(p recovery.RecoveryProfile) bool {
+	return profile.ValidBinding(profile.Binding(p))
+}
 
 // ValidPath applies profile.ValidPath.
 func (Profiles) ValidPath(root string) bool { return profile.ValidPath(root) }
 
 // Qualify applies profile.Qualify.
-func (Profiles) Qualify(p port.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+func (Profiles) Qualify(p recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
 	q, err := profile.Qualify(profile.Binding(p))
 	if err != nil {
 		return nil, err
@@ -28,14 +31,14 @@ func (Profiles) Qualify(p port.RecoveryProfile) (port.QualifiedRecoveryProfile, 
 
 type qualified struct{ q *profile.Qualified }
 
-func (q qualified) Roots() (port.RecoveryRoot, port.RecoveryRoot, error) {
+func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
 	computer, chat, err := q.q.Roots()
-	return port.RecoveryRoot(computer), port.RecoveryRoot(chat), err
+	return recovery.RecoveryRoot(computer), recovery.RecoveryRoot(chat), err
 }
 
-func (q qualified) TaskRoot() (port.RecoveryRoot, error) {
+func (q qualified) TaskRoot() (recovery.RecoveryRoot, error) {
 	task, err := q.q.TaskRoot()
-	return port.RecoveryRoot(task), err
+	return recovery.RecoveryRoot(task), err
 }
 
 func (q qualified) Close() error { return q.q.Close() }

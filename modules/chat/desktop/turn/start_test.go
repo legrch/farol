@@ -11,9 +11,14 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
+	"github.com/legrch/farol/modules/chat/domain/owner"
+	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
 	"github.com/legrch/farol/transport/desktop"
@@ -527,7 +532,11 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if first.model == nil {
 		t.Fatal("ordinary startup did not consume the Models adapter")
 	}
-	original, approval := first.model.Original().Resolved(), first.model.Approval()
+	captured, ok := first.model.(*consent.Model)
+	if !ok {
+		t.Fatal("ordinary startup retained another capture", first.model)
+	}
+	original, approval := captured.Original().Resolved(), captured.Approval()
 	pin := original.Pin()
 	if pin.AccountID != started.Selection.AccountId || pin.Model != started.Selection.ModelId || pin.Effort != started.Selection.Effort || pin.Revision != started.Resolution.ConfigSHA256 || pin.CapabilityRevision != started.Resolution.TranslationId || pin.Epoch != 1 || pin.Route.Backend != "browser-chat" {
 		t.Fatal("model policy lost original app/account mapping", pin)
@@ -549,7 +558,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if err := second.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
 		t.Fatal("fresh Follow observation falsely rejected", err, f.effects())
 	}
-	if revision, err := second.account.Revision(ctx); err != nil || revision != approval.Revision || second.model.Approval() != approval || second.model.Original().Resolved() != original {
+	if revision, err := second.account.Revision(ctx); err != nil || revision != approval.Revision || captured.Approval() != approval || captured.Original().Resolved() != original {
 		t.Fatal("Follow renewed the approval or changed startup capture", revision, err)
 	}
 }
@@ -558,7 +567,10 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "model-gate-wait")
 	h := f.owned(t, started.Handle)
-	m := h.model
+	m, ok := h.model.(*consent.Model)
+	if !ok {
+		t.Fatal("no retained capture", h.model)
+	}
 	approval, observation := m.Approval(), m.Observation()
 	check, err := m.Dispatch(approval, observation)
 	if err != nil {
@@ -574,18 +586,18 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 }
 
 type unansweredStart struct {
-	chatport.ModelResolver
-	chatport.AccountOwners
+	client.ModelResolver
+	client.AccountOwners
 	step string
 }
 
-func (u unansweredStart) Resolve(policy chatport.ModelPolicy, request chatport.ModelRequest, profiles []chatport.BrowserModelProfile, principal string) (*chatport.ModelSelectionCapture, error) {
+func (u unansweredStart) Resolve(policy client.ModelPolicy, request client.ModelRequest, profiles []client.BrowserModelProfile, principal string) (*client.ModelSelectionCapture, error) {
 	if u.step == "resolve" {
 		return nil, nil
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope chatport.AccountScope, clock chatport.AccountClock) (chatport.AccountOwner, error) {
+func (u unansweredStart) Open(scope client.AccountScope, clock client.AccountClock) (client.AccountOwner, error) {
 	return nil, nil
 }
 
@@ -594,7 +606,7 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
 		f := newChatStartFixture(t)
 		ports := unansweredStart{ModelResolver: selection.Resolver{Digests: intent.SHA256{}}, step: step}
-		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Models: model.Browser{}, NewID: desktop.NewID})
+		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Consent: consent.New(model.Browser{}), NewID: desktop.NewID})
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.ingress.used.Len() != 1 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
@@ -606,5 +618,50 @@ func TestAnAbsentIngressHasNoIdentity(t *testing.T) {
 	var s *Ingress
 	if s.Peer() != (wire.Context{}) || s.Owner() != "" || s.Facade() != nil {
 		t.Fatal("an absent ingress named an identity")
+	}
+}
+
+// otherConsent is a start whose capture is not the one the adapter's consent
+// makes.
+type otherConsent struct{ captured capability.CapturedModel }
+
+func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	return o.captured, nil
+}
+
+func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
+	for name, captured := range map[string]capability.CapturedModel{"foreign": "another capability", "typed nil": (*consent.Model)(nil)} {
+		f := newChatStartFixture(t)
+		f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: otherConsent{captured}, NewID: desktop.NewID})
+		out, err := f.ingress.start(context.Background(), "other-capture", chatStartInput())
+		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+			t.Fatal(name, out, err)
+		}
+	}
+}
+
+// silentConsent answers a binding with neither a guard nor an error, which the
+// consent capability never does.
+type silentConsent struct{}
+
+func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGuard, error) {
+	return nil, nil
+}
+
+func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
+	f := newChatStartFixture(t)
+	f.ingress.consent = silentConsent{}
+	out, err := f.ingress.start(context.Background(), "silent-binder", chatStartInput())
+	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		t.Fatal("a conversation was admitted without a guard", out, err, len(f.journal.entries))
+	}
+}
+
+func TestChatStartWithoutConsentIsRefusedBeforeAdmission(t *testing.T) {
+	f := newChatStartFixture(t)
+	f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, NewID: desktop.NewID})
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "no-consent", chatStartInput())
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		t.Fatal(out, err)
 	}
 }

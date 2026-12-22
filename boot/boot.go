@@ -8,7 +8,7 @@ import (
 	"io"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
@@ -21,6 +21,7 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
@@ -199,7 +200,7 @@ func (r *NativeRuntime) compose(ctx context.Context, launch launchcommand.Launch
 	if _, _, err := r.profile.Roots(); err != nil {
 		return err
 	}
-	scope := chatport.JournalScope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
+	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
 	err = r.composeChat(ctx, lifetime, launch, chat, scope, peer, r.fresh.StoreMode(launch.StoreMode))
 	if err != nil {
@@ -305,7 +306,7 @@ func (r *NativeRuntime) release() error {
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
 // runtime lifetime. The first failed step ends it.
-func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.CleanRetirement, error) {
+func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
 	if err := r.closeCodexRead(); err != nil {

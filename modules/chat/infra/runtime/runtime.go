@@ -7,7 +7,8 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
@@ -38,19 +39,19 @@ type Publication interface {
 
 type Options struct {
 	Source  SourceGate
-	Account port.InferenceAuthority
+	Account client.InferenceAuthority
 	// Clock is bounded and performs no IO or owner reentry. The existing
 	// inference service reads it in its final authority callback too.
-	Clock       port.InferenceClock
-	Deadline    port.InferenceDeadline
-	Digester    port.IntentDigester
+	Clock       client.InferenceClock
+	Deadline    client.InferenceDeadline
+	Digester    client.IntentDigester
 	Ledger      Ledger
 	Credentials Credentials
 	Publication Publication
 	HTTP        *http.Client
 	// Inference opens the one-shot inference owner of each operation. The
 	// composition root supplies it; this adapter never builds the service.
-	Inference port.InferenceOwners
+	Inference capability.InferenceOwners
 }
 type Runtime struct{ options Options }
 
@@ -226,7 +227,7 @@ func (r *Runtime) Infer(ctx context.Context, p *Prepared) inference.Outcome {
 	if op.check(ctx) != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Withdrawn}
 	}
-	service, err := r.options.Inference.Open(port.InferenceOptions{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
+	service, err := r.options.Inference.Open(capability.InferenceOptions{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
 	if err != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Invalid}
 	}

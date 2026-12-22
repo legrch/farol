@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -24,7 +24,7 @@ type PreservationLease struct {
 // AcquirePreservationInspection opens no writer and changes no journal, claim,
 // fence or directory. The original caller deadline is captured once before any
 // lock or filesystem observation. No fresh context can extend this lease.
-func AcquirePreservationInspection(ctx context.Context, root Root, scope port.JournalScope, limits Limits) (*PreservationLease, error) {
+func AcquirePreservationInspection(ctx context.Context, root Root, scope journal.Scope, limits Limits) (*PreservationLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure(Cancelled, false)
 	}

@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -19,8 +19,8 @@ type Handle struct {
 	Binding      conversation.Binding
 	Conversation *conversation.Handle
 	beforeSend   func(context.Context) error
-	account      chatport.AccountOwner
-	model        *consent.Model
+	account      client.AccountOwner
+	model        capability.CapturedModel
 }
 
 // Send dispatches the turn once. A retained pre-send check refuses first.

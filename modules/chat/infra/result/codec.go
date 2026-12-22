@@ -8,15 +8,16 @@ import (
 	"io"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // resultRecord is the closed version-1 storage schema. Both physical roots and
 // the complete original delivery request are covered by the raw-byte digest.
 type resultRecord struct {
 	Version           uint32
-	Root, StorageRoot port.JournalRoot
-	Request           port.RetainRequest
+	Root, StorageRoot journal.Root
+	Request           store.RetainRequest
 }
 
 func encodeResult(r resultRecord) ([]byte, error) {
@@ -29,14 +30,14 @@ func encodeResult(r resultRecord) ([]byte, error) {
 		r.Request.Payload = nil
 	}
 	raw, err := json.Marshal(r)
-	if err != nil || len(raw) > port.MaxResultRecordBytes {
+	if err != nil || len(raw) > journal.MaxResultRecordBytes {
 		return nil, Invalid
 	}
 	return raw, nil
 }
 func decodeResult(raw []byte) (resultRecord, error) {
 	var r resultRecord
-	if len(raw) == 0 || len(raw) > port.MaxResultRecordBytes || !utf8.Valid(raw) || !resultDepth(raw) {
+	if len(raw) == 0 || len(raw) > journal.MaxResultRecordBytes || !utf8.Valid(raw) || !resultDepth(raw) {
 		return r, Invalid
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -50,16 +51,16 @@ func decodeResult(raw []byte) (resultRecord, error) {
 	}
 	return r, nil
 }
-func validRoots(root, child port.JournalRoot) bool {
+func validRoots(root, child journal.Root) bool {
 	return root.Device != 0 && root.Inode != 0 && child.Device == root.Device && child.Inode != 0 && child.Inode != root.Inode && child.OwnerUID == root.OwnerUID
 }
-func resultPublication(r resultRecord, raw []byte) port.ResultPublication {
-	return port.ResultPublication{Version: 1, Root: r.Root, StorageRoot: r.StorageRoot, Digest: sha256.Sum256(raw), EncodedBytes: uint32(len(raw))}
+func resultPublication(r resultRecord, raw []byte) journal.ResultPublication {
+	return journal.ResultPublication{Version: 1, Root: r.Root, StorageRoot: r.StorageRoot, Digest: sha256.Sum256(raw), EncodedBytes: uint32(len(raw))}
 }
 
 // Index names contain only a digest of non-content identity, never result text,
 // provider metadata, raw IDs or a prompt. JSON supplies unambiguous boundaries.
-func resultKey(q port.RetainRequest) string {
+func resultKey(q store.RetainRequest) string {
 	raw, _ := json.Marshal([4]string{"chat-results-v1", q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

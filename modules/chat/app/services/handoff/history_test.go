@@ -6,20 +6,27 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
+	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // CPU ports only. These fixtures cannot qualify native ancestry, owner access,
 // host terminal/drain, boot activation or an actual historical UI read.
 type historyStore struct {
 	memoryStore
-	match               port.HistoryMatch
+	match               repo.HistoryMatch
 	pages, finds, tails int
 	hook                func()
 	pageFault           string
 }
 
-func (s *historyStore) HistoryPage(_ context.Context, a port.HistoryAnchor, owner string, offset uint32) (*port.HistoryPage, error) {
+func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owner string, offset uint32) (*repo.HistoryPage, error) {
 	s.pages++
 	if s.hook != nil {
 		s.hook()
@@ -27,7 +34,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a port.HistoryAnchor, owne
 	if a.HeadDigest != s.head.Digest || owner != "owner" {
 		return nil, Refused
 	}
-	p := &port.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []port.HistoryMatch{}}
+	p := &repo.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []repo.HistoryMatch{}}
 	if offset == 0 {
 		p.Entries = append(p.Entries, s.match)
 	}
@@ -39,7 +46,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a port.HistoryAnchor, owne
 	case "offset":
 		p.Offset++
 	case "total":
-		p.Total = port.MaxRetainedResults + 1
+		p.Total = journal.MaxRetainedResults + 1
 	case "missing":
 		p.Entries = nil
 	case "duplicate":
@@ -48,7 +55,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a port.HistoryAnchor, owne
 	}
 	return p, nil
 }
-func (s *historyStore) HistoryFind(_ context.Context, a port.HistoryAnchor, owner string, key port.HistoryKey) (*port.HistoryMatch, error) {
+func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owner string, key repo.HistoryKey) (*repo.HistoryMatch, error) {
 	s.finds++
 	if s.hook != nil {
 		s.hook()
@@ -63,7 +70,7 @@ func (s *historyStore) HistoryFind(_ context.Context, a port.HistoryAnchor, owne
 	return &v, nil
 }
 
-func (s *historyStore) HistoryTail(_ context.Context, a port.HistoryAnchor, owner, conversationID string) (*port.HistoryMatch, error) {
+func (s *historyStore) HistoryTail(_ context.Context, a repo.HistoryAnchor, owner, conversationID string) (*repo.HistoryMatch, error) {
 	s.tails++
 	if s.hook != nil {
 		s.hook()
@@ -79,7 +86,7 @@ func (s *historyStore) HistoryTail(_ context.Context, a port.HistoryAnchor, owne
 }
 
 type historyAuthority struct {
-	scope      port.HistoryReadScope
+	scope      capability.HistoryReadScope
 	active     bool
 	revision   uint64
 	admissions int
@@ -89,14 +96,14 @@ type historyLease struct {
 	revision uint64
 }
 
-func (a *historyAuthority) AdmitHistoryRead(context.Context) (port.HistoryReadLease, error) {
+func (a *historyAuthority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	a.admissions++
 	if !a.active {
 		return nil, Refused
 	}
 	return &historyLease{a, a.revision}, nil
 }
-func (l *historyLease) WithCurrent(ctx context.Context, f func(port.HistoryReadScope) error) error {
+func (l *historyLease) WithCurrent(ctx context.Context, f func(capability.HistoryReadScope) error) error {
 	if ctx.Err() != nil || !l.owner.active || l.owner.revision != l.revision {
 		return Refused
 	}
@@ -104,8 +111,8 @@ func (l *historyLease) WithCurrent(ctx context.Context, f func(port.HistoryReadS
 }
 
 type historyResults struct {
-	want  port.ResultRead
-	value port.RetainRequest
+	want  storeport.ResultRead
+	value storeport.RetainRequest
 	reads int
 	hook  func()
 	fault string
@@ -113,8 +120,8 @@ type historyResults struct {
 
 func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing.T) {
 	ctx := context.Background()
-	a := &historyAuthority{active: true, scope: port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "fresh", OwnerID: "owner"}}
-	r, err := NewEmptyHistoryReader(port.JournalScope{ProfileID: "profile", BackendGeneration: "fresh"}, a)
+	a := &historyAuthority{active: true, scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "fresh", OwnerID: "owner"}}
+	r, err := NewEmptyHistoryReader(journal.Scope{ProfileID: "profile", BackendGeneration: "fresh"}, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +132,7 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if p, err := r.List(ctx, 1); err == nil || p != nil {
 		t.Fatal("invalid offset accepted")
 	}
-	if p, err := r.Read(ctx, port.HistoryKey{BackendGeneration: "old", OperationID: "operation"}); err == nil || p != nil {
+	if p, err := r.Read(ctx, repo.HistoryKey{BackendGeneration: "old", OperationID: "operation"}); err == nil || p != nil {
 		t.Fatal("fresh reader fabricated history")
 	}
 	a.active = false
@@ -136,16 +143,16 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if p, err := r.List(ctx, 0); err == nil || p != nil {
 		t.Fatal("replacement backend admitted")
 	}
-	if r, err := NewEmptyHistoryReader(port.JournalScope{}, a); err == nil || r != nil {
+	if r, err := NewEmptyHistoryReader(journal.Scope{}, a); err == nil || r != nil {
 		t.Fatal("invalid scope admitted")
 	}
 }
 
-func (*historyResults) Retain(context.Context, port.RetainRequest) (*port.RetainReceipt, error) {
+func (*historyResults) Retain(context.Context, storeport.RetainRequest) (*storeport.RetainReceipt, error) {
 	panic("history cannot retain")
 }
 func (*historyResults) Fence(context.Context) error { panic("history cannot publish a result fence") }
-func (s *historyResults) Read(_ context.Context, q port.ResultRead) (*port.RetainRequest, error) {
+func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*storeport.RetainRequest, error) {
 	s.reads++
 	if q != s.want {
 		return nil, Refused
@@ -177,7 +184,7 @@ func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthor
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := acked(s, ctx, port.HandoffACK{Publication: *p})
+	ack, err := acked(s, ctx, handoff.ACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,27 +195,27 @@ func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthor
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.match = port.HistoryMatch{Anchor: next.History.anchor, Origin: *p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
-	a := &historyAuthority{scope: port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}, active: true, revision: 1}
-	selection := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	facts := (port.SelectionFacts{Model: port.ControlFact{Value: "model", Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	metadata := port.RetainedConversation{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: selection, Observed: facts, Complete: true, Evidence: port.SelectionEvidence{Requested: selection, Admitted: selection, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
+	store.match = repo.HistoryMatch{Anchor: next.History.anchor, Origin: *p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
+	a := &historyAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}, active: true, revision: 1}
+	selection := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	facts := (domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: selection, Observed: facts, Complete: true, Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
-	results := &historyResults{want: port.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: port.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
+	results := &historyResults{want: storeport.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: storeport.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
 	r, err := NewHistoryReader(next.History, HistoryDependencies{Authority: a, Results: results, ResultBytesLimit: 8192})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return r, store, a, results, next
 }
-func historyKey() port.HistoryKey {
-	return port.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation"}
+func historyKey() repo.HistoryKey {
+	return repo.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation"}
 }
 
 func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *testing.T) {
 	r, store, _, results, next := historyFixture(t)
 	ctx := context.Background()
-	if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	page, err := r.List(ctx, 0)
@@ -225,7 +232,7 @@ func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *t
 	if store.calls != 4 || results.reads != 2 {
 		t.Fatal("read/list published new work")
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { return nil }); err == nil {
+	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err == nil {
 		t.Fatal("history reset execution proof")
 	}
 	page, err = r.List(ctx, 1)
@@ -268,17 +275,17 @@ func TestHistoryReadRechecksSameAuthorityAroundEveryIO(t *testing.T) {
 }
 
 func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
-	for name, mutate := range map[string]func(*port.HistoryMatch){
-		"anchor":              func(v *port.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
-		"owner":               func(v *port.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
-		"operation":           func(v *port.HistoryMatch) { v.Turn.Binding.OperationID = "other" },
-		"old-backend":         func(v *port.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
-		"root":                func(v *port.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
-		"build":               func(v *port.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
-		"receipt":             func(v *port.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
-		"unacknowledged":      func(v *port.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
-		"unsettled":           func(v *port.HistoryMatch) { v.Turn.Quiescence.Confirmed = false },
-		"missing-publication": func(v *port.HistoryMatch) { v.Turn.ResultPublication = port.ResultPublication{} },
+	for name, mutate := range map[string]func(*repo.HistoryMatch){
+		"anchor":              func(v *repo.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
+		"owner":               func(v *repo.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
+		"operation":           func(v *repo.HistoryMatch) { v.Turn.Binding.OperationID = "other" },
+		"old-backend":         func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
+		"root":                func(v *repo.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
+		"build":               func(v *repo.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
+		"receipt":             func(v *repo.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
+		"unacknowledged":      func(v *repo.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
+		"unsettled":           func(v *repo.HistoryMatch) { v.Turn.Quiescence.Confirmed = false },
+		"missing-publication": func(v *repo.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, s, _, results, _ := historyFixture(t)
@@ -307,7 +314,7 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 			case "metadata":
 				results.value.Conversation.ProviderConversationID = "other"
 			case "generic":
-				results.value.Conversation = port.RetainedConversation{}
+				results.value.Conversation = conversation.Retained{}
 			case "capacity":
 				results.value.Payload = make([]byte, 8193)
 			case "utf8":
@@ -367,7 +374,7 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	if got, err := NewHistoryReader(next.History, HistoryDependencies{Authority: a, Results: results}); err == nil || got != nil {
 		t.Fatal("missing byte limit")
 	}
-	for _, key := range []port.HistoryKey{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {
+	for _, key := range []repo.HistoryKey{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {
 		if got, err := r.Read(context.Background(), key); err == nil || got != nil {
 			t.Fatal("invalid selection accepted")
 		}
@@ -376,7 +383,7 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 		t.Fatal("invalid selection performed IO")
 	}
 	for _, field := range []string{"profile", "backend"} {
-		a.scope = port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}
+		a.scope = capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}
 		if field == "profile" {
 			a.scope.ProfileID = "other"
 		} else {
@@ -395,7 +402,7 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 // then current authority changes before the waiting caller owns the service gate.
 // This avoids timing sleeps while reproducing that exact scheduling boundary.
 type historyWaitGate struct {
-	inner     port.Gate
+	inner     domainowner.Gate
 	calls, at int
 	revoke    func()
 }
@@ -459,7 +466,7 @@ func TestHistoryLatestReturnsOnlyOriginalSummary(t *testing.T) {
 	if store.calls != 4 || store.pages != 0 || store.finds != 0 || store.tails != 2 || results.reads != 0 {
 		t.Fatal("tail query accessed payload or published work")
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*port.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("history query consumed execution proof", err)
 	}
 	if got, err := r.Latest(ctx, "missing"); got != nil || err != nil {
@@ -479,19 +486,19 @@ func TestHistoryLatestReturnsOnlyOriginalSummary(t *testing.T) {
 }
 
 func TestHistoryLatestRefusesCrossedOrIncompleteMatch(t *testing.T) {
-	for name, mutate := range map[string]func(*port.HistoryMatch){
-		"anchor":          func(v *port.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
-		"owner":           func(v *port.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
-		"CID":             func(v *port.HistoryMatch) { v.Turn.Snapshot.Binding.Document.ConversationID = "other" },
-		"origin":          func(v *port.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
-		"current-backend": func(v *port.HistoryMatch) { v.Origin.Binding.BackendGeneration = "generation-2" },
-		"build":           func(v *port.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
-		"root":            func(v *port.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
-		"receipt":         func(v *port.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
-		"unacknowledged":  func(v *port.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
-		"unreleased":      func(v *port.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
-		"incomplete":      func(v *port.HistoryMatch) { v.Turn.Snapshot.DeliveryAcknowledged = false },
-		"missing-result":  func(v *port.HistoryMatch) { v.Turn.ResultPublication = port.ResultPublication{} },
+	for name, mutate := range map[string]func(*repo.HistoryMatch){
+		"anchor":          func(v *repo.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
+		"owner":           func(v *repo.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
+		"CID":             func(v *repo.HistoryMatch) { v.Turn.Snapshot.Binding.Document.ConversationID = "other" },
+		"origin":          func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
+		"current-backend": func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "generation-2" },
+		"build":           func(v *repo.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
+		"root":            func(v *repo.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
+		"receipt":         func(v *repo.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
+		"unacknowledged":  func(v *repo.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
+		"unreleased":      func(v *repo.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
+		"incomplete":      func(v *repo.HistoryMatch) { v.Turn.Snapshot.DeliveryAcknowledged = false },
+		"missing-result":  func(v *repo.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, store, _, results, _ := historyFixture(t)
@@ -552,7 +559,7 @@ func TestHistoryLatestInvalidCIDOrCurrentScopeDoesNoIO(t *testing.T) {
 			t.Fatal("invalid CID accepted", err)
 		}
 	}
-	for _, scope := range []port.HistoryReadScope{
+	for _, scope := range []capability.HistoryReadScope{
 		{ProfileID: "other", BackendGeneration: "generation-2", OwnerID: "owner"},
 		{ProfileID: "profile", BackendGeneration: "other", OwnerID: "owner"},
 	} {
@@ -569,14 +576,14 @@ func TestHistoryLatestInvalidCIDOrCurrentScopeDoesNoIO(t *testing.T) {
 func TestComposeHistorySelectsTheReaderAndStopsAtTheFirstFailure(t *testing.T) {
 	for name, c := range map[string]struct {
 		retiring, fresh bool
-		mode            port.StoreMode
+		mode            repo.StoreMode
 		steps           []string
 	}{
-		"no-history":      {mode: port.StoreCreate},
-		"no-history-open": {mode: port.StoreOpen},
-		"provisioning":    {retiring: true, mode: port.StoreCreate, steps: []string{"authority", "empty", "archive"}},
-		"successor":       {retiring: true, mode: port.StoreOpen, steps: []string{"authority", "recorded", "archive"}},
-		"fresh":           {fresh: true, mode: port.StoreOpen, steps: []string{"authority", "empty", "archive"}},
+		"no-history":      {mode: repo.StoreCreate},
+		"no-history-open": {mode: repo.StoreOpen},
+		"provisioning":    {retiring: true, mode: repo.StoreCreate, steps: []string{"authority", "empty", "archive"}},
+		"successor":       {retiring: true, mode: repo.StoreOpen, steps: []string{"authority", "recorded", "archive"}},
+		"fresh":           {fresh: true, mode: repo.StoreOpen, steps: []string{"authority", "empty", "archive"}},
 	} {
 		for failed := 0; failed <= len(c.steps); failed++ {
 			var steps []string

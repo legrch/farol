@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -34,7 +34,7 @@ func TestPreservedProfileMissingPublicationAndIntentDoNotProveNondispatch(t *tes
 			before := recoverySnapshot(t, in.Profile.Root)
 			if dispatched {
 				hosted := in.Profile
-				in.Profile = chatport.RecoveryProfile{}
+				in.Profile = recovery.RecoveryProfile{}
 				// A launched command can reject its stale independent claim
 				// before it creates intent or publishes an initiating ACK.
 				in.Selection.HandoffDigest[0]++

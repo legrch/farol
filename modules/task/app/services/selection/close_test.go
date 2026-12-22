@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -83,11 +83,11 @@ func TestCloseDrainsHandlersBeforeScratchReleaseAndRefusesLateRead(t *testing.T)
 	f := newFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var handling context.Context
-	f.source.reader = readerFunc(func(ctx context.Context, _ bool) (*port.SelectedThread, error) {
+	f.source.reader = readerFunc(func(ctx context.Context, _ bool) (*client.SelectedThread, error) {
 		handling = ctx
 		close(entered)
 		<-release
-		return &port.SelectedThread{Text: "late"}, nil
+		return &client.SelectedThread{Text: "late"}, nil
 	})
 	type answer struct {
 		out *ReadResult

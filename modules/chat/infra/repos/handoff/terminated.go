@@ -3,7 +3,8 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -14,7 +15,7 @@ import (
 // Persisted terminal metadata does not attest that a process is currently closed.
 // Observation is provisional until Verify; Close releases only owned descriptors.
 // This capability cannot Consume, publish, recover, replace roots or admit work.
-func AcquireTerminatedRetirementInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*ClosedLease, error) {
+func AcquireTerminatedRetirementInspection(ctx context.Context, roots Roots, scope journal.Scope) (*ClosedLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
@@ -27,15 +28,15 @@ func AcquireTerminatedRetirementInspection(ctx context.Context, roots Roots, sco
 // Only the shared scanner supplies chain: it validates canonical bytes, every
 // adjacent transition (including the exact canonical ACK digest), root bindings,
 // reuse and the complete empty prefix. This predicate selects no new lifetime.
-func terminatedRetirementInspectionValue(roots Roots, scope port.JournalScope, chain closedInspectionChain) (ClosedInspection, error) {
+func terminatedRetirementInspectionValue(roots Roots, scope journal.Scope, chain closedInspectionChain) (ClosedInspection, error) {
 	h := chain.head
 	if h == nil || h.Record == nil || !h.EmptyRetirementChain {
 		return ClosedInspection{}, fail(Refused, false)
 	}
 	r := h.Record
 	b := r.Publication.Binding
-	if roots.Rules.Validate(*r) != nil || r.Stage != port.HandoffTerminated || r.Consumption != nil ||
-		(port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope ||
+	if roots.Rules.Validate(*r) != nil || r.Stage != handoff.Terminated || r.Consumption != nil ||
+		(journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) != scope ||
 		scope.ProfileID != roots.ProfileID || b.ParentRoot != roots.Parent.Identity || b.ChatRoot != roots.Chat.Identity {
 		return ClosedInspection{}, fail(Refused, false)
 	}

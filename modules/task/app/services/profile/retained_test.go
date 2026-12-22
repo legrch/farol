@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -15,7 +15,7 @@ func TestRetainedIsACopyThatAnswersAfterCloseAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byScope, err := f.service.Retained(context.Background(), RetainedQuery{Scopes: []port.CurrentBinding{f.turn().Scope}})
+	byScope, err := f.service.Retained(context.Background(), RetainedQuery{Scopes: []task.CurrentBinding{f.turn().Scope}})
 	if err != nil || byScope.Selected["task"] == nil || len(byScope.Selected) != 1 {
 		t.Fatal("scope did not name its Task", byScope, err)
 	}
@@ -47,14 +47,14 @@ func TestRetainedCopiesOnlyWhatTheQueryNames(t *testing.T) {
 	absent.TurnID = "absent"
 	for name, c := range map[string]struct {
 		query RetainedQuery
-		turns []port.CurrentBinding
+		turns []task.CurrentBinding
 	}{
-		"scope":    {RetainedQuery{Scopes: []port.CurrentBinding{first.Scope}}, []port.CurrentBinding{first.Scope}},
-		"scopes":   {RetainedQuery{Scopes: []port.CurrentBinding{first.Scope, next.Scope}}, []port.CurrentBinding{first.Scope, next.Scope}},
-		"absent":   {RetainedQuery{Scopes: []port.CurrentBinding{absent}}, nil},
-		"task":     {RetainedQuery{TaskIDs: []string{"task"}}, []port.CurrentBinding{first.Scope, next.Scope}},
-		"both":     {RetainedQuery{TaskIDs: []string{"task"}, Scopes: []port.CurrentBinding{first.Scope}}, []port.CurrentBinding{first.Scope, next.Scope}},
-		"siblings": {RetainedQuery{Scopes: []port.CurrentBinding{first.Scope}, Siblings: true}, []port.CurrentBinding{first.Scope, next.Scope}},
+		"scope":    {RetainedQuery{Scopes: []task.CurrentBinding{first.Scope}}, []task.CurrentBinding{first.Scope}},
+		"scopes":   {RetainedQuery{Scopes: []task.CurrentBinding{first.Scope, next.Scope}}, []task.CurrentBinding{first.Scope, next.Scope}},
+		"absent":   {RetainedQuery{Scopes: []task.CurrentBinding{absent}}, nil},
+		"task":     {RetainedQuery{TaskIDs: []string{"task"}}, []task.CurrentBinding{first.Scope, next.Scope}},
+		"both":     {RetainedQuery{TaskIDs: []string{"task"}, Scopes: []task.CurrentBinding{first.Scope}}, []task.CurrentBinding{first.Scope, next.Scope}},
+		"siblings": {RetainedQuery{Scopes: []task.CurrentBinding{first.Scope}, Siblings: true}, []task.CurrentBinding{first.Scope, next.Scope}},
 	} {
 		got, err := f.service.Retained(ctx, c.query)
 		if err != nil || got.Selected["task"] == nil || len(got.Selected["task"].Turns) != len(c.turns) {
@@ -74,7 +74,7 @@ func TestRetainedCopiesOnlyWhatTheQueryNames(t *testing.T) {
 	}
 	other := first.Scope
 	other.TaskID = "other"
-	if f.service.route(first.Scope) != port.SelectedJournal(f.routes[0]) || f.service.route(next.Scope) != port.SelectedJournal(f.routes[1]) || f.service.route(absent) != nil || f.service.route(other) != nil {
+	if f.service.route(first.Scope) != repo.SelectedJournal(f.routes[0]) || f.service.route(next.Scope) != repo.SelectedJournal(f.routes[1]) || f.service.route(absent) != nil || f.service.route(other) != nil {
 		t.Fatal("lookup is not exact")
 	}
 }

@@ -16,7 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable canonical lifecycle preservation-claim checks")
@@ -32,11 +33,11 @@ func TestPreservationLeaseRetainsCanonicalNonemptyAndUnknownHistory(t *testing.T
 			value := inspectionEmptyRecord()
 			switch kind {
 			case "admitted":
-				value.Writes = []port.JournalWrite{admissionWrite(t)}
+				value.Writes = []repo.JournalWrite{admissionWrite(t)}
 			case "unknown-send":
 				value = inspectionUnknownRecord(t)
 			case "recorded-retirement":
-				value.Retirement = &port.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []port.RetirementTurn{}}
+				value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 			}
 			root, raw := nativeInspectionFixture(t, value)
 			before := nativeInspectionInventory(t, root.Path)
@@ -64,7 +65,7 @@ func TestPreservationLeaseRetainsCanonicalNonemptyAndUnknownHistory(t *testing.T
 			if err != nil || strings.Contains(string(encoded), "IntentDigest") || strings.Contains(string(encoded), "Payload") || strings.Contains(string(encoded), "Quiescence") {
 				t.Fatal("inspection disclosed stored authority/body data")
 			}
-			if _, ok := any(l).(port.CleanRetirement); ok {
+			if _, ok := any(l).(repo.CleanRetirement); ok {
 				t.Fatal("preservation lease became clean retirement")
 			}
 			if d, err := openInspectionDisk(ctx, root); err == nil {

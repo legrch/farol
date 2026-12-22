@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -22,7 +22,7 @@ type steerWitness struct {
 // Message steers one exact active vendor turn through the existing Task owner.
 // The trusted handoff schema selection covers turn/steer and its expectedTurnId
 // precondition; unlike Continue, it needs no descending-history schema witness.
-func (c *Client) Message(parent context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return refused("CODEX_TASK_UNAVAILABLE"), nil

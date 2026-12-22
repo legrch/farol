@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -20,7 +22,7 @@ func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
 func (s ProfileSelection) Follows() bool         { return s.Followup != (FollowupQualification{}) }
 
 // SelectedProfile returns the concrete selection behind a retained one.
-func SelectedProfile(selection port.ProfileSelection) ProfileSelection {
+func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
 	original, _ := selection.(ProfileSelection)
 	return original
 }
@@ -40,7 +42,7 @@ func NativeProfileClients() *ProfileClients {
 
 // Open hands out the original client itself as the handle, and no handle at all
 // rather than a typed nil one.
-func (c *ProfileClients) Open(selection port.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (port.ProfileClient, error) {
+func (c *ProfileClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	selected := SelectedProfile(selection)
 	client, err := c.New(selected.Selection, selected.Followup, grant, dispatch)
 	if client == nil {
@@ -50,15 +52,15 @@ func (c *ProfileClients) Open(selection port.ProfileSelection, grant func(contex
 }
 
 // ProfileClient returns the concrete original behind a retained handle.
-func ProfileClient(client port.ProfileClient) *Client {
+func ProfileClient(client clientport.ProfileClient) *Client {
 	original, _ := client.(*Client)
 	return original
 }
 
 // ProfileAuthority defers the construction of an immutable selection authority
 // until the lifetime has accepted the selection.
-func ProfileAuthority(o SelectionAuthorityOptions) func() (port.ProfileAuthority, error) {
-	return func() (port.ProfileAuthority, error) {
+func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAuthority, error) {
+	return func() (clientport.ProfileAuthority, error) {
 		selected, err := NewSelectionAuthority(o)
 		if err != nil {
 			return nil, err
@@ -69,7 +71,7 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (port.ProfileAuthority
 
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
-func ProfileCurrent(o SelectionAuthorityOptions) (port.ProfileSelection, func() (port.ProfileAuthority, error)) {
+func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
 	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup}, ProfileAuthority(o)
 }
 
@@ -82,12 +84,12 @@ type PublishedTurn struct {
 	Now                 func() time.Time
 }
 
-var _ port.ProfilePublication = PublishedTurn{}
+var _ clientport.ProfilePublication = PublishedTurn{}
 
 // Follow reads the publication once for the selection and hands the same read to
 // the authority. Actual native qualification and exclusive journal handoff are
 // still required.
-func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (port.ProfileSelection, func() (port.ProfileAuthority, error), error) {
+func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error), error) {
 	read := func(ctx context.Context) (AuthoritySnapshot, error) {
 		if err := available(ctx); err != nil {
 			return AuthoritySnapshot{}, err
@@ -115,24 +117,24 @@ type ProfileRead struct {
 }
 
 // Over binds the read to the qualified scratch it was given, identity included.
-func (r ProfileRead) Over(root port.SelectedScratch) ProfileRead {
+func (r ProfileRead) Over(root store.SelectedScratch) ProfileRead {
 	r.ScratchRoot, r.ScratchDevice, r.ScratchInode = root.Path, root.Device, root.Inode
 	return r
 }
 
 // Seal captures the publication once. A selected read always has a qualified
 // scratch: without its identity there is no read.
-func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
+func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	if r.ScratchDevice == 0 || r.ScratchInode == 0 {
-		return port.ProfileSeal{}, task.ErrIdentity
+		return clientport.ProfileSeal{}, task.ErrIdentity
 	}
 	snapshot, ref, err := r.Current(ctx, r.HostID, r.ScratchRoot)
 	if err != nil {
-		return port.ProfileSeal{}, err
+		return clientport.ProfileSeal{}, err
 	}
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
 	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
-	return port.ProfileSeal{
+	return clientport.ProfileSeal{
 		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup},
 		Source:    r.Source, Snapshot: snapshot, Selected: selected,
 		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
@@ -158,7 +160,7 @@ func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
 			}
 			return authority.Recheck, nil
 		},
-		Reader: func(client port.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
+		Reader: func(client clientport.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
 			reader, err := NewSelectedThreadReader(ProfileClient(client), selected, func(ctx context.Context, got thread.Selection) error {
 				if got != selected {
 					return task.ErrIdentity
@@ -175,19 +177,19 @@ func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
 
 // PublishedRead is the read a current publication names. Without a current owner
 // and a grant there is none.
-func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (port.SelectedPublication, error) {
+func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (peer.SelectedPublication, error) {
 	if !current || granted == nil {
-		return port.SelectedPublication{}, task.ErrUnavailable
+		return peer.SelectedPublication{}, task.ErrUnavailable
 	}
 	grant := *granted
-	return port.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
+	return peer.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
 }
 
 // PublishedOwner reads the publication of one selected read inside gate, whose
 // current reports a host slot with a task binding. carried copies what the
 // publication names; neither does IO or reenters Task or Computer.
-func PublishedOwner(gate func(context.Context, func(current bool) error) error, carried func() (*AuthoritySnapshot, controlct.Reference, error)) port.SelectedOwner {
-	return func(ctx context.Context) (out port.SelectedPublication, err error) {
+func PublishedOwner(gate func(context.Context, func(current bool) error) error, carried func() (*AuthoritySnapshot, controlct.Reference, error)) peer.SelectedOwner {
+	return func(ctx context.Context) (out peer.SelectedPublication, err error) {
 		err = gate(ctx, func(current bool) error {
 			granted, ref, err := carried()
 			if err != nil {

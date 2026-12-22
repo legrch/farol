@@ -5,7 +5,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/output"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -14,7 +17,7 @@ import (
 // PromoteConversationCommand names the bare admission to promote and its input.
 type PromoteConversationCommand struct {
 	Admission *Handle
-	Input     port.ConversationInput
+	Input     capability.ConversationInput
 }
 
 // PromoteConversationResult is the queued conversation.
@@ -36,8 +39,8 @@ func (s *Service) PromoteConversation(ctx context.Context, cmd PromoteConversati
 // the consumer's check of every Send, which is required.
 type StageConversationCommand struct {
 	Admission     *Handle
-	Input         port.ConversationInput
-	Authorization port.SendAuthorization
+	Input         capability.ConversationInput
+	Authorization capability.SendAuthorization
 }
 
 // StageConversationResult is the staged conversation, which Confirm queues.
@@ -59,21 +62,21 @@ func (s *Service) StageConversation(ctx context.Context, cmd StageConversationCo
 	return &StageConversationResult{Conversation: c}, nil
 }
 
-func (s *Service) promoteConversation(ctx context.Context, h *Handle, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+func (s *Service) promoteConversation(ctx context.Context, h *Handle, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return nil, Invalid
 	}
 	if input.Binding != h.fixed {
 		return nil, Mismatch
 	}
-	target := port.ConversationTarget{Mode: port.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
+	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
 	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, Unavailable
 	}
-	if _, ok := s.deps.Browser.(port.VerifiedBrowser); !ok {
+	if _, ok := s.deps.Browser.(client.VerifiedBrowser); !ok {
 		return nil, Unavailable
 	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
@@ -222,7 +225,7 @@ func (s *Service) stageWithdrawnPromotion(m *mutation) error {
 	}
 	m.handle.closed = true
 	m.candidate = candidate
-	m.entry = port.JournalEntry{Binding: m.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}
+	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}
 	return nil
 }
 
@@ -246,7 +249,7 @@ func (s *Service) queueConversation(h *Handle, staged *stagedConversation) (*mut
 	if err != nil {
 		return nil, err
 	}
-	m := s.begin(candidate, h, port.JournalEntry{Binding: h.fixed, Kind: "promote-conversation", Before: before, After: after, IntentDigest: staged.digest})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "promote-conversation", Before: before, After: after, IntentDigest: staged.digest})
 	m.promotion = staged
 	return m, nil
 }
@@ -304,7 +307,7 @@ func (s *Service) withdrawReadIntent(ctx context.Context, h *Handle) error {
 		return err
 	}
 	h.closed, h.readWithdrawal = true, true
-	m := s.begin(candidate, h, port.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true})
 	m.readWithdrawal = true
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
@@ -326,7 +329,7 @@ func (s *Service) stageReadWithdrawalACK(m *mutation) error {
 		return Unsettled
 	}
 	m.candidate = candidate
-	m.entry = port.JournalEntry{Binding: m.handle.fixed, Kind: "acknowledge", Before: m.entry.After, After: after, Closed: true}
+	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: "acknowledge", Before: m.entry.After, After: after, Closed: true}
 	return nil
 }
 

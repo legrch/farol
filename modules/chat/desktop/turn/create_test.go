@@ -4,7 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/services/start"
 )
 
 func TestChatComputerIndependentConversationsDoNotReuseParticipant(t *testing.T) {
@@ -72,5 +76,22 @@ func TestChatFollowRefusesAnotherSession(t *testing.T) {
 	out, err := f.ingress.create(context.Background(), "other-session-follow", next)
 	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes || len(f.ingress.handles) != 1 {
 		t.Fatal(out, err)
+	}
+}
+
+// The start captures a model before it admits, so an approved account without
+// one would admit a conversation that no Send rechecks.
+func TestAdmitRefusesAnApprovedAccountWithoutACapture(t *testing.T) {
+	f := newChatStartFixture(t)
+	input := chatInput(false)
+	input.Selection.AccountId = strings.Repeat("c", 64)
+	input.Resolution.Resolved = input.Selection
+	scope := client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: input.SessionId}
+	approved, _, _ := chatAccountAuthorizationApproval(t, scope)
+	f.ingress.mu.Lock()
+	out, err := f.ingress.admit(context.Background(), "uncaptured", input, &start.Account{Approved: *approved})
+	f.ingress.mu.Unlock()
+	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		t.Fatal(out, err, len(f.journal.entries))
 	}
 }

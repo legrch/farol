@@ -17,15 +17,19 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	storeport "github.com/legrch/farol/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -167,19 +171,19 @@ type nativeReadOpening struct {
 	lifetime context.Context
 }
 
-func (p *nativeReadOpening) OpenSelected(ctx context.Context) (port.SelectedSource, error) {
+func (p *nativeReadOpening) OpenSelected(ctx context.Context) (capability.SelectedSource, error) {
 	p.lifetime = ctx
 	return p.codexReadProfiles.OpenSelected(ctx)
 }
 
 // Observes the one scratch close, which ends the original cleanup.
 type nativeReadDirectory struct {
-	port.SelectedDirectory
+	storeport.SelectedDirectory
 	budget   context.Context
 	released chan struct{}
 }
 
-func (d *nativeReadDirectory) Close(ctx context.Context, joins port.SelectedJoins) error {
+func (d *nativeReadDirectory) Close(ctx context.Context, joins storeport.SelectedJoins) error {
 	d.budget = ctx
 	defer close(d.released)
 	return d.SelectedDirectory.Close(ctx, joins)
@@ -393,7 +397,7 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 	}
 	// Real retirement handlers with CPU retained state. All later Chat/repository
 	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	f.run.composeRetirement(nil, chatport.HandoffBinding{})
+	f.run.composeRetirement(nil, handoff.Binding{})
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("unknown original cleanup reached Chat prepare", prepared)
@@ -607,42 +611,42 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 // lifecycle and handoff service. They establish no native journal/host proof.
 type nativeReadRetirementJournal struct {
 	chatComputerJournal
-	root        chatport.JournalRoot
+	root        journal.Root
 	retireCalls int
 }
 
-func (j *nativeReadRetirementJournal) OpenFresh(_ context.Context, scope chatport.JournalScope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: scope, Root: j.root}, nil
+func (j *nativeReadRetirementJournal) OpenFresh(_ context.Context, scope journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: scope, Root: j.root}, nil
 }
 
-func (j *nativeReadRetirementJournal) Retire(_ context.Context, write chatport.RetirementWrite) (*chatport.RetirementReceipt, error) {
+func (j *nativeReadRetirementJournal) Retire(_ context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	j.retireCalls++
-	return &chatport.RetirementReceipt{Write: chatport.CopyRetirement(write), PublicationDigest: [32]byte{1}}, nil
+	return &journal.RetirementReceipt{Write: journal.CopyRetirement(write), PublicationDigest: [32]byte{1}}, nil
 }
 
 type nativeReadHandoffStore struct {
 	guard     sync.Mutex
-	head      chatport.HandoffHead
+	head      repo.HandoffHead
 	publishes int
 }
 
-func (s *nativeReadHandoffStore) Guard() chatport.Gate        { return &s.guard }
+func (s *nativeReadHandoffStore) Guard() owner.Gate           { return &s.guard }
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }
-func (s *nativeReadHandoffStore) Digest(record chatport.HandoffRecord) ([32]byte, error) {
+func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error) {
 	if err := chathandoff.ValidateRecord(record); err != nil {
 		return [32]byte{}, err
 	}
 	raw, err := json.Marshal(record)
 	return sha256.Sum256(raw), err
 }
-func (s *nativeReadHandoffStore) Load(context.Context) (*chatport.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if s.head.Record == nil {
-		return &chatport.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
-	record := chatport.CopyHandoff(*s.head.Record)
-	return &chatport.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
+	record := handoff.CopyRecord(*s.head.Record)
+	return &repo.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
 }
-func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record chatport.HandoffRecord) (*chatport.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
 	}
@@ -653,15 +657,15 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	if err != nil {
 		return nil, err
 	}
-	copy := chatport.CopyHandoff(record)
+	copy := handoff.CopyRecord(record)
 	emptyChain := (s.head.Record == nil || s.head.EmptyRetirementChain) && len(record.Receipt.Write.Turns) == 0
-	s.head = chatport.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
+	s.head = repo.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
 	s.publishes++
 	return s.Load(ctx)
 }
 
 // Prepare is never reached: these fixtures record no terminal.
-func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, chatport.HandoffRecord) (chatport.HandoffPreparation, error) {
+func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, handoff.Record) (repo.HandoffPreparation, error) {
 	return nil, chathandoff.Refused
 }
 
@@ -669,8 +673,8 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	t.Helper()
 	ctx := context.Background()
 	peer := f.source.publication.ingress.peer
-	scope := chatport.JournalScope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
-	root := chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}
+	scope := journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
+	root := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 	journal := &nativeReadRetirementJournal{root: root}
 	physical, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
 	if err != nil {
@@ -699,9 +703,9 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 }
 
 // nativeReadBinding is the binding of the CPU handoff of f's backend.
-func nativeReadBinding(f *nativeCodexReadFixture) chatport.HandoffBinding {
+func nativeReadBinding(f *nativeCodexReadFixture) handoff.Binding {
 	peer := f.source.publication.ingress.peer
-	return chatport.HandoffBinding{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration, BuildID: "cpu-build", HostLifetimeID: "cpu-host", ChildLaunchID: "cpu-child", ParentRoot: chatport.JournalRoot{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: chatport.JournalRoot{Device: 1, Inode: 3, OwnerUID: 501}}
+	return handoff.Binding{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration, BuildID: "cpu-build", HostLifetimeID: "cpu-host", ChildLaunchID: "cpu-child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
 }
 
 // nativeReadPublished is a backend that has published its retirement over a
@@ -871,9 +875,9 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 	if _, err := profiles.OpenSelected(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	refused := func() port.SelectedSelection {
+	refused := func() capability.SelectedSelection {
 		t.Helper()
-		out, err := profiles.Select(context.Background(), port.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
+		out, err := profiles.Select(context.Background(), storeport.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
 		if err != task.ErrUnavailable {
 			t.Fatal("read of an unpublished selection was not unavailable", err)
 		}

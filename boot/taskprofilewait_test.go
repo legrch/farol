@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -32,7 +31,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 				held, release := make(chan struct{}), make(chan struct{})
 				holderDone := make(chan error, 1)
 				go func() {
-					holderDone <- route.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+					holderDone <- route.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 						close(held)
 						<-release // Controlled scheduler stall, no provider IO.
 						if current == nil {
@@ -105,7 +104,7 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 				held, release := make(chan struct{}), make(chan struct{})
 				holderDone := make(chan error, 1)
 				go func() {
-					holderDone <- route.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+					holderDone <- route.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 						close(held)
 						<-release
 						if current == nil {

@@ -7,8 +7,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -25,46 +31,46 @@ type providerCodecBrowser struct {
 	sends int
 }
 
-func (*providerCodecBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	b := port.BrowserBinding{ProviderState: port.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
-	saved := r.Target.Mode == port.OwnedSaved
+func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	b := domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = port.ProviderBound, r.Target.ConversationID
+		b.ProviderState, b.ConversationID = domainbrowser.ProviderBound, r.Target.ConversationID
 	}
-	return &port.PrepareResponse{Binding: b, Saved: saved, Readiness: port.Ready}, nil
+	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
 }
-func (*providerCodecBrowser) VerifySend(r port.VerifySendRequest) (*port.SendVerification, error) {
-	return &port.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: port.SelectionFacts{
+func (*providerCodecBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
-		Model:            port.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: port.FactPublicControl},
-		Effort:           port.ControlFact{Value: "low", Literal: "Low", Source: port.FactPublicControl},
+		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
+		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
 	}}, nil
 }
-func (b *providerCodecBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *providerCodecBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
-	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
-	e := port.BrowserObservation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+	e := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
-		e.Kind = port.Accepted
-		if r.Binding.ProviderState == port.ProviderHome {
+		e.Kind = domainbrowser.Accepted
+		if r.Binding.ProviderState == domainbrowser.ProviderHome {
 			e.ProviderConversationID = codecProviderCID
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = port.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = domainbrowser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
 	case 2:
-		e.Kind, e.ReplyID = port.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = domainbrowser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = port.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = domainbrowser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
 	default:
-		return &port.ObserveResponse{}, nil
+		return &domainbrowser.ObserveResponse{}, nil
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{e}}, nil
+	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, port.ConversationInput) {
+func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, capability.ConversationInput) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -77,13 +83,13 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderHome || prepared.ConversationID != "" {
+	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderHome || prepared.ConversationID != "" {
 		t.Fatal("new conversation did not prepare exact home", prepared, err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -147,7 +153,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != port.ProviderBound || prepared.ConversationID != codecProviderCID {
+	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderBound || prepared.ConversationID != codecProviderCID {
 		t.Fatal("followup lost adopted CID", prepared, err)
 	}
 	if err := second.Send(ctx, 100); err != nil {
@@ -162,7 +168,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal("bound acceptance changed provider identity")
 	}
 	changedFollow := stored
-	changedFollow.Writes = append([]port.JournalWrite(nil), stored.Writes...)
+	changedFollow.Writes = append([]repo.JournalWrite(nil), stored.Writes...)
 	changedFollow.Writes[len(changedFollow.Writes)-1].Entry.After.Binding.Document.ConversationID = "other-provider-cid"
 	assertInvalidProviderRecord(t, changedFollow, r.owner.limits)
 	completeCodecConversation(t, second)
@@ -191,33 +197,33 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 		t.Fatal(err)
 	}
 	original := codecRoundtrip(t, r, p)
-	cases := map[string]func(*port.JournalEntry){
-		"view":                func(e *port.JournalEntry) { e.After.Binding.Document.ViewID = "other-view" },
-		"view-generation":     func(e *port.JournalEntry) { e.After.Binding.Document.ViewGeneration++ },
-		"document-generation": func(e *port.JournalEntry) { e.After.Binding.Document.DocumentGeneration++ },
-		"slot":                func(e *port.JournalEntry) { e.After.Binding.Reservation.Ordinal++ },
-		"slot-generation":     func(e *port.JournalEntry) { e.After.Binding.Reservation.Generation++ },
-		"backend":             func(e *port.JournalEntry) { e.After.Binding.Reservation.BackendGeneration = "other-backend" },
-		"turn":                func(e *port.JournalEntry) { e.After.Binding.Reservation.Identity.TurnID = "other-turn" },
-		"turn-generation":     func(e *port.JournalEntry) { e.After.Binding.Reservation.Identity.Generation++ },
-		"reservation":         func(e *port.JournalEntry) { e.After.Reservation.Generation++ },
-		"logical-identity":    func(e *port.JournalEntry) { e.After.Identity.OperationID = "other-operation" },
-		"missing-cid":         func(e *port.JournalEntry) { e.After.Binding.Document.ConversationID = "" },
-		"malformed-cid":       func(e *port.JournalEntry) { e.After.Binding.Document.ConversationID = "invalid cid" },
-		"still-home":          func(e *port.JournalEntry) { e.After.Binding.Document.ProviderState = turn.ProviderHome },
-		"implicit-bound":      func(e *port.JournalEntry) { e.After.Binding.Document.ProviderState = "" },
-		"unknown-state":       func(e *port.JournalEntry) { e.After.Binding.Document.ProviderState = "other" },
-		"not-accepted":        func(e *port.JournalEntry) { e.After.Accepted = false },
-		"not-dispatched":      func(e *port.JournalEntry) { e.After.SendIntent = false },
-		"phase":               func(e *port.JournalEntry) { e.After.Phase = turn.Pending },
-		"result":              func(e *port.JournalEntry) { e.After.HasResult = true },
-		"old-document":        func(e *port.JournalEntry) { e.Before.Binding.Document.DocumentGeneration++ },
-		"changed-authority":   func(e *port.JournalEntry) { e.Binding.TaskEpoch++ },
+	cases := map[string]func(*repo.JournalEntry){
+		"view":                func(e *repo.JournalEntry) { e.After.Binding.Document.ViewID = "other-view" },
+		"view-generation":     func(e *repo.JournalEntry) { e.After.Binding.Document.ViewGeneration++ },
+		"document-generation": func(e *repo.JournalEntry) { e.After.Binding.Document.DocumentGeneration++ },
+		"slot":                func(e *repo.JournalEntry) { e.After.Binding.Reservation.Ordinal++ },
+		"slot-generation":     func(e *repo.JournalEntry) { e.After.Binding.Reservation.Generation++ },
+		"backend":             func(e *repo.JournalEntry) { e.After.Binding.Reservation.BackendGeneration = "other-backend" },
+		"turn":                func(e *repo.JournalEntry) { e.After.Binding.Reservation.Identity.TurnID = "other-turn" },
+		"turn-generation":     func(e *repo.JournalEntry) { e.After.Binding.Reservation.Identity.Generation++ },
+		"reservation":         func(e *repo.JournalEntry) { e.After.Reservation.Generation++ },
+		"logical-identity":    func(e *repo.JournalEntry) { e.After.Identity.OperationID = "other-operation" },
+		"missing-cid":         func(e *repo.JournalEntry) { e.After.Binding.Document.ConversationID = "" },
+		"malformed-cid":       func(e *repo.JournalEntry) { e.After.Binding.Document.ConversationID = "invalid cid" },
+		"still-home":          func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = turn.ProviderHome },
+		"implicit-bound":      func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = "" },
+		"unknown-state":       func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = "other" },
+		"not-accepted":        func(e *repo.JournalEntry) { e.After.Accepted = false },
+		"not-dispatched":      func(e *repo.JournalEntry) { e.After.SendIntent = false },
+		"phase":               func(e *repo.JournalEntry) { e.After.Phase = turn.Pending },
+		"result":              func(e *repo.JournalEntry) { e.After.HasResult = true },
+		"old-document":        func(e *repo.JournalEntry) { e.Before.Binding.Document.DocumentGeneration++ },
+		"changed-authority":   func(e *repo.JournalEntry) { e.Binding.TaskEpoch++ },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			changed := original
-			changed.Writes = append([]port.JournalWrite(nil), original.Writes...)
+			changed.Writes = append([]repo.JournalWrite(nil), original.Writes...)
 			mutate(&changed.Writes[len(changed.Writes)-1].Entry)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 		})
@@ -229,7 +235,7 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 			last.PreviousRevision, last.Revision = last.Revision, last.Revision+1
 			last.Entry.Before = last.Entry.After
 			last.Entry.After.Binding.Document.ConversationID = cid
-			changed.Writes = append(append([]port.JournalWrite(nil), original.Writes...), last)
+			changed.Writes = append(append([]repo.JournalWrite(nil), original.Writes...), last)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 		})
 	}
@@ -242,7 +248,7 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 			last := original.Writes[len(original.Writes)-1]
 			last.PreviousRevision, last.Revision = w.Revision, w.Revision+1
 			last.Entry.Before = w.Entry.After
-			changed.Writes = append(append([]port.JournalWrite(nil), original.Writes[:n+1]...), last)
+			changed.Writes = append(append([]repo.JournalWrite(nil), original.Writes[:n+1]...), last)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 			return
 		}
@@ -293,7 +299,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	if err := c.Send(context.Background(), 100); !errors.Is(err, app.Unsettled) || browser.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
-	if err := c.WithConversation(context.Background(), func(port.ConversationState) error {
+	if err := c.WithConversation(context.Background(), func(capability.ConversationState) error {
 		t.Fatal("unknown acceptance exposed known provider ownership")
 		return nil
 	}); !errors.Is(err, app.Unsettled) {
@@ -301,7 +307,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, port.ConversationInput) {
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, capability.ConversationInput) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -312,7 +318,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +361,7 @@ func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
 	for _, scenario := range []string{"duplicate", "duplicate changed digest", "pending before", "wrong after", "invalid digest", "missing digest", "closed", "effect", "foreign binding", "admission reinterpreted"} {
 		t.Run(scenario, func(t *testing.T) {
 			bad := stored
-			bad.Writes = append([]port.JournalWrite(nil), stored.Writes...)
+			bad.Writes = append([]repo.JournalWrite(nil), stored.Writes...)
 			e := &bad.Writes[1].Entry
 			switch scenario {
 			case "duplicate", "duplicate changed digest":
@@ -410,7 +416,7 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	before, _ := q.Admit(identity(binding()), digest)
 	after, _ := q.Enqueue(identity(binding()))
-	old.Writes = append(old.Writes, port.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: port.JournalEntry{Binding: binding(), Kind: "enqueue", Before: before, After: after}})
+	old.Writes = append(old.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: binding(), Kind: "enqueue", Before: before, After: after}})
 	encoded, err := encode(old, r.owner.limits)
 	if err != nil {
 		t.Fatal("old record rejected", err)
@@ -430,7 +436,7 @@ func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	publication := port.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: port.JournalRoot{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
+	publication := journal.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: journal.Root{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
 	var terminal int
 	for n, write := range original.Writes {
 		if write.Entry.Kind == "finish" {
@@ -445,15 +451,15 @@ func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing
 		t.Fatal("closed reference rejected", err)
 	}
 	for name, mutate := range map[string]func(*record){
-		"removed-terminal":   func(x *record) { x.Writes[terminal].Entry.ResultPublication = port.ResultPublication{} },
-		"removed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication = port.ResultPublication{} },
+		"removed-terminal":   func(x *record) { x.Writes[terminal].Entry.ResultPublication = journal.ResultPublication{} },
+		"removed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication = journal.ResultPublication{} },
 		"crossed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication.Digest[0]++ },
 		"wrong-root": func(x *record) {
 			x.Writes[terminal].Entry.ResultPublication.Root.Inode++
 			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
 		},
 		"missing-storage-root": func(x *record) {
-			x.Writes[terminal].Entry.ResultPublication.StorageRoot = port.JournalRoot{}
+			x.Writes[terminal].Entry.ResultPublication.StorageRoot = journal.Root{}
 			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
 		},
 		"not-terminal": func(x *record) { x.Writes[0].Entry.ResultPublication = publication },
@@ -488,8 +494,38 @@ func TestVersionTwoWithoutPublicationsKeepsCanonicalMeaning(t *testing.T) {
 		t.Fatal("legacy metadata was upgraded or reinterpreted", err)
 	}
 	for _, w := range old.Writes {
-		if w.Entry.ResultPublication != (port.ResultPublication{}) {
+		if w.Entry.ResultPublication != (journal.ResultPublication{}) {
 			t.Fatal("invented durable result")
 		}
+	}
+}
+
+// The journal as stored after one turn is admitted and queued: the record
+// envelope and each write with its before and after snapshot. It holds digests
+// and identities, never the prompt.
+func TestQueuedJournalGoldenBytes(t *testing.T) {
+	const want = `{"root":{"Device":11,"Inode":23,"OwnerUID":501},"incarnations":["backend"],"retirement":null,"version":3,"scope":{"ProfileID":"profile","BackendGeneration":"backend"},"writes":[{"Scope":{"ProfileID":"profile","BackendGeneration":"backend"},"PreviousRevision":0,"Revision":1,"Entry":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Kind":"admit","Before":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Phase":"","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"After":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"admitted","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"IntentDigest":"0e5b84f5f8d05aa8638e2e2039ee4061eb6974bfbbd006b12bb88d01b0b1a1df","CallID":"","Effect":"","Closed":false,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}},{"Scope":{"ProfileID":"profile","BackendGeneration":"backend"},"PreviousRevision":1,"Revision":2,"Entry":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":7,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Kind":"enqueue","Before":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"admitted","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"After":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":3},"Phase":"pending","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":false,"Result":{"ID":"","Outcome":"","Code":""},"DeliveryAcknowledged":false,"LifecycleSettled":false},"IntentDigest":"","CallID":"","Effect":"","Closed":false,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}}]}`
+	ctx := context.Background()
+	p := &physicalFixture{}
+	r, err := claimFixture(t, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createOn(s, ctx, capability.ConversationInput{Binding: binding(), Required: selection.RequiredControls{Model: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+		t.Fatal(err)
+	}
+	if string(p.raw) != want {
+		t.Errorf("changed bytes: Journal %s", p.raw)
+	}
+	read, err := decode([]byte(want), r.owner.limits)
+	if err != nil {
+		t.Fatal("journal written today no longer reads", err)
+	}
+	if again, err := encode(read, r.owner.limits); err != nil || string(again) != want {
+		t.Fatal("journal bytes changed on rewrite", err)
 	}
 }

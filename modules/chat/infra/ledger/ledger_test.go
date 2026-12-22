@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/domain/inference"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 )
 
@@ -46,7 +46,7 @@ func fixtureLedger() (*Ledger, *repositoryFixture, *int) {
 		if got != b {
 			return lifecycle.PlanHead{}, "", inference.Withdrawn
 		}
-		return lifecycle.PlanHead{Scope: port.JournalScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Revision: 7, PublicationDigest: strings.Repeat("b", 64)}, strings.Repeat("c", 64), nil
+		return lifecycle.PlanHead{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Revision: 7, PublicationDigest: strings.Repeat("b", 64)}, strings.Repeat("c", 64), nil
 	}}, r, &calls
 }
 func TestOriginalCapturedWitnessAndNoRawPrivateIdentityInMetadata(t *testing.T) {
@@ -133,7 +133,7 @@ func TestUnboundSettlementAndCrossScopeCaptureRefuseBeforeJournalIO(t *testing.T
 		t.Fatal(err)
 	}
 	l.capture = func(inference.Binding, string) (lifecycle.PlanHead, string, error) {
-		return lifecycle.PlanHead{Scope: port.JournalScope{ProfileID: "other", BackendGeneration: b.BackendGeneration}}, strings.Repeat("a", 64), nil
+		return lifecycle.PlanHead{Scope: journal.Scope{ProfileID: "other", BackendGeneration: b.BackendGeneration}}, strings.Repeat("a", 64), nil
 	}
 	if fresh, err := l.Reserve(context.Background(), b, strings.Repeat("d", 64)); fresh || !errors.Is(err, inference.Invalid) || r.reserves != 0 {
 		t.Fatal("cross-profile capture accepted", fresh, err)

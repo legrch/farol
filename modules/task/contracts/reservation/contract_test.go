@@ -8,21 +8,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type reservationDouble struct {
-	selection port.CurrentBinding
+	selection task.CurrentBinding
 	received  task.NativeReservation
-	status    port.ReservationStatus
+	status    repo.ReservationStatus
 	err       error
 	corrupt   bool
 	calls     int
 }
 
-func (d *reservationDouble) Selection() port.CurrentBinding { return d.selection }
-func (d *reservationDouble) ReserveNative(_ context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+func (d *reservationDouble) Selection() task.CurrentBinding { return d.selection }
+func (d *reservationDouble) ReserveNative(_ context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	d.received = in
 	d.calls++
 	if d.err != nil {
@@ -31,12 +31,12 @@ func (d *reservationDouble) ReserveNative(_ context.Context, in task.NativeReser
 	if d.corrupt {
 		in.DeadlineUnixNano++
 	}
-	return &port.ReservationReceipt{Status: d.status, Intent: in}, nil
+	return &repo.ReservationReceipt{Status: d.status, Intent: in}, nil
 }
 func contractFixture(t *testing.T) (*Contract, *reservationDouble, Intent) {
 	t.Helper()
 	b := Binding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn"}
-	d := &reservationDouble{selection: port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}, status: port.Reserved}
+	d := &reservationDouble{selection: task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}, status: repo.Reserved}
 	c, err := New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func code(t *testing.T, err error, want string) {
 }
 func TestReservationContractMapsEveryFieldAndRetainedStatus(t *testing.T) {
 	c, d, in := contractFixture(t)
-	for _, status := range []port.ReservationStatus{port.Reserved, port.Existing} {
+	for _, status := range []repo.ReservationStatus{repo.Reserved, repo.Existing} {
 		d.status = status
 		out, err := c.Reserve(context.Background(), in)
 		if err != nil || out == nil || out.Intent != in || string(out.Status) != string(status) {
@@ -121,7 +121,7 @@ func TestReservationContractClassifiesWithoutDisclosingErrors(t *testing.T) {
 
 func TestReservationContractMissingOwnerAndCancelledContext(t *testing.T) {
 	var owner *reservationDouble
-	for _, candidate := range []port.SelectedReservation{nil, owner} {
+	for _, candidate := range []repo.SelectedReservation{nil, owner} {
 		out, err := New(candidate)
 		if out != nil {
 			t.Fatal(out)

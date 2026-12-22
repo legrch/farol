@@ -7,7 +7,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 )
 
 const cleanupBudget = 2 * time.Second
@@ -21,8 +23,8 @@ type Gate interface {
 // Dependencies are a Service's ports. AfterFunc and WithTimeout are the context
 // functions of those names, injected because this layer may not reach them.
 type Dependencies struct {
-	Scratch     port.SelectedDirectory
-	Profiles    port.SelectedProfiles
+	Scratch     store.SelectedDirectory
+	Profiles    capability.SelectedProfiles
 	Gate        Gate
 	AfterFunc   func(context.Context, func()) (stop func() bool)
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
@@ -38,10 +40,10 @@ type Service struct {
 	now          func() time.Time
 	lifetime     context.Context
 	cancel       context.CancelFunc
-	scratch      port.SelectedDirectory
-	profiles     port.SelectedProfiles
-	source       port.SelectedSource
-	reader       port.SelectedReader
+	scratch      store.SelectedDirectory
+	profiles     capability.SelectedProfiles
+	source       capability.SelectedSource
+	reader       client.SelectedReader
 	initDone     chan struct{}
 	initErr      error
 	unattempted  bool

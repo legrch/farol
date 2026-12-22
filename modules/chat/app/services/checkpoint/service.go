@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	"github.com/legrch/farol/modules/chat/domain/owner"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -15,9 +16,9 @@ const MaxOperations = 1024
 const MaxPreparedBytes = 16 * 1024 * 1024
 
 type Dependencies struct {
-	Gate      port.Gate
-	Source    port.CheckpointSource
-	Digests   port.IntentDigester
+	Gate      owner.Gate
+	Source    client.CheckpointSource
+	Digests   client.IntentDigester
 	Estimator budget.Estimator
 	Store     CheckpointStore // optional; nil permits portable selection only
 	Summary   Summarizer      // optional; never selected automatically
@@ -53,7 +54,7 @@ func cloneWindow(w budget.Window) budget.Window {
 	}
 	return w
 }
-func reference(source budget.Source, d port.IntentDigester) (budget.SourceRef, error) {
+func reference(source budget.Source, d client.IntentDigester) (budget.SourceRef, error) {
 	raw, err := budget.CanonicalSource(source)
 	if err != nil {
 		return budget.SourceRef{}, err

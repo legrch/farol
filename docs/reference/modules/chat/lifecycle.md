@@ -20,7 +20,7 @@ Trusted ordinary Chat composition supplies these dependencies:
 
 | Input              | Required semantics                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------- |
-| `JournalScope`     | Actual profile and fresh backend incarnation from boot, fixed for the owner's lifetime       |
+| `journal.Scope`    | Actual profile and fresh backend incarnation from boot, fixed for the owner's lifetime       |
 | `Gate`             | Dedicated per-owner no-IO serialization, normally `infra/gate.New()`                         |
 | `Journal`          | Exclusive fresh empty claim; atomic durable CAS append; exact known receipt; bounded context |
 | `Browser`          | Desktop's existing narrow capability port, required for Prepare/Send                         |
@@ -60,14 +60,30 @@ published guard throughout one qualified Computer operation and final disclosure
 This is membership evidence; Computer still owns permission and execution leases.
 
 `modules/chat/app/capabilities/consent` holds the account-only final Send guard
-for ordinary typed Chat. Trusted composition supplies an existing private
-explicit account grant, the original conversation binding and its selected
-account ID. The guard checks a fresh observation from the actual dispatch,
-requires its approved principal to match that selected account, then checks the
-original conversation or its exact current successor under account -> Chat
-gates. Follow may change turn, operation and generation while retaining the
-same profile/backend/owner/session/task/epoch/participant. A replaced or revoked
-grant cannot be restored from a copied receipt.
+for ordinary typed Chat. The start scenario and the conversation adapter name it
+only through `modules/chat/app/ports/capability`: `ModelConsent.Capture` records
+the account-scoped model before admission and `ConversationConsent.Bind` builds
+the guard of one conversation. Trusted composition makes the one implementation
+with `consent.New`; it keeps no conversation, grant or capture.
+
+A captured model is opaque. `Bind` accepts only a capture made by the same
+instance that binds it, and a nil capability binds nothing. To `Bind`, the absence
+of a capture means no model recheck. The adapter's admission of an approved
+account refuses that absence, and refuses a `Bind` that answers neither a guard
+nor an error, both with `chat_account_authorization_invalid`. A follow-up turn
+keeps the guard of its conversation. A start composed without consent fails at the
+capture with `chat_model_capture_invalid`, which the desktop reports as
+`chat_start_model_capture_invalid`, and admits nothing. The adapter is not
+constructed without consent.
+
+Composition supplies an existing private explicit account grant, the original
+conversation binding and its selected account ID. The guard checks a fresh
+observation from the actual dispatch, requires its approved principal to match
+that selected account, then checks the original conversation or its exact current
+successor under account -> Chat gates. Follow may change turn, operation and
+generation while retaining the same profile, backend, owner, session, task, epoch
+and participant. A replaced or revoked grant cannot be restored from a copied
+receipt.
 
 This guard grants no Computer access and creates no read intent, model engine or
 registry. File-derived conversations retain their existing Computer/disclosure
@@ -196,7 +212,13 @@ Prepare or Send, not only for a journal write, so the wait can end first:
 
 - At the stage nothing was captured. The promotion is refused with
   `CHAT_LIFECYCLE_BUSY`, the root is not poisoned and the preview can be promoted
-  by a new operation.
+  by a new operation. The desktop acts on exactly this answer to
+  `chat.readintent.promote`: it answers `CHATGPT_CONVERSATION_BUSY`, forgets the
+  attempt and lets the owner send the same preview again, which repeats every
+  desktop check. Each click carries its own `attemptId`, so a late copy of an
+  earlier one gets that click's answer while the preview exists, is refused as not
+  found afterwards, and never promotes. Any other answer,
+  including this code from another method or step, keeps the original attempt.
 - At `Confirm` the outcome stays `read_intent_promotion_unconfirmed` with a
   poisoned root and a turn left staged. This is an accepted limit: there is no
   discard path.

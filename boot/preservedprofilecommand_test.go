@@ -12,27 +12,30 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+	domainrecovery "github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Test-only renames of the family's values that moved to Chat, so the
 // existing tests read unchanged.
 type (
-	preservedProfileInspectionInput = chatport.PreservedRecoveryInput
-	preservedProfileInspection      = chatport.PreservedRecoveryInspection
+	preservedProfileInspectionInput = store.PreservedRecoveryInput
+	preservedProfileInspection      = store.PreservedRecoveryInspection
 )
 
 // preservedProfileObservationReply is the observation's output line, as the
 // adapter writes it.
 type preservedProfileObservationReply struct {
-	Schema             string                              `json:"schema"`
-	BuildID            string                              `json:"buildId"`
-	Selection          chatport.PreservedRecoverySelection `json:"selection"`
-	RecoveryAuthorized bool                                `json:"recoveryAuthorized"`
+	Schema             string                           `json:"schema"`
+	BuildID            string                           `json:"buildId"`
+	Selection          store.PreservedRecoverySelection `json:"selection"`
+	RecoveryAuthorized bool                             `json:"recoveryAuthorized"`
 }
 
 // The family's entry points now live in the Chat recovery adapter and the
@@ -107,10 +110,10 @@ func discoverPreservedProfile(ctx context.Context, in preservedProfileInspection
 
 // The host callback acknowledges the publication it was given; a nil callback
 // stays nil.
-func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileInspectionInput, hostACK func(chatport.HandoffPublication) error) (wire.CoreRetirementAcknowledged, error) {
+func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileInspectionInput, hostACK func(domainhandoff.Publication) error) (wire.CoreRetirementAcknowledged, error) {
 	cmd := preservation.PreserveCommand{Input: in}
 	if hostACK != nil {
-		cmd.Host = func(p chatport.HandoffPublication) (chatport.HandoffPublication, error) { return p, hostACK(p) }
+		cmd.Host = func(p domainhandoff.Publication) (domainhandoff.Publication, error) { return p, hostACK(p) }
 	}
 	result, err := chatPreservation().Preserve(ctx, cmd)
 	if err != nil {
@@ -120,7 +123,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
 }
 
-func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatport.PreservedRecoveryObservation, head *chatport.HandoffHead, retired *archive.RecordedEmptyRetirement) (*chatport.PreservedRecoveryPlan, error) {
+func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *archive.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
 	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{})
 }
 
@@ -314,7 +317,7 @@ var preservedCommandEntries = []struct {
 // connector false also drops each binding's Connector.
 func preservedOwnerBindingFrame(t *testing.T, n int, connector bool) string {
 	t.Helper()
-	canonical, err := json.Marshal(chatport.ComputerOwnerRecord{})
+	canonical, err := json.Marshal(domainrecovery.ComputerOwnerRecord{})
 	if err != nil {
 		t.Fatal(err)
 	}

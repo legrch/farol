@@ -5,10 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/result"
 )
 
@@ -42,20 +44,20 @@ func (o *originals) CheckOriginal(ctx context.Context, b cb.Binding, r uint64) e
 }
 
 type retained struct {
-	values  map[string]port.RetainRequest
+	values  map[string]storeport.RetainRequest
 	reads   int
 	missing bool
 	hook    func()
 	memory  *result.Memory
 }
 
-func (r *retained) Retain(ctx context.Context, q port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *retained) Retain(ctx context.Context, q storeport.RetainRequest) (*storeport.RetainReceipt, error) {
 	return r.memory.Retain(ctx, q)
 }
 
 func (r *retained) Fence(context.Context) error { return nil }
 
-func (r *retained) Read(_ context.Context, q port.ResultRead) (*port.RetainRequest, error) {
+func (r *retained) Read(_ context.Context, q storeport.ResultRead) (*storeport.RetainRequest, error) {
 	r.reads++
 	if r.hook != nil {
 		r.hook()
@@ -71,10 +73,10 @@ func (r *retained) Read(_ context.Context, q port.ResultRead) (*port.RetainReque
 	return &v, nil
 }
 
-func retainedMetadata() port.RetainedConversation {
-	s := port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
-	f := port.SelectionFacts{Model: port.ControlFact{Value: "model", Literal: "Model", Source: port.FactPublicControl}, ObservedAtMillis: 1}.Projection()
-	return port.RetainedConversation{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true, Evidence: port.SelectionEvidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+func retainedMetadata() conversation.Retained {
+	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
+	f := selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}.Projection()
+	return conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true, Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
 }
 
 func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {

@@ -3,24 +3,27 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 )
 
 // TerminatedHandoffs acquires the terminated-retirement handoff claim of an
 // inspection, returning the store's errors unchanged. Rules are the handoff
 // store's canonical record rules.
-type TerminatedHandoffs struct{ rules port.HandoffRules }
+type TerminatedHandoffs struct{ rules capability.HandoffRules }
 
 // NewTerminatedHandoffs binds the record rules, so no composition can omit them.
-func NewTerminatedHandoffs(rules port.HandoffRules) TerminatedHandoffs {
+func NewTerminatedHandoffs(rules capability.HandoffRules) TerminatedHandoffs {
 	return TerminatedHandoffs{rules: rules}
 }
 
-var _ port.TerminatedHandoffs = TerminatedHandoffs{}
+var _ repo.TerminatedHandoffs = TerminatedHandoffs{}
 
 // Handoff acquires the terminated-retirement handoff claim.
-func (h TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile, chat port.RecoveryRoot, scope port.JournalScope) (port.TerminatedHandoffClaim, error) {
+func (h TerminatedHandoffs) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.TerminatedHandoffClaim, error) {
 	lease, err := handoffrepo.AcquireTerminatedRetirementInspection(ctx, handoffRoots(p, chat, h.rules), scope)
 	if err != nil {
 		return nil, err
@@ -30,13 +33,13 @@ func (h TerminatedHandoffs) Handoff(ctx context.Context, p port.RecoveryProfile,
 
 type terminatedClaim struct{ *handoffrepo.ClosedLease }
 
-func (c terminatedClaim) Observation() (port.TerminatedHandoffObservation, error) {
+func (c terminatedClaim) Observation() (repo.TerminatedHandoffObservation, error) {
 	v, err := c.ClosedLease.Observation()
 	return terminatedObservation(v), err
 }
 
 // terminatedObservation keeps every field of the store's observation the
 // inspection joins; Steps counts the recorded stages.
-func terminatedObservation(v handoffrepo.ClosedInspection) port.TerminatedHandoffObservation {
-	return port.TerminatedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Publication: v.Publication, NextBinding: v.NextBinding, AttemptID: v.AttemptID, Steps: len(v.Stages), Head: v.Head}
+func terminatedObservation(v handoffrepo.ClosedInspection) repo.TerminatedHandoffObservation {
+	return repo.TerminatedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Publication: v.Publication, NextBinding: v.NextBinding, AttemptID: v.AttemptID, Steps: len(v.Stages), Head: v.Head}
 }

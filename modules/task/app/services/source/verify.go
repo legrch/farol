@@ -9,7 +9,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const maxSafe int64 = 9007199254740991
@@ -90,7 +91,7 @@ func identity(v any) bool {
 // The decoder emits coefficient/exponent tokens. Inspect their bounded decimal
 // size before arithmetic: enormous exponents never expand or pass through float.
 func safeNumber(v any) (int64, bool) {
-	n, ok := v.(port.TaskSettingsNumber)
+	n, ok := v.(task.SettingsNumber)
 	if !ok {
 		return 0, false
 	}
@@ -210,7 +211,7 @@ func local(v any) bool {
 	_, ok := timestamp(text(o["verifiedAt"]))
 	return ok
 }
-func validModel(s *port.TaskSourceModelSelection) bool {
+func validModel(s *capability.TaskSourceModelSelection) bool {
 	return s != nil && s.Harness == "codex" && len(s.ModelAlias) <= 80 && modelAliasPattern.MatchString(s.ModelAlias) && len(s.Model) <= 120 && modelPattern.MatchString(s.Model) && digestPattern.MatchString(s.ConfigSHA256) && (s.Effort == nil || effortPattern.MatchString(*s.Effort))
 }
 func validReference(route map[string]any) bool {

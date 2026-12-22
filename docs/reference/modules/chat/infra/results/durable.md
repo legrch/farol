@@ -1,7 +1,7 @@
 # Durable result storage adapter
 
-`NewNative(ctx, lifetime, Root, JournalScope, Limits, mode)` implements the frozen
-`port.DurableResults` contract. `Root{Path, ProfileID, Identity}` comes from trusted
+`NewNative(ctx, lifetime, Root, journal.Scope, Limits, mode)` implements the frozen
+`store.DurableResults` contract. `Root{Path, ProfileID, Identity}` comes from trusted
 boot and names the existing qualified Chat directory. `mode` is exactly `create`
 or `open`. Darwin and Linux have the native adapter; other targets refuse it.
 Normal Go startup now composes this adapter. Current-authorized historical
@@ -21,7 +21,7 @@ version-1 record covers both physical roots and the complete original binding,
 result, immutable conversation metadata and payload. Receipt publication returns
 the raw canonical SHA-256 and byte count, at most 65536 bytes. Empty payload has
 one canonical spelling; generic binary payload stays exact. Conversation metadata
-uses `RetainedConversation.Valid`. Returned payloads and receipts are independent.
+uses `conversation.Retained.Valid`. Returned payloads and receipts are independent.
 
 Native IO checks effective UID, exact modes, no symlinks, regular files with one
 link, descriptor/named identity and stable file metadata before and after IO. It

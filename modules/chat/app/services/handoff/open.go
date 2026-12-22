@@ -3,17 +3,19 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // OpenCommand selects how the journal of one backend opens. Binding is that
 // backend's own, and the drain witness is the trusted host's.
 type OpenCommand struct {
-	Mode                       port.StoreMode
-	Binding                    port.HandoffBinding
+	Mode                       repo.StoreMode
+	Binding                    handoff.Binding
 	PreviousHostDrainConfirmed bool
 	NewAttempt                 func() (string, error)
-	Journal                    port.JournalOpening
+	Journal                    repo.JournalOpening
 }
 
 // OpenResult carries the history origin of a consumed predecessor; first
@@ -31,7 +33,7 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 		return nil, err
 	}
 	switch cmd.Mode {
-	case port.StoreCreate:
+	case repo.StoreCreate:
 		if head == nil || head.Record != nil {
 			return nil, Refused
 		}
@@ -39,13 +41,13 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 			return nil, err
 		}
 		return &OpenResult{}, nil
-	case port.StoreOpen:
+	case repo.StoreOpen:
 		return s.succeed(ctx, head, cmd)
 	}
 	return nil, Refused
 }
 
-func (s *Service) succeed(ctx context.Context, head *port.HandoffHead, cmd OpenCommand) (*OpenResult, error) {
+func (s *Service) succeed(ctx context.Context, head *repo.HandoffHead, cmd OpenCommand) (*OpenResult, error) {
 	if !cmd.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, Refused
 	}
@@ -53,8 +55,8 @@ func (s *Service) succeed(ctx context.Context, head *port.HandoffHead, cmd OpenC
 	if err != nil {
 		return nil, err
 	}
-	next := port.JournalScope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
-	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: port.HandoffConsumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
+	next := journal.Scope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
+	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
 	if err != nil {
 		return nil, err
 	}

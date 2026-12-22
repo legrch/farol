@@ -7,7 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
@@ -17,11 +18,11 @@ import (
 // caller publishes the identical operation. The existing Owner then returns
 // that operation without granting another effect or rewriting its receipt.
 type deliveryAdmissionBarrier struct {
-	port.SelectedJournal
+	repo.SelectedJournal
 	entered, release chan struct{}
 }
 
-func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, i task.Intent, revision uint64, next task.Task) (*port.Admission, error) {
+func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
 	close(j.entered)
 	<-j.release
 	return j.SelectedJournal.Admit(ctx, i, revision, next)
@@ -34,7 +35,7 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 				_, j, baseAuthority, provider, delivery := setup(task.Codex)
 				a := &parentWindowAuthority{fakeAuthority: baseAuthority, parent: request(task.Codex).Parent}
 				_, route := ownerRoute(t, j)
-				service, err := NewOwned(route, a, map[task.Provider]port.Provider{task.Codex: provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+				service, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -46,7 +47,7 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 					delivery.err = errors.New("controlled lost parent acknowledgement")
 				}
 				barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
-				stale, err := NewOwned(barrier, a, map[task.Provider]port.Provider{task.Codex: provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+				stale, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -113,7 +114,7 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 func TestBindingWithdrawalAfterDeliveryWithholdsTheReceiptAsUnknown(t *testing.T) {
 	_, base, a, p, d := setup(task.Codex)
 	j := &parentWindowJournal{fakeJournal: base}
-	s := newService(j, a, map[task.Provider]port.Provider{task.Codex: p}, d)
+	s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p}, d)
 	create(t, s, task.Codex)
 	complete(t, s)
 	j.afterFinish = func() { a.denied = true }

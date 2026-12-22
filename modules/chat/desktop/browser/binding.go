@@ -4,13 +4,13 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // Explicit consumer-owned value mapping. Private Chat structs never become wire
 // definitions and no arbitrary method, URL, script or JSON invocation is accepted.
-func toIdentity(v port.Identity) wire.BrowserIdentity {
+func toIdentity(v bridge.Identity) wire.BrowserIdentity {
 	return wire.BrowserIdentity{
 		ProfileId:      v.ProfileID,
 		OwnerId:        v.OwnerID,
@@ -22,8 +22,8 @@ func toIdentity(v port.Identity) wire.BrowserIdentity {
 	}
 }
 
-func fromIdentity(v wire.BrowserIdentity) port.Identity {
-	return port.Identity{
+func fromIdentity(v wire.BrowserIdentity) bridge.Identity {
+	return bridge.Identity{
 		ProfileID:      v.ProfileId,
 		OwnerID:        v.OwnerId,
 		SessionID:      v.SessionId,
@@ -34,7 +34,7 @@ func fromIdentity(v wire.BrowserIdentity) port.Identity {
 	}
 }
 
-func toLease(v port.Lease) wire.BrowserLease {
+func toLease(v bridge.Lease) wire.BrowserLease {
 	return wire.BrowserLease{
 		Identity:          toIdentity(v.Identity),
 		BackendGeneration: v.BackendGeneration,
@@ -43,8 +43,8 @@ func toLease(v port.Lease) wire.BrowserLease {
 	}
 }
 
-func fromLease(v wire.BrowserLease) port.Lease {
-	return port.Lease{
+func fromLease(v wire.BrowserLease) bridge.Lease {
+	return bridge.Lease{
 		Identity:          fromIdentity(v.Identity),
 		BackendGeneration: v.BackendGeneration,
 		SlotOrdinal:       uint8(v.SlotOrdinal),
@@ -52,7 +52,7 @@ func fromLease(v wire.BrowserLease) port.Lease {
 	}
 }
 
-func toBinding(v port.Binding) wire.BrowserBinding {
+func toBinding(v bridge.Binding) wire.BrowserBinding {
 	return wire.BrowserBinding{
 		ProviderState:      v.ProviderState,
 		Lease:              toLease(v.Lease),
@@ -63,8 +63,8 @@ func toBinding(v port.Binding) wire.BrowserBinding {
 	}
 }
 
-func fromBinding(v wire.BrowserBinding) port.Binding {
-	return port.Binding{
+func fromBinding(v wire.BrowserBinding) bridge.Binding {
+	return bridge.Binding{
 		ProviderState:      v.ProviderState,
 		Lease:              fromLease(v.Lease),
 		ViewID:             v.ViewId,

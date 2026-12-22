@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	admissionct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -18,13 +18,13 @@ import (
 // provider admission, cross-module adapter or boot integration.
 type currentFixture struct {
 	mu    sync.Mutex
-	fixed port.TurnBinding
-	view  *port.CurrentTurn
+	fixed turn.TurnBinding
+	view  *capability.CurrentTurn
 	err   error
 }
 
-func (f *currentFixture) Binding() port.TurnBinding { return f.fixed }
-func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*port.CurrentTurn) error) error {
+func (f *currentFixture) Binding() turn.TurnBinding { return f.fixed }
+func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*capability.CurrentTurn) error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -39,7 +39,7 @@ func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*port.Curre
 
 func reader(t *testing.T) (*currentFixture, *admissionct.Current) {
 	t.Helper()
-	fixed := port.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
+	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
 		TaskEpoch: 17, ParticipantID: "fixture-participant", TurnID: "fixture-turn",
 		OperationID: "fixture-operation", TurnGeneration: 3}
@@ -54,7 +54,7 @@ func reader(t *testing.T) (*currentFixture, *admissionct.Current) {
 		t.Fatal(err)
 	}
 	owner := &currentFixture{fixed: fixed,
-		view: &port.CurrentTurn{Binding: fixed, Turn: view, Persistence: port.Committed}}
+		view: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
 	service, err := admissionsvc.New(owner)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestUnsettledAndUnavailableOwnerErrorsAreClassifiedWithoutInspection(t *tes
 		name, code string
 		change     func(*currentFixture)
 	}{
-		{"pending journal", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Persistence = port.PendingCommit }},
+		{"pending journal", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Persistence = capability.PendingCommit }},
 		{"unknown effect", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Turn.Phase = turn.Unknown }},
 		{"foreign participant", "CHAT_ADMISSION_MISMATCH", func(f *currentFixture) { f.view.Binding.ParticipantID = "foreign" }},
 		{"invalid lifecycle", "CHAT_ADMISSION_INVALID", func(f *currentFixture) { f.view.Turn.Phase = "provider-ready" }},

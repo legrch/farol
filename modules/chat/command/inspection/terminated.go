@@ -7,8 +7,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/transport/cli"
@@ -54,7 +55,7 @@ type terminated struct {
 	RecoveryAuthorized bool       `json:"recoveryAuthorized"`
 }
 
-func projectTerminated(buildID string, binding port.RecoveryProfile, v port.TerminatedProfileInspection) terminated {
+func projectTerminated(buildID string, binding recovery.RecoveryProfile, v store.TerminatedProfileInspection) terminated {
 	value := terminated{
 		Schema: "farol-terminated-profile-inspection/1", BuildID: buildID, ProfileID: binding.ProfileID,
 		ProfileRoot:  physical(binding.Device, binding.Inode),
@@ -87,12 +88,12 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	var selected port.TerminatedProfileInput
-	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (port.RecoveryProfile{}) {
+	var selected store.TerminatedProfileInput
+	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2
 	}
-	profile := port.RecoveryProfile(binding)
+	profile := recovery.RecoveryProfile(binding)
 	selected.Profile = profile
 	if !d.Admissible(selected) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
@@ -102,7 +103,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	defer cancel()
 	var observed *terminated
 	calls := 0
-	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v port.TerminatedProfileInspection) error {
+	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v store.TerminatedProfileInspection) error {
 		calls++
 		if calls != 1 || ctx.Err() != nil || late(ctx, d.Now) {
 			return io.ErrUnexpectedEOF

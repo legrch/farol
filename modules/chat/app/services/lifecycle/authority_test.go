@@ -7,13 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
-type sendAuthorizationFunc = port.SendAuthorization
+type sendAuthorizationFunc = capability.SendAuthorization
 
-func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i port.ConversationInput, a port.SendAuthorization, direct bool) (*Conversation, error) {
+func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i capability.ConversationInput, a capability.SendAuthorization, direct bool) (*Conversation, error) {
 	t.Helper()
 	if direct {
 		return createAuthorized(s, ctx, i, a)
@@ -22,7 +25,7 @@ func authorizedConversation(t *testing.T, s *Service, ctx context.Context, i por
 }
 
 // stageConversation is the first step with its result unwrapped.
-func stageConversation(ctx context.Context, s *Service, h *Handle, i port.ConversationInput, a port.SendAuthorization) (*Conversation, error) {
+func stageConversation(ctx context.Context, s *Service, h *Handle, i capability.ConversationInput, a capability.SendAuthorization) (*Conversation, error) {
 	staged, err := s.StageConversation(ctx, StageConversationCommand{Admission: h, Input: i, Authorization: a})
 	if err != nil {
 		return nil, err
@@ -34,7 +37,7 @@ func stageConversation(ctx context.Context, s *Service, h *Handle, i port.Conver
 func keepPromotion() bool { return true }
 
 // promoteAuthorized is a consumer with no check of its own left: both steps.
-func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i port.ConversationInput, a port.SendAuthorization) (*Conversation, error) {
+func promoteAuthorized(ctx context.Context, s *Service, h *Handle, i capability.ConversationInput, a capability.SendAuthorization) (*Conversation, error) {
 	c, err := stageConversation(ctx, s, h, i, a)
 	if err != nil {
 		return nil, err
@@ -57,22 +60,22 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 	s, b, _, _ := conversationOwner(t)
 	i := input("1")
 	ctx := context.Background()
-	var retained port.SendCurrent
+	var retained capability.SendCurrent
 	var h *Handle
-	authorize := sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+	authorize := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 		retained = current
 		if len(b.verifies) != 1 || len(b.sent) != 0 {
 			t.Fatal("authorization outside final boundary")
 		}
-		if err := h.WithCurrent(ctx, func(value *port.CurrentTurn) error {
-			if value == nil || value.Persistence != port.PendingCommit {
+		if err := h.WithCurrent(ctx, func(value *capability.CurrentTurn) error {
+			if value == nil || value.Persistence != capability.PendingCommit {
 				t.Fatal("ordinary admission upgraded while dispatch pending")
 			}
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
-		return current.WithCurrent(ctx, func(binding port.TurnBinding) error {
+		return current.WithCurrent(ctx, func(binding turn.TurnBinding) error {
 			if binding != h.fixed {
 				t.Fatal("crossed dispatch owner")
 			}
@@ -91,11 +94,11 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 		t.Fatal("authorized Send", err)
 	}
 	called := false
-	if err := retained.WithCurrent(ctx, func(port.TurnBinding) error { called = true; return nil }); !errors.Is(err, Unavailable) || called {
+	if err := retained.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil }); !errors.Is(err, Unavailable) || called {
 		t.Fatal("dispatch capability survived callback", err)
 	}
-	if err := h.WithCurrent(ctx, func(value *port.CurrentTurn) error {
-		if value == nil || value.Persistence != port.Committed {
+	if err := h.WithCurrent(ctx, func(value *capability.CurrentTurn) error {
+		if value == nil || value.Persistence != capability.Committed {
 			t.Fatal("stale capability changed current projection")
 		}
 		return nil
@@ -118,7 +121,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 			s, b, j, _ := conversationOwner(t)
 			i := input("1")
 			ctx := context.Background()
-			a := sendAuthorizationFunc(func(ctx context.Context, c port.SendCurrent) error {
+			a := sendAuthorizationFunc(func(ctx context.Context, c capability.SendCurrent) error {
 				if kind == "account-snapshot-only" {
 					_, err := c.AccountSnapshot(ctx)
 					return err
@@ -129,7 +132,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 				if kind == "refuse" {
 					return Unavailable
 				}
-				if err := c.WithCurrent(ctx, func(port.TurnBinding) error { return nil }); err != nil {
+				if err := c.WithCurrent(ctx, func(turn.TurnBinding) error { return nil }); err != nil {
 					return err
 				}
 				// A broken consumer cannot hide a later refused inspection behind
@@ -138,11 +141,11 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 				case "late-nil-callback":
 					_ = c.WithCurrent(ctx, nil)
 				case "late-nil-context":
-					_ = c.WithCurrent(nil, func(port.TurnBinding) error { return nil })
+					_ = c.WithCurrent(nil, func(turn.TurnBinding) error { return nil })
 				case "late-nil-snapshot-context":
 					_, _ = c.AccountSnapshot(nil)
 				default:
-					_ = c.WithCurrent(ctx, func(port.TurnBinding) error { return Unavailable })
+					_ = c.WithCurrent(ctx, func(turn.TurnBinding) error { return Unavailable })
 				}
 				return nil
 			})
@@ -180,10 +183,10 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 	s, b, _, _ := conversationOwner(t)
 	i := input("1")
 	ctx := context.Background()
-	account := port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
-	b.verifyHook = func(v *port.SendVerification) { v.Account = account }
-	var retained port.SendCurrent
-	a := sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+	account := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	b.verifyHook = func(v *browser.SendVerification) { v.Account = account }
+	var retained capability.SendCurrent
+	a := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 		retained = current
 		snapshot, err := current.AccountSnapshot(ctx)
 		if err != nil || snapshot != account {
@@ -194,7 +197,7 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 		if err != nil || again != account {
 			t.Fatal("mutable snapshot escaped", err)
 		}
-		return current.WithCurrent(ctx, func(port.TurnBinding) error { return nil })
+		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 	})
 	c, err := authorizedConversation(t, s, ctx, i, a, direct)
 	if err != nil {
@@ -206,7 +209,7 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 	if err = c.Send(ctx, 100); err != nil || len(b.sent) != 1 || b.sent[0].Verification.Account != account {
 		t.Fatal("snapshot changed exact outgoing witness", err)
 	}
-	if snapshot, err := retained.AccountSnapshot(ctx); !errors.Is(err, Unavailable) || snapshot != (port.AccountObservation{}) {
+	if snapshot, err := retained.AccountSnapshot(ctx); !errors.Is(err, Unavailable) || snapshot != (approval.AccountObservation{}) {
 		t.Fatal("snapshot capability survived dispatch", err)
 	}
 }
@@ -225,12 +228,12 @@ func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) 
 			s, b, _, _ := conversationOwner(t)
 			ctx := context.Background()
 			calls := 0
-			a := sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+			a := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 				calls++
 				if calls == 2 && !allowFollow {
 					return Unavailable
 				}
-				return current.WithCurrent(ctx, func(binding port.TurnBinding) error {
+				return current.WithCurrent(ctx, func(binding turn.TurnBinding) error {
 					expected := input("1").Binding
 					if calls == 2 {
 						expected = followInput().Binding
@@ -295,7 +298,7 @@ func TestCreateAuthorizationNilRefusedBeforeAdmission(t *testing.T) {
 
 func TestAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 	for _, direct := range []bool{false, true} {
-		for name, a := range map[string]port.SendAuthorization{"function": sendAuthorizationFunc(nil)} {
+		for name, a := range map[string]capability.SendAuthorization{"function": sendAuthorizationFunc(nil)} {
 			t.Run(fmt.Sprintf("direct=%t/%s", direct, name), func(t *testing.T) {
 				s, b, j, _ := conversationOwner(t)
 				ctx, i := context.Background(), input("1")
@@ -323,16 +326,16 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 	s, b, j, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	calls, replacements := 0, 0
-	original := sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+	original := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 		calls++
-		return current.WithCurrent(ctx, func(binding port.TurnBinding) error {
+		return current.WithCurrent(ctx, func(binding turn.TurnBinding) error {
 			if binding != i.Binding {
 				t.Fatal("crossed binding")
 			}
 			return nil
 		})
 	})
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind == "admit" {
 			h := s.pending.handle
 			if h.sendAuthorization == nil || h.conversation == nil || h.conversation.sendAuthorization == nil {
@@ -345,7 +348,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 		t.Fatal(err)
 	}
 	writes := j.count()
-	replacement := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error {
+	replacement := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
 		replacements++
 		return Unavailable
 	})
@@ -370,8 +373,8 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 		t.Run(map[bool]string{false: "unguarded-first", true: "guarded-first"}[guarded], func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx, i := context.Background(), input("1")
-			a := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error { return Unavailable })
-			create := func(guard bool, in port.ConversationInput) (*Conversation, error) {
+			a := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return Unavailable })
+			create := func(guard bool, in capability.ConversationInput) (*Conversation, error) {
 				if guard {
 					return createAuthorized(s, ctx, in, a)
 				}
@@ -404,7 +407,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	calls := 0
-	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, port.SendCurrent) error {
+	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
 		calls++
 		return Unavailable
 	}))
@@ -422,7 +425,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 
 // createAuthorized keeps the operation's value shape for the cases: a refused
 // queueing still owns its conversation.
-func createAuthorized(s *Service, ctx context.Context, input port.ConversationInput, authorization port.SendAuthorization) (*Conversation, error) {
+func createAuthorized(s *Service, ctx context.Context, input capability.ConversationInput, authorization capability.SendAuthorization) (*Conversation, error) {
 	out, err := s.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
 	if out == nil {
 		if err == nil {

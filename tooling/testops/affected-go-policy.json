@@ -25,7 +25,9 @@
         "TestKnownRefusalAndPreWriteFailureStayKnown",
         "TestLegacyMaterializedMutationCannotChangeCheckpointOrPlan",
         "TestLongConversationMaterializesBoundedCompleteRequest",
+        "TestMaterializedRequestGoldenBytes",
         "TestPlanConversionKeepsReservationsInEveryDimension",
+        "TestPlanGoldenBytes",
         "TestPlanProjectionNeverDropsUnsupportedHistoricalCalls",
         "TestPlanProjectionRetainsSummaryAndRechecksBeforeExpose",
         "TestPlanProjectionUnicodeIsStableAndDetached",
@@ -33,10 +35,12 @@
         "TestPlanReceiptSeparatesSourceAccountOrderAndReservations",
         "TestPreparedWindowCapacityIsBoundedWithoutEviction",
         "TestPublicationAndRecoveryAreObservationOnly",
+        "TestPublicationDigestInputBytes",
         "TestRecoveryBoundsTypedObservationBeforeCopyOrHash",
         "TestRepeatedIDsAndActualWireOverflow",
         "TestSourceAppendRevocationAndMissingOriginalFailClosed",
         "TestStoreOwnedReceiptCannotChangeDuringCurrentCheck",
+        "TestStoredCheckpointRecordStillDecodes",
         "TestUnknownPublicationNeverReplays",
         "TestUnknownStatusReachesProviderEvenWithSuccessfulProse",
         "TestUntrustedSummaryNeverOverridesInstructionsOrUnknowns"
@@ -61,6 +65,7 @@
         "TestRecentOptionalSuffixDoesNotBackfillAcrossBudgetGap",
         "TestRecoveryRejectsTamperedCheckpointRatherThanRepairingIdentity",
         "TestRequiredUnknownExchangeCannotBeDroppedToFitLatestIntent",
+        "TestSourceAndCheckpointGoldenBytes",
         "TestSummaryRejectsMalformedUTF8",
         "TestSummaryRemainsUntrustedSourceBoundDataAcrossRecovery"
       ]

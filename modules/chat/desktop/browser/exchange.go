@@ -8,7 +8,8 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -25,16 +26,16 @@ const liveCalls = 8
 type Exchange struct {
 	ctx   context.Context
 	peer  wire.Context
-	queue *exchange.Queue[port.Reply]
+	queue *exchange.Queue[bridge.Reply]
 }
 
-var _ port.Exchange = (*Exchange)(nil)
+var _ client.Exchange = (*Exchange)(nil)
 
 func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
 		return nil, errors.New("browser_exchange_invalid")
 	}
-	queue, err := exchange.New[port.Reply](ctx, liveCalls)
+	queue, err := exchange.New[bridge.Reply](ctx, liveCalls)
 	if err != nil {
 		return nil, errors.New("browser_exchange_invalid")
 	}
@@ -55,7 +56,7 @@ func (b *Exchange) QuiescePolling() error {
 // State observes the underlying queue. It grants no custody of any call.
 func (b *Exchange) State() exchange.State { return b.queue.State() }
 
-func (b *Exchange) Exchange(ctx context.Context, command port.Command) (port.Reply, error) {
+func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
 		return nil, errors.New("browser_exchange_unavailable")
 	}
@@ -109,7 +110,7 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 	// The queue consumes the call before this parses. A malformed or crossed
 	// reply cannot be corrected by another Send, another completion or a later
 	// request with the same call ID.
-	err := b.queue.Complete(reply.CommandId, func(sent exchange.Command) (port.Reply, error) {
+	err := b.queue.Complete(reply.CommandId, func(sent exchange.Command) (bridge.Reply, error) {
 		if reply.Kind != sent.Kind {
 			return nil, errors.New("browser_reply_kind_mismatch")
 		}
@@ -124,7 +125,7 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 // discard spends the delivered command an unreadable reply names, so that no
 // later reply can answer it. It reports whether there was such a command.
 func (b *Exchange) discard(id string) bool {
-	err := b.queue.Complete(id, func(exchange.Command) (port.Reply, error) {
+	err := b.queue.Complete(id, func(exchange.Command) (bridge.Reply, error) {
 		return nil, errors.New("browser_reply_invalid")
 	})
 	return !errors.Is(err, exchange.ErrNotCurrent)

@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -20,9 +21,9 @@ import (
 func taskBudgetTest() *Budget { return New(time.Now, context.WithDeadline) }
 
 type taskBudgetProviderTest struct {
-	port.Provider
+	client.Provider
 	support  func(context.Context) error
-	dispatch func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error)
+	dispatch func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error)
 }
 
 func (p *taskBudgetProviderTest) Supports(ctx context.Context, _ task.Binding) (task.Capabilities, error) {
@@ -31,36 +32,36 @@ func (p *taskBudgetProviderTest) Supports(ctx context.Context, _ task.Binding) (
 	}
 	return task.Capabilities{Create: true}, nil
 }
-func (p *taskBudgetProviderTest) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *taskBudgetProviderTest) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress)
 }
 
 type taskBudgetObservedTest struct {
-	port.Provider
-	dispatch func(context.Context, port.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
+	client.Provider
+	dispatch func(context.Context, client.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
 }
 
-func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress, record)
 }
 
 type taskBudgetReadTest struct {
-	port.Provider
+	client.Provider
 	want context.Context
 	t    *testing.T
 }
 
-func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref task.Reference) (port.Observation, error) {
+func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref task.Reference) (client.Observation, error) {
 	if ctx != p.want {
 		p.t.Fatal("observation context was replaced")
 	}
-	return port.Observation{Reference: ref, Lifecycle: task.Running}, nil
+	return client.Observation{Reference: ref, Lifecycle: task.Running}, nil
 }
 
 func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testing.T) {
 	readCtx := context.Background()
 	plain := &taskBudgetReadTest{want: readCtx, t: t}
-	if _, ok := taskBudgetTest().Provider(plain).(port.ObservedProvider); ok {
+	if _, ok := taskBudgetTest().Provider(plain).(client.ObservedProvider); ok {
 		t.Fatal("wrapper invented observed dispatch support")
 	}
 	ref := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
@@ -72,7 +73,7 @@ func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testin
 	actual := task.Receipt{State: task.Uncertain, Reference: ref, Code: "ORIGINAL_UNKNOWN"}
 	callbackCtx := context.WithValue(context.Background(), executionKey{}, "provider observation lifetime")
 	progressCalls, eventCalls, dispatchCalls := 0, 0, 0
-	selected := &taskBudgetObservedTest{Provider: plain, dispatch: func(execution context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	selected := &taskBudgetObservedTest{Provider: plain, dispatch: func(execution context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 		dispatchCalls++
 		deadline, _ := execution.Deadline()
 		if !deadline.Equal(executionDeadline) || d.Intent.OperationID != "create-1" {
@@ -88,11 +89,11 @@ func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testin
 		return actual, providerErr
 	}}
 	wrapped := taskBudgetTest().Provider(selected)
-	observed, ok := wrapped.(port.ObservedProvider)
+	observed, ok := wrapped.(client.ObservedProvider)
 	if !ok {
 		t.Fatal("original observed dispatch support lost")
 	}
-	receipt, err := observed.DispatchObserved(ctx, port.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
+	receipt, err := observed.DispatchObserved(ctx, client.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
 		progressCalls++
 		if got != ref {
 			t.Fatal("original lineage changed")
@@ -115,23 +116,23 @@ func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testin
 }
 
 func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
-	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		t.Fatal("expired dispatch called provider")
 		return task.Receipt{}, nil
 	}}
-	observed := &taskBudgetObservedTest{Provider: provider, dispatch: func(context.Context, port.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	observed := &taskBudgetObservedTest{Provider: provider, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 		t.Fatal("expired observed dispatch called provider")
 		return task.Receipt{}, nil
 	}}
-	for _, selected := range []port.Provider{provider, observed} {
+	for _, selected := range []client.Provider{provider, observed} {
 		wrapped := taskBudgetTest().Provider(selected)
 		total, cancel := context.WithCancel(context.Background())
 		ctx := context.WithValue(total, executionKey{}, time.Now().Add(-time.Second))
 		call := func() (task.Receipt, error) {
-			if p, ok := wrapped.(port.ObservedProvider); ok {
-				return p.DispatchObserved(ctx, port.Dispatch{}, nil, nil)
+			if p, ok := wrapped.(client.ObservedProvider); ok {
+				return p.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
 			}
-			return wrapped.Dispatch(ctx, port.Dispatch{}, nil)
+			return wrapped.Dispatch(ctx, client.Dispatch{}, nil)
 		}
 		receipt, err := call()
 		if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || receipt.Reference != (task.Reference{}) {
@@ -146,14 +147,14 @@ func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
 }
 
 func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
-	provider := &taskBudgetProviderTest{dispatch: func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	provider := &taskBudgetProviderTest{dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		t.Fatal("expired dispatch called provider")
 		return task.Receipt{}, nil
 	}}
 	total, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-3*time.Second))
-	receipt, err := taskBudgetTest().Provider(provider).Dispatch(ctx, port.Dispatch{}, nil)
+	receipt, err := taskBudgetTest().Provider(provider).Dispatch(ctx, client.Dispatch{}, nil)
 	if !errors.Is(err, context.DeadlineExceeded) || receipt != (task.Receipt{}) {
 		t.Fatal("spent settlement budget attested a refusal", receipt, err)
 	}
@@ -165,26 +166,26 @@ type taskBudgetJournalTest struct {
 	t          *testing.T
 	settlement time.Time
 	execution  time.Time
-	snapshot   *port.Snapshot
-	operation  *port.Operation
+	snapshot   *repo.Snapshot
+	operation  *repo.Operation
 	finish     bool
 }
 
-func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	if j.operation == nil || j.operation.Intent.OperationID != id {
 		return nil, nil
 	}
 	out := *j.operation
 	return &out, nil
 }
-func (j *taskBudgetJournalTest) Read(context.Context, string) (*port.Snapshot, error) {
+func (j *taskBudgetJournalTest) Read(context.Context, string) (*repo.Snapshot, error) {
 	if j.snapshot == nil {
 		return nil, nil
 	}
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint64, prepared task.Task) (*port.Admission, error) {
+func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint64, prepared task.Task) (*repo.Admission, error) {
 	// Qualification succeeded, then admission consumed the execution remainder.
 	timer := time.NewTimer(time.Until(j.execution) + 10*time.Millisecond)
 	defer timer.Stop()
@@ -193,9 +194,9 @@ func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	j.snapshot = &port.Snapshot{Task: prepared, Pending: i.OperationID, Revision: 1}
-	j.operation = &port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	return &port.Admission{Operation: *j.operation, Snapshot: *j.snapshot, Claimed: true}, nil
+	j.snapshot = &repo.Snapshot{Task: prepared, Pending: i.OperationID, Revision: 1}
+	j.operation = &repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	return &repo.Admission{Operation: *j.operation, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 func (*taskBudgetJournalTest) Progress(context.Context, string, task.Reference) error {
 	return task.ErrState
@@ -213,16 +214,16 @@ func (j *taskBudgetJournalTest) Finish(ctx context.Context, _ string, receipt ta
 	j.snapshot.Task, j.snapshot.Pending = next, ""
 	return nil
 }
-func (*taskBudgetJournalTest) Observe(context.Context, port.Snapshot, task.Task) error {
+func (*taskBudgetJournalTest) Observe(context.Context, repo.Snapshot, task.Task) error {
 	return task.ErrState
 }
 func (*taskBudgetJournalTest) Fenced() bool                                    { return false }
 func (*taskBudgetJournalTest) Unreadable() bool                                { return false }
-func (*taskBudgetJournalTest) Invalidate(context.Context, port.Snapshot) error { return task.ErrState }
+func (*taskBudgetJournalTest) Invalidate(context.Context, repo.Snapshot) error { return task.ErrState }
 
 type taskBudgetAuthorityTest struct{ binding task.Binding }
 
-func (a taskBudgetAuthorityTest) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a taskBudgetAuthorityTest) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 func (taskBudgetAuthorityTest) Recheck(context.Context, task.Binding) error      { return nil }
@@ -236,16 +237,16 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn-1"})
+	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
-	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		calls++
 		return task.Receipt{}, errors.New("unexpected provider call")
 	}}
-	service, err := tasksvc.NewOwned(route, taskBudgetAuthorityTest{binding}, map[task.Provider]port.Provider{task.Codex: taskBudgetTest().Provider(provider)}, nil, intent.Fingerprint, progresspeer.NewProgress)
+	service, err := tasksvc.NewOwned(route, taskBudgetAuthorityTest{binding}, map[task.Provider]client.Provider{task.Codex: taskBudgetTest().Provider(provider)}, nil, intent.Fingerprint, progresspeer.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,21 +6,22 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // PrepareCommand selects one trusted preparation. Host publishes the captured
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PrepareCommand struct {
-	Input port.EmptyRecoveryInput
-	Host  func(port.HandoffPublication) (port.HandoffPublication, error)
+	Input store.EmptyRecoveryInput
+	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
 // PrepareResult is the durable acknowledgement of the new handoff.
 type PrepareResult struct {
-	Acknowledgement port.RecoveryAcknowledgement
+	Acknowledgement store.RecoveryAcknowledgement
 }
 
 // Prepare is trusted closed maintenance, never a runtime method. The
@@ -34,15 +35,15 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, handoff.Invalid
 	}
 	in := cmd.Input
-	var ack port.RecoveryAcknowledgement
+	var ack store.RecoveryAcknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
-	err := s.withClaims(ctx, in, func(v port.EmptyRecoveryInspection, held *claims) (resultErr error) {
+	err := s.withClaims(ctx, in, func(v store.EmptyRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr }()
 		if held.preserved != nil {
 			return fmt.Errorf("empty recovery preservation: %w", handoff.Refused)
 		}
-		preserved, err := s.deps.Archive.Preserve(ctx, in, v, port.RecoveryRechecks{Handoff: held.h.Verify, Lifecycle: held.l.Verify, Results: held.r.Verify})
+		preserved, err := s.deps.Archive.Preserve(ctx, in, v, store.RecoveryRechecks{Handoff: held.h.Verify, Lifecycle: held.l.Verify, Results: held.r.Verify})
 		if err != nil {
 			return fmt.Errorf("empty recovery preservation: %w", err)
 		}
@@ -57,7 +58,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 			}
 		}()
 		chat := preserved.NewChat
-		root := port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+		root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 		journal, err := s.deps.Stores.Journal(ctx, chat)
 		if err != nil {
 			return err
@@ -81,7 +82,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil {
 			return err
 		}
-		publication, err := owner.Capture(ctx, port.HandoffBinding{ProfileID: chat.ProfileID, BackendGeneration: in.Selection.Next.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.Selection.HostLifetimeID, ChildLaunchID: in.Selection.ChildLaunchID, ParentRoot: in.Selection.Current.ParentRoot, ChatRoot: root}, in.Selection.OperationID, origin)
+		publication, err := owner.Capture(ctx, handoff.Binding{ProfileID: chat.ProfileID, BackendGeneration: in.Selection.Next.BackendGeneration, BuildID: s.deps.BuildID, HostLifetimeID: in.Selection.HostLifetimeID, ChildLaunchID: in.Selection.ChildLaunchID, ParentRoot: in.Selection.Current.ParentRoot, ChatRoot: root}, in.Selection.OperationID, origin)
 		if err != nil {
 			return err
 		}
@@ -94,11 +95,11 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil || ctx.Err() != nil {
 			return errors.Join(handoff.Unknown, err, repo.Fence(context.WithoutCancel(ctx)))
 		}
-		head, err := owner.Acknowledge(ctx, port.HandoffACK{Publication: *publication})
+		head, err := owner.Acknowledge(ctx, handoff.ACK{Publication: *publication})
 		if err != nil {
 			return err
 		}
-		ack = port.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
+		ack = store.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
 		return nil
 	})
 	if err != nil {

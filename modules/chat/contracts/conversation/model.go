@@ -1,7 +1,7 @@
 package conversation
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 )
 
@@ -21,13 +21,13 @@ func NewModelCatalogues(digests Digester) ModelCatalogues { return ModelCatalogu
 // its consumer. Neither is an account grant or a provider observation.
 type ModelCatalogue struct {
 	digests  Digester
-	policy   port.ModelPolicy
-	profiles []port.BrowserModelProfile
+	policy   client.ModelPolicy
+	profiles []client.BrowserModelProfile
 }
 
 // Read accepts the result of the host adapter's strict mapping, which
 // composition passes straight through: a contract imports no adapter.
-func (m ModelCatalogues) Read(policy port.ModelPolicy, profiles []port.BrowserModelProfile, err error) (*ModelCatalogue, error) {
+func (m ModelCatalogues) Read(policy client.ModelPolicy, profiles []client.BrowserModelProfile, err error) (*ModelCatalogue, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (c *ModelCatalogue) Resolve(requested ModelRequest, accountID string) (*Mod
 	if c == nil {
 		return nil, selection.ConfigInvalid
 	}
-	out, err := selection.Resolve(c.digests, c.policy, port.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.RequestedMode}, c.profiles, accountID)
+	out, err := selection.Resolve(c.digests, c.policy, client.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.RequestedMode}, c.profiles, accountID)
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,7 @@ package turn
 
 import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 )
 
@@ -17,7 +17,7 @@ func Resolution(s wire.BrowserResolution) conversation.ModelResolution {
 }
 
 // wireCapture renders the captured selection of a start.
-func wireCapture(capture chatport.ModelSelectionCapture) (wire.BrowserSelection, wire.BrowserResolution, wire.BrowserRequiredControls) {
+func wireCapture(capture client.ModelSelectionCapture) (wire.BrowserSelection, wire.BrowserResolution, wire.BrowserRequiredControls) {
 	selection := capture.Selection
 	resolved := wire.BrowserSelection{Provider: selection.Provider, Alias: selection.Alias, AccountId: selection.AccountID, ModelId: selection.ModelID, Effort: selection.Effort, Mode: selection.Mode, ToolsEnabled: selection.ToolsEnabled, ConnectorId: selection.ConnectorID, ConnectorGrantId: selection.ConnectorGrantID}
 	r := capture.Resolution

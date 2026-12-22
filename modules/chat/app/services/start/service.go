@@ -3,25 +3,28 @@
 // model and only then admit.
 package start
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+)
 
 // Service holds no conversation state; the caller owns the operation claim and
 // the registry that Admission writes into.
 type Service struct {
-	resolver port.ModelResolver
-	owners   port.AccountOwners
-	models   port.BrowserModels
+	resolver client.ModelResolver
+	owners   client.AccountOwners
+	consent  capability.ModelConsent
 	newID    func() (string, error)
 }
 
 // Dependencies are chosen by composition. NewID mints the approval ID.
 type Dependencies struct {
-	Resolver port.ModelResolver
-	Owners   port.AccountOwners
-	Models   port.BrowserModels
+	Resolver client.ModelResolver
+	Owners   client.AccountOwners
+	Consent  capability.ModelConsent
 	NewID    func() (string, error)
 }
 
 func New(d Dependencies) *Service {
-	return &Service{resolver: d.Resolver, owners: d.Owners, models: d.Models, newID: d.NewID}
+	return &Service{resolver: d.Resolver, owners: d.Owners, consent: d.Consent, newID: d.NewID}
 }

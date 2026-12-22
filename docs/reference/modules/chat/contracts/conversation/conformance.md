@@ -29,10 +29,10 @@ read/archive, restart restoration or full Codex compatibility. Those need the ne
 bounded source increment and selected-client/native qualification. The existing
 Responses endpoint will consume this executor; no additional endpoint is created.
 
-Exact Go mapping: `port.ConversationTarget` carries Mode, ConversationID,
-PreviousUserTurnID, PreviousReplyID and Selection. `port.VerifySendRequest` and
-`port.SendVerification` repeat the previous logical IDs and selection alongside
-BrowserBinding and IntentDigest. `port.BrowserObservation` carries UserTurnID,
+Exact Go mapping: `conversation.Target` carries Mode, ConversationID,
+PreviousUserTurnID, PreviousReplyID and Selection. `browser.VerifySendRequest` and
+`browser.SendVerification` repeat the previous logical IDs and selection alongside
+BrowserBinding and IntentDigest. `browser.Observation` carries UserTurnID,
 ReplyID, SegmentID and the unchanged exact BrowserBinding. Selection contains
 Provider/Alias, AccountID, ModelID, Effort, ToolsEnabled, ConnectorID and
 ConnectorGrantID. BrowserBinding carries the caller profile/backend/owner/session/

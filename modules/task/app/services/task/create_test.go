@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
@@ -22,7 +23,7 @@ type queuedModelAuthority struct {
 	resolves               int
 }
 
-func (a *queuedModelAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *queuedModelAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.resolves++
@@ -44,8 +45,8 @@ type scriptedClaudeProvider struct {
 	lostAck   bool
 	arguments []string
 	observed  claudeclient.ObservedModel
-	current   func() (*port.CurrentBinding, error)
-	admitted  *port.CurrentBinding
+	current   func() (*task.CurrentBinding, error)
+	admitted  *task.CurrentBinding
 }
 
 func (p *scriptedClaudeProvider) Supports(_ context.Context, b task.Binding) (task.Capabilities, error) {
@@ -54,7 +55,7 @@ func (p *scriptedClaudeProvider) Supports(_ context.Context, b task.Binding) (ta
 	}
 	return task.Capabilities{Create: true, Resume: true}, nil
 }
-func (p *scriptedClaudeProvider) Dispatch(c context.Context, d port.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *scriptedClaudeProvider) Dispatch(c context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	inv, err := p.selected.Build(d)
 	if err != nil {
 		return task.Receipt{}, err
@@ -86,10 +87,10 @@ func (p *scriptedClaudeProvider) Dispatch(c context.Context, d port.Dispatch, re
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
-func (p *scriptedClaudeProvider) Observe(context.Context, task.Binding, task.Reference) (port.Observation, error) {
-	return port.Observation{}, task.ErrUnsupported
+func (p *scriptedClaudeProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
+	return client.Observation{}, task.ErrUnsupported
 }
-func queuedClaude(t *testing.T, j port.AdmissionJournal) (*Service, *queuedModelAuthority, *scriptedClaudeProvider) {
+func queuedClaude(t *testing.T, j repo.AdmissionJournal) (*Service, *queuedModelAuthority, *scriptedClaudeProvider) {
 	t.Helper()
 	_, r := ownerRoute(t, j)
 	b := binding(task.Claude)
@@ -102,8 +103,8 @@ func queuedClaude(t *testing.T, j port.AdmissionJournal) (*Service, *queuedModel
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &scriptedClaudeProvider{selected: selected, current: func() (*port.CurrentBinding, error) { return current(r) }}
-	s, err := NewOwned(r, a, map[task.Provider]port.Provider{task.Claude: p}, nil, intent.Fingerprint, providerclient.NewProgress)
+	p := &scriptedClaudeProvider{selected: selected, current: func() (*task.CurrentBinding, error) { return current(r) }}
+	s, err := NewOwned(r, a, map[task.Provider]client.Provider{task.Claude: p}, nil, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}

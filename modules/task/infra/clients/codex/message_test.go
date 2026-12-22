@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func messageDispatch(s Selection, id string) port.Dispatch {
+func messageDispatch(s Selection, id string) client.Dispatch {
 	d := followupDispatch(s, id)
 	d.Intent.Action = task.Message
 	d.Intent.Admission.TaskEpoch = 1
@@ -48,10 +48,10 @@ func newMessageFixture(t *testing.T) (*Client, *pipeFixture) {
 	return c, f
 }
 
-func requireNoMessageRetry(t *testing.T, c *Client, f *pipeFixture, d port.Dispatch) {
+func requireNoMessageRetry(t *testing.T, c *Client, f *pipeFixture, d client.Dispatch) {
 	t.Helper()
 	steers, launches := len(f.seen("turn/steer")), f.launches.Load()
-	for _, next := range []port.Dispatch{d, messageDispatch(c.selection, "new-after-unknown")} {
+	for _, next := range []client.Dispatch{d, messageDispatch(c.selection, "new-after-unknown")} {
 		r, err := c.Message(context.Background(), next, func(task.Reference) error { t.Error("replay callback"); return nil })
 		if err != nil || r.State != task.Uncertain || r.Reference != d.Intent.Expected {
 			t.Fatalf("uncertainty fence lost: %+v %v", r, err)

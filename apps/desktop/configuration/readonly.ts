@@ -19,6 +19,7 @@ import {
   workspaceDescriptor,
 } from "../../../src/apps/desktop/workspace-descriptor";
 import { BridgeError } from "../bridge/client";
+import { promotionBusy } from "../bridge/read-intent";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import { readAccountFailure } from "../read-account-commands";
 import { projectReadConversation } from "../read-conversation-projection";
@@ -471,6 +472,14 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                     ),
                   });
                 } catch (error) {
+                  if (promotionBusy(error)) {
+                    // Nothing was staged, queued or sent. Forget this client so
+                    // the next click runs every check again, unless the stored
+                    // conversation is no longer the one this attempt stored.
+                    if (goReadonlyConversation() === conversation)
+                      setGoReadonlyConversation(null);
+                    return configurationFailure("CHATGPT_CONVERSATION_BUSY");
+                  }
                   return configurationFailure(
                     error instanceof BridgeError && error.state === "refused"
                       ? "CHATGPT_CONVERSATION_REFUSED"
@@ -483,13 +492,14 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             );
             // Publish the original attempt before any await so repeated IPC cannot
             // mint another promotion or Send after a lost renderer reply.
-            setGoReadonlyConversation({
+            const conversation = {
               pending,
               operationId: pending.operationId,
               core,
               client,
               start,
-            });
+            };
+            setGoReadonlyConversation(conversation);
             return await start;
           }
           if (!chatGptTaskJournal()) {

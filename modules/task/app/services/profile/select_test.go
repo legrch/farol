@@ -6,7 +6,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -14,50 +17,50 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 	broken := errors.New("broken")
 	cases := []struct {
 		name, code string
-		change     func(*fixture, *port.ProfileTurn)
+		change     func(*fixture, *capability.ProfileTurn)
 	}{
-		{"scope", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Scope.TaskEpoch = 0 }},
-		{"selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = nil }},
-		{"typed-nil selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = (*fixtureSelection)(nil) }},
-		{"binding", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Selection = fixtureSelection{} }},
-		{"provider", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) {
+		{"scope", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Scope.TaskEpoch = 0 }},
+		{"selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Selection = nil }},
+		{"typed-nil selection", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Selection = (*fixtureSelection)(nil) }},
+		{"binding", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Selection = fixtureSelection{} }},
+		{"provider", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) {
 			b := fixtureBinding()
 			b.Provider = task.Claude
 			in.Selection = fixtureSelection{binding: b}
 		}},
-		{"authority", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Authority = nil }},
-		{"parent-thread", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Parent.ThreadID = "" }},
-		{"parent-turn", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *port.ProfileTurn) { in.Parent.TurnID = "" }},
-		{"owner", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *port.ProfileTurn) { in.Scope.OwnerID = "other" }},
-		{"profile", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *port.ProfileTurn) {
+		{"authority", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Authority = nil }},
+		{"parent-thread", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Parent.ThreadID = "" }},
+		{"parent-turn", "TASK_RUNTIME_INPUT_INVALID", func(_ *fixture, in *capability.ProfileTurn) { in.Parent.TurnID = "" }},
+		{"owner", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *capability.ProfileTurn) { in.Scope.OwnerID = "other" }},
+		{"profile", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *capability.ProfileTurn) {
 			b := fixtureBinding()
 			b.ProfileID = "other"
 			in.Selection = fixtureSelection{binding: b}
 		}},
-		{"unbound", "TASK_RUNTIME_IDENTITY_MISMATCH", func(f *fixture, _ *port.ProfileTurn) { f.bound = false }},
-		{"chat", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *port.ProfileTurn) { in.ChatHandle = "missing" }},
-		{"admission", "TASK_RUNTIME_AUTHORITY_UNAVAILABLE", func(f *fixture, _ *port.ProfileTurn) {
+		{"unbound", "TASK_RUNTIME_IDENTITY_MISMATCH", func(f *fixture, _ *capability.ProfileTurn) { f.bound = false }},
+		{"chat", "TASK_RUNTIME_IDENTITY_MISMATCH", func(_ *fixture, in *capability.ProfileTurn) { in.ChatHandle = "missing" }},
+		{"admission", "TASK_RUNTIME_AUTHORITY_UNAVAILABLE", func(f *fixture, _ *capability.ProfileTurn) {
 			chat := f.chats["chat"]
-			chat.Admission = func() (func(task.Parent) (port.ProfileParent, error), error) { return nil, broken }
+			chat.Admission = func() (func(task.Parent) (peer.ProfileParent, error), error) { return nil, broken }
 			f.chats["chat"] = chat
 		}},
-		{"peer", "classified", func(f *fixture, _ *port.ProfileTurn) {
+		{"peer", "classified", func(f *fixture, _ *capability.ProfileTurn) {
 			chat := f.chats["chat"]
-			chat.Admission = func() (func(task.Parent) (port.ProfileParent, error), error) {
-				return func(task.Parent) (port.ProfileParent, error) { return nil, broken }, nil
+			chat.Admission = func() (func(task.Parent) (peer.ProfileParent, error), error) {
+				return func(task.Parent) (peer.ProfileParent, error) { return nil, broken }, nil
 			}
 			f.chats["chat"] = chat
 		}},
-		{"parent-current", "classified", func(f *fixture, _ *port.ProfileTurn) { f.parentErr = broken }},
-		{"owner-open", "classified", func(f *fixture, _ *port.ProfileTurn) { f.ownerErr = broken }},
-		{"client-open", "classified", func(f *fixture, _ *port.ProfileTurn) {
-			f.open = func(c port.ProfileClient) (port.ProfileClient, error) { return c, broken }
+		{"parent-current", "classified", func(f *fixture, _ *capability.ProfileTurn) { f.parentErr = broken }},
+		{"owner-open", "classified", func(f *fixture, _ *capability.ProfileTurn) { f.ownerErr = broken }},
+		{"client-open", "classified", func(f *fixture, _ *capability.ProfileTurn) {
+			f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, broken }
 		}},
-		{"client-absent", "TASK_RUNTIME_OWNER_UNAVAILABLE", func(f *fixture, _ *port.ProfileTurn) {
-			f.open = func(port.ProfileClient) (port.ProfileClient, error) { return nil, nil }
+		{"client-absent", "TASK_RUNTIME_OWNER_UNAVAILABLE", func(f *fixture, _ *capability.ProfileTurn) {
+			f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return nil, nil }
 		}},
-		{"route", "classified", func(f *fixture, _ *port.ProfileTurn) { f.routeErr = broken }},
-		{"journal-unreadable", "TASK_RUNTIME_UNAVAILABLE", func(f *fixture, _ *port.ProfileTurn) { f.unreadable = true }},
+		{"route", "classified", func(f *fixture, _ *capability.ProfileTurn) { f.routeErr = broken }},
+		{"journal-unreadable", "TASK_RUNTIME_UNAVAILABLE", func(f *fixture, _ *capability.ProfileTurn) { f.unreadable = true }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -84,9 +87,9 @@ func TestSelectRegistersOnlyAfterTheRuntimeWasBuilt(t *testing.T) {
 	f := newFixture(t)
 	refused := errors.New("composition refused")
 	command := f.command(f.turn())
-	command.Build = func(route port.SelectedJournal, client port.ProfileClient, delegated port.Authority) (any, error) {
+	command.Build = func(route repo.SelectedJournal, client clientport.ProfileClient, delegated peer.Authority) (any, error) {
 		f.held()
-		if route == nil || client != port.ProfileClient(f.opened[0]) || delegated == nil {
+		if route == nil || client != clientport.ProfileClient(f.opened[0]) || delegated == nil {
 			t.Fatal("runtime composed over other handles")
 		}
 		return nil, refused
@@ -135,22 +138,22 @@ func TestSelectKeepsOneOwnerAndOriginalClientForExactSelection(t *testing.T) {
 	if f.owners != 1 || len(f.opened) != 1 || got.Tasks != 1 || got.Routes != 2 || record == nil || len(record.Turns) != 2 || len(got.Selected) != 1 {
 		t.Fatal("follow-up replaced the original owner or client", got)
 	}
-	client := port.ProfileClient(f.opened[0])
+	client := clientport.ProfileClient(f.opened[0])
 	if record.Client != client || got.Clients[client] != "task" || record.Binding != fixtureBinding() || record.Parent != first.Parent {
 		t.Fatal("original identity lost", record)
 	}
-	if turn := record.Turns[first.Scope]; turn.Route != port.SelectedJournal(route) || turn.Control != any(route) || turn.ChatHandle != "chat" || turn.Parent == nil {
+	if turn := record.Turns[first.Scope]; turn.Route != repo.SelectedJournal(route) || turn.Control != any(route) || turn.ChatHandle != "chat" || turn.Parent == nil {
 		t.Fatal("turn association lost", turn)
 	}
 	// The client is identified by the original object: an equal selection for
 	// another Task still opens its own.
-	for name, change := range map[string]func(*port.ProfileTurn){
-		"selection": func(in *port.ProfileTurn) {
+	for name, change := range map[string]func(*capability.ProfileTurn){
+		"selection": func(in *capability.ProfileTurn) {
 			in.Selection = fixtureSelection{binding: fixtureBinding(), follows: true, socket: "other"}
 		},
-		"followup":  func(in *port.ProfileTurn) { in.Selection = fixtureSelection{binding: fixtureBinding()} },
-		"parent":    func(in *port.ProfileTurn) { in.Parent.TurnID = "other" },
-		"duplicate": func(in *port.ProfileTurn) { *in = first },
+		"followup":  func(in *capability.ProfileTurn) { in.Selection = fixtureSelection{binding: fixtureBinding()} },
+		"parent":    func(in *capability.ProfileTurn) { in.Parent.TurnID = "other" },
+		"duplicate": func(in *capability.ProfileTurn) { *in = first },
 	} {
 		in := first
 		in.Scope.TaskEpoch, in.Scope.TurnID = 3, "third"
@@ -168,7 +171,7 @@ func TestSelectKeepsOneOwnerAndOriginalClientForExactSelection(t *testing.T) {
 		t.Fatal("tasks shared an owner or client")
 	}
 	// A factory that hands back an already owned client is refused.
-	f.open = func(port.ProfileClient) (port.ProfileClient, error) { return f.opened[0], nil }
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
 	third := first
 	third.Scope.TaskID = "third"
 	_, err := f.service.Select(context.Background(), f.command(third))

@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -11,11 +11,11 @@ import (
 // the initiating parent selected for that turn to the parent check.
 type authority struct {
 	profile  *Service
-	delegate port.Authority
-	parent   port.ProfileParent
+	delegate peer.Authority
+	parent   peer.ProfileParent
 }
 
-func (a authority) Resolve(ctx context.Context, s port.Selection) (task.Binding, error) {
+func (a authority) Resolve(ctx context.Context, s task.Selection) (task.Binding, error) {
 	if err := a.profile.available(ctx); err != nil {
 		return task.Binding{}, err
 	}

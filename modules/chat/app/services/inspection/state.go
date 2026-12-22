@@ -3,18 +3,19 @@ package inspection
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // StateQuery selects the profile of one native state inspection.
-type StateQuery struct{ Profile port.RecoveryProfile }
+type StateQuery struct{ Profile recovery.RecoveryProfile }
 
 // StateResult is the metadata of one native state inspection. It is no
 // whole-profile inventory, quiescence proof or recovery authorization.
 type StateResult struct {
-	Computer, Chat port.RecoveryRoot
-	Lifecycle      port.RecoveryLifecycleInspection
-	Mutations      port.ComputerEmptyInspection
+	Computer, Chat recovery.RecoveryRoot
+	Lifecycle      repo.RecoveryLifecycleInspection
+	Mutations      recovery.ComputerEmptyInspection
 }
 
 // State observes two components separately under their existing locks: the
@@ -26,7 +27,7 @@ func (s *Service) State(ctx context.Context, query StateQuery) (*StateResult, er
 	return s.state(ctx, query.Profile)
 }
 
-func (s *Service) state(ctx context.Context, profile port.RecoveryProfile) (result *StateResult, err error) {
+func (s *Service) state(ctx context.Context, profile recovery.RecoveryProfile) (result *StateResult, err error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.deps.Invalid
 	}
@@ -50,7 +51,7 @@ func (s *Service) state(ctx context.Context, profile port.RecoveryProfile) (resu
 	if life == nil {
 		return nil, s.deps.Unavailable
 	}
-	mutations, err := s.deps.Computers.InspectEmpty(ctx, port.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
+	mutations, err := s.deps.Computers.InspectEmpty(ctx, recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID})
 	if err != nil {
 		return nil, err
 	}

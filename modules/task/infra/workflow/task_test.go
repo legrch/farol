@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
@@ -22,12 +22,12 @@ func (r scriptedRoutes) Original(context.Context, string, string) (*control.Cont
 func (r scriptedRoutes) Selected(context.Context, string) (*control.Contract, error) {
 	return nil, r.err
 }
-func (r scriptedRoutes) Resolve(context.Context, port.WorkflowSelection) (*control.ResolveResponse, error) {
+func (r scriptedRoutes) Resolve(context.Context, capability.WorkflowSelection) (*control.ResolveResponse, error) {
 	return r.resolved, r.err
 }
 
 func TestNewTasksRefusesMissingRoutes(t *testing.T) {
-	if _, err := NewTasks(nil); !errors.Is(err, port.ErrWorkflowUnavailable) {
+	if _, err := NewTasks(nil); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil routes: %v", err)
 	}
 	if tasks, err := NewTasks(scriptedRoutes{}); err != nil || tasks == nil {
@@ -49,18 +49,18 @@ func TestLifecycleMapsEveryControlState(t *testing.T) {
 func TestRecordMapsReceiptAndRefusesMalformedIdentity(t *testing.T) {
 	receipt := control.Receipt{State: control.Known, Lifecycle: control.Completed, Result: "out", CancelRequested: true, Reference: control.Reference{ThreadID: "thread", TurnID: "turn"}}
 	got, err := record("task-a", "create-a", control.Create, receipt)
-	want := port.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: port.WorkflowKnown, Outcome: wf.Completed, Reference: port.WorkflowReference{ThreadID: "thread", TurnID: "turn"}, Output: "out", CancelRequested: true}
+	want := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}, Output: "out", CancelRequested: true}
 	if err != nil || got != want {
 		t.Fatalf("record = %+v, %v", got, err)
 	}
-	for name, call := range map[string]func() (port.WorkflowRecord, error){
-		"task":   func() (port.WorkflowRecord, error) { return record("", "create-a", control.Create, receipt) },
-		"action": func() (port.WorkflowRecord, error) { return record("task-a", "create-a", "bogus", receipt) },
-		"receipt": func() (port.WorkflowRecord, error) {
+	for name, call := range map[string]func() (capability.WorkflowRecord, error){
+		"task":   func() (capability.WorkflowRecord, error) { return record("", "create-a", control.Create, receipt) },
+		"action": func() (capability.WorkflowRecord, error) { return record("task-a", "create-a", "bogus", receipt) },
+		"receipt": func() (capability.WorkflowRecord, error) {
 			return record("task-a", "create-a", control.Create, control.Receipt{State: "bogus"})
 		},
 	} {
-		if out, err := call(); !errors.Is(err, port.ErrWorkflowUnknown) || out != (port.WorkflowRecord{}) {
+		if out, err := call(); !errors.Is(err, wf.ErrWorkflowUnknown) || out != (capability.WorkflowRecord{}) {
 			t.Fatalf("%s: %+v, %v", name, out, err)
 		}
 	}
@@ -76,18 +76,18 @@ func TestMutationKeepsFailuresAndRefusesForeignIdentity(t *testing.T) {
 		"task":      {TaskID: "task-b", OperationID: "op-a"},
 		"operation": {TaskID: "task-a", OperationID: "op-b"},
 	} {
-		if _, err := mutation(out, nil, "task-a", "op-a", control.Cancel); !errors.Is(err, port.ErrWorkflowIdentity) {
+		if _, err := mutation(out, nil, "task-a", "op-a", control.Cancel); !errors.Is(err, wf.ErrWorkflowIdentity) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	ok := &control.MutationResponse{TaskID: "task-a", OperationID: "op-a", Receipt: control.Receipt{State: control.Rejected}}
-	if got, err := mutation(ok, nil, "task-a", "op-a", control.Deliver); err != nil || got.State != port.WorkflowRefused || got.Action != "deliver" {
+	if got, err := mutation(ok, nil, "task-a", "op-a", control.Deliver); err != nil || got.State != capability.WorkflowRefused || got.Action != "deliver" {
 		t.Fatalf("mutation = %+v, %v", got, err)
 	}
 }
 
 func TestSelectionCarriesEveryField(t *testing.T) {
-	got := selection(port.WorkflowSelection{Provider: "codex", ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"})
+	got := selection(capability.WorkflowSelection{Provider: "codex", ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"})
 	if got != (control.Selection{Provider: control.Codex, ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"}) {
 		t.Fatalf("selection = %+v", got)
 	}
@@ -96,14 +96,14 @@ func TestSelectionCarriesEveryField(t *testing.T) {
 func TestReadAndResolveRefuseBeforeAnyRouteIsUsed(t *testing.T) {
 	ctx := context.Background()
 	var missing *Tasks
-	if _, err := missing.Read(ctx, "task-a", "op-a"); !errors.Is(err, port.ErrWorkflowUnavailable) {
+	if _, err := missing.Read(ctx, "task-a", "op-a"); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil Tasks read: %v", err)
 	}
 	tasks, _ := NewTasks(scriptedRoutes{err: errors.New("route must not be used")})
-	if _, err := tasks.Read(ctx, "", "op-a"); !errors.Is(err, port.ErrWorkflowInvalid) {
+	if _, err := tasks.Read(ctx, "", "op-a"); !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatalf("invalid identity: %v", err)
 	}
-	if _, err := tasks.Resolve(ctx, port.WorkflowSelection{Provider: "other"}); !errors.Is(err, port.ErrWorkflowInvalid) {
+	if _, err := tasks.Resolve(ctx, capability.WorkflowSelection{Provider: "other"}); !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatalf("unsupported provider: %v", err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
@@ -114,7 +114,7 @@ func TestReadAndResolveRefuseBeforeAnyRouteIsUsed(t *testing.T) {
 }
 
 func TestResolveRequiresMatchingBindingAndMapsCapabilities(t *testing.T) {
-	in := port.WorkflowSelection{Provider: "codex", ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"}
+	in := capability.WorkflowSelection{Provider: "codex", ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"}
 	binding := control.Binding{Provider: control.Codex, ProjectID: "p", WorkspaceID: "w", ModelAlias: "m", Effort: "high"}
 	good := &control.ResolveResponse{Binding: binding, Capabilities: control.Capabilities{Create: true, Cancel: true}}
 	tasks, _ := NewTasks(scriptedRoutes{resolved: good})
@@ -125,7 +125,7 @@ func TestResolveRequiresMatchingBindingAndMapsCapabilities(t *testing.T) {
 	foreign := *good
 	foreign.Binding.WorkspaceID = "other"
 	tasks, _ = NewTasks(scriptedRoutes{resolved: &foreign})
-	if _, err := tasks.Resolve(context.Background(), in); !errors.Is(err, port.ErrWorkflowIdentity) {
+	if _, err := tasks.Resolve(context.Background(), in); !errors.Is(err, wf.ErrWorkflowIdentity) {
 		t.Fatalf("foreign binding: %v", err)
 	}
 }

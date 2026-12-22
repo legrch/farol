@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	computer "github.com/legrch/farol/modules/computer/contracts/process"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -75,10 +75,10 @@ func (f *contractFixture) Cancel(_ context.Context, q computer.CancelRequest) (*
 	}
 	return &computer.CancelResponse{Status: f.cancelStatus}, nil
 }
-func peerFixture() (*Client, *contractFixture, port.ClaudeInvocation) {
+func peerFixture() (*Client, *contractFixture, peer.ClaudeInvocation) {
 	f := &contractFixture{cancelStatus: computer.CancelRequested, response: computer.ReadResponse{Handle: "owned-handle", State: computer.Running, RootState: computer.RootRunning, GroupCleanup: computer.CleanupPending, DescendantCleanup: computer.CleanupPending}}
 	c := &Client{contract: f, selected: Selection{"operation", "runtime", "session", "model-a", "authority-correlation"}}
-	q := port.ClaudeInvocation{OperationID: "operation", RuntimeID: "runtime", SessionID: "session", ModelID: "model-a", AdmissionID: "authority-correlation", Arguments: []string{"--print", "--model", "model-a"}, Input: []byte("fixture prompt\n")}
+	q := peer.ClaudeInvocation{OperationID: "operation", RuntimeID: "runtime", SessionID: "session", ModelID: "model-a", AdmissionID: "authority-correlation", Arguments: []string{"--print", "--model", "model-a"}, Input: []byte("fixture prompt\n")}
 	return c, f, q
 }
 func TestExactPublishedInvocationMappingAndLocalFence(t *testing.T) {
@@ -118,7 +118,7 @@ func TestExactPublishedInvocationMappingAndLocalFence(t *testing.T) {
 	if _, err := c.Cancel(context.Background(), h); err != nil || f.cancels != 1 {
 		t.Fatal("signal repeated", err)
 	}
-	out, err := c.Read(context.Background(), port.ClaudeRead{Handle: h})
+	out, err := c.Read(context.Background(), peer.ClaudeRead{Handle: h})
 	if err != nil || out.State != "running" {
 		t.Fatal("cancel ack became terminal", out, err)
 	}
@@ -203,7 +203,7 @@ func TestReadRequiresExactOffsetAndConfirmedTerminalFacts(t *testing.T) {
 				r.OutputDrained = mode == "confirmed-fixture"
 				bad = mode == "drain-missing"
 			}
-			out, err := c.Read(context.Background(), port.ClaudeRead{Handle: h})
+			out, err := c.Read(context.Background(), peer.ClaudeRead{Handle: h})
 			if bad {
 				if err == nil {
 					t.Fatal("malformed observation accepted", out)
@@ -255,7 +255,7 @@ func TestUnpreparedAndForeignInvocationStartNoBoundaryAndErrorClassStaysUnknown(
 	if _, err := c.Start(context.Background(), "operation"); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if _, err := c.Read(context.Background(), port.ClaudeRead{Handle: "owned-handle"}); !errors.Is(err, task.ErrUnknown) || f.reads != 0 {
+	if _, err := c.Read(context.Background(), peer.ClaudeRead{Handle: "owned-handle"}); !errors.Is(err, task.ErrUnknown) || f.reads != 0 {
 		t.Fatal("unknown start read guessed child", err)
 	}
 	if _, err := c.Cancel(context.Background(), "owned-handle"); !errors.Is(err, task.ErrUnknown) || f.cancels != 0 {
@@ -306,7 +306,7 @@ func TestSupervisedExitPreservesTaskObservationWithoutClaimingCompletion(t *test
 			case "crossed-exit":
 				r.ExitSignal = 9
 			}
-			out, err := c.Read(context.Background(), port.ClaudeRead{Handle: handle})
+			out, err := c.Read(context.Background(), peer.ClaudeRead{Handle: handle})
 			if mode == "known" || mode == "signal" {
 				if err != nil || out.State != "unknown" || string(out.Stdout) != data || out.GroupCleanup != "unverified" || out.DescendantCleanup != "unverified" || !out.RootWaited || !out.OutputDrained || out.ExitSignal != r.ExitSignal {
 					t.Fatal("supervised result lost lineage bytes or became Task completion", out, err)

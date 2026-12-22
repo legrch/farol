@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 )
@@ -78,13 +78,13 @@ func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, appr
 	if g == nil || inspect == nil {
 		return domainapproval.Invalid
 	}
-	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(port.AccountApproval) error { return inspect() })
+	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(client.AccountApproval) error { return inspect() })
 }
 
-func toScope(s AccountScope) port.AccountScope {
-	return port.AccountScope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
+func toScope(s AccountScope) client.AccountScope {
+	return client.AccountScope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
 }
 
-func toObservation(o AccountSnapshot) port.AccountObservation {
-	return port.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
+func toObservation(o AccountSnapshot) domainapproval.AccountObservation {
+	return domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
 }

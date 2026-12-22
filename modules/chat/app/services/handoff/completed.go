@@ -1,7 +1,7 @@
 package handoff
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -10,7 +10,7 @@ import (
 // failed, cancelled, unknown, unacknowledged or memory-only delivery remains
 // outside the supported handoff. The actual origin supplies the receipt; native
 // successor qualification still joins every field to the original journal.
-func completedRetained(actual port.RetirementTurn, scope port.JournalScope, root port.JournalRoot, previousRevision uint64) bool {
+func completedRetained(actual journal.RetirementTurn, scope journal.Scope, root journal.Root, previousRevision uint64) bool {
 	b, view := actual.Binding, actual.Snapshot
 	if b.ProfileID != scope.ProfileID || b.BackendGeneration != scope.BackendGeneration || b.TaskEpoch == 0 || b.TurnGeneration == 0 {
 		return false

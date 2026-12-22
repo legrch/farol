@@ -7,9 +7,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
+	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
 func TestControlsAskOnlyAPublishedFacade(t *testing.T) {
@@ -20,12 +21,12 @@ func TestControlsAskOnlyAPublishedFacade(t *testing.T) {
 		t.Fatal("published facade refused")
 	}
 	b := f.authority.binding
-	in := port.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+	in := capability.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
 	for _, retained := range []any{nil, absent, "facade"} {
 		if (Controls{}).Facade(retained) {
 			t.Fatal("accepted", retained)
 		}
-		if binding, answer, err := (Controls{}).Resolve(runtimeCtx, retained, in); binding != nil || answer != nil || err != port.ErrWorkflowIdentity {
+		if binding, answer, err := (Controls{}).Resolve(runtimeCtx, retained, in); binding != nil || answer != nil || err != wf.ErrWorkflowIdentity {
 			t.Fatal(binding, answer, err)
 		}
 	}
@@ -61,7 +62,7 @@ type opaqueRoutes struct {
 
 func (r opaqueRoutes) Selected(context.Context, string) (any, error)         { return r.answer, r.err }
 func (r opaqueRoutes) Original(context.Context, string, string) (any, error) { return r.answer, r.err }
-func (r opaqueRoutes) Resolve(context.Context, port.WorkflowSelection) (any, error) {
+func (r opaqueRoutes) Resolve(context.Context, capability.WorkflowSelection) (any, error) {
 	return r.answer, r.err
 }
 
@@ -70,7 +71,7 @@ func TestRoutedCarriesTheCapturedAnswerOrItsRefusal(t *testing.T) {
 	for _, c := range []struct {
 		from opaqueRoutes
 		want error
-	}{{opaqueRoutes{err: broken}, broken}, {opaqueRoutes{answer: "other"}, port.ErrWorkflowIdentity}} {
+	}{{opaqueRoutes{err: broken}, broken}, {opaqueRoutes{answer: "other"}, wf.ErrWorkflowIdentity}} {
 		r := routed{c.from}
 		if got, err := r.Selected(runtimeCtx, "task"); got != nil || err != c.want {
 			t.Fatal(got, err)
@@ -78,7 +79,7 @@ func TestRoutedCarriesTheCapturedAnswerOrItsRefusal(t *testing.T) {
 		if got, err := r.Original(runtimeCtx, "task", "op"); got != nil || err != c.want {
 			t.Fatal(got, err)
 		}
-		if got, err := r.Resolve(runtimeCtx, port.WorkflowSelection{}); got != nil || err != c.want {
+		if got, err := r.Resolve(runtimeCtx, capability.WorkflowSelection{}); got != nil || err != c.want {
 			t.Fatal(got, err)
 		}
 	}
@@ -89,7 +90,7 @@ func TestRoutedCarriesTheCapturedAnswerOrItsRefusal(t *testing.T) {
 	if got, err := (routed{opaqueRoutes{answer: facade}}).Original(runtimeCtx, "task", "op"); got != facade || err != nil {
 		t.Fatal(got, err)
 	}
-	if got, err := (routed{opaqueRoutes{answer: resolved}}).Resolve(runtimeCtx, port.WorkflowSelection{}); got != resolved || err != nil {
+	if got, err := (routed{opaqueRoutes{answer: resolved}}).Resolve(runtimeCtx, capability.WorkflowSelection{}); got != resolved || err != nil {
 		t.Fatal(got, err)
 	}
 }

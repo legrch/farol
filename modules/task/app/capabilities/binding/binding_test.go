@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -16,7 +15,7 @@ type pinnedAuthority struct {
 	parent   task.Parent
 }
 
-func (a *pinnedAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *pinnedAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, a.err
 }
 func (a *pinnedAuthority) Recheck(context.Context, task.Binding) error { a.rechecks++; return a.err }
@@ -32,11 +31,11 @@ func TestPinHoldsTheSelectedBinding(t *testing.T) {
 	other.Model = "other-model"
 	delegate := &pinnedAuthority{binding: selected}
 	a := Pin(selected, delegate)
-	if got, err := a.Resolve(ctx, port.Selection{}); err != nil || got != selected {
+	if got, err := a.Resolve(ctx, task.Selection{}); err != nil || got != selected {
 		t.Fatal(got, err)
 	}
 	delegate.binding = other
-	if got, err := a.Resolve(ctx, port.Selection{}); !errors.Is(err, task.ErrIdentity) || got != (task.Binding{}) {
+	if got, err := a.Resolve(ctx, task.Selection{}); !errors.Is(err, task.ErrIdentity) || got != (task.Binding{}) {
 		t.Fatal("changed resolver substituted a model", got, err)
 	}
 	if err := a.Recheck(ctx, other); !errors.Is(err, task.ErrIdentity) || delegate.rechecks != 0 {
@@ -50,7 +49,7 @@ func TestPinHoldsTheSelectedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	delegate.err = task.ErrUnknown
-	if got, err := a.Resolve(ctx, port.Selection{}); !errors.Is(err, task.ErrUnknown) || got != (task.Binding{}) {
+	if got, err := a.Resolve(ctx, task.Selection{}); !errors.Is(err, task.ErrUnknown) || got != (task.Binding{}) {
 		t.Fatal("delegate failure replaced", got, err)
 	}
 	if err := a.Recheck(ctx, selected); !errors.Is(err, task.ErrUnknown) {

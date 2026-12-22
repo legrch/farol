@@ -1216,11 +1216,14 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_PORT_SHAPE: [
     "boot",
+    "chat",
     "cmd",
     "command",
+    "computer",
     "gen",
     "pkg",
     "release",
+    "task",
     "transport",
   ],
   GO_PORT_IMPORT: [

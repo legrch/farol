@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -15,14 +17,14 @@ import (
 // bind its lifecycle. Stored stages never prove original drain/terminal custody,
 // clean retirement, a live origin or permission to consume/open a successor.
 type PreservationInspection struct {
-	Scope                port.JournalScope
-	ParentRoot, ChatRoot port.JournalRoot
+	Scope                journal.Scope
+	ParentRoot, ChatRoot journal.Root
 	HeadDigest           [32]byte
-	HeadStage            port.HandoffStage
+	HeadStage            handoff.Stage
 	Stages               []ClosedInspectionStage
 	// EmptyHead is copied canonical history for existing empty-recovery policy.
 	// It supplies no live origin and never crosses serialized diagnostics.
-	EmptyHead *port.HandoffHead `json:"-"`
+	EmptyHead *repo.HandoffHead `json:"-"`
 }
 
 type PreservationLease struct {
@@ -31,7 +33,7 @@ type PreservationLease struct {
 	ctx      context.Context
 }
 
-func AcquirePreservationInspection(ctx context.Context, roots Roots, scope port.JournalScope) (*PreservationLease, error) {
+func AcquirePreservationInspection(ctx context.Context, roots Roots, scope journal.Scope) (*PreservationLease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
@@ -103,7 +105,7 @@ func (l *PreservationLease) Close() error {
 func preservationChainScan(ctx context.Context, roots Roots, read func(context.Context, int) ([]byte, bool, error)) (closedInspectionChain, error) {
 	s := &owner{roots: roots, disk: closedInspectionReader{readRecord: read}}
 	stages := make([]ClosedInspectionStage, 0)
-	head, _, _, err := s.scanEach(ctx, func(r port.HandoffRecord) error {
+	head, _, _, err := s.scanEach(ctx, func(r handoff.Record) error {
 		raw, err := s.encode(r)
 		if err != nil {
 			return err
@@ -117,7 +119,7 @@ func preservationChainScan(ctx context.Context, roots Roots, read func(context.C
 	return closedInspectionChain{head: head, stages: stages}, nil
 }
 
-func preservationValue(roots Roots, scope port.JournalScope, chain closedInspectionChain) (PreservationInspection, error) {
+func preservationValue(roots Roots, scope journal.Scope, chain closedInspectionChain) (PreservationInspection, error) {
 	if chain.head == nil {
 		return PreservationInspection{}, fail(Refused, false)
 	}
@@ -130,8 +132,8 @@ func preservationValue(roots Roots, scope port.JournalScope, chain closedInspect
 		return v, nil
 	}
 	binding := r.Publication.Binding
-	current := port.JournalScope{ProfileID: binding.ProfileID, BackendGeneration: binding.BackendGeneration}
-	if r.Stage == port.HandoffConsumed && r.Consumption != nil {
+	current := journal.Scope{ProfileID: binding.ProfileID, BackendGeneration: binding.BackendGeneration}
+	if r.Stage == handoff.Consumed && r.Consumption != nil {
 		current = r.Consumption.Next
 	}
 	if current != scope {

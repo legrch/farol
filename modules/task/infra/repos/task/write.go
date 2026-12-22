@@ -3,11 +3,11 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -29,7 +29,7 @@ func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, 
 			r.Fence()
 			return nil, task.ErrUnknown
 		}
-		return &port.Admission{Operation: *op, Snapshot: *snap}, nil
+		return &repo.Admission{Operation: *op, Snapshot: *snap}, nil
 	}
 	before, err := r.Read(ctx, o.taskID)
 	if err != nil {
@@ -139,7 +139,7 @@ func (r *Route) Finish(ctx context.Context, id string, receipt task.Receipt, nex
 	r.published(version, next.Admission.State, false)
 	return nil
 }
-func (r *Route) Observe(ctx context.Context, before port.Snapshot, next task.Task) error {
+func (r *Route) Observe(ctx context.Context, before repo.Snapshot, next task.Task) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()

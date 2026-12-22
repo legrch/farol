@@ -7,7 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -16,11 +18,11 @@ type selectorFixture struct {
 	selector  *Selector
 	ids       int
 	idErr     error
-	published []port.ProfileTurn
+	published []capability.ProfileTurn
 	refused   error
 	onPublish func()
 	// retain alters what the surface selects; nil selects the published turn.
-	retain func(port.ProfileTurn) *port.ProfileTurn
+	retain func(capability.ProfileTurn) *capability.ProfileTurn
 }
 
 func newSelectorFixture(t *testing.T) *selectorFixture {
@@ -33,7 +35,7 @@ func newSelectorFixture(t *testing.T) *selectorFixture {
 			return "id-" + strconv.Itoa(f.ids), f.idErr
 		},
 		ValidID: func(v string) bool { return v != "" },
-		Surface: func(ctx context.Context, turn port.ProfileTurn) (string, error) {
+		Surface: func(ctx context.Context, turn capability.ProfileTurn) (string, error) {
 			if f.refused != nil {
 				return "", f.refused
 			}
@@ -77,9 +79,9 @@ func (f *selectorFixture) completed(t *testing.T) (string, *fixtureRoute) {
 	return out.HandleID, route
 }
 
-func (f *selectorFixture) settle(route *fixtureRoute, turn port.ProfileTurn) {
+func (f *selectorFixture) settle(route *fixtureRoute, turn capability.ProfileTurn) {
 	b := turn.Scope
-	route.state = &port.Snapshot{Revision: 1, Task: task.Task{ID: b.TaskID, Binding: turn.Selection.Binding(), Parent: turn.Parent, DispatchID: "dispatch",
+	route.state = &repo.Snapshot{Revision: 1, Task: task.Task{ID: b.TaskID, Binding: turn.Selection.Binding(), Parent: turn.Parent, DispatchID: "dispatch",
 		Lifecycle: task.Completed, Reference: task.Reference{ThreadID: "thread", TurnID: "provider-turn"},
 		Admission: task.ExecutionAdmission{State: task.AdmissionClosed, Binding: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}}}
 }
@@ -117,9 +119,9 @@ func TestBeginCreatesIndependentScopeAfterTheSelectedGrant(t *testing.T) {
 	if err != nil || out.HandleID != "handle-1" || f.calls[0] != "recheck" {
 		t.Fatal(out, err, f.calls)
 	}
-	want := port.CurrentBinding{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1, ParticipantID: "id-3", TurnID: "id-4"}
+	want := task.CurrentBinding{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1, ParticipantID: "id-3", TurnID: "id-4"}
 	got := f.turns(t)["handle-1"]
-	if got.Turn.Scope != want || got.Route != port.SelectedJournal(f.routes[0]) {
+	if got.Turn.Scope != want || got.Route != repo.SelectedJournal(f.routes[0]) {
 		t.Fatal(got.Turn.Scope)
 	}
 }
@@ -141,10 +143,10 @@ func TestBeginRefusals(t *testing.T) {
 		"surface":   {func(f *selectorFixture, _ *BeginCommand) { f.refused = broken }, "", broken},
 		"closed":    {func(f *selectorFixture, _ *BeginCommand) { f.closed.Store(true) }, "", task.ErrUnavailable},
 		"unselected": {func(f *selectorFixture, _ *BeginCommand) {
-			f.retain = func(port.ProfileTurn) *port.ProfileTurn { return nil }
+			f.retain = func(capability.ProfileTurn) *capability.ProfileTurn { return nil }
 		}, "TASK_RUNTIME_OWNER_UNAVAILABLE", nil},
 		"sibling": {func(f *selectorFixture, _ *BeginCommand) {
-			f.retain = func(turn port.ProfileTurn) *port.ProfileTurn {
+			f.retain = func(turn capability.ProfileTurn) *capability.ProfileTurn {
 				turn.Scope.TurnID = "sibling"
 				return &turn
 			}
@@ -193,7 +195,7 @@ func TestCurrentBuildsAuthorityOnlyForAnAcceptedSelection(t *testing.T) {
 	ctx := context.Background()
 	in := f.turn()
 	built := 0
-	command := CurrentCommand{Selection: in.Selection, ChatHandle: "chat", Parent: in.Parent, Authority: func() (port.ProfileAuthority, error) {
+	command := CurrentCommand{Selection: in.Selection, ChatHandle: "chat", Parent: in.Parent, Authority: func() (client.ProfileAuthority, error) {
 		built++
 		return f.authority, nil
 	}}
@@ -206,7 +208,7 @@ func TestCurrentBuildsAuthorityOnlyForAnAcceptedSelection(t *testing.T) {
 	}
 	broken := errors.New("broken")
 	refused := command
-	refused.Authority = func() (port.ProfileAuthority, error) { return nil, broken }
+	refused.Authority = func() (client.ProfileAuthority, error) { return nil, broken }
 	_, err = f.selector.Current(ctx, refused)
 	wantClassified(t, err, broken)
 	refused = command
@@ -335,7 +337,7 @@ func TestContinueRefusals(t *testing.T) {
 			if record := f.selector.turns[handle]; record.advanced || record.selecting {
 				t.Fatal("failed follow-up consumed the original address")
 			}
-			if turns := f.turns(t); len(turns) != 1 || turns[handle].Route != port.SelectedJournal(route) {
+			if turns := f.turns(t); len(turns) != 1 || turns[handle].Route != repo.SelectedJournal(route) {
 				t.Fatal("observation returned a handle that was never issued", len(turns))
 			}
 		})
@@ -363,7 +365,7 @@ func TestContinueRunsOneAtATimePerAddress(t *testing.T) {
 func TestContinueRebindsOnlyTheParentOfACurrentSelection(t *testing.T) {
 	f := newSelectorFixture(t)
 	in := f.turn()
-	out, err := f.selector.Current(context.Background(), CurrentCommand{Selection: in.Selection, ChatHandle: "chat", Parent: in.Parent, Authority: func() (port.ProfileAuthority, error) { return f.authority, nil }})
+	out, err := f.selector.Current(context.Background(), CurrentCommand{Selection: in.Selection, ChatHandle: "chat", Parent: in.Parent, Authority: func() (client.ProfileAuthority, error) { return f.authority, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,13 +390,13 @@ type publishedFixture struct {
 	available error
 }
 
-func (p *publishedFixture) Follow(ctx context.Context, available func(context.Context) error) (port.ProfileSelection, func() (port.ProfileAuthority, error), error) {
+func (p *publishedFixture) Follow(ctx context.Context, available func(context.Context) error) (client.ProfileSelection, func() (client.ProfileAuthority, error), error) {
 	p.follows++
 	p.available = available(ctx)
 	if p.followErr != nil {
 		return nil, nil, p.followErr
 	}
-	return p.f.turn().Selection, func() (port.ProfileAuthority, error) { return p.f.authority, nil }, nil
+	return p.f.turn().Selection, func() (client.ProfileAuthority, error) { return p.f.authority, nil }, nil
 }
 
 func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T) {

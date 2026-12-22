@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	emptyrecovery "github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/limit"
@@ -40,15 +40,15 @@ func RunInspectPrepared(d Dependencies, args []string, in io.Reader, out, diagno
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	var selection port.PreparedEmptyInput
+	var selection store.PreparedEmptyInput
 	if err != nil || !decode(raw, &selection) || !selected(selection.Original) {
 		return 2
 	}
-	selection.Original.Profile = port.RecoveryProfile(binding)
+	selection.Original.Profile = recovery.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
-	var observed port.PreparedEmptyInspection
-	_, err = d.InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: selection, Visit: func(value port.PreparedEmptyInspection) error {
+	var observed store.PreparedEmptyInspection
+	_, err = d.InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: selection, Visit: func(value store.PreparedEmptyInspection) error {
 		observed = value
 		return nil
 	}})

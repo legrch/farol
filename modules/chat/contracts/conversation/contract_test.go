@@ -8,9 +8,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
+	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/sse"
@@ -20,22 +25,22 @@ import (
 // storage, and emitting valid text frames is not full Codex client qualification.
 type journal struct{ revision uint64 }
 
-func (*journal) OpenFresh(_ context.Context, s port.JournalScope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: s}, nil
+func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
-func (j *journal) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
 	j.revision = w.Revision
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type results struct{ text string }
 
-func (r *results) Retain(_ context.Context, w port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *results) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
 	r.text = string(w.Payload)
-	return &port.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
+	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
 }
 
 type browser struct {
@@ -44,50 +49,50 @@ type browser struct {
 	entered, release chan struct{}
 }
 
-func (b *browser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	readiness := port.Ready
+func (b *browser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	readiness := client.Ready
 	if b.ownerRequired {
-		readiness = port.OwnerRequired
+		readiness = client.OwnerRequired
 	}
-	return &port.PrepareResponse{Saved: false, Readiness: readiness, Binding: port.BrowserBinding{ProviderState: port.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
+	return &client.PrepareResponse{Saved: false, Readiness: readiness, Binding: domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
 }
-func (b *browser) VerifySend(r port.VerifySendRequest) (*port.SendVerification, error) {
+func (b *browser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies++
-	return &port.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
+	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
-func (b *browser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *browser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
-	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *browser) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) {
+func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	if r.AfterSequence == 2 && b.entered != nil {
 		close(b.entered)
 		<-b.release
 	}
-	event := port.BrowserObservation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
-		event.Kind = port.Accepted
+		event.Kind = domainbrowser.Accepted
 		event.ProviderConversationID = "conversation"
 	case 1:
-		event.Kind = port.AnswerDelta
+		event.Kind = domainbrowser.AnswerDelta
 		event.SegmentID = "block"
 		event.Text = "<answer>\nline two"
 	case 2:
-		event.Kind = port.Completed
+		event.Kind = domainbrowser.Completed
 	case 3:
-		event.Kind = port.Quiescent
+		event.Kind = domainbrowser.Quiescent
 	default:
-		return &port.ObserveResponse{}, nil
+		return &domainbrowser.ObserveResponse{}, nil
 	}
-	return &port.ObserveResponse{Events: []port.BrowserObservation{event}}, nil
+	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func (*browser) Cancel(port.CancelRequest) (*port.CancelResponse, error)    { panic("unused") }
-func (*browser) Dispose(port.DisposeRequest) (*port.DisposeResponse, error) { panic("unused") }
+func (*browser) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
+func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
 func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
 	t.Helper()
 	b := &browser{}
-	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,14 +267,14 @@ func TestUsefulModelConsumerDeltaBeforeBarrierReleasesTerminal(t *testing.T) {
 	}
 }
 
-func fixtureFacts(s port.Selection) port.SelectionFacts {
-	known := func(v string) port.ControlFact {
+func fixtureFacts(s selection.Selection) selection.Facts {
+	known := func(v string) selection.ControlFact {
 		if v == "" {
-			return port.ControlFact{}
+			return selection.ControlFact{}
 		}
-		return port.ControlFact{Value: v, Literal: "visible-" + v, Source: port.FactPublicControl}
+		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: selection.FactPublicControl}
 	}
-	return port.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 func assertConversationFailure(t *testing.T, err error, code string) {
@@ -287,7 +292,7 @@ type followStateJournal struct {
 	loseRelease bool
 }
 
-func (j *followStateJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *followStateJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	receipt, err := j.journal.Commit(ctx, w)
 	if j.loseRelease && w.Entry.Kind == "release" {
 		return nil, nil
@@ -298,7 +303,7 @@ func (j *followStateJournal) Commit(ctx context.Context, w port.JournalWrite) (*
 func followStateFacade(t *testing.T) (*conversation.Facade, *browser, *followStateJournal, *results, conversation.Input) {
 	t.Helper()
 	b, j, retained := &browser{}, &followStateJournal{}, &results{}
-	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +450,7 @@ type refusedEnqueue struct {
 	allowed int
 }
 
-func (j *refusedEnqueue) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *refusedEnqueue) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.Entry.Kind == "enqueue" {
 		if j.allowed == 0 {
 			return nil, errors.New("fixture enqueue refusal")
@@ -457,7 +462,7 @@ func (j *refusedEnqueue) Commit(ctx context.Context, w port.JournalWrite) (*port
 
 func TestFacadeCreateReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 	_, b, input := fixture(t)
-	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +477,7 @@ func TestFacadeCreateReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 func TestFacadeFollowReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 	ctx := context.Background()
 	_, b, input := fixture(t)
-	s, err := lifecycle.New(ctx, port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{allowed: 1}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(ctx, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{allowed: 1}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -31,9 +31,9 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 	in := emptyRecoveryFixtureNamed(t, true, false, "io.github.legrch.farol")
 	in.InstalledPreserved = true
 	for _, selected := range in.Mutations {
-		in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
+		in.Preserved = append(in.Preserved, recovery.ComputerPreservedRecord{Key: selected.Key, SHA256: selected.SHA256, Identity: selected.Binding.Identity})
 	}
-	in.Mutations = []chatport.ComputerSettledRecord{}
+	in.Mutations = []recovery.ComputerSettledRecord{}
 	profile, err := profile.Qualify(profile.Binding(in.Profile))
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func installedPreservedRecoveryFixture(t *testing.T) emptyRecoveryInspectionInpu
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
-	in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[chatport.ComputerMutationIdentity](t, identity)})
+	in.Preserved = append(in.Preserved, recovery.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[recovery.ComputerMutationIdentity](t, identity)})
 	return in
 }
 
@@ -148,7 +148,7 @@ func TestNativeInstalledPreservedRecoveryAcceptsCompletedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(raw)
-	in.Preserved = append(in.Preserved, chatport.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[chatport.ComputerMutationIdentity](t, identity)})
+	in.Preserved = append(in.Preserved, recovery.ComputerPreservedRecord{Key: key, SHA256: hex.EncodeToString(sum[:]), Identity: seamConvert[recovery.ComputerMutationIdentity](t, identity)})
 	visits := 0
 	err = inspectEmptyRecovery(context.Background(), in, func(v emptyRecoveryInspection) error {
 		visits++

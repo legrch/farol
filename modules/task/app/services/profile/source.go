@@ -3,7 +3,8 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -12,11 +13,11 @@ import (
 // shared across follow-up, so the original client's grant callback never needs
 // rebinding. Parent IDs remain external lineage values.
 type Source struct {
-	selection port.ProfileAuthority
+	selection client.ProfileAuthority
 	profile   *Service
 	original  task.Parent
-	chat      port.ProfileChatBinding
-	parent    port.ProfileParent
+	chat      peer.ProfileChatBinding
+	parent    peer.ProfileParent
 }
 
 func (a *Source) selectParent(ctx context.Context, handle string) (*Source, error) {
@@ -48,9 +49,9 @@ func (a *Source) selectParent(ctx context.Context, handle string) (*Source, erro
 
 // Joined names what this turn's authority is made of. No production code calls
 // it; tests, composition's included, are the only readers.
-func (a *Source) Joined() (port.ProfileAuthority, port.ProfileParent) { return a.selection, a.parent }
+func (a *Source) Joined() (client.ProfileAuthority, peer.ProfileParent) { return a.selection, a.parent }
 
-func (a *Source) Resolve(ctx context.Context, s port.Selection) (task.Binding, error) {
+func (a *Source) Resolve(ctx context.Context, s task.Selection) (task.Binding, error) {
 	return a.selection.Resolve(ctx, s)
 }
 
@@ -74,11 +75,11 @@ func (a *Source) RecheckParent(ctx context.Context, parent task.Parent) error {
 // External Parent IDs are independent of Chat IDs. The actual initial Chat
 // association is retained; an active unrelated Chat must not replace it. The
 // existing Chat owner still decides whether this exact new turn is current.
-func sameChatTask(old, next port.ProfileChatBinding) bool {
+func sameChatTask(old, next peer.ProfileChatBinding) bool {
 	if old.ProfileID != next.ProfileID || old.BackendGeneration != next.BackendGeneration || old.OwnerID != next.OwnerID || old.SessionID != next.SessionID || old.TaskID != next.TaskID || old.TaskEpoch != next.TaskEpoch || old.ParticipantID != next.ParticipantID || next.TurnGeneration < old.TurnGeneration {
 		return false
 	}
 	return next.TurnGeneration > old.TurnGeneration || old == next
 }
 
-var _ port.Authority = (*Source)(nil)
+var _ peer.Authority = (*Source)(nil)

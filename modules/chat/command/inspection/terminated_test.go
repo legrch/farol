@@ -14,20 +14,23 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // selection is an admissible selection, its flags and its stdin bytes. These
 // are validated-shape metadata values, not native storage or live origin
 // evidence.
-func selection(t *testing.T) ([]string, []byte, port.TerminatedProfileInput) {
+func selection(t *testing.T) ([]string, []byte, store.TerminatedProfileInput) {
 	t.Helper()
-	profile := port.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
-	parent := port.JournalRoot{Device: 11, Inode: 12, OwnerUID: 20}
-	root := port.JournalRoot{Device: 11, Inode: 13, OwnerUID: 20}
-	b := port.HandoffBinding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
-	selected := port.TerminatedProfileInput{Publication: port.HandoffPublication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]port.ComputerSettledRecord, 2)}
+	profile := recovery.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
+	parent := journal.Root{Device: 11, Inode: 12, OwnerUID: 20}
+	root := journal.Root{Device: 11, Inode: 13, OwnerUID: 20}
+	b := handoff.Binding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: build, HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
+	selected := store.TerminatedProfileInput{Publication: handoff.Publication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
 	raw, err := json.Marshal(selected)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +44,7 @@ func selection(t *testing.T) ([]string, []byte, port.TerminatedProfileInput) {
 }
 
 // terminatedWith returns the dependencies whose Terminated runs inspect.
-func terminatedWith(inspect func(context.Context, port.TerminatedProfileInput, func(port.TerminatedProfileInspection) error) error) Dependencies {
+func terminatedWith(inspect func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error) Dependencies {
 	d := dependencies()
 	if inspect != nil {
 		d.Terminated = func(ctx context.Context, q inspection.TerminatedQuery) (*inspection.TerminatedResult, error) {
@@ -98,7 +101,7 @@ func (readFailure) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 	args, valid, _ := selection(t)
-	refuse := func(context.Context, port.TerminatedProfileInput, func(port.TerminatedProfileInspection) error) error {
+	refuse := func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
 		t.Fatal("invalid selection reached native")
 		return nil
 	}
@@ -149,7 +152,7 @@ func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 			raw := withMalformedDigest(t, string(valid), key, d, variant)
 			var out, diagnostic bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, port.TerminatedProfileInput, func(port.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
 				reached = true
 				return nil
 			}), args, strings.NewReader(raw), &out, &diagnostic)
@@ -173,7 +176,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 				sink.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
 			}
 			completed := false
-			code := RunTerminated(terminatedWith(func(ctx context.Context, got port.TerminatedProfileInput, visit func(port.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(ctx context.Context, got store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
 				if !reflect.DeepEqual(got, selected) {
 					t.Fatal("original selection changed")
 				}
@@ -185,7 +188,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 					return errors.New("synthetic refusal")
 				}
 				if kind != "missing-visitor" {
-					v := port.TerminatedProfileInspection{Scope: port.JournalScope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
+					v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
 					if err := visit(v); err != nil {
 						return err
 					}
@@ -222,11 +225,11 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 
 // observation is a fully populated visitor value and the exact line the
 // command writes for it under selected.
-func observation(selected port.TerminatedProfileInput) (port.TerminatedProfileInspection, string) {
-	v := port.TerminatedProfileInspection{Scope: port.JournalScope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
-		Computer: port.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: port.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: port.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
-		Access: port.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
-	v.Retained.Retained = [2]port.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
+func observation(selected store.TerminatedProfileInput) (store.TerminatedProfileInspection, string) {
+	v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
+		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: recovery.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
+		Access: recovery.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
+	v.Retained.Retained = [2]recovery.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
 	digest := func(b byte) string { return fmt.Sprintf("%02x", b) + strings.Repeat("00", 31) }
 	return v, `{"schema":"farol-terminated-profile-inspection/1","inspectionBuildId":` + strconv.Quote(build) + `,"profileId":` + strconv.Quote(selected.Profile.ProfileID) +
 		`,"profileRoot":{"device":"` + strconv.FormatUint(selected.Profile.Device, 10) + `","inode":"` + strconv.FormatUint(selected.Profile.Inode, 10) + `"}` +
@@ -262,7 +265,7 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 				var diagnostics bytes.Buffer
 				started := time.Now()
 				var visited error
-				code := RunTerminated(terminatedWith(func(ctx context.Context, _ port.TerminatedProfileInput, visit func(port.TerminatedProfileInspection) error) error {
+				code := RunTerminated(terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
 					if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(5*time.Second)) {
 						t.Errorf("deadline %v, want %v", deadline, started.Add(5*time.Second))
 					}
@@ -317,7 +320,7 @@ func TestTerminatedRefusesAnObservationPastTheDeadlineOnTheClock(t *testing.T) {
 			started := time.Now()
 			now := started
 			var visited error
-			d := terminatedWith(func(ctx context.Context, _ port.TerminatedProfileInput, visit func(port.TerminatedProfileInspection) error) error {
+			d := terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
 				if kind == "before-visitor" {
 					now = started.Add(TerminatedTimeout)
 				}
@@ -394,7 +397,7 @@ func TestTerminatedAbsentSelectionFields(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, port.TerminatedProfileInput, func(port.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
 				reached = true
 				return errors.New("synthetic refusal")
 			}), args, strings.NewReader(without(t, c.remove)), &out, &diagnostics)

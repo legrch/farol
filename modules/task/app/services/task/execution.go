@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -28,8 +28,8 @@ type RecordExecutionCommand struct{ Event task.ExecutionEvent }
 // RecordExecutionResult acknowledges that the event was accepted or ignored as late metadata.
 type RecordExecutionResult struct{}
 
-func (s *Service) retained(ctx context.Context, id string) (*port.Operation, error) {
-	if reader, ok := s.journal.(port.RetainedLookup); ok {
+func (s *Service) retained(ctx context.Context, id string) (*repo.Operation, error) {
+	if reader, ok := s.journal.(repo.RetainedLookup); ok {
 		return reader.LookupRetained(ctx, id)
 	}
 	return s.journal.Lookup(ctx, id)
@@ -73,7 +73,7 @@ func (s *Service) recordExecution(ctx context.Context, e task.ExecutionEvent) er
 	if op.Settled && op.Receipt.Lifecycle.Terminal() {
 		return nil // Ignore exact late metadata AFTER authority recheck.
 	}
-	journal, ok := s.journal.(port.EventJournal)
+	journal, ok := s.journal.(repo.EventJournal)
 	if !ok {
 		return task.ErrUnsupported
 	}

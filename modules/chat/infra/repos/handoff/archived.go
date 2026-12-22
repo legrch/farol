@@ -5,7 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // ArchivedRecord contains already physically qualified private bytes. It is not
@@ -19,7 +20,7 @@ type ArchivedRecord struct {
 // ValidateArchivedEmptyRecords reuses the complete canonical storage scanner;
 // no second transition implementation or native writer is constructed. Every
 // commit and record, including early ancestors, must link to the selected head.
-func ValidateArchivedEmptyRecords(ctx context.Context, roots Roots, selected port.HandoffBinding, expectedHead [32]byte, records []ArchivedRecord) error {
+func ValidateArchivedEmptyRecords(ctx context.Context, roots Roots, selected handoff.Binding, expectedHead [32]byte, records []ArchivedRecord) error {
 	if ctx == nil || ctx.Err() != nil || roots.Rules == nil || len(records) == 0 || len(records) > maxSteps || expectedHead == ([32]byte{}) || selected.ProfileID != roots.ProfileID || selected.ParentRoot != roots.Parent.Identity || selected.ChatRoot != roots.Chat.Identity {
 		return fail(Refused, false)
 	}
@@ -36,7 +37,7 @@ func ValidateArchivedEmptyRecords(ctx context.Context, roots Roots, selected por
 		}
 		copy[n] = append([]byte(nil), r.Attempt...)
 	}
-	scope := port.JournalScope{ProfileID: selected.ProfileID, BackendGeneration: selected.BackendGeneration}
+	scope := journal.Scope{ProfileID: selected.ProfileID, BackendGeneration: selected.BackendGeneration}
 	value, err := closedInspectionScan(ctx, roots, scope, func(ctx context.Context, index int) ([]byte, bool, error) {
 		if ctx.Err() != nil {
 			return nil, false, fail(Cancelled, false)

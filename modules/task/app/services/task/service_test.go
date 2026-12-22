@@ -12,7 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
@@ -23,16 +25,16 @@ var ctx = context.Background()
 
 type fakeJournal struct {
 	mu                                               sync.Mutex
-	tasks                                            map[string]port.Snapshot
-	ops                                              map[string]port.Operation
+	tasks                                            map[string]repo.Snapshot
+	ops                                              map[string]repo.Operation
 	lineage                                          map[string]task.Reference
 	failAdmit, failFinish, failObserve, failProgress bool
 }
 
 func journal() *fakeJournal {
-	return &fakeJournal{tasks: map[string]port.Snapshot{}, ops: map[string]port.Operation{}, lineage: map[string]task.Reference{}}
+	return &fakeJournal{tasks: map[string]repo.Snapshot{}, ops: map[string]repo.Operation{}, lineage: map[string]task.Reference{}}
 }
-func (j *fakeJournal) Lookup(_ context.Context, id string) (*port.Operation, error) {
+func (j *fakeJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op, ok := j.ops[id]
@@ -41,7 +43,7 @@ func (j *fakeJournal) Lookup(_ context.Context, id string) (*port.Operation, err
 	}
 	return &op, nil
 }
-func (j *fakeJournal) Read(_ context.Context, id string) (*port.Snapshot, error) {
+func (j *fakeJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s, ok := j.tasks[id]
@@ -50,11 +52,11 @@ func (j *fakeJournal) Read(_ context.Context, id string) (*port.Snapshot, error)
 	}
 	return &s, nil
 }
-func (j *fakeJournal) Admit(_ context.Context, i task.Intent, revision uint64, initial task.Task) (*port.Admission, error) {
+func (j *fakeJournal) Admit(_ context.Context, i task.Intent, revision uint64, initial task.Task) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[i.OperationID]; ok {
-		return &port.Admission{Operation: op, Snapshot: j.tasks[i.TaskID]}, nil
+		return &repo.Admission{Operation: op, Snapshot: j.tasks[i.TaskID]}, nil
 	}
 	snapshot, exists := j.tasks[i.TaskID]
 	if (i.Action == task.Create && exists) || (i.Action != task.Create && !exists) || snapshot.Revision != revision {
@@ -69,13 +71,13 @@ func (j *fakeJournal) Admit(_ context.Context, i task.Intent, revision uint64, i
 	snapshot.Task.Admission = initial.Admission
 	snapshot.Pending = i.OperationID
 	snapshot.Revision++
-	op := port.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.ops[i.OperationID] = op
 	j.tasks[i.TaskID] = snapshot
 	if j.failAdmit {
 		return nil, errors.New("lost admit acknowledgement")
 	}
-	return &port.Admission{Operation: op, Snapshot: snapshot, Claimed: true}, nil
+	return &repo.Admission{Operation: op, Snapshot: snapshot, Claimed: true}, nil
 }
 func (j *fakeJournal) Progress(_ context.Context, id string, ref task.Reference) error {
 	j.mu.Lock()
@@ -116,7 +118,7 @@ func (j *fakeJournal) Finish(_ context.Context, id string, r task.Receipt, next 
 	}
 	return nil
 }
-func (j *fakeJournal) Observe(_ context.Context, before port.Snapshot, next task.Task) error {
+func (j *fakeJournal) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s := j.tasks[next.ID]
@@ -145,7 +147,7 @@ type fakeAuthority struct {
 func binding(p task.Provider) task.Binding {
 	return task.Binding{Provider: p, ProfileID: "dev", HostID: "host-A", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "installed-model", Effort: "high", ConfigDigest: "config-A"}
 }
-func (a *fakeAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *fakeAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 func (a *fakeAuthority) Recheck(context.Context, task.Binding) error {
@@ -163,7 +165,7 @@ type fakeProvider struct {
 	caps                task.Capabilities
 	receipt             task.Receipt
 	dispatchErr         error
-	observation         port.Observation
+	observation         client.Observation
 	progress            []task.Reference
 	ignoreProgressError bool
 	dispatch            func(func(task.Reference) error)
@@ -172,7 +174,7 @@ type fakeProvider struct {
 func (p *fakeProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return p.caps, nil
 }
-func (p *fakeProvider) Dispatch(_ context.Context, _ port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *fakeProvider) Dispatch(_ context.Context, _ client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	p.calls++
 	if p.dispatch != nil {
 		p.dispatch(progress)
@@ -184,7 +186,7 @@ func (p *fakeProvider) Dispatch(_ context.Context, _ port.Dispatch, progress fun
 	}
 	return p.receipt, p.dispatchErr
 }
-func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (port.Observation, error) {
+func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
 	p.reads++
 	return p.observation, nil
 }
@@ -203,11 +205,11 @@ func (d *fakeDelivery) Send(_ context.Context, p task.Parent, _ string, _ task.R
 }
 func setup(p task.Provider) (*Service, *fakeJournal, *fakeAuthority, *fakeProvider, *fakeDelivery) {
 	ref := reference(p, "turn-1")
-	provider := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: port.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
+	provider := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
 	j := journal()
 	a := &fakeAuthority{binding: binding(p)}
 	d := &fakeDelivery{receipt: task.Receipt{State: task.Known, Reference: ref}}
-	return newService(j, a, map[task.Provider]port.Provider{p: provider}, d), j, a, provider, d
+	return newService(j, a, map[task.Provider]client.Provider{p: provider}, d), j, a, provider, d
 }
 func reference(p task.Provider, turn string) task.Reference {
 	if p == task.Codex {
@@ -223,7 +225,7 @@ func reference(p task.Provider, turn string) task.Reference {
 	return task.Reference{SessionID: "session", InvocationID: invocation}
 }
 func request(p task.Provider) CreateCommand {
-	return CreateCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: port.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	return CreateCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: task.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 }
 func create(t *testing.T, s *Service, p task.Provider) {
 	t.Helper()
@@ -272,7 +274,7 @@ func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 			}
 			_, _ = s.Create(ctx, request(task.Codex))
 			calls := f.calls
-			reconnect := newService(j, a, map[task.Provider]port.Provider{task.Codex: f}, nil)
+			reconnect := newService(j, a, map[task.Provider]client.Provider{task.Codex: f}, nil)
 			r, err := reconnect.Create(ctx, request(task.Codex))
 			if err != nil {
 				t.Fatal(err)
@@ -472,7 +474,7 @@ func TestDeliveryIsSeparateFromCompletionAndLostAckCannotResend(t *testing.T) {
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
-	reconnect := newService(j, a, map[task.Provider]port.Provider{task.Codex: f}, d)
+	reconnect := newService(j, a, map[task.Provider]client.Provider{task.Codex: f}, d)
 	r, err = reconnect.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
 	if err != nil || r.Receipt.State != task.Uncertain || d.calls != 1 {
 		t.Fatal(r, err, d.calls)
@@ -717,7 +719,7 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	}
 }
 
-func newService(j port.Journal, a port.Authority, providers map[task.Provider]port.Provider, d port.Delivery) *Service {
+func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery) *Service {
 	s, err := New(j, a, providers, d, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		panic(err)
@@ -782,8 +784,8 @@ func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
 func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
 	_, j, a, _, _ := setup(task.Codex)
 	for _, deps := range []struct {
-		hash     port.Fingerprint
-		progress port.ProgressFactory
+		hash     client.Fingerprint
+		progress client.ProgressFactory
 	}{
 		{nil, providerclient.NewProgress}, {intent.Fingerprint, nil},
 	} {
@@ -796,7 +798,7 @@ func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
 
 func (*fakeJournal) Fenced() bool     { return false }
 func (*fakeJournal) Unreadable() bool { return false }
-func (j *fakeJournal) Invalidate(_ context.Context, before port.Snapshot) error {
+func (j *fakeJournal) Invalidate(_ context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	current, ok := j.tasks[before.Task.ID]
@@ -829,7 +831,7 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 		t.Run(parent, func(t *testing.T) {
 			_, j, a, f, d := setup(task.Codex)
 			p := &exactParentCountingProvider{fakeProvider: f}
-			s := newService(j, a, map[task.Provider]port.Provider{task.Codex: p}, d)
+			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p}, d)
 			create(t, s, task.Codex)
 			complete(t, s)
 			before, _ := j.Read(ctx, "task-1")
@@ -902,7 +904,7 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	create(t, winner, task.Codex)
 	complete(t, winner)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-3"), Lifecycle: task.Running}}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]port.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.ContinueExact(ctx, ContinueExactCommand{"loser", "task-1", "next", "create-1"})
@@ -1044,7 +1046,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 func TestResumeExactRejectsHistoricalParentBeforeProviderWork(t *testing.T) {
 	_, j, a, f, d := setup(task.Claude)
 	p := &exactParentCountingProvider{fakeProvider: f}
-	s := newService(j, a, map[task.Provider]port.Provider{task.Claude: p}, d)
+	s := newService(j, a, map[task.Provider]client.Provider{task.Claude: p}, d)
 	create(t, s, task.Claude)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Claude, "turn-2")
@@ -1120,7 +1122,7 @@ func TestResumeExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	create(t, winner, task.Claude)
 	complete(t, winner)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: task.Receipt{State: task.Known, Reference: task.Reference{SessionID: "session", InvocationID: "loser"}, Lifecycle: task.Running}}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]port.Provider{task.Claude: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Claude: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.ResumeExact(ctx, ResumeExactCommand{"loser", "task-1", "next", "create-1"})
@@ -1211,7 +1213,7 @@ type parentWindowJournal struct {
 	admits                  int
 }
 
-func (j *parentWindowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*port.Admission, error) {
+func (j *parentWindowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.admits++
 	out, err := j.fakeJournal.Admit(ctx, i, revision, prepared)
 	if j.afterAdmit != nil {
@@ -1247,7 +1249,7 @@ func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *pa
 	f.route = route
 	selectService := func() {
 		var err error
-		f.service, err = NewOwned(f.route, f.authority, map[task.Provider]port.Provider{kind: f.provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+		f.service, err = NewOwned(f.route, f.authority, map[task.Provider]client.Provider{kind: f.provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1323,7 +1325,7 @@ func TestParentWithdrawalBeforeDispatch(t *testing.T) {
 					case "admit":
 						f.journal.afterAdmit = withdraw
 					case "before-send":
-						f.service.progress = func(record func(context.Context, task.Reference) error) port.Progress {
+						f.service.progress = func(record func(context.Context, task.Reference) error) client.Progress {
 							withdraw()
 							return providerclient.NewProgress(record)
 						}
@@ -1409,5 +1411,37 @@ func TestParentlessTaskDispatchDoesNotInventParentAuthority(t *testing.T) {
 	out, err := f.service.Create(ctx, req)
 	if err != nil || out.Receipt.State != task.Known || f.authority.parentChecks != 0 || f.provider.calls != 1 {
 		t.Fatal(out, err, f.authority.parentChecks, f.provider.calls)
+	}
+}
+
+// Every retained operation is matched by the digest of these exact bytes.
+func TestOperationDigestInputBytes(t *testing.T) {
+	var input []byte
+	service := &Service{fingerprint: func(raw []byte) string {
+		input = append([]byte(nil), raw...)
+		return intent.Fingerprint(raw)
+	}}
+	const message = "run <a> & \u2028 проверка"
+	plain := task.Intent{OperationID: "operation", TaskID: "task", Action: task.Create, Binding: binding(task.Codex)}
+	full := plain
+	full.Action = task.Cancel
+	full.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
+	full.Parent = task.Parent{ThreadID: "parent", TurnID: "parent-turn"}
+	full.Expected = task.Reference{ThreadID: "thread", TurnID: "turn"}
+	full.ExactDispatchID = "dispatch"
+	for _, tc := range []struct {
+		name   string
+		digest func() string
+		want   string
+		sha    string
+	}{
+		{"DigestPlain", func() string { return service.digestWithDispatch(plain, message, "") }, `{"Intent":{"OperationID":"operation","TaskID":"task","Digest":"","Action":"create","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host-A","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/project","Device":"1","Inode":"2","GitCommonDirectory":"/fixture/project/.git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/project/.git"},"ModelAlias":"selected","Model":"installed-model","Effort":"high","ConfigDigest":"config-A"},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Message":"run \u003ca\u003e \u0026 \u2028 проверка"}`, "d4564151b1176cb51add15ad18fd7e838892ba8f084ed85e573075d05dc6dd38"},
+		{"DigestFull", func() string { return service.digestWithDispatch(full, "", "") }, `{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"operation","TaskID":"task","Digest":"","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host-A","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/project","Device":"1","Inode":"2","GitCommonDirectory":"/fixture/project/.git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/project/.git"},"ModelAlias":"selected","Model":"installed-model","Effort":"high","ConfigDigest":"config-A"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"dispatch"},"Message":""}`, "9c9c15d1c521ccb1f0c3dca01f4d7dbc7efa8b3324114f925baca8bf11766822"},
+		{"DigestDispatch", func() string { return service.digestWithDispatch(full, message, "parent-dispatch") }, `{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"operation","TaskID":"task","Digest":"","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host-A","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/project","Device":"1","Inode":"2","GitCommonDirectory":"/fixture/project/.git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/project/.git"},"ModelAlias":"selected","Model":"installed-model","Effort":"high","ConfigDigest":"config-A"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"dispatch"},"Message":"run \u003ca\u003e \u0026 \u2028 проверка","ExpectedDispatchID":"parent-dispatch"}`, "0b7a81df6866136c577c1174530b4810c6e9f96435a02ef95fd47f35f12b5aa0"},
+	} {
+		got := tc.digest()
+		if string(input) != tc.want || got != tc.sha {
+			t.Errorf("changed bytes: %s %s\nchanged bytes: %sSHA %s", tc.name, input, tc.name, got)
+		}
 	}
 }

@@ -29,7 +29,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	taskport "github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
@@ -1252,7 +1252,7 @@ type PublishedCodexTaskSource struct {
 	HostID, ScratchRoot string
 	Verifier            codexclient.SelectionVerifier
 	Now                 func() time.Time
-	Delivery            taskport.Delivery
+	Delivery            peer.Delivery
 	ChatHandle          string
 	Parent              controlct.Parent
 }
@@ -1272,14 +1272,14 @@ func TestTaskPublicationGrantKeepsOrderAbsentGitAndExclusions(t *testing.T) {
 	got := publishedGrant(authority.Approval{Generation: 9, ExpiresAt: expires,
 		Workspaces:    []authority.ApprovedWorkspace{plain, {WorkspaceID: "git", Root: "/git", Access: authority.WriteAccess, GitMetadata: &authority.GitMetadata{GitDirectory: "/git/.git", CommonDirectory: "/common"}, GitHistoryApproved: true}, plain},
 		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "git", Path: "a"}, {WorkspaceID: "plain", Path: "b"}, {WorkspaceID: "git", Path: "c"}}})
-	ungit := taskport.TaskGrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
-	want := taskport.TaskGrant{Generation: 9, ExpiresAt: expires,
-		Workspaces: []taskport.TaskGrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
+	ungit := peer.TaskGrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
+	want := peer.TaskGrant{Generation: 9, ExpiresAt: expires,
+		Workspaces: []peer.TaskGrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
 		Excluded:   []string{"git", "plain", "git"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("grant %+v", got)
 	}
-	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, taskport.TaskGrant{}) {
+	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, peer.TaskGrant{}) {
 		t.Fatalf("empty approval %+v", empty)
 	}
 }

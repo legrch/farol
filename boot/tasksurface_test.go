@@ -13,7 +13,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -43,14 +44,14 @@ func taskSurfaceBody(t *testing.T, h *wire.TaskHandle, request any) string {
 // TaskSurface pairs the delegation surface with the profile it was composed
 // over and the address map it retains its selections in.
 type TaskSurface struct {
-	*delegation.Surface[port.ProfileTurn]
+	*delegation.Surface[capability.ProfileTurn]
 	profile *TaskProfile
 	handles map[string]*delegation.Ingress
 }
 
 func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
 	handles := make(map[string]*delegation.Ingress)
-	surface, err := delegation.NewSurface[port.ProfileTurn](profile, handles)
+	surface, err := delegation.NewSurface[capability.ProfileTurn](profile, handles)
 	if err != nil {
 		return nil, err
 	}
@@ -321,9 +322,9 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 }
 
 type taskDeadlineProviderTest struct {
-	port.Provider
+	client.Provider
 	support  func(context.Context) error
-	dispatch func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error)
+	dispatch func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error)
 }
 
 func (p *taskDeadlineProviderTest) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
@@ -332,7 +333,7 @@ func (p *taskDeadlineProviderTest) Supports(ctx context.Context, b task.Binding)
 	}
 	return p.Provider.Supports(ctx, b)
 }
-func (p *taskDeadlineProviderTest) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *taskDeadlineProviderTest) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress)
 }
 
@@ -386,7 +387,7 @@ func TestTaskSurfaceDeadlineSettlementAndLostACKRetainOriginalOwner(t *testing.T
 					t.Fatal("Supports reset execution budget", actual)
 				}
 				return nil
-			}, dispatch: func(ctx context.Context, d port.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+			}, dispatch: func(ctx context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 				dispatched++
 				actual, _ := ctx.Deadline()
 				if !actual.Equal(executionDeadline) || d.Intent.OperationID != "create-1" {
@@ -537,7 +538,7 @@ func TestTaskSurfaceQualificationConsumesExecutionButNotSettlementReserve(t *tes
 					return nil
 				}
 				return execution.Err()
-			}, dispatch: func(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+			}, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 				t.Fatal("expired qualification reached effects")
 				return task.Receipt{}, nil
 			}}

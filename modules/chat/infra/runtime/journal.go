@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	planledger "github.com/legrch/farol/modules/chat/infra/ledger"
@@ -22,7 +22,7 @@ import (
 type JournalLedger struct {
 	mu                    sync.Mutex
 	reference             Reference
-	protocol              port.InferenceLedger
+	protocol              repo.InferenceLedger
 	attempted, knownFresh bool
 	intent                string
 }
@@ -33,13 +33,13 @@ func NewJournalLedger(ctx context.Context, repository *lifecycle.Repository, pre
 	if repository == nil || prepared == nil || len(prepared.input) == 0 || len(prepared.provider) == 0 {
 		return nil, inference.Invalid
 	}
-	return newJournalLedger(ctx, prepared, repository.CapturePlanHead, func(c planledger.Capture) (port.InferenceLedger, error) { return planledger.New(repository, c) })
+	return newJournalLedger(ctx, prepared, repository.CapturePlanHead, func(c planledger.Capture) (repo.InferenceLedger, error) { return planledger.New(repository, c) })
 }
 
 // The private protocol seam permits small mapping fixtures. The exported
 // constructor accepts ONLY the concrete original repository; no weaker Native
 // constructor or alternative database/executor is published by this adapter.
-func newJournalLedger(ctx context.Context, prepared *Prepared, capture func(context.Context) (lifecycle.PlanHead, error), compose func(planledger.Capture) (port.InferenceLedger, error)) (*JournalLedger, error) {
+func newJournalLedger(ctx context.Context, prepared *Prepared, capture func(context.Context) (lifecycle.PlanHead, error), compose func(planledger.Capture) (repo.InferenceLedger, error)) (*JournalLedger, error) {
 	if ctx == nil || prepared == nil || capture == nil || compose == nil {
 		return nil, inference.Invalid
 	}

@@ -9,13 +9,18 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -32,21 +37,22 @@ import (
 // newIngress composes the adapter as boot does, but over a fixed account clock
 // that the start fixture replaces with its own.
 func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*Ingress, error) {
+	consents := consent.New(model.Browser{})
 	starts := start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
-		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   model.Browser{},
+		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
+		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
-	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: &accountClock{now: 1}})
+	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: &accountClock{now: 1}})
 }
 
 type accountClock struct{ now uint64 }
 
 func (c *accountClock) NowMillis() uint64 { return c.now }
 
-func accountSnapshot() browserport.AccountObservation {
-	return browserport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+func accountSnapshot() bridge.AccountObservation {
+	return bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 
 // startModel is the configured policy and compiled browser profile every
@@ -71,16 +77,16 @@ func wireJSON(t *testing.T, v any) string {
 
 type chatJournal struct {
 	revision uint64
-	entries  []chatport.JournalEntry
+	entries  []repo.JournalEntry
 	fail     string
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s chatport.JournalScope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: s}, nil
+func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
+func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -92,7 +98,7 @@ func (j *chatJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatp
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &chatport.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type chatClock struct{}
@@ -100,7 +106,7 @@ type chatClock struct{}
 func (chatClock) NowMillis() uint64 { return 1 }
 
 type chatPhysical struct {
-	account       browserport.AccountObservation
+	account       bridge.AccountObservation
 	sends         int
 	observes      int
 	prepares      int
@@ -108,9 +114,9 @@ type chatPhysical struct {
 	verifyHook    func()
 }
 
-func (p *chatPhysical) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
+func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
 	switch r := c.(type) {
-	case browserport.PrepareCommand:
+	case bridge.PrepareCommand:
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
@@ -120,25 +126,25 @@ func (p *chatPhysical) Exchange(_ context.Context, c browserport.Command) (brows
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browserport.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browserport.VerifySendCommand:
+		return bridge.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case bridge.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
-		fact := func(value string) browserport.ControlFact {
-			return browserport.ControlFact{Value: value, Literal: value, Source: "public-control"}
+		fact := func(value string) bridge.ControlFact {
+			return bridge.ControlFact{Value: value, Literal: value, Source: "public-control"}
 		}
-		connector := browserport.ControlFact{Source: "unknown"}
+		connector := bridge.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browserport.VerifiedReply{Verification: browserport.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browserport.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case browserport.SendCommand:
+		return bridge.VerifiedReply{Verification: bridge.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case bridge.SendCommand:
 		p.sends++
-		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browserport.ObserveCommand:
+		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case bridge.ObserveCommand:
 		p.observes++
-		e := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -154,9 +160,9 @@ func (p *chatPhysical) Exchange(_ context.Context, c browserport.Command) (brows
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return browserport.ObservedReply{}, nil
+			return bridge.ObservedReply{}, nil
 		}
-		return browserport.ObservedReply{Events: []browserport.Observation{e}}, nil
+		return bridge.ObservedReply{Events: []bridge.Observation{e}}, nil
 	default:
 		return nil, errors.New("unexpected controlled browser command")
 	}
@@ -176,9 +182,9 @@ func newChatFixture(t *testing.T) *chatFixture {
 	return newChatFixtureGate(t, ctx, gate.New())
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner chatport.Gate) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate) *chatFixture {
 	t.Helper()
-	scope := chatport.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
 	adapter, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatClock{})
 	if err != nil {
@@ -411,16 +417,16 @@ func chatAccountAuthorizationInput() conversation.Input {
 	}
 }
 
-func chatAccountAuthorizationScope(b conversation.Binding) chatport.AccountScope {
-	return chatport.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func chatAccountAuthorizationScope(b conversation.Binding) client.AccountScope {
+	return client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
 }
 
-func chatAccountAuthorizationObservation() chatport.AccountObservation {
+func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
 	s := accountSnapshot()
-	return chatport.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
+	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope) (*chatport.ApprovedAccount, *approval.Service, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope client.AccountScope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approval.New(scope, &gate.Mutex{}, clock)
@@ -434,12 +440,12 @@ func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope)
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
+	return &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, account *chatport.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
 	t.Helper()
-	a, err := authorization(account, input.Binding, input.Selection.AccountID, nil)
+	a, err := authorization(consent.New(model.Browser{}), account, input.Binding, input.Selection.AccountID, nil)
 	if err != nil || a == nil {
 		t.Fatal("capture authorization", a, err)
 	}

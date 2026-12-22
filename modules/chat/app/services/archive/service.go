@@ -6,7 +6,9 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -23,18 +25,18 @@ const (
 const Observation = "stored_unconfirmed"
 
 type Dependencies struct {
-	Authority port.HistoryReadAuthority
-	Store     port.StoredReplyArchive
+	Authority capability.HistoryReadAuthority
+	Store     store.StoredReplyArchive
 }
 
 type Service struct {
-	scope port.JournalScope
+	scope journal.Scope
 	deps  Dependencies
 }
 
 // New performs no archive IO. A busy/corrupt/large old result namespace cannot
 // prevent the independent Settings/read composition from starting.
-func New(scope port.JournalScope, deps Dependencies) (*Service, error) {
+func New(scope journal.Scope, deps Dependencies) (*Service, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil || deps.Store == nil {
 		return nil, Invalid
 	}
@@ -53,13 +55,13 @@ func key(s string) bool {
 	return true
 }
 
-func current(ctx context.Context, lease port.HistoryReadLease) (port.HistoryReadScope, error) {
-	var scope port.HistoryReadScope
+func current(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
+	var scope capability.HistoryReadScope
 	if ctx == nil || ctx.Err() != nil || lease == nil {
 		return scope, Refused
 	}
 	calls := 0
-	err := lease.WithCurrent(ctx, func(value port.HistoryReadScope) error {
+	err := lease.WithCurrent(ctx, func(value capability.HistoryReadScope) error {
 		calls++
 		if calls != 1 || !opaque.Valid(value.ProfileID) || !opaque.Valid(value.BackendGeneration) || !opaque.Valid(value.OwnerID) {
 			return Refused
@@ -68,27 +70,27 @@ func current(ctx context.Context, lease port.HistoryReadLease) (port.HistoryRead
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return port.HistoryReadScope{}, Refused
+		return capability.HistoryReadScope{}, Refused
 	}
 	return scope, nil
 }
 
-func (s *Service) admit(ctx context.Context) (port.HistoryReadLease, port.HistoryReadScope, error) {
+func (s *Service) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return nil, port.HistoryReadScope{}, Unavailable
+		return nil, capability.HistoryReadScope{}, Unavailable
 	}
 	lease, err := s.deps.Authority.AdmitHistoryRead(ctx)
 	if err != nil {
-		return nil, port.HistoryReadScope{}, Refused
+		return nil, capability.HistoryReadScope{}, Refused
 	}
 	scope, err := current(ctx, lease)
 	if err != nil || scope.ProfileID != s.scope.ProfileID || scope.BackendGeneration != s.scope.BackendGeneration {
-		return nil, port.HistoryReadScope{}, Refused
+		return nil, capability.HistoryReadScope{}, Refused
 	}
 	return lease, scope, nil
 }
 
-func recheck(ctx context.Context, lease port.HistoryReadLease, scope port.HistoryReadScope) error {
+func recheck(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope) error {
 	actual, err := current(ctx, lease)
 	if err != nil || actual != scope {
 		return Refused
@@ -96,8 +98,8 @@ func recheck(ctx context.Context, lease port.HistoryReadLease, scope port.Histor
 	return nil
 }
 
-func validSummary(v port.ArchiveSummary) bool {
-	if !key(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > port.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
+func validSummary(v store.ArchiveSummary) bool {
+	if !key(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > store.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
 		return false
 	}
 	for _, r := range v.ConversationID {

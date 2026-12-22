@@ -10,7 +10,8 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
@@ -28,29 +29,32 @@ type Ingress struct {
 	handles map[string]Handle
 	// used holds every operation ID claimed in this backend lifetime. Nothing
 	// is evicted and there is no count bound; Ingress.mu serialises it.
-	used   *fence.Fence
-	starts *start.Service
-	clock  chatport.AccountClock
+	used    *fence.Fence
+	starts  *start.Service
+	consent capability.ConversationConsent
+	clock   client.AccountClock
 	// Account owners whose one revoke attempt is spent. All successor handles
 	// share one account owner, so one attempt covers them all. An entry exists
 	// only after a revoke through an admitted handle: a refused start leaves none.
-	revoked map[chatport.AccountOwner]bool
+	revoked map[client.AccountOwner]bool
 }
 
-// Config is chosen by composition. Clock is the account clock of every start.
+// Config is chosen by composition. Consent guards the Send of every
+// conversation an approval admits; Clock is the account clock of every start.
 type Config struct {
-	Facade *conversation.Facade
-	Peer   wire.Context
-	Owner  string
-	Starts *start.Service
-	Clock  chatport.AccountClock
+	Facade  *conversation.Facade
+	Peer    wire.Context
+	Owner   string
+	Starts  *start.Service
+	Consent capability.ConversationConsent
+	Clock   client.AccountClock
 }
 
 func New(c Config) (*Ingress, error) {
-	if c.Facade == nil || desktop.ValidateValue("Context", c.Peer) != nil || !desktop.ValidID(c.Owner) || c.Starts == nil || c.Clock == nil {
+	if c.Facade == nil || desktop.ValidateValue("Context", c.Peer) != nil || !desktop.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
 		return nil, errors.New("chat_ingress_invalid")
 	}
-	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[chatport.AccountOwner]bool)}, nil
+	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[client.AccountOwner]bool)}, nil
 }
 
 // Peer is the desktop context every reply of this ingress carries. Peer, Owner

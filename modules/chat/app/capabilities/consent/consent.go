@@ -1,4 +1,4 @@
-// Package consent holds the account consent of one conversation: the explicit
+// Package consent holds the account consent of a conversation: the explicit
 // approval and the model captured under it guard every Send's final disclosure.
 package consent
 
@@ -6,49 +6,81 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
 )
+
+var (
+	errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
+	errAccountUnavailable   = errors.New("chat_account_unavailable")
+	errSelectionCrossed     = errors.New("chat_account_selection_crossed")
+	errConversationCrossed  = errors.New("chat_account_conversation_crossed")
+)
+
+// Capability is the consent mechanism of Chat. It holds only the account-scoped
+// model policy: no conversation, grant or capture, so any number of
+// conversations share one.
+type Capability struct{ models client.BrowserModels }
+
+// New serves captures from the given account-scoped model policy.
+func New(models client.BrowserModels) *Capability { return &Capability{models: models} }
 
 // Conversation uses the existing private explicit approval and Chat Send
 // capability. It grants no Computer access and constructs no read intent. The
 // trusted creator must capture it before authorized admission; declaring an
 // account ID or observing a session cannot create the grant.
 type Conversation struct {
-	account  port.ApprovedAccount
-	original port.TurnBinding
+	account  client.ApprovedAccount
+	original turn.TurnBinding
 	selected string
 	model    *Model
 }
 
-// New copies the selected ID and original binding; later caller mutations cannot
-// substitute another account or conversation. The private grant remains live and
-// its owning service can revoke or replace it before either turn's Send. A nil
-// model skips the model recheck.
-func New(account *port.ApprovedAccount, original port.TurnBinding, selected string, model *Model) (*Conversation, error) {
-	if account == nil || account.Grant == nil || !id.Valid(account.ApprovalID) || !id.Valid(selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
-		return nil, errors.New("chat_account_authorization_invalid")
+// Bind copies the selected ID and original binding; later caller mutations
+// cannot substitute another account or conversation. The private grant remains
+// live and its owning service can revoke or replace it before either turn's
+// Send. A command without a captured model skips the model recheck. Any other
+// value than a capture this instance made, a nil pointer and another instance's
+// capture included, is refused and never read as no model, and a nil Capability
+// binds nothing.
+func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+	if c == nil {
+		return nil, errAuthorizationInvalid
 	}
-	return &Conversation{account: *account, original: original, selected: selected, model: model}, nil
+	var model *Model
+	if cmd.Model != nil {
+		captured, ok := cmd.Model.(*Model)
+		if !ok || captured == nil || captured.owner != c {
+			return nil, errAuthorizationInvalid
+		}
+		model = captured
+	}
+	account, original := cmd.Account, cmd.Original
+	if account == nil || account.Grant == nil || !id.Valid(account.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
+		return nil, errAuthorizationInvalid
+	}
+	return &Conversation{account: *account, original: original, selected: cmd.Selected, model: model}, nil
 }
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical
 // Send, before disclosure.
-func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) error {
+func (c *Conversation) Authorize(ctx context.Context, current capability.SendCurrent) error {
 	if c == nil || ctx == nil || current == nil || c.account.Grant == nil {
-		return errors.New("chat_account_authorization_invalid")
+		return errAuthorizationInvalid
 	}
 	// A detached snapshot is evidence only. Read it before taking the account
 	// gate, then enter account -> exact Chat dispatch without network or host IO.
 	observed, err := current.AccountSnapshot(ctx)
 	if err != nil {
-		return errors.New("chat_account_unavailable")
+		return errAccountUnavailable
 	}
 	b := c.original
-	scope := port.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval port.AccountApproval) error {
+	scope := client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval client.AccountApproval) error {
 		if approval.PrincipalKey != c.selected {
-			return errors.New("chat_account_selection_crossed")
+			return errSelectionCrossed
 		}
 		// Each explicit turn uses fresh VerifySend facts with the SAME approval
 		// and immutable model mapping. A fresh observation never renews the grant.
@@ -60,9 +92,9 @@ func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) 
 				return err
 			}
 		}
-		return current.WithCurrent(ctx, func(live port.TurnBinding) error {
+		return current.WithCurrent(ctx, func(live turn.TurnBinding) error {
 			if !sameConversation(b, live) {
-				return errors.New("chat_account_conversation_crossed")
+				return errConversationCrossed
 			}
 			if checkModel != nil {
 				return checkModel()
@@ -72,7 +104,7 @@ func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) 
 	})
 }
 
-func sameConversation(original, live port.TurnBinding) bool {
+func sameConversation(original, live turn.TurnBinding) bool {
 	if live == original {
 		return true
 	}

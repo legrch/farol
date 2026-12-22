@@ -3,7 +3,10 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -11,8 +14,8 @@ const maxSelections = 4096
 
 // SelectorDependencies are what a Selector needs beyond its lifetime.
 type SelectorDependencies struct {
-	Surface port.ProfileSurface
-	Gate    port.ProfileGate
+	Surface capability.ProfileSurface
+	Gate    client.ProfileGate
 	NewID   func() (string, error)
 	ValidID func(string) bool
 }
@@ -27,9 +30,9 @@ type Selector struct {
 }
 
 type selection struct {
-	turn      port.ProfileTurn
-	chat      port.ProfileChatBinding
-	route     port.SelectedJournal
+	turn      capability.ProfileTurn
+	chat      peer.ProfileChatBinding
+	route     repo.SelectedJournal
 	selecting bool
 	advanced  bool
 	// provisional marks a follow-up's address that was not returned to anyone,
@@ -65,9 +68,9 @@ func (s *Selector) Ready(ctx context.Context) error {
 // BeginCommand comes from trusted current host and settings composition. It
 // carries no caller-selected coding Task identity or epoch.
 type BeginCommand struct {
-	Selection  port.ProfileSelection
-	Authority  port.Authority
-	Delivery   port.Delivery
+	Selection  client.ProfileSelection
+	Authority  peer.Authority
+	Delivery   peer.Delivery
 	ChatHandle string
 	Parent     task.Parent
 }
@@ -99,8 +102,8 @@ func (s *Selector) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 		}
 		ids[n] = id
 	}
-	id, _, err := s.publish(ctx, port.ProfileTurn{
-		Scope:     port.CurrentBinding{OwnerID: d.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1, ParticipantID: ids[2], TurnID: ids[3]},
+	id, _, err := s.publish(ctx, capability.ProfileTurn{
+		Scope:     task.CurrentBinding{OwnerID: d.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1, ParticipantID: ids[2], TurnID: ids[3]},
 		Selection: c.Selection, Authority: c.Authority, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent,
 	}, false)
 	if err != nil {
@@ -112,9 +115,9 @@ func (s *Selector) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 // CurrentCommand joins a current selection to its initiating Chat turn.
 // Authority is constructed only after the lifetime accepted the selection.
 type CurrentCommand struct {
-	Authority  func() (port.ProfileAuthority, error)
-	Selection  port.ProfileSelection
-	Delivery   port.Delivery
+	Authority  func() (client.ProfileAuthority, error)
+	Selection  client.ProfileSelection
+	Delivery   peer.Delivery
 	ChatHandle string
 	Parent     task.Parent
 }
@@ -142,8 +145,8 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 // derives it from the lifetime's own peer and owner, never from a request.
 type PublishedCommand struct {
 	Published  bool
-	Source     port.ProfilePublication
-	Delivery   port.Delivery
+	Source     client.ProfilePublication
+	Delivery   peer.Delivery
 	ChatHandle string
 	Parent     task.Parent
 }
@@ -164,7 +167,7 @@ func (s *Selector) Published(ctx context.Context, c PublishedCommand) (*BeginRes
 	return s.Current(ctx, CurrentCommand{Authority: authority, Selection: selected, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent})
 }
 
-func (s *Selector) publish(ctx context.Context, in port.ProfileTurn, provisional bool) (string, *selection, error) {
+func (s *Selector) publish(ctx context.Context, in capability.ProfileTurn, provisional bool) (string, *selection, error) {
 	d := s.profile.d
 	chat, err := d.Chats(in.ChatHandle)
 	if err != nil {
@@ -267,7 +270,7 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 	return &ContinueResult{HandleID: next}, nil
 }
 
-func (r *selection) completed(ctx context.Context, dispatchID string) (*port.Snapshot, error) {
+func (r *selection) completed(ctx context.Context, dispatchID string) (*repo.Snapshot, error) {
 	state, err := r.route.Read(ctx, r.turn.Scope.TaskID)
 	if err != nil {
 		return nil, err
@@ -298,8 +301,8 @@ type TurnsResult struct{ Turns map[string]RetainedSelection }
 
 // RetainedSelection is what one issued address was selected over.
 type RetainedSelection struct {
-	Turn  port.ProfileTurn
-	Route port.SelectedJournal
+	Turn  capability.ProfileTurn
+	Route repo.SelectedJournal
 }
 
 // Turns is observation only; it neither selects nor advances, and it leaves out

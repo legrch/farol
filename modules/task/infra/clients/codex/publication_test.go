@@ -4,20 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func publicationValues() *port.TaskPublication {
+func publicationValues() *peer.TaskPublication {
 	granted := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	return &port.TaskPublication{
+	return &peer.TaskPublication{
 		Binding:        task.Binding{Provider: task.Codex, ProfileID: "profile", ModelAlias: "alias", Effort: "high"},
 		ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
 		Protocol: "protocol", SchemaSHA256: "handoff", Sandbox: "sandbox", ApprovalPolicy: "policy",
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 		HostGeneration: 1, ComputerGeneration: 2, GrantHostGeneration: 3, GrantComputerGeneration: 4,
 		VerifiedComputerGeneration: 5, VerifiedWorkspaceID: "verified", Access: "read",
-		Followup: &port.TaskPublicationFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
+		Followup: &peer.TaskPublicationFollowup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
 	}
 }
 
