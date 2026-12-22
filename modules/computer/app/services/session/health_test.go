@@ -313,7 +313,7 @@ func (h *harness) stoppedQuery() HealthQuery {
 func TestHealthAnswersAnOwnerStoppedOriginBetweenTwoRecoveryChecks(t *testing.T) {
 	h := newHarness(t)
 	h.ownerStopped()
-	h.root.onDisposition = func() {
+	h.ports.ledger.onDisposition = func() {
 		if enters, leaves := h.admission.Counts(); enters > leaves {
 			h.calls.add("disposition held")
 		}
@@ -323,7 +323,7 @@ func TestHealthAnswersAnOwnerStoppedOriginBetweenTwoRecoveryChecks(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireCalls(t, h.calls.take(), "disposition stopped", "disposition held", "observe stopped stopped*", "disposition stopped", "disposition held")
+	requireCalls(t, h.calls.take(), "approval 1", "disposition stopped", "disposition held", "observe stopped stopped*", "approval 1", "disposition stopped", "disposition held")
 	want := &HealthResult{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}
 	if !reflect.DeepEqual(got, want) || h.observer.stoppedInstance != h.binding.RuntimeID {
 		t.Fatalf("result %+v asked for %q", got, h.observer.stoppedInstance)
@@ -349,9 +349,9 @@ func TestHealthRefusesAnOriginThatCannotAnswerStopped(t *testing.T) {
 		"snapshot present":           {func(h *harness, q *HealthQuery) { q.Snapshot = &domain.ConnectionHealthSnapshot{} }, 0},
 		"foreign binding":            {func(h *harness, q *HealthQuery) { q.Binding.BackendGeneration = "foreign" }, 0},
 		"foreign instance":           {func(h *harness, q *HealthQuery) { q.ExpectedInstanceID = "foreign" }, 0},
-		"recovery pending":           {func(h *harness, _ *HealthQuery) { h.root.disposition = "pending_operation" }, 1},
-		"recovery unknown":           {func(h *harness, _ *HealthQuery) { h.root.disposition = "operation_unknown" }, 1},
-		"recovery authority unknown": {func(h *harness, _ *HealthQuery) { h.root.disposition = "authority_unknown" }, 1},
+		"recovery pending":           {func(h *harness, _ *HealthQuery) { h.ports.ledger.disposition = "pending_operation" }, 1},
+		"recovery unknown":           {func(h *harness, _ *HealthQuery) { h.ports.ledger.disposition = "operation_unknown" }, 1},
+		"recovery authority unknown": {func(h *harness, _ *HealthQuery) { h.ports.approvalErr = errUnavailable }, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
@@ -386,8 +386,8 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 			h.service.closed = &Closed[parts]{sequence: h.service.closed.sequence + 1}
 		}, errUnavailable, 1},
 		"slot current":       {func(h *harness, _ context.CancelFunc) { h.service.current = &Slot[parts]{} }, errUnavailable, 1},
-		"recovery pending":   {func(h *harness, _ context.CancelFunc) { h.root.disposition = "pending_operation" }, errUnavailable, 2},
-		"recovery unknown":   {func(h *harness, _ context.CancelFunc) { h.root.disposition = "operation_unknown" }, errUnavailable, 2},
+		"recovery pending":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "pending_operation" }, errUnavailable, 2},
+		"recovery unknown":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "operation_unknown" }, errUnavailable, 2},
 		"settled throughout": {func(*harness, context.CancelFunc) {}, nil, 2},
 	} {
 		t.Run(name, func(t *testing.T) {

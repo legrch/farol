@@ -105,3 +105,23 @@ func requirePanic(t *testing.T, name string, f func()) {
 	}()
 	f()
 }
+
+func TestFixtureRecoveryStepsAreTheServices(t *testing.T) {
+	h := newHarness(t)
+	origin := h.recoveryOrigin()
+	f := FixtureOf(h.service)
+	if err := f.ReserveRecovery(context.Background(), origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.CheckRecovery(context.Background(), origin); err != nil {
+		t.Fatal(err)
+	}
+	requireCalls(t, h.calls.take(), "approval 1", "reserve runtime", "approval 1", "check 1 runtime")
+	if got := f.RecoveryDisposition(context.Background(), origin); got != "settled" {
+		t.Fatal(got)
+	}
+	f.SetClock(&clockDouble{now: h.ports.approval.ExpiresAt})
+	if err := f.CheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("the replaced clock was not read", err)
+	}
+}

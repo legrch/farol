@@ -102,7 +102,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 	var err error
 	s.session, err = session.New(session.Dependencies[*connectorParts]{Lifetime: lifetime, Cancel: cancel, Admission: admission.New(), Clock: clock,
 		Timers: systemclock.System{}, Root: s, OriginalStop: originalStop, Restriction: restriction, Unavailable: computerUnavailable,
-		Settings: s, Gate: s, Recovery: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
+		Settings: s, Gate: s, Home: s, IDs: s, Codec: s, Parts: s, Journal: s, Observer: s, Checks: s, Verifier: s})
 	if err != nil {
 		cancel()
 		return nil, computerUnavailable()
@@ -123,9 +123,6 @@ func (s *computerConnector) Resumable() bool {
 }
 func (s *computerConnector) WithdrawConnector(ctx context.Context, participantID string) error {
 	return s.journal.WithdrawConnector(ctx, participantID)
-}
-func (s *computerConnector) RecoveryDisposition(ctx context.Context, closed connectorRecoveryOrigin) string {
-	return s.recoveryDisposition(ctx, closed.Recovery(), false)
 }
 
 // Open is reachable only on the inherited host pipe. Its caller supplies exact
@@ -160,20 +157,15 @@ func (s *computerConnector) SettingsCurrent(ctx context.Context, publication con
 func (s *computerConnector) RefreshApproval(ctx context.Context) error {
 	return s.root.refreshCurrentApproval(ctx)
 }
-func (s *computerConnector) CurrentApproval(ctx context.Context, publication connectordomain.Publication) (authority.Approval, error) {
-	var approval authority.Approval
+
+// WithApproval inspects the approval behind the current Settings publication
+// under its hold.
+func (s *computerConnector) WithApproval(ctx context.Context, publication connectordomain.Publication, inspect func(*authority.Approval) error) error {
 	current, err := s.root.settingsAuthority(ctx, connectordesktop.PublicationToWire(publication))
 	if err != nil {
-		return approval, err
+		return err
 	}
-	err = current.WithCurrent(ctx, func(value *authority.Approval) error {
-		if value == nil {
-			return computerUnavailable()
-		}
-		approval = value.Clone()
-		return nil
-	})
-	return approval, err
+	return current.WithCurrent(ctx, inspect)
 }
 
 // HoldPublication serializes publication IO with the existing root's host
@@ -185,6 +177,14 @@ func (s *computerConnector) HoldPublication(fn func() error) error {
 func (s *computerConnector) Identity() port.ConnectorIdentity {
 	return port.ConnectorIdentity{BuildID: BuildID, ProfileID: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration,
 		OwnerID: s.root.ownerID, ComputerID: s.root.computerID}
+}
+
+// Ledger is the composed mutation ledger of this root.
+func (s *computerConnector) Ledger() port.ConnectorLedger {
+	if s.mutations == nil || s.mutations.computer != s.root {
+		return nil
+	}
+	return s.mutations
 }
 
 // Composition: the shared mutation owner preserves approved write access.
