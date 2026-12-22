@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -55,19 +55,19 @@ func (b *Budget) Effect(parent context.Context, millis string) (context.Context,
 }
 
 type provider struct {
-	port.Provider
+	client.Provider
 	budget *Budget
 }
 type observedProvider struct {
 	*provider
-	observed port.ObservedProvider
+	observed client.ObservedProvider
 }
 
 // Provider runs the selected provider's qualification and dispatch inside the
 // execution deadline, without adding or dropping observed dispatch support.
-func (b *Budget) Provider(selected port.Provider) port.Provider {
+func (b *Budget) Provider(selected client.Provider) client.Provider {
 	bounded := &provider{selected, b}
-	if observed, ok := selected.(port.ObservedProvider); ok {
+	if observed, ok := selected.(client.ObservedProvider); ok {
 		return &observedProvider{bounded, observed}
 	}
 	return bounded
@@ -125,7 +125,7 @@ func (b *Budget) beforeDispatch(ctx, execution context.Context) (task.Receipt, e
 	return task.Receipt{}, nil
 }
 
-func (p *provider) Dispatch(ctx context.Context, dispatch port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	execution, cancel := p.budget.execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
@@ -134,7 +134,7 @@ func (p *provider) Dispatch(ctx context.Context, dispatch port.Dispatch, progres
 	return p.Provider.Dispatch(execution, dispatch, progress)
 }
 
-func (p *observedProvider) DispatchObserved(ctx context.Context, dispatch port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *observedProvider) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	execution, cancel := p.budget.execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {

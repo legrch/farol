@@ -29,11 +29,11 @@ func (f *Failure) Unwrap() []error {
 }
 
 // UpdaterUnknown classifies the failure for the release updater: nil,
-// internal and uncertain failures are unknown (port.UpdaterClassified).
+// internal and uncertain failures are unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
 
 // UpdaterRefusal is a confirmed semantic refusal: neither internal nor
-// uncertain (port.UpdaterRefusal). It never unwraps.
+// uncertain (updaterdomain.ClassifiedRefusal). It never unwraps.
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Internal || f.Uncertain {
 		return "", "", false

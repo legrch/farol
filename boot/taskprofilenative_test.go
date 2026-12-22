@@ -25,7 +25,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -300,7 +300,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if admission, err := journal.Admit(ctx, task.Intent{}, 0, task.Task{}); admission != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
-		if err := journal.Invalidate(ctx, port.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
+		if err := journal.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal("original closed journal accepted invalidation", err)
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	kerneldigest "github.com/legrch/farol/pkg/kernel/domain/digest"
 )
 
@@ -46,15 +46,15 @@ type ResolveResult struct {
 }
 
 type Service struct {
-	decoder   port.TaskModelPolicyDecoder
-	digester  port.TaskModelPolicyDigester
+	decoder   client.TaskModelPolicyDecoder
+	digester  client.TaskModelPolicyDigester
 	supported []string
-	catalogue port.TaskModelCatalogueDecoder
+	catalogue client.TaskModelCatalogueDecoder
 }
 
 // New receives trusted, concurrency-safe adapters; their interface values must
 // not contain nil concrete pointers. An absent interface fails unavailable.
-func New(decoder port.TaskModelPolicyDecoder, digester port.TaskModelPolicyDigester, supportedHarnesses []string) *Service {
+func New(decoder client.TaskModelPolicyDecoder, digester client.TaskModelPolicyDigester, supportedHarnesses []string) *Service {
 	supported := make([]string, len(supportedHarnesses))
 	for i, value := range supportedHarnesses {
 		supported[i] = strings.Clone(value)
@@ -131,7 +131,7 @@ func (s *Service) Resolve(_ context.Context, query ResolveQuery) (*ResolveResult
 	return &ResolveResult{Status: Ready, Selection: selection, ConfigSHA256: strings.Clone(digest)}, nil
 }
 
-func validPolicy(p port.TaskModelPolicy) bool {
+func validPolicy(p client.TaskModelPolicy) bool {
 	if !taskName(p.DefaultHarness) || len(p.Harnesses) < 1 || len(p.Harnesses) > 16 {
 		return false
 	}
@@ -156,7 +156,7 @@ func validPolicy(p port.TaskModelPolicy) bool {
 
 // Restricted ASCII strings make these array bytes identical to JSON.stringify.
 // Missing defaultEffort is null; harness names and aliases are sorted.
-func canonicalPolicy(p port.TaskModelPolicy) ([]byte, error) {
+func canonicalPolicy(p client.TaskModelPolicy) ([]byte, error) {
 	names := make([]string, 0, len(p.Harnesses))
 	for name := range p.Harnesses {
 		names = append(names, name)

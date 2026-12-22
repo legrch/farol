@@ -5,13 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"reflect"
-	"strings"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
@@ -21,6 +16,11 @@ import (
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	"github.com/legrch/farol/modules/release/infra/native/route"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
 )
 
 // These witnesses use private SYMBOLIC seams only. They never wrap descriptors 3
@@ -43,7 +43,7 @@ type liveHelperFixture struct {
 	until     time.Time
 	now       time.Time
 	waitUntil time.Time
-	captured  port.HelperRequest
+	captured  release.HelperRequest
 
 	captureErr, confirmErr, waitErr, quitErr, acquireErr, emitErr error
 	waitPanic                                                     any
@@ -53,10 +53,10 @@ type liveHelperFixture struct {
 	beforeReady                                                   func(helper)
 	routesPreErr, routeClose                                      error
 	beforeRoutes                                                  func()
-	routesFiles                                                   port.UpdaterFiles
+	routesFiles                                                   client.UpdaterFiles
 	readyCalls, execCalls                                         int
 	framesAtReady                                                 int
-	execFn                                                        func(context.Context, execution) (*port.UpdaterResult, error)
+	execFn                                                        func(context.Context, execution) (*capability.UpdaterResult, error)
 }
 
 func newLiveHelperFixture(t *testing.T, mutate ...func(map[string]any)) *liveHelperFixture {
@@ -92,7 +92,7 @@ func (r liveHelperFixtureInput) Close() error { r.f.event("input-close"); return
 
 type liveHelperFixtureRoutes struct{ f *liveHelperFixture }
 
-func (r liveHelperFixtureRoutes) WithFiles(_ context.Context, fn func(port.UpdaterFiles) error) error {
+func (r liveHelperFixtureRoutes) WithFiles(_ context.Context, fn func(client.UpdaterFiles) error) error {
 	r.f.event("with-files")
 	if r.f.beforeRoutes != nil {
 		r.f.beforeRoutes()
@@ -144,7 +144,7 @@ func (a liveHelperFixtureAdmission) Close() error { a.f.event("admission-close")
 func (f *liveHelperFixture) deps() liveDependencies {
 	return liveDependencies{
 		now: func() time.Time { return f.now },
-		ready: func(_ context.Context, _ port.UpdaterMilestone, h helper) (port.UpdaterReadiness, error) {
+		ready: func(_ context.Context, _ capability.UpdaterMilestone, h helper) (capability.UpdaterReadiness, error) {
 			f.event("ready")
 			f.readyCalls++
 			f.framesAtReady = len(f.frames)
@@ -156,24 +156,24 @@ func (f *liveHelperFixture) deps() liveDependencies {
 			}
 			return &executionapp.Readiness{}, nil
 		},
-		execute: func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
+		execute: func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
 			f.event("execute")
 			f.execCalls++
 			if f.execFn != nil {
 				return f.execFn(ctx, in)
 			}
-			return &port.UpdaterResult{Phase: "verified"}, nil
+			return &capability.UpdaterResult{Phase: "verified"}, nil
 		},
-		take: func() (port.UpdaterInput, port.UpdaterAck, error) {
+		take: func() (client.UpdaterInput, client.UpdaterAck, error) {
 			f.event("take")
 			return liveHelperFixtureInput{f}, liveHelperFixtureChannels{f}, nil
 		},
-		open: func(_ context.Context, r port.HelperRequest, _ time.Time) (port.UpdaterRoutes, error) {
+		open: func(_ context.Context, r release.HelperRequest, _ time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			f.captured = requestCopy(r)
 			return liveHelperFixtureRoutes{f}, nil
 		},
-		admission: func(_ port.UpdaterFiles, r port.HelperRequest, _ []byte, _ time.Time) (port.UpdaterLiveAdmission, error) {
+		admission: func(_ client.UpdaterFiles, r release.HelperRequest, _ []byte, _ time.Time) (client.UpdaterLiveAdmission, error) {
 			f.event("admission")
 			if !reflect.DeepEqual(r, f.captured) {
 				panic("binding changed")
@@ -231,8 +231,8 @@ func TestLiveHelperDeterministicOrder(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			f := newLiveHelperFixture(t, func(r map[string]any) { r["action"] = action })
 			phase := map[string]string{"apply": "verified", "rollback": "rolled_back"}[action]
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-				return &port.UpdaterResult{Phase: phase}, nil
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+				return &capability.UpdaterResult{Phase: phase}, nil
 			}
 			line, exit := f.entry()
 			if want := `{"phase": "` + phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
@@ -406,7 +406,7 @@ func TestLiveHelperPostFrameFailuresAreUnknownAndNeverExecute(t *testing.T) {
 
 func TestLiveHelperExecuteFailureMapping(t *testing.T) {
 	f := newLiveHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 		return nil, &executionapp.Failure{Phase: "prepared", Code: "staged_changed"}
 	}
 	line, exit := f.entry()
@@ -414,7 +414,7 @@ func TestLiveHelperExecuteFailureMapping(t *testing.T) {
 		t.Fatalf("exit %d line %q", exit, line)
 	}
 	f = newLiveHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 		return nil, &executionapp.Failure{Phase: "new_installed", Code: "x", Uncertain: true}
 	}
 	if line, exit = f.entry(); exit != 79 || string(line) != liveHelperUnknownLine {
@@ -444,13 +444,13 @@ func TestLiveHelperWaitBudgetNeverExtendsTheOriginalBound(t *testing.T) {
 
 func TestLiveHelperPanicsAreSeventyNine(t *testing.T) {
 	deps := newLiveHelperFixture(t).deps()
-	deps.take = func() (port.UpdaterInput, port.UpdaterAck, error) { panic("take") }
+	deps.take = func() (client.UpdaterInput, client.UpdaterAck, error) { panic("take") }
 	line, exit := liveEntryLine(context.Background(), time.Now().Add(time.Second), deps)
 	if exit != 79 || string(line) != `{"phase": "unknown", "error": "internal"}`+"\n" {
 		t.Fatalf("exit %d line %q", exit, line)
 	}
 	f := newLiveHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { panic("execute") }
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { panic("execute") }
 	if line, exit = f.entry(); exit != 79 || string(line) != liveHelperUnknownLine {
 		t.Fatalf("exit %d line %q", exit, line)
 	}
@@ -487,12 +487,12 @@ func TestLiveHelperScopeConsumesOneExecution(t *testing.T) {
 // recover with relaunch only.
 func TestLiveHelperValidAdmitsOnlyTheLiveSubset(t *testing.T) {
 	location := "legacy"
-	predecessor := &port.HelperPredecessor{Kind: "confirmed_closed"}
-	lease := &port.HelperIdentity{Device: "1", Inode: "2"}
+	predecessor := &release.HelperPredecessor{Kind: "confirmed_closed"}
+	lease := &release.HelperIdentity{Device: "1", Inode: "2"}
 	for _, action := range []string{"apply", "rollback", "recover", "other", ""} {
 		for _, relaunch := range []bool{false, true} {
 			for _, shape := range []string{"live", "closed-proof", "lease-identity", "no-location"} {
-				r := port.HelperRequest{Action: action, Relaunch: relaunch, InstallLocation: &location}
+				r := release.HelperRequest{Action: action, Relaunch: relaunch, InstallLocation: &location}
 				switch shape {
 				case "closed-proof":
 					r.Predecessor = predecessor
@@ -522,8 +522,8 @@ func recoverWithRelaunch(r map[string]any) { r["action"], r["relaunch"] = "recov
 // the same custody phases, one waiting_for_exit frame, one Execute.
 func TestLiveHelperAcceptsRecoverWithRelaunch(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
-	f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-		return &port.UpdaterResult{Phase: "completed"}, nil
+	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+		return &capability.UpdaterResult{Phase: "completed"}, nil
 	}
 	line, exit := f.entry()
 	if want := `{"phase": "completed", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
@@ -572,15 +572,15 @@ func TestLiveHelperRecoverTerminalMapping(t *testing.T) {
 	ok := func(phase string) string { return `{"phase": "` + phase + `", "operationId": "` + id + `"}` + "\n" }
 	for _, tc := range []struct {
 		name   string
-		result *port.UpdaterResult
+		result *capability.UpdaterResult
 		err    error
 		line   string
 		exit   int
 	}{
-		{"verified then completed", &port.UpdaterResult{Phase: "completed"}, nil, ok("completed"), 0},
-		{"cancelled", &port.UpdaterResult{Phase: "cancelled"}, nil, ok("cancelled"), 0},
-		{"rolled_back", &port.UpdaterResult{Phase: "rolled_back"}, nil, ok("rolled_back"), 0},
-		{"launch_failed", &port.UpdaterResult{Phase: "launch_requested", Code: "launch_failed"}, nil,
+		{"verified then completed", &capability.UpdaterResult{Phase: "completed"}, nil, ok("completed"), 0},
+		{"cancelled", &capability.UpdaterResult{Phase: "cancelled"}, nil, ok("cancelled"), 0},
+		{"rolled_back", &capability.UpdaterResult{Phase: "rolled_back"}, nil, ok("rolled_back"), 0},
+		{"launch_failed", &capability.UpdaterResult{Phase: "launch_requested", Code: "launch_failed"}, nil,
 			`{"phase": "launch_requested", "error": "launch_failed", "operationId": "` + id + `"}` + "\n", 70},
 		// The recovery owner's own Failure type is what a live recover surfaces.
 		{"recovery refusal", nil, &recovery.Failure{Phase: "prepared", Code: "recovery_pair"},
@@ -595,7 +595,7 @@ func TestLiveHelperRecoverTerminalMapping(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLiveHelperFixture(t, recoverWithRelaunch)
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return tc.result, tc.err }
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return tc.result, tc.err }
 			line, exit := f.entry()
 			if exit != tc.exit || string(line) != tc.line {
 				t.Fatalf("exit %d line %q, want %d %q", exit, line, tc.exit, tc.line)
@@ -613,24 +613,24 @@ func TestLiveHelperRecoverTerminalMapping(t *testing.T) {
 type recoverFakeRuntime struct {
 	phase    string
 	phaseErr error
-	entries  port.HelperRecoveryEntries
+	entries  client.HelperRecoveryEntries
 }
 
 func (r recoverFakeRuntime) ReadPhase(context.Context) (string, error) { return r.phase, r.phaseErr }
-func (r recoverFakeRuntime) Entries(context.Context) (port.HelperRecoveryEntries, error) {
+func (r recoverFakeRuntime) Entries(context.Context) (client.HelperRecoveryEntries, error) {
 	return r.entries, nil
 }
-func (recoverFakeRuntime) MatchesTree(context.Context, port.HelperRecoveryEntry, port.HelperBuild) (bool, error) {
+func (recoverFakeRuntime) MatchesTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) (bool, error) {
 	return false, nil
 }
-func (recoverFakeRuntime) VerifyTree(context.Context, port.HelperRecoveryEntry, port.HelperBuild) error {
+func (recoverFakeRuntime) VerifyTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) error {
 	return nil
 }
 func (recoverFakeRuntime) Fence(context.Context) error { return nil }
-func (recoverFakeRuntime) Rename(context.Context, port.HelperRecoveryEntry, port.HelperRecoveryEntry, port.HelperIdentity) error {
+func (recoverFakeRuntime) Rename(context.Context, client.HelperRecoveryEntry, client.HelperRecoveryEntry, release.HelperIdentity) error {
 	return nil
 }
-func (recoverFakeRuntime) Exchange(context.Context, port.HelperRecoveryEntry, port.HelperRecoveryEntry, port.HelperIdentity, port.HelperIdentity) error {
+func (recoverFakeRuntime) Exchange(context.Context, client.HelperRecoveryEntry, client.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
 	return nil
 }
 func (recoverFakeRuntime) WritePhase(context.Context, string) error { return nil }
@@ -642,14 +642,14 @@ type recoverFakeObservation struct {
 	operation release.Operation
 }
 
-func (o recoverFakeObservation) ReadJournal(context.Context) (*port.JournalView, error) {
-	return &port.JournalView{Value: &release.Journal{Operation: o.operation, Phase: o.phase}, Revision: "r1"}, nil
+func (o recoverFakeObservation) ReadJournal(context.Context) (*release.JournalView, error) {
+	return &release.JournalView{Value: &release.Journal{Operation: o.operation, Phase: o.phase}, Revision: "r1"}, nil
 }
 
 // recoverReady is the readiness seam running the REAL Milestone.Inspect, with the
 // production recovery policy, over the scripted observation.
-func recoverReady(f *liveHelperFixture, script recoverFakeRuntime) func(context.Context, port.UpdaterMilestone, helper) (port.UpdaterReadiness, error) {
-	return func(ctx context.Context, m port.UpdaterMilestone, h helper) (port.UpdaterReadiness, error) {
+func recoverReady(f *liveHelperFixture, script recoverFakeRuntime) func(context.Context, capability.UpdaterMilestone, helper) (capability.UpdaterReadiness, error) {
+	return func(ctx context.Context, m capability.UpdaterMilestone, h helper) (capability.UpdaterReadiness, error) {
 		f.event("ready")
 		f.readyCalls++
 		operation, _ := operationOf(h.state.request)
@@ -665,7 +665,7 @@ func TestLiveHelperRecoverCleanInspectRefusalSendsOneRefusedFrame(t *testing.T) 
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
 	deps := f.deps()
 	deps.recovery = recovery.Policies{}
-	script := recoverFakeRuntime{phase: "prepared", entries: port.HelperRecoveryEntries{App: port.HelperRecoveryEntrySnapshot{Present: true, Directory: true}}}
+	script := recoverFakeRuntime{phase: "prepared", entries: client.HelperRecoveryEntries{App: client.HelperRecoveryEntrySnapshot{Present: true, Directory: true}}}
 	deps.ready = recoverReady(f, script)
 	line, exit := liveEntryLine(context.Background(), time.Now().Add(10*time.Second), deps)
 	if exit != 70 || string(line) != refusalLine("prepared", "recovery_pair") {
@@ -689,7 +689,7 @@ func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 	deps.recovery = recovery.Policies{}
 	script := recoverFakeRuntime{phase: "prepared", phaseErr: errors.New("journal read boom")}
 	// Precondition: the owner itself classifies this as internal.
-	service, err := recovery.ObserveCaptured(context.Background(), port.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
+	service, err := recovery.ObserveCaptured(context.Background(), release.HelperRequest{Action: "recover"}, recoverFakeObservation{recoverFakeRuntime: script})
 	var owned *recovery.Failure
 	if err != nil || !errors.As(inspectRecovery(service), &owned) || !(owned.Internal || owned.Uncertain) {
 		t.Fatal("the owner no longer classifies an opaque read failure as internal", owned)
@@ -706,7 +706,7 @@ func TestLiveHelperRecoverUncertainInspectFailureStaysUnknown(t *testing.T) {
 // second frame is written.
 func TestLiveHelperRecoverCleanReconcileRefusalAfterTheFrame(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
-	f.execFn = func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
+	f.execFn = func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
 		service, err := recovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phase: "prepared"})
 		if err != nil {
 			return nil, err
@@ -727,7 +727,7 @@ func TestLiveHelperRecoverCleanReconcileRefusalAfterTheFrame(t *testing.T) {
 // An uncertain Reconcile failure of the production owner stays unknown.
 func TestLiveHelperRecoverUncertainReconcileFailureStaysUnknown(t *testing.T) {
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
-	f.execFn = func(ctx context.Context, in execution) (*port.UpdaterResult, error) {
+	f.execFn = func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
 		service, err := recovery.Policies{}.Bind(ctx, in.request, recoverFakeRuntime{phaseErr: errors.New("journal read boom")})
 		if err != nil {
 			return nil, err
@@ -761,12 +761,12 @@ func TestLiveHelperAttachesTheRecoveryPolicyOnlyForRecover(t *testing.T) {
 		{"rollback", true, 0},
 	} {
 		t.Run(tc.action+map[bool]string{false: "", true: "-relaunch"}[tc.relaunch], func(t *testing.T) {
-			var seen []port.HelperRecoveryPolicies
+			var seen []capability.HelperRecoveryPolicies
 			var action string
 			f := newLiveHelperFixture(t, func(r map[string]any) { r["action"], r["relaunch"] = tc.action, tc.relaunch })
 			deps := f.deps()
 			deps.recovery = sentinel
-			deps.milestone = func(ctx context.Context, r port.HelperRequest, policies ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+			deps.milestone = func(ctx context.Context, r release.HelperRequest, policies ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error) {
 				action, seen = r.Action, policies
 				return executionapp.Milestones{}.New(ctx, r, policies...)
 			}
@@ -789,13 +789,13 @@ func TestLiveHelperAttachesTheRecoveryPolicyOnlyForRecover(t *testing.T) {
 func TestLiveHelperRecoverHintNamesTheRecoverAction(t *testing.T) {
 	var seen execution
 	f := newLiveHelperFixture(t, recoverWithRelaunch)
-	f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+	f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 		seen = in
-		return &port.UpdaterResult{Phase: "completed"}, nil
+		return &capability.UpdaterResult{Phase: "completed"}, nil
 	}
 	deps := f.deps()
-	deps.measure = func(context.Context, time.Time) (port.HelperSelfIdentity, error) {
-		return port.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}, nil
+	deps.measure = func(context.Context, time.Time) (release.HelperSelfIdentity, error) {
+		return release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}, nil
 	}
 	if _, exit := liveEntryLine(context.Background(), time.Now().Add(10*time.Second), deps); exit != 0 {
 		t.Fatal("exit", exit)
@@ -803,7 +803,7 @@ func TestLiveHelperRecoverHintNamesTheRecoverAction(t *testing.T) {
 	if seen.relaunch == nil || seen.relaunch.arguments == nil || seen.relaunch.measure == nil {
 		t.Fatal("a recover relaunch received no launch capabilities", seen.relaunch)
 	}
-	arguments, err := seen.relaunch.arguments(context.Background(), port.HelperSelfIdentity{PID: 4321, ProcessStart: "helper birth"})
+	arguments, err := seen.relaunch.arguments(context.Background(), release.HelperSelfIdentity{PID: 4321, ProcessStart: "helper birth"})
 	if err != nil || len(arguments) != 5 {
 		t.Fatal("arguments", arguments, err)
 	}
@@ -817,11 +817,11 @@ func TestLiveHelperRecoverHintNamesTheRecoverAction(t *testing.T) {
 
 // The adapter is the ORIGINAL recovery owner and never a typed-nil interface.
 type recoveryObservationStub struct {
-	port.HelperRecoveryObservation
+	client.HelperRecoveryObservation
 }
 
 func TestHelperRecoveryPoliciesAdaptTheOriginalOwner(t *testing.T) {
-	request := port.HelperRequest{Action: "recover", Relaunch: true}
+	request := release.HelperRequest{Action: "recover", Relaunch: true}
 	inspection, err := recovery.Policies{}.Observe(context.Background(), request, recoveryObservationStub{})
 	if err != nil || inspection == nil {
 		t.Fatal("observation owner not bound", inspection, err)
@@ -850,8 +850,8 @@ func TestLiveHelperAcceptsRelaunchForApplyAndRollback(t *testing.T) {
 	} {
 		t.Run(tc.action, func(t *testing.T) {
 			f := newLiveHelperFixture(t, func(r map[string]any) { r["action"], r["relaunch"] = tc.action, true })
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-				return &port.UpdaterResult{Phase: tc.phase}, nil
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+				return &capability.UpdaterResult{Phase: tc.phase}, nil
 			}
 			line, exit := f.entry()
 			if want := `{"phase": "` + tc.phase + `", "operationId": "` + closedHelperEntryTestID + `"}` + "\n"; exit != 0 || string(line) != want {
@@ -874,16 +874,16 @@ func TestLiveHelperWiresRelaunchCapabilitiesOnlyForARelaunchRequest(t *testing.T
 		t.Helper()
 		var seen execution
 		f := newLiveHelperFixture(t, func(r map[string]any) { r["relaunch"] = relaunch })
-		f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+		f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 			seen = in
-			return &port.UpdaterResult{Phase: "verified"}, nil
+			return &capability.UpdaterResult{Phase: "verified"}, nil
 		}
 		deps := f.deps()
-		deps.measure = func(_ context.Context, until time.Time) (port.HelperSelfIdentity, error) {
+		deps.measure = func(_ context.Context, until time.Time) (release.HelperSelfIdentity, error) {
 			if until.IsZero() {
 				t.Error("measurement lost its bound")
 			}
-			return port.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}, nil
+			return release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "declared fixture birth"}, nil
 		}
 		if _, exit := liveEntryLine(context.Background(), time.Now().Add(10*time.Second), deps); exit != 0 {
 			t.Fatal("exit", exit)
@@ -910,9 +910,9 @@ func TestLiveHelperWiresRelaunchCapabilitiesOnlyForARelaunchRequest(t *testing.T
 		// the runtime then refuses with launch_helper_identity.
 		var seen execution
 		f := newLiveHelperFixture(t, func(r map[string]any) { r["relaunch"] = true })
-		f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+		f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 			seen = in
-			return &port.UpdaterResult{Phase: "verified"}, nil
+			return &capability.UpdaterResult{Phase: "verified"}, nil
 		}
 		if _, exit := f.entry(); exit != 0 || seen.relaunch == nil || seen.relaunch.measure != nil {
 			t.Fatal("an unwired measurement was invented", exit, seen.relaunch)
@@ -924,7 +924,7 @@ func TestLiveHelperWiresRelaunchCapabilitiesOnlyForARelaunchRequest(t *testing.T
 // owner slot for a legacy install, the shared Applications slot for a shared one, and
 // always phase "completed" with this helper's pid and process start.
 func TestLiveHelperRelaunchArgumentsAreTheProtocolOwners(t *testing.T) {
-	self := port.HelperSelfIdentity{PID: 4321, ProcessStart: "helper birth"}
+	self := release.HelperSelfIdentity{PID: 4321, ProcessStart: "helper birth"}
 	for _, tc := range []struct {
 		name     string
 		location string
@@ -936,9 +936,9 @@ func TestLiveHelperRelaunchArgumentsAreTheProtocolOwners(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var seen execution
 			f := newLiveHelperFixture(t, func(r map[string]any) { r["relaunch"], r["installLocation"] = true, tc.location })
-			f.execFn = func(_ context.Context, in execution) (*port.UpdaterResult, error) {
+			f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
 				seen = in
-				return &port.UpdaterResult{Phase: "verified"}, nil
+				return &capability.UpdaterResult{Phase: "verified"}, nil
 			}
 			if _, exit := f.entry(); exit != 0 || seen.relaunch == nil {
 				t.Fatal("exit", exit)
@@ -981,14 +981,14 @@ func TestLiveHelperRelaunchTerminalMapping(t *testing.T) {
 	id := closedHelperEntryTestID
 	for _, tc := range []struct {
 		name   string
-		result *port.UpdaterResult
+		result *capability.UpdaterResult
 		err    error
 		line   string
 		exit   int
 	}{
-		{"completed", &port.UpdaterResult{Phase: "completed"}, nil,
+		{"completed", &capability.UpdaterResult{Phase: "completed"}, nil,
 			`{"phase": "completed", "operationId": "` + id + `"}` + "\n", 0},
-		{"clean launch_failed", &port.UpdaterResult{Phase: "launch_requested", Code: "launch_failed"}, nil,
+		{"clean launch_failed", &capability.UpdaterResult{Phase: "launch_requested", Code: "launch_failed"}, nil,
 			`{"phase": "launch_requested", "error": "launch_failed", "operationId": "` + id + `"}` + "\n", 70},
 		{"launch_failed as a failure", nil, &executionapp.Failure{Phase: "launch_requested", Code: "launch_failed"},
 			`{"phase": "launch_requested", "error": "launch_failed", "operationId": "` + id + `"}` + "\n", 70},
@@ -999,7 +999,7 @@ func TestLiveHelperRelaunchTerminalMapping(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newLiveHelperFixture(t, func(r map[string]any) { r["relaunch"] = true })
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) { return tc.result, tc.err }
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) { return tc.result, tc.err }
 			line, exit := f.entry()
 			if exit != tc.exit || string(line) != tc.line {
 				t.Fatalf("exit %d line %q, want %d %q", exit, line, tc.exit, tc.line)
@@ -1015,9 +1015,9 @@ func TestLiveHelperRelaunchTerminalMapping(t *testing.T) {
 func TestReleaseHelperLogLiveOrder(t *testing.T) {
 	recheck := 0
 	probe := newLiveHelperFixture(t)
-	probe.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+	probe.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 		recheck = probe.checks
-		return &port.UpdaterResult{Phase: "verified"}, nil
+		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
 	if _, exit := probe.entry(); exit != 0 || recheck == 0 {
 		t.Fatal("control run", exit, recheck)
@@ -1033,7 +1033,7 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			f.routesPreErr = &route.Error{Code: route.CodeChanged}
 		}, nil},
 		{"admission", func(f *liveHelperFixture, d *liveDependencies) {
-			d.admission = func(port.UpdaterFiles, port.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {
+			d.admission = func(client.UpdaterFiles, release.HelperRequest, []byte, time.Time) (client.UpdaterLiveAdmission, error) {
 				return nil, errors.New("private")
 			}
 		}, []string{"starting:", "failed:helper_failed"}},
@@ -1057,18 +1057,18 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 			f.failCheck, f.checkErr = recheck, &executionapp.Failure{Phase: "refused", Code: "lease_changed"}
 		}, append(started, "execution_recheck_failed:lease_changed", "failed:lease_changed")},
 		{"execution-clean-refusal", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 				return nil, &executionapp.Failure{Phase: "prepared", Code: "staged_changed"}
 			}
 		}, append(started, "execution_recheck_completed:")},
 		{"execution-uncertain", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
 				return nil, &executionapp.Failure{Phase: "new_installed", Code: "move_uncertain", Uncertain: true}
 			}
 		}, append(started, "execution_recheck_completed:", "failed:move_uncertain")},
 		{"execution-native", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.execFn = func(context.Context, execution) (*port.UpdaterResult, error) {
-				return nil, &port.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
+			f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+				return nil, &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}
 			}
 		}, append(started, "execution_recheck_completed:", "failed:digest")},
 		{"final-fence", func(f *liveHelperFixture, _ *liveDependencies) {

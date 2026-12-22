@@ -38,7 +38,7 @@ from read selection or configured creation policies.
 `app/services/selection` owns the one selected read: a single lazy opening,
 sticky failure, handler drain and one fixed two-second cleanup budget, with an
 unproved close reported as unknown. It reaches the profile, its scratch and the
-reader only through the passive `app/port` selection ports.
+reader only through the passive `app/ports` selection ports.
 `thread.Contract` publishes it as a `Reader` and `Classify` names the
 public failure code. Boot constructs the service and adapts the retained
 `TaskProfile`; it holds no lifecycle policy.

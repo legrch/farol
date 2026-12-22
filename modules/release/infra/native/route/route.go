@@ -64,11 +64,11 @@ func (e *Error) Unwrap() error {
 }
 
 // UpdaterUnknown classifies the error for the release updater: nil and
-// internal errors are unknown (port.UpdaterClassified).
+// internal errors are unknown (updaterdomain.Classified).
 func (e *Error) UpdaterUnknown() bool { return e == nil || e.Internal }
 
 // UpdaterRefusal is an inspected refusal whose code is its own canonical text
-// (port.UpdaterRefusal).
+// (updaterdomain.ClassifiedRefusal).
 func (e *Error) UpdaterRefusal() (phase, code string, ok bool) {
 	if e == nil || e.Internal || e.Error() != "helper routes: "+string(e.Code) {
 		return "", "", false

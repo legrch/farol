@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -186,11 +185,11 @@ func classify(err error) error {
 	}
 	return &Failure{Code: code}
 }
-func selection(s Selection) (port.Selection, error) {
+func selection(s Selection) (task.Selection, error) {
 	if s.Provider != Codex && s.Provider != Claude {
-		return port.Selection{}, &Failure{Code: "TASK_INPUT_INVALID"}
+		return task.Selection{}, &Failure{Code: "TASK_INPUT_INVALID"}
 	}
-	return port.Selection{Provider: task.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, nil
+	return task.Selection{Provider: task.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}, nil
 }
 func root(r task.Root) Root {
 	return Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}

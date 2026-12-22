@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	app "github.com/legrch/farol/modules/task/app/services/policy"
 	contract "github.com/legrch/farol/modules/task/contracts/policy"
 	native "github.com/legrch/farol/modules/task/infra/policy"
@@ -120,7 +120,7 @@ type cancellingCatalogue struct {
 	cancel context.CancelFunc
 }
 
-func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (port.TaskRuntimeCatalogue, error) {
+func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (client.TaskRuntimeCatalogue, error) {
 	out, err := d.JSONDecoder.DecodeCatalogue(raw)
 	d.cancel()
 	return out, err

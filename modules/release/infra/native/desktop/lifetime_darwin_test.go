@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	desktopapp "github.com/legrch/farol/modules/release/app/services/desktop"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
@@ -19,10 +22,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	desktopapp "github.com/legrch/farol/modules/release/app/services/desktop"
-	"golang.org/x/sys/unix"
 )
 
 func TestLifetimeObservationFailureHoldsUntilExplicitTermination(t *testing.T) {
@@ -344,7 +343,7 @@ func testGuardianActor(t *testing.T, role string) {
 	}
 }
 
-func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, port.DesktopLifetimeBinding) {
+func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, client.DesktopLifetimeBinding) {
 	t.Helper()
 	desktop, err := snapshot(os.Getpid())
 	if err != nil {
@@ -354,10 +353,10 @@ func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, port.DesktopLifeti
 	if err != nil {
 		t.Fatal(err)
 	}
-	return desktop, port.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
-		Source:      port.DesktopLifetimeBuild{BuildID: strings.Repeat("b", 64), Digest: strings.Repeat("c", 64), Version: "0.5.2"},
-		Target:      port.DesktopLifetimeBuild{BuildID: strings.Repeat("d", 64), Digest: strings.Repeat("e", 64), Version: "0.5.3"},
-		Predecessor: port.DesktopLifetimeProcess{PID: desktop.pid, Start: desktop.start()}, Helper: port.DesktopLifetimeProcess{PID: h.pid, Start: h.start()}, Deadline: time.Now().Add(time.Second).UnixMilli()}
+	return desktop, client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: strings.Repeat("a", 32), Action: "apply", Location: "shared",
+		Source:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("b", 64), Digest: strings.Repeat("c", 64), Version: "0.5.2"},
+		Target:      client.DesktopLifetimeBuild{BuildID: strings.Repeat("d", 64), Digest: strings.Repeat("e", 64), Version: "0.5.3"},
+		Predecessor: client.DesktopLifetimeProcess{PID: desktop.pid, Start: desktop.start()}, Helper: client.DesktopLifetimeProcess{PID: h.pid, Start: h.start()}, Deadline: time.Now().Add(time.Second).UnixMilli()}
 }
 
 func child(t *testing.T) *exec.Cmd {

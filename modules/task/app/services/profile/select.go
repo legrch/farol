@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -11,9 +11,9 @@ import (
 // Task identity: it is not derived from Chat's epoch or turn generation. Its
 // Parent explicitly names the original external initiating turn.
 type SelectCommand struct {
-	Turn port.ProfileTurn
+	Turn capability.ProfileTurn
 	// Build composes the turn's runtime; nothing is registered unless it succeeds.
-	Build port.ProfileBuild
+	Build capability.ProfileBuild
 }
 
 type SelectResult struct{}
@@ -79,7 +79,7 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 		if client == nil || s.clients[client] != "" {
 			return nil, s.d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 		}
-		record = &owned{owner: owner, selection: in.Selection, parent: in.Parent, client: client, turns: make(map[port.CurrentBinding]turn)}
+		record = &owned{owner: owner, selection: in.Selection, parent: in.Parent, client: client, turns: make(map[task.CurrentBinding]turn)}
 	} else if record.selection != in.Selection || record.parent != in.Parent {
 		return nil, s.d.Refuse("TASK_RUNTIME_IDENTITY_MISMATCH")
 	}

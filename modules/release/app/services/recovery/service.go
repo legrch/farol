@@ -6,9 +6,10 @@ package recovery
 import (
 	"context"
 	"errors"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -29,11 +30,11 @@ func (f *Failure) Unwrap() error {
 }
 
 // UpdaterUnknown classifies the failure for the release updater: nil,
-// internal and uncertain failures are unknown (port.UpdaterClassified).
+// internal and uncertain failures are unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.Internal }
 
 // UpdaterRefusal is a direct clean refusal of the original recovery owner:
-// neither internal nor uncertain (port.UpdaterRefusal). It never unwraps.
+// neither internal nor uncertain (updaterdomain.ClassifiedRefusal). It never unwraps.
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil || f.Internal || f.Uncertain {
 		return "", "", false
@@ -41,7 +42,7 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return f.Phase, f.Code, true
 }
 
-// UpdaterOutcome is the recovery owner's own refusal (port.UpdaterOutcome).
+// UpdaterOutcome is the recovery owner's own refusal (updaterdomain.ClassifiedOutcome).
 func (f *Failure) UpdaterOutcome() (phase, code string, ok bool) { return f.UpdaterRefusal() }
 
 func refuse(code, phase string) error { return &Failure{Code: code, Phase: phase} }
@@ -50,15 +51,15 @@ func internal(cause error, uncertain bool) error {
 }
 
 type Service struct {
-	request     port.HelperRequest
-	runtime     port.HelperRecoveryRuntime
-	observation port.HelperRecoveryObservation
+	request     release.HelperRequest
+	runtime     client.HelperRecoveryRuntime
+	observation client.HelperRecoveryObservation
 	attempt     chan struct{} // Shared, never released, even across wrapper copies.
 }
 
 // Bind independently parses one captured request. Trusted composition supplies
 // non-panicking, non-typed-nil ports bound to that same request and real custody.
-func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, runtime port.HelperRecoveryRuntime) (*Service, error) {
+func Bind(ctx context.Context, input []byte, parser capability.HelperRequestParser, runtime client.HelperRecoveryRuntime) (*Service, error) {
 	if ctx == nil || parser == nil || runtime == nil {
 		return nil, internal(nil, false)
 	}
@@ -71,9 +72,16 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 	r, err := parser.Parse(ctx, append([]byte(nil), input...))
 	if err != nil {
 		cause := dependencyCause(ctx, err)
-		switch err.Error() {
+		// Direct assertion: a wrapped or joined parser failure stays internal.
+		var code string
+		if refusal, ok := err.(updaterdomain.ClassifiedRefusal); ok {
+			if phase, known, valid := refusal.UpdaterRefusal(); valid && phase == "refused" {
+				code = known
+			}
+		}
+		switch code {
 		case "input", "acceptance", "canceled":
-			return nil, &Failure{Code: err.Error(), Phase: "refused", Cause: cause}
+			return nil, &Failure{Code: code, Phase: "refused", Cause: cause}
 		default:
 			return nil, internal(cause, false)
 		}
@@ -86,7 +94,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 
 // NewCaptured consumes only independent values from the original parser owner;
 // it neither reparses the wire nor supplies native admission or a retry grant.
-func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperRecoveryRuntime) (*Service, error) {
+func NewCaptured(ctx context.Context, r release.HelperRequest, runtime client.HelperRecoveryRuntime) (*Service, error) {
 	if runtime == nil {
 		return nil, internal(nil, false)
 	}
@@ -101,7 +109,7 @@ func NewCaptured(ctx context.Context, r port.HelperRequest, runtime port.HelperR
 // ObserveCaptured exposes Inspect over observation-only ports. Reconcile
 // refuses without an independently supplied mutation runtime; journal values
 // and successful inspection can never convert this service into a writer.
-func ObserveCaptured(ctx context.Context, r port.HelperRequest, observation port.HelperRecoveryObservation) (*Service, error) {
+func ObserveCaptured(ctx context.Context, r release.HelperRequest, observation client.HelperRecoveryObservation) (*Service, error) {
 	if ctx == nil || observation == nil {
 		return nil, internal(nil, false)
 	}
@@ -111,7 +119,7 @@ func ObserveCaptured(ctx context.Context, r port.HelperRequest, observation port
 	return &Service{request: copyRequest(r), observation: observation, attempt: make(chan struct{}, 1)}, nil
 }
 
-func copyRequest(r port.HelperRequest) port.HelperRequest {
+func copyRequest(r release.HelperRequest) release.HelperRequest {
 	if r.RelaunchPresentation != nil {
 		v := *r.RelaunchPresentation
 		r.RelaunchPresentation = &v
@@ -145,7 +153,7 @@ func (s *Service) operation(ctx context.Context) (*operation, error) {
 
 type RequestQuery struct{}
 
-type RequestResult struct{ Request port.HelperRequest }
+type RequestResult struct{ Request release.HelperRequest }
 
 // Request returns independent values, never a readiness/admission witness.
 func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, error) {
@@ -214,9 +222,9 @@ func (s *Service) Reconcile(ctx context.Context, _ ReconcileCommand) (*Reconcile
 
 type operation struct {
 	ctx         context.Context
-	runtime     port.HelperRecoveryRuntime
-	observation port.HelperRecoveryObservation
-	request     port.HelperRequest
+	runtime     client.HelperRecoveryRuntime
+	observation client.HelperRecoveryObservation
+	request     release.HelperRequest
 	effected    bool
 }
 
@@ -256,7 +264,7 @@ func (op *operation) result(err error) error {
 		// Wrapped classification may retain uncertainty, but cannot turn an
 		// opaque joined syscall/internal error into an original policy refusal.
 		uncertain := op.effected || failure.Marked(err)
-		f, classified := err.(*port.HelperRecoveryFailure)
+		f, classified := err.(*release.HelperRecoveryFailure)
 		if classified && f != nil && validCode(f.Code) && validPhase(f.Phase) {
 			return &Failure{Code: f.Code, Phase: f.Phase, Internal: f.Internal, Uncertain: uncertain, Cause: cause}
 		}
@@ -302,18 +310,18 @@ func (op *operation) phase() (string, error) {
 	return p, nil
 }
 
-func (op *operation) entries() (port.HelperRecoveryEntries, error) {
+func (op *operation) entries() (client.HelperRecoveryEntries, error) {
 	if err := op.check(); err != nil {
-		return port.HelperRecoveryEntries{}, err
+		return client.HelperRecoveryEntries{}, err
 	}
 	e, err := op.observation.Entries(op.ctx)
 	if err := op.result(err); err != nil {
-		return port.HelperRecoveryEntries{}, err
+		return client.HelperRecoveryEntries{}, err
 	}
 	return e, nil
 }
 
-func (op *operation) matches(e port.HelperRecoveryEntry, b port.HelperBuild) (bool, error) {
+func (op *operation) matches(e client.HelperRecoveryEntry, b release.HelperBuild) (bool, error) {
 	if err := op.check(); err != nil {
 		return false, err
 	}
@@ -324,7 +332,7 @@ func (op *operation) matches(e port.HelperRecoveryEntry, b port.HelperBuild) (bo
 	return match, nil
 }
 
-func (op *operation) pair(a port.HelperRecoveryEntry, ab port.HelperBuild, b port.HelperRecoveryEntry, bb port.HelperBuild) (bool, error) {
+func (op *operation) pair(a client.HelperRecoveryEntry, ab release.HelperBuild, b client.HelperRecoveryEntry, bb release.HelperBuild) (bool, error) {
 	match, err := op.matches(a, ab)
 	if err != nil || !match {
 		return false, err
@@ -332,7 +340,7 @@ func (op *operation) pair(a port.HelperRecoveryEntry, ab port.HelperBuild, b por
 	return op.matches(b, bb)
 }
 
-func (op *operation) verify(e port.HelperRecoveryEntry, b port.HelperBuild) error {
+func (op *operation) verify(e client.HelperRecoveryEntry, b release.HelperBuild) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -346,7 +354,7 @@ func (op *operation) fence() error {
 	return op.result(op.runtime.Fence(op.ctx))
 }
 
-func (op *operation) rename(a, b port.HelperRecoveryEntry, id port.HelperIdentity) error {
+func (op *operation) rename(a, b client.HelperRecoveryEntry, id release.HelperIdentity) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -354,7 +362,7 @@ func (op *operation) rename(a, b port.HelperRecoveryEntry, id port.HelperIdentit
 	return op.result(op.runtime.Rename(op.ctx, a, b, id))
 }
 
-func (op *operation) exchange(a, b port.HelperRecoveryEntry, aid, bid port.HelperIdentity) error {
+func (op *operation) exchange(a, b client.HelperRecoveryEntry, aid, bid release.HelperIdentity) error {
 	if err := op.check(); err != nil {
 		return err
 	}
@@ -393,7 +401,7 @@ func (op *operation) keepsTarget(phase string) (bool, error) {
 			return false, err
 		}
 		if e.App.Present && e.Previous.Present && !e.Staged.Present && !e.Failed.Present && !e.RejectedTarget.Present {
-			match, err := op.pair(port.App, op.request.Target, port.Previous, op.request.Source)
+			match, err := op.pair(client.EntryApp, op.request.Target, client.EntryPrevious, op.request.Source)
 			if err != nil {
 				return false, err
 			}
@@ -432,31 +440,31 @@ func (op *operation) inspect() error {
 	}
 	source, target := op.request.Source, op.request.Target
 	if oneOf(phase, "prepared", "cancelled", "cancel_launch_requested", "cancel_completed") && !e.Previous.Present && !e.Failed.Present && e.Staged.Present {
-		match, err := op.pair(port.App, source, port.Staged, target)
+		match, err := op.pair(client.EntryApp, source, client.EntryStaged, target)
 		if err != nil || match {
 			return err
 		}
 		if phase == "prepared" {
-			match, err = op.pair(port.App, target, port.Staged, source)
+			match, err = op.pair(client.EntryApp, target, client.EntryStaged, source)
 			if err != nil || match {
 				return err
 			}
 		}
 	}
 	if oneOf(phase, "prepared", "predecessor_saved", "new_installed", "verified", "launch_requested", "completed", "rollback_started") && e.Previous.Present && !e.Staged.Present && !e.Failed.Present {
-		match, err := op.pair(port.App, target, port.Previous, source)
+		match, err := op.pair(client.EntryApp, target, client.EntryPrevious, source)
 		if err != nil || match {
 			return err
 		}
 		if phase == "rollback_started" {
-			match, err = op.pair(port.App, source, port.Previous, target)
+			match, err = op.pair(client.EntryApp, source, client.EntryPrevious, target)
 			if err != nil || match {
 				return err
 			}
 		}
 	}
 	if oneOf(phase, "rollback_started", "rolled_back", "rollback_launch_requested", "rollback_completed") && !e.Previous.Present && !e.Staged.Present && e.Failed.Present {
-		match, err := op.matches(port.App, source)
+		match, err := op.matches(client.EntryApp, source)
 		if err != nil {
 			return err
 		}
@@ -499,7 +507,7 @@ func (op *operation) reconcile() (string, error) {
 			return "", refuse("rollback_uncertain", phase)
 		}
 		if phase == "rollback_started" && e.App.Present && e.Previous.Present && !e.Failed.Present {
-			match, err := op.pair(port.App, target, port.Previous, source)
+			match, err := op.pair(client.EntryApp, target, client.EntryPrevious, source)
 			if err != nil {
 				return "", err
 			}
@@ -507,14 +515,14 @@ func (op *operation) reconcile() (string, error) {
 				if err := op.fence(); err != nil {
 					return "", err
 				}
-				if err := op.exchange(port.App, port.Previous, e.App.Identity, e.Previous.Identity); err != nil {
+				if err := op.exchange(client.EntryApp, client.EntryPrevious, e.App.Identity, e.Previous.Identity); err != nil {
 					return "", err
 				}
 			}
-			if err := op.verify(port.App, source); err != nil {
+			if err := op.verify(client.EntryApp, source); err != nil {
 				return "", err
 			}
-			if err := op.verify(port.Previous, target); err != nil {
+			if err := op.verify(client.EntryPrevious, target); err != nil {
 				return "", err
 			}
 			if err := op.fence(); err != nil {
@@ -527,25 +535,25 @@ func (op *operation) reconcile() (string, error) {
 			if !fresh.Previous.Present {
 				return "", internal(nil, op.effected)
 			}
-			if err := op.rename(port.Previous, port.Failed, fresh.Previous.Identity); err != nil {
+			if err := op.rename(client.EntryPrevious, client.EntryFailed, fresh.Previous.Identity); err != nil {
 				return "", err
 			}
 			return op.write("rolled_back")
 		}
 		if e.Previous.Present && !e.App.Present && e.Failed.Present && phase == "rollback_started" {
-			if err := op.verify(port.Previous, source); err != nil {
+			if err := op.verify(client.EntryPrevious, source); err != nil {
 				return "", err
 			}
 			if err := op.fence(); err != nil {
 				return "", err
 			}
-			if err := op.rename(port.Previous, port.App, e.Previous.Identity); err != nil {
+			if err := op.rename(client.EntryPrevious, client.EntryApp, e.Previous.Identity); err != nil {
 				return "", err
 			}
 			return op.write("rolled_back")
 		}
 		if e.App.Present && !e.Previous.Present && e.Failed.Present {
-			if err := op.verify(port.App, source); err != nil {
+			if err := op.verify(client.EntryApp, source); err != nil {
 				return "", err
 			}
 			if !e.Failed.Directory || !e.Failed.OwnedByEffectiveUser {
@@ -566,7 +574,7 @@ func (op *operation) reconcile() (string, error) {
 	}
 	if oneOf(phase, "prepared", "cancelled", "cancel_launch_requested", "cancel_completed") && !e.Previous.Present {
 		if e.App.Present && e.Staged.Present {
-			match, err := op.pair(port.App, source, port.Staged, target)
+			match, err := op.pair(client.EntryApp, source, client.EntryStaged, target)
 			if err != nil {
 				return "", err
 			}
@@ -580,16 +588,16 @@ func (op *operation) reconcile() (string, error) {
 				return phase, nil
 			}
 			if phase == "prepared" {
-				if err := op.verify(port.App, target); err != nil {
+				if err := op.verify(client.EntryApp, target); err != nil {
 					return "", err
 				}
-				if err := op.verify(port.Staged, source); err != nil {
+				if err := op.verify(client.EntryStaged, source); err != nil {
 					return "", err
 				}
 				if err := op.fence(); err != nil {
 					return "", err
 				}
-				if err := op.rename(port.Staged, port.Previous, e.Staged.Identity); err != nil {
+				if err := op.rename(client.EntryStaged, client.EntryPrevious, e.Staged.Identity); err != nil {
 					return "", err
 				}
 				return op.write("verified")
@@ -600,12 +608,12 @@ func (op *operation) reconcile() (string, error) {
 	if !e.Previous.Present {
 		return "", refuse("predecessor_missing", phase)
 	}
-	if err := op.verify(port.Previous, source); err != nil {
+	if err := op.verify(client.EntryPrevious, source); err != nil {
 		return "", err
 	}
 	if !e.App.Present {
 		if oneOf(phase, "prepared", "predecessor_saved") && e.Staged.Present {
-			if err := op.verify(port.Staged, target); err != nil {
+			if err := op.verify(client.EntryStaged, target); err != nil {
 				return "", err
 			}
 			if err := op.predecessor(); err != nil {
@@ -614,7 +622,7 @@ func (op *operation) reconcile() (string, error) {
 			if err := op.fence(); err != nil {
 				return "", err
 			}
-			if err := op.rename(port.Previous, port.App, e.Previous.Identity); err != nil {
+			if err := op.rename(client.EntryPrevious, client.EntryApp, e.Previous.Identity); err != nil {
 				return "", err
 			}
 			return op.write("rolled_back")
@@ -624,7 +632,7 @@ func (op *operation) reconcile() (string, error) {
 	if e.Staged.Present {
 		return "", refuse("staged_unexpected", phase)
 	}
-	if err := op.verify(port.App, target); err != nil {
+	if err := op.verify(client.EntryApp, target); err != nil {
 		return "", err
 	}
 	if oneOf(phase, "prepared", "predecessor_saved", "new_installed") {
@@ -636,7 +644,7 @@ func (op *operation) reconcile() (string, error) {
 	return phase, nil
 }
 
-// Policies is the release updater's port.HelperRecoveryPolicies over this
+// Policies is the release updater's capability.HelperRecoveryPolicies over this
 // original recovery owner, so the pure execution package never imports a
 // sibling service. It holds no state and supplies no native admission: Observe
 // binds only read-only observation ports and Bind binds the admitted runtime
@@ -645,9 +653,9 @@ func (op *operation) reconcile() (string, error) {
 // Milestone refuses with recovery_policy_required.
 type Policies struct{}
 
-var _ port.HelperRecoveryPolicies = Policies{}
+var _ capability.HelperRecoveryPolicies = Policies{}
 
-func (Policies) Observe(ctx context.Context, request port.HelperRequest, observation port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
+func (Policies) Observe(ctx context.Context, request release.HelperRequest, observation client.HelperRecoveryObservation) (capability.HelperRecoveryInspection, error) {
 	service, err := ObserveCaptured(ctx, request, observation)
 	if err != nil || service == nil {
 		return nil, err
@@ -655,7 +663,7 @@ func (Policies) Observe(ctx context.Context, request port.HelperRequest, observa
 	return owner{service: service}, nil
 }
 
-func (Policies) Bind(ctx context.Context, request port.HelperRequest, runtime port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
+func (Policies) Bind(ctx context.Context, request release.HelperRequest, runtime client.HelperRecoveryRuntime) (capability.HelperRecoveryReconciliation, error) {
 	service, err := NewCaptured(ctx, request, runtime)
 	if err != nil || service == nil {
 		return nil, err

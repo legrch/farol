@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	"github.com/legrch/farol/modules/task/contracts/control"
@@ -37,7 +39,7 @@ type controlledAuthority struct {
 	parentClosed bool
 }
 
-func (a *controlledAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
+func (a *controlledAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 
@@ -52,10 +54,10 @@ func (a *controlledAuthority) RecheckParent(_ context.Context, p task.Parent) er
 
 type controlledProvider struct {
 	provider        task.Provider
-	dispatches      []port.Dispatch
-	observations    map[task.Reference]port.Observation
+	dispatches      []client.Dispatch
+	observations    map[task.Reference]client.Observation
 	lostDispatchACK map[string]bool
-	immediate       map[string]port.Observation
+	immediate       map[string]client.Observation
 	reads           int
 }
 
@@ -63,7 +65,7 @@ func (*controlledProvider) Supports(_ context.Context, b task.Binding) (task.Cap
 	return task.Capabilities{Create: true, Continue: b.Provider == task.Codex, Resume: b.Provider == task.Claude, Message: true, Cancel: true}, nil
 }
 
-func (p *controlledProvider) Dispatch(_ context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *controlledProvider) Dispatch(_ context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	p.dispatches = append(p.dispatches, d)
 	ref := task.Reference{ThreadID: "provider-" + d.Intent.TaskID, TurnID: d.Intent.OperationID}
 	if d.Intent.Binding.Provider == task.Claude {
@@ -88,12 +90,12 @@ func (p *controlledProvider) Dispatch(_ context.Context, d port.Dispatch, progre
 	return r, nil
 }
 
-func (p *controlledProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (port.Observation, error) {
+func (p *controlledProvider) Observe(_ context.Context, _ task.Binding, ref task.Reference) (client.Observation, error) {
 	p.reads++
 	if o, ok := p.observations[ref]; ok {
 		return o, nil
 	}
-	return port.Observation{Reference: ref, Lifecycle: task.Running}, nil
+	return client.Observation{Reference: ref, Lifecycle: task.Running}, nil
 }
 
 func (p *controlledProvider) settle(taskID, operationID string, state task.Lifecycle, output string) {
@@ -101,7 +103,7 @@ func (p *controlledProvider) settle(taskID, operationID string, state task.Lifec
 	if p.provider == task.Claude {
 		r = task.Reference{SessionID: "provider-" + taskID, InvocationID: operationID}
 	}
-	p.observations[r] = port.Observation{Reference: r, Lifecycle: state, Result: output}
+	p.observations[r] = client.Observation{Reference: r, Lifecycle: state, Result: output}
 }
 
 type delivered struct {
@@ -127,11 +129,11 @@ func (d *controlledDelivery) Send(_ context.Context, parent task.Parent, id stri
 // Faults execute the real journal mutation once, then hide its ACK. This tests
 // retained evidence after an application-level ambiguous reply, not disk faults.
 type journalFaults struct {
-	port.AdmissionJournal
+	repoport.AdmissionJournal
 	admit, finish, observe bool
 }
 
-func (j *journalFaults) Admit(ctx context.Context, i task.Intent, rev uint64, next task.Task) (*port.Admission, error) {
+func (j *journalFaults) Admit(ctx context.Context, i task.Intent, rev uint64, next task.Task) (*repoport.Admission, error) {
 	a, err := j.AdmissionJournal.Admit(ctx, i, rev, next)
 	if err == nil && j.admit {
 		j.admit = false
@@ -149,7 +151,7 @@ func (j *journalFaults) Finish(ctx context.Context, id string, r task.Receipt, n
 	return err
 }
 
-func (j *journalFaults) Observe(ctx context.Context, before port.Snapshot, next task.Task) error {
+func (j *journalFaults) Observe(ctx context.Context, before repoport.Snapshot, next task.Task) error {
 	err := j.AdmissionJournal.Observe(ctx, before, next)
 	if err == nil && j.observe {
 		j.observe = false
@@ -168,11 +170,11 @@ type childRoute struct {
 type dtoTasks struct {
 	children           map[string]childRoute
 	followupOperations map[string]childRoute
-	journal            port.Journal
+	journal            repoport.Journal
 }
 
-func mappedReference(r control.Reference) port.WorkflowReference {
-	return port.WorkflowReference{SessionID: r.SessionID, ThreadID: r.ThreadID, TurnID: r.TurnID, InvocationID: r.InvocationID}
+func mappedReference(r control.Reference) capability.WorkflowReference {
+	return capability.WorkflowReference{SessionID: r.SessionID, ThreadID: r.ThreadID, TurnID: r.TurnID, InvocationID: r.InvocationID}
 }
 
 func mappedLifecycle(l control.Lifecycle) wf.State {
@@ -194,22 +196,22 @@ func mappedLifecycle(l control.Lifecycle) wf.State {
 	}
 }
 
-func mappedReceipt(s control.ReceiptState) port.WorkflowReceiptState {
+func mappedReceipt(s control.ReceiptState) capability.WorkflowReceiptState {
 	switch s {
 	case control.Known:
-		return port.WorkflowKnown
+		return capability.WorkflowKnown
 	case control.Rejected:
-		return port.WorkflowRefused
+		return capability.WorkflowRefused
 	default:
-		return port.WorkflowUnknown
+		return capability.WorkflowUnknown
 	}
 }
 
-func mappedMutation(r *control.MutationResponse, action string) port.WorkflowRecord {
-	return port.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: action, State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}
+func mappedMutation(r *control.MutationResponse, action string) capability.WorkflowRecord {
+	return capability.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: action, State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}
 }
 
-func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (port.WorkflowRecord, error) {
+func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (capability.WorkflowRecord, error) {
 	child := a.children[taskID]
 	if follow, ok := a.followupOperations[opID]; ok {
 		child = follow
@@ -218,18 +220,18 @@ func (a *dtoTasks) Read(ctx context.Context, taskID, opID string) (port.Workflow
 	if err != nil {
 		var failure *control.Failure
 		if errors.As(err, &failure) && failure.Code == "TASK_NOT_FOUND" {
-			return port.WorkflowRecord{}, nil
+			return capability.WorkflowRecord{}, nil
 		}
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
-	return port.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: string(r.Action), State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}, nil
+	return capability.WorkflowRecord{Found: true, TaskID: r.TaskID, OperationID: r.OperationID, Action: string(r.Action), State: mappedReceipt(r.Receipt.State), Outcome: mappedLifecycle(r.Receipt.Lifecycle), Reference: mappedReference(r.Receipt.Reference), Output: r.Receipt.Result, CancelRequested: r.Receipt.CancelRequested}, nil
 }
 
-func selected(s port.WorkflowSelection) control.Selection {
+func selected(s capability.WorkflowSelection) control.Selection {
 	return control.Selection{Provider: control.Provider(s.Provider), ProjectID: s.ProjectID, WorkspaceID: s.WorkspaceID, ModelAlias: s.ModelAlias, Effort: s.Effort}
 }
 
-func (a *dtoTasks) Resolve(ctx context.Context, s port.WorkflowSelection) (map[wf.Capability]bool, error) {
+func (a *dtoTasks) Resolve(ctx context.Context, s capability.WorkflowSelection) (map[wf.Capability]bool, error) {
 	for _, child := range a.children {
 		r, err := child.facade.Resolve(ctx, control.ResolveRequest{Selection: selected(s)})
 		if err != nil {
@@ -238,64 +240,64 @@ func (a *dtoTasks) Resolve(ctx context.Context, s port.WorkflowSelection) (map[w
 		c := r.Capabilities
 		return map[wf.Capability]bool{wf.CapabilityCreate: c.Create, wf.CapabilityContinue: c.Continue, wf.CapabilityResume: c.Resume, wf.CapabilityCancel: c.Cancel, wf.CapabilityMessage: c.Message}, nil
 	}
-	return nil, port.ErrWorkflowUnavailable
+	return nil, wf.ErrWorkflowUnavailable
 }
 
-func (a *dtoTasks) Create(ctx context.Context, l port.WorkflowLaunch) (port.WorkflowRecord, error) {
+func (a *dtoTasks) Create(ctx context.Context, l capability.WorkflowLaunch) (capability.WorkflowRecord, error) {
 	r, err := a.children[l.TaskID].facade.Create(ctx, control.CreateRequest{OperationID: l.OperationID, TaskID: l.TaskID, Message: l.Message, Selection: selected(l.Selection), Parent: control.Parent{ThreadID: l.Parent.ThreadID, TurnID: l.Parent.TurnID}})
 	if err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return mappedMutation(r, "create"), nil
 }
 
-func (a *dtoTasks) Observe(ctx context.Context, taskID string) (port.WorkflowResult, error) {
+func (a *dtoTasks) Observe(ctx context.Context, taskID string) (capability.WorkflowResult, error) {
 	r, err := a.children[taskID].facade.Result(ctx, control.TaskRequest{TaskID: taskID})
 	if err != nil {
-		return port.WorkflowResult{}, err
+		return capability.WorkflowResult{}, err
 	}
-	return port.WorkflowResult{TaskID: r.TaskID, DispatchID: r.DispatchID, Reference: mappedReference(r.Reference), Outcome: mappedLifecycle(r.Lifecycle), Output: r.Text, Retained: r.Retained}, nil
+	return capability.WorkflowResult{TaskID: r.TaskID, DispatchID: r.DispatchID, Reference: mappedReference(r.Reference), Outcome: mappedLifecycle(r.Lifecycle), Output: r.Text, Retained: r.Retained}, nil
 }
 
 // exactTarget is sufficient only under this fixture's exclusive synchronous
 // writer. Integration requires Task-owned atomic CancelExact/DeliverExact; a
 // separate snapshot check cannot provide that guarantee to concurrent writers.
-func (a *dtoTasks) exactTarget(ctx context.Context, target port.WorkflowTarget) error {
+func (a *dtoTasks) exactTarget(ctx context.Context, target capability.WorkflowTarget) error {
 	snapshot, err := a.journal.Read(ctx, target.TaskID)
 	if err != nil {
 		return err
 	}
-	if snapshot == nil || snapshot.Task.DispatchID != target.ExpectedDispatchID || (port.WorkflowReference{SessionID: snapshot.Task.Reference.SessionID, ThreadID: snapshot.Task.Reference.ThreadID, TurnID: snapshot.Task.Reference.TurnID, InvocationID: snapshot.Task.Reference.InvocationID}) != target.Reference {
-		return port.ErrWorkflowIdentity
+	if snapshot == nil || snapshot.Task.DispatchID != target.ExpectedDispatchID || (capability.WorkflowReference{SessionID: snapshot.Task.Reference.SessionID, ThreadID: snapshot.Task.Reference.ThreadID, TurnID: snapshot.Task.Reference.TurnID, InvocationID: snapshot.Task.Reference.InvocationID}) != target.Reference {
+		return wf.ErrWorkflowIdentity
 	}
 	return nil
 }
 
-func (a *dtoTasks) Cancel(ctx context.Context, target port.WorkflowTarget) (port.WorkflowRecord, error) {
+func (a *dtoTasks) Cancel(ctx context.Context, target capability.WorkflowTarget) (capability.WorkflowRecord, error) {
 	if err := a.exactTarget(ctx, target); err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	r, err := a.children[target.TaskID].facade.Cancel(ctx, control.CancelRequest{TaskID: target.TaskID, OperationID: target.OperationID})
 	if err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return mappedMutation(r, "cancel"), nil
 }
 
-func (a *dtoTasks) Deliver(ctx context.Context, target port.WorkflowTarget) (port.WorkflowRecord, error) {
+func (a *dtoTasks) Deliver(ctx context.Context, target capability.WorkflowTarget) (capability.WorkflowRecord, error) {
 	if err := a.exactTarget(ctx, target); err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	// Published control currently has no Deliver method. This explicit seam uses
 	// the SAME selected production service; boot still needs a published facade.
 	_, err := a.children[target.TaskID].service.Deliver(ctx, tasksvc.DeliverCommand{TaskID: target.TaskID, OperationID: target.OperationID})
 	if err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return a.Read(ctx, target.TaskID, target.OperationID)
 }
 
-func (a *dtoTasks) Followup(ctx context.Context, f port.WorkflowFollowup) (port.WorkflowRecord, error) {
+func (a *dtoTasks) Followup(ctx context.Context, f capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
 	child := a.children[f.TaskID]
 	if follow, ok := a.followupOperations[f.OperationID]; ok {
 		child = follow
@@ -310,7 +312,7 @@ func (a *dtoTasks) Followup(ctx context.Context, f port.WorkflowFollowup) (port.
 		r, err = child.facade.ContinueExact(ctx, control.ContinueExactRequest{TaskID: f.TaskID, OperationID: f.OperationID, ExpectedDispatchID: f.ExpectedDispatchID, Message: f.Message})
 	}
 	if err != nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return mappedMutation(r, action), nil
 }
@@ -320,9 +322,9 @@ type controlledComposer struct {
 	provider task.Provider
 }
 
-func (c *controlledComposer) Compose(_ context.Context, step wf.Step, deps map[string]string) (port.WorkflowSelection, string, error) {
+func (c *controlledComposer) Compose(_ context.Context, step wf.Step, deps map[string]string) (capability.WorkflowSelection, string, error) {
 	if c.blocked[step.ID] {
-		return port.WorkflowSelection{}, "", port.ErrWorkflowUnavailable
+		return capability.WorkflowSelection{}, "", wf.ErrWorkflowUnavailable
 	}
 	message := strings.ToUpper(step.ID)
 	if len(step.Dependencies) > 0 {
@@ -332,7 +334,7 @@ func (c *controlledComposer) Compose(_ context.Context, step wf.Step, deps map[s
 		}
 		message = strings.Join(parts, "+")
 	}
-	return port.WorkflowSelection{Provider: string(c.provider), ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, message, nil
+	return capability.WorkflowSelection{Provider: string(c.provider), ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, message, nil
 }
 
 type controlledAdmission struct {
@@ -391,7 +393,7 @@ func newCompositionFor(t *testing.T, plan wf.Plan, kind task.Provider) *composit
 	}
 	f := &composition{t: t, plan: plan, root: repo.FilesystemRoot{ProfileID: "workflow-fixture", Path: path, Device: uint64(stat.Dev), Inode: uint64(stat.Ino)}}
 	f.authority = &controlledAuthority{binding: task.Binding{Provider: kind, ProfileID: f.root.ProfileID, HostID: "controlled-host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "controlled-model", Effort: "high", ConfigDigest: "controlled-config"}}
-	f.provider = &controlledProvider{provider: kind, observations: map[task.Reference]port.Observation{}, lostDispatchACK: map[string]bool{}, immediate: map[string]port.Observation{}}
+	f.provider = &controlledProvider{provider: kind, observations: map[task.Reference]client.Observation{}, lostDispatchACK: map[string]bool{}, immediate: map[string]client.Observation{}}
 	f.delivery = &controlledDelivery{}
 	f.composer = &controlledComposer{provider: kind, blocked: map[string]bool{}}
 	f.admission = &controlledAdmission{authority: f.authority}
@@ -431,15 +433,15 @@ func (f *composition) install(taskID string, epoch uint64) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	route, err := owner.Select(port.CurrentBinding{OwnerID: "controlled-owner", SessionID: "authority-session", TaskID: taskID, TaskEpoch: epoch, ParticipantID: "controlled-participant", TurnID: "farol-turn"})
+	route, err := owner.Select(task.CurrentBinding{OwnerID: "controlled-owner", SessionID: "authority-session", TaskID: taskID, TaskEpoch: epoch, ParticipantID: "controlled-participant", TurnID: "farol-turn"})
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	provider := port.Provider(f.provider)
+	provider := client.Provider(f.provider)
 	if f.trace != nil {
 		provider = &traceProbeProvider{Provider: provider, journal: f.journal, probe: f.trace}
 	}
-	service, err := tasksvc.NewOwned(route, f.authority, map[task.Provider]port.Provider{f.authority.binding.Provider: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+	service, err := tasksvc.NewOwned(route, f.authority, map[task.Provider]client.Provider{f.authority.binding.Provider: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -479,7 +481,7 @@ func (f *composition) selectFollowup(taskID, operationID string, epoch uint64) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	service, err := tasksvc.NewOwned(route, f.authority, map[task.Provider]port.Provider{f.authority.binding.Provider: f.provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+	service, err := tasksvc.NewOwned(route, f.authority, map[task.Provider]client.Provider{f.authority.binding.Provider: f.provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -490,7 +492,7 @@ func (f *composition) selectFollowup(taskID, operationID string, epoch uint64) {
 	f.tasks.followupOperations[operationID] = childRoute{child.owner, route, service, facade}
 }
 
-func (f *composition) tick(slots int, mode port.WorkflowMode) port.WorkflowReport {
+func (f *composition) tick(slots int, mode capability.WorkflowMode) capability.WorkflowReport {
 	f.t.Helper()
 	r, err := tickOf(f.workflow, testContext, f.plan, wf.Budget{Slots: slots, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, mode)
 	if err != nil {
@@ -499,7 +501,7 @@ func (f *composition) tick(slots int, mode port.WorkflowMode) port.WorkflowRepor
 	return r
 }
 
-func progress(t *testing.T, r port.WorkflowReport, id string) port.WorkflowProgress {
+func progress(t *testing.T, r capability.WorkflowReport, id string) capability.WorkflowProgress {
 	t.Helper()
 	for _, row := range r.Steps {
 		if row.StepID == id {
@@ -507,47 +509,47 @@ func progress(t *testing.T, r port.WorkflowReport, id string) port.WorkflowProgr
 		}
 	}
 	t.Fatalf("missing step %q in %+v", id, r)
-	return port.WorkflowProgress{}
+	return capability.WorkflowProgress{}
 }
 
 // The helpers below unwrap the operation results into the values the original
 // positional rounds returned, so each scenario keeps its original assertions.
-func tickOf(s *app.Service, ctx context.Context, p wf.Plan, b wf.Budget, mode port.WorkflowMode) (port.WorkflowReport, error) {
+func tickOf(s *app.Service, ctx context.Context, p wf.Plan, b wf.Budget, mode capability.WorkflowMode) (capability.WorkflowReport, error) {
 	out, err := s.Tick(ctx, app.TickCommand{Plan: p, Budget: b, Mode: mode})
 	if out == nil {
-		return port.WorkflowReport{}, err
+		return capability.WorkflowReport{}, err
 	}
 	return out.Report, err
 }
 
-func cancelOf(s *app.Service, ctx context.Context, p wf.Plan) (port.WorkflowReport, error) {
+func cancelOf(s *app.Service, ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
 	out, err := s.Cancel(ctx, app.CancelCommand{Plan: p})
 	if out == nil {
-		return port.WorkflowReport{}, err
+		return capability.WorkflowReport{}, err
 	}
 	return out.Report, err
 }
 
-func deliverOf(s *app.Service, ctx context.Context, p wf.Plan) (port.WorkflowReport, error) {
+func deliverOf(s *app.Service, ctx context.Context, p wf.Plan) (capability.WorkflowReport, error) {
 	out, err := s.Deliver(ctx, app.DeliverCommand{Plan: p})
 	if out == nil {
-		return port.WorkflowReport{}, err
+		return capability.WorkflowReport{}, err
 	}
 	return out.Report, err
 }
 
-func followOf(s *app.Service, ctx context.Context, p wf.Plan, stepID string, request port.WorkflowFollowup) (port.WorkflowRecord, error) {
+func followOf(s *app.Service, ctx context.Context, p wf.Plan, stepID string, request capability.WorkflowFollowup) (capability.WorkflowRecord, error) {
 	out, err := s.Follow(ctx, app.FollowCommand{Plan: p, StepID: stepID, Request: request})
 	if out == nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return out.Record, err
 }
 
-func readFollowupOf(s *app.Service, ctx context.Context, p wf.Plan, stepID, operationID string, resume bool) (port.WorkflowRecord, error) {
+func readFollowupOf(s *app.Service, ctx context.Context, p wf.Plan, stepID, operationID string, resume bool) (capability.WorkflowRecord, error) {
 	out, err := s.ReadFollowup(ctx, app.ReadFollowupQuery{Plan: p, StepID: stepID, OperationID: operationID, Resume: resume})
 	if out == nil {
-		return port.WorkflowRecord{}, err
+		return capability.WorkflowRecord{}, err
 	}
 	return out.Record, err
 }
@@ -556,7 +558,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	first := f.tick(2, port.WorkflowAdmitNew)
+	first := f.tick(2, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(first.Started, []string{"a", "b"}) || len(f.provider.dispatches) != 2 {
 		t.Fatalf("first round: %+v dispatches=%d", first, len(f.provider.dispatches))
 	}
@@ -565,20 +567,20 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	}
 	// B finishes first. A's unaccepted output cannot enter the aggregation.
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
-	second := f.tick(2, port.WorkflowAdmitNew)
+	second := f.tick(2, capability.WorkflowAdmitNew)
 	if len(second.Started) != 0 || !progress(t, second, "b").Accepted || progress(t, second, "a").Accepted {
 		t.Fatalf("out of order result: %+v", second)
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	third := f.tick(2, port.WorkflowAdmitNew)
+	third := f.tick(2, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(third.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("aggregation: %+v dispatches=%+v", third, f.provider.dispatches)
 	}
-	if progress(t, third, "a").Delivery != port.WorkflowDeliveryPending || len(f.delivery.sends) != 0 {
+	if progress(t, third, "a").Delivery != capability.WorkflowDeliveryPending || len(f.delivery.sends) != 0 {
 		t.Fatal("terminal task was treated as delivered")
 	}
 	f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-	fourth := f.tick(2, port.WorkflowReconnect)
+	fourth := f.tick(2, capability.WorkflowReconnect)
 	if !progress(t, fourth, "c").Accepted {
 		t.Fatalf("aggregation did not settle: %+v", fourth)
 	}
@@ -590,7 +592,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 		t.Fatalf("sends=%+v", f.delivery.sends)
 	}
 	for _, row := range delivered.Steps {
-		if row.Delivery != port.WorkflowDeliveryAcknowledged {
+		if row.Delivery != capability.WorkflowDeliveryAcknowledged {
 			t.Fatalf("delivery state: %+v", delivered)
 		}
 	}
@@ -602,7 +604,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 	f.reopen()
 	reads := f.provider.reads
 	for range 3 {
-		r := f.tick(2, port.WorkflowAdmitNew)
+		r := f.tick(2, capability.WorkflowAdmitNew)
 		if len(r.Started) != 0 || !progress(t, r, "c").Accepted {
 			t.Fatalf("reconnect: %+v", r)
 		}
@@ -618,7 +620,7 @@ func TestCompositionIndependentThenAggregateAndSeparateParentACK(t *testing.T) {
 func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
 	f.provider.lostDispatchACK["task-a"] = true
-	initial := f.tick(1, port.WorkflowAdmitNew)
+	initial := f.tick(1, capability.WorkflowAdmitNew)
 	if progress(t, initial, "a").State != wf.Unknown || len(f.provider.dispatches) != 1 {
 		t.Fatalf("lost ACK: %+v", initial)
 	}
@@ -627,7 +629,7 @@ func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.reopen()
 	for range 3 {
-		if r := f.tick(1, port.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
+		if r := f.tick(1, capability.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("replay after ambiguity: %+v", r)
 		}
 	}
@@ -639,7 +641,7 @@ func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 		t.Fatalf("durable fence: %+v %v", snap, err)
 	}
 	var active bool
-	if err := f.tasks.children["task-a"].route.WithCurrent(testContext, func(b *port.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {
+	if err := f.tasks.children["task-a"].route.WithCurrent(testContext, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {
 		t.Fatalf("reconstructed owner restored authority: active=%t err=%v", active, err)
 	}
 }
@@ -647,14 +649,14 @@ func TestCompositionLostDispatchACKNeverRedispatches(t *testing.T) {
 func TestCompositionCrashAfterDurableIntentBeforeProviderRequest(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
 	f.faults.admit = true
-	if r := f.tick(1, port.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("lost admit: %+v", r)
 	}
 	if len(f.provider.dispatches) != 0 {
 		t.Fatal("provider called after lost admission ACK")
 	}
 	f.reopen()
-	for _, mode := range []port.WorkflowMode{port.WorkflowReconnect, port.WorkflowAdmitNew} {
+	for _, mode := range []capability.WorkflowMode{capability.WorkflowReconnect, capability.WorkflowAdmitNew} {
 		if r := f.tick(1, mode); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("reconstructed intention: %+v", r)
 		}
@@ -670,13 +672,13 @@ func TestCompositionCrashAfterDurableIntentBeforeProviderRequest(t *testing.T) {
 
 func TestCompositionLostFinishACKRetainsTerminalAcrossReconstruction(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.provider.immediate["task-a"] = port.Observation{Lifecycle: task.Completed, Result: "A"}
+	f.provider.immediate["task-a"] = client.Observation{Lifecycle: task.Completed, Result: "A"}
 	f.faults.finish = true
-	if r := f.tick(1, port.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("outward finish ACK: %+v", r)
 	}
 	f.reopen()
-	if r := f.tick(1, port.WorkflowAdmitNew); !progress(t, r, "a").Accepted || len(r.Started) != 0 {
+	if r := f.tick(1, capability.WorkflowAdmitNew); !progress(t, r, "a").Accepted || len(r.Started) != 0 {
 		t.Fatalf("durable terminal: %+v", r)
 	}
 	if len(f.provider.dispatches) != 1 || f.provider.reads != 0 {
@@ -688,14 +690,14 @@ func TestCompositionLostObservationACKRetainsOriginalTerminal(t *testing.T) {
 	p := fixturePlan("a", "c")
 	p.Steps[1].Dependencies = []string{"a"}
 	f := newComposition(t, p)
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.faults.observe = true
-	if r := f.tick(1, port.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown || len(r.Started) != 0 {
+	if r := f.tick(1, capability.WorkflowAdmitNew); progress(t, r, "a").State != wf.Unknown || len(r.Started) != 0 {
 		t.Fatalf("lost result ACK prematurely aggregated: %+v", r)
 	}
 	f.reopen()
-	if r := f.tick(1, port.WorkflowAdmitNew); !progress(t, r, "a").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) {
+	if r := f.tick(1, capability.WorkflowAdmitNew); !progress(t, r, "a").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) {
 		t.Fatalf("retained original result: %+v", r)
 	}
 	if len(f.provider.dispatches) != 2 || f.provider.dispatches[1].Message != "A" {
@@ -707,10 +709,10 @@ func TestCompositionPartialFailureDoesNotStartDependent(t *testing.T) {
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	f.tick(2, port.WorkflowAdmitNew)
+	f.tick(2, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Failed, "")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
-	r := f.tick(2, port.WorkflowAdmitNew)
+	r := f.tick(2, capability.WorkflowAdmitNew)
 	if progress(t, r, "a").State != wf.Failed || !progress(t, r, "b").Accepted || len(r.Started) != 0 || len(f.provider.dispatches) != 2 {
 		t.Fatalf("failure dependency: %+v", r)
 	}
@@ -721,7 +723,7 @@ func TestCompositionBlockedInputAllowsIndependentSibling(t *testing.T) {
 	p.Steps[2].Dependencies = []string{"a"}
 	f := newComposition(t, p)
 	f.composer.blocked["a"] = true
-	r := f.tick(2, port.WorkflowAdmitNew)
+	r := f.tick(2, capability.WorkflowAdmitNew)
 	if progress(t, r, "a").State != wf.NeedsInput || !reflect.DeepEqual(r.Started, []string{"b"}) || len(f.provider.dispatches) != 1 {
 		t.Fatalf("blocked sibling: %+v", r)
 	}
@@ -734,12 +736,12 @@ func TestCompositionTaskNeedsInputDoesNotOccupySiblingSlot(t *testing.T) {
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a"}
 	f := newComposition(t, p)
-	f.provider.immediate["task-a"] = port.Observation{Lifecycle: task.NeedsInput}
-	first := f.tick(1, port.WorkflowAdmitNew)
+	f.provider.immediate["task-a"] = client.Observation{Lifecycle: task.NeedsInput}
+	first := f.tick(1, capability.WorkflowAdmitNew)
 	if progress(t, first, "a").State != wf.NeedsInput || !reflect.DeepEqual(first.Started, []string{"a"}) {
 		t.Fatalf("Task approval hold: %+v", first)
 	}
-	second := f.tick(1, port.WorkflowAdmitNew)
+	second := f.tick(1, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(second.Started, []string{"b"}) || len(f.provider.dispatches) != 2 {
 		t.Fatalf("approval consumed unrelated capacity: %+v", second)
 	}
@@ -752,10 +754,10 @@ func TestCompositionParentRevokedStopsNewChildrenButRetainsResults(t *testing.T)
 	p := fixturePlan("a", "c")
 	p.Steps[1].Dependencies = []string{"a"}
 	f := newComposition(t, p)
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.authority.parentClosed = true
-	r := f.tick(1, port.WorkflowAdmitNew)
+	r := f.tick(1, capability.WorkflowAdmitNew)
 	if !progress(t, r, "a").Accepted || progress(t, r, "c").State != wf.Unavailable || len(f.provider.dispatches) != 1 {
 		t.Fatalf("revoked parent: %+v", r)
 	}
@@ -781,9 +783,9 @@ func TestCompositionInvalidDependencyOutputNeverReachesComposer(t *testing.T) {
 			p.Steps[0].Output.Kind = tc.kind
 			p.Steps[1].Dependencies = []string{"a"}
 			f := newComposition(t, p)
-			f.tick(1, port.WorkflowAdmitNew)
+			f.tick(1, capability.WorkflowAdmitNew)
 			f.provider.settle("task-a", "create-a", task.Completed, tc.output)
-			r := f.tick(1, port.WorkflowAdmitNew)
+			r := f.tick(1, capability.WorkflowAdmitNew)
 			if progress(t, r, "a").State != wf.InvalidOutput || progress(t, r, "a").Accepted || len(r.Started) != 0 || len(f.provider.dispatches) != 1 {
 				t.Fatalf("invalid output aggregation: %+v", r)
 			}
@@ -799,7 +801,7 @@ func TestCompositionInvalidDependencyOutputNeverReachesComposer(t *testing.T) {
 
 func TestCompositionReconnectMissingChildrenCannotLaunch(t *testing.T) {
 	f := newComposition(t, fixturePlan("a", "b"))
-	r := f.tick(2, port.WorkflowReconnect)
+	r := f.tick(2, capability.WorkflowReconnect)
 	if len(r.Started) != 0 || len(f.provider.dispatches) != 0 || progress(t, r, "a").State != wf.Unknown || progress(t, r, "b").State != wf.Unknown {
 		t.Fatalf("missing-child reconnect: %+v", r)
 	}
@@ -818,7 +820,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 		t.Fatalf("documented plan invalid: %v", err)
 	}
 	f := newComposition(t, p)
-	if r := f.tick(2, port.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"a", "b"}) {
+	if r := f.tick(2, capability.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"a", "b"}) {
 		t.Fatalf("documented fanout: %+v", r)
 	}
 	for _, step := range p.Steps {
@@ -826,7 +828,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 			f.provider.settle(step.TaskID, step.OperationID, task.Completed, strings.ToUpper(step.ID))
 		}
 	}
-	if r := f.tick(2, port.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
+	if r := f.tick(2, capability.WorkflowAdmitNew); !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("documented aggregation: %+v dispatches=%+v", r, f.provider.dispatches)
 	}
 	for _, step := range p.Steps {
@@ -834,7 +836,7 @@ func TestCompositionDocumentedExample(t *testing.T) {
 			f.provider.settle(step.TaskID, step.OperationID, task.Completed, "A+B")
 		}
 	}
-	if r := f.tick(2, port.WorkflowReconnect); !progress(t, r, "c").Accepted {
+	if r := f.tick(2, capability.WorkflowReconnect); !progress(t, r, "c").Accepted {
 		t.Fatalf("documented aggregate result: %+v", r)
 	}
 }
@@ -845,26 +847,26 @@ func TestCompositionAuditPartialProjectionReopensAcceptedSiblings(t *testing.T) 
 			p := fixturePlan("a", "b", "c")
 			p.Steps[2].Dependencies = []string{"a", "b"}
 			f := newComposition(t, p)
-			f.tick(2, port.WorkflowAdmitNew)
+			f.tick(2, capability.WorkflowAdmitNew)
 			output := map[string]string{"a": "A", "b": "B"}
 			other := "b"
 			if first == "b" {
 				other = "a"
 			}
 			f.provider.settle("task-"+first, "create-"+first, task.Completed, output[first])
-			partial := f.tick(2, port.WorkflowAdmitNew)
+			partial := f.tick(2, capability.WorkflowAdmitNew)
 			if !progress(t, partial, first).Accepted || progress(t, partial, other).Accepted || len(partial.Started) != 0 {
 				t.Fatalf("partial projection: %+v", partial)
 			}
 			f.provider.settle("task-"+other, "create-"+other, task.Completed, output[other])
 			f.faults.observe = true
-			ambiguous := f.tick(2, port.WorkflowAdmitNew)
+			ambiguous := f.tick(2, capability.WorkflowAdmitNew)
 			if !progress(t, ambiguous, first).Accepted || progress(t, ambiguous, other).State != wf.Unknown || len(ambiguous.Started) != 0 {
 				t.Fatalf("ambiguous sibling projection: %+v", ambiguous)
 			}
 			f.reopen()
 			reads := f.provider.reads
-			recovered := f.tick(2, port.WorkflowAdmitNew)
+			recovered := f.tick(2, capability.WorkflowAdmitNew)
 			if !progress(t, recovered, "a").Accepted || !progress(t, recovered, "b").Accepted || !reflect.DeepEqual(recovered.Started, []string{"c"}) {
 				t.Fatalf("recovered siblings: %+v", recovered)
 			}
@@ -872,12 +874,12 @@ func TestCompositionAuditPartialProjectionReopensAcceptedSiblings(t *testing.T) 
 				t.Fatalf("retained outputs replayed or lost: reads=%d/%d dispatches=%+v", reads, f.provider.reads, f.provider.dispatches)
 			}
 			f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-			if !progress(t, f.tick(2, port.WorkflowReconnect), "c").Accepted {
+			if !progress(t, f.tick(2, capability.WorkflowReconnect), "c").Accepted {
 				t.Fatal("aggregation did not settle")
 			}
 			f.reopen()
 			for range 2 {
-				if r := f.tick(2, port.WorkflowAdmitNew); len(r.Started) != 0 || !progress(t, r, "c").Accepted {
+				if r := f.tick(2, capability.WorkflowAdmitNew); len(r.Started) != 0 || !progress(t, r, "c").Accepted {
 					t.Fatalf("restored aggregation: %+v", r)
 				}
 			}
@@ -906,13 +908,13 @@ func (p *auditSynchronizedProvider) Supports(ctx context.Context, b task.Binding
 	return p.provider.Supports(ctx, b)
 }
 
-func (p *auditSynchronizedProvider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *auditSynchronizedProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.provider.Dispatch(ctx, d, progress)
 }
 
-func (p *auditSynchronizedProvider) Observe(ctx context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {
+func (p *auditSynchronizedProvider) Observe(ctx context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
 	// Both selected services must enter observation before either receives its
 	// terminal reply. This barrier does not hold the controlled provider lock.
 	p.mu.Lock()
@@ -932,7 +934,7 @@ func (p *auditSynchronizedProvider) Observe(ctx context.Context, b task.Binding,
 		select {
 		case <-release:
 		case <-ctx.Done():
-			return port.Observation{}, ctx.Err()
+			return client.Observation{}, ctx.Err()
 		}
 	}
 	p.mu.Lock()
@@ -944,7 +946,7 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 	p := fixturePlan("a", "b", "c")
 	p.Steps[2].Dependencies = []string{"a", "b"}
 	f := newComposition(t, p)
-	f.tick(2, port.WorkflowAdmitNew)
+	f.tick(2, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
 	provider := &auditSynchronizedProvider{provider: f.provider, allArrived: make(chan struct{}), terminalArrivals: map[task.Reference]bool{
@@ -952,7 +954,7 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 		{ThreadID: "provider-task-b", TurnID: "create-b"}: false,
 	}}
 	for id, child := range f.tasks.children {
-		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]port.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]client.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -989,12 +991,12 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 			t.Fatalf("concurrent result: %+v", got)
 		}
 	}
-	r := f.tick(2, port.WorkflowAdmitNew)
+	r := f.tick(2, capability.WorkflowAdmitNew)
 	if !progress(t, r, "a").Accepted || !progress(t, r, "b").Accepted || !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("concurrent result aggregation: %+v dispatches=%+v", r, f.provider.dispatches)
 	}
 	for range 2 {
-		if r := f.tick(2, port.WorkflowAdmitNew); len(r.Started) != 0 {
+		if r := f.tick(2, capability.WorkflowAdmitNew); len(r.Started) != 0 {
 			t.Fatalf("aggregate relaunched: %+v", r)
 		}
 	}
@@ -1004,11 +1006,11 @@ func TestCompositionAuditConcurrentIndependentResultsAggregateOnce(t *testing.T)
 }
 
 type mutateCompositionRead struct {
-	port.WorkflowTasks
+	capability.WorkflowTasks
 	change func()
 }
 
-func (p *mutateCompositionRead) Read(ctx context.Context, taskID, operationID string) (port.WorkflowRecord, error) {
+func (p *mutateCompositionRead) Read(ctx context.Context, taskID, operationID string) (capability.WorkflowRecord, error) {
 	if p.change != nil {
 		change := p.change
 		p.change = nil
@@ -1036,14 +1038,14 @@ func TestCompositionCapturedIdentitySurvivesPortYieldAndJournalReopen(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := tickOf(service, testContext, p, wf.Budget{Slots: 2, Available: available}, port.WorkflowAdmitNew)
+	r, err := tickOf(service, testContext, p, wf.Budget{Slots: 2, Available: available}, capability.WorkflowAdmitNew)
 	if err != nil || !reflect.DeepEqual(r.Started, []string{"a", "b"}) || len(f.provider.dispatches) != 2 || f.provider.dispatches[0].Intent.OperationID != "create-a" {
 		t.Fatalf("mutated identity entered actual Task: report=%+v dispatch=%+v err=%v", r, f.provider.dispatches, err)
 	}
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
 	f.provider.settle("task-b", "create-b", task.Completed, "B")
 	f.reopen() // Trusted owner supplies the original captured plan, not changed caller data.
-	r = f.tick(2, port.WorkflowAdmitNew)
+	r = f.tick(2, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(r.Started, []string{"c"}) || len(f.provider.dispatches) != 3 || f.provider.dispatches[2].Message != "A+B" {
 		t.Fatalf("reopen lost captured Task lineage: %+v", r)
 	}
@@ -1051,7 +1053,7 @@ func TestCompositionCapturedIdentitySurvivesPortYieldAndJournalReopen(t *testing
 
 func TestCompositionCorruptJournalRefusesRestartWithoutRepairOrEffect(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.fence()
 	if err := f.journal.Close(); err != nil {
 		t.Fatal(err)
@@ -1093,7 +1095,7 @@ func (a *traceAtomicAdmission) Do(ctx context.Context, parent wf.Parent, taskID 
 		return err
 	}
 	if a.closed || parent != a.parent || a.occupied[taskID] || len(a.occupied) >= a.capacity {
-		return port.ErrWorkflowState
+		return wf.ErrWorkflowState
 	}
 	a.occupied[taskID] = true
 	a.calls++
@@ -1103,13 +1105,13 @@ func (a *traceAtomicAdmission) Do(ctx context.Context, parent wf.Parent, taskID 
 // Both callers compute the same initially ready root before either may request
 // admission. This exposes a stale local-policy decision to the shared owner.
 type traceComposerBarrier struct {
-	port.WorkflowComposer
+	capability.WorkflowComposer
 	mu      sync.Mutex
 	count   int
 	arrived chan struct{}
 }
 
-func (c *traceComposerBarrier) Compose(ctx context.Context, step wf.Step, deps map[string]string) (port.WorkflowSelection, string, error) {
+func (c *traceComposerBarrier) Compose(ctx context.Context, step wf.Step, deps map[string]string) (capability.WorkflowSelection, string, error) {
 	if step.ID == "a" {
 		c.mu.Lock()
 		c.count++
@@ -1120,7 +1122,7 @@ func (c *traceComposerBarrier) Compose(ctx context.Context, step wf.Step, deps m
 		select {
 		case <-c.arrived:
 		case <-ctx.Done():
-			return port.WorkflowSelection{}, "", ctx.Err()
+			return capability.WorkflowSelection{}, "", ctx.Err()
 		}
 	}
 	return c.WorkflowComposer.Compose(ctx, step, deps)
@@ -1130,12 +1132,12 @@ func (c *traceComposerBarrier) Compose(ctx context.Context, step wf.Step, deps m
 // returns a synthetic lost ACK. The gate withholds that reply from Task so
 // Reconnect/Cancel can read the actual pending journal while dispatch is live.
 type traceReplyGate struct {
-	port.Provider
+	client.Provider
 	entered chan struct{}
 	release chan struct{}
 }
 
-func (p *traceReplyGate) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *traceReplyGate) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	r, err := p.Provider.Dispatch(ctx, d, progress)
 	close(p.entered)
 	select {
@@ -1152,7 +1154,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	f.provider.lostDispatchACK["task-a"] = true
 	gate := &traceReplyGate{Provider: f.provider, entered: make(chan struct{}), release: make(chan struct{})}
 	for id, child := range f.tasks.children {
-		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]port.Provider{task.Codex: gate}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]client.Provider{task.Codex: gate}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1179,7 +1181,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	unblock := func() { release.Do(func() { close(gate.release) }) }
 	defer func() { cancel(); unblock(); wg.Wait() }()
 	type outcome struct {
-		report port.WorkflowReport
+		report capability.WorkflowReport
 		err    error
 	}
 	results := make(chan outcome, 2)
@@ -1188,7 +1190,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, err := tickOf(service, ctx, plan, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, port.WorkflowAdmitNew)
+			r, err := tickOf(service, ctx, plan, wf.Budget{Slots: 1, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, capability.WorkflowAdmitNew)
 			results <- outcome{r, err}
 		}()
 	}
@@ -1202,7 +1204,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := assertTraceSafety(t, f, owner)
-	r, err := tickOf(reader, ctx, originalTracePlan(t, owner), wf.Budget{Slots: 2, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, port.WorkflowReconnect)
+	r, err := tickOf(reader, ctx, originalTracePlan(t, owner), wf.Budget{Slots: 2, Available: map[wf.Capability]bool{wf.CapabilityCreate: true}}, capability.WorkflowReconnect)
 	if err != nil || len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown || progress(t, r, "b").State != wf.Unknown || progress(t, r, "c").State != wf.Unknown {
 		t.Fatalf("live lost-ACK reconnect: %+v %v", r, err)
 	}
@@ -1225,7 +1227,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	}
 	reopenTrace(t, f, owner)
 	original, err := f.tasks.Read(testContext, "task-a", "create-a")
-	if err != nil || !original.Found || original.State != port.WorkflowUnknown {
+	if err != nil || !original.Found || original.State != capability.WorkflowUnknown {
 		t.Fatalf("original unknown occupancy was not retained: %+v %v", original, err)
 	}
 	// A fresh controlled admission owner restores its ONE reservation from the
@@ -1236,7 +1238,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = countTraceEffects(f)
-	for _, mode := range []port.WorkflowMode{port.WorkflowReconnect, port.WorkflowAdmitNew} {
+	for _, mode := range []capability.WorkflowMode{capability.WorkflowReconnect, capability.WorkflowAdmitNew} {
 		if r := f.tick(2, mode); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 			t.Fatalf("restored occupancy dispatched work: %+v", r)
 		}
@@ -1245,7 +1247,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 		t.Fatal("unknown execution or missing child restored an effect grant")
 	}
 	f.authority.parentClosed, restored.closed = true, true
-	if r := f.tick(3, port.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
+	if r := f.tick(3, capability.WorkflowAdmitNew); len(r.Started) != 0 || progress(t, r, "a").State != wf.Unknown {
 		t.Fatalf("revoked parent erased original fence or admitted work: %+v", r)
 	}
 	assertTraceSafety(t, f, owner)
@@ -1255,12 +1257,12 @@ func TestTraceMissingGlobalReservationCounterexample(t *testing.T) {
 	owner := newTracePlanOwner(t)
 	f := newTraceComposition(t, owner)
 	f.provider.lostDispatchACK["task-a"] = true
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	reopenTrace(t, f, owner)
 	// Deliberately omit the global owner. A caller-supplied two-slot policy alone
 	// permits B while A is unknown; this is a counterexample to claiming that the
 	// existing simple exclusive fixture qualifies a one-slot global resource.
-	r := f.tick(2, port.WorkflowAdmitNew)
+	r := f.tick(2, capability.WorkflowAdmitNew)
 	if !reflect.DeepEqual(r.Started, []string{"b"}) || progress(t, r, "a").State != wf.Unknown || countTraceEffects(f).provider["create-b"] != 1 || countTraceEffects(f).provider["create-c"] != 0 {
 		t.Fatalf("negative control did not expose missing global reservation: %+v %+v", r, countTraceEffects(f))
 	}
@@ -1324,18 +1326,18 @@ type traceCounts struct {
 // to the workflow; a later settlement cannot repair a premature request witness.
 type traceEffectProbe struct {
 	mu       sync.Mutex
-	requests [][]port.Operation
+	requests [][]repoport.Operation
 }
 
 type traceProbeProvider struct {
-	port.Provider
-	journal port.Journal
+	client.Provider
+	journal repoport.Journal
 	probe   *traceEffectProbe
 }
 
-func (p *traceProbeProvider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *traceProbeProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if d.Intent.OperationID == "create-c" {
-		var originals []port.Operation
+		var originals []repoport.Operation
 		for _, id := range []string{"create-a", "create-b"} {
 			op, err := p.journal.Lookup(ctx, id)
 			if err == nil && op != nil {
@@ -1372,7 +1374,7 @@ func newTraceComposition(t *testing.T, owner tracePlanOwner) *composition {
 	f.trace = &traceEffectProbe{}
 	for id, child := range f.tasks.children {
 		provider := &traceProbeProvider{Provider: f.provider, journal: f.journal, probe: f.trace}
-		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]port.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+		service, err := tasksvc.NewOwned(child.route, f.authority, map[task.Provider]client.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1389,11 +1391,11 @@ func newTraceComposition(t *testing.T, owner tracePlanOwner) *composition {
 // This cut hides the observation BEFORE writing its result. Reopen may poll the
 // original positively-known running operation again; it cannot redispatch it.
 type traceBeforeResultRecord struct {
-	port.SelectedJournal
+	repoport.SelectedJournal
 	fired bool
 }
 
-func (j *traceBeforeResultRecord) Observe(ctx context.Context, before port.Snapshot, next task.Task) error {
+func (j *traceBeforeResultRecord) Observe(ctx context.Context, before repoport.Snapshot, next task.Task) error {
 	if !j.fired {
 		j.fired = true
 		return task.ErrUnknown
@@ -1406,7 +1408,7 @@ func cutTraceBeforeResult(t *testing.T, f *composition, taskID string) *traceBef
 	child := f.tasks.children[taskID]
 	cut := &traceBeforeResultRecord{SelectedJournal: child.route}
 	provider := &traceProbeProvider{Provider: f.provider, journal: f.journal, probe: f.trace}
-	service, err := tasksvc.NewOwned(cut, f.authority, map[task.Provider]port.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
+	service, err := tasksvc.NewOwned(cut, f.authority, map[task.Provider]client.Provider{task.Codex: provider}, f.delivery, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1494,11 +1496,11 @@ func assertTraceSafety(t *testing.T, f *composition, owner tracePlanOwner) trace
 func TestTraceLateCompletionCannotRepairPrematureRequestWitness(t *testing.T) {
 	owner := newTracePlanOwner(t)
 	f := newTraceComposition(t, owner)
-	selection := port.WorkflowSelection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}
+	selection := capability.WorkflowSelection{Provider: "codex", ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}
 	// Deliberately bypass workflow policy through the actual Task DTO consumer.
 	// Task does not own this DAG: this is a bad scheduling counterexample for
 	// the transient oracle, not a consumer defect or a shipping integration.
-	if _, err := f.tasks.Create(testContext, port.WorkflowLaunch{TaskID: "task-c", OperationID: "create-c", Message: "A+B", Selection: selection, Parent: f.plan.Parent}); err != nil {
+	if _, err := f.tasks.Create(testContext, capability.WorkflowLaunch{TaskID: "task-c", OperationID: "create-c", Message: "A+B", Selection: selection, Parent: f.plan.Parent}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"a", "b"} {
@@ -1506,8 +1508,8 @@ func TestTraceLateCompletionCannotRepairPrematureRequestWitness(t *testing.T) {
 		if id == "b" {
 			output = "B"
 		}
-		f.provider.immediate["task-"+id] = port.Observation{Lifecycle: task.Completed, Result: output}
-		if _, err := f.tasks.Create(testContext, port.WorkflowLaunch{TaskID: "task-" + id, OperationID: "create-" + id, Message: output, Selection: selection, Parent: f.plan.Parent}); err != nil {
+		f.provider.immediate["task-"+id] = client.Observation{Lifecycle: task.Completed, Result: output}
+		if _, err := f.tasks.Create(testContext, capability.WorkflowLaunch{TaskID: "task-" + id, OperationID: "create-" + id, Message: output, Selection: selection, Parent: f.plan.Parent}); err != nil {
 			t.Fatal(err)
 		}
 		op, err := f.journal.Lookup(testContext, "create-"+id)
@@ -1543,10 +1545,10 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 					case "requestACK":
 						f.provider.lostDispatchACK[taskID] = true
 					case "finishACK":
-						f.provider.immediate[taskID] = port.Observation{Lifecycle: task.Completed, Result: strings.ToUpper(second)}
+						f.provider.immediate[taskID] = client.Observation{Lifecycle: task.Completed, Result: strings.ToUpper(second)}
 						f.faults.finish = true
 					}
-					launched := f.tick(1, port.WorkflowAdmitNew)
+					launched := f.tick(1, capability.WorkflowAdmitNew)
 					if !reflect.DeepEqual(launched.Started, []string{second}) {
 						t.Fatalf("second boundary launch: %+v", launched)
 					}
@@ -1560,7 +1562,7 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 						if boundary == "beforeResultRecord" {
 							cut = cutTraceBeforeResult(t, f, taskID)
 						}
-						observed := f.tick(1, port.WorkflowReconnect)
+						observed := f.tick(1, capability.WorkflowReconnect)
 						if cut != nil && !cut.fired {
 							t.Fatal("before-result record cut was not exercised")
 						}
@@ -1581,9 +1583,9 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 							if err != nil {
 								t.Fatal(err)
 							}
-							want := port.WorkflowDeliveryAcknowledged
+							want := capability.WorkflowDeliveryAcknowledged
 							if boundary == "parentSendACK" {
-								want = port.WorkflowDeliveryUnknown
+								want = capability.WorkflowDeliveryUnknown
 							}
 							if progress(t, delivered, second).Delivery != want {
 								t.Fatalf("delivery boundary: %+v", delivered)
@@ -1595,7 +1597,7 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 					f.authority.parentClosed = revoked
 					reopenTrace(t, f, owner)
 					beforeReconnect := assertTraceSafety(t, f, owner)
-					reconnected := f.tick(1, port.WorkflowReconnect)
+					reconnected := f.tick(1, capability.WorkflowReconnect)
 					if len(reconnected.Started) != 0 || progress(t, reconnected, "c").State != wf.Unknown || !progress(t, reconnected, first).Accepted {
 						t.Fatalf("reconnect changed retained sibling or launched missing child: %+v", reconnected)
 					}
@@ -1614,14 +1616,14 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 					} else if !progress(t, reconnected, second).Accepted {
 						t.Fatalf("retained second completion lost: %+v", reconnected)
 					}
-					admitted := f.tick(1, port.WorkflowAdmitNew)
+					admitted := f.tick(1, capability.WorkflowAdmitNew)
 					canAggregate := !unknownExecution && !revoked
 					if canAggregate {
 						if !reflect.DeepEqual(admitted.Started, []string{"c"}) {
 							t.Fatalf("known retained dependencies did not aggregate: %+v", admitted)
 						}
 						f.provider.settle("task-c", "create-c", task.Completed, "A+B")
-						if !progress(t, f.tick(1, port.WorkflowReconnect), "c").Accepted {
+						if !progress(t, f.tick(1, capability.WorkflowReconnect), "c").Accepted {
 							t.Fatal("aggregation result not retained")
 						}
 					} else if len(admitted.Started) != 0 {
@@ -1649,8 +1651,8 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 						}
 					}
 					reopenTrace(t, f, owner)
-					f.tick(1, port.WorkflowReconnect)
-					f.tick(1, port.WorkflowAdmitNew)
+					f.tick(1, capability.WorkflowReconnect)
+					f.tick(1, capability.WorkflowAdmitNew)
 					if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
 						t.Fatal(err)
 					}
@@ -1665,16 +1667,16 @@ func TestTraceRestartBoundaryCombinations(t *testing.T) {
 
 func TestTickOperationReturnsReportResultAndNoResultForInvalidPlan(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	out, err := f.workflow.Tick(testContext, app.TickCommand{Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: port.WorkflowReconnect})
+	out, err := f.workflow.Tick(testContext, app.TickCommand{Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: capability.WorkflowReconnect})
 	if err != nil || out == nil || out.Report.WorkflowID != f.plan.ID || len(out.Report.Steps) != 1 || len(out.Report.Started) != 0 {
 		t.Fatalf("Tick result: %+v, %v", out, err)
 	}
 	for name, command := range map[string]app.TickCommand{
-		"empty plan": {Budget: wf.Budget{Slots: 1}, Mode: port.WorkflowReconnect},
+		"empty plan": {Budget: wf.Budget{Slots: 1}, Mode: capability.WorkflowReconnect},
 		"mode":       {Plan: f.plan, Budget: wf.Budget{Slots: 1}, Mode: 9},
-		"slots":      {Plan: f.plan, Budget: wf.Budget{Slots: -1}, Mode: port.WorkflowAdmitNew},
+		"slots":      {Plan: f.plan, Budget: wf.Budget{Slots: -1}, Mode: capability.WorkflowAdmitNew},
 	} {
-		if out, err := f.workflow.Tick(testContext, command); out != nil || !errors.Is(err, port.ErrWorkflowInvalid) {
+		if out, err := f.workflow.Tick(testContext, command); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 			t.Fatalf("%s: %+v, %v", name, out, err)
 		}
 	}

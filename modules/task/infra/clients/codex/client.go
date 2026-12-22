@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -181,7 +181,7 @@ func unknown(ref task.Reference) task.Receipt {
 	return task.Receipt{State: task.Uncertain, Code: "CODEX_TASK_OUTCOME_UNKNOWN", Reference: ref, Lifecycle: task.Unknown}
 }
 
-func (c *Client) Create(parent context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Create(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return refused("CODEX_TASK_UNAVAILABLE"), nil
@@ -276,13 +276,13 @@ func (c *Client) Create(parent context.Context, d port.Dispatch, progress func(t
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
 
-func (*Client) Cancel(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+func (*Client) Cancel(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 	return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
 }
 
 // The same producer can be injected into the Task Provider port without a
 // second dispatch/journal owner. Cancel remains explicitly unsupported.
-func (c *Client) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	switch d.Intent.Action {
 	case task.Create:
 		return c.Create(ctx, d, progress)
@@ -329,4 +329,4 @@ const maxOperations = 8192
 const maxResultBytes = 65536
 const callBudget = 20 * time.Second
 
-var _ port.Provider = (*Client)(nil)
+var _ client.Provider = (*Client)(nil)

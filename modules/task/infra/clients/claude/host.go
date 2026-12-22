@@ -9,7 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 )
@@ -34,7 +35,7 @@ type Host struct {
 	selected                 *Selected
 	selection                Selection
 	operation                string
-	process                  port.ClaudeProcess
+	process                  peer.ClaudeProcess
 	recheck                  func(context.Context, Selection) (task.Capabilities, error)
 	now                      func() uint64
 	output                   func(context.Context, task.Reference, string) error
@@ -55,8 +56,8 @@ type Host struct {
 	startupPause             func(context.Context) error
 }
 
-var _ port.Provider = (*Host)(nil)
-var _ port.ObservedProvider = (*Host)(nil)
+var _ client.Provider = (*Host)(nil)
+var _ client.ObservedProvider = (*Host)(nil)
 
 // NewHost is lazy and accepts only the actual published Computer peer. It
 // neither calls the qualification gate nor issues a process/admission effect.
@@ -72,7 +73,7 @@ func NewHost(o HostOptions) (*Host, error) {
 }
 
 // Private CPU aggregate seam; production never accepts a scripted process port.
-func newHost(o HostOptions, p port.ClaudeProcess) (*Host, error) {
+func newHost(o HostOptions, p peer.ClaudeProcess) (*Host, error) {
 	if p == nil || o.Recheck == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -143,31 +144,31 @@ func (h *Host) unknown() (task.Receipt, error) {
 	h.receipt, h.failure = task.Receipt{State: task.Uncertain}, task.ErrUnknown
 	return h.receipt, h.failure
 }
-func (h *Host) Create(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (h *Host) Create(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if d.Intent.Action != task.Create {
 		return hostRefused("CLAUDE_TASK_INVALID"), nil
 	}
 	return h.Dispatch(ctx, d, progress)
 }
-func (h *Host) Resume(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (h *Host) Resume(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if d.Intent.Action != task.Resume {
 		return hostRefused("CLAUDE_TASK_INVALID"), nil
 	}
 	return h.Dispatch(ctx, d, progress)
 }
-func (h *Host) Cancel(context.Context, port.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+func (h *Host) Cancel(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 	return hostRefused("CLAUDE_TASK_CAPABILITY_UNAVAILABLE"), nil
 }
-func (h *Host) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (h *Host) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return h.dispatch(ctx, d, progress, nil)
 }
-func (h *Host) DispatchObserved(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (h *Host) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if record == nil {
 		return hostRefused("CLAUDE_TASK_INVALID"), nil
 	}
 	return h.dispatch(ctx, d, progress, record)
 }
-func (h *Host) dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (h *Host) dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if h == nil {
 		return hostRefused("CLAUDE_TASK_UNAVAILABLE"), nil
 	}
@@ -204,10 +205,10 @@ func (h *Host) dispatch(ctx context.Context, d port.Dispatch, progress func(task
 		return h.receipt, nil
 	}
 	h.stream, h.events = stream, record
-	q := port.ClaudeInvocation{OperationID: h.operation, RuntimeID: h.selected.runtime, SessionID: h.selected.session, ModelID: h.selected.binding.Model, AdmissionID: h.selected.admission, Arguments: inv.Arguments(), Input: inv.Input()}
-	prepared, err := hostCall(func() (port.ClaudePreparation, error) { return h.process.Prepare(ctx, q) })
+	q := peer.ClaudeInvocation{OperationID: h.operation, RuntimeID: h.selected.runtime, SessionID: h.selected.session, ModelID: h.selected.binding.Model, AdmissionID: h.selected.admission, Arguments: inv.Arguments(), Input: inv.Input()}
+	prepared, err := hostCall(func() (peer.ClaudePreparation, error) { return h.process.Prepare(ctx, q) })
 	if err != nil {
-		var classified *port.ClaudeProcessFailure
+		var classified *task.ClaudeProcessFailure
 		if errors.As(err, &classified) && classified != nil && classified.Outcome == "refused" && classified.Retry == "never" {
 			h.receipt = hostRefused("CLAUDE_TASK_PROCESS_REFUSED")
 			return h.receipt, nil
@@ -225,7 +226,7 @@ func (h *Host) dispatch(ctx context.Context, d port.Dispatch, progress func(task
 	}
 	handle, err := hostCall(func() (string, error) { return h.process.Start(ctx, h.operation) })
 	if err != nil {
-		var classified *port.ClaudeProcessFailure
+		var classified *task.ClaudeProcessFailure
 		if errors.As(err, &classified) && classified != nil && classified.Outcome == "refused" && classified.Retry == "never" {
 			h.receipt = hostRefused("CLAUDE_TASK_PROCESS_REFUSED")
 			return h.receipt, nil

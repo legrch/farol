@@ -2,28 +2,27 @@ package journal
 
 import (
 	"errors"
+	release "github.com/legrch/farol/modules/release/domain"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestJournalFailureKeepsCodeAndCauseButHidesCauseText(t *testing.T) {
 	cause := errors.New("private /Users/someone/path detail")
-	err := journalFailure(port.JournalUnproven, cause, nil)
-	if err.Error() != port.JournalUnproven.Error() {
+	err := journalFailure(release.JournalUnproven, cause, nil)
+	if err.Error() != release.JournalUnproven.Error() {
 		t.Fatalf("public text %q leaked the cause", err.Error())
 	}
-	if !errors.Is(err, port.JournalUnproven) || !errors.Is(err, cause) {
+	if !errors.Is(err, release.JournalUnproven) || !errors.Is(err, cause) {
 		t.Fatal("the classification code or the original cause was lost")
 	}
-	if errors.Is(err, port.JournalInvalid) {
+	if errors.Is(err, release.JournalInvalid) {
 		t.Fatal("an unrelated code matched")
 	}
 }
 
 func TestNilJournalFailureIsUnavailable(t *testing.T) {
 	var f *failure
-	if f.Error() != port.JournalUnavailable.Error() {
+	if f.Error() != release.JournalUnavailable.Error() {
 		t.Fatalf("nil failure text = %q", f.Error())
 	}
 	if f.Unwrap() != nil {

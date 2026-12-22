@@ -2,11 +2,10 @@
 package state
 
 import (
+	release "github.com/legrch/farol/modules/release/domain"
 	"sync"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // New returns a fresh gate. Share the migration Service across consumers, never
 // construct a new admission owner merely because its state gate is shared.
-func New() port.StateGate { return &sync.Mutex{} }
+func New() release.StateGate { return &sync.Mutex{} }

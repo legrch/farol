@@ -2,11 +2,11 @@ package probe
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"sync"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // These private primitives are fixture seams, never caller-supplied authority.
@@ -43,7 +43,7 @@ type observation struct {
 	started, waited, stopped, finished, closed bool
 	killStarted, killFinished, killFailed      bool
 	clean                                      bool
-	value                                      port.ProcessObservation
+	value                                      client.ProcessObservation
 	failure                                    error
 }
 
@@ -67,7 +67,7 @@ func (o *observation) run() {
 	// Preparation allocates the fixed command but performs no native calls.
 	o.child = o.boundary.prepare(o.pid, o.out, o.err)
 	if o.child == nil {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if err := budgetFailure(o.ctx, o.deadline); err != nil {
@@ -79,7 +79,7 @@ func (o *observation) run() {
 	if err := o.child.start(); err != nil {
 		// The child was not created, but legacy startup exceptions are an
 		// uncertain terminal failure, distinct from completed ps refusals.
-		o.finish(unknown(), failure(port.ProcessProbeStartFailure), true)
+		o.finish(unknown(), failure(release.ProcessProbeStartFailure), true)
 		return
 	}
 	o.mu.Lock()
@@ -100,11 +100,11 @@ func (o *observation) run() {
 	}
 	clean := s.exited && o.out.drained() && o.err.drained()
 	if !clean || waitErr != nil {
-		o.finish(unknown(), failure(port.ProcessProbeCleanupUnknown), false)
+		o.finish(unknown(), failure(release.ProcessProbeCleanupUnknown), false)
 		return
 	}
 	if stopped || (s.code != 0 && s.code != 1) || o.out.exceeded() || o.err.exceeded() || len(o.err.bytes()) != 0 {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if err := budgetFailure(o.ctx, o.deadline); err != nil {
@@ -113,20 +113,20 @@ func (o *observation) run() {
 	}
 	token, valid := startToken(o.out.bytes())
 	if !valid {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
 	if token != "" {
-		o.finish(port.ProcessObservation{Presence: port.ProcessPresent, Start: token}, nil, true)
+		o.finish(client.ProcessObservation{Presence: client.ProcessPresent, Start: token}, nil, true)
 		return
 	}
 	// Only this clean empty snapshot permits signal0, never a nonzero signal.
 	// A blocked existence primitive stays retained and cannot extend the budget.
 	if !o.boundary.absent(o.pid) {
-		o.finish(unknown(), failure(port.ProcessProbeUnknown), true)
+		o.finish(unknown(), failure(release.ProcessProbeUnknown), true)
 		return
 	}
-	o.finish(port.ProcessObservation{Presence: port.ProcessAbsent}, nil, true)
+	o.finish(client.ProcessObservation{Presence: client.ProcessAbsent}, nil, true)
 }
 
 func (o *observation) stop() {
@@ -169,7 +169,7 @@ func (o *observation) kill() {
 	o.mu.Unlock()
 }
 
-func (o *observation) finish(value port.ProcessObservation, err error, clean bool) {
+func (o *observation) finish(value client.ProcessObservation, err error, clean bool) {
 	o.mu.Lock()
 	o.value, o.failure, o.clean = value, err, clean
 	o.finished = true
@@ -191,14 +191,14 @@ func (o *observation) cleanupKnown() bool {
 	return o.closed && o.clean && !o.killFailed
 }
 
-func (o *observation) result() (port.ProcessObservation, error) {
+func (o *observation) result() (client.ProcessObservation, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.closed || !o.clean || o.killFailed {
-		return unknown(), failure(port.ProcessProbeCleanupUnknown)
+		return unknown(), failure(release.ProcessProbeCleanupUnknown)
 	}
 	if o.stopped {
-		return unknown(), failure(port.ProcessProbeUnknown)
+		return unknown(), failure(release.ProcessProbeUnknown)
 	}
 	return o.value, o.failure
 }

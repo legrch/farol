@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -15,7 +16,7 @@ import (
 // Existing strict process oracle plus an independent startup-context witness.
 type startupTestProcess struct{ *hostTestProcess }
 
-func (p startupTestProcess) Read(ctx context.Context, q port.ClaudeRead) (port.ClaudeObservation, error) {
+func (p startupTestProcess) Read(ctx context.Context, q peer.ClaudeRead) (peer.ClaudeObservation, error) {
 	deadline, ok := ctx.Deadline()
 	if !ok || time.Until(deadline) > 2*time.Second {
 		p.t.Fatal("startup Read lacks fixed deadline")
@@ -141,9 +142,9 @@ func TestStartupUnknownRefusedOrChangedAuthorityCannotResumeObservation(t *testi
 				case "unknown-read":
 					f.process.readError = errors.New("private unknown output")
 				case "refused-read":
-					f.process.readError = &port.ClaudeProcessFailure{Code: "READ_REFUSED", Outcome: "refused", Retry: "never"}
+					f.process.readError = &task.ClaudeProcessFailure{Code: "READ_REFUSED", Outcome: "refused", Retry: "never"}
 				case "foreign-handle":
-					f.process.frames[1].change = func(r *port.ClaudeObservation) { r.Handle = "other-child" }
+					f.process.frames[1].change = func(r *peer.ClaudeObservation) { r.Handle = "other-child" }
 				case "foreign-session":
 					f.process.frames[1].data = `{"type":"system","subtype":"init","session_id":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","cwd":"/fixture/writer","model":"fixture-model-a","permissionMode":"default"}` + "\n"
 				case "authority-change":
@@ -191,7 +192,7 @@ func TestStartupActualTaskServiceRetainsDelayedInitWithoutUnknownFence(t *testin
 		}
 		return nil
 	}
-	j := &hostTestJournal{ops: map[string]port.Operation{}}
+	j := &hostTestJournal{ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(j, "task")
 	if err != nil {
 		t.Fatal(err)

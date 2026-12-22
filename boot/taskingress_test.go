@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -395,7 +395,7 @@ func taskIngressTestSetupProfile(t *testing.T, drop bool, profile string) *taskI
 			t.Errorf("script client cleanup: %v", err)
 		}
 	})
-	store := &taskRuntimeTestMemory{ops: map[string]port.Operation{}}
+	store := &taskRuntimeTestMemory{ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(store, "task")
 	if err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func taskIngressTestSetupProfile(t *testing.T, drop bool, profile string) *taskI
 }
 func (f *taskIngressTestFixture) selectTurn(t *testing.T, epoch uint64) {
 	t.Helper()
-	route, err := f.owner.Select(port.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("farol-turn-%d", epoch)})
+	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("farol-turn-%d", epoch)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,48 +3,49 @@ package claude
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func (h *Host) Observe(ctx context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {
+func (h *Host) Observe(ctx context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
 	if h == nil {
-		return port.Observation{}, task.ErrUnavailable
+		return client.Observation{}, task.ErrUnavailable
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if b != h.selected.binding || !ref.Complete(task.Claude) || (ref.SessionID != h.selected.session || ref.InvocationID != h.operation) {
-		return port.Observation{}, task.ErrIdentity
+		return client.Observation{}, task.ErrIdentity
 	}
 	if h.blocked {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if _, err := h.current(ctx, b); err != nil {
 		h.unknown()
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if ref != h.reference || h.receipt.State != task.Known || h.handle == "" {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if !h.receipt.Lifecycle.Terminal() {
 		if err := h.read(ctx, nil); err != nil {
 			h.unknown()
-			return port.Observation{}, task.ErrUnknown
+			return client.Observation{}, task.ErrUnknown
 		}
 	}
 	if _, err := h.current(ctx, b); err != nil {
 		h.unknown()
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
-	return port.Observation{Reference: ref, Lifecycle: h.receipt.Lifecycle, Result: h.receipt.Result}, nil
+	return client.Observation{Reference: ref, Lifecycle: h.receipt.Lifecycle, Result: h.receipt.Result}, nil
 }
 
 func (h *Host) read(ctx context.Context, progress func(task.Reference) error) error {
 	if _, err := h.current(ctx, h.selected.binding); err != nil {
 		return task.ErrUnknown
 	}
-	q := port.ClaudeRead{Handle: h.handle, StdoutOffset: h.stdout, StderrOffset: h.stderr}
-	r, err := hostCall(func() (port.ClaudeObservation, error) { return h.process.Read(ctx, q) })
+	q := peer.ClaudeRead{Handle: h.handle, StdoutOffset: h.stdout, StderrOffset: h.stderr}
+	r, err := hostCall(func() (peer.ClaudeObservation, error) { return h.process.Read(ctx, q) })
 	if err != nil || !hostRange(q, r) || r.StdoutBytes < h.stdoutBytes || r.StderrBytes < h.stderrBytes {
 		return task.ErrUnknown
 	}
@@ -127,7 +128,7 @@ func (h *Host) read(ctx context.Context, progress func(task.Reference) error) er
 	return nil
 }
 
-func hostRange(q port.ClaudeRead, r port.ClaudeObservation) bool {
+func hostRange(q peer.ClaudeRead, r peer.ClaudeObservation) bool {
 	if r.Handle != q.Handle || len(r.Stdout) > StreamLimit || len(r.Stderr) > StreamLimit || r.StdoutNext != q.StdoutOffset+uint64(len(r.Stdout)) || r.StderrNext != q.StderrOffset+uint64(len(r.Stderr)) || r.StdoutNext > r.StdoutBytes || r.StderrNext > r.StderrBytes || r.StdoutBytes > 4<<20 || r.StderrBytes > (4<<20)-r.StdoutBytes {
 		return false
 	}

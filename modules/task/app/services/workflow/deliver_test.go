@@ -6,23 +6,24 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	app "github.com/legrch/farol/modules/task/app/services/workflow"
 	task "github.com/legrch/farol/modules/task/domain/task"
+	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
 func TestCompositionLostDeliveryACKKeepsFenceAndNeverResends(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, port.WorkflowReconnect)
+	f.tick(1, capability.WorkflowReconnect)
 	f.delivery.lostACK = true
 	r, err := deliverOf(f.workflow, testContext, f.plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if progress(t, r, "a").Delivery != port.WorkflowDeliveryUnknown || !progress(t, r, "a").Accepted {
+	if progress(t, r, "a").Delivery != capability.WorkflowDeliveryUnknown || !progress(t, r, "a").Accepted {
 		t.Fatalf("child completion/delivery conflated: %+v", r)
 	}
 	f.reopen()
@@ -31,7 +32,7 @@ func TestCompositionLostDeliveryACKKeepsFenceAndNeverResends(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if progress(t, r, "a").Delivery != port.WorkflowDeliveryUnknown {
+		if progress(t, r, "a").Delivery != capability.WorkflowDeliveryUnknown {
 			t.Fatalf("unknown parent ACK fabricated: %+v", r)
 		}
 	}
@@ -46,15 +47,15 @@ func TestCompositionLostDeliveryACKKeepsFenceAndNeverResends(t *testing.T) {
 
 func TestCompositionLostDeliveryFinishACKReadsRetainedAcknowledgement(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, port.WorkflowReconnect)
+	f.tick(1, capability.WorkflowReconnect)
 	f.faults.finish = true
 	r, err := deliverOf(f.workflow, testContext, f.plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if progress(t, r, "a").Delivery != port.WorkflowDeliveryAcknowledged {
+	if progress(t, r, "a").Delivery != capability.WorkflowDeliveryAcknowledged {
 		t.Fatalf("durable parent ACK not read: %+v", r)
 	}
 	f.reopen()
@@ -68,14 +69,14 @@ func TestCompositionLostDeliveryFinishACKReadsRetainedAcknowledgement(t *testing
 
 func TestCompositionAuditDuplicateKnownDeliveryACKSendsExactlyOnce(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
-	f.tick(1, port.WorkflowAdmitNew)
+	f.tick(1, capability.WorkflowAdmitNew)
 	f.provider.settle("task-a", "create-a", task.Completed, "A")
-	f.tick(1, port.WorkflowReconnect)
+	f.tick(1, capability.WorkflowReconnect)
 	first, err := deliverOf(f.workflow, testContext, f.plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if progress(t, first, "a").Delivery != port.WorkflowDeliveryAcknowledged {
+	if progress(t, first, "a").Delivery != capability.WorkflowDeliveryAcknowledged {
 		t.Fatalf("first ACK: %+v", first)
 	}
 	op, err := f.journal.Lookup(testContext, "deliver-a")
@@ -91,7 +92,7 @@ func TestCompositionAuditDuplicateKnownDeliveryACKSendsExactlyOnce(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if progress(t, r, "a").Delivery != port.WorkflowDeliveryAcknowledged {
+			if progress(t, r, "a").Delivery != capability.WorkflowDeliveryAcknowledged {
 				t.Fatalf("duplicate projection: %+v", r)
 			}
 			// The actual Task operation replay also returns only retained evidence.
@@ -109,10 +110,10 @@ func TestCompositionAuditDuplicateKnownDeliveryACKSendsExactlyOnce(t *testing.T)
 func TestDeliverOperationReturnsReportResultAndNoResultForInvalidPlan(t *testing.T) {
 	f := newComposition(t, fixturePlan("a"))
 	out, err := f.workflow.Deliver(testContext, app.DeliverCommand{Plan: f.plan})
-	if err != nil || out == nil || out.Report.WorkflowID != f.plan.ID || len(out.Report.Steps) != 1 || out.Report.Steps[0].Delivery == port.WorkflowDeliveryAcknowledged {
+	if err != nil || out == nil || out.Report.WorkflowID != f.plan.ID || len(out.Report.Steps) != 1 || out.Report.Steps[0].Delivery == capability.WorkflowDeliveryAcknowledged {
 		t.Fatalf("Deliver result: %+v, %v", out, err)
 	}
-	if out, err := f.workflow.Deliver(testContext, app.DeliverCommand{}); out != nil || !errors.Is(err, port.ErrWorkflowInvalid) {
+	if out, err := f.workflow.Deliver(testContext, app.DeliverCommand{}); out != nil || !errors.Is(err, wf.ErrWorkflowInvalid) {
 		t.Fatalf("invalid plan: %+v, %v", out, err)
 	}
 }

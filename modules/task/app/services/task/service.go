@@ -5,33 +5,35 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type Service struct {
-	journal     port.Journal
-	authority   port.Authority
-	providers   map[task.Provider]port.Provider
-	delivery    port.Delivery
-	fingerprint port.Fingerprint
-	progress    port.ProgressFactory
-	owned       port.SelectedJournal
+	journal     repo.Journal
+	authority   peer.Authority
+	providers   map[task.Provider]client.Provider
+	delivery    peer.Delivery
+	fingerprint client.Fingerprint
+	progress    client.ProgressFactory
+	owned       repo.SelectedJournal
 	selected    task.AdmissionBinding
 }
 
-func New(j port.Journal, a port.Authority, providers map[task.Provider]port.Provider, d port.Delivery, fingerprint port.Fingerprint, progress port.ProgressFactory) (*Service, error) {
+func New(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
 	if j == nil || a == nil || fingerprint == nil || progress == nil {
 		return nil, task.ErrUnavailable
 	}
-	copy := make(map[task.Provider]port.Provider, len(providers))
+	copy := make(map[task.Provider]client.Provider, len(providers))
 	for k, v := range providers {
 		copy[k] = v
 	}
 	return &Service{journal: j, authority: a, providers: copy, delivery: d, fingerprint: fingerprint, progress: progress}, nil
 }
 
-type ResolveQuery struct{ Selection port.Selection }
+type ResolveQuery struct{ Selection task.Selection }
 type ResolveResult struct {
 	Binding      task.Binding
 	Capabilities task.Capabilities
@@ -152,10 +154,10 @@ func (s *Service) replayWithTarget(ctx context.Context, req mutationCommand, bin
 	}
 	return response(op.Intent, receipt), true, nil
 }
-func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.Intent, before port.Snapshot) (*mutationResult, error) {
+func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot) (*mutationResult, error) {
 	return s.executeWithDispatch(ctx, req, intent, before, "")
 }
-func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before port.Snapshot, expectedDispatchID string) (*mutationResult, error) {
+func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot, expectedDispatchID string) (*mutationResult, error) {
 	if err := s.recheck(ctx, intent.Binding); err != nil {
 		return nil, err
 	}
@@ -239,14 +241,14 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	}
 	var receipt task.Receipt
 	var dispatchErr error
-	if observed, ok := provider.(port.ObservedProvider); ok {
-		if _, enabled := s.journal.(port.EventJournal); enabled {
-			receipt, dispatchErr = observed.DispatchObserved(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
+	if observed, ok := provider.(client.ObservedProvider); ok {
+		if _, enabled := s.journal.(repo.EventJournal); enabled {
+			receipt, dispatchErr = observed.DispatchObserved(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
 		} else {
-			receipt, dispatchErr = provider.Dispatch(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
+			receipt, dispatchErr = provider.Dispatch(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
 		}
 	} else {
-		receipt, dispatchErr = provider.Dispatch(ctx, port.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
+		receipt, dispatchErr = provider.Dispatch(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
 	}
 	// Join in-flight callbacks and seal the operation before reading lineage.
 	// A callback failure remains binding even if the provider ignores it.

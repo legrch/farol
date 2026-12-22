@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	"github.com/legrch/farol/modules/task/domain/task"
 	modelnative "github.com/legrch/farol/modules/task/infra/policy"
@@ -51,16 +51,16 @@ func TestModelsMapsTheCodexSelection(t *testing.T) {
 
 func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
 	resolver := Models(modelPolicy())
-	for name, call := range map[string]func() (port.TaskSourceModelResolution, error){
-		"nil context": func() (port.TaskSourceModelResolution, error) { return resolver.ResolveTaskSourceModel(nil, nil) },
-		"late cancel": func() (port.TaskSourceModelResolution, error) {
+	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
+		"nil context": func() (capability.TaskSourceModelResolution, error) { return resolver.ResolveTaskSourceModel(nil, nil) },
+		"late cancel": func() (capability.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, nil)
 		},
-		"absent owner": func() (port.TaskSourceModelResolution, error) {
+		"absent owner": func() (capability.TaskSourceModelResolution, error) {
 			return Models(nil).ResolveTaskSourceModel(context.Background(), nil)
 		},
 	} {
-		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (port.TaskSourceModelResolution{}) {
+		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
 			t.Fatal(name, got, err)
 		}
 	}

@@ -3,6 +3,7 @@ package process
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -157,6 +158,27 @@ func TestInlineCommandBodiesAreNotRetained(t *testing.T) {
 		result := ProjectAuditCommand(command, identity).excerpt
 		if result.State != "filtered" || result.Text != command {
 			t.Fatalf("ordinary command not retained: %#v", result)
+		}
+	}
+}
+
+// The audit detail as sent and as measured against the entry limit.
+func TestAuditDetailsGoldenBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value AuditDetails
+		want  string
+	}{
+		{"AuditFull", AuditDetails{Command: AuditExcerpt{State: "filtered", Text: "a<b>&c\u2028ж"}, Stdout: AuditExcerpt{State: "withheld", Reason: "entry_limit"}, Stderr: AuditExcerpt{State: "filtered-truncated", Reason: "reason", Text: "text"}}, `{"command":{"state":"filtered","text":"a\u003cb\u003e\u0026c\u2028ж"},"stdout":{"state":"withheld","reason":"entry_limit"},"stderr":{"state":"filtered-truncated","reason":"reason","text":"text"}}`},
+		{"AuditZero", AuditDetails{}, `{"command":{"state":""},"stdout":{"state":""},"stderr":{"state":""}}`},
+	} {
+		got, err := json.Marshal(tc.value)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
+		}
+		var read AuditDetails
+		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
+			t.Error(tc.name, "no longer reads", err)
 		}
 	}
 }

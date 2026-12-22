@@ -12,12 +12,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func reservationOwner(t *testing.T, store port.AdmissionJournal) (*Owner, *Route, task.Intent, task.Task) {
+func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, task.Intent, task.Task) {
 	t.Helper()
 	i, next := filesystemCreate(task.Claude)
 	o, err := New(store, i.TaskID)
@@ -25,7 +25,7 @@ func reservationOwner(t *testing.T, store port.AdmissionJournal) (*Owner, *Route
 		t.Fatal(err)
 	}
 	b := i.Admission
-	r, err := o.Select(port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
+	r, err := o.Select(task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func nativeReservation(i task.Intent) task.NativeReservation {
 func reservationCurrent(t *testing.T, route *Route, want bool) {
 	t.Helper()
 	current := false
-	err := route.WithCurrent(filesystemCtx, func(b *port.CurrentBinding) error { current = b != nil; return nil })
+	err := route.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { current = b != nil; return nil })
 	if current != want || want && err != nil {
 		t.Fatalf("current=%v want=%v err=%v", current, want, err)
 	}
@@ -58,7 +58,7 @@ func reservationReopen(t *testing.T, m *filesystemMemory, binding task.Admission
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := o.Select(port.CurrentBinding{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID})
+	r, err := o.Select(task.CurrentBinding{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestNativeReservationOwnerFreshRepeatAndReload(t *testing.T) {
 	in := nativeReservation(i)
 	before, _ := j.Read(filesystemCtx, i.TaskID)
 	out, err := r.ReserveNative(filesystemCtx, in)
-	if err != nil || out == nil || out.Status != port.Reserved || out.Intent != in {
+	if err != nil || out == nil || out.Status != repo.Reserved || out.Intent != in {
 		t.Fatalf("fresh: %+v %v", out, err)
 	}
 	reservationCurrent(t, r, true)
@@ -80,7 +80,7 @@ func TestNativeReservationOwnerFreshRepeatAndReload(t *testing.T) {
 	}
 	for range 2 {
 		out, err = r.ReserveNative(filesystemCtx, in)
-		if err != nil || out == nil || out.Status != port.Existing || out.Intent != in {
+		if err != nil || out == nil || out.Status != repo.Existing || out.Intent != in {
 			t.Fatalf("repeat: %+v %v", out, err)
 		}
 	}
@@ -90,7 +90,7 @@ func TestNativeReservationOwnerFreshRepeatAndReload(t *testing.T) {
 	r.Fence()
 	_, restored := reservationReopen(t, m, in.Admission)
 	out, err = restored.ReserveNative(filesystemCtx, in)
-	if err != nil || out == nil || out.Status != port.Existing || out.Intent != in {
+	if err != nil || out == nil || out.Status != repo.Existing || out.Intent != in {
 		t.Fatalf("reload: %+v %v", out, err)
 	}
 	reservationCurrent(t, restored, false)
@@ -102,7 +102,7 @@ func TestNativeReservationConcurrentCallsReturnOnePermit(t *testing.T) {
 	j, m := filesystemFixture(t)
 	_, r, i, _ := reservationOwner(t, j)
 	var wg sync.WaitGroup
-	results := make(chan port.ReservationStatus, 8)
+	results := make(chan repo.ReservationStatus, 8)
 	for range 8 {
 		wg.Go(func() {
 			out, err := r.ReserveNative(filesystemCtx, nativeReservation(i))
@@ -118,9 +118,9 @@ func TestNativeReservationConcurrentCallsReturnOnePermit(t *testing.T) {
 	reserved, existing := 0, 0
 	for status := range results {
 		switch status {
-		case port.Reserved:
+		case repo.Reserved:
 			reserved++
-		case port.Existing:
+		case repo.Existing:
 			existing++
 		}
 	}
@@ -179,7 +179,7 @@ func TestNativeReservationPublicationUnknownNeverReturnsPermit(t *testing.T) {
 			reservationCurrent(t, r, false)
 			out, err = r.ReserveNative(filesystemCtx, in)
 			if after {
-				if err != nil || out == nil || out.Status != port.Existing {
+				if err != nil || out == nil || out.Status != repo.Existing {
 					t.Fatalf("retained: %+v %v", out, err)
 				}
 			} else if out != nil || !errors.Is(err, task.ErrUnknown) {
@@ -189,7 +189,7 @@ func TestNativeReservationPublicationUnknownNeverReturnsPermit(t *testing.T) {
 			_, restored := reservationReopen(t, m, in.Admission)
 			out, err = restored.ReserveNative(filesystemCtx, in)
 			if after {
-				if err != nil || out == nil || out.Status != port.Existing {
+				if err != nil || out == nil || out.Status != repo.Existing {
 					t.Fatalf("reload: %+v %v", out, err)
 				}
 			} else if out != nil || err == nil {
@@ -208,7 +208,7 @@ type blockingReservationStore struct {
 	entered, release chan struct{}
 }
 
-func (s *blockingReservationStore) ReserveNative(ctx context.Context, in task.NativeReservation) (*port.ReservationReceipt, error) {
+func (s *blockingReservationStore) ReserveNative(ctx context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
 	close(s.entered)
 	<-s.release
 	return s.Filesystem.ReserveNative(ctx, in)
@@ -233,7 +233,7 @@ func TestNativeReservationFenceDuringPublicationConsumesPermit(t *testing.T) {
 	}
 	reservationCurrent(t, r, false)
 	out, err := r.ReserveNative(filesystemCtx, nativeReservation(i))
-	if err != nil || out == nil || out.Status != port.Existing || m.writes != 2 {
+	if err != nil || out == nil || out.Status != repo.Existing || m.writes != 2 {
 		t.Fatalf("retained: %+v %v writes=%d", out, err, m.writes)
 	}
 }
@@ -260,7 +260,7 @@ func TestNativeReservationOldRecordReloadDoesNotRestoreAdmission(t *testing.T) {
 		ProfileID  string
 		Version    uint8
 		Revision   uint64
-		Tasks      map[string]port.Snapshot
+		Tasks      map[string]repo.Snapshot
 		Operations map[string]legacyOperation
 	}
 	old := legacyImage{image.ProfileID, image.Version, image.Revision, image.Tasks, map[string]legacyOperation{}}
@@ -284,7 +284,7 @@ func TestNativeReservationOldRecordReloadDoesNotRestoreAdmission(t *testing.T) {
 		t.Fatal("missing legacy field published")
 	}
 	// The original in-memory active Owner may still reserve its first invocation.
-	if out, err := original.ReserveNative(filesystemCtx, nativeReservation(i)); err != nil || out == nil || out.Status != port.Reserved {
+	if out, err := original.ReserveNative(filesystemCtx, nativeReservation(i)); err != nil || out == nil || out.Status != repo.Reserved {
 		t.Fatalf("original: %+v %v", out, err)
 	}
 }
@@ -305,7 +305,7 @@ func TestNativeReservationNewEpochCannotReuseOldOperation(t *testing.T) {
 	b := i.Admission
 	b.TaskEpoch++
 	b.TurnID = "next-turn"
-	newRoute, err := o.Select(port.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
+	newRoute, err := o.Select(task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,11 +324,11 @@ func TestNativeReservationNewEpochCannotReuseOldOperation(t *testing.T) {
 	if out, err := newRoute.ReserveNative(filesystemCtx, wrong); out != nil || !errors.Is(err, task.ErrIdentity) {
 		t.Fatalf("old operation relabelled: %+v %v", out, err)
 	}
-	if out, err := original.ReserveNative(filesystemCtx, in); err != nil || out == nil || out.Status != port.Existing {
+	if out, err := original.ReserveNative(filesystemCtx, in); err != nil || out == nil || out.Status != repo.Existing {
 		t.Fatalf("original retained: %+v %v", out, err)
 	}
 	reservationCurrent(t, newRoute, true)
-	if out, err := newRoute.ReserveNative(filesystemCtx, nativeReservation(follow)); err != nil || out == nil || out.Status != port.Reserved {
+	if out, err := newRoute.ReserveNative(filesystemCtx, nativeReservation(follow)); err != nil || out == nil || out.Status != repo.Reserved {
 		t.Fatalf("new invocation: %+v %v", out, err)
 	}
 	if m.writes != 5 {

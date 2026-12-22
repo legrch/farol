@@ -4,15 +4,16 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 )
 
 type Service struct {
-	decoder  port.TaskCurrentSettingsDecoder
-	resolver port.TaskSourceModelResolver
+	decoder  client.TaskCurrentSettingsDecoder
+	resolver capability.TaskSourceModelResolver
 }
 
-func New(decoder port.TaskCurrentSettingsDecoder, resolver port.TaskSourceModelResolver) *Service {
+func New(decoder client.TaskCurrentSettingsDecoder, resolver capability.TaskSourceModelResolver) *Service {
 	return &Service{decoder: decoder, resolver: resolver}
 }
 
@@ -91,7 +92,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 	return result, nil
 }
 
-func derive(f port.TaskCurrentSettingsFacts, now int64, model *port.TaskSourceModelSelection) *CodexSource {
+func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.TaskSourceModelSelection) *CodexSource {
 	r, h := f.NativeHosts.Route, f.NativeHosts.Host
 	if !closed(r, "transport socketPath expectedCodexHome workspaceId projectId projectRoot projectIdentity gitCommonDirectory execution harness computerGeneration hostGeneration approvedAt expiresAt", "observeThreadId observeTurnId writerIdentity") || text(r["transport"]) != "codex-shared-proxy/v1" || !validReference(r) {
 		return nil
@@ -111,7 +112,7 @@ func derive(f port.TaskCurrentSettingsFacts, now int64, model *port.TaskSourceMo
 	if _, ok := timestamp(text(h["verifiedAt"])); !ok {
 		return nil
 	}
-	var w *port.TaskCurrentWorkspace
+	var w *client.TaskCurrentWorkspace
 	for i := range f.Computer.Workspaces {
 		if f.Computer.Workspaces[i].WorkspaceID == text(r["workspaceId"]) {
 			if w != nil {

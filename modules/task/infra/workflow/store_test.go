@@ -5,7 +5,7 @@ package workflow
 import (
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
@@ -15,7 +15,7 @@ func TestHeldIsTheSameFilesystemByIdentityOnly(t *testing.T) {
 	journal := &taskrepo.Profile{Journal: f.store}
 	first, ok := Held(journal)
 	again, _ := Held(journal)
-	if !ok || first != again || first != port.WorkflowStore(Store{f.store}) {
+	if !ok || first != again || first != repo.WorkflowStore(Store{f.store}) {
 		t.Fatal("the same filesystem held twice differs", ok)
 	}
 	other := runtimeNewFixture(t, 1, "task")
@@ -24,7 +24,7 @@ func TestHeldIsTheSameFilesystemByIdentityOnly(t *testing.T) {
 		t.Fatal("another filesystem held as the captured one", ok)
 	}
 	var absent *taskrepo.Filesystem
-	for _, refused := range []port.AdmissionJournal{nil, absent, otherJournal{}} {
+	for _, refused := range []repo.AdmissionJournal{nil, absent, otherJournal{}} {
 		journal.Journal = refused
 		if held, ok := Held(journal); ok || held != nil {
 			t.Fatal("journal without global admission held", held)
@@ -46,4 +46,4 @@ func TestHeldIsTheSameFilesystemByIdentityOnly(t *testing.T) {
 }
 
 // otherJournal admits without being the Task filesystem.
-type otherJournal struct{ port.AdmissionJournal }
+type otherJournal struct{ repo.AdmissionJournal }

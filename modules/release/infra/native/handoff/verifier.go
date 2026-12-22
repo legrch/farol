@@ -23,10 +23,10 @@ type Code string
 func (c Code) Error() string { return string(c) }
 
 // UpdaterUnknown classifies a bare code for the release updater: it is a
-// certain refusal (port.UpdaterClassified).
+// certain refusal (updaterdomain.Classified).
 func (c Code) UpdaterUnknown() bool { return false }
 
-// UpdaterRefusal is the bare code's refusal (port.UpdaterRefusal).
+// UpdaterRefusal is the bare code's refusal (updaterdomain.ClassifiedRefusal).
 func (c Code) UpdaterRefusal() (phase, code string, ok bool) { return "refused", string(c), true }
 
 const (

@@ -3,26 +3,27 @@ package workflow
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
+	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
 // Controls reads the published control facades a lifetime retains as opaque
 // values.
 type Controls struct{}
 
-var _ port.WorkflowControls = Controls{}
+var _ capability.WorkflowControls = Controls{}
 
 func (Controls) Facade(retained any) bool {
 	c, ok := retained.(*control.Contract)
 	return ok && c != nil
 }
 
-func (Controls) Resolve(ctx context.Context, retained any, in port.WorkflowSelection) (*task.Binding, any, error) {
+func (Controls) Resolve(ctx context.Context, retained any, in capability.WorkflowSelection) (*task.Binding, any, error) {
 	c, ok := retained.(*control.Contract)
 	if !ok || c == nil {
-		return nil, nil, port.ErrWorkflowIdentity
+		return nil, nil, wf.ErrWorkflowIdentity
 	}
 	out, err := c.Resolve(ctx, control.ResolveRequest{Selection: selection(in)})
 	if err != nil || out == nil {
@@ -41,7 +42,7 @@ func answered(b control.Binding) task.Binding {
 }
 
 // routed serves Routes from a captured workflow's opaque routes.
-type routed struct{ routes port.WorkflowRoutes }
+type routed struct{ routes capability.WorkflowRoutes }
 
 func (r routed) Selected(ctx context.Context, taskID string) (*control.Contract, error) {
 	return facade(r.routes.Selected(ctx, taskID))
@@ -51,14 +52,14 @@ func (r routed) Original(ctx context.Context, taskID, operationID string) (*cont
 	return facade(r.routes.Original(ctx, taskID, operationID))
 }
 
-func (r routed) Resolve(ctx context.Context, in port.WorkflowSelection) (*control.ResolveResponse, error) {
+func (r routed) Resolve(ctx context.Context, in capability.WorkflowSelection) (*control.ResolveResponse, error) {
 	answer, err := r.routes.Resolve(ctx, in)
 	if err != nil {
 		return nil, err
 	}
 	out, ok := answer.(*control.ResolveResponse)
 	if !ok {
-		return nil, port.ErrWorkflowIdentity
+		return nil, wf.ErrWorkflowIdentity
 	}
 	return out, nil
 }
@@ -69,7 +70,7 @@ func facade(retained any, err error) (*control.Contract, error) {
 	}
 	c, ok := retained.(*control.Contract)
 	if !ok {
-		return nil, port.ErrWorkflowIdentity
+		return nil, wf.ErrWorkflowIdentity
 	}
 	return c, nil
 }

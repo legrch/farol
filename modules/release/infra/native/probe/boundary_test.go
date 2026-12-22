@@ -5,14 +5,13 @@ package probe
 import (
 	"context"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"os"
 	"reflect"
 	"runtime"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestNativeCommandHasOnlyFixedObservationAuthority(t *testing.T) {
@@ -45,7 +44,7 @@ func TestActualFixedPSPortableMechanismOnly(t *testing.T) {
 	// routing, packages, installation or OTA behavior.
 	p := newProbe(os.Getpid(), nativeBoundary{})
 	got, err := p.Observe(context.Background(), time.Now().Add(2*time.Second))
-	if err != nil || got.Presence != port.ProcessPresent || got.Start == "" {
+	if err != nil || got.Presence != client.ProcessPresent || got.Start == "" {
 		t.Fatalf("actual fixed ps: %#v %v", got, err)
 	}
 	if runtime.GOOS == "linux" {

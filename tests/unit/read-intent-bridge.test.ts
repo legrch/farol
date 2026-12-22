@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadIntentBridge } from "../../apps/desktop/bridge/read-intent.ts";
+import {
+  promotionBusy,
+  ReadIntentBridge,
+} from "../../apps/desktop/bridge/read-intent.ts";
 import { buildChatGptReadonlyTaskPrompt } from "../../src/apps/desktop/chatgpt-readonly-task.ts";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import {
@@ -313,6 +316,44 @@ describe("captured read intent transport", () => {
       expect(f.request).toHaveBeenCalledTimes(1);
     },
   );
+  const caught = (run: Promise<unknown>) =>
+    run.then(
+      () => {
+        throw new Error("expected a failure");
+      },
+      (error: unknown) => error,
+    );
+  it("names only a confirmed busy refusal of the promotion", async () => {
+    const f = fixture(refuseBusy);
+    expect(promotionBusy(await caught(f.bridge.promote(input)))).toBe(true);
+    for (const other of [
+      f.bridge.resolve({
+        admission,
+        policy: { defaultHarness: "browser", harnesses: [] },
+        requested: {},
+        profiles: [],
+      }),
+      f.bridge.approveAccount(account),
+      f.bridge.revokeAccount(revoke),
+      f.bridge.withdraw(admission),
+    ]) {
+      const error = await caught(other);
+      expect(error).toMatchObject({ state: "refused", code: busy });
+      expect(promotionBusy(error)).toBe(false);
+    }
+  });
+  it("does not name a busy promotion that Go did not confirm", async () => {
+    expect(promotionBusy(new BridgeError("refused", busy))).toBe(false);
+    expect(promotionBusy({ state: "refused", code: busy })).toBe(false);
+    for (const mutate of [
+      (o: Outcome): Outcome => ({ ...refuseBusy(o), status: "unknown" }),
+      (o: Outcome): Outcome => ({ ...refuseBusy(o), code: "CHAT_CONFLICT" }),
+      (o: Outcome): Outcome => ({ ...refuseBusy(o), requestId: "crossed" }),
+    ]) {
+      const f = fixture(mutate);
+      expect(promotionBusy(await caught(f.bridge.promote(input)))).toBe(false);
+    }
+  });
   it("retains a busy refusal that no correlated reply confirmed", async () => {
     const f = fixture();
     const fault = new BridgeError("refused", busy);

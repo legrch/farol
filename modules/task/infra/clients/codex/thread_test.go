@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/observation"
@@ -410,8 +411,8 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	// neither create provider work nor adopt the external selection into it.
 	i := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: a.binding, Parent: req.Parent}
 	ref := completeRef()
-	j.op = &port.Operation{Intent: i, Lineage: ref, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}}
-	j.snapshot = &port.Snapshot{Task: task.Task{ID: req.TaskID, Binding: a.binding, Parent: req.Parent, Reference: ref, Lifecycle: task.Running, DispatchID: req.OperationID}, Revision: 1}
+	j.op = &repo.Operation{Intent: i, Lineage: ref, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}}
+	j.snapshot = &repo.Snapshot{Task: task.Task{ID: req.TaskID, Binding: a.binding, Parent: req.Parent, Reference: ref, Lifecycle: task.Running, DispatchID: req.OperationID}, Revision: 1}
 	r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -428,7 +429,7 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	_ = c.Close(context.Background())
 	// Reconstruct only the service/facade over the same journal; provider is
 	// already closed and cannot supply this retained result.
-	fresh, err := tasksvc.New(j, a, map[task.Provider]port.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
+	fresh, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +508,7 @@ func TestSelectedPortCarriesEveryPublishedValue(t *testing.T) {
 			}
 			return published, nil
 		})).ReadSelected(context.Background(), include)
-		want := &port.SelectedThread{
+		want := &client.SelectedThread{
 			Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace",
 				Project:    task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"},
 				Writer:     task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/common"},

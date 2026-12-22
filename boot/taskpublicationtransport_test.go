@@ -13,7 +13,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -23,7 +23,7 @@ import (
 
 // taskProfileTestSame reports that the original owner and client are still the
 // retained ones.
-func taskProfileTestSame(p *TaskProfile, id string, owned *profile.RetainedTask, client port.ProfileClient) bool {
+func taskProfileTestSame(p *TaskProfile, id string, owned *profile.RetainedTask, client clientport.ProfileClient) bool {
 	now := p.retained(id).Selected[id]
 	return now != nil && now.Owner == owned.Owner && now.Client == client
 }

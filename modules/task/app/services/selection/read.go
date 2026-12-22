@@ -3,12 +3,14 @@ package selection
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 type ReadQuery struct{ IncludeResult bool }
-type ReadResult struct{ Thread port.SelectedThread }
+type ReadResult struct{ Thread client.SelectedThread }
 
 // Read opens the selection on first use and observes it through the original
 // reader. A nil Service is an unselected read.
@@ -74,8 +76,8 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 }
 
 func (s *Service) initialize(ctx context.Context) {
-	var source port.SelectedSource
-	var selected port.SelectedSelection
+	var source capability.SelectedSource
+	var selected capability.SelectedSelection
 	var err error
 	unattempted := false
 	if ctx.Err() != nil || s.lifetime.Err() != nil || s.profiles == nil || s.scratch == nil {
@@ -86,7 +88,7 @@ func (s *Service) initialize(ctx context.Context) {
 			err = task.ErrUnavailable
 		}
 		if err == nil {
-			var scratch port.SelectedScratch
+			var scratch store.SelectedScratch
 			scratch, err = s.scratch.Open(ctx)
 			if err == nil {
 				selected, err = source.Select(ctx, scratch)

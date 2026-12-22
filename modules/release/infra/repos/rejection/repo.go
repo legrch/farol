@@ -5,15 +5,15 @@ package rejection
 import (
 	"context"
 	"errors"
-	"os"
-	"strconv"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
 	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
+	"os"
+	"strconv"
+	"time"
 )
 
 const filename = "rejected-target.json"
@@ -29,8 +29,8 @@ func (s fingerprint) object() fingerprint {
 	s.links, s.size, s.mtimeSec, s.mtimeNano, s.ctimeSec, s.ctimeNano = 0, 0, 0, 0, 0, 0
 	return s
 }
-func (s fingerprint) identity() port.HelperIdentity {
-	return port.HelperIdentity{Device: strconv.FormatUint(s.device, 10), Inode: strconv.FormatUint(s.inode, 10)}
+func (s fingerprint) identity() release.HelperIdentity {
+	return release.HelperIdentity{Device: strconv.FormatUint(s.device, 10), Inode: strconv.FormatUint(s.inode, 10)}
 }
 func (s fingerprint) directory(private bool) bool {
 	mask := uint32(0o022)
@@ -46,10 +46,10 @@ func canonical(s string) bool {
 	n, err := strconv.ParseUint(s, 10, 64)
 	return err == nil && strconv.FormatUint(n, 10) == s
 }
-func validBinding(b port.JournalDirectory) bool {
+func validBinding(b release.JournalDirectory) bool {
 	return canonical(b.Device) && canonical(b.Inode) && canonical(b.ParentDevice) && canonical(b.ParentInode)
 }
-func record(op release.Operation, identity port.HelperIdentity) codec.RejectedTarget {
+func record(op release.Operation, identity release.HelperIdentity) codec.RejectedTarget {
 	build := func(b release.Build) codec.Build {
 		return codec.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
@@ -60,10 +60,10 @@ func record(op release.Operation, identity port.HelperIdentity) codec.RejectedTa
 type Repository struct{ state *state }
 type state struct {
 	directory               *os.File
-	binding                 port.JournalDirectory
+	binding                 release.JournalDirectory
 	operation               release.Operation
-	admission               port.JournalAdmission
-	gate                    port.StateGate
+	admission               repo.JournalAdmission
+	gate                    release.StateGate
 	original                context.Context
 	until                   time.Time
 	directoryPin, parentPin fingerprint
@@ -78,10 +78,10 @@ type state struct {
 	create  func(int, string, int, uint32) (int, error)
 }
 
-var _ port.HelperTargetRejectionRepository = (*Repository)(nil)
+var _ store.HelperTargetRejectionRepository = (*Repository)(nil)
 
 func failure(code string, internal, uncertain bool, cause error) error {
-	return &port.HelperRecoveryFailure{Code: code, Phase: "refused", Internal: internal, Uncertain: uncertain, Cause: cause}
+	return &release.HelperRecoveryFailure{Code: code, Phase: "refused", Internal: internal, Uncertain: uncertain, Cause: cause}
 }
 func bounded(code string) bool {
 	switch code {
@@ -111,7 +111,7 @@ func classify(err error, possible bool) error {
 	if err == nil {
 		return nil
 	}
-	if f, ok := err.(*port.HelperRecoveryFailure); ok && f != nil && bounded(f.Code) && f.Phase == "refused" {
+	if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil && bounded(f.Code) && f.Phase == "refused" {
 		return failure(f.Code, f.Internal, possible || f.Uncertain, err)
 	}
 	if err == context.Canceled || err == context.DeadlineExceeded {
@@ -126,7 +126,7 @@ func combine(primary, secondary error) error {
 	if secondary == nil {
 		return classify(primary, false)
 	}
-	a, b := classify(primary, false).(*port.HelperRecoveryFailure), classify(secondary, false).(*port.HelperRecoveryFailure)
+	a, b := classify(primary, false).(*release.HelperRecoveryFailure), classify(secondary, false).(*release.HelperRecoveryFailure)
 	return failure(a.Code, a.Internal || b.Internal, a.Uncertain || b.Uncertain, errors.Join(primary, secondary))
 }
 func (s *state) retain(err error) error {
@@ -192,7 +192,7 @@ func (s *state) effective(ctx context.Context, until time.Time) (callContext, fu
 
 // New performs no namespace mutation. The caller retains the SAME original
 // journal admission and borrowed directory through every actual native return.
-func New(ctx context.Context, directory *os.File, binding port.JournalDirectory, operation release.Operation, admission port.JournalAdmission, until time.Time) (repo *Repository, result error) {
+func New(ctx context.Context, directory *os.File, binding release.JournalDirectory, operation release.Operation, admission repo.JournalAdmission, until time.Time) (repo *Repository, result error) {
 	if ctx == nil || directory == nil || admission == nil || until.IsZero() {
 		return nil, failure("input", false, false, nil)
 	}
@@ -200,7 +200,7 @@ func New(ctx context.Context, directory *os.File, binding port.JournalDirectory,
 	if gate == nil || !validBinding(binding) {
 		return nil, failure("input", false, false, nil)
 	}
-	if _, err := codec.EncodeRejectedTarget(record(operation, port.HelperIdentity{Device: "0", Inode: "0"})); err != nil {
+	if _, err := codec.EncodeRejectedTarget(record(operation, release.HelperIdentity{Device: "0", Inode: "0"})); err != nil {
 		return nil, failure("input", false, false, err)
 	}
 	if earlier, ok := ctx.Deadline(); ok && earlier.Before(until) {
@@ -337,7 +337,7 @@ func (s *state) fence(ctx callContext, fd int) error {
 	if err := s.admission.ReverifyJournal(ctx, s.operation, s.binding); err != nil {
 		// Invoked owner failure cannot be used to obtain a fresh admission.
 		internal := true
-		if f, ok := err.(*port.HelperRecoveryFailure); ok && f != nil && f.Phase == "refused" && dependencyCode(f.Code) {
+		if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil && f.Phase == "refused" && dependencyCode(f.Code) {
 			internal = f.Internal
 		} else if err == context.Canceled || err == context.DeadlineExceeded {
 			internal = false

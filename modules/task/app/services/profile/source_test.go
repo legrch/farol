@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -31,7 +31,7 @@ func TestSourceJoinsItsSelectionToTheCurrentParent(t *testing.T) {
 	}
 	f.calls = nil
 	f.authority.resolvedValue = fixtureBinding()
-	if b, err := next.Resolve(ctx, port.Selection{}); err != nil || b != fixtureBinding() || next.Recheck(ctx, b) != nil || next.RecheckParent(ctx, original.original) != nil {
+	if b, err := next.Resolve(ctx, task.Selection{}); err != nil || b != fixtureBinding() || next.Recheck(ctx, b) != nil || next.RecheckParent(ctx, original.original) != nil {
 		t.Fatal(b, err)
 	}
 	if len(f.calls) != 3 || f.calls[2] != "parent" {
@@ -53,22 +53,22 @@ func TestSourceRefusesUnavailableForeignAndBrokenParents(t *testing.T) {
 		}
 	}
 	for name, c := range map[string]struct {
-		change func(*fixture, *port.ProfileChat)
+		change func(*fixture, *peer.ProfileChat)
 		handle string
 		want   error
 	}{
-		"closed":  {func(f *fixture, _ *port.ProfileChat) { f.closed.Store(true) }, "chat", task.ErrUnavailable},
-		"missing": {func(*fixture, *port.ProfileChat) {}, "missing", task.ErrIdentity},
-		"foreign": {func(_ *fixture, c *port.ProfileChat) { c.Binding.TaskID = "other" }, "chat", task.ErrIdentity},
-		"admission": {func(_ *fixture, c *port.ProfileChat) {
-			c.Admission = func() (func(task.Parent) (port.ProfileParent, error), error) { return nil, broken }
+		"closed":  {func(f *fixture, _ *peer.ProfileChat) { f.closed.Store(true) }, "chat", task.ErrUnavailable},
+		"missing": {func(*fixture, *peer.ProfileChat) {}, "missing", task.ErrIdentity},
+		"foreign": {func(_ *fixture, c *peer.ProfileChat) { c.Binding.TaskID = "other" }, "chat", task.ErrIdentity},
+		"admission": {func(_ *fixture, c *peer.ProfileChat) {
+			c.Admission = func() (func(task.Parent) (peer.ProfileParent, error), error) { return nil, broken }
 		}, "chat", task.ErrUnavailable},
-		"peer": {func(_ *fixture, c *port.ProfileChat) {
-			c.Admission = func() (func(task.Parent) (port.ProfileParent, error), error) {
-				return func(task.Parent) (port.ProfileParent, error) { return nil, broken }, nil
+		"peer": {func(_ *fixture, c *peer.ProfileChat) {
+			c.Admission = func() (func(task.Parent) (peer.ProfileParent, error), error) {
+				return func(task.Parent) (peer.ProfileParent, error) { return nil, broken }, nil
 			}
 		}, "chat", broken},
-		"current": {func(f *fixture, _ *port.ProfileChat) { f.parentErr = broken }, "chat", broken},
+		"current": {func(f *fixture, _ *peer.ProfileChat) { f.parentErr = broken }, "chat", broken},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -94,15 +94,15 @@ func TestSameChatTaskAcceptsOnlyTheExactTurnOrALaterOne(t *testing.T) {
 	if !sameChatTask(old, old) || !sameChatTask(old, later) {
 		t.Fatal("original Chat task refused")
 	}
-	for name, change := range map[string]func(*port.ProfileChatBinding){
-		"profile":     func(b *port.ProfileChatBinding) { b.ProfileID = "other" },
-		"generation":  func(b *port.ProfileChatBinding) { b.BackendGeneration = "other" },
-		"owner":       func(b *port.ProfileChatBinding) { b.OwnerID = "other" },
-		"session":     func(b *port.ProfileChatBinding) { b.SessionID = "other" },
-		"task":        func(b *port.ProfileChatBinding) { b.TaskID = "other" },
-		"epoch":       func(b *port.ProfileChatBinding) { b.TaskEpoch++ },
-		"participant": func(b *port.ProfileChatBinding) { b.ParticipantID = "other" },
-		"older":       func(b *port.ProfileChatBinding) { b.TurnGeneration = 1 },
+	for name, change := range map[string]func(*peer.ProfileChatBinding){
+		"profile":     func(b *peer.ProfileChatBinding) { b.ProfileID = "other" },
+		"generation":  func(b *peer.ProfileChatBinding) { b.BackendGeneration = "other" },
+		"owner":       func(b *peer.ProfileChatBinding) { b.OwnerID = "other" },
+		"session":     func(b *peer.ProfileChatBinding) { b.SessionID = "other" },
+		"task":        func(b *peer.ProfileChatBinding) { b.TaskID = "other" },
+		"epoch":       func(b *peer.ProfileChatBinding) { b.TaskEpoch++ },
+		"participant": func(b *peer.ProfileChatBinding) { b.ParticipantID = "other" },
+		"older":       func(b *peer.ProfileChatBinding) { b.TurnGeneration = 1 },
 	} {
 		next := later
 		change(&next)

@@ -4,12 +4,11 @@
 package launcher
 
 import (
-	"io"
-	"os"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	desktopapp "github.com/legrch/farol/modules/release/app/services/desktop"
 	"github.com/legrch/farol/transport/cli"
+	"io"
+	"os"
 )
 
 // Name is the exact first argument that selects the command.
@@ -19,7 +18,7 @@ const Name = "run-desktop-launcher"
 // arguments, the two real standard streams, the diagnostics writer and the
 // policy that accepts a lifetime binding. It has the signature of the native
 // desktop launcher's Run.
-type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(port.DesktopLifetimeBinding, int, int64) bool) int
+type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer, validate func(client.DesktopLifetimeBinding, int, int64) bool) int
 
 // Dependencies are what the command needs from its caller.
 type Dependencies struct {

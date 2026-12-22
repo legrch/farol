@@ -4,17 +4,19 @@ package input
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 const maxInputBytes = 8192
 
-type Service struct{ decoder port.HelperInputDecoder }
+type Service struct{ decoder client.HelperInputDecoder }
 
-func New(decoder port.HelperInputDecoder) *Service { return &Service{decoder: decoder} }
+func New(decoder client.HelperInputDecoder) *Service { return &Service{decoder: decoder} }
 
 // Failure exposes only a stable refusal code, never input or adapter details.
 type Failure struct{ Code string }
@@ -22,10 +24,10 @@ type Failure struct{ Code string }
 func (f *Failure) Error() string { return f.Code }
 
 // UpdaterUnknown classifies the failure for the release updater: only a nil
-// failure is unknown (port.UpdaterClassified).
+// failure is unknown (updaterdomain.Classified).
 func (f *Failure) UpdaterUnknown() bool { return f == nil }
 
-// UpdaterRefusal is the input refusal (port.UpdaterRefusal).
+// UpdaterRefusal is the input refusal (updaterdomain.ClassifiedRefusal).
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	if f == nil {
 		return "", "", false
@@ -33,11 +35,13 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return "refused", f.Code, true
 }
 
+var _ updaterdomain.ClassifiedRefusal = (*Failure)(nil)
+
 // ParseQuery carries the raw helper input frame.
 type ParseQuery struct{ Input []byte }
 
 // ParseResult owns its request values.
-type ParseResult struct{ Request port.HelperRequest }
+type ParseResult struct{ Request release.HelperRequest }
 
 func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, error) {
 	refuse := func(code string) (*ParseResult, error) {
@@ -110,21 +114,21 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 	return &ParseResult{Request: r}, nil
 }
 
-// requests is port.HelperRequestParser over one original service.
+// requests is capability.HelperRequestParser over one original service.
 type requests struct{ service *Service }
 
-var _ port.HelperRequestParser = requests{}
+var _ capability.HelperRequestParser = requests{}
 
 // NewRequests returns the port over a new service.
-func NewRequests(decoder port.HelperInputDecoder) port.HelperRequestParser {
+func NewRequests(decoder client.HelperInputDecoder) capability.HelperRequestParser {
 	return requests{service: New(decoder)}
 }
 
 // Parse returns the zero request beside every refusal.
-func (r requests) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
+func (r requests) Parse(ctx context.Context, input []byte) (release.HelperRequest, error) {
 	result, err := r.service.Parse(ctx, ParseQuery{Input: input})
 	if err != nil {
-		return port.HelperRequest{}, err
+		return release.HelperRequest{}, err
 	}
 	return result.Request, nil
 }
@@ -145,11 +149,11 @@ func hex(s string, size int) bool {
 	return true
 }
 
-func build(b port.HelperBuild) bool {
+func build(b release.HelperBuild) bool {
 	return hex(b.Digest, 64) && text(b.Version, 128) && hex(b.BuildID, 64)
 }
 
-func identity(v port.HelperIdentity) bool { return decimal(v.Device) && decimal(v.Inode) }
+func identity(v release.HelperIdentity) bool { return decimal(v.Device) && decimal(v.Inode) }
 
 func decimal(s string) bool {
 	if len(s) < 1 || len(s) > 30 || (len(s) > 1 && s[0] == '0') {

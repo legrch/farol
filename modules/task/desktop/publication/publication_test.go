@@ -8,11 +8,11 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-func publicationFixture() (wire.TaskCodexSource, port.TaskGrant) {
+func publicationFixture() (wire.TaskCodexSource, peer.TaskGrant) {
 	granted := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	effort := "high"
 	root := wire.TaskSourceRoot{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
@@ -28,7 +28,7 @@ func publicationFixture() (wire.TaskCodexSource, port.TaskGrant) {
 		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
 		VerifiedWorkspaceId: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
 	}
-	grant := port.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []port.TaskGrantWorkspace{
+	grant := peer.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []peer.TaskGrantWorkspace{
 		{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
 	}}
 	return source, grant
@@ -51,7 +51,7 @@ func TestJoinMapsTheWireSourceAndCopiesTheReadPair(t *testing.T) {
 		got.SchemaSHA256 != source.HandoffSchemaSha256 || got.Sandbox != source.Sandbox || got.ApprovalPolicy != source.ApprovalPolicy ||
 		got.ExpiresAt.Sub(got.GrantedAt) != time.Hour || got.HostGeneration != 3 || got.ComputerGeneration != 7 ||
 		got.VerifiedWorkspaceID != "workspace" || got.Access != "write" || got.Followup == nil ||
-		*got.Followup != (port.TaskPublicationFollowup{Kind: source.Followup.Kind, Protocol: source.Followup.Protocol, BaseSchemaSHA256: source.Followup.BaseSchemaSha256, SchemaSHA256: source.Followup.SchemaSha256}) {
+		*got.Followup != (peer.TaskPublicationFollowup{Kind: source.Followup.Kind, Protocol: source.Followup.Protocol, BaseSchemaSHA256: source.Followup.BaseSchemaSha256, SchemaSHA256: source.Followup.SchemaSha256}) {
 		t.Fatalf("joined %+v", got)
 	}
 	source.Effort, source.Followup = nil, nil
@@ -75,17 +75,17 @@ func TestJoinRefusesInvalidWireAndUnjoinedRead(t *testing.T) {
 	unnamed.ProjectId = ""
 	crossed := grant
 	crossed.Generation = 8
-	for name, call := range map[string]func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error){
-		"offset instant": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+	for name, call := range map[string]func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error){
+		"offset instant": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 			return Join(context.Background(), &offset, nil, "profile", grant)
 		},
-		"invalid id": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"invalid id": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 			return Join(context.Background(), &unnamed, nil, "profile", grant)
 		},
-		"owner refusal": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"owner refusal": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 			return Join(context.Background(), &source, &read, "profile", crossed)
 		},
-		"read without source": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+		"read without source": func() (*peer.TaskPublication, *wire.TaskCodexReadSelection, error) {
 			return Join(context.Background(), nil, &read, "profile", grant)
 		},
 	} {

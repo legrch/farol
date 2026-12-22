@@ -7,13 +7,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	app "github.com/legrch/farol/modules/release/app/services/input"
+	release "github.com/legrch/farol/modules/release/domain"
+	native "github.com/legrch/farol/modules/release/infra/native/input"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	app "github.com/legrch/farol/modules/release/app/services/input"
-	native "github.com/legrch/farol/modules/release/infra/native/input"
 )
 
 // These disposable values follow installed-update-helper.ts's producer shape.
@@ -47,7 +46,7 @@ func marshal(t *testing.T, v any) []byte {
 	return raw
 }
 
-func parse(t *testing.T, raw []byte, want string) port.HelperRequest {
+func parse(t *testing.T, raw []byte, want string) release.HelperRequest {
 	t.Helper()
 	r, err := app.NewRequests(native.JSONDecoder{}).Parse(context.Background(), raw)
 	if want == "" {
@@ -57,7 +56,7 @@ func parse(t *testing.T, raw []byte, want string) port.HelperRequest {
 		return r
 	}
 	var failure *app.Failure
-	if !errors.As(err, &failure) || failure.Code != want || err.Error() != want || r != (port.HelperRequest{}) {
+	if !errors.As(err, &failure) || failure.Code != want || err.Error() != want || r != (release.HelperRequest{}) {
 		t.Fatalf("result/error = %+v / %v, want zero / %s", r, err, want)
 	}
 	return r
@@ -334,7 +333,7 @@ func FuzzDecode(f *testing.F) {
 	f.Add(valid)
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		r, err := (native.JSONDecoder{}).Decode(raw)
-		if err != nil && (err.Error() != "input" || r != (port.HelperRequest{})) {
+		if err != nil && (err.Error() != "input" || r != (release.HelperRequest{})) {
 			t.Fatal("decoder disclosed input or returned a partial result")
 		}
 	})

@@ -351,7 +351,8 @@ function nameReports(file, zone, tokens, report) {
     );
 }
 
-const portKinds = new Set(["repo", "store", "peer", "client", "capability"]);
+const portRank = { repo: 0, store: 1, peer: 2, client: 2, capability: 3 };
+const portKinds = new Set(Object.keys(portRank));
 
 function dependencyReports(from, to, specifier, file, report) {
   if (from.layer === "app" && from.capability && to.service)
@@ -363,10 +364,12 @@ function dependencyReports(from, to, specifier, file, report) {
     report("GO_CAPABILITY_IMPORT", file, specifier);
   // The old flat app/port is not a `port` zone, so a ports/<kind> package may
   // still import it until its module has moved.
+  // A kind may name a type of a lower kind, in one direction only.
   if (
     from.port &&
     to.port &&
-    (from.module !== to.module || from.port !== to.port)
+    (from.module !== to.module ||
+      (from.port !== to.port && portRank[from.port] <= portRank[to.port]))
   )
     report("GO_PORT_IMPORT", file, specifier);
   if (

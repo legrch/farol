@@ -5,7 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
 )
@@ -25,7 +26,7 @@ type ProviderOptions struct {
 // NativeHost composes the deferred provider of one selected operation on the
 // turn's route.
 type NativeHost interface {
-	Provider(Selection, string, port.SelectedJournal) (port.Provider, error)
+	Provider(Selection, string, repo.SelectedJournal) (client.Provider, error)
 }
 
 // Deferred is one selected operation and what composition holds to run it.
@@ -55,7 +56,7 @@ func (d *Deferred) Check() error {
 func (d *Deferred) Held() (native, contract any) { return d.Process, d.Computer }
 
 // Native composes the provider over the native host.
-func (d *Deferred) Native(route port.SelectedJournal) (port.Provider, error) {
+func (d *Deferred) Native(route repo.SelectedJournal) (client.Provider, error) {
 	return d.Process.Provider(d.Selection, d.OperationID, route)
 }
 
@@ -79,7 +80,7 @@ type Provider struct {
 	failure   error
 }
 
-var _ port.ObservedProvider = (*Provider)(nil)
+var _ client.ObservedProvider = (*Provider)(nil)
 
 // NewProvider is lazy: it neither qualifies nor admits.
 func NewProvider(o ProviderOptions) (*Provider, error) {
@@ -135,7 +136,7 @@ func (p *Provider) Supports(ctx context.Context, b task.Binding) (task.Capabilit
 	// Computer lease. Missing real native qualification remains unavailable.
 	return p.qualify(ctx, p.selection)
 }
-func (p *Provider) selectHost(ctx context.Context, d port.Dispatch) (host *Host, err error) {
+func (p *Provider) selectHost(ctx context.Context, d client.Dispatch) (host *Host, err error) {
 	defer func() {
 		if recover() != nil {
 			host, err = nil, task.ErrUnknown
@@ -164,16 +165,16 @@ func (p *Provider) selectHost(ctx context.Context, d port.Dispatch) (host *Host,
 		return uint64(n)
 	}})
 }
-func (p *Provider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *Provider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress, nil)
 }
-func (p *Provider) DispatchObserved(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *Provider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if record == nil {
 		return task.Receipt{State: task.Rejected, Code: "CLAUDE_TASK_INVALID"}, nil
 	}
 	return p.dispatch(ctx, d, progress, record)
 }
-func (p *Provider) dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *Provider) dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if progress == nil || d.Intent.OperationID != p.options.OperationID {
 		return task.Receipt{State: task.Rejected, Code: "CLAUDE_TASK_IDENTITY_MISMATCH"}, nil
 	}
@@ -205,12 +206,12 @@ func (p *Provider) dispatch(ctx context.Context, d port.Dispatch, progress func(
 	}
 	return host.Dispatch(ctx, d, progress)
 }
-func (p *Provider) Observe(ctx context.Context, b task.Binding, ref task.Reference) (port.Observation, error) {
+func (p *Provider) Observe(ctx context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
 	p.mu.Lock()
 	host, pending, failure := p.host, p.pending, p.failure
 	p.mu.Unlock()
 	if host == nil || pending || failure != nil {
-		return port.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	return host.Observe(ctx, b, ref)
 }

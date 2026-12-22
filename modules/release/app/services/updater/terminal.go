@@ -1,7 +1,7 @@
 package updater
 
 import (
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
@@ -21,7 +21,7 @@ import (
 // with no error, and an operation ID that is not 32 lowercase hex digits are
 // unknown. An unusable ID is omitted, exactly as Python omits it without a
 // request.
-func terminal(operationID string, result *port.UpdaterResult, err error) updaterdomain.Outcome {
+func terminal(operationID string, result *capability.UpdaterResult, err error) updaterdomain.Outcome {
 	// A refused frame was already sent for this exact operation: its own ID,
 	// phase and code govern, and the outcome reports the same refusal.
 	if r, ok := err.(*refused); ok && r != nil {

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -170,7 +170,7 @@ func TestWorkflowCapacityReservationUnknownBlocksFollowupAndNoIdentityAdoption(t
 	}
 }
 
-var _ port.AdmissionJournal = (*Filesystem)(nil)
+var _ repo.AdmissionJournal = (*Filesystem)(nil)
 
 func TestWorkflowPlanOperationNamespaceRejectsForeignTaskAndWrongAction(t *testing.T) {
 	for _, operation := range []string{"child-create", "child-cancel", "child-deliver"} {

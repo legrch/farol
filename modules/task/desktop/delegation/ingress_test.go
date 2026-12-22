@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/port"
 	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	observationct "github.com/legrch/farol/modules/task/contracts/observation"
@@ -151,10 +150,10 @@ func TestIngressGateRefusesAnotherAdmissionAndObservesOnlyAnActiveOne(t *testing
 }
 
 type delegationTestAdmission struct {
-	current []*port.CurrentBinding
+	current []*task.CurrentBinding
 }
 
-func (a *delegationTestAdmission) WithCurrent(_ context.Context, inspect func(*port.CurrentBinding) error) error {
+func (a *delegationTestAdmission) WithCurrent(_ context.Context, inspect func(*task.CurrentBinding) error) error {
 	if len(a.current) == 0 {
 		return errors.New("owner withdrawn")
 	}
@@ -171,7 +170,7 @@ func TestObserveRechecksTheAdmissionBeforeDisclosing(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := selected.Scope
-	controller, err := admissioncap.New(&delegationTestAdmission{current: []*port.CurrentBinding{&current}}, selected.Scope)
+	controller, err := admissioncap.New(&delegationTestAdmission{current: []*task.CurrentBinding{&current}}, selected.Scope)
 	if err != nil {
 		t.Fatal(err)
 	}
