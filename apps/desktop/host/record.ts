@@ -20,6 +20,8 @@ export type RecordPorts = Readonly<{
   recordReserveMs: number;
   warn: (message: string) => void;
   recordQuitReceipt: (receipt: QuitDrainReceipt) => Promise<void>;
+  /** True once Force Quit claimed the end of this process. */
+  forced: () => boolean;
   /** The owner write: lets the launcher end an exit teardown that hangs. */
   setQuitDrained: (drained: boolean) => void;
   /**
@@ -76,9 +78,13 @@ export function recordQuit(
         }
       }
     }
+    // Force Quit ends like a Force Quit from the Dock: no receipt is started
+    // and the marker stays. A write already under way cannot be withdrawn.
+    if (ports.forced()) return;
     await ports.recordQuitReceipt(receipt);
     ports.setQuitDrained(receipt.drained);
-    if (receipt.drained) {
+    // Read again right before the removal: the receipt write can take a while.
+    if (receipt.drained && !ports.forced()) {
       try {
         const marker = await ports.removeMarker();
         ports.quitTrace()?.record({

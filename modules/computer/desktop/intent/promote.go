@@ -10,7 +10,9 @@ import (
 )
 
 func (a *Adapter) promotion() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	// Concurrent: promotion may wait for Chat's writer, which a browser reply on
+	// this same pipe releases. The owner's effects gate still serializes it.
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatReadIntentPromote
 		if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentPromote", &in) != nil {
 			return desktop.InvalidRequest()

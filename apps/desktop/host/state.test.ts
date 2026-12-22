@@ -21,6 +21,7 @@ describe("quit cells", () => {
     expect(quit.trace.get()).toBeNull();
     expect(quit.tracePhase.get()).toBe("startup");
     expect(quit.drained.get()).toBe(false);
+    expect(quit.menuBar.get()).toBeNull();
   });
 
   it("lets a getter lent before a write see it", () => {

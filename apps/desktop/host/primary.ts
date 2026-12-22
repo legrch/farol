@@ -1,6 +1,7 @@
 import type { Dialog } from "electron";
 import type { DesktopEnvironment } from "../../../src/apps/desktop/desktop-environment";
 import {
+  desktopStartupFailureCode,
   startupNoticeAllowed,
   terminateDesktopStartup,
 } from "../../../src/apps/desktop/desktop-startup-failure";
@@ -20,7 +21,9 @@ import { secondInstanceResultPrefix, type createInstance } from "./instance";
 // retries: a failed primary startup aborts the Go core once, reports once and
 // exits with code 1, and a failed core cleanup replaces the original error with
 // its own classified one. The primary's readiness is checked after startup,
-// never assumed from it.
+// never assumed from it. Once Quit has begun its drain owns the Go core and
+// the exit, so however startup ends then, nothing more is published or
+// reported here; a failure's code only goes to the Quit trace.
 
 type Instance = ReturnType<typeof createInstance>;
 
@@ -42,6 +45,10 @@ export type PrimaryStartupPorts = Readonly<{
   /** Throws when the manual-install proof cannot be written. */
   publishInstallProof: () => void;
   closeStartupSplash: () => void;
+  /** True once Quit's drain claimed this process. */
+  quitting: () => boolean;
+  /** Keeps the code of a failure that Quit keeps off the screen and stderr. */
+  traceStartupFailure: (code: string) => void;
   desktopGoCore: () => { abortStartup(): Promise<unknown> } | null | undefined;
 }>;
 
@@ -67,6 +74,10 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
     ports.primaryStartup.begin(readiness);
     void initialization
       .then(() => {
+        if (ports.quitting()) {
+          ports.closeStartupSplash();
+          return;
+        }
         if (ports.instance().isPrimaryReady()) {
           try {
             ports.publishInstallProof();
@@ -81,11 +92,21 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         );
       })
       .catch(async (error: unknown) => {
+        if (!ports.quitting()) {
+          try {
+            await ports.desktopGoCore()?.abortStartup();
+          } catch {
+            error = new Error("GO_CORE_STARTUP_CLEANUP_UNCONFIRMED");
+          }
+        }
+        // Read before the splash closes: while it is the only window, closing
+        // it asks Electron to quit, which must not silence this failure. A
+        // Quit that began earlier owns the exit, also one during the abort.
+        const quitting = ports.quitting();
         ports.closeStartupSplash();
-        try {
-          await ports.desktopGoCore()?.abortStartup();
-        } catch {
-          error = new Error("GO_CORE_STARTUP_CLEANUP_UNCONFIRMED");
+        if (quitting) {
+          ports.traceStartupFailure(desktopStartupFailureCode(error));
+          return;
         }
         terminateDesktopStartup(error, ports.runtimeEnvironment, {
           write: (message) => process.stderr.write(message),

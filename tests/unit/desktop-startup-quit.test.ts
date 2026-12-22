@@ -1,0 +1,691 @@
+import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startDesktop } from "../../apps/desktop/boot/startup";
+import { DesktopAdmission } from "../../apps/desktop/host/admission";
+import { runPrimaryStartup } from "../../apps/desktop/host/primary";
+import { hostCells } from "../../apps/desktop/host/state";
+import {
+  runMarkerPath,
+  writeRunMarker,
+} from "../../src/apps/desktop/run-marker";
+
+// The real startup steps with the real Quit assembly, over a private state
+// root: a Quit arrives from the menu or the menu bar while one step is in
+// flight. Electron, the owners and the window are fakes; no window is shown and
+// nothing is killed. `native-exit` is a Quit nothing held: Electron would end
+// the process there, with no drain and no receipt.
+
+const host = vi.hoisted(() => {
+  type QuitEvent = { preventDefault(): void };
+  const state = {
+    listeners: [] as ((event: QuitEvent) => void)[],
+    log: [] as string[],
+    userData: "",
+    core: null as null | Promise<unknown>,
+    menuQuit: null as null | (() => void),
+    cleanup: Promise.resolve() as Promise<void>,
+    configuring: Promise.resolve() as Promise<void>,
+  };
+  const app = {
+    on: (event: string, listener: (value: QuitEvent) => void) => {
+      if (event === "before-quit") state.listeners.push(listener);
+    },
+    prependListener: (event: string, listener: (v: QuitEvent) => void) => {
+      if (event === "before-quit") state.listeners.unshift(listener);
+    },
+    once: () => {},
+    quit: () => {
+      let prevented = false;
+      for (const listener of state.listeners)
+        listener({ preventDefault: () => void (prevented = true) });
+      if (!prevented) state.log.push("native-exit");
+    },
+    exit: (code: number) => void state.log.push(`exit:${code}`),
+    whenReady: async () => {},
+    hasSingleInstanceLock: () => true,
+    getPath: () => state.userData,
+    dock: undefined,
+  };
+  return { state, app };
+});
+
+vi.mock("electron", () => {
+  const store = { flushStorageData: () => {}, cookies: { flushStore() {} } };
+  return {
+    app: host.app,
+    screen: { on: () => {} },
+    session: { defaultSession: store, fromPartition: () => store },
+    BrowserWindow: class {},
+    dialog: {},
+  };
+});
+vi.mock("original-fs", async () => ({
+  promises: (await import("node:fs")).promises,
+}));
+vi.mock("../../apps/desktop/update/host", () => ({
+  withInstalledStartupFence: (
+    ...args: [
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+      (update: null, verify: () => Promise<boolean>, lease: object) => unknown,
+    ]
+  ) => args[4](null, async () => true, {}),
+}));
+vi.mock("../../apps/desktop/configuration/service", () => ({
+  createConfigurationService: () => ({
+    initialize: async () => {
+      host.state.log.push("configuration");
+      await host.state.configuring;
+    },
+    snapshot: () => ({
+      status: "ready",
+      settings: {
+        setup: {
+          journey: { dismissed: true, currentStep: "chatgpt" },
+          computer: { verified: null },
+        },
+        general: { openAtLaunch: "home", sidebarDefault: "full" },
+        connectors: { secureMcp: { credential: "absent" } },
+        nativeHosts: { taskRoute: null },
+        computer: { pendingEdit: null },
+      },
+    }),
+    attachComputerAuthority: () => {},
+    attachSettingsDeliveryStore: () => {
+      throw new Error("unused");
+    },
+  }),
+}));
+vi.mock(
+  "../../src/apps/desktop/chatgpt-attachment-staging",
+  async (original) => ({
+    ...(await original<object>()),
+    cleanupChatGptAttachmentStaging: () => {
+      host.state.log.push("staging-cleanup");
+      return host.state.cleanup;
+    },
+  }),
+);
+// Admission after an unclean run reads the saved settings and moves the old
+// history aside; neither is what these cases are about.
+vi.mock("../../src/apps/desktop/product-configuration", async (original) => ({
+  ...(await original<object>()),
+  ProductSettingsStore: class {
+    loadExisting = async () => ({});
+  },
+}));
+vi.mock("../../apps/desktop/recovery/fresh-admission", async (original) => ({
+  ...(await original<object>()),
+  preserveFreshStartHistory: async () => {},
+}));
+vi.mock("../../apps/desktop/core/start", () => ({
+  startGoCore: () => {
+    host.state.log.push("core-starting");
+    return host.state.core;
+  },
+}));
+vi.mock("../../apps/desktop/runtime/endpoint", () => ({
+  openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
+}));
+vi.mock("../../src/apps/desktop/secure-mcp-connector-runtime", () => ({
+  SecureMcpConnectorRuntime: class {
+    constructor() {
+      host.state.log.push("connector-runtime");
+    }
+    isRunning() {
+      return false;
+    }
+  },
+}));
+vi.mock("../../src/apps/desktop/menu-bar", () => ({
+  menuBarIconState: () => "idle",
+  createMenuBar: (actions: { quit: () => void }) => {
+    host.state.menuQuit = actions.quit;
+    return () => void host.state.log.push("dispose-menu-bar");
+  },
+}));
+
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+let root = "";
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "farol-startup-quit-"));
+  host.state.listeners = [];
+  host.state.log = [];
+  host.state.userData = root;
+  host.state.menuQuit = null;
+  host.state.cleanup = Promise.resolve();
+  host.state.configuring = Promise.resolve();
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "Date",
+    ],
+  });
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  // The Quit trace may still be writing its last line.
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+// Lets real filesystem work finish without moving the fake clock.
+async function until(done: () => boolean) {
+  const limit = performance.now() + 4_000;
+  while (!done()) {
+    if (performance.now() > limit)
+      throw new Error(`stuck after: ${host.state.log.join(", ")}`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+const logged = (entry: string) => () => host.state.log.includes(entry);
+const exited = () => host.state.log.some((entry) => entry.startsWith("exit:"));
+const idle = async () => {
+  for (let turn = 0; turn < 20; turn += 1)
+    await new Promise((resolve) => setImmediate(resolve));
+};
+
+function fixture(
+  options: Readonly<{
+    core?: Promise<unknown>;
+    window?: Promise<void>;
+    drift?: Promise<boolean>;
+    /** The local runtime start, which fails by state and still resolves. */
+    runtime?: Promise<"ready" | "failed">;
+    /** The splash is the only window, so closing it quits the app. */
+    splashQuits?: boolean;
+  }> = {},
+) {
+  const { log } = host.state;
+  const coreClose = vi.fn(async () => void log.push("core-close"));
+  const core = {
+    close: coreClose,
+    abortStartup: async () => void log.push("core-abort"),
+    interruptedCommand: async () => false,
+    historyContext: null,
+    shellAvailable: false,
+    connectSettingsStore: () => {},
+    withdraw: async () => {},
+    observeOriginalStop: async () => ({ restricted: false }),
+  };
+  host.state.core = options.core ?? Promise.resolve(core);
+  const cells = hostCells("");
+  const statePaths = () =>
+    new Proxy({} as Record<string, string>, {
+      get: (_, key) => (key === "state" ? root : path.join(root, String(key))),
+    });
+  const base = {
+    cells,
+    directory: root,
+    declarations: {
+      compiledGoCore: {},
+      compiledGoResources: null,
+      compiledGoShell: null,
+    },
+    parts: { announceDrainedQuit: () => false },
+    embeddedBrowserEnabled: () => false,
+    environment: {
+      buildIdentity: { buildId: "build", product: "Farol" },
+      buildEnvironment: "preview",
+      runtimeEnvironment: "preview",
+      runtimeState: {},
+      activeDesktopIdentity: {
+        environment: "preview",
+        chatGptPartition: "chatgpt",
+        runtimePartition: "runtime",
+      },
+      displayProductName: "Farol",
+      statePaths,
+      windowMode: "hidden",
+      demoMode: false,
+      legacySetupTestMode: false,
+      startupDelayMs: 0,
+      isolatedE2EHome: undefined,
+    },
+  };
+  const desktopAdmission = new DesktopAdmission({} as never);
+  const opened =
+    (name: string, work: Promise<unknown> = Promise.resolve()) =>
+    async () => {
+      log.push(name);
+      await work;
+    };
+  const connector = {
+    computerMcpLifecycle: () => ({}),
+    connectorTransportWatch: { current: null },
+    connectorTransportTimer: { current: null },
+    connectorConnection: { close: () => {} },
+    connectorStatusTimer: { current: null },
+    stopAndConfirmComputerMcp: async () => void log.push("connector-stop"),
+    currentConnectionStatus: () => ({ state: "off", label: "Off" }),
+    startConnectorTransportWatch: () => void log.push("transport-watch"),
+    start: () => ({}),
+  };
+  const done = {
+    desktopAdmission,
+    instance: () => ({
+      listenForSecondInstance: () => {},
+      isPrimaryReady: () =>
+        !desktopAdmission.quitInProgress && cells.view.window.get() === null,
+    }),
+    installedUpdates: {
+      resources: () => ({ executable: "app", recheck: async () => {} }),
+      close: async () => void log.push("updater-close"),
+      stopTimer: () => {},
+      initialize: opened("update-check"),
+      quitPreparation: { prepare: async () => ({ status: "skipped" }) },
+    },
+    startupStage: (stage: string) => void log.push(`stage:${stage}`),
+    showStartupSplash: () => {},
+    desktopBrandImage: () => ({}),
+    operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
+    openedOperationsStore: () => undefined,
+    connectorHost: connector,
+    reportOwnedBackendLifecycle: () => {},
+    reportQualificationObservation: () => {},
+    createManagedChatGptRoute: () => ({ dispose: () => {} }),
+    codexHostProcessHomePath: async () => root,
+    contextHost: {
+      routeB: { get: () => null, set: () => {} },
+      initializeCodexContextController: opened("context"),
+      reconcileContextAfterRestart: async () => {},
+      initializeRouteBRuntime: opened("route-b"),
+    },
+    bridge: {
+      saved: { get: () => null, set: () => {} },
+      relay: { get: () => null, set: () => {} },
+      initializeCallerRelay: opened("caller-relay"),
+      initializeSavedChatBridge: opened("saved-bridge"),
+    },
+    modelHost: { syntheticModelTurnHandler: () => {} },
+    chatGptWindowPresentationOption: () => ({}),
+    signInChatGptSurfaceFactory: () => ({}),
+    recordChatGptSignInOutcome: () => {},
+    chatGptSignInBlocked: { current: () => null },
+    applyLayout: () => {},
+    chatGptJournalObservation: () => ({}),
+    liveTaskRegistry: {},
+    initializeLiveTaskState: opened("task-state"),
+    recoverProductAgentExpiry: async () => {},
+    installIpc: () => void log.push("ipc"),
+    installApplicationMenu: () => void log.push("menu"),
+    nativeMenuBarEnabled: () => true,
+    productTasksState: () => ({ tasks: [] }),
+    startRuntime: async () => {
+      log.push("runtime");
+      if (options.runtime) cells.run.state.set(await options.runtime);
+    },
+    ensureWindow: opened("window", options.window),
+    reopenWindow: () => {},
+    reconcileVisibleTestDisplay: () => {},
+    disposeChatGptRoutes: () => {},
+    disposeTaskViews: () => {},
+    stopRuntime: () => {},
+    selectedVisibleTestPlacement: () => ({ bounds: {} }),
+    withdrawDriftedWorkspaceChecksAtLaunch: async () => {
+      log.push("drift");
+      return options.drift ?? false;
+    },
+    configureProduct: async () => ({ ok: true }),
+  };
+  const signals = { ready: vi.fn(), dispose: vi.fn() };
+  const start = () =>
+    startDesktop(base as never, done as never, signals, () => true);
+
+  const dialog = vi.fn();
+  const stderr: string[] = [];
+  const run = () =>
+    runPrimaryStartup({
+      primaryInstanceLock: true,
+      runtimeEnvironment: "preview",
+      process: {
+        argv: ["farol"],
+        env: {},
+        stderr: {
+          write: (text: string) => stderr.push(text) > 0,
+        } as NodeJS.Process["stderr"],
+      },
+      app: host.app,
+      dialog: { showErrorBox: dialog },
+      startupStage: (stage) => void log.push(`stage:${stage}`),
+      traceStartupFailure: (code) =>
+        cells.quit.trace.get()?.record({ stage: "startup-failed", code }),
+      instance: done.instance as never,
+      initialize: start,
+      primaryStartup: {
+        begin: (readiness) => void readiness.catch(() => {}),
+      },
+      publishInstallProof: () => void log.push("install-proof"),
+      closeStartupSplash: () => {
+        if (options.splashQuits) host.app.quit();
+      },
+      quitting: () => desktopAdmission.quitInProgress,
+      desktopGoCore: cells.desk.goCore.get,
+    });
+
+  const receipt = async () =>
+    JSON.parse(await readFile(path.join(root, "last-quit.json"), "utf8"));
+  const marked = () =>
+    stat(runMarkerPath(root)).then(
+      () => true,
+      () => false,
+    );
+  const trace = () => {
+    try {
+      return readFileSync(path.join(root, "quit-trace.jsonl"), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  return {
+    cells,
+    trace,
+    core,
+    coreClose,
+    signals,
+    start,
+    run,
+    receipt,
+    marked,
+    dialog,
+    stderr,
+  };
+}
+
+describe("Quit during startup", () => {
+  it("drains a Quit from the menu while the window load hangs", async () => {
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const started = f.start();
+    await until(logged("window"));
+    host.app.quit();
+    await idle();
+    expect(host.state.log).not.toContain("native-exit");
+    expect(f.coreClose).not.toHaveBeenCalled();
+    // The window load answers inside the preparation budget.
+    window.resolve();
+    await started;
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(f.signals.ready).not.toHaveBeenCalled();
+    expect(host.state.log).not.toContain("update-check");
+    expect(host.state.log).not.toContain("drift");
+  });
+
+  it("closes a Go core that finishes opening during Quit exactly once", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise });
+    f.run();
+    await until(logged("core-starting"));
+    host.app.quit();
+    await idle();
+    expect(host.state.log).not.toContain("native-exit");
+    expect(exited()).toBe(false);
+    core.resolve(f.core);
+    await until(exited);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+    for (const later of [
+      "connector-runtime",
+      "model-endpoint",
+      "window",
+      "update-check",
+      "install-proof",
+      "core-abort",
+      "stage:startup-complete",
+    ])
+      expect(host.state.log).not.toContain(later);
+    expect(f.dialog).not.toHaveBeenCalled();
+    expect(f.stderr).toEqual([]);
+  });
+
+  it("exits unconfirmed within the budget when the step never settles", async () => {
+    const f = fixture({ core: new Promise(() => {}) });
+    f.run();
+    await until(logged("core-starting"));
+    host.app.quit();
+    await vi.advanceTimersByTimeAsync(9_999);
+    await idle();
+    expect(exited()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await until(exited);
+    expect(host.state.log.at(-1)).toBe("exit:0");
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["preparation", "startup"],
+    });
+    expect(await f.marked()).toBe(true);
+  });
+
+  it("does nothing new on a second Quit during the wait", async () => {
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const started = f.start();
+    await until(logged("window"));
+    host.app.quit();
+    await idle();
+    const before = [...host.state.log];
+    host.app.quit();
+    host.state.menuQuit!();
+    await idle();
+    expect(host.state.log).toEqual(before);
+    window.resolve();
+    await started;
+    await until(exited);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(
+      host.state.log.filter((entry) => entry === "updater-close"),
+    ).toHaveLength(1);
+  });
+
+  it("shows no dialog when startup throws after Quit began", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise });
+    f.run();
+    await until(logged("core-starting"));
+    host.app.quit();
+    core.reject(new Error("GO_CORE_FAILURE"));
+    await until(exited);
+    expect(f.dialog).not.toHaveBeenCalled();
+    expect(f.stderr).toEqual([]);
+    expect(host.state.log).not.toContain("exit:1");
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
+  });
+
+  it("resumes nothing when Quit arrives after the window, before startup ends", async () => {
+    const drift = deferred<boolean>();
+    const f = fixture({ drift: drift.promise });
+    const started = f.start();
+    await until(logged("drift"));
+    expect(f.signals.ready).toHaveBeenCalledOnce();
+    host.state.menuQuit!();
+    drift.resolve(true);
+    await started;
+    await until(exited);
+    await idle();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(host.state.log).toContain("dispose-menu-bar");
+    expect(host.state.log).not.toContain("transport-watch");
+    expect(
+      host.state.log.filter((entry) => entry.startsWith("stage:connector-")),
+    ).toEqual([]);
+  });
+
+  it("drains a Quit after startup as it always did", async () => {
+    const f = fixture();
+    await f.start();
+    expect(f.signals.ready).toHaveBeenCalledOnce();
+    expect(host.state.log).toContain("update-check");
+    // The launch resume runs when no Quit arrived.
+    await until(logged("transport-watch"));
+    expect(host.state.log).toContain("stage:connector-resume-skipped");
+    host.app.quit();
+    // Without a step in flight nothing is waited for before collection.
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(host.state.log).toContain("dispose-menu-bar");
+  });
+
+  it("keeps quiet about a step that fails during Quit but traces its code", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise });
+    f.run();
+    await until(logged("core-starting"));
+    host.app.quit();
+    core.reject(new Error("GO_CORE_FAILURE"));
+    await until(exited);
+    await until(() => f.trace().includes('"startup-failed"'));
+    expect(f.trace()).toMatch(
+      /"stage":"startup-failed","code":"GO_CORE_FAILURE"/u,
+    );
+    expect(f.stderr).toEqual([]);
+  });
+
+  it("reports a core failure once when closing the splash quits the app", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise, splashQuits: true });
+    f.run();
+    await until(logged("core-starting"));
+    core.reject(new Error("GO_CORE_FAILURE"));
+    await until(exited);
+    // The failure's exit comes first, ahead of the Quit the splash began.
+    const exits = () =>
+      host.state.log.filter((entry) => entry.startsWith("exit:"));
+    expect(exits()[0]).toBe("exit:1");
+    expect(await f.marked()).toBe(true);
+    await until(() => exits().length === 2);
+    expect(f.stderr).toHaveLength(1);
+    expect(f.stderr[0]).toContain("FAROL_STARTUP_FAILURE:GO_CORE_FAILURE");
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
+  });
+
+  it("keeps the marker when the local runtime start fails during Quit", async () => {
+    const runtime = deferred<"ready" | "failed">();
+    const f = fixture({ runtime: runtime.promise });
+    const started = f.start();
+    await until(logged("runtime"));
+    host.app.quit();
+    await idle();
+    runtime.resolve("failed");
+    await started;
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(host.state.log).not.toContain("window");
+  });
+
+  it("confirms a later Quit after a runtime that failed on a normal start", async () => {
+    const f = fixture({ runtime: Promise.resolve("failed") });
+    await f.start();
+    expect(f.cells.run.state.get()).toBe("failed");
+    expect(host.state.log).toContain("window");
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+  });
+
+  it("waits out a startup cleanup that rejects during Quit, then keeps the marker", async () => {
+    const cleanup = deferred();
+    host.state.cleanup = cleanup.promise;
+    const f = fixture();
+    const started = f.start();
+    await until(logged("staging-cleanup"));
+    host.app.quit();
+    await idle();
+    cleanup.reject(new Error("ATTACHMENT_STAGING_UNSAFE"));
+    await started;
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["attachment-staging"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
+    expect(host.state.log).not.toContain("configuration");
+  });
+
+  it("starts without attachments after a rejecting cleanup and no Quit", async () => {
+    host.state.cleanup = Promise.reject(new Error("ATTACHMENT_STAGING_UNSAFE"));
+    host.state.cleanup.catch(() => {});
+    const f = fixture();
+    await f.start();
+    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
+    expect(f.signals.ready).toHaveBeenCalledOnce();
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["attachment-staging"],
+    });
+  });
+
+  it.each([
+    ["an unclean", true],
+    ["a clean", false],
+  ])(
+    "judges the marker of a Quit during configuration after %s previous run",
+    async (_, unclean) => {
+      // A dead process left its marker: its owners are not proven excluded
+      // until this run's core starts.
+      if (unclean)
+        await writeRunMarker(root, {
+          pid: 2_147_000_000,
+          now: 0,
+          bootTime: null,
+          processStart: null,
+        });
+      const configuring = deferred();
+      host.state.configuring = configuring.promise;
+      const f = fixture();
+      const started = f.start();
+      await until(logged("configuration"));
+      host.app.quit();
+      await idle();
+      configuring.resolve();
+      await started;
+      await until(exited);
+      expect(host.state.log).not.toContain("core-starting");
+      expect(await f.receipt()).toMatchObject({
+        drained: !unclean,
+        unconfirmed: unclean ? ["startup"] : [],
+      });
+      expect(await f.marked()).toBe(unclean);
+    },
+  );
+});

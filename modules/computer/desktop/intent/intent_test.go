@@ -125,7 +125,8 @@ func methodBodies() map[string]any {
 func TestMethodsAreTheSixReadIntentOperations(t *testing.T) {
 	got := make([]string, 0, 6)
 	for name, method := range newFixture().adapter.Methods() {
-		if method.Handle == nil || method.Concurrent || method.AfterReply != nil {
+		// Only promotion waits for another owner, so only it leaves the reader.
+		if method.Handle == nil || method.Concurrent != (name == "chat.readintent.promote") || method.AfterReply != nil {
 			t.Fatal("method shape", name)
 		}
 		got = append(got, name)
