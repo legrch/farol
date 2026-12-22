@@ -74,14 +74,16 @@ func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, p
 		s.poisoned = true
 		return err
 	}
+	// From here the withdrawal has committed. The Stop sentinel alone carries no
+	// classification, so the connector owner would report it as a refusal.
 	if ctx.Err() != nil {
 		s.poisoned = true
-		return stop.ErrStopUnknown
+		return committedUnknown(stop.ErrStopUnknown)
 	}
 	for id := range revoked {
 		if !s.current.Participants[id].Revoked {
 			s.poisoned = true
-			return stop.ErrStopUnknown
+			return committedUnknown(stop.ErrStopUnknown)
 		}
 	}
 	return nil
