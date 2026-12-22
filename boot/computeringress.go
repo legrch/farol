@@ -22,6 +22,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
@@ -50,8 +51,11 @@ type ComputerIngress struct {
 	guard              struct {
 		mu sync.Mutex // the activation fence
 	}
-	root                *publication.Service
-	store               computerIngressStore
+	root *publication.Service
+	// The interface keeps the root joins testable at the native storage
+	// boundary. Public construction still takes the concrete qualified Store;
+	// it cannot select a weaker authority owner.
+	store               accessrepo.Held
 	stopOwner           *connectorsvc.OriginalStopOwner
 	checkOwner          *connectorsvc.ConnectionCheckOwner
 	continuityOwner     *continuitysvc.Service
@@ -205,12 +209,6 @@ func (s *ComputerIngress) preparePublication(ctx context.Context, in wire.Comput
 // have happened.
 func publicationUnknown() error { return fmt.Errorf("COMPUTER_PUBLICATION_UNKNOWN") }
 
-// readIntentPolicy is the preview grant of the read intent owner, which the
-// Chat mutation relay narrows from; temporary until the relay leaves boot.
-func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
-	return intentsvc.Policy(a, ids, desktop.ValidID, workspacect.StoreUnavailable)
-}
-
 // computerIntents builds the root's read intent owner over the root's own
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
@@ -227,6 +225,15 @@ func (s *ComputerIngress) intentRoute(current computerport.CurrentTaskAdmission,
 		return computerport.IntentRoute{}, err
 	}
 	return computerport.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.issuer), Clock: route.clock, Install: func() { s.route = route }}, nil
+}
+
+// relayRoute selects the native route of one Chat attachment.
+func (s *ComputerIngress) relayRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.RelayRoute, error) {
+	route, err := computerRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
+	if err != nil {
+		return nil, err
+	}
+	return &relaydesktop.Route{Contract: route.selectContract, Issuer: route.issuer, Clock: route.clock, Failure: computerFailure}, nil
 }
 
 func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {

@@ -9,9 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/transport/desktop"
 	"io"
@@ -297,18 +297,51 @@ func TestChatComputerWireOwnerObservationDoesNotReplaceOriginalRootReceipt(t *te
 	}
 	in := chatComputerWireInput(h)
 	ctx := context.Background()
-	if _, err = relay.read(ctx, "read-1", in); err != nil {
+	if _, err = relay.Read(ctx, "read-1", in); err != nil {
 		t.Fatal(err)
 	}
-	original := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
+	original, found := relayFixture(relay).Entry(in.HandleId, in.CallId)
+	if !found {
+		t.Fatal("call not recorded")
+	}
 	// Simulate observing a settled owner through a different trusted path. That
 	// fact cannot manufacture the missing original parsed-result receipt in Root.
-	if err = original.call.AcknowledgeReturn(ctx, &conversation.ComputerReturn{Context: original.correlation, CallID: in.CallId, Returned: true}); err != nil {
+	if err = original.Call.Return(ctx); err != nil {
 		t.Fatal(err)
 	}
 	in.CallId = "read-2"
-	if _, err = relay.read(ctx, "read-2", in); err == nil || native.calls != 1 || store.admits != 1 || f.count("request-computer") != 1 {
+	if _, err = relay.Read(ctx, "read-2", in); err == nil || native.calls != 1 || store.admits != 1 || f.count("request-computer") != 1 {
 		t.Fatal("owner observation substituted for exact Root receipt", err, native.calls)
+	}
+}
+
+// Both identities are in the table before Chat records the request, and a
+// return is marked attempted before Chat is asked to resolve it.
+func TestChatComputerWireReservesAndClaimsBeforeChat(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "reserve-chat", chatComputerInput(true))
+	computer, _, _, _ := f.computer(t)
+	relay, err := NewChatComputerIngress(f.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := chatComputerWireInput(h)
+	ctx := context.Background()
+	var reserved, attempted bool
+	f.journal.hook = func() {
+		_, found := relayFixture(relay).Entry(in.HandleId, in.CallId)
+		reserved = found && relayFixture(relay).Turns() == 1
+	}
+	result, err := relay.Read(ctx, "read-1", in)
+	if err != nil || !reserved {
+		t.Fatal("Chat request preceded the reservation", err)
+	}
+	f.journal.hook = func() {
+		entry, found := relayFixture(relay).Entry(in.HandleId, in.CallId)
+		attempted = found && entry.Attempted && !entry.Settled
+	}
+	if err = relay.Return(ctx, result.Receipt); err != nil || !attempted {
+		t.Fatal("Chat resolve preceded the claim", err)
 	}
 }
 
@@ -324,14 +357,14 @@ func TestChatComputerWireReadOutlivesFormerLifetimeCallBudgetAndDropsSettledPayl
 		t.Fatal(err)
 	}
 	for n := range 1500 {
-		relay.calls[chatComputerKey{"settled-handle", fmt.Sprint(n)}] = &chatComputerReturn{settled: true}
+		relayFixture(relay).Settle("settled-handle", fmt.Sprint(n))
 	}
 	p := chatComputerWireConnectRelay(t, f, computer, relay)
 	in := chatComputerWireInput(h)
 	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read-1", chatComputerWireJSON(t, in)), "ChatComputerOutput")
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "returned-1", chatComputerWireJSON(t, result.Receipt)), "Empty")
-	record := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
-	if record == nil || !record.settled || record.call != nil || record.receipt != (wire.ChatComputerReceipt{}) || record.correlation.Binding != h.Binding {
+	record, found := relayFixture(relay).Entry(in.HandleId, in.CallId)
+	if !found || !record.Settled || record.Call != nil || record.Receipt != (computerport.RelayReceipt{}) || record.Correlation.Binding() != relayBinding(h.Binding) {
 		t.Fatal("settled call kept its payload or lost its key", record)
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "returned-again", chatComputerWireJSON(t, result.Receipt)))

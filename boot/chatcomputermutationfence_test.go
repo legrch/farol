@@ -52,7 +52,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 				err    error
 			}
 			done := make(chan result, 1)
-			go func() { output, e := relay.mutate(ctx, "original-write", input, action); done <- result{output, e} }()
+			go func() { output, e := relay.Mutate(ctx, "original-write", input, action); done <- result{output, e} }()
 			select {
 			case <-native.entered:
 			case <-time.After(time.Second):
@@ -65,15 +65,15 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 					close(native.release)
 				}
 			}()
-			if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
+			if _, err = relay.Observe(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
 				t.Fatal("pending observer acquired mutation owner")
 			}
-			if _, err = relay.mutate(ctx, "replacement-op", input, action); err == nil {
+			if _, err = relay.Mutate(ctx, "replacement-op", input, action); err == nil {
 				t.Fatal("duplicate call admitted")
 			}
 			second := input
 			second.CallId = "replacement-call"
-			if _, err = relay.mutate(ctx, "replacement-key", second, action); err == nil {
+			if _, err = relay.Mutate(ctx, "replacement-key", second, action); err == nil {
 				t.Fatal("pending call bypassed with new key")
 			}
 			if cancelOwner {
@@ -93,7 +93,7 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 				if got.err == nil || got.output != nil || native.effects.Load() != 0 {
 					t.Fatal("cancelled owner published/received mutation", got.err)
 				}
-				if _, err = relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
+				if _, err = relay.Observe(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId}); err == nil {
 					t.Fatal("cancelled observer recovered authority")
 				}
 			} else if got.err != nil || got.output == nil || native.effects.Load() != 1 {
@@ -143,15 +143,15 @@ func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testin
 			}
 			input := chatComputerWireInput(h)
 			ctx := context.Background()
-			if output, err := relay.mutate(ctx, "crossed-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "once"}); err == nil || output != nil {
+			if output, err := relay.Mutate(ctx, "crossed-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "once"}); err == nil || output != nil {
 				t.Fatal("crossed native receipt was returned")
 			}
-			observed, err := relay.observeMutation(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})
+			observed, err := relay.Observe(ctx, wire.ChatComputerMutationRead{HandleId: h.ID, CallId: input.CallId})
 			if err != nil || observed.Result.Phase != "outcome_unknown" || observed.Result.Receipt != nil || observed.Result.Failure == nil {
 				t.Fatal("crossed outcome lost", observed, err)
 			}
 			input.CallId = "another-key"
-			if _, err = relay.mutate(ctx, "another-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "no"}); err == nil {
+			if _, err = relay.Mutate(ctx, "another-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "no"}); err == nil {
 				t.Fatal("unknown result allowed next mutation")
 			}
 			if journal.admits != 1 || journal.saves != 1 || store.admits != 1 || f.count("resolve-computer") != 0 {
@@ -178,7 +178,7 @@ func TestChatComputerMutationKnownRefusalIsSeparateFromUnknown(t *testing.T) {
 			}
 			input := chatComputerWireInput(h)
 			ctx := context.Background()
-			output, err := relay.mutate(ctx, "failed-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "once"})
+			output, err := relay.Mutate(ctx, "failed-op", input, mutationct.Write{RelativePath: input.RelativePath, Content: "once"})
 			if unknown {
 				if err == nil || output != nil {
 					t.Fatal("unknown became known refusal")
@@ -187,7 +187,7 @@ func TestChatComputerMutationKnownRefusalIsSeparateFromUnknown(t *testing.T) {
 				if err != nil || output == nil {
 					t.Fatal("known refusal lost exact return", err)
 				}
-				if err = relay.returned(ctx, output.Receipt); err != nil {
+				if err = relay.Return(ctx, output.Receipt); err != nil {
 					t.Fatal(err)
 				}
 			}

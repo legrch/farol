@@ -13,14 +13,17 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutation "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 )
 
 type chatMutationJournal struct {
@@ -154,6 +157,53 @@ func chatMutationContext(t *testing.T, h turndesktop.Handle) conversation.Comput
 	}
 	return *value
 }
+
+// computerWriteIntent selects the write grant of a first attachment.
+const computerWriteIntent = true
+
+// joinedMutation is the composition tests' view of one mutation join.
+type joinedMutation struct {
+	operation *retainedMutation
+	call      *conversation.ComputerCall
+	route     computerport.RelayRoute
+	response  *mutationct.ExecuteResponse
+}
+
+// retainedMutation reads the contract responses of one retained attempt.
+type retainedMutation struct{ actual computerport.RelayOperation }
+
+func (o *retainedMutation) execute(ctx context.Context) (*mutationct.ExecuteResponse, error) {
+	return mutationResponse(o.actual.Execute(ctx))
+}
+
+func (o *retainedMutation) read(ctx context.Context) (*mutationct.ExecuteResponse, error) {
+	return mutationResponse(o.actual.Read(ctx))
+}
+
+func mutationResponse(outcome computerport.RelayOutcome, err error) (*mutationct.ExecuteResponse, error) {
+	answered, _ := outcome.(relaydesktop.Outcome)
+	return answered.Response, err
+}
+
+func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string, write bool) (computerport.RelayRoute, error) {
+	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, write)
+}
+
+func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route computerport.RelayRoute) (*joinedMutation, error) {
+	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
+	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	attempt, recorded, err := s.joins(dependencies).Perform(ctx, turn, relaypeer.NewCorrelation(correlation), request, relaydesktop.NewMutation(input), route)
+	if !recorded {
+		return nil, err
+	}
+	joined := &joinedMutation{call: relaypeer.CallOf(attempt.Call), route: attempt.Route}
+	if attempt.Operation != nil {
+		joined.operation = &retainedMutation{attempt.Operation}
+	}
+	joined.response, _ = mutationResponse(attempt.Outcome, nil)
+	return joined, err
+}
+
 func TestChatComputerMutationWriteAndEditRetainTurnAndSeparateReturn(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "mutable-chat", chatComputerInput(true))
@@ -566,5 +616,35 @@ func TestChatComputerMutationNeedsInitialWriteApproval(t *testing.T) {
 	}
 	if store.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("unapproved write touched Computer")
+	}
+}
+
+// A relayed mutation writes or edits the path its call named. Anything else is
+// refused before Chat records a request or Computer admits one.
+func TestChatComputerRelayedMutationKeepsTheNamedPath(t *testing.T) {
+	hash := strings.Repeat("e", 64)
+	for name, action := range map[string]mutationct.Operation{
+		"removal":       mutationct.Remove{RelativePath: "note.md", ExpectedSHA256: hash},
+		"crossed write": mutationct.Write{RelativePath: "other.md", Content: "no"},
+		"crossed edit":  mutationct.Edit{RelativePath: "other.md", ExpectedSHA256: hash, Edits: []mutationct.TextEdit{{OldText: "a", NewText: "b"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newChatComputerFixture(t)
+			h := f.start(t, "named-path", chatComputerInput(true))
+			ingress, store, read, _ := f.writableComputer(t)
+			deps, journal, native := chatMutationDependencies()
+			relay, err := chatComputerMutationIngress(f.ingress, ingress, deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := relay.Mutate(context.Background(), "named-write", chatComputerWireInput(h), action)
+			var failure *mutationct.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
+				t.Fatal("unnamed mutation accepted", out, err)
+			}
+			if f.count("request-computer") != 0 || store.admits != 0 || journal.admits != 0 || native.calls != 0 || read.calls != 0 || relayFixture(relay).Turns() != 0 {
+				t.Fatal("unnamed mutation reached an owner", store.admits, journal.admits, native.calls)
+			}
+		})
 	}
 }
