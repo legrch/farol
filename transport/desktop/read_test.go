@@ -40,9 +40,15 @@ func (w *readWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.Rea
 	return &w.result, nil
 }
 func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error { return nil }
-func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value []byte) (string, error) {
-	return fmt.Sprintf("%x", sha256.Sum256(value)), nil
+func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+	raw, err := json.Marshal(value)
+	return fmt.Sprintf("%x", sha256.Sum256(raw)), err
 }
+
+// The service finds the policy at run time; a fixture that stops implementing it
+// must stop compiling.
+var _ store.ReadDiagnosticPolicy = (*readWorkspace)(nil)
+
 func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("not used")
 }
