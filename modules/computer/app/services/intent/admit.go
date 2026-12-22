@@ -1,0 +1,134 @@
+package intent
+
+import (
+	"context"
+	"errors"
+	"math"
+	"strconv"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+// AdmitCommand asks for one preview of a fresh Task and Turn. Invalid reports a
+// request the wire refused; Digest is that of the whole request.
+type AdmitCommand struct {
+	OperationID               string
+	Invalid                   bool
+	Publication               connector.Publication
+	SessionID, TaskID, TurnID string
+	WorkspaceIDs              []string
+	Digest                    string
+}
+
+// AdmitResult is the receipt of a committed admission.
+type AdmitResult struct{ Receipt port.IntentReceipt }
+
+// Admit admits one preview: after every refusal that needs no effect it claims
+// the operation, consumes the Task and Turn IDs, admits in Chat, then in the
+// Store, and publishes the route, receipt and ceiling together at the fence it
+// started from. A failure after Chat was asked leaves the outcome unknown and
+// the root closed.
+func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
+	s.deps.Effects.Lock()
+	defer s.deps.Effects.Unlock()
+	if s.chat == nil || s.deps.Root.Retiring() || ctx == nil || ctx.Err() != nil || cmd.Invalid {
+		return nil, s.deps.Unavailable()
+	}
+	s.deps.State.Lock()
+	publication, approval, known := s.deps.Root.Known()
+	duplicate := s.tasks[cmd.TaskID] || s.turns[cmd.TurnID]
+	s.deps.State.Unlock()
+	if !known || publication != cmd.Publication || duplicate {
+		return nil, s.deps.Unavailable()
+	}
+	fence, _ := strconv.ParseUint(cmd.Publication.Fence, 10, 64)
+	revision, _ := strconv.ParseUint(cmd.Publication.StoreRevision, 10, 64)
+	if !s.deps.Root.Inactive(fence) {
+		return nil, s.deps.Unavailable()
+	}
+	policy, err := Policy(approval, cmd.WorkspaceIDs, s.deps.ValidID, s.deps.Unavailable)
+	if err != nil {
+		return nil, err
+	}
+	participantID, err := s.deps.NewID()
+	if err != nil {
+		return nil, err
+	}
+	authorityID, err := s.deps.NewID()
+	if err != nil {
+		return nil, err
+	}
+	// Validate the current native publication and the complete narrowed grant
+	// before the first Chat journal effect. A stale/expired proposal must not
+	// create a stranded live Chat membership. Store.Admit rechecks at commit.
+	before, err := s.deps.Store.Status(ctx)
+	if err != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != approval.Generation {
+		return nil, s.deps.Unavailable()
+	}
+	identity := s.deps.Identity()
+	admission := authority.Admission{Identity: authority.Identity{OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: identity.ComputerID, ComputerGeneration: approval.Generation, Policy: policy}
+	if _, err := authority.Derive(approval, admission, s.deps.Clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.deps.Claim(cmd.OperationID); err != nil {
+		return nil, err
+	}
+	s.deps.State.Lock()
+	s.tasks[cmd.TaskID] = true
+	s.turns[cmd.TurnID] = true
+	s.deps.State.Unlock()
+	// Epoch and generation 1 belong only to a newly recorded Task and Turn. They
+	// are never derived from the Computer generation, a restored ProductTask or
+	// startup metadata.
+	binding := port.IntentBinding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
+	chat := s.chat
+	if s.shared != nil {
+		chat = s.shared
+	}
+	owner, err := chat.Admit(ctx, binding, cmd.Digest)
+	if err != nil || owner == nil || !s.deps.Root.Inactive(fence) || ctx.Err() != nil {
+		s.deps.Root.Poison()
+		return nil, errors.New("CHAT_ADMISSION_UNKNOWN")
+	}
+	// Retain the actual owner before further Computer IO. An uncertain later
+	// boundary remains captured and poisoned; it cannot become a fresh admission.
+	c := &preview{owner: owner, binding: binding, fence: fence}
+	s.captured[cmd.OperationID] = c
+	admitted, err := owner.Current()
+	if err != nil {
+		s.deps.Root.Poison()
+		return nil, err
+	}
+	participant, err := s.deps.Store.Admit(ctx, revision, admission, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	if err != nil || participant == nil || ctx.Err() != nil {
+		s.deps.Root.Poison()
+		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+	}
+	route, err := s.deps.Route(s.deps.Root.Admission(fence, admitted), *participant, approval)
+	if err != nil {
+		s.deps.Root.Poison()
+		return nil, err
+	}
+	after, err := s.deps.Store.Status(ctx)
+	if err != nil || revision == math.MaxUint64 || after.Revision != revision+1 || ctx.Err() != nil {
+		s.deps.Root.Poison()
+		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+	}
+	receipt := port.IntentReceipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
+	// The route and the retained capture are installed with the fence held,
+	// before it activates; a crossed fence installs nothing and is unknown.
+	err = s.deps.Root.Commit(fence, true, func() {
+		route.Install()
+		retained := receipt
+		c.admission = &retained
+		c.issuer, c.clock = route.Issuer, route.Clock
+		c.access, c.activation, c.issue = route.Access, s.deps.Root, s.deps.Issue
+		c.seal = seal{participant: participant.Clone(), approval: approval.Clone()}
+	})
+	if err != nil {
+		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+	}
+	return &AdmitResult{Receipt: receipt}, nil
+}

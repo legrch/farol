@@ -1,0 +1,61 @@
+package conversation
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+)
+
+type digesterFixture struct{ inputs int }
+
+func (d *digesterFixture) Digest([]byte) (string, error) {
+	d.inputs++
+	return "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e", nil
+}
+
+func TestModelCatalogueResolvesTheMappedConfiguration(t *testing.T) {
+	low, standard := "low", "standard"
+	policy := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]port.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
+	profiles := []port.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []port.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: port.RequiredControls{Model: true, Effort: true, Mode: true}}}
+	digests := &digesterFixture{}
+	catalogue, err := NewModelCatalogues(digests).Read(policy, profiles, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := catalogue.Resolve(ModelRequest{Effort: &low, RequestedMode: &standard}, "account")
+	if err != nil || digests.inputs != 1 {
+		t.Fatal(got, err)
+	}
+	selection := Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "controlled-model", Effort: "low", Mode: "standard"}
+	want := ModelCapture{Selection: selection,
+		Resolution: ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: selection, ConfigSHA256: "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e", TranslationID: "configured"},
+		Required:   RequiredControls{Model: true, Effort: true, Mode: true}}
+	if *got != want {
+		t.Fatalf("%+v", got)
+	}
+	harness, model := "other", "other"
+	for name, c := range map[string]struct {
+		request ModelRequest
+		code    modelselection.Code
+	}{
+		"harness": {ModelRequest{Harness: &harness}, modelselection.HarnessMissing},
+		"model":   {ModelRequest{Model: &model}, modelselection.ModelMissing},
+	} {
+		if got, err := catalogue.Resolve(c.request, "account"); got != nil || err == nil || err.Error() != string(c.code) {
+			t.Fatal(name, got, err)
+		}
+	}
+}
+
+func TestModelCatalogueKeepsTheMappingRefusal(t *testing.T) {
+	refused := errors.New("mapping")
+	if got, err := NewModelCatalogues(&digesterFixture{}).Read(port.ModelPolicy{}, nil, refused); got != nil || !errors.Is(err, refused) {
+		t.Fatal(got, err)
+	}
+	var missing *ModelCatalogue
+	if got, err := missing.Resolve(ModelRequest{}, "account"); got != nil || err == nil {
+		t.Fatal(got, err)
+	}
+}

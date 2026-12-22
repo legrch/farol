@@ -31,6 +31,8 @@ type chatComputerJournal struct {
 	revision uint64
 	entries  []chatport.JournalEntry
 	fail     string
+	// hook runs once, inside the next commit.
+	hook func()
 }
 
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s chatport.JournalScope) (*chatport.JournalHead, error) {
@@ -42,6 +44,10 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite)
 	}
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
+	if hook := j.hook; hook != nil {
+		j.hook = nil
+		hook()
+	}
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
@@ -293,7 +299,8 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
-	ingress := withKnown(withClaims(&ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", tasks: make(map[string]bool), turns: make(map[string]bool)}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
+	ingress := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
+	ingress.attachChat(t, f.service)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}

@@ -7,11 +7,11 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
+	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -21,28 +21,28 @@ func (c *accountSendClock) NowMillis() uint64 { return c.now }
 
 // Trusted setup simulates an explicit owner approval. Normal main/UI does not
 // yet capture it; all storage, browser and provider effects are injected here.
-func attachAccountForTest(t *testing.T, computer *ComputerIngress, a wire.ChatComputerAdmissionResponse, wrongScope bool) (*accountapproval.Service, *accountSendClock) {
+func attachAccountForTest(t *testing.T, computer *ComputerIngress, a wire.ChatComputerAdmissionResponse, wrongScope bool) (*conversation.Account, *accountSendClock) {
 	t.Helper()
 	ctx := context.Background()
 	captured, err := computer.capturedRead(a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := captured.binding
-	scope := chatport.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	b := captured.Binding()
+	scope := conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
 	if wrongScope {
 		scope.SessionID = "other-session"
 	}
 	clock := &accountSendClock{now: 1}
-	owner, err := accountapproval.New(scope, &gate.Mutex{}, clock)
+	owner, err := conversation.NewAccount(scope, &gate.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, "explicit-account-approval", 0, chatport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100})
+	grant, err := owner.Approve(ctx, "explicit-account-approval", 0, conversation.AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
-	captured.account = &capturedChatAccount{grant: grant, approvalID: "explicit-account-approval"}
+	intentpeer.FixtureOf(captured.Account()).Install(owner, grant, "explicit-account-approval")
 	return owner, clock
 }
 func accountSendSnapshot() browserport.AccountObservation {
@@ -117,10 +117,10 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				t.Fatal(err)
 			}
 			if variant == "selected-id" {
-				c.account.approvalID = "unapproved"
+				intentpeer.FixtureOf(c.Account()).Select("unapproved")
 			}
 			if variant == "missing-grant" {
-				c.account.grant = nil
+				intentpeer.FixtureOf(c.Account()).Drop()
 			}
 			h, err := computer.promoteRead(ctx, "promote", readIntentPromotion(a))
 			if err != nil {
@@ -146,7 +146,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(ctx, "replacement-approval", 1, chatport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}); err != nil {
+					if _, err := owner.Approve(ctx, "replacement-approval", 1, conversation.AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":

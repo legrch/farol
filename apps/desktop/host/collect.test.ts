@@ -105,6 +105,53 @@ describe("quitCollect", () => {
     clearTimeout(expiry);
   });
 
+  it("keeps every other owner's closer when synchronous teardown throws", async () => {
+    const log: string[] = [];
+    const fail = (name: string) => () => {
+      throw new Error(name);
+    };
+    const closers = quitCollect(
+      ports(log, {
+        takeAgentCheck: () => ({
+          host: { dispose: fail("agent") },
+          client: closeable(log, "agent-client"),
+        }),
+        takeProductAgent: () => ({
+          host: { dispose: fail("product") },
+          client: closeable(log, "product-client"),
+        }),
+        takeRouteB: () => closeable(log, "route-b"),
+        takeRelay: () => closeable(log, "relay"),
+        disposeChatGptRoutes: fail("routes"),
+        disposeRuntimeTaskViews: fail("views"),
+        ownedLocalRuntimes: [[closeable(log, "local"), "local-runtime"]],
+        stopRuntime: fail("stop"),
+      }),
+    )({ deadlineAt: 5_000 });
+    const results = await Promise.allSettled(
+      closers.map((closer) => closer.close()),
+    );
+    expect(log).toEqual([
+      "installed-updater",
+      "agent-client",
+      "product-client",
+      "route-b",
+      "relay",
+      "local",
+    ]);
+    expect(
+      closers
+        .filter((_, index) => results[index]?.status === "rejected")
+        .map((closer) => closer.name),
+    ).toEqual([
+      "agent-check-host",
+      "product-agent-host",
+      "chat-routes",
+      "task-views",
+      "runtime-stop",
+    ]);
+  });
+
   it("closes a saved chat alone before the core and clears its cell", async () => {
     const log: string[] = [];
     const saved = {

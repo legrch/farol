@@ -2,31 +2,31 @@ package boot
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"math"
 	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	chatintent "github.com/legrch/farol/modules/chat/infra/intent"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	continuitysvc "github.com/legrch/farol/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
+	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
+	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -41,8 +41,8 @@ import (
 // The root's four locks are constructed once here and injected into the
 // publication service, which owns the fence, the uncertainty, the retirement,
 // the publication record and the attached renewal they guard (see its lock
-// order). Boot borrows the same instances for the state it still keeps: the
-// consumed Task and Turn IDs, the route and the read intents.
+// order). The read intent service takes the same instances for the previews and
+// consumed Task and Turn IDs; boot borrows them for the route it still keeps.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
@@ -55,18 +55,12 @@ type ComputerIngress struct {
 	stopOwner           *connectorsvc.OriginalStopOwner
 	checkOwner          *connectorsvc.ConnectionCheckOwner
 	continuityOwner     *continuitysvc.Service
-	chat                *chatlifecycle.Service
-	readFacade          *conversation.Facade
-	conversations       *ChatIngress
-	readIntents         map[string]*capturedReadIntent
+	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerport.Workspace
 	clock               computerport.Clock
-	accountClock        chatport.AccountClock
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
-	tasks               map[string]bool
-	turns               map[string]bool
 	route               *ComputerRoute
 	taskCurrentSource   taskpublication.Resolver
 }
@@ -107,7 +101,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	if err != nil {
 		return nil, err
 	}
-	owner.chat, owner.taskCurrentSource = chat, newTaskCurrentSource()
+	owner.taskCurrentSource = newTaskCurrentSource()
+	_, err = owner.intents.Attach(context.Background(), intentsvc.AttachCommand{Chat: intentChat(conversation.New(chat), nil)})
+	if err != nil {
+		return nil, err
+	}
 	return owner, nil
 }
 
@@ -121,8 +119,12 @@ func newOwnerIngress(store *accessrepo.Store, native computerport.Workspace, pee
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	owner := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID, tasks: make(map[string]bool), turns: make(map[string]bool)}
+	owner := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
 	owner.root, err = computerRoot(owner)
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	owner.intents, err = computerIntents(owner)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -202,154 +204,55 @@ func (s *ComputerIngress) preparePublication(ctx context.Context, in wire.Comput
 // publicationUnknown is the outcome of a publication whose Store effect may
 // have happened.
 func publicationUnknown() error { return fmt.Errorf("COMPUTER_PUBLICATION_UNKNOWN") }
-func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
-	s.effects.Lock()
-	defer s.effects.Unlock()
-	if s.chat == nil || s.retiring() || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerAdmissionRequest", in) != nil || !desktop.ValidID(in.SessionId) || !desktop.ValidID(in.TaskId) || !desktop.ValidID(in.TurnId) {
-		return nil, workspacect.StoreUnavailable()
-	}
-	s.mu.Lock()
-	known := s.held(publication.HeldQuery{State: true, Known: true}).Known
-	duplicate := s.tasks[in.TaskId] || s.turns[in.TurnId]
-	s.mu.Unlock()
-	if known == nil || connectordesktop.PublicationToWire(known.Publication) != in.Publication || duplicate {
-		return nil, workspacect.StoreUnavailable()
-	}
-	fence, _ := strconv.ParseUint(in.Publication.Fence, 10, 64)
-	revision, _ := strconv.ParseUint(in.Publication.StoreRevision, 10, 64)
-	if !s.inactive(fence) {
-		return nil, workspacect.StoreUnavailable()
-	}
-	policy, e := readIntentPolicy(known.Approval, in.WorkspaceIds)
-	if e != nil {
-		return nil, e
-	}
-	participantID, e := desktop.NewID()
-	if e != nil {
-		return nil, e
-	}
-	authorityID, e := desktop.NewID()
-	if e != nil {
-		return nil, e
-	}
-	// Validate the current native publication and the complete narrowed grant
-	// before the first Chat journal effect. A stale/expired proposal must not
-	// create a stranded live Chat membership. Store.Admit rechecks at commit.
-	statusBefore, e := s.store.Status(ctx)
-	if e != nil || !statusBefore.ApprovalPresent || statusBefore.Revision != revision || statusBefore.Generation != known.Approval.Generation {
-		return nil, workspacect.StoreUnavailable()
-	}
-	admission := authority.Admission{Identity: authority.Identity{OwnerID: s.ownerID, SessionID: in.SessionId, TaskID: in.TaskId, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: s.computerID, ComputerGeneration: known.Approval.Generation, Policy: policy}
-	if _, e := authority.Derive(known.Approval, admission, (accessrepo.Clock{}).Now()); e != nil {
-		return nil, e
-	}
-	if e := s.claim(operation); e != nil {
-		return nil, e
-	}
-	s.mu.Lock()
-	s.tasks[in.TaskId] = true
-	s.turns[in.TurnId] = true
-	s.mu.Unlock()
-	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, SessionID: in.SessionId, TaskID: in.TaskId, TaskEpoch: 1, ParticipantID: participantID, TurnID: in.TurnId, OperationID: operation, TurnGeneration: 1}
-	// Epoch/generation1 belong ONLY to a newly recorded Task/Turn. They are never
-	// derived from Computer generation, a restored ProductTask or startup metadata.
-	raw, _ := json.Marshal(in)
-	digest := sha256.Sum256(raw)
-	if s.readFacade == nil {
-		s.readFacade = conversation.New(s.chat)
-	}
-	if s.readIntents == nil {
-		s.readIntents = make(map[string]*capturedReadIntent)
-	}
-	handle, e := s.readFacade.AdmitReadIntent(ctx, binding, hex.EncodeToString(digest[:]))
-	if e != nil || handle == nil {
-		s.poison()
-		return nil, fmt.Errorf("CHAT_ADMISSION_UNKNOWN")
-	}
-	if !s.inactive(fence) || ctx.Err() != nil {
-		s.poison()
-		return nil, fmt.Errorf("CHAT_ADMISSION_UNKNOWN")
-	}
-	// Retain the actual owner before further Computer IO. An uncertain later
-	// boundary remains captured and poisoned; it cannot become a fresh admission.
-	captured := &capturedReadIntent{owner: handle, binding: binding, fence: fence}
-	s.readIntents[operation] = captured
-	admitted, e := handle.Current()
-	if e != nil {
-		s.poison()
-		return nil, e
-	}
-	participant, e := s.store.Admit(ctx, revision, admission, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
-	if e != nil || participant == nil || ctx.Err() != nil {
-		s.poison()
-		return nil, fmt.Errorf("COMPUTER_ADMISSION_UNKNOWN")
-	}
-	current, e := admissionpeer.NewChat(admitted)
-	if e != nil {
-		s.poison()
-		return nil, e
-	}
-	guarded := s.admission(fence, current)
-	route, e := computerRoute(s.store, guarded, execution.Ceiling{Participant: *participant, Approval: known.Approval}, s.native, accessrepo.Clock{})
-	if e != nil {
-		s.poison()
-		return nil, e
-	}
-	status, e := s.store.Status(ctx)
-	if e != nil || revision == math.MaxUint64 || status.Revision != revision+1 || ctx.Err() != nil {
-		s.poison()
-		return nil, fmt.Errorf("COMPUTER_ADMISSION_UNKNOWN")
-	}
-	response := wire.ChatComputerAdmissionResponse{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "1", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "1", AdmissionOperationId: operation, StoreRevision: strconv.FormatUint(status.Revision, 10)}
-	// The route and the retained capture are installed with the fence held,
-	// before it activates; a crossed fence installs nothing and is unknown.
-	e = s.commit(fence, true, func() {
-		s.route = route
-		retained := response
-		captured.admission = &retained
-		captured.route = route
-		captured.access, captured.activation = s.store, s
-		captured.seal = execution.Ceiling{Participant: participant.Clone(), Approval: known.Approval.Clone()}
-	})
-	if e != nil {
-		return nil, fmt.Errorf("COMPUTER_ADMISSION_UNKNOWN")
-	}
-	return &response, nil
-}
+
+// readIntentPolicy is the preview grant of the read intent owner, which the
+// Chat mutation relay narrows from; temporary until the relay leaves boot.
 func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
-	hasList, hasRead := false, false
-	for _, capability := range a.Capabilities {
-		hasList = hasList || capability == authority.List
-		hasRead = hasRead || capability == authority.Read
+	return intentsvc.Policy(a, ids, desktop.ValidID, workspacect.StoreUnavailable)
+}
+
+// computerIntents builds the root's read intent owner over the root's own
+// effects and state gates, publication service, claim set and Store.
+func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
+	return intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
+		Store: rootStore{root: root}, Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: browserClock{},
+		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
+}
+
+func (r rootStore) Admit(ctx context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
+	return r.root.store.Admit(ctx, revision, admission, participant)
+}
+
+// intentRoute selects the native route of one admission; Install publishes it
+// inside the admission's commit.
+func (s *ComputerIngress) intentRoute(current computerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computerport.IntentRoute, error) {
+	route, err := computerRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, accessrepo.Clock{})
+	if err != nil {
+		return computerport.IntentRoute{}, err
 	}
-	if !hasList || !hasRead || len(ids) < 1 || len(ids) > 32 {
-		return authority.Policy{}, workspacect.StoreUnavailable()
-	}
-	policy := authority.Policy{FilePolicy: a.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: a.ExpiresAt}
-	selected := make(map[string]bool)
-	for _, id := range ids {
-		if !desktop.ValidID(id) || selected[id] {
-			return authority.Policy{}, workspacect.StoreUnavailable()
-		}
-		selected[id] = true
-		found := false
-		for _, w := range a.Workspaces {
-			if w.WorkspaceID == id {
-				policy.Workspaces = append(policy.Workspaces, authority.Scope{WorkspaceID: id, Root: w.Root, Mode: authority.Subtree, Access: authority.ReadAccess})
-				found = true
-				break
-			}
-		}
-		if !found {
-			return authority.Policy{}, workspacect.StoreUnavailable()
-		}
-	}
-	for _, e := range a.ExcludedPaths {
-		if selected[e.WorkspaceID] {
-			policy.ExcludedPaths = append(policy.ExcludedPaths, e)
-		}
-	}
-	return policy, nil
+	return computerport.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.issuer), Clock: route.clock, Install: func() { s.route = route }}, nil
+}
+
+func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
+	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
+}
+
+// shareChat installs the one Chat facade and turn registry the read intents
+// promote into, before the first admission.
+func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
+	_, err := s.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: intentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+		h := chat.Retain(id, binding, live, beforeSend)
+		return h.ID, h.Binding
+	})})
+	return err
+}
+
+func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerport.IntentCatalogue, error) {
+	return intentpeer.Catalogue(conversation.NewModelCatalogues(chatintent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
+}
+
+func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
+	return intentdesktop.ForOwner(s.intents, connectordesktop.PublicationFromWire, intentCatalogue)
 }
 func (s *ComputerIngress) selectedRoute() (*ComputerRoute, error) {
 	s.mu.Lock()

@@ -94,7 +94,7 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || string(result.Entries) != `["note.md","folder/"]` || native.calls != 1 {
 		t.Fatalf("crossed list: %+v, calls=%d", result, native.calls)
 	}
-	if root.chat != nil || store.admits != 0 || len(root.tasks) != 0 || len(root.turns) != 0 || store.revision != 5 || root.readFacade != nil {
+	if root.reads().Chat() != nil || store.admits != 0 || root.consumed() != 0 || store.revision != 5 || root.reads().Shared() {
 		t.Fatal("Settings fabricated Chat/Task membership or changed authority")
 	}
 }
@@ -265,7 +265,7 @@ func TestSettingsInspectUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || native.calls != 1 {
 		t.Fatalf("crossed list: %+v, calls=%d", result, native.calls)
 	}
-	if root.chat != nil || store.admits != 0 || len(root.tasks) != 0 || len(root.turns) != 0 || store.revision != 5 || root.readFacade != nil {
+	if root.reads().Chat() != nil || store.admits != 0 || root.consumed() != 0 || store.revision != 5 || root.reads().Shared() {
 		t.Fatal("Settings fabricated Chat/Task membership or changed authority")
 	}
 }
