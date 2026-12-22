@@ -117,9 +117,9 @@ func TestServeCarriesEveryFlagIntoTheLaunch(t *testing.T) {
 	code, diagnostics := run(s, shellDescriptor, native(
 		"--owner=o", "--computer=c", "--home=/home", "--store-mode=open", "--startup-mode=normal",
 		"--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed", "--settings-mutations",
-		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp")...)
+		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp", "--state-directory=/state/farol")...)
 	want := testLaunch{Profile: profile.Binding{ProfileID: "p", Root: "/root", Device: 7, Inode: 9}, OwnerID: "o", ComputerID: "c", Home: "/home",
-		StoreMode: "open", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read}
+		StoreMode: "open", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: "/state/farol"}
 	if code != 0 || diagnostics != "" || s.launch == nil || *s.launch != want || s.profile != "p" || !s.native || s.decoded != nil {
 		t.Fatalf("%d %q %+v", code, diagnostics, s.launch)
 	}
@@ -166,6 +166,13 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		"inode":                   {args: asked("--profile-inode=+9")},
 		"rootless with the fd":    {args: []string{"--profile=p", "--shell-support-fd=3"}},
 		"rootless with mutations": {args: []string{"--profile=p", "--settings-mutations"}},
+		"rootless with a state":   {args: []string{"--profile=p", "--state-directory=/state"}},
+		"empty state":             {args: asked("--state-directory=")},
+		"relative state":          {args: asked("--state-directory=state")},
+		"unclean state":           {args: asked("--state-directory=/state/../state")},
+		"trailing slash state":    {args: asked("--state-directory=/state/")},
+		"control in state":        {args: asked("--state-directory=/st\nate")},
+		"repeated state":          {args: asked("--state-directory=/state", "--state-directory=/state")},
 	} {
 		s := &spy{}
 		if c.readRefused {

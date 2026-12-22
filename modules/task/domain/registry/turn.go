@@ -14,8 +14,10 @@ package registry
 // turn is what this run knows of the task's latest page turn. It is never
 // stored.
 type turn struct {
-	epoch                             uint64
-	settled, cancelled, cancelUnknown bool
+	epoch uint64
+	// opened: Open took the turn. A Cancel or an end records an epoch too, and
+	// that opens nothing.
+	opened, settled, cancelled, cancelUnknown bool
 }
 
 // at is the record of the turn at an epoch, a clean one for a newer epoch.
@@ -73,25 +75,26 @@ func (r Registry) Open(id string, epoch uint64) (Registry, error) {
 			return 0, ErrStale
 		}
 		if epoch == e.turn.epoch {
+			e.turn.opened = true
 			return 0, nil
 		}
-		e.turn = turn{epoch: epoch}
+		e.turn = turn{epoch: epoch, opened: true}
 		return e.move(Running), nil
 	})
 }
 
-// Launch puts the admitted turn of an epoch in flight. It writes no lifecycle:
-// that was done before the admission, and a Cancel since may have written its
-// result.
+// Launch puts the admitted turn of an epoch in flight. Only a turn that Open
+// took and that has not ended can be launched, so a flight always has its mark.
+// It writes no lifecycle: that was done before the admission, and a Cancel since
+// may have written its result.
 func (r Registry) Launch(id string, epoch uint64) (Registry, error) {
 	if epoch == 0 {
 		return r, ErrValue
 	}
 	return r.change(id, func(e *entry) (uint64, error) {
-		if epoch < e.turn.epoch {
+		if epoch != e.turn.epoch || !e.turn.opened || e.turn.settled {
 			return 0, ErrStale
 		}
-		e.turn = e.turn.at(epoch)
 		if e.inFlight {
 			return 0, nil
 		}

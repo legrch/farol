@@ -45,6 +45,12 @@ export type CollectPorts = Readonly<{
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   savedBridge: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
+  /** No task turn is admitted from this call on. */
+  stopTaskAdmission: () => void;
+  /** Waits for the admitted turns' ends and the live tasks' saves, then takes
+   * no more; see task/persist. */
+  closeTaskSaves: (deadlineAt: number) => Promise<void>;
+  taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
   connectorStartCancellation: () => { abort(): void } | null;
@@ -98,6 +104,9 @@ export function quitCollect(
         closers.push({ name, close: () => Promise.reject(failure) });
       }
     };
+    // Before any owner is touched, so that nothing is admitted behind the
+    // wait for the admitted turns.
+    step("task-admission", ports.stopTaskAdmission);
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
       // Tracked like every other discard; the closer below reports a failure.
@@ -189,6 +198,21 @@ export function quitCollect(
         close: () => savedChat.close(),
       };
     }
+    // The routes are disposed and Route B is closed below, which starts the end
+    // of its turns; the wait is for their own reports and the saves those
+    // queue. When the live tasks move to Go, `task.registry.drain` takes the
+    // saves' part, ahead of the core's close as here. The one budget leaves
+    // the core time to close behind a turn or a save that never ends.
+    const taskSaves: OwnedCloser = {
+      name: "live-task-saves",
+      close: () =>
+        ports.closeTaskSaves(
+          Math.min(
+            context.deadlineAt,
+            ports.now() + ports.taskSaveQuitBudgetMs,
+          ),
+        ),
+    };
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
@@ -202,6 +226,7 @@ export function quitCollect(
           : null,
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
+        taskSaves,
       ),
     );
     const model = ports.takeModelLifecycle();

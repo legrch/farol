@@ -191,6 +191,15 @@ describe("nativeArguments and startupArguments", () => {
     ).toEqual(["--host-lifetime", "host", "--child-launch", "child"]);
   });
 
+  it("names the live task directory only when it is given", () => {
+    expect(
+      startupArguments(launch({ stateDirectory: "/profile/state" }), undefined),
+    ).toEqual(["--state-directory", "/profile/state"]);
+    expect(
+      startupArguments(launch({ settingsMutations: true }), undefined),
+    ).toEqual(["--settings-mutations"]);
+  });
+
   it("adds optional flags only when they were requested", () => {
     expect(startupArguments(undefined, undefined)).toEqual([]);
     expect(startupArguments(launch(), undefined)).toEqual([]);

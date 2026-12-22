@@ -19,6 +19,7 @@ import { PrivateProviderTurnJournal } from "../apps/desktop/provider/journal";
 import { createCodexContextController } from "../apps/desktop/provider/context";
 import type { ContextBinding } from "../src/modules/chat/domain/context-continuity";
 import { CHATGPT_MODEL_ID } from "../src/pkg/model-route/contract";
+import { localOwner } from "../apps/desktop/provider/local";
 
 function argument(name: string): string | null {
   const index = process.argv.indexOf(name);
@@ -207,8 +208,10 @@ const provider = await startCodexChatGptProvider({
   token,
   conversation,
   compaction: context.continuity,
-  turns: new PrivateProviderTurnJournal({
-    root: path.join(scratch, "provider-turns"),
+  owner: localOwner({
+    journal: new PrivateProviderTurnJournal({
+      root: path.join(scratch, "provider-turns"),
+    }),
   }),
 });
 let client: Awaited<ReturnType<typeof launchCodexAppServer>> | null = null;
