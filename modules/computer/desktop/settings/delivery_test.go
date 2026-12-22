@@ -30,6 +30,8 @@ type routeStore struct {
 	reads, saves int
 	seen         []time.Time
 	lost         error
+	// refuse answers that one save as not written.
+	refuse int
 }
 
 func (s *routeStore) Load(ctx context.Context) (delivery.Snapshot, error) {
@@ -45,6 +47,9 @@ func (s *routeStore) Load(ctx context.Context) (delivery.Snapshot, error) {
 }
 func (s *routeStore) CompareAndSet(_ context.Context, c delivery.Change) (delivery.SaveResult, error) {
 	s.saves++
+	if s.saves == s.refuse {
+		return delivery.SaveResult{Publication: delivery.NotWritten}, nil
+	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
@@ -53,14 +58,22 @@ func (s *routeStore) CompareAndSet(_ context.Context, c delivery.Change) (delive
 }
 
 type routeOutcomes struct {
-	store    *routeStore
-	phase    string
-	requests []delivery.EditRequest
+	store *routeStore
+	phase string
+	// published overrides the durable publication of each outcome.
+	published string
+	requests  []delivery.EditRequest
 }
 
 func (o *routeOutcomes) result() *delivery.Response {
 	p := o.store.value.Pending
 	out := &delivery.Response{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: o.phase, Publication: "durable"}
+	if o.published != "" {
+		out.Publication = o.published
+	}
+	if o.phase == "outcome_unknown" {
+		out.Failure = &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+	}
 	if o.phase == "completed" {
 		before := p.BeforeSHA256
 		out.Receipt = &delivery.EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
@@ -226,5 +239,33 @@ func TestDeliveryMethodsRefuseBeforeAnyEffect(t *testing.T) {
 	ack, _ := json.Marshal(bodies["computer.settings.delivery.ack"](soon))
 	if got := call("computer.settings.delivery.ack", "call", ack); got != "refused settings_delivery_invalid" {
 		t.Fatal(got)
+	}
+}
+
+// The edit already ran when the verification invalidation is refused, so the
+// host must not read the Apply as never dispatched.
+func TestDeliveryRoutesReportAFailureAfterDispatchAsUnknown(t *testing.T) {
+	for _, step := range []struct {
+		refuse, dispatched int
+		status             string
+	}{{1, 0, "refused"}, {2, 1, "unknown"}} {
+		a, store, outcomes, in := deliveryRoute(t)
+		store.refuse, outcomes.phase, outcomes.published = step.refuse, "outcome_unknown", "memory_only"
+		raw, _ := json.Marshal(in)
+		apply := func() *desktop.Outcome {
+			t.Helper()
+			out, err := a.Methods()["computer.settings.delivery.apply"].Handle(context.Background(), desktop.Request{OperationID: routeOperation, Body: raw})
+			if err != nil || out.Data != nil || len(outcomes.requests) != step.dispatched || (store.value.Pending != nil) != (step.dispatched == 1) || store.saves != step.refuse {
+				t.Fatalf("%+v %v saves %d", out, err, store.saves)
+			}
+			return out
+		}
+		if out := apply(); out.Status != step.status || out.Code != "settings_delivery_not_written" {
+			t.Fatalf("%+v", out)
+		}
+		// A repeat never dispatches again.
+		if out := apply(); out.Status != "refused" || out.Code != "settings_delivery_attempt_consumed" {
+			t.Fatalf("%+v", out)
+		}
 	}
 }

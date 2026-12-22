@@ -77,6 +77,13 @@ type AcknowledgeResult struct{}
 type FreezeForRetirementCommand struct{}
 type FreezeForRetirementResult struct{}
 
+// Unsettled is an Apply that failed after its pending publication was saved: the
+// edit may have run, so whatever the cause it is never a refusal.
+type Unsettled struct{ cause error }
+
+func (e *Unsettled) Error() string { return e.cause.Error() }
+func (e *Unsettled) Unwrap() error { return e.cause }
+
 // Apply saves the pending publication, dispatches its edit once and offers the
 // outcome.
 func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
@@ -105,11 +112,11 @@ func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, e
 		return nil, err
 	}
 	if _, err = d.service.Execute(ctx, permit); err != nil {
-		return nil, err
+		return nil, &Unsettled{cause: err}
 	}
 	offer, err := d.offer(ctx, permit.Binding())
 	if err != nil {
-		return nil, err
+		return nil, &Unsettled{cause: err}
 	}
 	return &ApplyResult{Offer: offer}, nil
 }
@@ -202,6 +209,8 @@ func (d *Delivery) initialize(ctx context.Context) error {
 	return nil
 }
 
+// offer registers one receipt ID per pending before the outcome crosses the wire,
+// so the Outcomes port answers only what the wire can carry.
 func (d *Delivery) offer(ctx context.Context, pending Pending) (Offer, error) {
 	receipt, err := d.service.Offer(ctx, pending)
 	if errors.Is(err, ErrNotReady) {

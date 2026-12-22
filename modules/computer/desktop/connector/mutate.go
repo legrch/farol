@@ -125,16 +125,16 @@ func mutationOutcome(value *wire.ComputerConnectorMutationResponse, err error) (
 		if errors.As(err, &unsettled) {
 			return &desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, nil
 		}
-		return MutationOutcome(nil, err)
+		return classifiedOutcome(nil, err)
 	}
 	return desktop.Result(value, nil)
 }
 
-// MutationOutcome maps one Settings or connector mutation result or error to
+// classifiedOutcome maps one connector mutation result or error to
 // its outcome. A mutation, workspace or authority failure keeps its code and
 // is refused, except an unknown mutation outcome; any other error is
 // returned unchanged.
-func MutationOutcome(value any, err error) (*desktop.Outcome, error) {
+func classifiedOutcome(value any, err error) (*desktop.Outcome, error) {
 	if err == nil {
 		return desktop.Result(value, nil)
 	}

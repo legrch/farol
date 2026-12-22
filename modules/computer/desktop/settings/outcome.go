@@ -23,7 +23,9 @@ func deliveryOutcome(shape string, value any, err error) (*desktop.Outcome, erro
 				break
 			}
 		}
+		var unsettled *delivery.Unsettled
 		switch {
+		case errors.As(err, &unsettled):
 		case errors.Is(err, delivery.ErrInvalid), errors.Is(err, delivery.ErrConflict), errors.Is(err, delivery.ErrConsumed), errors.Is(err, delivery.ErrNotWritten), errors.Is(err, delivery.ErrCapacity):
 			status = "refused"
 		}

@@ -12,7 +12,8 @@ import (
 )
 
 // Mutation is the desktop routes of the Settings mutation owner: its one edit
-// and its read-only observation.
+// and its read-only observation. Production serves neither: it edits through
+// Delivery, which saves the pending publication first.
 type Mutation struct {
 	Edit func(context.Context, string, wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error)
 	Read func(context.Context, wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error)
