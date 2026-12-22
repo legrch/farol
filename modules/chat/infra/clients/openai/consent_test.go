@@ -18,6 +18,7 @@ import (
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/infra/clients/openai"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
@@ -206,7 +207,7 @@ func newComposed(t *testing.T) *composed {
 	f.binding = inference.Binding{OperationID: "controlled-operation", ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: scope.OwnerID, SessionID: scope.SessionID, Selection: selection, Context: inference.ContextSelection{CheckpointID: "controlled-context", InputHash: hash, EstimatedTokens: 40, TokenLimit: 1000}, DeadlineMillis: now + 30000}
 	f.credentials = &compositionCredentials{value: inference.Credential{Account: selection.Account, AccessToken: "synthetic-composition-credential", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: now + 60000, Generation: 1}}
 	f.http = &controlledHTTP{body: summaryStream, status: 200, t: t}
-	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +428,7 @@ func composedCredentialManager(t *testing.T, f *composed) (*inferencesvc.Credent
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +568,7 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				}
 				c := &preflightCredentials{InferenceCredentials: credentials}
 				l := &preflightLedger{compositionLedger: f.ledger}
-				service, err := inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+				service, err := inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 				if err != nil {
 					t.Fatal(err)
 				}

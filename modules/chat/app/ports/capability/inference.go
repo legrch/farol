@@ -13,6 +13,7 @@ type InferenceOptions struct {
 	Clock       client.InferenceClock
 	Deadline    client.InferenceDeadline
 	Digester    client.IntentDigester
+	Intents     client.InferenceIntents
 	Credentials client.InferenceCredentials
 	Transport   client.InferenceTransport
 	Authority   client.InferenceAuthority

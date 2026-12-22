@@ -42,3 +42,10 @@ type InferenceAuthority interface {
 type InferencePublication interface {
 	Publish(inference.Binding, inference.Outcome) error
 }
+
+// InferenceIntents writes the bytes of one reservation intent: the original
+// binding together with the exact request. Their digest is what the ledger
+// holds, so one operation always has the same bytes.
+type InferenceIntents interface {
+	Intent(inference.Binding, inference.Dispatch) ([]byte, error)
+}

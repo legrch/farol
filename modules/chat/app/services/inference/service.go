@@ -4,7 +4,6 @@ package inference
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"unicode/utf8"
 
@@ -18,7 +17,7 @@ import (
 type Service struct{ options capability.InferenceOptions }
 
 func New(o capability.InferenceOptions) (*Service, error) {
-	if o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Credentials == nil || o.Transport == nil || o.Authority == nil || o.Ledger == nil || o.Publication == nil {
+	if o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Intents == nil || o.Credentials == nil || o.Transport == nil || o.Authority == nil || o.Ledger == nil || o.Publication == nil {
 		return nil, domaininference.Invalid
 	}
 	return &Service{options: o}, nil
@@ -139,10 +138,7 @@ func (s *Service) infer(ctx context.Context, b domaininference.Binding, input []
 	if s.options.Transport.Preflight(preflight) != nil {
 		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}
-	raw, err := json.Marshal(struct {
-		Binding domaininference.Binding
-		Request domaininference.Dispatch
-	}{b, r})
+	raw, err := s.options.Intents.Intent(b, r)
 	if err != nil {
 		return domaininference.Outcome{State: domaininference.NotSent, Code: domaininference.Invalid}
 	}

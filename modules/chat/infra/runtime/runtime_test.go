@@ -366,7 +366,7 @@ func newFixture(t *testing.T) *fixture {
 	f.authority = authority
 	f.credentials.value = inference.Credential{Account: account, AccessToken: "synthetic-composition-credential", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: now + 60000, Generation: 1}
 	f.publication = &publication{source: f.source}
-	f.runtime, err = runtime.New(runtime.Options{Source: f.source, Account: authority, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: &http.Client{Transport: f.writer}, Inference: inferencesvc.Owners{}})
+	f.runtime, err = runtime.New(runtime.Options{Source: f.source, Account: authority, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: &http.Client{Transport: f.writer}, Inference: inferencesvc.Owners{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -707,7 +707,7 @@ func TestRuntimeConcurrentOriginalOperationUsesOneOwningJournalReservation(t *te
 func TestRuntimeRetainsOriginalExplicitHTTPWriter(t *testing.T) {
 	f := newFixture(t)
 	client := &http.Client{Transport: f.writer}
-	options := runtime.Options{Source: f.source, Account: f.authority, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: client, Inference: inferencesvc.Owners{}}
+	options := runtime.Options{Source: f.source, Account: f.authority, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: client, Inference: inferencesvc.Owners{}}
 	actual, err := runtime.New(options)
 	if err != nil {
 		t.Fatal(err)
@@ -725,7 +725,11 @@ func TestRuntimeRetainsOriginalExplicitHTTPWriter(t *testing.T) {
 	if _, err = runtime.New(options); !errors.Is(err, inference.Invalid) {
 		t.Fatal("missing physical writer accepted")
 	}
-	options.HTTP, options.Inference = client, nil
+	options.HTTP, options.Intents = client, nil
+	if _, err = runtime.New(options); !errors.Is(err, inference.Invalid) {
+		t.Fatal("missing intent encoding accepted")
+	}
+	options.Intents, options.Inference = codec.Inference{}, nil
 	if _, err = runtime.New(options); !errors.Is(err, inference.Invalid) {
 		t.Fatal("missing inference owner accepted")
 	}
@@ -762,7 +766,7 @@ func TestRuntimeAccountThenSourceMatchesConcurrentBrowserGuardOrder(t *testing.T
 	// under the original account guard. The existing Browser peer acquires
 	// account then Chat. TryLock observes a cycle without hanging or native IO.
 	topology := &lockTopology{attempts: make(chan string, 64), source: f.source, authority: f.authority}
-	actual, err := runtime.New(runtime.Options{Source: topologySource{topology}, Account: topologyAccount{topology}, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: &http.Client{Transport: f.writer}, Inference: inferencesvc.Owners{}})
+	actual, err := runtime.New(runtime.Options{Source: topologySource{topology}, Account: topologyAccount{topology}, Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Intents: codec.Inference{}, Ledger: f.ledger, Credentials: f.credentials, Publication: f.publication, HTTP: &http.Client{Transport: f.writer}, Inference: inferencesvc.Owners{}})
 	if err != nil {
 		t.Fatal(err)
 	}
