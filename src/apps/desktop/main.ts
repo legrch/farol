@@ -75,6 +75,7 @@ import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
 import { quitCollect } from "../../../apps/desktop/host/collect";
+import { quitCells } from "../../../apps/desktop/host/state";
 import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
 import {
   connectorAppBindingCurrent,
@@ -288,11 +289,7 @@ import {
   type GracefulQuitSignals,
 } from "./quit-signal";
 import { writeQuitReceipt } from "./quit-receipt-store";
-import {
-  createQuitTrace,
-  type QuitTrace,
-  type QuitTracePhase,
-} from "../../../apps/desktop/quit/trace";
+import { createQuitTrace } from "../../../apps/desktop/quit/trace";
 import {
   QUIT_PANEL_SIZE,
   createQuitProgressWindow,
@@ -1313,12 +1310,7 @@ const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
 // nothing and no test loads it. The bytes still come from the shared
 // `quit-receipt.ts` contract, so writer and reader cannot disagree about a
 // field the way they once did about `at`.
-// Diagnostic only: the last stage a Quit reached, never authority.
-let quitTrace: QuitTrace | null = null;
-let quitTracePhase: QuitTracePhase = "startup";
-// Set once the drain receipt says nothing is left; lets the launcher end an
-// exit teardown that hangs (Electron 44, 2026-11-23).
-let quitDrained = false;
+const quit = quitCells();
 // Whether the whole record phase of a drained Quit succeeded in time (record-end
 // "recorded" and the run marker removed); the hard exit needs it, not just
 // `quitDrained`.
@@ -2638,15 +2630,19 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // First listener of the process, so startup and recovery Quits are traced
   // too. Observational: it never prevents, delays or changes a Quit.
   try {
-    quitTrace = createQuitTrace({
-      directory: statePaths().state,
-      pid: process.pid,
-    });
+    quit.trace.set(
+      createQuitTrace({
+        directory: statePaths().state,
+        pid: process.pid,
+      }),
+    );
     app.prependListener("before-quit", () =>
-      quitTrace?.record({ stage: "before-quit", during: quitTracePhase }),
+      quit.trace
+        .get()
+        ?.record({ stage: "before-quit", during: quit.tracePhase.get() }),
     );
   } catch {
-    quitTrace = null;
+    quit.trace.set(null);
   }
   instance().listenForSecondInstance();
   const observeUpdateRelaunch = createUpdateRelaunchObserver({
@@ -3066,8 +3062,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // The one terminal owner: the drained hard exit and Force Quit both end the
   // process through it, once; the graceful exit stands down after it starts.
   const quitTerminal = createQuitTerminal({
-    trace: () => quitTrace,
-    drained: () => quitDrained,
+    trace: quit.trace.get,
+    drained: quit.drained.get,
     flushStorage,
     // The drained hard exit skips Electron's quit and Node's exit events, so
     // the E2E window observer (when installed) is told here; Force Quit is not
@@ -3083,8 +3079,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // A fully recorded drained Quit ends at once when the launcher was told,
   // instead of entering Electron's exit teardown, which can hang.
   const quitExit = createQuitExit({
-    trace: () => quitTrace,
-    drained: () => quitDrained,
+    trace: quit.trace.get,
+    drained: quit.drained.get,
     recorded: () => quitRecordGate.complete(),
     announce: () => announceDrainedQuit(),
     gracefulExit: () => app.exit(0),
@@ -3106,7 +3102,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   const quitDrain = createQuitDrain({
     deadlineMs: QUIT_DRAIN_DEADLINE_MS,
     observe: (stage) => {
-      quitTrace?.record(stage);
+      quit.trace.get()?.record(stage);
       quitRecordGate.observe(stage);
       quitProgress.observe(stage);
     },
@@ -3140,12 +3136,10 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),
       recordQuitReceipt,
-      setQuitDrained: (drained) => {
-        quitDrained = drained;
-      },
+      setQuitDrained: quit.drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
       removeMarker: () => removeRunMarker(statePaths().state, process.pid),
-      quitTrace: () => quitTrace,
+      quitTrace: quit.trace.get,
     }),
     // QuitDrain has already waited for owned children and recorded the result.
     // A second soft Quit can remain held by Electron windows/native handlers;
@@ -3226,7 +3220,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       exiting: () => quitExiting,
     }),
   );
-  quitTracePhase = "running";
+  quit.tracePhase.set("running");
   app.on("window-all-closed", () => {
     if (windowAllClosedAction(process.platform) === "quit") app.quit();
   });
@@ -3277,7 +3271,7 @@ runPrimaryStartup({
         requestQuit: () => app.quit(),
         isQuitting: () => desktopAdmission.quitInProgress,
         observe: (signal, ignored) =>
-          quitTrace?.record({ stage: "signal", signal, ignored }),
+          quit.trace.get()?.record({ stage: "signal", signal, ignored }),
       }),
     ),
   primaryStartup,
