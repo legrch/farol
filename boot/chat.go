@@ -17,6 +17,7 @@ import (
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
@@ -66,7 +67,7 @@ func chatPreservation() *preservation.Service {
 // caller owns the journal, the scope, the peer identity and the store mode.
 func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch NativeLaunch, chat NativeRoot, scope chatport.JournalScope, peer wire.Context, resultsMode string) error {
 	var err error
-	r.browser, err = NewBrowserExchange(lifetime, peer)
+	r.browser, err = browserdesktop.New(lifetime, peer)
 	if err != nil {
 		return err
 	}

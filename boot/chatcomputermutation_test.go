@@ -142,7 +142,7 @@ func (f *chatComputerFixture) writableComputer(t *testing.T) (*ComputerIngress, 
 	store.approval.Workspaces[0].Access = authority.WriteAccess
 	store.approval.Capabilities = append(store.approval.Capabilities, authority.Write)
 	store.PutApproval(store.approval)
-	ingress.publication.approval = store.approval.Clone()
+	ingress.known().Approval = store.approval.Clone()
 	return ingress, store, read, clock
 }
 func chatMutationContext(t *testing.T, h chatHandle) conversation.ComputerContext {
@@ -388,7 +388,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	route, err := s.root.bindConversationIntent(ctx, "attach", correlation.Binding, current, []string{"work"}, computerWriteIntent)
 	if err != nil {
 		t.Fatal(err)

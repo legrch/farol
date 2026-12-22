@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	control "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
@@ -45,14 +46,14 @@ func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexRe
 	}
 	var seal *connectorCodexReadSeal
 	err := slot.Attachment().owner.WithCurrent(s.lifetime, func(binding *computerport.TaskBinding) error {
-		p := s.root.publication
-		if binding == nil || p == nil || p.taskCodex == nil || p.taskCodexRead == nil {
+		p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
+		if binding == nil || p.codex == nil || p.read == nil {
 			return task.ErrUnavailable
 		}
-		a := *p.taskCodex
-		selected := taskReadSelection(a.Selection.Binding, taskReference(*p.taskCodexRead))
+		a := *p.codex
+		selected := taskReadSelection(a.Selection.Binding, taskReference(*p.read))
 		selected.Binding.HostID = s.codexRead.hostID
-		value := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(selected.Binding), Reference: *p.taskCodexRead}
+		value := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(selected.Binding), Reference: *p.read}
 		if desktop.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
 			return task.ErrUnavailable
 		}
@@ -88,8 +89,8 @@ func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *co
 		defer cancel()
 		check := func() error {
 			if err := slot.Attachment().owner.WithCurrent(readCtx, func(binding *computerport.TaskBinding) error {
-				p := s.root.publication
-				if binding == nil || p == nil || p.taskCodex == nil || p.taskCodexRead == nil || *p.taskCodex != seal.authority || *p.taskCodexRead != seal.selection.Reference {
+				p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
+				if binding == nil || p.codex == nil || p.read == nil || *p.codex != seal.authority || *p.read != seal.selection.Reference {
 					return task.ErrUnavailable
 				}
 				return nil

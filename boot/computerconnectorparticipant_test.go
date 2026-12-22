@@ -14,6 +14,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
@@ -70,9 +71,8 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 // connector starts one backend lifetime over the fixture's current Store.
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
-	root := withClaims(&ComputerIngress{store: f.store, native: &settingsNativeFixture{}, clock: f.clock, ownerID: "owner", computerID: "computer",
-		peer:        wire.Context{ProfileId: "profile", BackendGeneration: backend},
-		publication: &knownComputerPublication{receipt: f.receipt, approval: f.approval.Clone()}})
+	root := withKnown(withClaims(&ComputerIngress{store: f.store, native: &settingsNativeFixture{}, clock: f.clock, ownerID: "owner", computerID: "computer",
+		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}}), f.receipt, f.approval.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 				// A new owner publication of the same approval policy.
 				in.Publication.PublishOperationId = "publication-next"
 				s.root.mu.Lock()
-				s.root.publication.receipt = in.Publication
+				s.root.known().Publication = connectordesktop.PublicationFromWire(in.Publication)
 				s.root.mu.Unlock()
 			case "revoked":
 				journal, err := accessrepo.NewConnectorJournal(f.store)
@@ -411,7 +411,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			renewed.ExpiresAt = f.clock.now.Add(authority.TaskGrantLifetime)
 			f.approve(t, renewed)
 			s.root.mu.Lock()
-			s.root.publication.currentApproval = &renewed
+			s.root.known().Current = &renewed
 			s.root.mu.Unlock()
 			f.clock.now = original.Add(time.Hour)
 			out, err := s.Open(context.Background(), "open-after-expiry", in)

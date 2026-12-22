@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
@@ -104,7 +105,7 @@ type CodexTaskTurn struct {
 	Parent     controlct.Parent
 }
 
-func (p *TaskProfile) SelectCodex(ctx context.Context, input CodexTaskTurn) (*TaskIngress, error) {
+func (p *TaskProfile) SelectCodex(ctx context.Context, input CodexTaskTurn) (*delegation.Ingress, error) {
 	b := input.Scope
 	admission := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 	if p == nil || ctx == nil || ctx.Err() != nil || !admission.Valid() || !input.Selection.Binding.Valid() || input.Selection.Binding.Provider != task.Codex || taskRuntimeMissing(input.Authority) || !task.ID(input.Parent.ThreadID) || !task.ID(input.Parent.TurnID) {
@@ -173,7 +174,7 @@ func (p *TaskProfile) SelectCodex(ctx context.Context, input CodexTaskTurn) (*Ta
 	}
 	p.tasks[b.TaskID] = record
 	p.clients[record.client] = b.TaskID
-	record.turns[b] = taskProfileTurn{route: route, authority: authority, control: ingress.runtime.control, chatHandle: input.ChatHandle}
+	record.turns[b] = taskProfileTurn{route: route, authority: authority, control: ingress.Control(), chatHandle: input.ChatHandle}
 	p.routes = append(p.routes, route)
 	return ingress, nil
 }
@@ -235,6 +236,9 @@ func (p *TaskProfile) recheckDispatch(ctx context.Context, intent task.Intent) e
 	}
 	return p.available(ctx)
 }
+
+// Available lets the delegation surface refuse a closed profile.
+func (p *TaskProfile) Available(ctx context.Context) error { return p.available(ctx) }
 
 func (p *TaskProfile) available(ctx context.Context) error {
 	if p == nil || ctx == nil || ctx.Err() != nil {

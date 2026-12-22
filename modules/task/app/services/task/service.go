@@ -267,16 +267,27 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	if s.journal.Finish(ctx, intent.OperationID, receipt, next) != nil {
 		return unknown, nil
 	}
-	if err := s.recheck(ctx, intent.Binding); err != nil {
-		return nil, err
-	}
 	// Retain the actual durable provider receipt even when the original parent
-	// withdrew during dispatch/Finish. Refuse this mutation disclosure; retained
+	// withdrew during dispatch/Finish. Withhold this mutation disclosure; retained
 	// query APIs remain separate and do not dispatch or deliver to that parent.
-	if err := s.recheckParent(ctx, intent.Parent); err != nil {
-		return nil, err
+	err = s.recheck(ctx, intent.Binding)
+	if err == nil {
+		err = s.recheckParent(ctx, intent.Parent)
+	}
+	if err != nil {
+		return withheld(unknown, receipt, err)
 	}
 	return response(intent, receipt), nil
+}
+
+// withheld answers a caller that lost authority after its receipt was stored. A
+// known receipt is a completed effect, so calling it refused would be false: the
+// caller gets the unknown answer. A provider refusal changed nothing.
+func withheld[T any](unknown *T, receipt task.Receipt, err error) (*T, error) {
+	if receipt.State == task.Known {
+		return unknown, nil
+	}
+	return nil, err
 }
 func apply(before task.Task, intent task.Intent, r task.Receipt) (task.Task, error) {
 	next := before

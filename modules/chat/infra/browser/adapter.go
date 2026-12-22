@@ -1,3 +1,4 @@
+// Package browser adapts the Chat browser capability to a Root-injected exchange.
 package browser
 
 import (
@@ -8,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	kerneldigest "github.com/legrch/farol/pkg/kernel/domain/digest"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -24,19 +26,22 @@ const (
 )
 const MaxPromptBytes = 8192
 
+type Clock interface{ NowMillis() uint64 }
+type Scope struct{ ProfileID, BackendGeneration string }
+
 // Adapter owns only immutable composition and mapping. The live Chat owner owns
 // one-shot intent/queue/result state; Root/Desktop own physical correlation and
 // witness consumption. There is no retry loop, fallback or private scheduler.
 type Adapter struct {
 	lifetime context.Context
 	scope    Scope
-	exchange Exchange
+	exchange browserport.Exchange
 	clock    Clock
 }
 
 var _ port.VerifiedBrowser = (*Adapter)(nil)
 
-func New(ctx context.Context, scope Scope, exchange Exchange, clock Clock) (*Adapter, error) {
+func New(ctx context.Context, scope Scope, exchange browserport.Exchange, clock Clock) (*Adapter, error) {
 	if nilCapability(ctx) || ctx.Err() != nil || nilCapability(exchange) || nilCapability(clock) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {
 		return nil, Invalid
 	}
@@ -46,7 +51,7 @@ func New(ctx context.Context, scope Scope, exchange Exchange, clock Clock) (*Ada
 // call sends once. The remaining budget is relative only for ctx cancellation;
 // the command retains the exact absolute UTC deadline for Root/physical checks.
 // No goroutine is started to abandon or duplicate an Exchange that ignores ctx.
-func (a *Adapter) call(command Command, deadline uint64) (Reply, error) {
+func (a *Adapter) call(command browserport.Command, deadline uint64) (browserport.Reply, error) {
 	if a == nil || a.lifetime.Err() != nil {
 		return nil, Expired
 	}
@@ -107,11 +112,11 @@ func (a *Adapter) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) 
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
-	raw, err := a.call(PrepareCommand{Target: targetFromPort(r.Target), Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.PrepareCommand{Target: targetFromPort(r.Target), Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(PreparedReply)
+	reply, ok := raw.(browserport.PreparedReply)
 	if !ok {
 		return nil, Unsettled
 	}
@@ -139,11 +144,11 @@ func (a *Adapter) VerifySend(r port.VerifySendRequest) (*port.SendVerification, 
 	if !a.validBinding(r.Binding) || !r.Requested.Valid() || !r.Required.Valid(r.Requested) || !kerneldigest.Valid(r.IntentDigest) || !validPrevious(r.PreviousUserTurnID, r.PreviousReplyID) {
 		return nil, Invalid
 	}
-	raw, err := a.call(VerifySendCommand{Required: requiredFromPort(r.Required), Binding: bindingFromPort(r.Binding), Requested: selectionFromPort(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.VerifySendCommand{Required: requiredFromPort(r.Required), Binding: bindingFromPort(r.Binding), Requested: selectionFromPort(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(VerifiedReply)
+	reply, ok := raw.(browserport.VerifiedReply)
 	if !ok {
 		return nil, Unsettled
 	}
@@ -159,11 +164,11 @@ func (a *Adapter) Send(r port.SendRequest) (*port.SendResponse, error) {
 	if !a.validBinding(r.Binding) || !kerneldigest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !port.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
 		return nil, Invalid
 	}
-	raw, err := a.call(SendCommand{Binding: bindingFromPort(r.Binding), Verification: verificationFromPort(v), IntentDigest: r.IntentDigest, Prompt: r.Prompt, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.SendCommand{Binding: bindingFromPort(r.Binding), Verification: verificationFromPort(v), IntentDigest: r.IntentDigest, Prompt: r.Prompt, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(SentReply)
+	reply, ok := raw.(browserport.SentReply)
 	if !ok || bindingToPort(reply.Binding) != r.Binding || reply.VerificationID != v.EvidenceID || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
@@ -182,11 +187,11 @@ func (a *Adapter) Observe(r port.ObserveRequest) (*port.ObserveResponse, error) 
 	if !a.validBinding(r.Binding) || limit < 1 || limit > port.MaxObserveEvents || r.AfterSequence == math.MaxUint64 {
 		return nil, Invalid
 	}
-	raw, err := a.call(ObserveCommand{Binding: bindingFromPort(r.Binding), AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.ObserveCommand{Binding: bindingFromPort(r.Binding), AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(ObservedReply)
+	reply, ok := raw.(browserport.ObservedReply)
 	if !ok || len(reply.Events) > limit {
 		return nil, Unsettled
 	}
@@ -215,11 +220,11 @@ func (a *Adapter) Cancel(r port.CancelRequest) (*port.CancelResponse, error) {
 	if !a.validBinding(r.Binding) {
 		return nil, Invalid
 	}
-	raw, err := a.call(CancelCommand{Binding: bindingFromPort(r.Binding), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.CancelCommand{Binding: bindingFromPort(r.Binding), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(CancelledReply)
+	reply, ok := raw.(browserport.CancelledReply)
 	if !ok || bindingToPort(reply.Binding) != r.Binding || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
@@ -234,11 +239,11 @@ func (a *Adapter) Dispose(r port.DisposeRequest) (*port.DisposeResponse, error) 
 	if !a.validLease(r.Lease) {
 		return nil, Invalid
 	}
-	raw, err := a.call(DisposeCommand{Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browserport.DisposeCommand{Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(DisposedReply)
+	reply, ok := raw.(browserport.DisposedReply)
 	if !ok || leaseToPort(reply.Lease) != r.Lease || !validCode(reply.Code) {
 		return nil, Unsettled
 	}

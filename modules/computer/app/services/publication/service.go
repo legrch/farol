@@ -1,6 +1,7 @@
 // Package publication owns the root publication and admission state of one
-// backend lifetime: the activation fence, the root's permanent uncertainty
-// and its retirement. It is their only writer.
+// backend lifetime: the activation fence, the root's permanent uncertainty,
+// its retirement, the one known publication record and the attached approval
+// renewal. It is their only writer.
 //
 // The fence is exclusively negative authority. Withdrawal advances its
 // revision and deactivates it before any Settings or native publication IO;
@@ -13,10 +14,11 @@
 //   - E, the effects Gate, serializes publication, admission, renewal,
 //     retirement and continuity IO. Entry is not cancellable.
 //   - P, the approval projection RWGate, joins acknowledged time-only Store
-//     changes with Settings reads.
+//     changes with Settings reads: a refresh holds it for writing from
+//     planning through readback.
 //   - F, the fence Gate, guards the fence.
-//   - R, the root state Gate, guards the uncertainty and is the claim set's
-//     one Gate.
+//   - R, the root state Gate, guards the uncertainty, the publication record
+//     and the attached renewal, and is the claim set's one Gate.
 //
 // The order is
 //
@@ -28,14 +30,15 @@
 // callback never takes R and never reenters or mutates the root. It performs
 // no native IO, except what port.CurrentExecutionAdmission narrowly allows:
 // a mutation's one workspace-parent mkdir or its final file publication,
-// verification or guarded undo inside inspect. The private approval-renewal publication may perform one final
-// Store snapshot rename under F; staging, durability and readback stay
-// outside. No claim runs inside F. Deactivate never takes E. The retiring
-// flag is read and written only under E.
+// verification or guarded undo inside inspect. The private approval-renewal
+// publication may perform one final Store snapshot rename under F; staging,
+// durability and readback stay outside. No claim runs inside F. Deactivate
+// never takes E. The retiring flag is read and written only under E.
 //
-// The root publication record and its renewal still live with the
-// composition root, under the same R and F (owner P10b2). They reach the
-// fence and the uncertainty only through Held and Commit.
+// A renewal's connector currentness check runs inside the slot owner's
+// WithCurrent, whose host guard already holds F and then R; it reads the
+// record, the uncertainty and the attached renewal there without taking a
+// gate again.
 package publication
 
 import (
@@ -43,7 +46,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 // Gate is one non-recursive lock.
@@ -74,19 +78,60 @@ func (f ClaimFunc) Claim(operation string) error { return f(operation) }
 // Dependencies are the Service's ports. The four gates are the lock
 // instances of the root. Claims builds the root's claim set over the State
 // gate and the root's revocation, which it may read only with State held;
-// New calls it once. Status reads the access Store; Continuity reads the
-// exact original intent of a continuity withdrawal and refuses when the
-// Store cannot. Unavailable builds the one refusal.
+// New calls it once. Store is the access Store the root holds and Codec the
+// receipt's bytes. Identity, Clock and NewID are read when used, never at
+// construction. Timers bound a renewal readback and a bounded refresh.
+// Unavailable builds the one refusal and PublicationUnknown the outcome of a
+// publication whose Store effect may have happened.
 type Dependencies struct {
 	Effects    Gate
 	Projection RWGate
 	Fence      Gate
 	State      Gate
 
-	Claims      func(state Gate, revoked func() bool) (Claims, error)
-	Status      func(context.Context) (port.ApprovalStatus, error)
-	Continuity  func(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (port.ApprovalStatus, error)
-	Unavailable func() error
+	Claims             func(state Gate, revoked func() bool) (Claims, error)
+	Store              port.PublicationStore
+	Codec              port.PublicationCodec
+	Identity           func() port.PublicationIdentity
+	Clock              func() port.Clock
+	Timers             port.Timers
+	NewID              func() (string, error)
+	Unavailable        func() error
+	PublicationUnknown func() error
+}
+
+// Known is one acknowledged publication: its receipt identity, the published
+// approval, the opaque Task selection the composition root derived for it,
+// the standing renewal consent and the renewal state. Task is owned by the
+// composition root (until the Task peer replaces it, P10e); the Service only
+// stores it and hands it back. The Service keeps the record; every reader
+// gets a shallow copy.
+type Known struct {
+	Publication  connector.Publication
+	Approval     authority.Approval
+	Task         any
+	Renewable    bool
+	Current      *authority.Approval
+	RefreshCount uint64
+}
+
+// CurrentApproval is the latest acknowledged approval: the last renewal's,
+// or the published one.
+func (k *Known) CurrentApproval() authority.Approval {
+	if k.Current != nil {
+		return k.Current.Clone()
+	}
+	return k.Approval.Clone()
+}
+
+// Renewal joins one live connector slot to the publication it renews: the
+// slot's owner admission, the publication and host the slot is bound to and
+// its execution ceiling. Its pointer identity is the attached renewal.
+type Renewal struct {
+	Owner       port.CurrentTaskAdmission
+	Publication connector.Publication
+	Host        port.ConnectorHost
+	Seal        port.ConnectorExecutionCeiling
 }
 
 // Service is the root publication state of one backend lifetime.
@@ -96,10 +141,15 @@ type Service struct {
 	fence      Gate
 	state      Gate
 
-	claims      Claims
-	status      func(context.Context) (port.ApprovalStatus, error)
-	continuity  func(context.Context, string, journal.Phase, journal.Receipt) (port.ApprovalStatus, error)
-	unavailable func() error
+	claims             Claims
+	store              port.PublicationStore
+	codec              port.PublicationCodec
+	identity           func() port.PublicationIdentity
+	clock              func() port.Clock
+	timers             port.Timers
+	newID              func() (string, error)
+	unavailable        func() error
+	publicationUnknown func() error
 
 	// Guarded by fence.
 	revision  uint64
@@ -107,6 +157,8 @@ type Service struct {
 	exhausted bool
 	// Guarded by state.
 	unknown bool
+	known   *Known
+	renewal *Renewal
 	// Guarded by effects.
 	retiring bool
 }
@@ -115,14 +167,16 @@ type Service struct {
 var ErrDependencies = errors.New("publication: missing dependency")
 
 // New returns the Service over its ports, with a fresh fence at revision
-// zero, and builds its claim set.
+// zero and no publication, and builds its claim set.
 func New(d Dependencies) (*Service, error) {
-	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Status == nil ||
-		d.Continuity == nil || d.Unavailable == nil {
+	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Store == nil ||
+		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.NewID == nil || d.Unavailable == nil ||
+		d.PublicationUnknown == nil {
 		return nil, ErrDependencies
 	}
-	s := &Service{effects: d.Effects, projection: d.Projection, fence: d.Fence, state: d.State, status: d.Status,
-		continuity: d.Continuity, unavailable: d.Unavailable}
+	s := &Service{effects: d.Effects, projection: d.Projection, fence: d.Fence, state: d.State, store: d.Store, codec: d.Codec,
+		identity: d.Identity, clock: d.Clock, timers: d.Timers, newID: d.NewID, unavailable: d.Unavailable,
+		publicationUnknown: d.PublicationUnknown}
 	claims, err := d.Claims(d.State, s.revoked)
 	if err != nil {
 		return nil, err
@@ -138,25 +192,27 @@ func New(d Dependencies) (*Service, error) {
 func (s *Service) revoked() bool { return s.unknown }
 
 // HeldQuery names the gates the caller holds: Fence (F), State (R) and
-// Effects (E).
+// Effects (E). Known asks for a copy of the record; it needs State.
 type HeldQuery struct {
 	Fence, State, Effects bool
+	Known                 bool
 }
 
 // HeldResult is the root state read under the held gates: Revision, Active
-// and Exhausted under F, Unknown under R and Retiring under E. A field whose
-// gate the query does not name is zero.
+// and Exhausted under F, Unknown and Known under R and Retiring under E. A
+// field whose gate the query does not name is zero. Known is a copy.
 type HeldResult struct {
 	Revision          uint64
 	Active, Exhausted bool
 	Unknown           bool
+	Known             *Known
 	Retiring          bool
 }
 
 // Held reads the root state for a caller that already holds the named
-// gates, as the publication record's owner does while it joins that record
-// to the fence and the uncertainty. It takes no gate, reads only the fields
-// those gates guard and never fails.
+// gates, as the borrowers of the root's gates do until their state moves
+// (P10c to P10f). It takes no gate, reads only the fields those gates guard
+// and never fails.
 func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 	var out HeldResult
 	if q.Fence {
@@ -164,9 +220,28 @@ func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 	}
 	if q.State {
 		out.Unknown = s.unknown
+		if q.Known {
+			out.Known = s.knownCopy()
+		}
 	}
 	if q.Effects {
 		out.Retiring = s.retiring
 	}
 	return &out, nil
+}
+
+// knownCopy copies the record with its own published and renewed approvals,
+// so no reader can change the root state; the caller holds R. Task stays
+// shared: it is opaque here and never changed after Publish.
+func (s *Service) knownCopy() *Known {
+	if s.known == nil {
+		return nil
+	}
+	out := *s.known
+	out.Approval = s.known.Approval.Clone()
+	if s.known.Current != nil {
+		current := s.known.Current.Clone()
+		out.Current = &current
+	}
+	return &out
 }

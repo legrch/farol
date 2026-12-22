@@ -254,7 +254,7 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	access.approval.Commands = authority.WorkspaceCommands
 	access.approval.Workspaces[0].ShellVerified = true
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	deps, journal, _ := chatMutationDependencies()
 	j := &connectorProcessJournalDouble{chatMutationJournal: journal}
 	deps.repository = j
@@ -366,7 +366,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "unknown-child":
 				native.afterRead = func() { s.root.rootState().SetUnknown(true) }
 			case "publication":
-				s.root.publication.receipt.SettingsRevision = "99"
+				s.root.known().Publication.SettingsRevision = "99"
 			case "generation":
 				access.approval.Generation++
 				access.PutApproval(access.approval)

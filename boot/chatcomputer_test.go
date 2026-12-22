@@ -13,6 +13,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -50,7 +51,7 @@ type chatComputerClock struct{}
 func (chatComputerClock) NowMillis() uint64 { return 1 }
 
 type chatComputerPhysical struct {
-	account       browser.AccountObservation
+	account       browserport.AccountObservation
 	sends         int
 	observes      int
 	prepares      int
@@ -58,9 +59,9 @@ type chatComputerPhysical struct {
 	verifyHook    func()
 }
 
-func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
+func (p *chatComputerPhysical) Exchange(_ context.Context, c browserport.Command) (browserport.Reply, error) {
 	switch r := c.(type) {
-	case browser.PrepareCommand:
+	case browserport.PrepareCommand:
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
@@ -70,25 +71,25 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browser.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case browser.VerifySendCommand:
+		return browserport.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browserport.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browserport.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
-		fact := func(value string) browser.ControlFact {
-			return browser.ControlFact{Value: value, Literal: value, Source: "public-control"}
+		fact := func(value string) browserport.ControlFact {
+			return browserport.ControlFact{Value: value, Literal: value, Source: "public-control"}
 		}
-		connector := browser.ControlFact{Source: "unknown"}
+		connector := browserport.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browser.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case browser.SendCommand:
+		return browserport.VerifiedReply{Verification: browserport.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: browserport.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case browserport.SendCommand:
 		p.sends++
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case browser.ObserveCommand:
+		return browserport.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browserport.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browserport.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -104,9 +105,9 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return browser.ObservedReply{}, nil
+			return browserport.ObservedReply{}, nil
 		}
-		return browser.ObservedReply{Events: []browser.Observation{e}}, nil
+		return browserport.ObservedReply{Events: []browserport.Observation{e}}, nil
 	default:
 		return nil, errors.New("unexpected controlled browser command")
 	}
@@ -327,7 +328,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
-	ingress := withClaims(&ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", tasks: make(map[string]bool), turns: make(map[string]bool), publication: &knownComputerPublication{receipt: wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval: approval}})
+	ingress := withKnown(withClaims(&ComputerIngress{store: store, chat: f.service, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer", tasks: make(map[string]bool), turns: make(map[string]bool)}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}

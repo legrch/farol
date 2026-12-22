@@ -102,7 +102,7 @@ func TestTaskProgressBeforeTerminalThroughCommonWire(t *testing.T) {
 	}
 	cursor, _ := json.Marshal(wire.TaskObservationRequest{DispatchId: "progress-1", Cursor: &observed.Next})
 	replay := taskWireTestData[wire.TaskObservation](t, p.call("task.observation.read", "", string(cursor)), "TaskObservation")
-	if len(replay.Events) != 0 || replay.Retained || replay.Next != observed.Next {
+	if len(replay.Events) != 0 || replay.Gap || replay.Retained || replay.Next != observed.Next {
 		t.Fatal("cursor replay advanced or settled", replay)
 	}
 	f.pipe.complete("turn-1")

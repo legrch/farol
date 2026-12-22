@@ -18,7 +18,7 @@ func emptyVerificationOpen(t *testing.T) (*computerConnector, *connectorJournalF
 	a.Workspaces, a.Capabilities = nil, nil
 	journal.approval = a
 	journal.PutApproval(a)
-	s.root.publication.approval = a.Clone()
+	s.root.known().Approval = a.Clone()
 	digest := sha256.Sum256([]byte("visible-challenge"))
 	challenge := hex.EncodeToString(digest[:])
 	input.ChallengeSha256 = &challenge

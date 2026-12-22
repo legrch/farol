@@ -1,0 +1,29 @@
+package browser
+
+import (
+	"encoding/json"
+	"testing"
+
+	port "github.com/legrch/farol/modules/chat/app/port/browser"
+)
+
+func pinnedLease() port.Lease {
+	return port.Lease{Identity: port.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 11}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 12}
+}
+
+func pinnedBinding() port.Binding {
+	return port.Binding{ProviderState: "bound", Lease: pinnedLease(), ViewID: "view", ViewGeneration: 13, DocumentGeneration: 14, ConversationID: "conversation"}
+}
+
+func TestBindingMappingKeepsEveryField(t *testing.T) {
+	raw, err := json.Marshal(toBinding(pinnedBinding()))
+	if err != nil || string(raw) != pinnedBindingJSON {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	if got := fromBinding(toBinding(pinnedBinding())); got != pinnedBinding() {
+		t.Fatalf("%#v", got)
+	}
+}
+
+const pinnedLeaseJSON = `{"identity":{"profileId":"profile","ownerId":"owner","sessionId":"session","taskId":"task","turnId":"turn","operationId":"operation","turnGeneration":"11"},"backendGeneration":"backend","slotOrdinal":3,"slotGeneration":"12"}`
+const pinnedBindingJSON = `{"lease":` + pinnedLeaseJSON + `,"viewId":"view","viewGeneration":"13","documentGeneration":"14","conversationId":"conversation","providerState":"bound"}`

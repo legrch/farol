@@ -25,16 +25,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/browserexchange.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/browsermapping.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/chataccountauthorization.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -175,22 +165,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/freshsessionnative.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/freshsessionunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/health.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/installedslotbinding.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -320,11 +295,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/settingsstore.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/shelllaunch.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -350,21 +320,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskingress.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskingressmethods.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskmapping.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskprofile.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -380,27 +335,7 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskreadsource.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskrequestbudget.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
@@ -425,11 +360,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/tasksurface.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/workflowprofile.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -438,42 +368,6 @@
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
       "amount": 12
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browserexchange.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/browsermapping.go",
-      "detail": "switch statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -695,7 +589,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 47
+      "amount": 39
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -725,7 +619,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computerrenewal.go",
       "detail": "conditions other than err != nil",
-      "amount": 23
+      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -737,7 +631,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computersettings.go",
       "detail": "conditions other than err != nil",
-      "amount": 27
+      "amount": 26
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -795,32 +689,8 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/freshsessionnative.go",
-      "detail": "conditions other than err != nil",
-      "amount": 33
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/freshsessionnative.go",
-      "detail": "for statements",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/health.go",
       "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/installedslotbinding.go",
-      "detail": "for statements",
       "amount": 1
     },
     {
@@ -1041,18 +911,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "conditions other than err != nil",
-      "amount": 29
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsstore.go",
-      "detail": "switch statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/shelllaunch.go",
       "detail": "conditions other than err != nil",
       "amount": 5
@@ -1091,60 +949,6 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskcurrentsource.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingress.go",
-      "detail": "conditions other than err != nil",
-      "amount": 11
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingress.go",
-      "detail": "switch statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingress.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 10
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingressmethods.go",
-      "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingressmethods.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskingressmethods.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskmapping.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskmapping.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskmapping.go",
-      "detail": "switch statements",
       "amount": 1
     },
     {
@@ -1197,42 +1001,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 47
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "for statements",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskreadsource.go",
       "detail": "conditions other than err != nil",
       "amount": 13
@@ -1242,18 +1010,6 @@
       "file": "boot/taskreadsource.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskrequestbudget.go",
-      "detail": "conditions other than err != nil",
-      "amount": 9
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskrequestbudget.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1317,18 +1073,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksurface.go",
-      "detail": "conditions other than err != nil",
-      "amount": 12
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/tasksurface.go",
-      "detail": "for statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/workflowprofile.go",
       "detail": "conditions other than err != nil",
       "amount": 34
@@ -1348,11 +1092,6 @@
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/archivenative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/browserexchange_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -1707,11 +1446,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/installedslotbinding_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/interruptedretirementnative_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -1987,11 +1721,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/settingsstore_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/shelllaunch_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2077,22 +1806,7 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratchnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/taskreadsource_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskrequestbudget_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
@@ -2214,16 +1928,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/application.go",
       "detail": "File name outside the admitted vocabulary: application"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/browserexchange.go",
-      "detail": "File name outside the admitted vocabulary: browserexchange"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/browsermapping.go",
-      "detail": "File name outside the admitted vocabulary: browsermapping"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2367,21 +2071,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/freshsessionnative.go",
-      "detail": "File name outside the admitted vocabulary: freshsessionnative"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/freshsessionunsupported.go",
-      "detail": "File name outside the admitted vocabulary: freshsessionunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/installedslotbinding.go",
-      "detail": "File name outside the admitted vocabulary: installedslotbinding"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativecodexread.go",
       "detail": "File name outside the admitted vocabulary: nativecodexread"
     },
@@ -2497,11 +2186,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/settingsstore.go",
-      "detail": "File name outside the admitted vocabulary: settingsstore"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/shelllaunch.go",
       "detail": "File name outside the admitted vocabulary: shelllaunch"
     },
@@ -2527,21 +2211,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/taskingress.go",
-      "detail": "File name outside the admitted vocabulary: taskingress"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskingressmethods.go",
-      "detail": "File name outside the admitted vocabulary: taskingressmethods"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskmapping.go",
-      "detail": "File name outside the admitted vocabulary: taskmapping"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/taskprofile.go",
       "detail": "File name outside the admitted vocabulary: taskprofile"
     },
@@ -2557,28 +2226,8 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratch.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchdarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchunsupported.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchunsupported"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/taskreadsource.go",
       "detail": "File name outside the admitted vocabulary: taskreadsource"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskrequestbudget.go",
-      "detail": "File name outside the admitted vocabulary: taskrequestbudget"
     },
     {
       "code": "GO_FILE_WORD",
@@ -2599,11 +2248,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/tasksource.go",
       "detail": "File name outside the admitted vocabulary: tasksource"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/tasksurface.go",
-      "detail": "File name outside the admitted vocabulary: tasksurface"
     },
     {
       "code": "GO_FILE_WORD",
@@ -4614,11 +4258,6 @@
       "code": "GO_TEST_MISSING",
       "file": "modules/chat/domain/modelselection/types.go",
       "detail": "Behavior without types_test.go"
-    },
-    {
-      "code": "GO_TEST_MISSING",
-      "file": "modules/chat/infra/browser/exchange.go",
-      "detail": "Behavior without exchange_test.go"
     },
     {
       "code": "GO_TEST_MISSING",

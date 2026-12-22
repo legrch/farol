@@ -55,7 +55,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	access.approval.Workspaces[0].Root = root
 	access.approval.Workspaces[0].RootIdentity = authority.RootIdentity{Device: rootID.Device, Inode: rootID.Inode}
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	s.root.native = filesystem.New(root + "-home")
 	deps, _, _ := chatMutationDependencies()
 	s.mutations, err = settingsMutationIngress(s.root, deps)
@@ -180,7 +180,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write, authority.Search}
 				access.approval.Workspaces[0].Access = authority.WriteAccess
 				access.PutApproval(access.approval)
-				s.root.publication.approval = access.approval.Clone()
+				s.root.known().Approval = access.approval.Clone()
 				deps, _, _ := chatMutationDependencies()
 				var err error
 				s.mutations, err = settingsMutationIngress(s.root, deps)

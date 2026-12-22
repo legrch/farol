@@ -182,6 +182,21 @@ func (c *Call[R]) Wait() (R, error) {
 // Err reports whether the call context has ended.
 func (c *Call[R]) Err() error { return c.ctx.Err() }
 
+// lapsed reports why the call can no longer be answered. The absolute deadline
+// is compared with the clock because its timer may not have fired yet.
+func (c *Call[R]) lapsed() error {
+	if err := c.queue.ctx.Err(); err != nil {
+		return err
+	}
+	if err := c.ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, bounded := c.ctx.Deadline(); !bounded || !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 // Release removes the call from the queue. Its ID is never reissued, so a late
 // reply is refused.
 func (c *Call[R]) Release() { c.settle(false) }
@@ -276,16 +291,21 @@ func (q *Queue[R]) deliver(now time.Time) *Command {
 // consumed before accept runs, so a malformed or crossed reply cannot be
 // corrected by another completion. accept runs under the queue lock, must not
 // call the queue and must not retain sent. Its result is the call's answer and
-// its error is returned.
+// its error is returned. A call that lapses while accept runs is answered with
+// no value and the reason, which is returned instead.
 func (q *Queue[R]) Complete(id string, accept func(sent Command) (R, error)) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	call := q.find(id)
-	if call == nil || !call.delivered || call.completed || call.ctx.Err() != nil || q.ctx.Err() != nil || q.fenced {
+	if call == nil || !call.delivered || call.completed || call.lapsed() != nil || q.fenced {
 		return ErrNotCurrent
 	}
 	call.completed = true
 	value, err := accept(call.command)
+	if late := call.lapsed(); late != nil {
+		var zero R
+		value, err = zero, late
+	}
 	call.answer <- answer[R]{value: value, err: err}
 	return err
 }

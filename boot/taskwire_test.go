@@ -5,7 +5,6 @@ package boot
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -14,9 +13,18 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// Framed requests omit an absent operation ID.
+func taskWireOptional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
 
 type taskWireTestFrame struct {
 	Method   string          `json:"method"`
@@ -246,28 +254,17 @@ func TestTaskWireReadDoesNotLeakResultOrWidenPage(t *testing.T) {
 		t.Fatal("retained metadata queried provider")
 	}
 }
-func TestTaskWireFailureKeepsUncertaintyAndSanitizes(t *testing.T) {
-	for _, tc := range []struct{ code, status string }{{"TASK_REQUEST_CANCELLED", "unknown"}, {"TASK_OUTCOME_UNKNOWN", "unknown"}, {"TASK_UNAVAILABLE", "unavailable"}, {"TASK_STATE_REFUSED", "refused"}, {"private\ntext", "unknown"}} {
-		got, err := taskWireFailure(&TaskIngressFailure{tc.code})
-		if err != nil || got.Status != tc.status {
-			t.Fatal(got, err)
-		}
-		if tc.code == "private\ntext" && got.Code != "TASK_OUTCOME_UNKNOWN" {
-			t.Fatal("raw diagnostic escaped")
-		}
-	}
-	if _, err := taskWireFailure(errors.New("private diagnostic")); err == nil {
-		t.Fatal("unclassified failure invented a receipt")
-	}
-	if ((*TaskIngress)(nil)).Methods() != nil {
-		t.Fatal("nil Task advertised capabilities")
-	}
-}
-
 func TestTaskWireUnselectedRouteDoesNotAdvertiseCapability(t *testing.T) {
 	p := taskWireTestConnect(t, nil)
 	r := p.call("task.create", "absent", `{"message":"no selected owner"}`)
 	if r.Result == nil || r.Result.Status != "unavailable" || r.Result.Code == nil || *r.Result.Code != "capability_unavailable" {
 		t.Fatal(r)
+	}
+}
+
+func TestTaskIngressConstructorRefusesTheParentBeforeComposingARuntime(t *testing.T) {
+	for _, parent := range []controlct.Parent{{}, {ThreadID: "parent"}, {TurnID: "turn"}} {
+		_, err := NewTaskIngress(TaskRuntimeInputs{}, parent)
+		taskIngressTestFailure(t, err, "TASK_INPUT_INVALID")
 	}
 }

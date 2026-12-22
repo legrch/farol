@@ -16,10 +16,14 @@ func TestRecorderOpensTheOwnerOrRefuses(t *testing.T) {
 	if err != nil || owner == nil {
 		t.Fatal("an open store refused", err)
 	}
-	if err := owner.ObserveTerminal(context.Background(), terminal(p, d)); err != nil || m.head.Record.Stage != port.HandoffTerminated {
+	step, err := owner.ObserveTerminal(context.Background(), terminal(p, d))
+	if err != nil || step == nil || m.head.Record.Stage != port.HandoffAcknowledged {
+		t.Fatal("the terminal was not held back as provisional", err)
+	}
+	if head, err := step.Finalize(context.Background()); err != nil || head.Record.Stage != port.HandoffTerminated || head.Digest != m.head.Digest {
 		t.Fatal("acknowledged publication not terminated", err)
 	}
-	if err := owner.ObserveTerminal(context.Background(), terminal(p, d)); err != Refused {
+	if step, err := owner.ObserveTerminal(context.Background(), terminal(p, d)); step != nil || err != Refused {
 		t.Fatal("terminal replayed", err)
 	}
 }

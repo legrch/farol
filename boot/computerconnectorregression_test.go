@@ -276,7 +276,7 @@ func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 	s.root.native = spy
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.PutApproval(access.approval)
-	s.root.publication.approval = access.approval.Clone()
+	s.root.known().Approval = access.approval.Clone()
 	out, err := s.Open(context.Background(), "open", in)
 	if err != nil {
 		t.Fatal(err)
