@@ -12,7 +12,9 @@ import (
 )
 
 func (a *Adapter) resolution() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	// Concurrent: it waits for the effects gate, which a waiting promotion holds,
+	// while the browser reply that ends the wait needs the pipe reader.
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatReadIntentResolve
 		if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentResolve", &in) != nil {
 			return desktop.InvalidRequest()
