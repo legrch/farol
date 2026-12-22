@@ -6,10 +6,11 @@ package turn
 type lane struct {
 	// epoch only increases for the life of the process, also when the thread's
 	// task is closed and admitted again. 0 means no turn was numbered.
-	epoch   uint64
-	summary bool
-	// asked: the page was asked to stop and has not answered.
-	asked bool
+	epoch uint64
+	// summary is the running context summary, 0 for none.
+	summary SummaryID
+	// asked is the Stop the page has not answered, 0 for none.
+	asked StopID
 	// stop is what the page's stop evidence proved: "", unknown or cancelled.
 	stop Stop
 }
@@ -20,7 +21,7 @@ func (r Route) Epoch(thread string) uint64 { return r.threads[thread].epoch }
 // Held says whether the thread's private context is in use: a request is being
 // admitted, its turn runs on the page, or it is being summarized.
 func (r Route) Held(thread string) bool {
-	if r.threads[thread].summary {
+	if r.threads[thread].summary != 0 {
 		return true
 	}
 	for _, e := range r.turns {
@@ -44,28 +45,29 @@ func (r Route) current(thread string) (ID, entry, bool) {
 // Summarize takes the thread for a context summary. A summary and a turn of one
 // thread never overlap, and a held request may still be preparing the context a
 // summary would read.
-func (r Route) Summarize(thread string) (Route, Code) {
+func (r Route) Summarize(thread string) (Route, SummaryID, Code) {
 	if r.drained {
-		return r, ProviderClosed
+		return r, 0, ProviderClosed
 	}
 	if r.Held(thread) {
-		return r, SummaryBusy
+		return r, 0, SummaryBusy
 	}
 	next := r.clone()
 	l := next.threads[thread]
-	l.summary = true
+	l.summary = SummaryID(next.number())
 	next.threads[thread] = l
-	return next, ""
+	return next, l.summary, ""
 }
 
-// Summarized releases the thread after its summary.
-func (r Route) Summarized(thread string) Route {
-	l, ok := r.threads[thread]
-	if !ok || !l.summary {
+// Summarized releases the thread after the summary named; the end of an earlier
+// one changes nothing.
+func (r Route) Summarized(thread string, summary SummaryID) Route {
+	l := r.threads[thread]
+	if summary == 0 || l.summary != summary {
 		return r
 	}
 	next := r.clone()
-	l.summary = false
+	l.summary = 0
 	next.threads[thread] = l
 	return next
 }

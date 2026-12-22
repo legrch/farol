@@ -26,9 +26,11 @@ type Replay struct {
 
 // Reply answers a continuation. A refusal carries the word the host reads in
 // Code and why in Reason, and leaves the call pending. Settlement is set when the
-// page had already ended: the host now hears how.
+// page had already ended: the host now hears how. Round names the response of an
+// accepted continuation.
 type Reply struct {
 	CallID       string
+	Round        RoundID
 	Code, Reason Code
 	Settlement   Settlement
 }
@@ -68,7 +70,8 @@ func (r Route) Output(id ID, replay Replay) (Route, Reply) {
 	last := len(e.calls) - 1
 	e.calls = slices.Clone(e.calls)
 	e.calls[last].output, e.pending = output, false
-	reply := Reply{CallID: e.calls[last].id}
+	e.round = RoundID(next.number())
+	reply := Reply{CallID: e.calls[last].id, Round: e.round}
 	if e.stage == returned {
 		reply.Settlement = Settlement{Host: e.verdict, Code: e.code}
 		e.open = false

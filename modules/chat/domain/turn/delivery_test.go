@@ -27,7 +27,7 @@ func TestDeliveredOutputForbidsAReleaseAndAnAnswerAllowsCompletion(t *testing.T)
 
 func TestOutputOutsideARunningTurnBreaksItsStream(t *testing.T) {
 	running, id, _ := runningTurn(t, "t", "a")
-	ended, _ := running.End(id, EndExpired)
+	ended, _ := running.Expire(now.Add(Lifetime))
 	broken, code := ended.Deliver(id, true)
 	if code != StreamInvalid {
 		t.Fatal(code)
@@ -54,5 +54,18 @@ func TestABrokenStreamStaysBroken(t *testing.T) {
 	_, settlement := broken.Settle(id, Page{State: PageCompleted, Matches: true})
 	if settlement.Code != StreamInvalid || settlement.Acknowledge {
 		t.Fatal(settlement)
+	}
+}
+
+// The call of a settled turn may still be on its way to the host: a late word
+// from its page must not break what was already decided.
+func TestLateOutputOfASettledTurnChangesNothing(t *testing.T) {
+	running, id, _ := runningTurn(t, "t", "a")
+	running, call := called(t, running, id, first16)
+	settled, _ := running.Settle(id, Page{State: PageUnknown})
+	delivered, code := settled.Deliver(id, true)
+	broken, again := delivered.Break(id)
+	if pending, ok := broken.Pending(id); code != StreamInvalid || again != StreamInvalid || !ok || pending != call.ID {
+		t.Fatal(code, again, ok)
 	}
 }

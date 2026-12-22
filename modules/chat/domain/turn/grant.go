@@ -30,36 +30,38 @@ const (
 	SendUnreadable
 )
 
-// Grant gives the one outstanding permission to press Send for a turn's page.
-func (r Route) Grant(id ID, epoch uint64) (Route, Permit) {
+// Grant gives the one outstanding permission to press Send for a turn's page,
+// and its number. There is none while a Stop is out or unknown.
+func (r Route) Grant(id ID, epoch uint64) (Route, Permit, GrantID) {
 	if r.drained {
-		return r, DeniedDrained
+		return r, DeniedDrained, 0
 	}
 	e := r.turns[id]
 	if e.stage != started || !e.open {
-		return r, DeniedEnded
+		return r, DeniedEnded, 0
 	}
 	// The turn owns its thread, so its epoch is the thread's latest.
 	l := r.threads[e.thread]
 	switch {
 	case epoch != e.epoch:
-		return r, DeniedStale
-	case l.asked || l.stop != "":
-		return r, DeniedCancelled
+		return r, DeniedStale, 0
+	case l.asked != 0 || l.stop != "":
+		return r, DeniedCancelled, 0
 	case e.send != sendNone:
-		return r, DeniedSpent
+		return r, DeniedSpent, 0
 	}
 	next := r.clone()
-	e.send = sendGranted
+	e.send, e.grant = sendGranted, GrantID(next.number())
 	next.turns[id] = e
-	return next, Granted
+	return next, Granted, e.grant
 }
 
-// Report takes the outcome of the outstanding grant. Only proof that there was
-// nothing to press allows another grant; anything unrecognized may have sent.
-func (r Route) Report(id ID, epoch uint64, outcome Activation) (Route, bool) {
+// Report takes the outcome of the outstanding grant, named by its number. Only
+// proof that there was nothing to press allows another grant; anything
+// unrecognized may have sent.
+func (r Route) Report(id ID, epoch uint64, grant GrantID, outcome Activation) (Route, bool) {
 	e := r.turns[id]
-	if e.stage != started || e.epoch != epoch || e.send != sendGranted {
+	if e.stage != started || e.epoch != epoch || e.send != sendGranted || e.grant != grant {
 		return r, false
 	}
 	next := r.clone()

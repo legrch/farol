@@ -12,7 +12,7 @@ func (r Route) Claim(id ID) (Route, Step) {
 	next := r.clone()
 	code := ProviderClosed
 	if !r.drained {
-		if _, _, busy := r.current(e.thread); !busy && !r.threads[e.thread].summary {
+		if _, _, busy := r.current(e.thread); !busy && r.threads[e.thread].summary == 0 {
 			e.stage = claimed
 			next.turns[id] = e
 			return next, Step{}
@@ -34,7 +34,9 @@ func (r Route) Advance(id ID) (Route, Step) {
 	}
 	next := r.clone()
 	l.epoch++
-	l.asked, l.stop = false, ""
+	// A Stop still out was asked of the turn this one replaces: its answer no
+	// longer counts.
+	l.asked, l.stop = 0, ""
 	e.epoch = l.epoch
 	next.threads[e.thread], next.turns[id] = l, e
 	return next, Step{Epoch: l.epoch}

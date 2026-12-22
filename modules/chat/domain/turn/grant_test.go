@@ -48,7 +48,7 @@ func TestSendGrantRows(t *testing.T) {
 			route, id, epoch := runningTurn(t, "t", "a")
 			trace, dispatches, last := []string{}, 0, ""
 			for _, attempt := range row.Attempts {
-				next, permit := route.Grant(id, epoch)
+				next, permit, grant := route.Grant(id, epoch)
 				route = next
 				if permit != Granted {
 					if permit != DeniedSpent {
@@ -74,7 +74,7 @@ func TestSendGrantRows(t *testing.T) {
 					}
 					trace, dispatches, last = append(trace, "dispatch"), dispatches+1, attempt.Activation
 				}
-				next, accepted := route.Report(id, epoch, outcome)
+				next, accepted := route.Report(id, epoch, grant, outcome)
 				if !accepted {
 					t.Fatal("the report was refused")
 				}
@@ -107,12 +107,12 @@ func TestSendGrantRows(t *testing.T) {
 
 func TestGrantRefusals(t *testing.T) {
 	running, id, epoch := runningTurn(t, "t", "a")
-	outstanding, _ := running.Grant(id, epoch)
-	cancelled, _, _ := running.Cancel("t", epoch)
-	asked, _, _ := outstanding.Cancel("t", epoch)
+	outstanding, _, grant := running.Grant(id, epoch)
+	cancelled, _ := running.Cancel("t", epoch)
+	asked, _ := outstanding.Cancel("t", epoch)
 	// Nothing to press while a Stop is being asked for opens no new grant.
-	retrying, _ := asked.Report(id, epoch, SendNothing)
-	lost, _ := running.End(id, EndLost)
+	retrying, _ := asked.Report(id, epoch, grant, SendNothing)
+	lost, _ := running.Lost(id, running.turns[id].round)
 	settled, _ := running.Settle(id, Page{State: PageUnknown})
 	for name, test := range map[string]struct {
 		route Route
@@ -129,31 +129,44 @@ func TestGrantRefusals(t *testing.T) {
 		"settled":     {settled, epoch, DeniedEnded},
 		"drained":     {running.Drain(), epoch, DeniedDrained},
 	} {
-		if _, permit := test.route.Grant(id, test.epoch); permit != test.want {
-			t.Errorf("%s: %d, want %d", name, permit, test.want)
+		if _, permit, number := test.route.Grant(id, test.epoch); permit != test.want || (number != 0) != (permit == Granted) {
+			t.Errorf("%s: %d %d, want %d", name, permit, number, test.want)
 		}
-	}
-	// A refused Stop clicked nothing, so it leaves no fence.
-	refusal, _, _ := retrying.Stopped("t", epoch, StopIdle)
-	if _, permit := refusal.Grant(id, epoch); permit != Granted {
-		t.Errorf("after a refused Stop: %d", permit)
 	}
 }
 
 func TestReportTakesOnlyTheOutstandingGrant(t *testing.T) {
 	running, id, epoch := runningTurn(t, "t", "a")
-	if _, accepted := running.Report(id, epoch, SendNothing); accepted {
+	if _, accepted := running.Report(id, epoch, 0, SendNothing); accepted {
 		t.Fatal("reported without a grant")
 	}
-	granted, _ := running.Grant(id, epoch)
-	if _, accepted := granted.Report(id, epoch+1, SendNothing); accepted {
-		t.Fatal("accepted a stale epoch")
+	granted, _, first := running.Grant(id, epoch)
+	for name, report := range map[string]struct {
+		epoch uint64
+		grant GrantID
+	}{"epoch": {epoch + 1, first}, "number": {epoch, first + 1}, "none": {epoch, 0}} {
+		if _, accepted := granted.Report(id, report.epoch, report.grant, SendNothing); accepted {
+			t.Fatal("accepted another", name)
+		}
 	}
-	unnamed, accepted := granted.Report(id, epoch, Activation(99))
+	again, _ := granted.Report(id, epoch, first, SendNothing)
+	again, _, second := again.Grant(id, epoch)
+	if second <= first {
+		t.Fatal(first, second)
+	}
+	// A repeated, late answer to the first grant does not consume the second.
+	late, accepted := again.Report(id, epoch, first, SendNothing)
+	if accepted || !late.MayHaveSent(id) {
+		t.Fatal("an old answer consumed a later grant")
+	}
+	if _, permit, _ := late.Grant(id, epoch); permit != DeniedSpent {
+		t.Fatal(permit)
+	}
+	unnamed, accepted := late.Report(id, epoch, second, Activation(99))
 	if !accepted || !unnamed.MayHaveSent(id) {
 		t.Fatal("an unrecognized outcome must leave a Send possible")
 	}
-	if _, accepted := unnamed.Report(id, epoch, SendNothing); accepted {
+	if _, accepted := unnamed.Report(id, epoch, second, SendNothing); accepted {
 		t.Fatal("a later report reopened a possible Send")
 	}
 }

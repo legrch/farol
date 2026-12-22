@@ -120,9 +120,16 @@ func sum(value string) string {
 
 type issuedCall struct{ name, id, digest string }
 
+// ticket is one Cancel: the thread and the Stop the page was asked for.
+type ticket struct {
+	thread  string
+	request StopID
+}
+
 type hostTurn struct {
 	name, thread, key string
 	id                ID
+	round             RoundID
 	page, text, mode  string
 	tools, lost       bool
 	heard             string
@@ -131,17 +138,14 @@ type hostTurn struct {
 }
 
 type replay struct {
-	t       *testing.T
-	route   Route
-	now     time.Time
-	turns   map[string]*hostTurn
-	threads []string
-	records map[string]bool
-	writes  map[string][]string
-	tickets map[string]struct {
-		thread string
-		epoch  uint64
-	}
+	t            *testing.T
+	route        Route
+	now          time.Time
+	turns        map[string]*hostTurn
+	threads      []string
+	records      map[string]bool
+	writes       map[string][]string
+	tickets      map[string]ticket
 	acknowledged []string
 	toolRefusals map[string]string
 	before       map[string]any
@@ -156,10 +160,7 @@ type replay struct {
 func newReplay(t *testing.T) *replay {
 	return &replay{t: t, now: time.Unix(1_700_000_000, 0), turns: map[string]*hostTurn{},
 		records: map[string]bool{}, writes: map[string][]string{}, acknowledged: []string{},
-		toolRefusals: map[string]string{}, before: map[string]any{}, tickets: map[string]struct {
-			thread string
-			epoch  uint64
-		}{}}
+		toolRefusals: map[string]string{}, before: map[string]any{}, tickets: map[string]ticket{}}
 }
 
 func key(thread, turn string) string { return sum("identity|" + thread + "|" + turn) }
@@ -197,7 +198,7 @@ func (r *replay) send(step tableStep) any {
 	if receipt.Code != "" {
 		return refused(receipt.Code)
 	}
-	turn.id, r.parked = receipt.Turn, turn
+	turn.id, turn.round, r.parked = receipt.Turn, receipt.Round, turn
 	if r.holding {
 		return nil
 	}
@@ -249,7 +250,7 @@ func (r *replay) admit() any {
 	if step.Code != "" {
 		r.t.Fatalf("start: %s", step.Code)
 	}
-	route, permit := r.route.Grant(turn.id, epoch)
+	route, permit, _ := r.route.Grant(turn.id, epoch)
 	r.route = route
 	if permit != Granted {
 		r.t.Fatalf("grant: %d", permit)
@@ -303,7 +304,7 @@ func (r *replay) end(ending Ending) {
 }
 
 func (r *replay) lose(turn *hostTurn) {
-	route, ending := r.route.End(turn.id, EndLost)
+	route, ending := r.route.Lost(turn.id, turn.round)
 	r.route = route
 	r.end(ending)
 }
@@ -405,7 +406,7 @@ func (r *replay) resume(turn *hostTurn, alter string) any {
 		answer["why"] = reply.Reason
 		return answer
 	}
-	turn.lost, turn.heard = false, ""
+	turn.round, turn.lost, turn.heard = reply.Round, false, ""
 	r.hear(turn, reply.Settlement)
 	name := turn.calls[turn.answered].name
 	if turn.calls[turn.answered].id != reply.CallID {
@@ -548,19 +549,15 @@ func (r *replay) apply(step tableStep) any {
 			open.lost = true
 		}
 	case "startCancel":
-		epoch := r.route.Epoch(step.Thread)
-		route, _, write := r.route.Cancel(step.Thread, epoch)
+		route, answer := r.route.Cancel(step.Thread, r.route.Epoch(step.Thread))
 		r.route = route
-		r.write(step.Thread, write)
-		r.tickets[step.As] = struct {
-			thread string
-			epoch  uint64
-		}{step.Thread, epoch}
+		r.write(step.Thread, answer.Task)
+		r.tickets[step.As] = ticket{step.Thread, answer.Request}
 	case "finishCancel":
-		ticket := r.tickets[step.As]
-		route, _, write := r.route.Stopped(ticket.thread, ticket.epoch, step.Result)
+		asked := r.tickets[step.As]
+		route, _, write := r.route.Stopped(asked.thread, asked.request, step.Result)
 		r.route = route
-		return map[string]any{"written": r.write(ticket.thread, write)}
+		return map[string]any{"written": r.write(asked.thread, write)}
 	case "refuseAdmission":
 		r.refusal = step.Code
 	case "check":

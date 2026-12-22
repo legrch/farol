@@ -3,10 +3,11 @@ package turn
 // Deliver records that the stream delivered output to the host; answer marks
 // answer text rather than a status or commentary item. The adapter owns the
 // numbering and the text. Output of a turn that is not open on a page breaks
-// its stream, so that it cannot settle as never submitted.
+// its stream, so that it cannot settle as never submitted. A settled turn is
+// past all output: what arrives late for it changes nothing.
 func (r Route) Deliver(id ID, answer bool) (Route, Code) {
 	e := r.turns[id]
-	if e.broken {
+	if e.broken || e.stage == returned {
 		return r, StreamInvalid
 	}
 	if e.stage != started || !e.open {
@@ -23,7 +24,7 @@ func (r Route) Deliver(id ID, answer bool) (Route, Code) {
 // is permanent.
 func (r Route) Break(id ID) (Route, Code) {
 	e, found := r.turns[id]
-	if !found || e.broken {
+	if !found || e.broken || e.stage == returned {
 		return r, StreamInvalid
 	}
 	next := r.clone()

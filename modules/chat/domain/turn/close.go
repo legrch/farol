@@ -5,15 +5,6 @@ import (
 	"time"
 )
 
-// Cause is why the host side of a turn ended.
-type Cause uint8
-
-const (
-	EndLost Cause = iota + 1
-	EndExpired
-	EndClosed
-)
-
 // Ending is one ended host side: what the host hears if it still listens, the
 // pending call to reject, and whether the record is released because nothing
 // reached a page.
@@ -24,14 +15,23 @@ type Ending struct {
 	Release bool
 }
 
-// End ends the host side of a turn and frees its slot. A page that is running is
-// not stopped: its thread stays held until it returns, and it gets no grant.
-func (r Route) End(id ID, cause Cause) (Route, Ending) {
+// Lost ends the host side of a turn whose open response, named by its round,
+// could not be written. A late report about an earlier response changes nothing.
+func (r Route) Lost(id ID, round RoundID) (Route, Ending) {
+	if r.turns[id].round != round {
+		return r, Ending{}
+	}
+	return r.end(id, HostLost)
+}
+
+// end frees the slot of a turn. A page that is running is not stopped: its
+// thread stays held until it returns, and it gets no grant.
+func (r Route) end(id ID, code Code) (Route, Ending) {
 	e := r.turns[id]
 	if !e.open {
 		return r, Ending{}
 	}
-	ending := Ending{Turn: id, Code: cause.code(), Release: e.stage == admitted}
+	ending := Ending{Turn: id, Code: code, Release: e.stage == admitted}
 	if e.pending {
 		ending.Call = e.calls[len(e.calls)-1].id
 	}
@@ -43,7 +43,7 @@ func (r Route) End(id ID, cause Cause) (Route, Ending) {
 
 // Expire ends every turn whose lifetime has passed.
 func (r Route) Expire(now time.Time) (Route, []Ending) {
-	return r.endAll(EndExpired, func(e entry) bool { return !e.deadline.IsZero() && !now.Before(e.deadline) })
+	return r.endAll(TurnExpired, func(e entry) bool { return !e.deadline.IsZero() && !now.Before(e.deadline) })
 }
 
 // Drain refuses new holds, turns, grants, calls and summaries from here on.
@@ -55,10 +55,10 @@ func (r Route) Drain() Route {
 
 // Close drains and ends every open host side.
 func (r Route) Close() (Route, []Ending) {
-	return r.Drain().endAll(EndClosed, func(entry) bool { return true })
+	return r.Drain().endAll(ProviderClosed, func(entry) bool { return true })
 }
 
-func (r Route) endAll(cause Cause, ends func(entry) bool) (Route, []Ending) {
+func (r Route) endAll(code Code, ends func(entry) bool) (Route, []Ending) {
 	var ids []ID
 	for id, e := range r.turns {
 		if e.open && ends(e) {
@@ -70,18 +70,8 @@ func (r Route) endAll(cause Cause, ends func(entry) bool) (Route, []Ending) {
 	var endings []Ending
 	for _, id := range ids {
 		var ending Ending
-		r, ending = r.End(id, cause)
+		r, ending = r.end(id, code)
 		endings = append(endings, ending)
 	}
 	return r, endings
-}
-
-func (c Cause) code() Code {
-	switch c {
-	case EndExpired:
-		return TurnExpired
-	case EndClosed:
-		return ProviderClosed
-	}
-	return HostLost
 }

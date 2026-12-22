@@ -50,8 +50,8 @@ func TestSettleWithoutProofKeepsTheRecord(t *testing.T) {
 		}
 	}
 	// A grant reported as possibly sent outweighs the page's later denial.
-	granted, _ := running.Grant(id, epoch)
-	lost, _ := granted.Report(id, epoch, SendLost)
+	granted, _, grant := running.Grant(id, epoch)
+	lost, _ := granted.Report(id, epoch, grant, SendLost)
 	if _, settlement := lost.Settle(id, Page{State: PageNotSubmitted}); settlement.Release {
 		t.Fatal("released a record after a possible Send")
 	}

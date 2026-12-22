@@ -30,11 +30,33 @@ type Route struct {
 	turns   map[ID]entry
 	threads map[string]lane
 	last    ID
+	asked   uint64
 	drained bool
 }
 
-// ID names one admission inside a Route. It is never reused.
+// ID names one admission inside a Route. It is never reused. It also names the
+// one record question, admission and page run of that turn.
 type ID uint64
+
+// Where a turn can be asked the same thing twice, each question has a number of
+// its own, so that a late or repeated answer is not taken for the answer to a
+// later one. The numbers only increase within a Route and are never 0.
+type (
+	// RoundID names one response open to the host.
+	RoundID uint64
+	// GrantID names one permission to press Send.
+	GrantID uint64
+	// StopID names one Stop asked of a page.
+	StopID uint64
+	// SummaryID names one context summary.
+	SummaryID uint64
+)
+
+// number takes the next one. It is called on a transition's own copy.
+func (r *Route) number() uint64 {
+	r.asked++
+	return r.asked
+}
 
 // stage is how far the page side of a turn has come.
 type stage uint8
@@ -78,7 +100,10 @@ type entry struct {
 	open                 bool
 	deadline             time.Time
 	epoch                uint64
-	send                 sendState
+	// round is the response open to the host, grant the latest permission.
+	round RoundID
+	grant GrantID
+	send  sendState
 
 	delivered, answered, broken bool
 

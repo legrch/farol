@@ -27,9 +27,11 @@ type Request struct {
 }
 
 // Receipt answers a request: refused with Code, a continuation of Turn, or a
-// new Turn holding its thread and a slot.
+// new Turn holding its thread and a slot. Round names the new turn's first
+// response.
 type Receipt struct {
 	Turn         ID
+	Round        RoundID
 	Continuation bool
 	Code         Code
 }
@@ -93,8 +95,9 @@ func (r Route) Receive(q Request) (Route, Receipt) {
 	}
 	next := r.clone()
 	next.last++
-	next.turns[next.last] = entry{thread: q.Thread, key: q.Key, binding: q.Binding, stage: reserved, open: true}
-	return next, Receipt{Turn: next.last}
+	round := RoundID(next.number())
+	next.turns[next.last] = entry{thread: q.Thread, key: q.Key, binding: q.Binding, stage: reserved, open: true, round: round}
+	return next, Receipt{Turn: next.last, Round: round}
 }
 
 // Abandon drops a held request that was refused before its record was asked for.

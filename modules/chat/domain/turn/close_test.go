@@ -6,14 +6,20 @@ import (
 )
 
 func TestEndFreesTheSlotAndLeavesThePageItsThread(t *testing.T) {
-	for cause, code := range map[Cause]Code{EndLost: HostLost, EndExpired: TurnExpired, EndClosed: ProviderClosed} {
+	for code, end := range map[Code]func(Route, ID) (Route, Ending){
+		HostLost: func(r Route, id ID) (Route, Ending) { return r.Lost(id, r.turns[id].round) },
+		TurnExpired: func(r Route, _ ID) (Route, Ending) {
+			return onlyEnding(t)(r.Expire(now.Add(Lifetime)))
+		},
+		ProviderClosed: func(r Route, _ ID) (Route, Ending) { return onlyEnding(t)(r.Close()) },
+	} {
 		route, id, _ := runningTurn(t, "t", "a")
 		route, call := called(t, route, id, first16)
-		next, ending := route.End(id, cause)
+		next, ending := end(route, id)
 		if ending != (Ending{Turn: id, Code: code, Call: call.ID}) || next.Active() != 0 || !next.Held("t") {
 			t.Fatal(ending)
 		}
-		if _, again := next.End(id, cause); again != (Ending{}) {
+		if _, again := next.Lost(id, route.turns[id].round); again != (Ending{}) {
 			t.Fatal(again)
 		}
 		settled, settlement := next.Settle(id, Page{State: PageCompleted})
@@ -23,9 +29,38 @@ func TestEndFreesTheSlotAndLeavesThePageItsThread(t *testing.T) {
 	}
 }
 
+func onlyEnding(t *testing.T) func(Route, []Ending) (Route, Ending) {
+	return func(route Route, endings []Ending) (Route, Ending) {
+		t.Helper()
+		if len(endings) != 1 {
+			t.Fatal(endings)
+		}
+		return route, endings[0]
+	}
+}
+
+// A connection lost under an earlier response, told late, says nothing about the
+// response that is open now.
+func TestOnlyTheOpenResponseCanBeLost(t *testing.T) {
+	route, id, _ := runningTurn(t, "t", "a")
+	first := route.turns[id].round
+	route, call := called(t, route, id, first16)
+	route, reply := route.Output(id, replayOf(call))
+	next, ending := route.Lost(id, first)
+	if ending != (Ending{}) || next.Active() != 1 {
+		t.Fatal(ending)
+	}
+	if _, ending := route.Lost(id, 0); ending != (Ending{}) {
+		t.Fatal(ending)
+	}
+	if _, ending := route.Lost(id, reply.Round); ending.Code != HostLost {
+		t.Fatal(ending)
+	}
+}
+
 func TestEndBeforeThePageReleasesTheRecord(t *testing.T) {
 	route, id := admittedTurn(t, Route{}, "t", "a")
-	next, ending := route.End(id, EndLost)
+	next, ending := route.Lost(id, route.turns[id].round)
 	if !ending.Release || next.Held("t") {
 		t.Fatal(ending)
 	}
@@ -33,7 +68,7 @@ func TestEndBeforeThePageReleasesTheRecord(t *testing.T) {
 		t.Fatal(step)
 	}
 	claimed, _ := route.Claim(id)
-	if _, ending := claimed.End(id, EndLost); ending.Release {
+	if _, ending := claimed.Lost(id, claimed.turns[id].round); ending.Release {
 		t.Fatal("released a turn whose task is being admitted")
 	}
 }
@@ -62,7 +97,7 @@ func TestDrainRefusesWhatIsNewAndCloseEndsInOrder(t *testing.T) {
 	if drained.Active() != 2 {
 		t.Fatal(drained.Active())
 	}
-	if _, code := drained.Summarize("t3"); code != ProviderClosed {
+	if _, _, code := drained.Summarize("t3"); code != ProviderClosed {
 		t.Fatal(code)
 	}
 	if _, settlement := drained.Settle(first, Page{State: PageNotSubmitted}); settlement.Host != HostFailed {

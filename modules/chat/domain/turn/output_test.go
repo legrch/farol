@@ -43,7 +43,7 @@ func TestOnePendingCallNamedByTurnAndEntropy(t *testing.T) {
 func TestCallRefusals(t *testing.T) {
 	route, id, _ := runningTurn(t, "t", "a")
 	broken, _ := route.Break(id)
-	ended, _ := route.End(id, EndLost)
+	ended, _ := route.Lost(id, route.turns[id].round)
 	answered, call := called(t, route, id, first16)
 	answered, _ = answered.Output(id, replayOf(call))
 	for name, test := range map[string]struct {
@@ -109,7 +109,7 @@ func TestAnOutputIsAcceptedOnceAndEveryRefusalLeavesTheCallPending(t *testing.T)
 	})
 	// Drain lets an issued call be answered.
 	accepted, reply := route.Drain().Output(id, foreign)
-	if reply != (Reply{CallID: two.ID}) {
+	if reply.Round <= route.turns[id].round || reply != (Reply{CallID: two.ID, Round: reply.Round}) {
 		t.Fatal(reply)
 	}
 	if _, again := accepted.Output(id, good); again.Reason != OutputState {

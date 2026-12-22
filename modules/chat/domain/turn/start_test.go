@@ -9,7 +9,7 @@ func TestAThreadHasOneCurrentTurnOrSummary(t *testing.T) {
 	if step != (Step{Code: ThreadBusy, Release: true}) || next.Active() != 1 {
 		t.Fatal(step)
 	}
-	summarized, _ := Route{}.Summarize("t")
+	summarized, _, _ := Route{}.Summarize("t")
 	summarized, held := receive(t, summarized, "t", "c")
 	summarized, _ = summarized.Admit(held, RecordAdmitted, now)
 	if _, step := summarized.Claim(held); step != (Step{Code: ThreadBusy, Release: true}) {
@@ -67,7 +67,7 @@ func TestRefusedAdmission(t *testing.T) {
 	if settlement != want || next.Active() != 0 || next.Held("t") || next.Epoch("t") != 1 {
 		t.Fatal(settlement)
 	}
-	gone, _ := numbered.End(id, EndExpired)
+	gone, _ := numbered.Expire(now.Add(Lifetime))
 	if _, settlement := gone.Refuse(id, "X"); settlement != (Settlement{Release: true}) {
 		t.Fatal("the host already heard the end", settlement)
 	}
