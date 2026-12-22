@@ -1,6 +1,8 @@
 // Real disposable macOS filesystem, archive pin and native admission lease.
-// Terminal recording and child results are controlled doubles: this does not
-// qualify Go recovery, child settlement, Electron, an installed app or authority.
+// Terminal recording, child results and the legacy preparation pin are
+// controlled doubles: this does not
+// qualify Go recovery, legacy selection, child settlement, Electron, an
+// installed app or authority.
 // Each private fixture is retained, including refused final transitions.
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -17,18 +19,30 @@ import {
   verifyPromotionLease,
   type PromotionLeaseHandle,
 } from "../../src/apps/desktop/promotion-lease";
+import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../src/apps/desktop/chatgpt-task-journal-record";
 import { retainEmptyArchive } from "../../src/apps/desktop/retained-empty-archive";
 import { withStartupPromotionLease } from "../../src/apps/desktop/startup-promotion-lease";
-import {
-  selectStartupLegacyPreparation,
-  LEGACY_PREPARATION_ARCHIVE_NAME,
-} from "../../apps/desktop/recovery/legacy-preparation";
 
 vi.mock("../../apps/desktop/bridge/recorder", () => ({
   recordTerminal: vi.fn(async () => undefined),
 }));
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+// Stands in for the selector behind finish's retirement port: it only moves
+// the original file into the archive it is handed.
+function legacyPin(file: string, bytes: Buffer) {
+  return {
+    operationId: (JSON.parse(bytes.toString()) as { operationId: string })
+      .operationId,
+    sha256: sum(bytes),
+    verify: async () => {},
+    retireInto: async (archive: string) => {
+      const target = path.join(archive, LEGACY_PREPARATION_ARCHIVE_NAME);
+      await fs.rename(file, target);
+      return host.snapshot(target, 4096);
+    },
+  };
+}
 async function fixture() {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-startup-finish-")),
@@ -144,20 +158,14 @@ describe.skipIf(process.platform !== "darwin")(
           );
           await fs.writeFile(legacyFile, bytes, { mode: 0o600, flag: "wx" });
           const original = await host.snapshot(legacyFile, 4096);
-          const selected = await selectStartupLegacyPreparation(
-            f.userData,
-            async () => {
-              expect(await verify()).toBe(true);
-            },
-          );
-          expect(selected).not.toBeNull();
+          const selected = legacyPin(legacyFile, bytes);
           const failure = Error("controlled connector reconciliation refusal");
           await expect(
             host.finish({
               ...f,
               lease,
               verifyLease: verify,
-              legacyPreparation: selected!,
+              legacyPreparation: selected,
               input: {
                 executable: "/controlled/no-go-process-is-started",
                 expectedRunSha256: sum(f.run.bytes),
@@ -190,7 +198,7 @@ describe.skipIf(process.platform !== "darwin")(
           );
           expect(completion).not.toHaveProperty("retainedLegacyPreparation");
           expect(completion.selectedLegacyPreparation).toEqual({
-            operationId: selected!.operationId,
+            operationId: selected.operationId,
             sha256: sum(bytes),
             originalPhase: "prepared",
             legacyDisposition: "selected_for_retirement",
@@ -241,11 +249,8 @@ describe.skipIf(process.platform !== "darwin")(
               ? await host.snapshot(legacyFile, 4096)
               : undefined;
             const legacyPreparation = legacy
-              ? await selectStartupLegacyPreparation(f.userData, async () => {
-                  expect(await verify()).toBe(true);
-                })
+              ? legacyPin(legacyFile, legacyBytes)
               : null;
-            if (legacy) expect(legacyPreparation).not.toBeNull();
             const pin = await retainEmptyArchive(f.archive);
             let currentHost = true;
             let injected = false;
