@@ -52,6 +52,7 @@ import type {
   OutputRefusal,
   RouteTurnOwner,
   RouteTurnSteps,
+  RoundRef,
   TurnRef,
   Verdict,
 } from "./owner.ts";
@@ -303,6 +304,8 @@ class ActiveProviderTurn {
     private readonly input: CodexChatGptTurnInput,
     private readonly conversation: CodexChatGptConversation,
     private readonly ref: TurnRef,
+    // The response being served, when the owner counts them.
+    private round: RoundRef | undefined,
     private readonly owner: RouteTurnOwner,
     private readonly answerMs: number,
     private readonly onToolCallObserved: () => void,
@@ -325,7 +328,7 @@ class ActiveProviderTurn {
       writer = await this.attach(response);
     } catch (error) {
       // The host went away before the conversation run was started.
-      await this.ask(this.owner.end(this.ref, "unstarted"));
+      await this.ask(this.owner.end(this.ref, "unstarted", this.round));
       throw error;
     }
     if (this.endCode === null) this.state = "running";
@@ -388,6 +391,7 @@ class ActiveProviderTurn {
         return { ...invalid, reason: reply.value.reason };
       }
       taken = true;
+      this.round = reply.value.round ?? this.round;
       if (reply.value.verdict) this.hear(reply.value.verdict);
       const call = this.awaited;
       if (!call || call.callId !== reply.value.callId) return invalid;
@@ -436,7 +440,16 @@ class ActiveProviderTurn {
       return;
     }
     // The slot is freed before the host hears the end.
-    void this.tell(this.owner.end(this.ref, cause)).then(() => this.push(last));
+    void this.tell(this.owner.end(this.ref, cause, this.round)).then(() =>
+      this.push(last),
+    );
+  }
+
+  // The owner ended the host side itself. News of an earlier response than the
+  // one being served is late, and ends nothing.
+  ended(round: RoundRef, code: string): void {
+    if (this.round !== undefined && round < this.round) return;
+    this.cancel(code);
   }
 
   close(closing: Promise<void>): void {
@@ -606,6 +619,13 @@ class ActiveProviderTurn {
   }
 
   private async finishRound(writer: ResponseRound): Promise<boolean> {
+    const round = this.round;
+    // The owner that counts responses hears that this one is written.
+    const written = () => {
+      if (round !== undefined) {
+        void this.tell(this.owner.finish(this.ref, round));
+      }
+    };
     try {
       let event = await this.next();
       while (event.kind !== "final") {
@@ -619,6 +639,7 @@ class ActiveProviderTurn {
                 this.streamFailure === null &&
                 this.awaited === call,
             );
+            written();
             return false;
           }
         } else {
@@ -656,6 +677,7 @@ class ActiveProviderTurn {
               : "FAROL_PROVIDER_RESULT_INVALID"),
         );
       }
+      written();
       this.state = "ended";
       clearTimeout(this.lifetime);
       this.onTerminal();
@@ -927,6 +949,7 @@ async function handleResponses(
       parsed.data,
       identity,
       receipt.turn,
+      receipt.round,
       response,
       options,
       turns,
@@ -1063,6 +1086,7 @@ async function serveInitialRequest(
   data: ResponseRequest,
   identity: CodexChatGptTurnInput["identity"],
   ref: TurnRef,
+  round: RoundRef | undefined,
   response: ServerResponse,
   options: Extract<ProviderOptions, { owner: RouteTurnOwner }>,
   turns: Map<TurnRef, ActiveProviderTurn>,
@@ -1117,7 +1141,7 @@ async function serveInitialRequest(
   }
   // Refused while the record was written: nothing runs, so the record goes.
   if (response.writableEnded) {
-    await ask(owner.end(ref, "unstarted"), answerMs);
+    await ask(owner.end(ref, "unstarted", round), answerMs);
     return;
   }
   const { prompt, completed } = prepared;
@@ -1133,6 +1157,7 @@ async function serveInitialRequest(
       },
       options.conversation,
       ref,
+      round,
       owner,
       answerMs,
       onToolCallObserved,
@@ -1266,6 +1291,9 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
+  options.owner?.watch((ref, round, code) =>
+    turns.get(ref)?.ended(round, code),
+  );
   // Turn requests being handled; those without a response yet are refused by
   // a close.
   const requests = new Set<ServerResponse>();
