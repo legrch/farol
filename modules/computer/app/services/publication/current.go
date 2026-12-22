@@ -28,6 +28,14 @@ type Current struct {
 	Known             *Known
 }
 
+// Fence is the fence the record was published at, and whether there is one.
+func (k *Known) Fence() (string, bool) {
+	if k == nil {
+		return "", false
+	}
+	return k.Publication.Fence, true
+}
+
 // WithCurrentQuery runs Inspect over the current root state.
 type WithCurrentQuery struct {
 	Inspect func(Current) error

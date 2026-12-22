@@ -97,6 +97,40 @@ func CheckHost(prerequisites ...any) error {
 	return nil
 }
 
+// Host is the deferred native host of one trusted composition, as a selected
+// Claude invocation composes it: S is that invocation and R the process
+// reservation port of its executor. None of its values is a request or a
+// positive native grant, and the receiver is a copy, so composing never rewrites
+// them.
+type Host[S, R any] struct {
+	// Reservations is composition's explicit port. Nil selects the durable one of
+	// the turn's route.
+	Reservations R
+	Durable      func(port.SelectedReservation) (R, error)
+	// Prerequisites are the other native prerequisites.
+	Prerequisites []any
+	// Compose builds the lazy provider once nothing is absent.
+	Compose func(S, string, R) (port.Provider, error)
+}
+
+// Provider selects the reservation, refuses an incomplete host and composes the
+// deferred provider, in that order.
+func (h Host[S, R]) Provider(selected S, operation string, route port.SelectedJournal) (port.Provider, error) {
+	journal, _ := route.(port.SelectedReservation)
+	reservations, err := Chosen(h.Reservations, func() (R, error) { return h.Durable(journal) })
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckHost(append([]any{reservations}, h.Prerequisites...)...); err != nil {
+		return nil, err
+	}
+	provider, err := h.Compose(selected, operation, reservations)
+	if err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	return provider, nil
+}
+
 // Inputs is trusted Root composition of one turn, never a wire request. Route
 // belongs to the ONE existing qualified Task Owner/journal lifetime. Codex is
 // the existing concrete selected connection; Claude captures one deferred

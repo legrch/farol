@@ -1,6 +1,6 @@
 // Package reservation publishes durable native-launch correlation for one
 // trusted selected Task route. It never prepares/spawns a process or issues an
-// execution lease. Root maps the consumer's own DTOs explicitly.
+// execution lease. The consumer's infra/peer maps its own DTOs explicitly.
 package reservation
 
 import (

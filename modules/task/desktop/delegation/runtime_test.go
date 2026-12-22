@@ -138,6 +138,87 @@ func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	delegationTestFailure(t, CheckHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 }
 
+// hostTestRoute is a turn's route that also publishes launch reservations.
+type hostTestRoute struct {
+	port.SelectedJournal
+	port.SelectedReservation
+}
+
+func (r hostTestRoute) Selection() port.CurrentBinding { return r.SelectedJournal.Selection() }
+
+// hostTestJournal is a route without that publication.
+type hostTestJournal struct{ port.SelectedJournal }
+
+func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
+	_, in := runtimeTestComposition(t)
+	var (
+		asked    []string
+		journals []port.SelectedReservation
+		held     port.Provider
+	)
+	route := &hostTestRoute{SelectedJournal: in.Route}
+	durable := &delegationTestProvider{}
+	explicit := &delegationTestProvider{}
+	composed := &delegationTestProvider{}
+	refused := Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
+	base := Host[string, port.Provider]{
+		Durable: func(journal port.SelectedReservation) (port.Provider, error) {
+			asked, journals = append(asked, "durable"), append(journals, journal)
+			return durable, nil
+		},
+		Prerequisites: []any{1, "present"},
+		Compose: func(selected, operation string, reservations port.Provider) (port.Provider, error) {
+			asked, held = append(asked, "compose "+selected+" "+operation), reservations
+			return composed, nil
+		},
+	}
+	ask := func(h Host[string, port.Provider], turn port.SelectedJournal) (port.Provider, error) {
+		asked, journals, held = nil, nil, nil
+		return h.Provider("selected", "operation", turn)
+	}
+	got, err := ask(base, route)
+	if err != nil || got != port.Provider(composed) || held != port.Provider(durable) || journals[0] != port.SelectedReservation(route) || !slices.Equal(asked, []string{"durable", "compose selected operation"}) {
+		t.Fatal(got, err, asked, journals)
+	}
+	// A route without reservations hands the default nothing to open.
+	if _, err := ask(base, hostTestJournal{in.Route}); err != nil || len(journals) != 1 || journals[0] != nil {
+		t.Fatal(err, journals)
+	}
+	chosen := base
+	chosen.Reservations = explicit
+	if _, err := ask(chosen, route); err != nil || held != port.Provider(explicit) || !slices.Equal(asked, []string{"compose selected operation"}) {
+		t.Fatal(err, asked)
+	}
+	// A typed nil is an invalid choice, never replaced by the route's own.
+	var typed *delegationTestProvider
+	chosen.Reservations = typed
+	got, err = ask(chosen, route)
+	if got != nil || asked != nil {
+		t.Fatal(got, asked)
+	}
+	delegationTestFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	incomplete := base
+	incomplete.Prerequisites = []any{1, typed}
+	got, err = ask(incomplete, route)
+	if got != nil || !slices.Equal(asked, []string{"durable"}) {
+		t.Fatal(got, asked)
+	}
+	delegationTestFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	// The default's own refusal comes first and unchanged.
+	unopened := incomplete
+	unopened.Durable = func(port.SelectedReservation) (port.Provider, error) { return nil, refused }
+	if got, err = ask(unopened, route); got != nil || err != refused {
+		t.Fatal(got, err)
+	}
+	failing := base
+	failing.Compose = func(string, string, port.Provider) (port.Provider, error) { return typed, task.ErrInvalid }
+	got, err = ask(failing, route)
+	if got != nil {
+		t.Fatal("failed composition published a provider", got)
+	}
+	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+}
+
 // openTestClaude scripts one selected invocation and records what was asked.
 type openTestClaude struct {
 	binding            task.Binding
