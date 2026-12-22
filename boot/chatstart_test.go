@@ -12,8 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -710,6 +713,11 @@ func TestChatStartNilCancelledAndCrossedCallsHaveNoEffects(t *testing.T) {
 
 func chatStartWireCall(t *testing.T, s *ChatIngress, method, operation string, body any) (*desktop.Outcome, error) {
 	t.Helper()
+	return chatStartWireCallContext(context.Background(), t, s, method, operation, body)
+}
+
+func chatStartWireCallContext(ctx context.Context, t *testing.T, s *ChatIngress, method, operation string, body any) (*desktop.Outcome, error) {
+	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -718,7 +726,7 @@ func chatStartWireCall(t *testing.T, s *ChatIngress, method, operation string, b
 	if !exists || route.Handle == nil {
 		t.Fatal("compound Chat wire route missing", method)
 	}
-	return route.Handle(context.Background(), desktop.Request{RequestID: "chat-start-test", OperationID: operation, Body: raw})
+	return route.Handle(ctx, desktop.Request{RequestID: "chat-start-test", OperationID: operation, Body: raw})
 }
 
 func TestChatStartWireRoutesReturnChatStartedAndEmpty(t *testing.T) {
@@ -784,6 +792,245 @@ func TestChatStartWireRejectsMissingAndCrossedEnvelopesBeforeEffects(t *testing.
 					t.Fatal("invalid/crossed wire envelope reached owner/browser", out, err)
 				}
 			})
+		}
+	}
+}
+
+// countdownContext stays live for a fixed number of Err observations and is
+// cancelled afterwards, so a sweep visits every cancellation point in order.
+type countdownContext struct {
+	context.Context
+	left int
+}
+
+func (c *countdownContext) Err() error {
+	if c.left == 0 {
+		return context.Canceled
+	}
+	c.left--
+	return nil
+}
+
+func TestChatStartCancellationPointsKeepTheirOrderAndClassification(t *testing.T) {
+	var seen []string
+	for n := 0; ; n++ {
+		if n > 100 {
+			t.Fatal("start never completed")
+		}
+		f := newChatStartFixture(t)
+		out, err := f.ingress.start(&countdownContext{Context: context.Background(), left: n}, "sweep", chatStartInput())
+		if err == nil {
+			break
+		}
+		if out != nil || f.effects() != [4]int{} {
+			t.Fatal("cancelled start published a handle or dispatched", n, out)
+		}
+		var refusal readAccountRefusal
+		kind := "unknown"
+		if errors.As(err, &refusal) {
+			kind = "refused"
+		}
+		if kind == "refused" && len(f.journal.entries) != 0 {
+			t.Fatal("cancellation after publication was reported as refused", n, err)
+		}
+		seen = append(seen, fmt.Sprintf("%s %s journal=%d", kind, err, len(f.journal.entries)))
+	}
+	if got := strings.Join(seen, "\n"); got != chatStartCancellations {
+		t.Fatalf("cancellation points changed:\n%s", got)
+	}
+}
+
+const chatStartCancellations = `refused chat_start_invalid journal=0
+unknown chat_ingress_refused journal=0
+refused CHAT_ACCOUNT_APPROVAL_CANCELLED journal=0
+refused CHAT_ACCOUNT_APPROVAL_CANCELLED journal=0
+refused chat_start_model_capture_invalid journal=0
+refused chat_start_model_capture_invalid journal=0
+refused chat_start_model_capture_invalid journal=0
+refused chat_start_model_capture_invalid journal=0
+unknown chat_start_unconfirmed journal=0
+unknown CHAT_LIFECYCLE_CANCELLED journal=0
+unknown CHAT_LIFECYCLE_CANCELLED journal=0
+unknown CHAT_LIFECYCLE_CANCELLED journal=0
+unknown CHAT_LIFECYCLE_CANCELLED journal=1
+unknown CHAT_LIFECYCLE_CANCELLED journal=1
+unknown CHAT_LIFECYCLE_CANCELLED journal=1
+unknown CHAT_LIFECYCLE_CANCELLED journal=2
+unknown chat_start_unconfirmed journal=2`
+
+func TestChatStartCancellationDuringAdmissionStaysUnconfirmed(t *testing.T) {
+	f := newChatStartFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.journal.after = func(kind string) {
+		if kind == "enqueue" {
+			cancel()
+		}
+	}
+	out, err := chatStartWireCallContext(ctx, t, f.ingress, "chat.conversation.start", "cancelled-admission", chatStartInput())
+	if out != nil || err == nil || len(f.ingress.handles) != 1 || f.effects() != [4]int{} {
+		t.Fatal("cancellation after admission was not left unknown", out, err)
+	}
+}
+
+func TestChatAccountRevokeFailureAfterItsMarkIsUnknownAndNeverReplayed(t *testing.T) {
+	var seen []string
+	for n := 0; ; n++ {
+		if n > 20 {
+			t.Fatal("revoke never completed")
+		}
+		f := newChatStartFixture(t)
+		started := f.startOrdinary(t, "revoke-sweep")
+		request := wire.ChatHandleRequest{HandleId: started.Handle.HandleId}
+		err := f.ingress.revokeAccount(&countdownContext{Context: context.Background(), left: n}, "sweep", request)
+		marked := len(f.ingress.revoked)
+		again := f.ingress.revokeAccount(context.Background(), "sweep-again", request)
+		var refusal readAccountRefusal
+		kind := "unknown"
+		if errors.As(err, &refusal) {
+			kind = "refused"
+		}
+		if marked == 1 && (again == nil || again.Error() != "chat_account_revoke_refused") {
+			t.Fatal("a spent revoke attempt was replayed", n, err, again)
+		}
+		if err == nil {
+			break
+		}
+		seen = append(seen, fmt.Sprintf("%s %s marked=%d", kind, err, marked))
+	}
+	if got := strings.Join(seen, "\n"); got != chatRevokeCancellations {
+		t.Fatalf("cancellation points changed:\n%s", got)
+	}
+}
+
+const chatRevokeCancellations = `refused chat_account_revoke_refused marked=0
+unknown CHAT_ACCOUNT_APPROVAL_CANCELLED marked=1
+unknown chat_account_revoke_unconfirmed marked=1
+unknown chat_account_revoke_unconfirmed marked=1`
+
+func TestChatRefusedCreateKeepsItsOperationClaimed(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	missing := "missing-previous"
+	in := chatComputerInput(false)
+	in.PreviousHandle = &missing
+	if _, err := f.ingress.create(ctx, "refused-once", in); err == nil || err.Error() != "chat_previous_handle_refused" {
+		t.Fatal(err)
+	}
+	if out, err := f.ingress.create(ctx, "refused-once", chatComputerInput(false)); out != nil || err == nil || err.Error() != "chat_ingress_refused" {
+		t.Fatal("refused operation ID was released", out, err)
+	}
+	if len(f.journal.entries) != 0 {
+		t.Fatal("refused create published")
+	}
+}
+
+func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
+	f := newChatStartFixture(t)
+	started := f.startOrdinary(t, "overflow-start")
+	id := started.Handle.HandleId
+	h := f.ingress.handles[id]
+	h.binding.TurnGeneration = math.MaxUint64
+	f.ingress.handles[id] = h
+	writes := len(f.journal.entries)
+	out, err := f.ingress.create(context.Background(), "overflow-follow", chatStartFollowInput(started, started.Handle))
+	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes {
+		t.Fatal("generation overflow was admitted", out, err)
+	}
+}
+
+func TestChatPrepareWithoutARetainedHandleStaysUnknown(t *testing.T) {
+	f := newChatStartFixture(t)
+	if _, err := f.ingress.facade.Create(context.Background(), chatAccountAuthorizationInput()); err != nil {
+		t.Fatal(err)
+	}
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.prepare", "unowned-prepare", wire.ChatDeadline{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))})
+	if out != nil || err == nil || err.Error() != "chat_prepared_owner_unknown" {
+		t.Fatal("a prepared turn without a handle was not left unknown", out, err)
+	}
+}
+
+func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
+	f := newChatComputerFixture(t)
+	var got []string
+	for name, method := range f.ingress.Methods() {
+		if method.Handle == nil || method.AfterReply != nil {
+			t.Fatal("method shape changed", name)
+		}
+		got = append(got, fmt.Sprintf("%s %t", name, method.Concurrent))
+	}
+	slices.Sort(got)
+	want := []string{
+		"chat.caller.begin false", "chat.caller.check false", "chat.caller.claim false", "chat.caller.issue false", "chat.caller.output false", "chat.caller.return false",
+		"chat.conversation.account.revoke false", "chat.conversation.cancel true", "chat.conversation.create false", "chat.conversation.events false",
+		"chat.conversation.frame.ack false", "chat.conversation.observe true", "chat.conversation.prepare true", "chat.conversation.result false",
+		"chat.conversation.result.ack false", "chat.conversation.resume true", "chat.conversation.send true", "chat.conversation.start false",
+		"chat.conversation.state false", "chat.conversation.submission false",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
+	base := chatStartInput()
+	harnesses := func(n int) []wire.ChatHarnessPolicy {
+		out := make([]wire.ChatHarnessPolicy, n)
+		for i := range out {
+			out[i] = base.Policy.Harnesses[0]
+			out[i].Name = fmt.Sprintf("harness-%d", i)
+		}
+		return out
+	}
+	models := func(n int) []wire.ChatConfiguredModel {
+		out := make([]wire.ChatConfiguredModel, n)
+		for i := range out {
+			out[i] = base.Policy.Harnesses[0].Models[0]
+			out[i].Alias = fmt.Sprintf("model-%d", i)
+		}
+		return out
+	}
+	profiles := func(n int) []wire.ChatBrowserModelProfile {
+		out := make([]wire.ChatBrowserModelProfile, n)
+		for i := range out {
+			out[i] = base.Profiles[0]
+		}
+		return out
+	}
+	efforts := func(n int) []wire.ChatBrowserModelProfile {
+		out := profiles(1)
+		out[0].Efforts = make([]wire.ChatModelEffort, n)
+		return out
+	}
+	for _, test := range []struct {
+		name            string
+		harnesses, size int
+		profiles        []wire.ChatBrowserModelProfile
+		valid           bool
+	}{
+		{"one", 1, 1, profiles(1), true},
+		{"maximum", 16, 64, profiles(128), true},
+		{"maximum-efforts", 1, 1, efforts(32), true},
+		{"no-harness", 0, 1, profiles(1), false},
+		{"harnesses", 17, 1, profiles(1), false},
+		{"no-model", 1, 0, profiles(1), false},
+		{"models", 1, 65, profiles(1), false},
+		{"no-profile", 1, 1, nil, false},
+		{"profiles", 1, 1, profiles(129), false},
+		{"no-effort", 1, 1, efforts(0), false},
+		{"efforts", 1, 1, efforts(33), false},
+	} {
+		policy := wire.ChatModelPolicy{DefaultHarness: "harness-0", Harnesses: harnesses(test.harnesses)}
+		for i := range policy.Harnesses {
+			policy.Harnesses[i].Models = models(test.size)
+		}
+		mapped, out, err := chatModelPolicy(policy, test.profiles)
+		if test.valid {
+			if err != nil || len(mapped.Harnesses) != test.harnesses || len(out) != len(test.profiles) || mapped.DefaultHarness != "harness-0" {
+				t.Fatal(test.name, err)
+			}
+		} else if err == nil || err.Error() != "chat_model_selection_invalid" || out != nil {
+			t.Fatal(test.name, "admitted", err)
 		}
 	}
 }

@@ -8,7 +8,9 @@ package boot
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
@@ -568,5 +570,52 @@ func TestChatAccountAuthorizationFollowMayReuseOriginalTurnIDAtNewGeneration(t *
 	r3 := chatAccountAuthorizationFinish(t, third)
 	if r3.Binding != thirdInput.Binding || r3.ConversationID != r1.ConversationID {
 		t.Fatal("third turn lost stable lineage or conversation", r3)
+	}
+}
+
+// orderedGate records every acquisition of one of the two owner gates.
+type orderedGate struct {
+	mu   sync.Mutex
+	name string
+	log  *[]string
+}
+
+func (g *orderedGate) Lock() {
+	g.mu.Lock()
+	*g.log = append(*g.log, g.name+"+")
+}
+func (g *orderedGate) Unlock() {
+	*g.log = append(*g.log, g.name+"-")
+	g.mu.Unlock()
+}
+
+func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var log, authorized []string
+	f := newChatComputerFixtureGate(t, ctx, &orderedGate{name: "chat", log: &log})
+	input := chatAccountAuthorizationInput()
+	owner, err := accountapproval.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountSendClock{now: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := owner.Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := chatAccountAuthorizationCapture(t, &capturedChatAccount{grant: grant, approvalID: "ordered-approval"}, input)
+	h := chatAccountAuthorizationPromote(t, f, input, chatAccountAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+		log = nil
+		err := a.Authorize(ctx, current)
+		authorized = slices.Clone(log)
+		return err
+	}))
+	f.physical.account = accountSendSnapshot()
+	chatAccountAuthorizationPrepare(t, f, input.Binding)
+	if err := h.Send(ctx, 10000); err != nil || f.physical.sends != 1 {
+		t.Fatal("ordered Send", err)
+	}
+	if got := strings.Join(authorized, " "); got != "chat+ chat- account+ chat+ chat- account-" {
+		t.Fatal("authorization lock order changed", got)
 	}
 }
