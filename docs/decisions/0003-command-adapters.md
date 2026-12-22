@@ -70,6 +70,7 @@ Ownership, by directory (each name is admitted by the checker vocabulary;
 | Desktop launcher                             | `modules/release/command/launcher` |
 | Empty-profile and preserved-profile recovery | `modules/chat/command/recovery`    |
 | Native inspection and terminal record        | `modules/chat/command/inspection`  |
+| Trusted serve launch                         | `modules/computer/command/launch`  |
 
 A family PR may choose another admitted word; the checker decides.
 

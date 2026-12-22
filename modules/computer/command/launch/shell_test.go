@@ -4,6 +4,7 @@ import (
 	"errors"
 	"syscall"
 	"testing"
+	"time"
 
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 )
@@ -37,6 +38,13 @@ func TestServeReadsTheShellSelectionOnce(t *testing.T) {
 	// The descriptor was consumed and released: there is no second attempt.
 	if _, err := syscall.Read(descriptor, make([]byte, 1)); err != syscall.EBADF {
 		t.Fatal("descriptor retained", err)
+	}
+}
+
+// The launcher relies on this bound; a stalled descriptor must not hold startup.
+func TestShellDeadlineIsTwoSeconds(t *testing.T) {
+	if shellDeadline != 2*time.Second {
+		t.Fatal(shellDeadline)
 	}
 }
 

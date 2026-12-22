@@ -30,8 +30,9 @@ type Launch[R Read, S any] struct {
 	PreviousHostDrainConfirmed    bool
 	SettingsMutations             bool
 	CodexRead                     R
-	// Shell is set only by the bounded inherited-host decoder of serve.
-	Shell S
+	// Shell is set only by the bounded inherited-host decoder of serve. It is
+	// never read from or written to an encoded launch.
+	Shell S `json:"-"`
 }
 
 // Check refuses, before anything is opened, a launch no native runtime of
