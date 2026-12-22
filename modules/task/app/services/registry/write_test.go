@@ -1,0 +1,224 @@
+package registry
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/legrch/farol/modules/task/app/ports/repo"
+	"github.com/legrch/farol/modules/task/domain/registry"
+)
+
+var (
+	unsaved = errors.Join(repo.ErrRegistryUnsaved, errors.New("disk"))
+	unknown = errors.Join(repo.ErrRegistryUnknown, errors.New("disk"))
+)
+
+// kind is one change that writes: the state it needs, and the change.
+type kind struct {
+	name  string
+	setup func(*world)
+	make  func(*world) error
+}
+
+func kinds() []kind {
+	nothing := func(*world) {}
+	thread := func(w *world) { w.thread("t") }
+	idle := func(w *world) {
+		w.thread("t")
+		w.settle("t", 0, registry.TurnCompleted)
+	}
+	inFlight := func(w *world) {
+		w.thread("t")
+		w.begin("t", 1)
+		w.launch("t", 1)
+	}
+	observe := func(cmd ObserveCommand) func(*world) error {
+		return func(w *world) error {
+			cmd.ID = "t"
+			_, err := w.s.Observe(background, cmd)
+			return err
+		}
+	}
+	edit := func(cmd EditCommand) func(*world) error {
+		return func(w *world) error {
+			cmd.ID = "t"
+			_, err := w.s.Edit(background, cmd)
+			return err
+		}
+	}
+	failed, label, on, url := false, "label", true, "https://chatgpt.com/c/1"
+	completed := registry.ActivityIdle
+	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
+	reported := func(w *world) {
+		w.thread("t")
+		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: "t", Context: &summary}))
+	}
+	ticket := ""
+	return []kind{
+		{"admit owner", nothing, func(w *world) error {
+			_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+			return err
+		}},
+		{"admit thread", thread, func(w *world) error {
+			_, err := w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: "u"})
+			return err
+		}},
+		{"begin", idle, func(w *world) error {
+			_, err := w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1})
+			return err
+		}},
+		{"launch", thread, func(w *world) error {
+			_, err := w.s.Launch(background, LaunchCommand{ID: "t", Epoch: 1})
+			return err
+		}},
+		{"settle", inFlight, func(w *world) error {
+			_, err := w.s.Settle(background, SettleCommand{ID: "t", Epoch: 1, Result: registry.TurnCompleted})
+			return err
+		}},
+		{"cancelled", func(w *world) {
+			inFlight(w)
+			ticket = w.ticket("t", 1)
+		}, func(w *world) error { return w.cancelled(ticket, 1, registry.CancelConfirmed) }},
+		{"window", idle, observe(ObserveCommand{Opened: &failed})},
+		{"activity", thread, observe(ObserveCommand{Activity: &completed})},
+		{"conversation", thread, observe(ObserveCommand{Conversation: &url})},
+		{"agent start", thread, observe(ObserveCommand{AgentStart: agent(registry.AgentRunning)})},
+		{"agent", thread, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},
+		{"context cleared", reported, observe(ObserveCommand{Context: &registry.ContextSummary{Presence: registry.Cleared}})},
+		{"context report", thread, observe(ObserveCommand{Context: &summary})},
+		{"rename", thread, edit(EditCommand{Label: &label})},
+		{"pin", thread, edit(EditCommand{Pinned: &on})},
+		{"close", thread, func(w *world) error {
+			_, err := w.s.Close(background, CloseCommand{ID: "t"})
+			return err
+		}},
+	}
+}
+
+// answer is what a save says and what the file then holds.
+type answer struct {
+	name string
+	// save is what the repository answers; written says whether it wrote.
+	save    error
+	written bool
+	// reading overrides the read back.
+	reading func() (registry.Stored, bool, error)
+	want    error
+	fenced  bool
+}
+
+func answers() []answer {
+	other := func() (registry.Stored, bool, error) { return registry.Stored{Revision: 1000}, true, nil }
+	unreadable := func() (registry.Stored, bool, error) { return registry.Stored{}, false, repo.ErrRegistryCorrupt }
+	return []answer{
+		{name: "saved", written: true},
+		{name: "not saved", save: unsaved, want: ErrUnavailable},
+		{name: "unknown, reads back new", save: unknown, written: true},
+		{name: "unknown, reads back old", save: unknown, want: ErrUnavailable},
+		{name: "unknown, reads back other", save: unknown, reading: other, want: ErrUnconfirmed, fenced: true},
+		{name: "unknown, unreadable", save: unknown, reading: unreadable, want: ErrUnconfirmed, fenced: true},
+		{name: "unclassified, reads back other", save: errors.New("disk"), reading: other, want: ErrUnconfirmed, fenced: true},
+		{name: "both, reads back new", save: errors.Join(unsaved, unknown), written: true},
+	}
+}
+
+func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
+	// A file that was there cannot be absent without the save being unknown.
+	gone := answer{name: "unknown, file gone", save: unknown, reading: func() (registry.Stored, bool, error) {
+		return registry.Stored{}, false, nil
+	}, want: ErrUnconfirmed, fenced: true}
+	for _, change := range kinds() {
+		for _, say := range append(answers(), gone) {
+			if say.name == gone.name && change.name == "admit owner" {
+				continue
+			}
+			t.Run(change.name+"/"+say.name, func(t *testing.T) {
+				w := opened(t)
+				change.setup(w)
+				before, file := w.read(), w.disk.held()
+				w.disk.next = func(state registry.Stored) error {
+					if say.written {
+						w.disk.put(state)
+					}
+					w.disk.after = say.reading
+					return say.save
+				}
+				if say.save == nil {
+					w.disk.next = nil
+				}
+				loads := w.disk.loads
+				err := change.make(w)
+				if say.want == nil {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					refused(t, err, say.want)
+				}
+				wantLoads := loads
+				if errors.Is(say.save, repo.ErrRegistryUnknown) || say.save != nil && !errors.Is(say.save, repo.ErrRegistryUnsaved) {
+					wantLoads++
+				}
+				if w.disk.loads != wantLoads {
+					t.Fatal("read back", w.disk.loads-loads, "times")
+				}
+				if w.lease.holding() {
+					t.Fatal("the lease stayed held")
+				}
+				after := w.read()
+				if say.want == nil {
+					// What is published is what the file holds.
+					if held := w.disk.held(); held.Revision != after.Revision || same(held, file) {
+						t.Fatalf("published %+v over %+v", after, held)
+					}
+					return
+				}
+				if after.Revision != before.Revision || !slices.Equal(after.Tasks, before.Tasks) {
+					t.Fatalf("published %+v, was %+v", after, before)
+				}
+				w.disk.after = nil
+				if say.fenced {
+					saves := w.disk.saves
+					refused(t, change.make(w), ErrUnavailable)
+					_, err := w.s.Cancel(background, CancelCommand{ID: "t", Epoch: 1})
+					refused(t, err, ErrUnavailable)
+					_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+					refused(t, err, ErrUnavailable)
+					if w.disk.saves != saves {
+						t.Fatal("a fenced service saved")
+					}
+					return
+				}
+				// A change that was not saved may be repeated.
+				if err := change.make(w); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+}
+
+func TestTheFirstSaveOfAnEmptyStoreThatReadsBackNothingWasNotSaved(t *testing.T) {
+	w := opened(t)
+	w.disk.next = func(registry.Stored) error { return unknown }
+	_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	refused(t, err, ErrUnavailable)
+	w.thread("t")
+}
+
+func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
+	w := opened(t)
+	w.disk.next = func(state registry.Stored) error {
+		w.disk.put(state)
+		return errors.Join(unknown, context.Canceled)
+	}
+	// The caller's cancellation does not stop the read back.
+	ctx, cancel := context.WithCancel(background)
+	cancel()
+	result, err := w.s.Admit(ctx, AdmitCommand{Origin: FromOwner})
+	if err != nil || result.Revision != 1 {
+		t.Fatal(result, err)
+	}
+}
