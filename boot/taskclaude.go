@@ -34,11 +34,11 @@ type ClaudeProcessInputs struct {
 // construction Computer's published contract cannot express: the shell lease and
 // the process owner over that same execution. NewTaskRuntime selects Process.
 func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
-	process := *in.Process
+	process, operation := *in.Process, in.OperationID
 	if err := delegation.CheckHost(process.Issuer, process.Preparer, process.Reservations, process.Clock, process.Recheck); err != nil {
 		return nil, err
 	}
-	provider, err := claude.NewProvider(claude.ProviderOptions{Selection: in.Selection, OperationID: in.OperationID, Recheck: process.Recheck, Output: process.Output, Clock: process.Clock.Now,
+	provider, err := claude.NewProvider(claude.ProviderOptions{Selection: in.Selection, OperationID: operation, Recheck: process.Recheck, Output: process.Output, Clock: process.Clock.Now,
 		Admit: func(ctx context.Context) (processpeer.Lease, error) {
 			lease, err := process.Issuer.Admit(ctx, authority.Shell)
 			if err != nil {
@@ -48,7 +48,7 @@ func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
 			return processpeer.Lease{AuthorityID: lease.Participant().Grant.AuthorityID,
 				Scope: task.AdmissionBinding{OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 				Open: func() (*processct.Contract, error) {
-					service, err := processsvc.NewForInvocation(in.OperationID, lease, process.Preparer, process.Reservations, &sync.Mutex{}, process.Clock)
+					service, err := processsvc.NewForInvocation(operation, lease, process.Preparer, process.Reservations, &sync.Mutex{}, process.Clock)
 					if err != nil {
 						return nil, err
 					}
