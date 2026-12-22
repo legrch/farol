@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -21,8 +21,8 @@ import (
 // The family's operations under their former boot names, for the native and
 // seam tests that drive them directly over the composed service.
 type (
-	terminatedProfileInspectionInput = chatport.TerminatedProfileInput
-	terminatedProfileInspection      = chatport.TerminatedProfileInspection
+	terminatedProfileInspectionInput = store.TerminatedProfileInput
+	terminatedProfileInspection      = store.TerminatedProfileInspection
 )
 
 // inspectNativeState runs the composed native state inspection.

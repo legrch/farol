@@ -3,7 +3,7 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -11,7 +11,7 @@ import (
 // Inventory lends WithTask and Namespaces to the recovery service as its port.
 type Inventory struct{}
 
-var _ port.RecoveryNamespaces = Inventory{}
+var _ client.RecoveryNamespaces = Inventory{}
 
 // WithTask applies WithTask.
 func (Inventory) WithTask(ctx context.Context, task recovery.RecoveryRoot, visit func() error) error {

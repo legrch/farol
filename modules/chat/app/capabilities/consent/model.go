@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 )
 
@@ -20,11 +20,11 @@ var (
 // authority; no model value can reconstruct it.
 type Model struct {
 	owner       *Capability
-	clock       port.AccountClock
-	capture     port.ModelSelectionCapture
-	approval    port.AccountApproval
+	clock       client.AccountClock
+	capture     client.ModelSelectionCapture
+	approval    client.AccountApproval
 	observation approval.AccountObservation
-	original    port.BrowserModel
+	original    client.BrowserModel
 }
 
 // Capture correlates the resolved selection with the account model policy under
@@ -36,7 +36,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 		return nil, errCaptureInvalid
 	}
 	model := &Model{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
-	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval port.AccountApproval) error {
+	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval client.AccountApproval) error {
 		var err error
 		model.approval = approval
 		model.original, err = c.models.Correlate(cmd.Capture, approval, cmd.Observation, cmd.Clock.NowMillis())
@@ -52,17 +52,17 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *Model) Approval() port.AccountApproval           { return m.approval }
+func (m *Model) Approval() client.AccountApproval         { return m.approval }
 func (m *Model) Observation() approval.AccountObservation { return m.observation }
 
 // Original is the mapping captured at admission.
-func (m *Model) Original() port.BrowserModel { return m.original }
+func (m *Model) Original() client.BrowserModel { return m.original }
 
 // Dispatch runs under the SAME account gate. It mints only a per-turn detached
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *Model) Dispatch(approval port.AccountApproval, observation approval.AccountObservation) (func() error, error) {
+func (m *Model) Dispatch(approval client.AccountApproval, observation approval.AccountObservation) (func() error, error) {
 	if m == nil || m.clock == nil || approval != m.approval {
 		return nil, errApprovalCrossed
 	}

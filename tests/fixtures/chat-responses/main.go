@@ -16,8 +16,8 @@ import (
 
 	"github.com/legrch/farol/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
@@ -70,10 +70,10 @@ func (s *state) snapshot() receipt {
 	}
 	return r
 }
-func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: scope}, nil
+func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: scope}, nil
 }
-func (s *state) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -84,7 +84,7 @@ func (s *state) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalR
 	}
 	s.revision = w.Revision
 	s.receipt.Commits[w.Entry.Kind]++
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type clock struct{}
@@ -161,7 +161,7 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 	if err != nil {
 		return nil, nil, err
 	}
-	var browserPort browserport.Exchange = s
+	var browserPort client.Exchange = s
 	if scenario == "reciprocal" {
 		browserPort = exchange
 	}

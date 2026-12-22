@@ -15,7 +15,8 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -30,8 +31,8 @@ import (
 )
 
 type (
-	preparedEmptyInspectionInput = chatport.PreparedEmptyInput
-	preparedEmptyInspection      = chatport.PreparedEmptyInspection
+	preparedEmptyInspectionInput = store.PreparedEmptyInput
+	preparedEmptyInspection      = store.PreparedEmptyInspection
 )
 
 // Test-only shims over the moved prepared inspection, composed as boot
@@ -43,8 +44,8 @@ var (
 
 // recoveryAcknowledgement spells a wire acknowledgement as the port value
 // whose JSON it shares.
-func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) chatport.RecoveryAcknowledgement {
-	return chatport.RecoveryAcknowledgement{HandoffID: a.HandoffId, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}
+func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) store.RecoveryAcknowledgement {
+	return store.RecoveryAcknowledgement{HandoffID: a.HandoffId, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}
 }
 
 func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
@@ -56,29 +57,29 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	return err
 }
 
-func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *chatport.HandoffHead, life *lifecyclerepo.Inspection, result result.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
-	var inspected *chatport.RecoveryLifecycleInspection
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *repo.HandoffHead, life *lifecyclerepo.Inspection, result result.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+	var inspected *repo.RecoveryLifecycleInspection
 	if life != nil {
-		inspected = &chatport.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
+		inspected = &repo.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
 		if life.Retirement != nil {
-			inspected.Retirement = &chatport.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
+			inspected.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
 		}
 	}
-	converted := make(map[string]chatport.RecoveryFile, len(files))
+	converted := make(map[string]store.RecoveryFile, len(files))
 	for name, file := range files {
-		converted[name] = chatport.RecoveryFile(file)
+		converted[name] = store.RecoveryFile(file)
 	}
-	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, chatport.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
+	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
 }
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
 // original runtime ACK, child facts or recovery effects are established here.
-func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *chatport.HandoffHead, *lifecyclerepo.Inspection, result.ClosedInspection, map[string]emptyRecoveryFile) {
+func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *repo.HandoffHead, *lifecyclerepo.Inspection, result.ClosedInspection, map[string]emptyRecoveryFile) {
 	t.Helper()
 	parent := journal.Root{Device: 1, Inode: 2, OwnerUID: 501}
 	old := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 	current := handoff.Binding{ProfileID: "profile", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: parent, ChatRoot: old}
-	original := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]recoverydomain.ComputerSettledRecord, 2), Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
+	original := emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile{ProfileID: "profile", Root: "/private/tmp/synthetic/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Mutations: make([]recoverydomain.ComputerSettledRecord, 2), Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "profile", BackendGeneration: "original-maintenance"}, BuildID: "original-preparation-build", HostLifetimeID: "original-maintenance-host", ChildLaunchID: "original-maintenance-child"}}
 	pending, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +95,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 	if err != nil || policy.ValidateRecord(record) != nil {
 		t.Fatal("invalid pure ACK fixture", err)
 	}
-	head := &chatport.HandoffHead{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
+	head := &repo.HandoffHead{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
 	life := &lifecyclerepo.Inspection{Scope: original.Selection.Next, Root: root, SnapshotDigest: receipt.PublicationDigest, Version: 1, Incarnations: []string{original.Selection.Next.BackendGeneration}, Retirement: &lifecyclerepo.InspectionRetirement{Revision: 1}}
 	result := result.ClosedInspection{Scope: original.Selection.Next, Root: root, StorageRoot: journal.Root{Device: 1, Inode: 5, OwnerUID: 501}, ClaimDigest: [32]byte{8}}
 	files := map[string]emptyRecoveryFile{"chat-lifecycle.json": {Device: 1, Inode: 10, Mode: 0100600, OwnerUID: 501, SHA256: original.Selection.LifecycleDigest}}
@@ -170,7 +171,7 @@ func TestPreparedEmptyInspectionPureObservationBuildAndDiagnostic(t *testing.T) 
 			t.Fatal("authority or unnecessary private bytes exposed", forbidden)
 		}
 	}
-	if _, ok := any(v).(chatport.CleanRetirement); ok {
+	if _, ok := any(v).(repo.CleanRetirement); ok {
 		t.Fatal("diagnostic became origin proof")
 	}
 	v.Publication.Binding.ChildLaunchID = "caller-mutated"

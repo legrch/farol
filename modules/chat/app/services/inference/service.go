@@ -8,16 +8,16 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	domaininference "github.com/legrch/farol/modules/chat/domain/inference"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
 // Service depends on the owning lifecycle, journal and account capabilities.
 // It supplies no persistence, scheduler, OAuth UI, grants or automatic retries.
-type Service struct{ options chatport.InferenceOptions }
+type Service struct{ options capability.InferenceOptions }
 
-func New(o chatport.InferenceOptions) (*Service, error) {
+func New(o capability.InferenceOptions) (*Service, error) {
 	if o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Credentials == nil || o.Transport == nil || o.Authority == nil || o.Ledger == nil || o.Publication == nil {
 		return nil, domaininference.Invalid
 	}

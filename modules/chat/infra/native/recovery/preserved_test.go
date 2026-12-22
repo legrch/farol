@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -23,7 +23,7 @@ func TestPreservedRecoveryIsRefusedOffDarwin(t *testing.T) {
 	if err := preservedNamespaces(context.Background(), profile.Root{}, profile.Root{}, profile.Root{}, 0); !errors.Is(err, profile.Unsupported) {
 		t.Fatal(err)
 	}
-	if p, err := preserveNonempty(context.Background(), port.PreservedRecoveryInput{}, port.PreservedRecoveryInspection{}, port.PreservedRechecks{}); p != nil || err != archive.Refused {
+	if p, err := preserveNonempty(context.Background(), store.PreservedRecoveryInput{}, store.PreservedRecoveryInspection{}, store.PreservedRechecks{}); p != nil || err != archive.Refused {
 		t.Fatal(p, err)
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -137,7 +137,7 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 	if err != nil || !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != scope.Binding || result.ConversationID != scope.Physical.ConversationID || result.UserTurnID != scope.UserTurnID || result.ReplyID != scope.ReplyID {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := port.RetainRequest{Binding: toRetainBinding(scope.Binding), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	request := store.RetainRequest{Binding: toRetainBinding(scope.Binding), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
 	selection := domainselection.Selection(result.Requested)
 	observed := fixtureFacts(selection).Projection()
 	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ConversationID, ProviderUserTurnID: result.UserTurnID, ProviderReplyID: result.ReplyID, Requested: selection, Observed: observed, Complete: true,

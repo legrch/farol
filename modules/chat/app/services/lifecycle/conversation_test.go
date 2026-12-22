@@ -12,7 +12,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -29,9 +32,9 @@ import (
 type conversationBrowser struct {
 	verifyHook func(*domainbrowser.SendVerification)
 	browserFixture
-	prepares                    []port.PrepareRequest
+	prepares                    []client.PrepareRequest
 	verifies                    []domainbrowser.VerifySendRequest
-	sent                        []port.SendRequest
+	sent                        []client.SendRequest
 	events                      []domainbrowser.Observation
 	verifyFault, sendReplyFault string
 	observeFault                string
@@ -39,7 +42,7 @@ type conversationBrowser struct {
 	observeHook                 func(domainbrowser.ObserveRequest)
 }
 
-func (b *conversationBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
 	cid := "fixture-conversation"
 	if r.Lease.Identity.TaskID != "task-1" {
@@ -57,7 +60,7 @@ func (b *conversationBrowser) Prepare(r port.PrepareRequest) (*port.PrepareRespo
 	} else {
 		state, saved = domainbrowser.ProviderBound, true
 	}
-	return &port.PrepareResponse{Saved: saved, Readiness: port.Ready, Binding: domainbrowser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	return &client.PrepareResponse{Saved: saved, Readiness: client.Ready, Binding: domainbrowser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
 }
 func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
@@ -99,9 +102,9 @@ func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*do
 	}
 	return v, nil
 }
-func (b *conversationBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sent = append(b.sent, r)
-	reply := &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}
+	reply := &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}
 	switch b.sendReplyFault {
 	case "nil":
 		return nil, nil
@@ -110,7 +113,7 @@ func (b *conversationBrowser) Send(r port.SendRequest) (*port.SendResponse, erro
 	case "witness":
 		reply.VerificationID = "other"
 	case "not-sent":
-		reply.Status = port.NotSent
+		reply.Status = client.NotSent
 	}
 	return reply, nil
 }
@@ -158,8 +161,8 @@ func conversationOwner(t *testing.T) (*Service, *conversationBrowser, *journalFi
 	}
 	return s, b, j, r
 }
-func input(n string) port.ConversationInput {
-	return port.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Connector: true}, Binding: route(n), Selection: selected(), Prompt: "fixture prompt " + n}
+func input(n string) capability.ConversationInput {
+	return capability.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Connector: true}, Binding: route(n), Selection: selected(), Prompt: "fixture prompt " + n}
 }
 func createPrepared(t *testing.T, s *Service) (*Conversation, *domainbrowser.Binding) {
 	t.Helper()
@@ -182,7 +185,7 @@ func observeOK(t *testing.T, c *Conversation) {
 		t.Fatal(err)
 	}
 }
-func followInput() port.ConversationInput {
+func followInput() capability.ConversationInput {
 	i := input("1")
 	i.Binding.TurnID = "turn-2"
 	i.Binding.OperationID = "operation-2"
@@ -190,7 +193,7 @@ func followInput() port.ConversationInput {
 	i.Prompt = "Return the fixture nonce."
 	return i
 }
-func completedFirst(t *testing.T, s *Service, b *conversationBrowser) (*Conversation, port.ConversationInput) {
+func completedFirst(t *testing.T, s *Service, b *conversationBrowser) (*Conversation, capability.ConversationInput) {
 	t.Helper()
 	c, _ := createPrepared(t, s)
 	b.events = observations("user-1", "reply-1", "pear")
@@ -625,7 +628,7 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, changed := range []port.ConversationInput{
+	for _, changed := range []capability.ConversationInput{
 		{Required: i.Required, Binding: i.Binding, Selection: i.Selection, Prompt: "different"},
 		{Required: selection.RequiredControls{Model: true, Effort: true}, Binding: i.Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "other", ModelID: "fixture-cheap", Effort: "low"}, Prompt: i.Prompt},
 	} {
@@ -659,7 +662,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 			t.Fatalf("immutable evidence=%+v", e)
 		}
 	}
-	if err := c.WithConversation(ctx, func(state port.ConversationState) error {
+	if err := c.WithConversation(ctx, func(state capability.ConversationState) error {
 		check(state.Evidence)
 		if state.Evidence.AdmissionSource != "unknown" || state.Evidence.ObservationSource != "unknown" || state.Evidence.Observed != (selection.Facts{}).Projection() {
 			t.Fatal("ready echoed input as admission/observation")
@@ -680,7 +683,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	if b.verifies[0].Requested != original {
 		t.Fatal("queued selection silently re-resolved")
 	}
-	if err := c.WithConversation(ctx, func(state port.ConversationState) error {
+	if err := c.WithConversation(ctx, func(state capability.ConversationState) error {
 		check(state.Evidence)
 		if state.Evidence.AdmissionSource != "chat-policy" || state.Evidence.ObservationSource != "field-facts" || state.Evidence.Observed != fixtureFacts(original).Projection() {
 			t.Fatal("selection proof strength missing")
@@ -710,7 +713,7 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.WithConversation(ctx, func(state port.ConversationState) error {
+	if err := c.WithConversation(ctx, func(state capability.ConversationState) error {
 		if state.Evidence.ResolutionSource != "unknown" || state.Evidence.Resolution != (selection.ModelResolution{}) {
 			t.Fatal("missing proof invented")
 		}
@@ -838,7 +841,7 @@ func conversationBytePrefix(t *testing.T, s *Service, browser *conversationBrows
 	if result, err := c.Result(ctx); result != nil || !errors.Is(err, Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
 		t.Fatalf("prefix became retained success: result=%+v err=%v retains=%d", result, err, retained.calls)
 	}
-	if err := c.WithConversation(ctx, func(state port.ConversationState) error {
+	if err := c.WithConversation(ctx, func(state capability.ConversationState) error {
 		if state.HasResult || state.DeliveryAcknowledged || state.LifecycleSettled || state.FollowReady || state.Released {
 			t.Fatalf("prefix became settled: %+v", state)
 		}
@@ -896,8 +899,8 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if result, err := c.Result(ctx); result != nil || !errors.Is(err, Unsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
-				var captured port.RetainRequest
-				retained.hook = func(r port.RetainRequest) { captured = r }
+				var captured store.RetainRequest
+				retained.hook = func(r store.RetainRequest) { captured = r }
 				observeOK(t, c)
 				result, err := c.Result(ctx)
 				if err != nil || result == nil || !result.Complete || result.Outcome != string(turn.Completed) || result.Code != "PROVIDER_COMPLETED" || result.Acknowledged || len(result.Text) != size || result.Text != text {
@@ -953,11 +956,11 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 		t.Fatalf("overflow exposed a stream after owner fencing: frames=%d err=%v", len(frames), err)
 	}
 	called := false
-	if err := c.WithConversation(ctx, func(port.ConversationState) error { called = true; return nil }); !errors.Is(err, Unsettled) || called {
+	if err := c.WithConversation(ctx, func(capability.ConversationState) error { called = true; return nil }); !errors.Is(err, Unsettled) || called {
 		t.Fatal("overflow granted a settled conversation projection")
 	}
-	if err := c.handle.WithCurrent(ctx, func(current *port.CurrentTurn) error {
-		if current == nil || current.Persistence != port.UnknownCommit || current.Turn.HasResult || current.Turn.DeliveryAcknowledged || current.Turn.LifecycleSettled {
+	if err := c.handle.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
+		if current == nil || current.Persistence != capability.UnknownCommit || current.Turn.HasResult || current.Turn.DeliveryAcknowledged || current.Turn.LifecycleSettled {
 			t.Fatalf("overflow misrepresented unknown persistence: %+v", current)
 		}
 		return nil
@@ -985,7 +988,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted Prepare: binding=%+v err=%v", binding, err)
 	}
-	for _, in := range []port.ConversationInput{input("1"), input("2")} {
+	for _, in := range []capability.ConversationInput{input("1"), input("2")} {
 		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, Unsettled) {
 			t.Fatalf("overflow granted replay/replacement admission: conversation=%p err=%v", next, err)
 		}
@@ -1029,15 +1032,15 @@ func TestConversationEscapedFrameByteBudget(t *testing.T) {
 
 // These CPU fixtures use the real owner/gate/queue and existing injected doubles.
 // They do not prove native, filesystem, browser, provider or package behavior.
-func assertFollowState(t *testing.T, c *Conversation, want [5]bool) port.ConversationState {
+func assertFollowState(t *testing.T, c *Conversation, want [5]bool) capability.ConversationState {
 	t.Helper()
 	b := c.owner.deps.Browser.(*conversationBrowser)
 	j := c.owner.deps.Journal.(*journalFixture)
 	r := c.owner.deps.Results.(*resultFixture)
 	before := ownerReadProbe(t, c)
 	writes, prepares, verifies, sends, retains := j.count(), len(b.prepares), len(b.verifies), len(b.sent), r.calls
-	var state port.ConversationState
-	if err := c.WithConversation(context.Background(), func(s port.ConversationState) error {
+	var state capability.ConversationState
+	if err := c.WithConversation(context.Background(), func(s capability.ConversationState) error {
 		state = s
 		return nil
 	}); err != nil {
@@ -1245,10 +1248,10 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 			_, c, b, j, _ := followCompleted(t)
 			observeOK(t, c)
 			assertFollowState(t, c, [5]bool{true, false, true, false, false})
-			j.hook = func(w port.JournalWrite) {
+			j.hook = func(w repo.JournalWrite) {
 				if w.Entry.Kind == "release" {
 					called := false
-					if err := c.WithConversation(context.Background(), func(port.ConversationState) error { called = true; return nil }); err != Busy || called {
+					if err := c.WithConversation(context.Background(), func(capability.ConversationState) error { called = true; return nil }); err != Busy || called {
 						t.Fatal("pending release published state", err)
 					}
 					j.fault = fault
@@ -1262,7 +1265,7 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 			}
 			before, writes, sends := ownerReadProbe(t, c), j.count(), len(b.sent)
 			called := false
-			if err := c.WithConversation(context.Background(), func(port.ConversationState) error { called = true; return nil }); err != Unsettled || called {
+			if err := c.WithConversation(context.Background(), func(capability.ConversationState) error { called = true; return nil }); err != Unsettled || called {
 				t.Fatal("unknown owner published state", err)
 			}
 			assertOwnerReadUnchanged(t, c, before)
@@ -1356,7 +1359,7 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 	s, c, b, _, _ := followCompleted(t)
 	b.observeHook = func(domainbrowser.ObserveRequest) {
 		called := false
-		if err := c.WithConversation(context.Background(), func(port.ConversationState) error { called = true; return nil }); err != Busy || called {
+		if err := c.WithConversation(context.Background(), func(capability.ConversationState) error { called = true; return nil }); err != Busy || called {
 			t.Fatal("observing handle published state", err)
 		}
 	}
@@ -1373,7 +1376,7 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 		t.Fatal("frozen owner permitted Follow", err)
 	}
 	sentinel := errors.New("inspect failure")
-	if err := c.WithConversation(context.Background(), func(port.ConversationState) error { return sentinel }); err != sentinel {
+	if err := c.WithConversation(context.Background(), func(capability.ConversationState) error { return sentinel }); err != sentinel {
 		t.Fatal("inspection failure changed", err)
 	}
 }
@@ -1382,7 +1385,7 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 // conversation comes back together with the error.
 func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	refuseEnqueue := func(j *journalFixture) {
-		j.hook = func(w port.JournalWrite) {
+		j.hook = func(w repo.JournalWrite) {
 			if w.Entry.Kind == string(Enqueue) {
 				j.fault = "error"
 			}
@@ -1427,7 +1430,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 			ctx := context.Background()
 			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
 			if kind == "authorized" {
-				guard := sendAuthorizationFunc(func(context.Context, port.SendCurrent) error { return Unavailable })
+				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return Unavailable })
 				create = func() (*Conversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
 			}
 			if kind == "followup" {
@@ -1606,9 +1609,9 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 		if h == nil || held != nil || s.pending != nil {
 			return
 		}
-		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 			after, err := q.Cancel(identity(other.handle.fixed), "cancel-other")
-			return port.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 		})
 		if err != nil {
 			t.Fatal(err)

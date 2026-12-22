@@ -20,7 +20,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -558,7 +558,7 @@ func preservedPendingExact(raw []byte, in preservedProfileInspectionInput) bool 
 // extra whitespace. The B-C2-HANDOFF case still selects with that field
 // omitted from its input; only the persisted intent must carry it.
 func TestPreservedPendingWitnessRequiresTheCompleteCanonicalEncoding(t *testing.T) {
-	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/private/tmp/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{9}, Selection: chatport.PreservedRecoverySelection{OperationID: "operation", LifecycleDigest: [32]byte{2}, ResultsDigest: [32]byte{3}}}
+	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/private/tmp/Farol Dev/farol-state/go-core", Device: 1, Inode: 2}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{9}, Selection: store.PreservedRecoverySelection{OperationID: "operation", LifecycleDigest: [32]byte{2}, ResultsDigest: [32]byte{3}}}
 	canonical, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	port "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/transport/desktop"
@@ -29,7 +29,7 @@ type Exchange struct {
 	queue *exchange.Queue[bridge.Reply]
 }
 
-var _ port.Exchange = (*Exchange)(nil)
+var _ client.Exchange = (*Exchange)(nil)
 
 func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {

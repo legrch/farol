@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -41,7 +41,7 @@ func TestClosedInspectionPureResultsEmptyIdentity(t *testing.T) {
 				if err != nil || got.Root != root.Identity || got.StorageRoot != store || got.Scope != scope || got.ClaimDigest != digest || got.ResultCount != 0 {
 					t.Fatal("empty result metadata differs", got, err)
 				}
-				if _, ok := any(got).(port.DurableResults); ok {
+				if _, ok := any(got).(storeport.DurableResults); ok {
 					t.Fatal("diagnostic supplies result authority")
 				}
 			} else if !errors.Is(err, Refused) {

@@ -23,7 +23,9 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
@@ -43,14 +45,14 @@ import (
 // recordNativeTerminal runs the composed terminal record under its former boot
 // name and signature; the native fixtures record their terminal facts with it.
 func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
-	var reply func(chatport.RecoveryAcknowledgement) error
+	var reply func(store.RecoveryAcknowledgement) error
 	if acknowledge != nil {
-		reply = func(a chatport.RecoveryAcknowledgement) error {
+		reply = func(a store.RecoveryAcknowledgement) error {
 			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		}
 	}
 	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile), Acknowledge: reply,
-		Observation: chatport.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+		Observation: capability.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
 			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
 	return err
 }
@@ -570,14 +572,14 @@ func terminalEntered() {
 
 type stoppingRecorders struct{ chathandoff.Recorder }
 
-func (r stoppingRecorders) Open(store chatport.HandoffStore) (chatport.HandoffRecorder, error) {
+func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
 	recorder, err := r.Recorder.Open(store)
 	return stoppingRecorder{recorder}, err
 }
 
-type stoppingRecorder struct{ chatport.HandoffRecorder }
+type stoppingRecorder struct{ capability.HandoffRecorder }
 
-func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal) (chatport.HandoffPreparation, error) {
+func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal) (repo.HandoffPreparation, error) {
 	terminalEntered()
 	return nil, chathandoff.Refused
 }
@@ -604,7 +606,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	case "before-reply":
 		record := dependencies.Record
 		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand) (*chatinspection.RecordResult, error) {
-			cmd.Acknowledge = func(chatport.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
+			cmd.Acknowledge = func(store.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
 			return record(ctx, cmd)
 		}
 	case "before-commit":

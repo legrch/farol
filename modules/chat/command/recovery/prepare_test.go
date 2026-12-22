@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -74,7 +74,7 @@ func runPublication(t *testing.T, prepared handoff.Publication, stdin string, ou
 		if hostErr != nil || host != prepared {
 			return nil, errors.Join(handoff.Unknown, hostErr)
 		}
-		return &recovery.PrepareResult{Acknowledgement: port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
+		return &recovery.PrepareResult{Acknowledgement: store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
 	}}
 	code = RunPrepare(d, flags(devRoot), in, out, &diag, false)
 	return code, diag.String(), host, hostErr

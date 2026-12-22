@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -17,7 +17,7 @@ import (
 type ownerFixture struct {
 	mu        sync.Mutex
 	fixed     turn.TurnBinding
-	current   *port.CurrentTurn
+	current   *capability.CurrentTurn
 	queue     *turn.Queue
 	before    error
 	after     error
@@ -41,7 +41,7 @@ func fixture(t *testing.T) (*ownerFixture, *Service) {
 		t.Fatal(err)
 	}
 	owner := &ownerFixture{fixed: fixed, queue: q, callbacks: 1,
-		current: &port.CurrentTurn{Binding: fixed, Turn: view, Persistence: port.Committed}}
+		current: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
 	service, err := New(owner)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func fixture(t *testing.T) (*ownerFixture, *Service) {
 }
 
 func (o *ownerFixture) Binding() turn.TurnBinding { return o.fixed }
-func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*port.CurrentTurn) error) error {
+func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*capability.CurrentTurn) error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.before != nil {
@@ -60,7 +60,7 @@ func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*port.Current
 		o.enter()
 	}
 	for n := 0; n < o.callbacks; n++ {
-		var view *port.CurrentTurn
+		var view *capability.CurrentTurn
 		if o.current != nil {
 			independent := *o.current
 			view = &independent
@@ -115,23 +115,23 @@ func TestBodyAndProviderCorrelationCannotCreateCurrentAdmission(t *testing.T) {
 func TestPendingUnknownAndCorruptedOwnerStatesNeverExposePositive(t *testing.T) {
 	tests := []struct {
 		name   string
-		change func(*port.CurrentTurn)
+		change func(*capability.CurrentTurn)
 		want   Code
 	}{
-		{"pending journal", func(v *port.CurrentTurn) { v.Persistence = port.PendingCommit }, Unsettled},
-		{"unknown journal", func(v *port.CurrentTurn) { v.Persistence = port.UnknownCommit }, Unsettled},
-		{"invalid journal status", func(v *port.CurrentTurn) { v.Persistence = "cached" }, Unsettled},
-		{"wrong epoch", func(v *port.CurrentTurn) { v.Binding.TaskEpoch++ }, Mismatch},
-		{"wrong participant", func(v *port.CurrentTurn) { v.Binding.ParticipantID = "other-participant" }, Mismatch},
-		{"wrong task", func(v *port.CurrentTurn) { v.Binding.TaskID = "other-task" }, Mismatch},
-		{"wrong owner", func(v *port.CurrentTurn) { v.Binding.OwnerID = "other-owner" }, Mismatch},
-		{"wrong backend", func(v *port.CurrentTurn) { v.Binding.BackendGeneration = "other-backend" }, Mismatch},
-		{"wrong turn", func(v *port.CurrentTurn) { v.Turn.Identity.TurnID = "other-turn" }, Mismatch},
-		{"wrong turn generation", func(v *port.CurrentTurn) { v.Turn.Identity.Generation++ }, Mismatch},
-		{"unknown effect", func(v *port.CurrentTurn) { v.Turn.Phase = turn.Unknown }, Unsettled},
-		{"result in active phase", func(v *port.CurrentTurn) { v.Turn.HasResult = true }, Invalid},
-		{"terminal without result", func(v *port.CurrentTurn) { v.Turn.Phase = turn.Delivered }, Invalid},
-		{"invalid phase", func(v *port.CurrentTurn) { v.Turn.Phase = "provider-ready" }, Invalid},
+		{"pending journal", func(v *capability.CurrentTurn) { v.Persistence = capability.PendingCommit }, Unsettled},
+		{"unknown journal", func(v *capability.CurrentTurn) { v.Persistence = capability.UnknownCommit }, Unsettled},
+		{"invalid journal status", func(v *capability.CurrentTurn) { v.Persistence = "cached" }, Unsettled},
+		{"wrong epoch", func(v *capability.CurrentTurn) { v.Binding.TaskEpoch++ }, Mismatch},
+		{"wrong participant", func(v *capability.CurrentTurn) { v.Binding.ParticipantID = "other-participant" }, Mismatch},
+		{"wrong task", func(v *capability.CurrentTurn) { v.Binding.TaskID = "other-task" }, Mismatch},
+		{"wrong owner", func(v *capability.CurrentTurn) { v.Binding.OwnerID = "other-owner" }, Mismatch},
+		{"wrong backend", func(v *capability.CurrentTurn) { v.Binding.BackendGeneration = "other-backend" }, Mismatch},
+		{"wrong turn", func(v *capability.CurrentTurn) { v.Turn.Identity.TurnID = "other-turn" }, Mismatch},
+		{"wrong turn generation", func(v *capability.CurrentTurn) { v.Turn.Identity.Generation++ }, Mismatch},
+		{"unknown effect", func(v *capability.CurrentTurn) { v.Turn.Phase = turn.Unknown }, Unsettled},
+		{"result in active phase", func(v *capability.CurrentTurn) { v.Turn.HasResult = true }, Invalid},
+		{"terminal without result", func(v *capability.CurrentTurn) { v.Turn.Phase = turn.Delivered }, Invalid},
+		{"invalid phase", func(v *capability.CurrentTurn) { v.Turn.Phase = "provider-ready" }, Invalid},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

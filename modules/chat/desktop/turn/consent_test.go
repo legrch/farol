@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
@@ -481,7 +481,7 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
+	a := chatAccountAuthorizationCapture(t, &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
 	h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)
@@ -567,7 +567,7 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture chatport.ModelSelectionCapture, approved chatport.AccountApproval, observed domainapproval.AccountObservation, now uint64) (chatport.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture client.ModelSelectionCapture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")

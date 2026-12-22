@@ -7,7 +7,7 @@ package inspection
 import (
 	"context"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	computer "github.com/legrch/farol/modules/computer/contracts/inspection"
 )
@@ -26,7 +26,7 @@ type contract interface {
 
 type Peer struct{ computer contract }
 
-var _ chatport.ComputerInspection = (*Peer)(nil)
+var _ peer.ComputerInspection = (*Peer)(nil)
 
 func New(owner *computer.Contract) *Peer { return &Peer{computer: owner} }
 
@@ -41,7 +41,7 @@ func (p *Peer) InspectAccess(ctx context.Context, root string, binding recovery.
 	return err
 }
 
-func (p *Peer) InspectSettled(ctx context.Context, root recovery.ComputerRoot, selection chatport.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerSettledInspection) error) error {
+func (p *Peer) InspectSettled(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerSettledInspection) error) error {
 	var visitor func(computer.SettledInspection) error
 	if visit != nil {
 		visitor = func(v computer.SettledInspection) error {
@@ -56,7 +56,7 @@ func (p *Peer) InspectSettled(ctx context.Context, root recovery.ComputerRoot, s
 	return err
 }
 
-func (p *Peer) InspectInterrupted(ctx context.Context, root recovery.ComputerRoot, selection chatport.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerInterruptedInspection) error) error {
+func (p *Peer) InspectInterrupted(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerInterruptedInspection) error) error {
 	var visitor func(computer.InterruptedInspection) error
 	if visit != nil {
 		visitor = func(v computer.InterruptedInspection) error {
@@ -71,7 +71,7 @@ func (p *Peer) InspectInterrupted(ctx context.Context, root recovery.ComputerRoo
 	return err
 }
 
-func (p *Peer) InspectPreserved(ctx context.Context, root recovery.ComputerRoot, selection chatport.ComputerSelection, expected []recovery.ComputerPreservedRecord, beforeBootSession string, visit func(recovery.ComputerPreservedInspection) error) error {
+func (p *Peer) InspectPreserved(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerPreservedRecord, beforeBootSession string, visit func(recovery.ComputerPreservedInspection) error) error {
 	var visitor func(computer.PreservedInspection) error
 	if visit != nil {
 		visitor = func(v computer.PreservedInspection) error {
@@ -98,7 +98,7 @@ func (p *Peer) InspectClosedEmpty(ctx context.Context, root recovery.ComputerRoo
 	return err
 }
 
-func (p *Peer) InspectOwner(ctx context.Context, root recovery.ComputerRoot, selection chatport.ComputerSelection, expected []recovery.ComputerOwnerRecord, visit func(recovery.ComputerOwnerInspection) error) error {
+func (p *Peer) InspectOwner(ctx context.Context, root recovery.ComputerRoot, selection peer.ComputerSelection, expected []recovery.ComputerOwnerRecord, visit func(recovery.ComputerOwnerInspection) error) error {
 	var visitor func(computer.OwnerInspection) error
 	if visit != nil {
 		visitor = func(v computer.OwnerInspection) error {
@@ -133,7 +133,7 @@ func chatRoot(r computer.Root) recovery.ComputerRoot {
 	return recovery.ComputerRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
-func computerSelection(s chatport.ComputerSelection) computer.Selection {
+func computerSelection(s peer.ComputerSelection) computer.Selection {
 	return computer.Selection{OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
 }
 

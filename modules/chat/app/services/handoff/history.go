@@ -3,7 +3,9 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -14,12 +16,12 @@ import (
 // until the exact paired journal successor and other startup owners open.
 type HistoryOrigin struct {
 	owner  *Service
-	anchor port.HistoryAnchor
+	anchor repo.HistoryAnchor
 }
 
 type HistoryDependencies struct {
-	Authority        port.HistoryReadAuthority
-	Results          port.DurableResults
+	Authority        capability.HistoryReadAuthority
+	Results          store.DurableResults
 	ResultBytesLimit int
 }
 
@@ -27,13 +29,13 @@ type HistoryReader struct {
 	origin *HistoryOrigin
 	scope  journal.Scope
 	deps   HistoryDependencies
-	store  port.HandoffHistoryStore
+	store  repo.HandoffHistoryStore
 }
 
 // HistorySummary is an original completed result reference. It contains no
 // payload, physical publication, live handle, admission or provider command.
 type HistorySummary struct {
-	Key                    port.HistoryKey
+	Key                    repo.HistoryKey
 	Binding                turn.TurnBinding
 	ResultID               string
 	ProviderConversationID string
@@ -48,7 +50,7 @@ type HistorySelection struct {
 	// Retiring reports a start with a retirement owner, Fresh one with a new
 	// session, and StoreMode how its stores opened.
 	Retiring, Fresh bool
-	StoreMode       port.StoreMode
+	StoreMode       repo.StoreMode
 	// The compositions: the reader authority, one of the two readers, and the
 	// retired archive.
 	Authority, Empty, Recorded, Archive func() error
@@ -67,7 +69,7 @@ func ComposeHistory(cmd HistorySelection) error {
 		return err
 	}
 	reader := cmd.Recorded
-	if cmd.Fresh || cmd.StoreMode == port.StoreCreate {
+	if cmd.Fresh || cmd.StoreMode == repo.StoreCreate {
 		reader = cmd.Empty
 	}
 	if err := reader(); err != nil {
@@ -80,7 +82,7 @@ func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*History
 	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, Invalid
 	}
-	store, ok := origin.owner.store.(port.HandoffHistoryStore)
+	store, ok := origin.owner.store.(repo.HandoffHistoryStore)
 	if !ok {
 		return nil, Refused
 	}
@@ -91,20 +93,20 @@ func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*History
 // inspect storage or be upgraded to a successor reader. An open failure must
 // never fall back to this constructor. Current-lifetime answers remain live
 // conversation results; this catalogue contains consumed ancestors only.
-func NewEmptyHistoryReader(scope journal.Scope, authority port.HistoryReadAuthority) (*HistoryReader, error) {
+func NewEmptyHistoryReader(scope journal.Scope, authority capability.HistoryReadAuthority) (*HistoryReader, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || authority == nil {
 		return nil, Invalid
 	}
 	return &HistoryReader{scope: scope, deps: HistoryDependencies{Authority: authority}}, nil
 }
 
-func historyScope(ctx context.Context, lease port.HistoryReadLease) (port.HistoryReadScope, error) {
-	var scope port.HistoryReadScope
+func historyScope(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
+	var scope capability.HistoryReadScope
 	if ctx == nil || lease == nil {
 		return scope, Invalid
 	}
 	calls := 0
-	err := lease.WithCurrent(ctx, func(current port.HistoryReadScope) error {
+	err := lease.WithCurrent(ctx, func(current capability.HistoryReadScope) error {
 		calls++
 		if calls != 1 || !opaque.Valid(current.ProfileID) || !opaque.Valid(current.BackendGeneration) || !opaque.Valid(current.OwnerID) {
 			return Refused
@@ -113,22 +115,22 @@ func historyScope(ctx context.Context, lease port.HistoryReadLease) (port.Histor
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return port.HistoryReadScope{}, Refused
+		return capability.HistoryReadScope{}, Refused
 	}
 	return scope, nil
 }
 
-func (r *HistoryReader) admit(ctx context.Context) (port.HistoryReadLease, port.HistoryReadScope, error) {
+func (r *HistoryReader) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {
 	if r == nil || ctx == nil || ctx.Err() != nil {
-		return nil, port.HistoryReadScope{}, Invalid
+		return nil, capability.HistoryReadScope{}, Invalid
 	}
 	lease, err := r.deps.Authority.AdmitHistoryRead(ctx)
 	if err != nil {
-		return nil, port.HistoryReadScope{}, err
+		return nil, capability.HistoryReadScope{}, err
 	}
 	scope, err := historyScope(ctx, lease)
 	if err != nil || scope.ProfileID != r.scope.ProfileID || scope.BackendGeneration != r.scope.BackendGeneration {
-		return nil, port.HistoryReadScope{}, Refused
+		return nil, capability.HistoryReadScope{}, Refused
 	}
 	return lease, scope, nil
 }
@@ -145,7 +147,7 @@ func (r *HistoryReader) available(ctx context.Context) error {
 	}
 	return nil
 }
-func (r *HistoryReader) current(ctx context.Context, lease port.HistoryReadLease, expected port.HistoryReadScope) error {
+func (r *HistoryReader) current(ctx context.Context, lease capability.HistoryReadLease, expected capability.HistoryReadScope) error {
 	if r.origin == nil {
 		now, err := historyScope(ctx, lease)
 		if err != nil || now != expected {
@@ -161,7 +163,7 @@ func (r *HistoryReader) current(ctx context.Context, lease port.HistoryReadLease
 // Check after any wait for the handoff gate. Lock order is handoff then reader;
 // authority callbacks only copy scope and must not reenter either owner. No IO
 // occurs under the reader's callback, and a gate wait never renews a stale lease.
-func (r *HistoryReader) currentLocked(ctx context.Context, lease port.HistoryReadLease, expected port.HistoryReadScope) error {
+func (r *HistoryReader) currentLocked(ctx context.Context, lease capability.HistoryReadLease, expected capability.HistoryReadScope) error {
 	now, err := historyScope(ctx, lease)
 	if err != nil || now != expected {
 		return Refused
@@ -169,7 +171,7 @@ func (r *HistoryReader) currentLocked(ctx context.Context, lease port.HistoryRea
 	return r.available(ctx)
 }
 
-func (r *HistoryReader) match(v port.HistoryMatch, scope port.HistoryReadScope) bool {
+func (r *HistoryReader) match(v repo.HistoryMatch, scope capability.HistoryReadScope) bool {
 	b := v.Origin.Binding
 	current := r.origin.anchor.Consumption.NextBinding
 	return v.Anchor == r.origin.anchor && validBinding(b) && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
@@ -197,7 +199,7 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	s := r.origin.owner
 	s.guard.Lock()
 	err = r.currentLocked(ctx, lease, scope)
-	var page *port.HistoryPage
+	var page *repo.HistoryPage
 	if err == nil {
 		page, err = r.store.HistoryPage(ctx, r.origin.anchor, scope.OwnerID, offset)
 	}
@@ -208,13 +210,13 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
-	if page == nil || page.Anchor != r.origin.anchor || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(port.HistoryPageSize), page.Total-offset)) {
+	if page == nil || page.Anchor != r.origin.anchor || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(repo.HistoryPageSize), page.Total-offset)) {
 		return nil, Refused
 	}
 	out := &HistoryListing{Offset: offset, Total: page.Total, Entries: make([]HistorySummary, 0, len(page.Entries))}
-	seen := make(map[port.HistoryKey]bool, len(page.Entries))
+	seen := make(map[repo.HistoryKey]bool, len(page.Entries))
 	for _, v := range page.Entries {
-		key := port.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
+		key := repo.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
 		if !r.match(v, scope) || seen[key] {
 			return nil, Refused
 		}
@@ -227,7 +229,7 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	return out, nil
 }
 
-func (r *HistoryReader) Read(ctx context.Context, key port.HistoryKey) (*port.ConversationResult, error) {
+func (r *HistoryReader) Read(ctx context.Context, key repo.HistoryKey) (*capability.ConversationResult, error) {
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
 		return nil, Invalid
 	}
@@ -241,7 +243,7 @@ func (r *HistoryReader) Read(ctx context.Context, key port.HistoryKey) (*port.Co
 	s := r.origin.owner
 	s.guard.Lock()
 	err = r.currentLocked(ctx, lease, scope)
-	var match *port.HistoryMatch
+	var match *repo.HistoryMatch
 	if err == nil {
 		match, err = r.store.HistoryFind(ctx, r.origin.anchor, scope.OwnerID, key)
 	}
@@ -264,7 +266,7 @@ func (r *HistoryReader) Read(ctx context.Context, key port.HistoryKey) (*port.Co
 		return nil, err
 	}
 	c := retained.Conversation
-	out := &port.ConversationResult{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
+	out := &capability.ConversationResult{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
@@ -292,7 +294,7 @@ func (r *HistoryReader) Latest(ctx context.Context, conversationID string) (*His
 	s := r.origin.owner
 	s.guard.Lock()
 	err = r.currentLocked(ctx, lease, scope)
-	var match *port.HistoryMatch
+	var match *repo.HistoryMatch
 	if err == nil {
 		match, err = r.store.HistoryTail(ctx, r.origin.anchor, scope.OwnerID, conversationID)
 	}
@@ -309,7 +311,7 @@ func (r *HistoryReader) Latest(ctx context.Context, conversationID string) (*His
 		if !r.match(v, scope) || v.Turn.Snapshot.Binding.Document.ConversationID != conversationID {
 			return nil, Refused
 		}
-		out = &HistorySummary{Key: port.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}, Binding: v.Turn.Binding, ResultID: v.Turn.Snapshot.Result.ID, ProviderConversationID: conversationID}
+		out = &HistorySummary{Key: repo.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}, Binding: v.Turn.Binding, ResultID: v.Turn.Snapshot.Result.ID, ProviderConversationID: conversationID}
 	}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
@@ -320,8 +322,8 @@ func (r *HistoryReader) Latest(ctx context.Context, conversationID string) (*His
 // readRetained is shared by Read and predecessor minting. The caller has
 // validated the match and current lease after selection. Keep result binding,
 // payload and conversation verification identical for both read surfaces.
-func (r *HistoryReader) readRetained(ctx context.Context, lease port.HistoryReadLease, scope port.HistoryReadScope, v port.HistoryMatch) (*port.RetainRequest, error) {
-	read := port.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
+func (r *HistoryReader) readRetained(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope, v repo.HistoryMatch) (*store.RetainRequest, error) {
+	read := store.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
 	retained, err := r.deps.Results.Read(ctx, read)
 	if err != nil {
 		return nil, err

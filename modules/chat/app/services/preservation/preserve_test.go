@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -32,7 +32,7 @@ func TestPreserveAcknowledgesOnlyAfterTheExactHostAcknowledgement(t *testing.T) 
 		t.Fatalf("Preserve = %v, %v", result, err)
 	}
 	requireEvents(t, h, join(claimsOpen, recheck(), owners, sequence("acknowledge"), release))
-	want := port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
+	want := store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
 	if result.Acknowledgement != want {
 		t.Fatalf("acknowledgement = %+v", result.Acknowledgement)
 	}
@@ -112,11 +112,11 @@ func TestPreserveTurnsEveryLaterFailureUnknown(t *testing.T) {
 
 func TestPreserveRefusesASecondPreservation(t *testing.T) {
 	h := &harness{}
-	held := &claims{preserved: &port.RecoveryPreservation{}}
-	if p, err := h.service().preserve(bounded(t), input(), port.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
+	held := &claims{preserved: &store.RecoveryPreservation{}}
+	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
 		t.Fatalf("preserve = %v, %v after %v", p, err, h.events)
 	}
-	if p, err := h.service().preserve(bounded(t), input(), port.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
+	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
 		t.Fatalf("preserve = %v, %v", p, err)
 	}
 }

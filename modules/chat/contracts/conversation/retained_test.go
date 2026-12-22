@@ -11,7 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -35,10 +38,10 @@ type retainedJournal struct {
 	afterCommit func()
 }
 
-func (j *retainedJournal) OpenFresh(_ context.Context, s domainjournal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: s, Root: j.root}, nil
+func (j *retainedJournal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s, Root: j.root}, nil
 }
-func (j *retainedJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *retainedJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	r, err := j.journal.Commit(ctx, w)
 	if err == nil && j.afterCommit != nil {
 		j.afterCommit()
@@ -54,20 +57,20 @@ func (j *retainedJournal) Retire(_ context.Context, w domainjournal.RetirementWr
 
 type retainedResults struct {
 	root          domainjournal.Root
-	value         port.RetainRequest
+	value         store.RetainRequest
 	publication   domainjournal.ResultPublication
 	readErr       error
 	reads, writes int
 }
 
-func (r *retainedResults) Retain(_ context.Context, v port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *retainedResults) Retain(_ context.Context, v store.RetainRequest) (*store.RetainReceipt, error) {
 	r.writes++
 	v.Payload = append([]byte(nil), v.Payload...)
 	r.value = v
 	r.publication = domainjournal.ResultPublication{Version: 1, Root: r.root, StorageRoot: domainjournal.Root{Device: r.root.Device, Inode: r.root.Inode + 1, OwnerUID: r.root.OwnerUID}, Digest: [32]byte{1}, EncodedBytes: 1024}
-	return &port.RetainReceipt{Binding: v.Binding, Result: v.Result, Bytes: len(v.Payload), Conversation: v.Conversation, Publication: r.publication}, nil
+	return &store.RetainReceipt{Binding: v.Binding, Result: v.Result, Bytes: len(v.Payload), Conversation: v.Conversation, Publication: r.publication}, nil
 }
-func (r *retainedResults) Read(_ context.Context, q port.ResultRead) (*port.RetainRequest, error) {
+func (r *retainedResults) Read(_ context.Context, q store.ResultRead) (*store.RetainRequest, error) {
 	r.reads++
 	if r.readErr != nil {
 		return nil, r.readErr
@@ -86,10 +89,10 @@ type retainedBrowser struct {
 	prepares     int
 	target       domainconversation.Target
 	verification domainbrowser.VerifySendRequest
-	sent         port.SendRequest
+	sent         client.SendRequest
 }
 
-func (b *retainedBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (b *retainedBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b.prepares++
 	b.target = r.Target
 	v, err := b.browser.Prepare(r)
@@ -106,7 +109,7 @@ func (b *retainedBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domain
 	v.PreviousUserTurnID, v.PreviousReplyID = r.PreviousUserTurnID, r.PreviousReplyID
 	return v, err
 }
-func (b *retainedBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *retainedBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sent = r
 	return b.browser.Send(r)
 }
@@ -114,7 +117,7 @@ func (b *retainedBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
 // Tests are synchronous. Revision pins the original activation so renewed
 // authority cannot resurrect the original witness captured by an admitted turn.
 type retainedAuthority struct {
-	scope    port.HistoryReadScope
+	scope    capability.HistoryReadScope
 	revision uint64
 }
 type retainedLease struct {
@@ -122,10 +125,10 @@ type retainedLease struct {
 	revision uint64
 }
 
-func (a *retainedAuthority) AdmitHistoryRead(context.Context) (port.HistoryReadLease, error) {
+func (a *retainedAuthority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	return &retainedLease{a, a.revision}, nil
 }
-func (l *retainedLease) WithCurrent(ctx context.Context, f func(port.HistoryReadScope) error) error {
+func (l *retainedLease) WithCurrent(ctx context.Context, f func(capability.HistoryReadScope) error) error {
 	if ctx.Err() != nil || l.revision != l.owner.revision {
 		return handoff.Refused
 	}
@@ -181,14 +184,14 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	bound := domainhandoff.Binding{ProfileID: "profile", BackendGeneration: "old-backend", BuildID: "build", HostLifetimeID: "old-host", ChildLaunchID: "old-child", ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 	oldJournal := &retainedJournal{root: bound.ChatRoot}
 	r := &retainedResults{root: bound.ChatRoot}
-	deps := func(j *retainedJournal, b port.Browser) lifecycle.Dependencies {
+	deps := func(j *retainedJournal, b client.Browser) lifecycle.Dependencies {
 		return lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}}
 	}
 	old, err := lifecycle.New(ctx, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "old-backend"}, deps(oldJournal, &browser{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "old-backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", OperationID: "old-operation", TurnID: "old-turn", TurnGeneration: 2}, Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "synthetic old prompt"}
+	i := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "old-backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", OperationID: "old-operation", TurnID: "old-turn", TurnGeneration: 2}, Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "synthetic old prompt"}
 	if configured {
 		i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
 	}
@@ -247,7 +250,7 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &retainedAuthority{scope: port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}}
+	a := &retainedAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}}
 	reader, err := handoff.NewHistoryReader(next.History, handoff.HistoryDependencies{Authority: a, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit})
 	if err != nil {
 		t.Fatal(err)
@@ -650,7 +653,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -660,7 +663,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 
 // retired keeps the operation's value shape for the cases and holds its
 // contract: a refusal has no result, anything else has a retirement.
-func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
@@ -674,7 +677,7 @@ func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, e
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *handoff.Service, ctx context.Context, binding domainhandoff.Binding, id string, origin port.CleanRetirement) (*domainhandoff.Publication, error) {
+func captured(s *handoff.Service, ctx context.Context, binding domainhandoff.Binding, id string, origin repo.CleanRetirement) (*domainhandoff.Publication, error) {
 	out, err := s.Capture(ctx, handoff.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -696,7 +699,7 @@ func acked(s *handoff.Service, ctx context.Context, ack domainhandoff.ACK) ([32]
 	return out.Digest, nil
 }
 
-func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Terminal) (port.HandoffPreparation, error) {
+func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Terminal) (repo.HandoffPreparation, error) {
 	out, err := s.ObserveTerminal(ctx, handoff.ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")

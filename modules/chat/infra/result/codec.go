@@ -8,7 +8,7 @@ import (
 	"io"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -17,7 +17,7 @@ import (
 type resultRecord struct {
 	Version           uint32
 	Root, StorageRoot journal.Root
-	Request           port.RetainRequest
+	Request           store.RetainRequest
 }
 
 func encodeResult(r resultRecord) ([]byte, error) {
@@ -60,7 +60,7 @@ func resultPublication(r resultRecord, raw []byte) journal.ResultPublication {
 
 // Index names contain only a digest of non-content identity, never result text,
 // provider metadata, raw IDs or a prompt. JSON supplies unambiguous boundaries.
-func resultKey(q port.RetainRequest) string {
+func resultKey(q store.RetainRequest) string {
 	raw, _ := json.Marshal([4]string{"chat-results-v1", q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

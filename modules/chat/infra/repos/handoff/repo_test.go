@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	repoport "github.com/legrch/farol/modules/chat/app/ports/repo"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -116,7 +116,7 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*port.HandoffHead, error) {
+func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*repoport.HandoffHead, error) {
 	if r.Stage != handoff.Terminated {
 		return repo.Publish(ctx, expected, r)
 	}
@@ -252,7 +252,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	b := r.Publication.Binding
 	repo.owner.roots = Roots{Rules: canonicalRules, ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := journal.CopyRetirement(r.Receipt.Write)
-	head := &port.HandoffHead{}
+	head := &repoport.HandoffHead{}
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
 		var err error
@@ -474,7 +474,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			ctx := context.Background()
 			disk := &memoryDisk{}
 			repo := repoFixture(disk)
-			var head *port.HandoffHead
+			var head *repoport.HandoffHead
 			var err error
 			r := recordFixture()
 			head, _ = repo.Load(ctx)
@@ -523,7 +523,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 	}
 }
 
-func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *port.HandoffHead {
+func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *repoport.HandoffHead {
 	t.Helper()
 	ctx := context.Background()
 	head, err := repo.Load(ctx)
@@ -660,7 +660,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 
 // memoryTerminal publishes Captured and Acknowledged and returns the
 // Terminated record that may follow them.
-func memoryTerminal(t *testing.T, repo *Repository) (*port.HandoffHead, handoff.Record) {
+func memoryTerminal(t *testing.T, repo *Repository) (*repoport.HandoffHead, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()
@@ -899,7 +899,7 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *policy.Service, ctx context.Context, binding handoff.Binding, id string, origin port.CleanRetirement) (*handoff.Publication, error) {
+func captured(s *policy.Service, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -921,7 +921,7 @@ func acked(s *policy.Service, ctx context.Context, ack handoff.ACK) ([32]byte, e
 	return out.Digest, nil
 }
 
-func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (port.HandoffPreparation, error) {
+func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (repoport.HandoffPreparation, error) {
 	out, err := s.ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
@@ -942,7 +942,7 @@ func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Pub
 
 // retired keeps the operation's value shape for the cases and holds its
 // contract: a refusal has no result, anything else has a retirement.
-func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *lifecycle.Service, ctx context.Context) (repoport.CleanRetirement, error) {
 	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

@@ -8,7 +8,9 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -63,7 +65,7 @@ import (
 // chatComputerInspection gives Chat's recovery and inspection commands their
 // peer over Computer's published closed inspections, backed by the existing
 // access and mutation stores. Every part is stateless, so each use builds one.
-func chatComputerInspection() chatport.ComputerInspection {
+func chatComputerInspection() peer.ComputerInspection {
 	return inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
 }
 
@@ -151,7 +153,7 @@ func (r *NativeRuntime) composeHandoff(ctx context.Context, launch launchcommand
 	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: generation, BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID, ChildLaunchID: launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 	r.composeRetirement(owner, binding)
 	journal := &chatrepo.Opening{Root: root, Limits: limits}
-	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: chatport.StoreMode(launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: launch.PreviousHostDrainConfirmed, NewAttempt: desktop.NewID, Journal: journal})
+	opened, err := owner.Open(ctx, chathandoff.OpenCommand{Mode: repo.StoreMode(launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: launch.PreviousHostDrainConfirmed, NewAttempt: desktop.NewID, Journal: journal})
 	if err != nil {
 		return err
 	}
@@ -189,9 +191,9 @@ func (r *NativeRuntime) composeChat(ctx, lifetime context.Context, launch launch
 // archive over the profile root.
 func (r *NativeRuntime) composeHistory(lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], scope journal.Scope, chat profile.Root) error {
 	return chathandoff.ComposeHistory(chathandoff.HistorySelection{
-		Retiring: r.retirement != nil, Fresh: r.fresh != nil, StoreMode: chatport.StoreMode(launch.StoreMode),
+		Retiring: r.retirement != nil, Fresh: r.fresh != nil, StoreMode: repo.StoreMode(launch.StoreMode),
 		Authority: func() (err error) {
-			r.historyAuthority, err = chathistory.New(lifetime, chatport.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, gate.New(), func() error {
+			r.historyAuthority, err = chathistory.New(lifetime, capability.HistoryReadScope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID}, gate.New(), func() error {
 				_, _, err := r.profile.Roots()
 				return err
 			})

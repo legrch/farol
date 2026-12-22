@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
@@ -19,8 +19,8 @@ func TestConversationRetentionUsesStagedTerminalState(t *testing.T) {
 	}
 	observeOK(t, c)
 	observeOK(t, c)
-	var captured port.RetainRequest
-	retained.hook = func(r port.RetainRequest) {
+	var captured store.RetainRequest
+	retained.hook = func(r store.RetainRequest) {
 		// The previous live projection is deliberately incomplete until the
 		// terminal journal publication succeeds. Retention must use its candidate.
 		if c.handle.output.Complete {
@@ -78,8 +78,8 @@ func TestConversationRetentionPreservesPartialFailureMetadata(t *testing.T) {
 			}
 			observeOK(t, c)
 			observeOK(t, c)
-			var captured port.RetainRequest
-			retained.hook = func(r port.RetainRequest) { captured = r }
+			var captured store.RetainRequest
+			retained.hook = func(r store.RetainRequest) { captured = r }
 			observeOK(t, c)
 			m := captured.Conversation
 			if captured.Result.Outcome != terminal.outcome || string(captured.Payload) != "partial output" ||
@@ -121,8 +121,8 @@ func TestNotSentRetentionKeepsSelectionWithoutInventingProviderTurns(t *testing.
 	s, b, _, retained := conversationOwner(t)
 	c, _ := createPrepared(t, s)
 	b.sendReplyFault = "not-sent"
-	var captured port.RetainRequest
-	retained.hook = func(r port.RetainRequest) { captured = r }
+	var captured store.RetainRequest
+	retained.hook = func(r store.RetainRequest) { captured = r }
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -74,7 +74,7 @@ func main() {
 	records := make([]stored, 0, 33)
 	for i := 1; i <= 33; i++ {
 		text := fmt.Sprintf("Synthetic stored reply %02d\n<script>plain text only</script>\nOutcome remains unconfirmed. ✓", i)
-		q := port.RetainRequest{Binding: turn.TurnBinding{ProfileID: profileID, BackendGeneration: generation, OwnerID: "owner-desktop", SessionID: "fixture-session", TaskID: "fixture-task", TaskEpoch: 1, ParticipantID: "fixture-participant", TurnID: fmt.Sprintf("fixture-turn-%d", i), OperationID: fmt.Sprintf("fixture-result-operation-%d", i), TurnGeneration: 1}, Result: turn.Result{ID: fmt.Sprintf("fixture-result-%d", i), Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte(text)}
+		q := store.RetainRequest{Binding: turn.TurnBinding{ProfileID: profileID, BackendGeneration: generation, OwnerID: "owner-desktop", SessionID: "fixture-session", TaskID: "fixture-task", TaskEpoch: 1, ParticipantID: "fixture-participant", TurnID: fmt.Sprintf("fixture-turn-%d", i), OperationID: fmt.Sprintf("fixture-result-operation-%d", i), TurnGeneration: 1}, Result: turn.Result{ID: fmt.Sprintf("fixture-result-%d", i), Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte(text)}
 		receipt, err := owner.Retain(ctx, q)
 		must(err)
 		records = append(records, stored{Operation: q.Binding.OperationID, Digest: hex.EncodeToString(receipt.Publication.Digest[:]), Text: text})
@@ -84,7 +84,7 @@ func main() {
 	archive := result.NewArchive(root)
 	seen := 0
 	for after := ""; ; {
-		page, err := archive.ListStoredReplies(ctx, port.ArchiveListSelection{ProfileID: profileID, OwnerID: "owner-desktop", After: after})
+		page, err := archive.ListStoredReplies(ctx, store.ArchiveListSelection{ProfileID: profileID, OwnerID: "owner-desktop", After: after})
 		must(err)
 		if !page.Unresolved {
 			panic("original UNKNOWN was not observed")

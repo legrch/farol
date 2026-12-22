@@ -4,39 +4,39 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 )
 
 // Account is what one authorized admission carries into the conversation.
 type Account struct {
-	Approved port.ApprovedAccount
-	Owner    port.AccountOwner
+	Approved client.ApprovedAccount
+	Owner    client.AccountOwner
 	Model    capability.CapturedModel
 }
 
 // Admission admits one captured conversation. The owner of the handle registry
 // implements it, inside the same critical section as the operation claim.
 type Admission interface {
-	Admit(context.Context, port.ModelSelectionCapture, *Account) error
+	Admit(context.Context, client.ModelSelectionCapture, *Account) error
 }
 
 // StartCommand is one owner-confirmed account observation and configured
 // request. The trusted host calls it only after that explicit confirmation.
 type StartCommand struct {
-	Scope        port.AccountScope
-	Policy       port.ModelPolicy
-	Request      port.ModelRequest
-	Profiles     []port.BrowserModelProfile
+	Scope        client.AccountScope
+	Policy       client.ModelPolicy
+	Request      client.ModelRequest
+	Profiles     []client.BrowserModelProfile
 	PrincipalKey string
 	Observation  approval.AccountObservation
-	Clock        port.AccountClock
+	Clock        client.AccountClock
 	Admission    Admission
 }
 
 // StartResult is the capture the admitted conversation was built from.
-type StartResult struct{ Capture port.ModelSelectionCapture }
+type StartResult struct{ Capture client.ModelSelectionCapture }
 
 // Stage names a step before admission whose failure the caller classifies.
 type Stage uint8
@@ -98,7 +98,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if grant == nil {
 		return nil, ErrUnanswered
 	}
-	account := &Account{Approved: port.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, Owner: owner}
+	account := &Account{Approved: client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, Owner: owner}
 	if s.consent == nil {
 		return nil, &Failure{Stage: Capturing, Err: errNoConsent}
 	}

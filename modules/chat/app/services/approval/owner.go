@@ -3,7 +3,7 @@ package approval
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 )
@@ -12,7 +12,7 @@ import (
 // supplies the dedicated serialization of each one.
 type Owners struct{ Gate func() domainowner.Gate }
 
-func (o Owners) Open(scope port.AccountScope, clock port.AccountClock) (port.AccountOwner, error) {
+func (o Owners) Open(scope client.AccountScope, clock client.AccountClock) (client.AccountOwner, error) {
 	s, err := New(scope, o.Gate(), clock)
 	if err != nil {
 		return nil, err
@@ -25,7 +25,7 @@ type owner struct{ service *Service }
 
 // Approve returns no interface value on refusal: a typed nil grant would read
 // as a grant.
-func (o owner) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (port.AccountGrant, error) {
+func (o owner) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (client.AccountGrant, error) {
 	approved, err := o.service.Approve(ctx, ApproveCommand{ApprovalID: approvalID, ExpectedRevision: expectedRevision, Observation: observation})
 	if err != nil {
 		return nil, err

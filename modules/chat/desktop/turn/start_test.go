@@ -12,8 +12,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
@@ -586,18 +586,18 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 }
 
 type unansweredStart struct {
-	chatport.ModelResolver
-	chatport.AccountOwners
+	client.ModelResolver
+	client.AccountOwners
 	step string
 }
 
-func (u unansweredStart) Resolve(policy chatport.ModelPolicy, request chatport.ModelRequest, profiles []chatport.BrowserModelProfile, principal string) (*chatport.ModelSelectionCapture, error) {
+func (u unansweredStart) Resolve(policy client.ModelPolicy, request client.ModelRequest, profiles []client.BrowserModelProfile, principal string) (*client.ModelSelectionCapture, error) {
 	if u.step == "resolve" {
 		return nil, nil
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope chatport.AccountScope, clock chatport.AccountClock) (chatport.AccountOwner, error) {
+func (u unansweredStart) Open(scope client.AccountScope, clock client.AccountClock) (client.AccountOwner, error) {
 	return nil, nil
 }
 

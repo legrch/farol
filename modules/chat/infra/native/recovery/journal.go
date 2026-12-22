@@ -3,7 +3,8 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -18,15 +19,15 @@ var limits = lifecyclerepo.Limits{Bytes: 1048576, Records: 4096}
 // Journals acquires the Chat journal claims of a recovery from the handoff,
 // lifecycle and results stores, returning their errors unchanged. Rules are the
 // handoff store's canonical record rules.
-type Journals struct{ rules port.HandoffRules }
+type Journals struct{ rules capability.HandoffRules }
 
 // NewJournals binds the record rules, so no composition can omit them.
-func NewJournals(rules port.HandoffRules) Journals { return Journals{rules: rules} }
+func NewJournals(rules capability.HandoffRules) Journals { return Journals{rules: rules} }
 
-var _ port.RecoveryJournals = Journals{}
+var _ repo.RecoveryJournals = Journals{}
 
 // handoffRoots binds the selected parent and the Chat root of a handoff store.
-func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot, rules port.HandoffRules) handoffrepo.Roots {
+func handoffRoots(p recovery.RecoveryProfile, chat recovery.RecoveryRoot, rules capability.HandoffRules) handoffrepo.Roots {
 	return handoffrepo.Roots{
 		Rules:     rules,
 		ProfileID: p.ProfileID,
@@ -44,7 +45,7 @@ func resultsRoot(chat recovery.RecoveryRoot) result.Root {
 }
 
 // Handoff acquires the closed, or the interrupted-retirement, handoff claim.
-func (j Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (port.RecoveryHandoffClaim, error) {
+func (j Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (repo.RecoveryHandoffClaim, error) {
 	acquire := handoffrepo.AcquireClosedInspection
 	if interrupted {
 		acquire = handoffrepo.AcquireInterruptedRetirementInspection
@@ -57,7 +58,7 @@ func (j Journals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat 
 }
 
 // Lifecycle acquires the closed, or the interrupted-retirement, lifecycle claim.
-func (Journals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (port.RecoveryLifecycleClaim, error) {
+func (Journals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (repo.RecoveryLifecycleClaim, error) {
 	acquire := lifecyclerepo.AcquireClosedInspection
 	if interrupted {
 		acquire = lifecyclerepo.AcquireInterruptedRetirementInspection
@@ -70,7 +71,7 @@ func (Journals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope
 }
 
 // Results acquires the closed results claim.
-func (Journals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.RecoveryResultsClaim, error) {
+func (Journals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (repo.RecoveryResultsClaim, error) {
 	lease, err := result.AcquireClosedInspection(ctx, resultsRoot(chat), scope)
 	if err != nil {
 		return nil, err
@@ -79,7 +80,7 @@ func (Journals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope j
 }
 
 // Acknowledged acquires the acknowledged handoff claim of handoffID.
-func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (port.RecoveryAcknowledgedClaim, error) {
+func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (repo.RecoveryAcknowledgedClaim, error) {
 	lease, err := handoffrepo.AcquireAcknowledgedInspection(ctx, handoffRoots(p, chat, j.rules), expected, handoffID)
 	if err != nil {
 		return nil, err
@@ -88,53 +89,53 @@ func (j Journals) Acknowledged(ctx context.Context, p recovery.RecoveryProfile, 
 }
 
 // Inspect reads the lifecycle snapshot with the existing read-only inspector.
-func (Journals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+func (Journals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
 	life, err := lifecyclerepo.Inspect(ctx, lifecycleRoot(chat), limits)
 	if err != nil || life == nil {
 		return nil, err
 	}
-	v := &port.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, Version: life.Version, WriteCount: life.WriteCount, TurnCount: life.TurnCount, PlanCount: life.PlanCount, Incarnations: life.Incarnations}
+	v := &repo.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, Version: life.Version, WriteCount: life.WriteCount, TurnCount: life.TurnCount, PlanCount: life.PlanCount, Incarnations: life.Incarnations}
 	if life.Retirement != nil {
-		v.Retirement = &port.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
+		v.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
 	}
 	return v, nil
 }
 
 type handoffClaim struct{ *handoffrepo.ClosedLease }
 
-func (c handoffClaim) Observation() (port.RecoveryHandoffObservation, error) {
+func (c handoffClaim) Observation() (repo.RecoveryHandoffObservation, error) {
 	v, err := c.ClosedLease.Observation()
-	return port.RecoveryHandoffObservation{Head: v.Head, Steps: len(v.Stages)}, err
+	return repo.RecoveryHandoffObservation{Head: v.Head, Steps: len(v.Stages)}, err
 }
 
 type lifecycleClaim struct{ *lifecyclerepo.ClosedLease }
 
-func (c lifecycleClaim) Observation() (port.RecoveryLifecycleObservation, error) {
+func (c lifecycleClaim) Observation() (repo.RecoveryLifecycleObservation, error) {
 	v, err := c.ClosedLease.Observation()
-	return port.RecoveryLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, Revision: v.Revision, Incarnations: v.Incarnations, Retirement: v.Retirement}, err
+	return repo.RecoveryLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, Revision: v.Revision, Incarnations: v.Incarnations, Retirement: v.Retirement}, err
 }
 
 type resultsClaim struct{ *result.ClosedLease }
 
-func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
+func (c resultsClaim) Observation() (repo.RecoveryResultsObservation, error) {
 	v, err := c.ClosedLease.Observation()
-	return port.RecoveryResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, ResultCount: v.ResultCount}, err
+	return repo.RecoveryResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, ResultCount: v.ResultCount}, err
 }
 
 // PreservedJournals acquires the preservation claims of a preserved profile's
 // original Chat journals, returning the stores' errors unchanged. Rules are the
 // handoff store's canonical record rules.
-type PreservedJournals struct{ rules port.HandoffRules }
+type PreservedJournals struct{ rules capability.HandoffRules }
 
 // NewPreservedJournals binds the record rules, so no composition can omit them.
-func NewPreservedJournals(rules port.HandoffRules) PreservedJournals {
+func NewPreservedJournals(rules capability.HandoffRules) PreservedJournals {
 	return PreservedJournals{rules: rules}
 }
 
-var _ port.PreservedJournals = PreservedJournals{}
+var _ repo.PreservedJournals = PreservedJournals{}
 
 // Handoff acquires the handoff preservation claim.
-func (j PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedHandoffClaim, error) {
+func (j PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, scope journal.Scope) (repo.PreservedHandoffClaim, error) {
 	lease, err := handoffrepo.AcquirePreservationInspection(ctx, handoffRoots(p, chat, j.rules), scope)
 	if err != nil {
 		return nil, err
@@ -143,7 +144,7 @@ func (j PreservedJournals) Handoff(ctx context.Context, p recovery.RecoveryProfi
 }
 
 // Lifecycle acquires the lifecycle preservation claim.
-func (PreservedJournals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedLifecycleClaim, error) {
+func (PreservedJournals) Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (repo.PreservedLifecycleClaim, error) {
 	lease, err := lifecyclerepo.AcquirePreservationInspection(ctx, lifecycleRoot(chat), scope, limits)
 	if err != nil {
 		return nil, err
@@ -152,7 +153,7 @@ func (PreservedJournals) Lifecycle(ctx context.Context, chat recovery.RecoveryRo
 }
 
 // Results acquires the results preservation claim.
-func (PreservedJournals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (port.PreservedResultsClaim, error) {
+func (PreservedJournals) Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (repo.PreservedResultsClaim, error) {
 	lease, err := result.AcquirePreservationInspection(ctx, resultsRoot(chat), scope, result.TextLimits())
 	if err != nil {
 		return nil, err
@@ -161,36 +162,36 @@ func (PreservedJournals) Results(ctx context.Context, chat recovery.RecoveryRoot
 }
 
 // Inspect reads the lifecycle snapshot as Journals does.
-func (PreservedJournals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+func (PreservedJournals) Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
 	return Journals{}.Inspect(ctx, chat)
 }
 
 type preservedHandoff struct{ *handoffrepo.PreservationLease }
 
-func (c preservedHandoff) Observation() (port.PreservedHandoffObservation, error) {
+func (c preservedHandoff) Observation() (repo.PreservedHandoffObservation, error) {
 	v, err := c.PreservationLease.Observation()
-	return port.PreservedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Steps: len(v.Stages), EmptyHead: v.EmptyHead}, err
+	return repo.PreservedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Steps: len(v.Stages), EmptyHead: v.EmptyHead}, err
 }
 
 type preservedLifecycle struct {
 	*lifecyclerepo.PreservationLease
 }
 
-func (c preservedLifecycle) Observation() (*port.PreservedLifecycleObservation, error) {
+func (c preservedLifecycle) Observation() (*repo.PreservedLifecycleObservation, error) {
 	v, err := c.PreservationLease.Observation()
 	if v == nil {
 		return nil, err
 	}
-	o := &port.PreservedLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, WriteCount: v.WriteCount, TurnCount: v.TurnCount, PlanCount: v.PlanCount, Incarnations: v.Incarnations}
+	o := &repo.PreservedLifecycleObservation{Scope: v.Scope, Root: v.Root, SnapshotDigest: v.SnapshotDigest, WriteCount: v.WriteCount, TurnCount: v.TurnCount, PlanCount: v.PlanCount, Incarnations: v.Incarnations}
 	if v.Retirement != nil {
-		o.Retirement = &port.RecoveryLifecycleRetirement{PreviousRevision: v.Retirement.PreviousRevision, Revision: v.Retirement.Revision, TurnCount: v.Retirement.TurnCount}
+		o.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: v.Retirement.PreviousRevision, Revision: v.Retirement.Revision, TurnCount: v.Retirement.TurnCount}
 	}
 	return o, err
 }
 
 type preservedResults struct{ *result.PreservationLease }
 
-func (c preservedResults) Observation() (port.PreservedResultsObservation, error) {
+func (c preservedResults) Observation() (repo.PreservedResultsObservation, error) {
 	v, err := c.PreservationLease.Observation()
-	return port.PreservedResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, SnapshotDigest: v.SnapshotDigest, ResultCount: v.ResultCount, Unresolved: v.Unresolved}, err
+	return repo.PreservedResultsObservation{Scope: v.Scope, Root: v.Root, StorageRoot: v.StorageRoot, ClaimDigest: v.ClaimDigest, SnapshotDigest: v.SnapshotDigest, ResultCount: v.ResultCount, Unresolved: v.Unresolved}, err
 }

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/selection"
@@ -36,21 +36,21 @@ func (s *steps) enter(name string) error {
 	return nil
 }
 
-func (s *steps) Resolve(port.ModelPolicy, port.ModelRequest, []port.BrowserModelProfile, string) (*port.ModelSelectionCapture, error) {
+func (s *steps) Resolve(client.ModelPolicy, client.ModelRequest, []client.BrowserModelProfile, string) (*client.ModelSelectionCapture, error) {
 	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
-	return &port.ModelSelectionCapture{Selection: selection.Selection{ModelID: "model"}}, nil
+	return &client.ModelSelectionCapture{Selection: selection.Selection{ModelID: "model"}}, nil
 }
 
-func (s *steps) Open(port.AccountScope, port.AccountClock) (port.AccountOwner, error) {
+func (s *steps) Open(client.AccountScope, client.AccountClock) (client.AccountOwner, error) {
 	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (port.AccountGrant, error) {
+func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (client.AccountGrant, error) {
 	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
@@ -63,22 +63,22 @@ func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approva
 func (s *steps) Revision(context.Context) (uint64, error)       { return 0, nil }
 func (s *steps) Revoke(context.Context, uint64) (uint64, error) { return 0, nil }
 
-func (s *steps) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ approval.AccountObservation, inspect func(port.AccountApproval) error) error {
-	return inspect(port.AccountApproval{})
+func (s *steps) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ approval.AccountObservation, inspect func(client.AccountApproval) error) error {
+	return inspect(client.AccountApproval{})
 }
 
-func (s *steps) Correlate(port.ModelSelectionCapture, port.AccountApproval, approval.AccountObservation, uint64) (port.BrowserModel, error) {
+func (s *steps) Correlate(client.ModelSelectionCapture, client.AccountApproval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
 	return model{}, nil
 }
 
-func (s *steps) Admit(_ context.Context, capture port.ModelSelectionCapture, account *start.Account) error {
+func (s *steps) Admit(_ context.Context, capture client.ModelSelectionCapture, account *start.Account) error {
 	if err := s.enter("admit"); err != nil {
 		return err
 	}
-	if capture.Selection.ModelID != "model" || account.Owner != port.AccountOwner(s) || account.Approved.ApprovalID != "approval" || account.Approved.Grant == nil || account.Model == nil {
+	if capture.Selection.ModelID != "model" || account.Owner != client.AccountOwner(s) || account.Approved.ApprovalID != "approval" || account.Approved.Grant == nil || account.Model == nil {
 		return errors.New("unexpected admission")
 	}
 	return nil
@@ -163,7 +163,7 @@ func (s *silent) Capture(_ context.Context, cmd capability.CaptureModelCommand) 
 func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	s, consents := &steps{}, &silent{}
 	service := start.New(start.Dependencies{Resolver: s, Owners: s, Consent: consents, NewID: func() (string, error) { return "approval", nil }})
-	cmd := start.StartCommand{Scope: port.AccountScope{SessionID: "session"}, Observation: approval.AccountObservation{PrincipalKey: "principal"}, Clock: s, Admission: s}
+	cmd := start.StartCommand{Scope: client.AccountScope{SessionID: "session"}, Observation: approval.AccountObservation{PrincipalKey: "principal"}, Clock: s, Admission: s}
 	out, err := service.Start(context.Background(), cmd)
 	var failure *start.Failure
 	if out != nil || err != start.ErrUnanswered || errors.As(err, &failure) || strings.Join(s.trace, " ") != "resolve open approve" {
@@ -172,7 +172,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	// The capture is asked under the approval just minted and the facts it was
 	// minted on.
 	asked := consents.asked
-	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != port.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != cmd.Scope || asked.Observation != cmd.Observation || asked.Clock != cmd.Clock {
+	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != client.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != cmd.Scope || asked.Observation != cmd.Observation || asked.Clock != cmd.Clock {
 		t.Fatal("capture left the approved admission", asked)
 	}
 }

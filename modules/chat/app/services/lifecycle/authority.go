@@ -3,7 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -12,8 +13,8 @@ import (
 // CreateConversationAuthorizedCommand is a first turn and the final disclosure
 // guard of its one send.
 type CreateConversationAuthorizedCommand struct {
-	Input         port.ConversationInput
-	Authorization port.SendAuthorization
+	Input         capability.ConversationInput
+	Authorization capability.SendAuthorization
 }
 
 // CreateConversationAuthorizedResult accompanies an error too: a turn that was
@@ -42,8 +43,8 @@ type sendCurrent struct {
 	mutation   *mutation
 	revision   uint64
 	active     bool
-	request    port.SendRequest
-	authorized *port.SendRequest
+	request    client.SendRequest
+	authorized *client.SendRequest
 }
 
 func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
@@ -110,7 +111,7 @@ func (c *sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObse
 	return c.request.Verification.Account, nil
 }
 
-func (s *Service) authorizeSend(ctx context.Context, m *mutation, request port.SendRequest) (*port.SendRequest, error) {
+func (s *Service) authorizeSend(ctx context.Context, m *mutation, request client.SendRequest) (*client.SendRequest, error) {
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()

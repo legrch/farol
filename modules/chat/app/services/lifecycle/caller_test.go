@@ -9,7 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/stream"
@@ -17,23 +20,23 @@ import (
 
 // Actual Chat owner/journal/stream; all effect/browser/storage ports controlled.
 // This is CPU source evidence, not native execution or live Responses acceptance.
-func callerRequest(t *testing.T, s *Service, scope port.ComputerContext) port.BeginCallerToolRequest {
+func callerRequest(t *testing.T, s *Service, scope peer.ComputerContext) peer.BeginCallerToolRequest {
 	t.Helper()
-	external := port.CallerScope{SessionID: "host-session", ThreadID: "host-thread", TurnID: "host-turn", RootTurnID: "host-root", Model: "chatgpt"}
+	external := peer.CallerScope{SessionID: "host-session", ThreadID: "host-thread", TurnID: "host-turn", RootTurnID: "host-root", Model: "chatgpt"}
 	raw, _ := json.Marshal(map[string]string{"sessionId": external.SessionID, "threadId": external.ThreadID, "turnId": external.TurnID, "rootTurnId": external.RootTurnID})
 	hash, err := s.deps.IntentDigests.Digest(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return port.BeginCallerToolRequest{Context: scope, Scope: external, ProducerOperationID: "fixture-call", Call: port.CallerFunctionCall{ItemID: "fc-fixture", CallID: "farol_call_" + hash[:16] + "0123456789abcdef", Name: "exec_command", Arguments: `{"cmd":"fixture private command"}`}}
+	return peer.BeginCallerToolRequest{Context: scope, Scope: external, ProducerOperationID: "fixture-call", Call: peer.CallerFunctionCall{ItemID: "fc-fixture", CallID: "farol_call_" + hash[:16] + "0123456789abcdef", Name: "exec_command", Arguments: `{"cmd":"fixture private command"}`}}
 }
-func callerInput(r port.BeginCallerToolRequest, raw string) port.AcceptCallerOutputRequest {
-	return port.AcceptCallerOutputRequest{Context: r.Context, Scope: r.Scope, Calls: []port.CallerFunctionCall{cloneCallerFunction(r.Call)}, Outputs: []port.CallerFunctionOutput{{CallID: r.Call.CallID, Raw: []byte(raw)}}}
+func callerInput(r peer.BeginCallerToolRequest, raw string) peer.AcceptCallerOutputRequest {
+	return peer.AcceptCallerOutputRequest{Context: r.Context, Scope: r.Scope, Calls: []peer.CallerFunctionCall{cloneCallerFunction(r.Call)}, Outputs: []peer.CallerFunctionOutput{{CallID: r.Call.CallID, Raw: []byte(raw)}}}
 }
-func callerAck(r port.BeginCallerToolRequest, o *port.CallerOutput) *port.CallerReturn {
-	return &port.CallerReturn{Context: r.Context, ProducerOperationID: r.ProducerOperationID, CallID: r.Call.CallID, OutputSHA256: o.SHA256, OutputBytes: o.Bytes, Returned: true}
+func callerAck(r peer.BeginCallerToolRequest, o *peer.CallerOutput) *peer.CallerReturn {
+	return &peer.CallerReturn{Context: r.Context, ProducerOperationID: r.ProducerOperationID, CallID: r.Call.CallID, OutputSHA256: o.SHA256, OutputBytes: o.Bytes, Returned: true}
 }
-func callerBegin(t *testing.T, c *Conversation, r port.BeginCallerToolRequest) *CallerToolCall {
+func callerBegin(t *testing.T, c *Conversation, r peer.BeginCallerToolRequest) *CallerToolCall {
 	t.Helper()
 	call, err := c.BeginCallerTool(context.Background(), r)
 	if err != nil {
@@ -41,7 +44,7 @@ func callerBegin(t *testing.T, c *Conversation, r port.BeginCallerToolRequest) *
 	}
 	return call
 }
-func callerAccept(t *testing.T, call *CallerToolCall, r port.BeginCallerToolRequest) *port.CallerOutput {
+func callerAccept(t *testing.T, call *CallerToolCall, r peer.BeginCallerToolRequest) *peer.CallerOutput {
 	t.Helper()
 	if err := call.ClaimDispatch(context.Background()); err != nil {
 		t.Fatal(err)
@@ -150,10 +153,10 @@ func TestCallerOrderedRoundResultReceiptAndSameHandleContinuation(t *testing.T) 
 	}
 }
 func TestCallerCrossedContinuationNeverChangesOriginal(t *testing.T) {
-	changes := map[string]func(*port.AcceptCallerOutputRequest){
-		"session": func(i *port.AcceptCallerOutputRequest) { i.Scope.SessionID = "other" }, "thread": func(i *port.AcceptCallerOutputRequest) { i.Scope.ThreadID = "other" }, "turn": func(i *port.AcceptCallerOutputRequest) { i.Scope.TurnID = "other" }, "root": func(i *port.AcceptCallerOutputRequest) { i.Scope.RootTurnID = "other" }, "model": func(i *port.AcceptCallerOutputRequest) { i.Scope.Model = "other" },
-		"backend": func(i *port.AcceptCallerOutputRequest) { i.Context.Binding.BackendGeneration = "other" }, "generation": func(i *port.AcceptCallerOutputRequest) { i.Context.Binding.TurnGeneration++ }, "document": func(i *port.AcceptCallerOutputRequest) { i.Context.Browser.DocumentGeneration++ }, "watermark": func(i *port.AcceptCallerOutputRequest) { i.Context.SourceSequence++ },
-		"arguments": func(i *port.AcceptCallerOutputRequest) { i.Calls[0].Arguments = `{ "cmd":"fixture private command"}` }, "name": func(i *port.AcceptCallerOutputRequest) { i.Calls[0].Name = "other" }, "namespace": func(i *port.AcceptCallerOutputRequest) { n := "functions"; i.Calls[0].Namespace = &n }, "item": func(i *port.AcceptCallerOutputRequest) { i.Calls[0].ItemID = "other" }, "call": func(i *port.AcceptCallerOutputRequest) { i.Calls[0].CallID = "other" }, "output-call": func(i *port.AcceptCallerOutputRequest) { i.Outputs[0].CallID = "other" }, "missing-call": func(i *port.AcceptCallerOutputRequest) { i.Calls = nil }, "missing-output": func(i *port.AcceptCallerOutputRequest) { i.Outputs = nil }, "duplicate-call": func(i *port.AcceptCallerOutputRequest) { i.Calls = append(i.Calls, i.Calls[0]) }, "duplicate-output": func(i *port.AcceptCallerOutputRequest) { i.Outputs = append(i.Outputs, i.Outputs[0]) },
+	changes := map[string]func(*peer.AcceptCallerOutputRequest){
+		"session": func(i *peer.AcceptCallerOutputRequest) { i.Scope.SessionID = "other" }, "thread": func(i *peer.AcceptCallerOutputRequest) { i.Scope.ThreadID = "other" }, "turn": func(i *peer.AcceptCallerOutputRequest) { i.Scope.TurnID = "other" }, "root": func(i *peer.AcceptCallerOutputRequest) { i.Scope.RootTurnID = "other" }, "model": func(i *peer.AcceptCallerOutputRequest) { i.Scope.Model = "other" },
+		"backend": func(i *peer.AcceptCallerOutputRequest) { i.Context.Binding.BackendGeneration = "other" }, "generation": func(i *peer.AcceptCallerOutputRequest) { i.Context.Binding.TurnGeneration++ }, "document": func(i *peer.AcceptCallerOutputRequest) { i.Context.Browser.DocumentGeneration++ }, "watermark": func(i *peer.AcceptCallerOutputRequest) { i.Context.SourceSequence++ },
+		"arguments": func(i *peer.AcceptCallerOutputRequest) { i.Calls[0].Arguments = `{ "cmd":"fixture private command"}` }, "name": func(i *peer.AcceptCallerOutputRequest) { i.Calls[0].Name = "other" }, "namespace": func(i *peer.AcceptCallerOutputRequest) { n := "functions"; i.Calls[0].Namespace = &n }, "item": func(i *peer.AcceptCallerOutputRequest) { i.Calls[0].ItemID = "other" }, "call": func(i *peer.AcceptCallerOutputRequest) { i.Calls[0].CallID = "other" }, "output-call": func(i *peer.AcceptCallerOutputRequest) { i.Outputs[0].CallID = "other" }, "missing-call": func(i *peer.AcceptCallerOutputRequest) { i.Calls = nil }, "missing-output": func(i *peer.AcceptCallerOutputRequest) { i.Outputs = nil }, "duplicate-call": func(i *peer.AcceptCallerOutputRequest) { i.Calls = append(i.Calls, i.Calls[0]) }, "duplicate-output": func(i *peer.AcceptCallerOutputRequest) { i.Outputs = append(i.Outputs, i.Outputs[0]) },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
@@ -296,7 +299,7 @@ func TestCallerCancellationDuringCommitPublishesNoExecutableGroup(t *testing.T) 
 	s, c, _, j, _, scope := relayRunning(t)
 	r := callerRequest(t, s, scope)
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind == "request-computer" {
 			close(entered)
 			<-release
@@ -411,14 +414,14 @@ func TestCallerConcurrentClaimAndOutputAreSingleUse(t *testing.T) {
 }
 
 func TestCallerReceiptAllFieldsAndPrematureAck(t *testing.T) {
-	changes := map[string]func(*port.CallerReturn){"context": func(a *port.CallerReturn) { a.Context.Binding.TurnGeneration++ }, "producer": func(a *port.CallerReturn) { a.ProducerOperationID = "other" }, "call": func(a *port.CallerReturn) { a.CallID = "other" }, "digest": func(a *port.CallerReturn) { a.OutputSHA256 = strings.Repeat("0", 64) }, "bytes": func(a *port.CallerReturn) { a.OutputBytes++ }, "returned": func(a *port.CallerReturn) { a.Returned = false }}
+	changes := map[string]func(*peer.CallerReturn){"context": func(a *peer.CallerReturn) { a.Context.Binding.TurnGeneration++ }, "producer": func(a *peer.CallerReturn) { a.ProducerOperationID = "other" }, "call": func(a *peer.CallerReturn) { a.CallID = "other" }, "digest": func(a *peer.CallerReturn) { a.OutputSHA256 = strings.Repeat("0", 64) }, "bytes": func(a *peer.CallerReturn) { a.OutputBytes++ }, "returned": func(a *peer.CallerReturn) { a.Returned = false }}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
 			s, c, _, j, _, scope := relayRunning(t)
 			r := callerRequest(t, s, scope)
 			call := callerBegin(t, c, r)
 			before := j.count()
-			if err := call.AcknowledgeReturn(context.Background(), &port.CallerReturn{Returned: true}); err == nil || j.count() != before {
+			if err := call.AcknowledgeReturn(context.Background(), &peer.CallerReturn{Returned: true}); err == nil || j.count() != before {
 				t.Fatal("premature Resolve")
 			}
 			out := callerAccept(t, call, r)
@@ -540,7 +543,7 @@ func TestCallerEncodedFrameBoundAndOwnedNamespaceCopy(t *testing.T) {
 func TestCallerJSONIdentityMatchesExistingJavaScriptProducer(t *testing.T) {
 	s, c, _, _, _, scope := relayRunning(t)
 	r := callerRequest(t, s, scope)
-	r.Scope = port.CallerScope{SessionID: "<>&\u2028\u2029\\u2028😀", ThreadID: "thread", TurnID: "turn", RootTurnID: "root", Model: "chatgpt"}
+	r.Scope = peer.CallerScope{SessionID: "<>&\u2028\u2029\\u2028😀", ThreadID: "thread", TurnID: "turn", RootTurnID: "root", Model: "chatgpt"}
 	// Golden SHA computed independently with Node crypto + JSON.stringify of the
 	// sorted identity keys, matching existing canonicalJson. No native tool call.
 	r.Call.CallID = "farol_call_f3f17ae0cd27b0c50123456789abcdef"
@@ -673,10 +676,10 @@ func TestCallerCheckDispatchIsRepeatableReadNotClaimOrFence(t *testing.T) {
 	// Any accidental port invocation panics. Neither repeated reads nor frame
 	// replay may claim/execute/ACK this original round a second time.
 	journal, browser, results, digests := s.deps.Journal, s.deps.Browser, s.deps.Results, s.deps.IntentDigests
-	s.deps.Journal = struct{ port.Journal }{}
-	s.deps.Browser = struct{ port.VerifiedBrowser }{}
-	s.deps.Results = struct{ port.ResultRetention }{}
-	s.deps.IntentDigests = struct{ port.IntentDigester }{}
+	s.deps.Journal = struct{ repo.Journal }{}
+	s.deps.Browser = struct{ client.VerifiedBrowser }{}
+	s.deps.Results = struct{ store.ResultRetention }{}
+	s.deps.IntentDigests = struct{ client.IntentDigester }{}
 	for n := 0; n < 3; n++ {
 		if err := call.CheckDispatch(context.Background()); err != nil {
 			t.Fatal(err)

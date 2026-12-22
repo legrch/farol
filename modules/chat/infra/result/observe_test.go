@@ -16,14 +16,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
 // Disposable native files only. Direct fixture records model canonical stored
 // bytes WITHOUT a successful caller publication/terminal ACK; never live effects.
-func archiveFixture(t *testing.T) (Root, *Archive, port.RetainRequest, *port.RetainReceipt) {
+func archiveFixture(t *testing.T) (Root, *Archive, store.RetainRequest, *store.RetainReceipt) {
 	t.Helper()
 	root := nativeResultRoot(t)
 	n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "create")
@@ -34,7 +34,7 @@ func archiveFixture(t *testing.T) (Root, *Archive, port.RetainRequest, *port.Ret
 	}
 	return root, NewArchive(root), q, receipt
 }
-func archiveSyntheticRecord(t *testing.T, root Root, q port.RetainRequest) string {
+func archiveSyntheticRecord(t *testing.T, root Root, q store.RetainRequest) string {
 	t.Helper()
 	var meta unix.Stat_t
 	child := filepath.Join(root.Path, resultChild)
@@ -123,11 +123,11 @@ func TestArchiveNativeReadsStoredBytesWithUnknownFenceWithoutRetiringThem(t *tes
 		t.Fatal(err)
 	}
 	before := archiveSnapshot(t, root)
-	page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"})
+	page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"})
 	if err != nil || !page.Unresolved || len(page.Entries) != 1 || page.Next != "" || page.Entries[0].RecordedOutcome != "completed" {
 		t.Fatal("valid stored observation lost", page, err)
 	}
-	reply, err := a.ReadStoredReply(context.Background(), port.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: page.Entries[0].Key, Digest: page.Entries[0].Digest})
+	reply, err := a.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: page.Entries[0].Key, Digest: page.Entries[0].Digest})
 	if err != nil || reply.Text != string(q.Payload) || reply.Summary != page.Entries[0] {
 		t.Fatal("stored bytes not preserved", reply, err)
 	}
@@ -140,17 +140,17 @@ func TestArchiveNativeConstructorAndBusyReadsNeverOpenAnotherOwner(t *testing.T)
 	root, a, _, receipt := archiveFixture(t)
 	n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "open")
 	before := archiveSnapshot(t, root)
-	if page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); page != nil || !errors.Is(err, Unavailable) {
+	if page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); page != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("busy claim must be unavailable, not crossed or refused", err)
 	}
-	if reply, err := a.ReadStoredReply(context.Background(), port.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: resultKey(requestFixture()), Digest: receipt.Publication.Digest}); reply != nil || err == nil {
+	if reply, err := a.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: resultKey(requestFixture()), Digest: receipt.Publication.Digest}); reply != nil || err == nil {
 		t.Fatal("live result writer read exposed", err)
 	}
 	archiveUnchanged(t, root, before)
 	if err := n.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); err != nil || len(page.Entries) != 1 {
+	if page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); err != nil || len(page.Entries) != 1 {
 		t.Fatal("original claim leaked after refusal", err)
 	}
 }
@@ -172,11 +172,11 @@ func TestArchiveNativePagesBeyondMutableStorageCapacityWithBoundedMemory(t *test
 	var actual []string
 	after := ""
 	for pages := 0; ; pages++ {
-		if pages > len(keys)/port.ArchivePageSize+1 {
+		if pages > len(keys)/store.ArchivePageSize+1 {
 			t.Fatal("cursor did not advance")
 		}
-		page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner", After: after})
-		if err != nil || len(page.Entries) > port.ArchivePageSize || page.Unresolved {
+		page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner", After: after})
+		if err != nil || len(page.Entries) > store.ArchivePageSize || page.Unresolved {
 			t.Fatal("large archive blocked by live capacity", err)
 		}
 		for _, entry := range page.Entries {
@@ -193,7 +193,7 @@ func TestArchiveNativePagesBeyondMutableStorageCapacityWithBoundedMemory(t *test
 	if !reflect.DeepEqual(actual, keys) {
 		t.Fatalf("large archive truncated/mixed: %d vs %d", len(actual), len(keys))
 	}
-	page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner", After: keys[len(keys)-1]})
+	page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner", After: keys[len(keys)-1]})
 	if err != nil || len(page.Entries) != 0 || page.Next != "" {
 		t.Fatal("observed tail not empty", err)
 	}
@@ -204,7 +204,7 @@ func TestArchiveNativeRefusesCrossedChangedAndUnsafeRecordsWithoutWrites(t *test
 			root, a, q, receipt := archiveFixture(t)
 			child := filepath.Join(root.Path, resultChild)
 			key := resultKey(q)
-			selection := port.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: key, Digest: receipt.Publication.Digest}
+			selection := store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: key, Digest: receipt.Publication.Digest}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch kind {
@@ -284,7 +284,7 @@ func TestArchiveNativeMissingNamespaceAndRelocationAreNotEmptyRecovery(t *testin
 	root := nativeResultRoot(t)
 	a := NewArchive(root)
 	before := archiveSnapshot(t, root)
-	if page, err := a.ListStoredReplies(context.Background(), port.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); page != nil || !errors.Is(err, Unavailable) {
+	if page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); page != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("missing namespace must be unavailable, never empty", err)
 	}
 	archiveUnchanged(t, root, before)

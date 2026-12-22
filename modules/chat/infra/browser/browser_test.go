@@ -8,8 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
@@ -116,14 +118,14 @@ const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 func verifyFixture() browser.VerifySendRequest {
 	return browser.VerifySendRequest{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
 }
-func sendFixture() port.SendRequest {
+func sendFixture() client.SendRequest {
 	r := verifyFixture()
-	return port.SendRequest{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
+	return client.SendRequest{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
 }
 func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
 	selection := selectionFixture()
-	prepare := port.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: selection, Resolution: domainselection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: selection, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
+	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: selection, Resolution: domainselection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: selection, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
 	if err != nil || reply.Binding.Lease != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
@@ -137,7 +139,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 		t.Fatalf("proof=%+v %v", proof, err)
 	}
 	sent, err := a.Send(sendFixture())
-	if err != nil || sent.Status != port.Submitted || sent.VerificationID != proof.EvidenceID {
+	if err != nil || sent.Status != client.Submitted || sent.VerificationID != proof.EvidenceID {
 		t.Fatalf("send=%+v %v", sent, err)
 	}
 	s := e.calls[2].(bridge.SendCommand)
@@ -152,11 +154,11 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if o.Limit != browser.MaxObserveEvents || o.AfterSequence != 0 || o.DeadlineMillis != deadline {
 		t.Fatal("observe bound/default mapping lost")
 	}
-	cancelled, err := a.Cancel(port.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
-	if err != nil || cancelled.Status != port.CancelRequested {
+	cancelled, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	if err != nil || cancelled.Status != client.CancelRequested {
 		t.Fatal(err)
 	}
-	disposed, err := a.Dispose(port.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+	disposed, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
 	if err != nil || !disposed.Confirmed || disposed.Lease != leaseFixture() {
 		t.Fatal(err)
 	}
@@ -173,25 +175,25 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"backend": func(a *Adapter) error {
-			r := port.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.BackendGeneration = "other"
 			_, err := a.Dispose(r)
 			return err
 		},
 		"ordinal": func(a *Adapter) error {
-			r := port.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.SlotOrdinal = 6
 			_, err := a.Dispose(r)
 			return err
 		},
 		"generation": func(a *Adapter) error {
-			r := port.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
+			r := client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.DocumentGeneration = 0
 			_, err := a.Cancel(r)
 			return err
 		},
 		"target": func(a *Adapter) error {
-			_, err := a.Prepare(port.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+			_, err := a.Prepare(client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
 			return err
 		},
 		"digest": func(a *Adapter) error {
@@ -352,7 +354,7 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				}
 				return reply, nil
 			}
-			r := port.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
+			r := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
 			if result, err := a.Prepare(r); result != nil || err != Unsettled {
 				t.Fatal("crossed preparation accepted")
 			}
@@ -417,15 +419,15 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 
 type journalFixture struct{ revision uint64 }
 
-func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: s}, nil
+func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
-func (j *journalFixture) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
 	j.revision = w.Revision
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type resultFixture struct {
@@ -433,13 +435,13 @@ type resultFixture struct {
 	calls int
 }
 
-func (r *resultFixture) Retain(_ context.Context, w port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	return &port.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
+	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
 }
-func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *resultFixture, port.ConversationInput) {
+func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *resultFixture, capability.ConversationInput) {
 	t.Helper()
 	a, e, _ := adapterFixture(t)
 	retained := &resultFixture{}
@@ -447,7 +449,7 @@ func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *result
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
+	i := capability.ConversationInput{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
 	return s, e, retained, i
 }
 func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *testing.T) {
@@ -539,7 +541,7 @@ func TestConstructorRefusesMissingOrEndedComposition(t *testing.T) {
 	cases := []struct {
 		ctx      context.Context
 		scope    Scope
-		exchange browserport.Exchange
+		exchange client.Exchange
 		clock    Clock
 	}{
 		{nil, Scope{"profile", "backend"}, &exchangeFixture{}, &clockFixture{}},
@@ -581,16 +583,16 @@ func TestCancelDisposePreserveUnknownAndNeverFabricateCleanup(t *testing.T) {
 					return reply, nil
 				}
 				if kind == "cancel" {
-					reply, err := a.Cancel(port.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+					reply, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
 					if fault == "unknown" {
-						if err != nil || reply.Status != port.CancelUnknown {
+						if err != nil || reply.Status != client.CancelUnknown {
 							t.Fatal("cancel unknown fabricated terminal")
 						}
 					} else if reply != nil || err != Unsettled {
 						t.Fatal("crossed cancel accepted")
 					}
 				} else {
-					reply, err := a.Dispose(port.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+					reply, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
 					if fault == "unknown" {
 						if err != nil || reply.Confirmed {
 							t.Fatal("unconfirmed dispose became cleanup")
@@ -633,7 +635,7 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 	for _, variant := range []string{"matching", "changed", "omitted"} {
 		t.Run(variant, func(t *testing.T) {
 			a, e, clock := adapterFixture(t)
-			scope := port.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+			scope := client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 			owner, err := approval.New(scope, &gate.Mutex{}, clock)
 			if err != nil {
 				t.Fatal(err)
@@ -668,7 +670,7 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 				t.Fatal(err)
 			}
 			inspected := false
-			err = grant.WithCurrent(context.Background(), scope, "explicit-approval", proof.Account, func(v port.AccountApproval) error {
+			err = grant.WithCurrent(context.Background(), scope, "explicit-approval", proof.Account, func(v client.AccountApproval) error {
 				inspected = true
 				if v.PrincipalKey != approved.PrincipalKey {
 					t.Fatal("configured account became authority")
@@ -704,7 +706,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*bro
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -712,7 +714,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err

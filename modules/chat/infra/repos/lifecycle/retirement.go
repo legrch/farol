@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"math"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -21,7 +21,7 @@ func (r Root) identity() journal.Root {
 // with no historical Handle, result body, positive current state or replay.
 // Generic New still rejects every existing claim. Boot owns proof retention across
 // process exit and must never manufacture this port from stored journal bytes.
-func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limits Limits, origin port.CleanRetirement) (*Repository, error) {
+func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure(Cancelled, false)
 	}
@@ -47,7 +47,7 @@ func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limi
 }
 
 // No native IO occurs while the origin's live-owner gate is held.
-func captureProof(ctx context.Context, origin port.CleanRetirement) (journal.RetirementReceipt, error) {
+func captureProof(ctx context.Context, origin repo.CleanRetirement) (journal.RetirementReceipt, error) {
 	var proof journal.RetirementReceipt
 	calls := 0
 	err := origin.WithRetirement(ctx, func(value *journal.RetirementReceipt) error {

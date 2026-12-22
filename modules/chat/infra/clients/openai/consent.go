@@ -3,7 +3,7 @@ package openai
 import (
 	"context"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 )
@@ -19,13 +19,13 @@ type SelectedAccountSource interface {
 // ConsentFence adapts the existing private Chat account grant, without minting
 // grants from token scopes or treating Computer renewal as OAuth consent.
 type ConsentFence struct {
-	grant     chatport.ConsentGrant
-	scope     chatport.AccountScope
+	grant     client.ConsentGrant
+	scope     client.AccountScope
 	selection inference.Selection
 	source    SelectedAccountSource
 }
 
-func NewConsentFence(grant chatport.ConsentGrant, scope chatport.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
+func NewConsentFence(grant client.ConsentGrant, scope client.AccountScope, selected inference.Selection, source SelectedAccountSource) (*ConsentFence, error) {
 	if grant == nil || !grant.Present() || source == nil || !inference.ValidSelection(selected) || scope.ProfileID == "" || scope.BackendGeneration == "" || scope.OwnerID == "" || scope.SessionID == "" {
 		return nil, inference.Invalid
 	}
@@ -40,7 +40,7 @@ func (f *ConsentFence) WithCurrent(ctx context.Context, b inference.Binding, ins
 	// completed inspection does. A repeated callback never inspects again.
 	inspected, current := false, false
 	err := f.source.WithSelected(ctx, f.selection, func(observed approval.AccountObservation) error {
-		return f.grant.WithCurrent(ctx, f.scope, f.selection.ConsentID, observed, func(approval chatport.AccountApproval) error {
+		return f.grant.WithCurrent(ctx, f.scope, f.selection.ConsentID, observed, func(approval client.AccountApproval) error {
 			if inspected || approval.Revision != f.selection.ConsentRevision {
 				current = false
 				return inference.Withdrawn
@@ -57,4 +57,4 @@ func (f *ConsentFence) WithCurrent(ctx context.Context, b inference.Binding, ins
 	return nil
 }
 
-var _ chatport.InferenceAuthority = (*ConsentFence)(nil)
+var _ client.InferenceAuthority = (*ConsentFence)(nil)

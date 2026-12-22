@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -16,7 +17,7 @@ import (
 
 // CPU-only: real owner, queue, journal sequencing and stream with injected
 // browser/storage. Effect counters are simulated; no Computer/native/provider IO.
-func relayRunning(t *testing.T) (*Service, *Conversation, *conversationBrowser, *journalFixture, *resultFixture, port.ComputerContext) {
+func relayRunning(t *testing.T) (*Service, *Conversation, *conversationBrowser, *journalFixture, *resultFixture, peer.ComputerContext) {
 	t.Helper()
 	s, b, j, r := conversationOwner(t)
 	c, _ := createPrepared(t, s)
@@ -32,7 +33,7 @@ func relayRunning(t *testing.T) (*Service, *Conversation, *conversationBrowser, 
 	}
 	return s, c, b, j, r, *correlation
 }
-func relayBegin(t *testing.T, c *Conversation, correlation port.ComputerContext) *ComputerCall {
+func relayBegin(t *testing.T, c *Conversation, correlation peer.ComputerContext) *ComputerCall {
 	t.Helper()
 	call, err := c.BeginComputer(context.Background(), correlation, "fixture-call")
 	if err != nil {
@@ -40,8 +41,8 @@ func relayBegin(t *testing.T, c *Conversation, correlation port.ComputerContext)
 	}
 	return call
 }
-func relayAck(correlation port.ComputerContext) *port.ComputerReturn {
-	return &port.ComputerReturn{Context: correlation, CallID: "fixture-call", Returned: true}
+func relayAck(correlation peer.ComputerContext) *peer.ComputerReturn {
+	return &peer.ComputerReturn{Context: correlation, CallID: "fixture-call", Returned: true}
 }
 func relayView(t *testing.T, s *Service, c *Conversation) turn.Snapshot {
 	t.Helper()
@@ -122,30 +123,30 @@ func TestRelayDurableRequestReturnAndContinuedRetainedAnswer(t *testing.T) {
 	}
 }
 func TestRelayRejectsChangedMissingAndForeignCorrelationBeforeWrite(t *testing.T) {
-	changes := map[string]func(*port.ComputerContext){
-		"profile":          func(c *port.ComputerContext) { c.Binding.ProfileID = "other" },
-		"backend":          func(c *port.ComputerContext) { c.Binding.BackendGeneration = "other" },
-		"owner":            func(c *port.ComputerContext) { c.Binding.OwnerID = "other" },
-		"session":          func(c *port.ComputerContext) { c.Binding.SessionID = "other" },
-		"task":             func(c *port.ComputerContext) { c.Binding.TaskID = "other" },
-		"epoch":            func(c *port.ComputerContext) { c.Binding.TaskEpoch++ },
-		"participant":      func(c *port.ComputerContext) { c.Binding.ParticipantID = "other" },
-		"turn":             func(c *port.ComputerContext) { c.Binding.TurnID = "other" },
-		"operation":        func(c *port.ComputerContext) { c.Binding.OperationID = "other" },
-		"turn-generation":  func(c *port.ComputerContext) { c.Binding.TurnGeneration++ },
-		"physical-owner":   func(c *port.ComputerContext) { c.Browser.Lease.Identity.OwnerID = "other" },
-		"physical-backend": func(c *port.ComputerContext) { c.Browser.Lease.BackendGeneration = "other" },
-		"provider-state":   func(c *port.ComputerContext) { c.Browser.ProviderState = browser.ProviderHome },
-		"slot":             func(c *port.ComputerContext) { c.Browser.Lease.SlotOrdinal++ },
-		"slot-generation":  func(c *port.ComputerContext) { c.Browser.Lease.SlotGeneration++ },
-		"view":             func(c *port.ComputerContext) { c.Browser.ViewID = "other" },
-		"view-generation":  func(c *port.ComputerContext) { c.Browser.ViewGeneration++ },
-		"document":         func(c *port.ComputerContext) { c.Browser.DocumentGeneration++ },
-		"conversation":     func(c *port.ComputerContext) { c.Browser.ConversationID = "other" },
-		"user":             func(c *port.ComputerContext) { c.UserTurnID = "other" },
-		"reply":            func(c *port.ComputerContext) { c.ReplyID = "other" },
-		"sequence":         func(c *port.ComputerContext) { c.SourceSequence++ },
-		"missing":          func(c *port.ComputerContext) { *c = port.ComputerContext{} },
+	changes := map[string]func(*peer.ComputerContext){
+		"profile":          func(c *peer.ComputerContext) { c.Binding.ProfileID = "other" },
+		"backend":          func(c *peer.ComputerContext) { c.Binding.BackendGeneration = "other" },
+		"owner":            func(c *peer.ComputerContext) { c.Binding.OwnerID = "other" },
+		"session":          func(c *peer.ComputerContext) { c.Binding.SessionID = "other" },
+		"task":             func(c *peer.ComputerContext) { c.Binding.TaskID = "other" },
+		"epoch":            func(c *peer.ComputerContext) { c.Binding.TaskEpoch++ },
+		"participant":      func(c *peer.ComputerContext) { c.Binding.ParticipantID = "other" },
+		"turn":             func(c *peer.ComputerContext) { c.Binding.TurnID = "other" },
+		"operation":        func(c *peer.ComputerContext) { c.Binding.OperationID = "other" },
+		"turn-generation":  func(c *peer.ComputerContext) { c.Binding.TurnGeneration++ },
+		"physical-owner":   func(c *peer.ComputerContext) { c.Browser.Lease.Identity.OwnerID = "other" },
+		"physical-backend": func(c *peer.ComputerContext) { c.Browser.Lease.BackendGeneration = "other" },
+		"provider-state":   func(c *peer.ComputerContext) { c.Browser.ProviderState = browser.ProviderHome },
+		"slot":             func(c *peer.ComputerContext) { c.Browser.Lease.SlotOrdinal++ },
+		"slot-generation":  func(c *peer.ComputerContext) { c.Browser.Lease.SlotGeneration++ },
+		"view":             func(c *peer.ComputerContext) { c.Browser.ViewID = "other" },
+		"view-generation":  func(c *peer.ComputerContext) { c.Browser.ViewGeneration++ },
+		"document":         func(c *peer.ComputerContext) { c.Browser.DocumentGeneration++ },
+		"conversation":     func(c *peer.ComputerContext) { c.Browser.ConversationID = "other" },
+		"user":             func(c *peer.ComputerContext) { c.UserTurnID = "other" },
+		"reply":            func(c *peer.ComputerContext) { c.ReplyID = "other" },
+		"sequence":         func(c *peer.ComputerContext) { c.SourceSequence++ },
+		"missing":          func(c *peer.ComputerContext) { *c = peer.ComputerContext{} },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
@@ -184,7 +185,7 @@ func TestRelayLostReturnAckKeepsLeaseAndCannotReexecuteOrSend(t *testing.T) {
 	s, c, b, j, _, correlation := relayRunning(t)
 	call := relayBegin(t, c, correlation)
 	before := j.count()
-	for _, ack := range []*port.ComputerReturn{nil, {Context: correlation, CallID: "fixture-call"}, {Context: correlation, CallID: "other", Returned: true}} {
+	for _, ack := range []*peer.ComputerReturn{nil, {Context: correlation, CallID: "fixture-call"}, {Context: correlation, CallID: "other", Returned: true}} {
 		if err := call.AcknowledgeReturn(context.Background(), ack); err == nil {
 			t.Fatal("missing/changed ACK resolved")
 		}
@@ -215,7 +216,7 @@ func TestRelayLostReturnAckKeepsLeaseAndCannotReexecuteOrSend(t *testing.T) {
 		t.Fatalf("old call tombstone lost: %v", err)
 	}
 }
-func mustRelayContext(t *testing.T, c *Conversation) *port.ComputerContext {
+func mustRelayContext(t *testing.T, c *Conversation) *peer.ComputerContext {
 	t.Helper()
 	v, err := c.ComputerContext(context.Background())
 	if err != nil {
@@ -279,7 +280,7 @@ func TestRelayRequiresPreparedAcceptedRunningToolsEnabledOwner(t *testing.T) {
 			if _, err := c.ComputerContext(context.Background()); err == nil {
 				t.Fatal("ineligible context")
 			}
-			if _, err := c.BeginComputer(context.Background(), port.ComputerContext{}, "call"); err == nil || j.count() != before {
+			if _, err := c.BeginComputer(context.Background(), peer.ComputerContext{}, "call"); err == nil || j.count() != before {
 				t.Fatal("ineligible begin wrote")
 			}
 		})
@@ -340,7 +341,7 @@ func TestRelayCancellationFencesPendingBeginAndReturn(t *testing.T) {
 				call = relayBegin(t, c, correlation)
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
-			j.hook = func(w port.JournalWrite) {
+			j.hook = func(w repo.JournalWrite) {
 				if w.Entry.Kind == "request-computer" || w.Entry.Kind == "resolve-computer" {
 					close(entered)
 					<-release
@@ -472,7 +473,7 @@ func TestRelayCancelledContextClosedOwnerAndRetirementRefuse(t *testing.T) {
 		if _, err := (&Conversation{}).ComputerContext(context.Background()); err == nil {
 			t.Fatal("forged context")
 		}
-		if _, err := (&Conversation{}).BeginComputer(context.Background(), port.ComputerContext{}, "call"); err == nil {
+		if _, err := (&Conversation{}).BeginComputer(context.Background(), peer.ComputerContext{}, "call"); err == nil {
 			t.Fatal("forged begin")
 		}
 		if err := (&ComputerCall{}).AcknowledgeReturn(context.Background(), nil); err == nil {

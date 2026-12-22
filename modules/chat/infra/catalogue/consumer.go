@@ -3,7 +3,7 @@ package catalogue
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
@@ -11,11 +11,11 @@ import (
 // The added catalogue pin is correlation only; existing admission and public
 // control/account verification remain mandatory before Send.
 type BrowserPrepared struct {
-	Capture  port.ModelSelectionCapture
+	Capture  client.ModelSelectionCapture
 	Resolved selection.Resolved
 }
 
-func PrepareBrowser(cache *Cache, scope selection.Scope, now uint64, resolver port.ModelResolver, policy port.ModelPolicy, request port.ModelRequest, profiles []port.BrowserModelProfile) (BrowserPrepared, error) {
+func PrepareBrowser(cache *Cache, scope selection.Scope, now uint64, resolver client.ModelResolver, policy client.ModelPolicy, request client.ModelRequest, profiles []client.BrowserModelProfile) (BrowserPrepared, error) {
 	if cache == nil || resolver == nil || scope.Route.Backend != selection.BrowserChat {
 		return BrowserPrepared{}, Invalid
 	}

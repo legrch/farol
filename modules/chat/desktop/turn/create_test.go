@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 )
 
@@ -86,7 +86,7 @@ func TestAdmitRefusesAnApprovedAccountWithoutACapture(t *testing.T) {
 	input := chatInput(false)
 	input.Selection.AccountId = strings.Repeat("c", 64)
 	input.Resolution.Resolved = input.Selection
-	scope := chatport.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: input.SessionId}
+	scope := client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: input.SessionId}
 	approved, _, _ := chatAccountAuthorizationApproval(t, scope)
 	f.ingress.mu.Lock()
 	out, err := f.ingress.admit(context.Background(), "uncaptured", input, &start.Account{Approved: *approved})

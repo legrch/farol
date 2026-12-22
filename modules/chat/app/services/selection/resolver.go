@@ -1,10 +1,12 @@
 package selection
 
-import "github.com/legrch/farol/modules/chat/app/port"
+import (
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+)
 
 // Resolver is Resolve behind the model resolver port, over one digester.
-type Resolver struct{ Digests port.IntentDigester }
+type Resolver struct{ Digests client.IntentDigester }
 
-func (r Resolver) Resolve(policy port.ModelPolicy, requested port.ModelRequest, profiles []port.BrowserModelProfile, accountID string) (*port.ModelSelectionCapture, error) {
+func (r Resolver) Resolve(policy client.ModelPolicy, requested client.ModelRequest, profiles []client.BrowserModelProfile, accountID string) (*client.ModelSelectionCapture, error) {
 	return Resolve(r.Digests, policy, requested, profiles, accountID)
 }

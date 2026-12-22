@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -11,7 +13,7 @@ import (
 
 // AdmissionOwner captures the same successful lifecycle handle. The projection
 // rechecks its current state on every Computer phase; this is not a new grant.
-func (c *Conversation) AdmissionOwner() port.BoundTurn {
+func (c *Conversation) AdmissionOwner() capability.BoundTurn {
 	if c == nil || c.handle == nil {
 		return nil
 	}
@@ -24,11 +26,11 @@ func (c *Conversation) AdmissionOwner() port.BoundTurn {
 // There is no execution, result submission, retry or browser method here.
 type ComputerCall struct {
 	conversation *Conversation
-	correlation  port.ComputerContext
+	correlation  peer.ComputerContext
 	callID       string
 }
 
-func (c *Conversation) ComputerContext(ctx context.Context) (*port.ComputerContext, error) {
+func (c *Conversation) ComputerContext(ctx context.Context) (*peer.ComputerContext, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -54,42 +56,42 @@ func (c *Conversation) ComputerContext(ctx context.Context) (*port.ComputerConte
 
 // computerContext is called only under the actual owner's gate. Accepted IDs
 // come from observations, never from a relay body or the configured prompt.
-func (c *Conversation) computerContext(view turn.Snapshot) (port.ComputerContext, error) {
+func (c *Conversation) computerContext(view turn.Snapshot) (peer.ComputerContext, error) {
 	s, h := c.owner, c.handle
 	if s.handles[h.fixed.OperationID] != h || h.conversation != c || h.fixed.TaskEpoch == 0 {
-		return port.ComputerContext{}, Mismatch
+		return peer.ComputerContext{}, Mismatch
 	}
 	if h.closed || h.observing || h.releasedRevision != 0 || !view.Bound || !view.SendIntent || !view.Accepted || view.Phase != turn.Running || view.HasResult || !h.output.Accepted || h.output.Complete {
-		return port.ComputerContext{}, Unsettled
+		return peer.ComputerContext{}, Unsettled
 	}
 	if !h.target.Selection.ToolsEnabled || h.verification.EvidenceID == "" || h.verification.Pinned != h.target.Selection {
-		return port.ComputerContext{}, Unavailable
+		return peer.ComputerContext{}, Unavailable
 	}
 	binding := browserBinding(view.Binding)
 	if binding.ProviderState != browser.ProviderBound || binding.ConversationID == "" || c.providerID != binding.ConversationID || s.providerOwners[binding.ConversationID] != h.fixed || !opaque.Valid(h.output.UserID) || !opaque.Valid(h.output.ReplyID) || h.sourceSequence == 0 {
-		return port.ComputerContext{}, Unsettled
+		return peer.ComputerContext{}, Unsettled
 	}
-	return port.ComputerContext{Binding: h.fixed, Browser: binding, UserTurnID: h.output.UserID, ReplyID: h.output.ReplyID, SourceSequence: h.sourceSequence}, nil
+	return peer.ComputerContext{Binding: h.fixed, Browser: binding, UserTurnID: h.output.UserID, ReplyID: h.output.ReplyID, SourceSequence: h.sourceSequence}, nil
 }
 
-func (c *Conversation) BeginComputer(ctx context.Context, correlation port.ComputerContext, callID string) (*ComputerCall, error) {
+func (c *Conversation) BeginComputer(ctx context.Context, correlation peer.ComputerContext, callID string) (*ComputerCall, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || !opaque.Valid(callID) {
 		return nil, Invalid
 	}
 	s, h := c.owner, c.handle
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		current, err := c.computerContext(before)
 		if err != nil {
-			return port.JournalEntry{}, err
+			return repo.JournalEntry{}, err
 		}
 		if current != correlation {
-			return port.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, Mismatch
 		}
 		if h.unresolvedCallID != "" {
-			return port.JournalEntry{}, Unsettled
+			return repo.JournalEntry{}, Unsettled
 		}
 		after, err := q.RequestComputer(before.Binding, callID)
-		return port.JournalEntry{Binding: h.fixed, Kind: "request-computer", Before: before, After: after, CallID: callID, Closed: h.closed}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "request-computer", Before: before, After: after, CallID: callID, Closed: h.closed}, err
 	})
 	if err != nil {
 		return nil, err
@@ -104,7 +106,7 @@ func (c *Conversation) BeginComputer(ctx context.Context, correlation port.Compu
 // performs no write: the call and lease remain outstanding, preventing reexecution
 // and Send. A later explicit exact ACK can settle it; reading history cannot.
 // This ACK is host result-return evidence, NOT provider consumption evidence.
-func (call *ComputerCall) AcknowledgeReturn(ctx context.Context, ack *port.ComputerReturn) error {
+func (call *ComputerCall) AcknowledgeReturn(ctx context.Context, ack *peer.ComputerReturn) error {
 	if call == nil || call.conversation == nil || ctx == nil {
 		return Invalid
 	}
@@ -116,22 +118,22 @@ func (call *ComputerCall) AcknowledgeReturn(ctx context.Context, ack *port.Compu
 	}
 	c := call.conversation
 	s, h := c.owner, c.handle
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		current, err := c.computerContext(before)
 		if err != nil {
-			return port.JournalEntry{}, err
+			return repo.JournalEntry{}, err
 		}
 		// Content-free status observations may advance the source watermark while
 		// paused. The captured ACK scope stays immutable; physical/logical IDs do not.
 		if current.SourceSequence < call.correlation.SourceSequence {
-			return port.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, Mismatch
 		}
 		current.SourceSequence = call.correlation.SourceSequence
 		if current != call.correlation || before.OutstandingCallID != call.callID || h.unresolvedCallID != call.callID {
-			return port.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, Mismatch
 		}
 		after, err := q.ResolveComputer(before.Binding, call.callID)
-		return port.JournalEntry{Binding: h.fixed, Kind: "resolve-computer", Before: before, After: after, CallID: call.callID, Closed: h.closed}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "resolve-computer", Before: before, After: after, CallID: call.callID, Closed: h.closed}, err
 	})
 	if err != nil {
 		return err

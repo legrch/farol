@@ -4,24 +4,28 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Dependencies are the Chat-owned ports of the closed-profile empty recovery.
 type Dependencies struct {
-	Profiles    port.RecoveryProfiles
-	Namespaces  port.RecoveryNamespaces
-	Journals    port.RecoveryJournals
-	Archive     port.RecoveryArchive
-	Stores      port.RecoveryStores
-	Retirement  port.RecoveryRetirement
-	Handoffs    port.RecoveryHandoffs
-	Interrupted port.InterruptedRecoveryPlanner
-	Records     port.EmptyRecoveryRecordValidator
+	Profiles    client.RecoveryProfiles
+	Namespaces  client.RecoveryNamespaces
+	Journals    repo.RecoveryJournals
+	Archive     store.RecoveryArchive
+	Stores      repo.RecoveryStores
+	Retirement  capability.RecoveryRetirement
+	Handoffs    capability.RecoveryHandoffs
+	Interrupted capability.InterruptedRecoveryPlanner
+	Records     capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
-	Computers port.ComputerInspection
+	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
 	ValidID func(string) bool
 	// BuildID is the running build; a selection must name it.
@@ -39,8 +43,8 @@ func New(deps Dependencies) *Service { return &Service{deps: deps} }
 // InspectCommand selects one read-only inspection. Visit runs inside every
 // held claim, between two complete rechecks.
 type InspectCommand struct {
-	Input port.EmptyRecoveryInput
-	Visit func(port.EmptyRecoveryInspection) error
+	Input store.EmptyRecoveryInput
+	Visit func(store.EmptyRecoveryInspection) error
 }
 
 // InspectResult reports a completed inspection; the observation went to Visit.
@@ -55,7 +59,7 @@ func (s *Service) Inspect(ctx context.Context, cmd InspectCommand) (*InspectResu
 	if cmd.Visit == nil {
 		return nil, Refused
 	}
-	if err := s.withClaims(ctx, cmd.Input, func(v port.EmptyRecoveryInspection, _ *claims) error { return cmd.Visit(v) }); err != nil {
+	if err := s.withClaims(ctx, cmd.Input, func(v store.EmptyRecoveryInspection, _ *claims) error { return cmd.Visit(v) }); err != nil {
 		return nil, err
 	}
 	return &InspectResult{}, nil
@@ -64,19 +68,19 @@ func (s *Service) Inspect(ctx context.Context, cmd InspectCommand) (*InspectResu
 // Only trusted maintenance receives the retained claims. Ordinary inspection
 // exposes observations only and always rechecks the original paths.
 type claims struct {
-	h         port.RecoveryHandoffClaim
-	l         port.RecoveryLifecycleClaim
-	r         port.RecoveryResultsClaim
-	preserved *port.RecoveryPreservation
+	h         repo.RecoveryHandoffClaim
+	l         repo.RecoveryLifecycleClaim
+	r         repo.RecoveryResultsClaim
+	preserved *store.RecoveryPreservation
 }
 
-func (s *Service) admitted(in port.EmptyRecoveryInput) bool {
+func (s *Service) admitted(in store.EmptyRecoveryInput) bool {
 	root := in.Profile.Root
 	path := s.deps.Profiles.ValidPath(root)
 	return recovery.Admission{InstalledPreserved: in.InstalledPreserved, InstalledEmpty: in.InstalledEmpty, UnacknowledgedDev: in.UnacknowledgedDev, Interrupted: in.Interrupted != nil, ColdRestart: in.ColdRestartBeforeBootSession != "", Mutations: len(in.Mutations), Preserved: len(in.Preserved), DevRoot: path && recovery.DevRoot(root), InstalledRoot: path && recovery.InstalledRoot(root)}.Admitted()
 }
 
-func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, visit func(port.EmptyRecoveryInspection, *claims) error) (resultErr error) {
+func (s *Service) withClaims(ctx context.Context, in store.EmptyRecoveryInput, visit func(store.EmptyRecoveryInspection, *claims) error) (resultErr error) {
 	if !s.admitted(in) {
 		return Refused
 	}
@@ -136,12 +140,12 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 			if hv.Head == nil {
 				return Refused
 			}
-			observation := port.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
-			var plan *port.EmptyRecoveryPlan
+			observation := capability.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
+			var plan *store.EmptyRecoveryPlan
 			if in.Interrupted == nil {
 				plan, err = Select(in.Selection, observation, s.deps.Records)
 			} else {
-				plan, err = s.deps.Interrupted.Select(port.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, port.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, s.deps.Records)
+				plan, err = s.deps.Interrupted.Select(capability.InterruptedRetirementSelection{EmptyRecoverySelection: in.Selection, OriginalHandoffID: in.Interrupted.OriginalHandoffID, ExpectedACKDigest: in.Interrupted.ExpectedACKDigest}, capability.InterruptedRetirementObservation{EmptyRecoveryObservation: observation, Retirement: lv.Retirement}, s.deps.Records)
 			}
 			if err != nil {
 				return err
@@ -170,8 +174,8 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 				return err
 			}
 			root := recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
-			selection := port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}
-			deliver := func(v port.EmptyRecoveryInspection) error {
+			selection := peer.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}
+			deliver := func(v store.EmptyRecoveryInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}
@@ -182,23 +186,23 @@ func (s *Service) withClaims(ctx context.Context, in port.EmptyRecoveryInput, vi
 			if in.InstalledPreserved {
 				// A pinned before-boot session selects the machine-restart variant.
 				return computers.InspectPreserved(ctx, root, selection, in.Preserved, in.ColdRestartBeforeBootSession, func(retained recovery.ComputerPreservedInspection) error {
-					return deliver(port.EmptyRecoveryInspection{PreservedRetained: &retained})
+					return deliver(store.EmptyRecoveryInspection{PreservedRetained: &retained})
 				})
 			}
 			if in.InstalledEmpty {
 				return computers.InspectClosedEmpty(ctx, root, func(retained recovery.ComputerEmptyInspection) error {
-					return deliver(port.EmptyRecoveryInspection{EmptyRetained: &retained})
+					return deliver(store.EmptyRecoveryInspection{EmptyRetained: &retained})
 				})
 			}
 			// Explicit Dev recovery reuses the same exact known five-result guard.
 			// Ordinary exact-two Completed qualification is unchanged.
 			if in.Interrupted != nil || in.UnacknowledgedDev {
 				return computers.InspectInterrupted(ctx, root, selection, in.Mutations, func(retained recovery.ComputerInterruptedInspection) error {
-					return deliver(port.EmptyRecoveryInspection{InterruptedRetained: &retained})
+					return deliver(store.EmptyRecoveryInspection{InterruptedRetained: &retained})
 				})
 			}
 			return computers.InspectSettled(ctx, root, selection, in.Mutations, func(retained recovery.ComputerSettledInspection) error {
-				return deliver(port.EmptyRecoveryInspection{Retained: retained})
+				return deliver(store.EmptyRecoveryInspection{Retained: retained})
 			})
 		})
 	})

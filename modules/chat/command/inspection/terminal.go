@@ -15,7 +15,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
@@ -92,10 +93,10 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser
 	defer brokenPipeIsAnError()()
 	if _, err := d.Record(ctx, inspection.RecordCommand{
 		Profile: recovery.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
-		Observation: port.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
+		Observation: capability.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
 			BackendGeneration: observation.BackendGeneration, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId,
 			ExitCode: observation.ExitCode, Signal: observation.Signal, Forced: observation.Forced},
-		Acknowledge: func(a port.RecoveryAcknowledgement) error {
+		Acknowledge: func(a store.RecoveryAcknowledgement) error {
 			return confirmed(ctx, out, confirmation, wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		},
 	}); err != nil {

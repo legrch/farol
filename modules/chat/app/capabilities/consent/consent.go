@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -22,17 +22,17 @@ var (
 // Capability is the consent mechanism of Chat. It holds only the account-scoped
 // model policy: no conversation, grant or capture, so any number of
 // conversations share one.
-type Capability struct{ models port.BrowserModels }
+type Capability struct{ models client.BrowserModels }
 
 // New serves captures from the given account-scoped model policy.
-func New(models port.BrowserModels) *Capability { return &Capability{models: models} }
+func New(models client.BrowserModels) *Capability { return &Capability{models: models} }
 
 // Conversation uses the existing private explicit approval and Chat Send
 // capability. It grants no Computer access and constructs no read intent. The
 // trusted creator must capture it before authorized admission; declaring an
 // account ID or observing a session cannot create the grant.
 type Conversation struct {
-	account  port.ApprovedAccount
+	account  client.ApprovedAccount
 	original turn.TurnBinding
 	selected string
 	model    *Model
@@ -66,7 +66,7 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical
 // Send, before disclosure.
-func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) error {
+func (c *Conversation) Authorize(ctx context.Context, current capability.SendCurrent) error {
 	if c == nil || ctx == nil || current == nil || c.account.Grant == nil {
 		return errAuthorizationInvalid
 	}
@@ -77,8 +77,8 @@ func (c *Conversation) Authorize(ctx context.Context, current port.SendCurrent) 
 		return errAccountUnavailable
 	}
 	b := c.original
-	scope := port.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval port.AccountApproval) error {
+	scope := client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval client.AccountApproval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
 		}

@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Only wire correlation is exercised here. Complete zero structs do not grant
 // domain validity or native eligibility; the service's inspections still do.
-func bindingFixture(t *testing.T) (port.PreservedRecoveryInput, []byte) {
+func bindingFixture(t *testing.T) (store.PreservedRecoveryInput, []byte) {
 	t.Helper()
-	var selected port.PreservedRecoveryInput
+	var selected store.PreservedRecoveryInput
 	if err := json.Unmarshal([]byte(`{"Mutations":[{"Binding":{"Identity":{"OperationID":"operation","OwnerID":"owner","Scope":"owner-settings","ProfileID":"profile","ComputerID":"computer"},"WorkspaceID":"workspace","RequestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ComputerGeneration":1,"RelativePath":"note.md"}}]}`), &selected); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestBindingsMatchKeepExactNumbersCountAndBudget(t *testing.T) {
 	if bindingsMatch(context.Background(), []byte(`{"Mutations":[]}`), selected) || bindingsMatch(context.Background(), []byte(`not json`), selected) {
 		t.Fatal("another mutation count admitted")
 	}
-	many := port.PreservedRecoveryInput{Mutations: make([]recovery.ComputerOwnerRecord, 129)}
+	many := store.PreservedRecoveryInput{Mutations: make([]recovery.ComputerOwnerRecord, 129)}
 	frame := `{"Mutations":[` + strings.TrimSuffix(strings.Repeat(`{"Binding":{}},`, 129), ",") + `]}`
 	if bindingsMatch(context.Background(), []byte(frame), many) {
 		t.Fatal("129 mutations admitted")

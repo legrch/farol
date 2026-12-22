@@ -1,7 +1,7 @@
 package handoff
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -19,6 +19,6 @@ func (RecordValidator) ValidateTransition(previous *handoff.Record, previousDige
 }
 
 var (
-	_ port.EmptyRecoveryRecordValidator = RecordValidator{}
-	_ port.HandoffRules                 = RecordValidator{}
+	_ capability.EmptyRecoveryRecordValidator = RecordValidator{}
+	_ capability.HandoffRules                 = RecordValidator{}
 )

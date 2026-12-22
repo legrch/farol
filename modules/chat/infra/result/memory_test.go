@@ -10,7 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
@@ -31,8 +33,8 @@ func bindingFixture() turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
 }
 
-func requestFixture() port.RetainRequest {
-	return port.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+func requestFixture() store.RetainRequest {
+	return store.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
 }
 
 func memoryFixture(t *testing.T, limits Limits) (*Memory, context.CancelFunc) {
@@ -77,18 +79,18 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 }
 
 func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
-	cases := map[string]func(*port.RetainRequest){
-		"owner":       func(r *port.RetainRequest) { r.Binding.OwnerID = "other" },
-		"session":     func(r *port.RetainRequest) { r.Binding.SessionID = "other" },
-		"task":        func(r *port.RetainRequest) { r.Binding.TaskID = "other" },
-		"epoch":       func(r *port.RetainRequest) { r.Binding.TaskEpoch++ },
-		"participant": func(r *port.RetainRequest) { r.Binding.ParticipantID = "other" },
-		"turn":        func(r *port.RetainRequest) { r.Binding.TurnID = "other" },
-		"generation":  func(r *port.RetainRequest) { r.Binding.TurnGeneration++ },
-		"result-id":   func(r *port.RetainRequest) { r.Result.ID = "other" },
-		"outcome":     func(r *port.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
-		"code":        func(r *port.RetainRequest) { r.Result.Code = "UNKNOWN" },
-		"bytes":       func(r *port.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
+	cases := map[string]func(*store.RetainRequest){
+		"owner":       func(r *store.RetainRequest) { r.Binding.OwnerID = "other" },
+		"session":     func(r *store.RetainRequest) { r.Binding.SessionID = "other" },
+		"task":        func(r *store.RetainRequest) { r.Binding.TaskID = "other" },
+		"epoch":       func(r *store.RetainRequest) { r.Binding.TaskEpoch++ },
+		"participant": func(r *store.RetainRequest) { r.Binding.ParticipantID = "other" },
+		"turn":        func(r *store.RetainRequest) { r.Binding.TurnID = "other" },
+		"generation":  func(r *store.RetainRequest) { r.Binding.TurnGeneration++ },
+		"result-id":   func(r *store.RetainRequest) { r.Result.ID = "other" },
+		"outcome":     func(r *store.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
+		"code":        func(r *store.RetainRequest) { r.Result.Code = "UNKNOWN" },
+		"bytes":       func(r *store.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -112,23 +114,23 @@ func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
 
 func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 	cases := map[string]struct {
-		change func(*port.RetainRequest)
+		change func(*store.RetainRequest)
 		want   error
 	}{
-		"profile":       {func(r *port.RetainRequest) { r.Binding.ProfileID = "other" }, Mismatch},
-		"backend":       {func(r *port.RetainRequest) { r.Binding.BackendGeneration = "other" }, Mismatch},
-		"empty-owner":   {func(r *port.RetainRequest) { r.Binding.OwnerID = "" }, Invalid},
-		"space-id":      {func(r *port.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, Invalid},
-		"long-id":       {func(r *port.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, Invalid},
-		"bad-utf8-id":   {func(r *port.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, Invalid},
-		"epoch":         {func(r *port.RetainRequest) { r.Binding.TaskEpoch = 0 }, Invalid},
-		"generation":    {func(r *port.RetainRequest) { r.Binding.TurnGeneration = 0 }, Invalid},
-		"result-id":     {func(r *port.RetainRequest) { r.Result.ID = "" }, Invalid},
-		"outcome":       {func(r *port.RetainRequest) { r.Result.Outcome = "raw" }, Invalid},
-		"empty-code":    {func(r *port.RetainRequest) { r.Result.Code = "" }, Invalid},
-		"raw-code":      {func(r *port.RetainRequest) { r.Result.Code = "private error message" }, Invalid},
-		"prefix-code":   {func(r *port.RetainRequest) { r.Result.Code = "_UNKNOWN" }, Invalid},
-		"large-payload": {func(r *port.RetainRequest) { r.Payload = make([]byte, MaxResultBytes+1) }, Invalid},
+		"profile":       {func(r *store.RetainRequest) { r.Binding.ProfileID = "other" }, Mismatch},
+		"backend":       {func(r *store.RetainRequest) { r.Binding.BackendGeneration = "other" }, Mismatch},
+		"empty-owner":   {func(r *store.RetainRequest) { r.Binding.OwnerID = "" }, Invalid},
+		"space-id":      {func(r *store.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, Invalid},
+		"long-id":       {func(r *store.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, Invalid},
+		"bad-utf8-id":   {func(r *store.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, Invalid},
+		"epoch":         {func(r *store.RetainRequest) { r.Binding.TaskEpoch = 0 }, Invalid},
+		"generation":    {func(r *store.RetainRequest) { r.Binding.TurnGeneration = 0 }, Invalid},
+		"result-id":     {func(r *store.RetainRequest) { r.Result.ID = "" }, Invalid},
+		"outcome":       {func(r *store.RetainRequest) { r.Result.Outcome = "raw" }, Invalid},
+		"empty-code":    {func(r *store.RetainRequest) { r.Result.Code = "" }, Invalid},
+		"raw-code":      {func(r *store.RetainRequest) { r.Result.Code = "private error message" }, Invalid},
+		"prefix-code":   {func(r *store.RetainRequest) { r.Result.Code = "_UNKNOWN" }, Invalid},
+		"large-payload": {func(r *store.RetainRequest) { r.Payload = make([]byte, MaxResultBytes+1) }, Invalid},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -350,25 +352,25 @@ func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.
 
 type journalFixture struct {
 	revision uint64
-	writes   []port.JournalWrite
+	writes   []repo.JournalWrite
 }
 
-func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: s}, nil
+func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
 
-func (j *journalFixture) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
 	j.revision = w.Revision
 	j.writes = append(j.writes, w)
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 const deadline = 1000000
 
-func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, port.ConversationInput) {
+func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, capability.ConversationInput) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -385,7 +387,7 @@ func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := port.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
+	input := capability.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
 	return service, memory, exchange, journal, input
 }
 
@@ -566,10 +568,10 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	if err != nil || again.Conversation != r.Conversation {
 		t.Fatal("returned receipt aliases store", err)
 	}
-	for _, mutate := range []func(*port.RetainRequest){
-		func(x *port.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
-		func(x *port.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
-		func(x *port.RetainRequest) { x.Conversation = conversation.Retained{} },
+	for _, mutate := range []func(*store.RetainRequest){
+		func(x *store.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
+		func(x *store.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
+		func(x *store.RetainRequest) { x.Conversation = conversation.Retained{} },
 	} {
 		changed := r
 		mutate(&changed)
@@ -596,7 +598,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -604,7 +606,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err

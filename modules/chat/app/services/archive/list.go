@@ -3,7 +3,7 @@ package archive
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 )
 
 // Summary is an immutable observation DTO. It deliberately has no publication,
@@ -31,14 +31,14 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.deps.Store.ListStoredReplies(ctx, port.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: query.After})
+	page, err := s.deps.Store.ListStoredReplies(ctx, store.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: query.After})
 	if err != nil {
 		return nil, Unavailable
 	}
 	if recheck(ctx, lease, scope) != nil {
 		return nil, Refused
 	}
-	if page == nil || page.Entries == nil || len(page.Entries) > port.ArchivePageSize || page.Next != "" && (len(page.Entries) != port.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
+	if page == nil || page.Entries == nil || len(page.Entries) > store.ArchivePageSize || page.Next != "" && (len(page.Entries) != store.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
 		return nil, Refused
 	}
 	out := &ListResult{Observation: Observation, Entries: make([]Summary, 0, len(page.Entries)), Next: page.Next, Unresolved: page.Unresolved}
@@ -56,6 +56,6 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	return out, nil
 }
 
-func summarize(v port.ArchiveSummary) Summary {
+func summarize(v store.ArchiveSummary) Summary {
 	return Summary{Key: v.Key, BackendGeneration: v.BackendGeneration, OperationID: v.OperationID, ResultID: v.ResultID, ConversationID: v.ConversationID, RecordedOutcome: v.RecordedOutcome, Bytes: v.Bytes, Digest: v.Digest}
 }

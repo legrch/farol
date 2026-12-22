@@ -6,7 +6,10 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -70,7 +73,7 @@ func cleanCancelled(t *testing.T, s *Service, n string) *Handle {
 	return h
 }
 
-func receiptOf(t *testing.T, proof port.CleanRetirement) journal.RetirementReceipt {
+func receiptOf(t *testing.T, proof repo.CleanRetirement) journal.RetirementReceipt {
 	t.Helper()
 	var r journal.RetirementReceipt
 	if err := proof.WithRetirement(context.Background(), func(value *journal.RetirementReceipt) error { r = *value; return nil }); err != nil {
@@ -163,7 +166,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	s, _, browser = retiringOwner(t)
 	h = admit(t, s, "1")
 	b = prepared(t, s, h)
-	browser.sendHook = func(port.SendRequest) {
+	browser.sendHook = func(client.SendRequest) {
 		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -224,7 +227,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 
 	s, j, _ = retiringOwner(t)
 	h = admit(t, s, "1")
-	j.hook = func(port.JournalWrite) {
+	j.hook = func(repo.JournalWrite) {
 		if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Busy) {
 			t.Fatal("pending owner retired", err)
 		}
@@ -325,7 +328,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if boundary == "unguarded-verification" {
 				c, err = createOn(s, ctx, input("1"))
 			} else {
-				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
+				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 					if boundary == "before-final-guard" {
 						freeze()
 					}
@@ -376,7 +379,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 type durableResultFixture struct {
 	resultFixture
 	publication   journal.ResultPublication
-	stored        port.RetainRequest
+	stored        storeport.RetainRequest
 	reads, fences int
 	readFault     string
 	readHook      func()
@@ -403,7 +406,7 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 func publicationFixture() journal.ResultPublication {
 	return journal.ResultPublication{Version: 1, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}, StorageRoot: journal.Root{Device: 11, Inode: 24, OwnerUID: 501}, Digest: [32]byte{5}, EncodedBytes: 1024}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r port.RetainRequest) (*port.RetainReceipt, error) {
+func (d *durableResultFixture) Retain(ctx context.Context, r storeport.RetainRequest) (*storeport.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
 	receipt, err := d.resultFixture.Retain(ctx, r)
@@ -412,7 +415,7 @@ func (d *durableResultFixture) Retain(ctx context.Context, r port.RetainRequest)
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r port.ResultRead) (*port.RetainRequest, error) {
+func (d *durableResultFixture) Read(_ context.Context, r storeport.ResultRead) (*storeport.RetainRequest, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -509,7 +512,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(port.RetainRequest) { cancel() }
+				store.hook = func(storeport.RetainRequest) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
@@ -602,7 +605,7 @@ func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
 
 // retired keeps the operation's value shape for the cases and holds its
 // contract: a refusal has no result, anything else has a retirement.
-func retired(s *Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, RetireCommand{})
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

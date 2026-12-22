@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
@@ -29,10 +29,10 @@ func NewObserve(d Dependencies) cli.Command {
 // observation is the observation's one output line: the selection a later
 // preparation must name, never recovery authority.
 type observation struct {
-	Schema             string                          `json:"schema"`
-	BuildID            string                          `json:"buildId"`
-	Selection          port.PreservedRecoverySelection `json:"selection"`
-	RecoveryAuthorized bool                            `json:"recoveryAuthorized"`
+	Schema             string                           `json:"schema"`
+	BuildID            string                           `json:"buildId"`
+	Selection          store.PreservedRecoverySelection `json:"selection"`
+	RecoveryAuthorized bool                             `json:"recoveryAuthorized"`
 }
 
 // RunObserve is a read-only Dev entry, not preparation or current or process
@@ -86,7 +86,7 @@ func inspectPreserved(d Dependencies, args []string, in io.Reader, out, diagnost
 	if ctx.Err() != nil {
 		return 1
 	}
-	var selected port.PreservedRecoveryInput
+	var selected store.PreservedRecoveryInput
 	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		return 2
 	}
@@ -95,7 +95,7 @@ func inspectPreserved(d Dependencies, args []string, in io.Reader, out, diagnost
 	// Publish only after repository visitors, physical rechecks and claim
 	// closes return. The host must also observe original normal close, not
 	// just a frame.
-	visit := func(v port.PreservedRecoveryInspection) error {
+	visit := func(v store.PreservedRecoveryInspection) error {
 		reply = observation{Schema: "farol-preserved-profile-inspection/1", BuildID: d.BuildID, Selection: v.Plan.Selection, RecoveryAuthorized: false}
 		return nil
 	}

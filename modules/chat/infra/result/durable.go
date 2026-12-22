@@ -5,7 +5,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -57,7 +57,7 @@ type Native struct {
 	fenceErr, closeErr error
 }
 
-var _ port.DurableResults = (*Native)(nil)
+var _ store.DurableResults = (*Native)(nil)
 
 func validResultComposition(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) bool {
 	return !nilContext(ctx) && !nilContext(lifetime) && ctx.Err() == nil && lifetime.Err() == nil && opaque.Valid(root.ProfileID) && root.ProfileID == scope.ProfileID && opaque.Valid(scope.BackendGeneration) && root.Identity.Device != 0 && root.Identity.Inode != 0 && (mode == "create" || mode == "open") && limits.Results > 0 && limits.Results <= MaxResults && limits.ResultBytes > 0 && limits.ResultBytes <= MaxResultBytes && limits.TotalBytes >= limits.ResultBytes && limits.TotalBytes <= MaxTotalBytes
@@ -143,7 +143,7 @@ func (n *Native) scan(ctx context.Context) (map[string]resultRecord, int, error)
 	}
 	return records, total, nil
 }
-func (n *Native) Retain(ctx context.Context, q port.RetainRequest) (*port.RetainReceipt, error) {
+func (n *Native) Retain(ctx context.Context, q store.RetainRequest) (*store.RetainReceipt, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -209,13 +209,13 @@ func (n *Native) Retain(ctx context.Context, q port.RetainRequest) (*port.Retain
 	n.known[key] = p
 	return resultReceipt(r, p), nil
 }
-func resultReceipt(r resultRecord, p journal.ResultPublication) *port.RetainReceipt {
-	return &port.RetainReceipt{Binding: r.Request.Binding, Result: r.Request.Result, Conversation: r.Request.Conversation, Bytes: len(r.Request.Payload), Publication: p}
+func resultReceipt(r resultRecord, p journal.ResultPublication) *store.RetainReceipt {
+	return &store.RetainReceipt{Binding: r.Request.Binding, Result: r.Request.Result, Conversation: r.Request.Conversation, Bytes: len(r.Request.Payload), Publication: p}
 }
 
 // Read matches one exact original publication. It grants no historical terminal
 // qualification or current read authority; both belong to the caller service.
-func (n *Native) Read(ctx context.Context, q port.ResultRead) (*port.RetainRequest, error) {
+func (n *Native) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequest, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -234,7 +234,7 @@ func (n *Native) Read(ctx context.Context, q port.ResultRead) (*port.RetainReque
 	if err != nil {
 		return nil, err
 	}
-	r, found := records[resultKey(port.RetainRequest{Binding: q.Binding})]
+	r, found := records[resultKey(store.RetainRequest{Binding: q.Binding})]
 	if !found {
 		return nil, n.uncertain()
 	}

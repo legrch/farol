@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -22,7 +23,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	ctx, i := context.Background(), input("1")
 	h := admit(t, s, "1")
 	admission := j.writes[0]
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind != "promote-conversation" || w.Entry.Binding != h.fixed || w.Entry.Before.Phase != turn.Admitted || w.Entry.After.Phase != turn.Pending {
 			t.Fatal("promotion is not one correlated transition", w)
 		}
@@ -98,15 +99,15 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 	for _, change := range []struct {
 		name  string
-		apply func(*port.ConversationInput)
+		apply func(*capability.ConversationInput)
 	}{
-		{"prompt", func(i *port.ConversationInput) { i.Prompt += " changed" }},
-		{"selection", func(i *port.ConversationInput) { i.Selection.ModelID = "other" }},
-		{"required", func(i *port.ConversationInput) { i.Required.Effort = false }},
-		{"resolution", func(i *port.ConversationInput) {
+		{"prompt", func(i *capability.ConversationInput) { i.Prompt += " changed" }},
+		{"selection", func(i *capability.ConversationInput) { i.Selection.ModelID = "other" }},
+		{"required", func(i *capability.ConversationInput) { i.Required.Effort = false }},
+		{"resolution", func(i *capability.ConversationInput) {
 			i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("b", 64), TranslationID: "configured"}
 		}},
-		{"binding", func(i *port.ConversationInput) { i.Binding.ParticipantID = "other" }},
+		{"binding", func(i *capability.ConversationInput) { i.Binding.ParticipantID = "other" }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
@@ -128,17 +129,17 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing.T) {
 	for _, change := range []struct {
 		name  string
-		apply func(*Service, *port.ConversationInput)
+		apply func(*Service, *capability.ConversationInput)
 	}{
-		{"empty prompt", func(_ *Service, i *port.ConversationInput) { i.Prompt = "" }},
-		{"large prompt", func(_ *Service, i *port.ConversationInput) { i.Prompt = strings.Repeat("x", PromptBytesLimit+1) }},
-		{"invalid UTF8", func(_ *Service, i *port.ConversationInput) { i.Prompt = string([]byte{0xff}) }},
-		{"selection", func(_ *Service, i *port.ConversationInput) { i.Selection.Provider = "other" }},
-		{"required", func(_ *Service, i *port.ConversationInput) { i.Required.Mode = true }},
-		{"resolution", func(_ *Service, i *port.ConversationInput) { i.Resolution.TranslationID = "incomplete" }},
-		{"digester", func(s *Service, _ *port.ConversationInput) { s.deps.IntentDigests = nil }},
-		{"verified browser", func(s *Service, _ *port.ConversationInput) { s.deps.Browser = &browserFixture{} }},
-		{"retention budget", func(s *Service, _ *port.ConversationInput) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
+		{"empty prompt", func(_ *Service, i *capability.ConversationInput) { i.Prompt = "" }},
+		{"large prompt", func(_ *Service, i *capability.ConversationInput) { i.Prompt = strings.Repeat("x", PromptBytesLimit+1) }},
+		{"invalid UTF8", func(_ *Service, i *capability.ConversationInput) { i.Prompt = string([]byte{0xff}) }},
+		{"selection", func(_ *Service, i *capability.ConversationInput) { i.Selection.Provider = "other" }},
+		{"required", func(_ *Service, i *capability.ConversationInput) { i.Required.Mode = true }},
+		{"resolution", func(_ *Service, i *capability.ConversationInput) { i.Resolution.TranslationID = "incomplete" }},
+		{"digester", func(s *Service, _ *capability.ConversationInput) { s.deps.IntentDigests = nil }},
+		{"verified browser", func(s *Service, _ *capability.ConversationInput) { s.deps.Browser = &browserFixture{} }},
+		{"retention budget", func(s *Service, _ *capability.ConversationInput) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
@@ -201,7 +202,7 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if fault == "cancelled context" {
-				j.hook = func(port.JournalWrite) { cancel() }
+				j.hook = func(repo.JournalWrite) { cancel() }
 			} else {
 				j.fault = fault
 			}
@@ -228,7 +229,7 @@ func TestReadIntentCancellationFencesLatePromotion(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(port.JournalWrite) { close(entered); <-release }
+	j.hook = func(repo.JournalWrite) { close(entered); <-release }
 	done := make(chan error, 1)
 	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered
@@ -316,7 +317,7 @@ func TestReadIntentWithdrawalUnknownCancelOrAckCannotRetry(t *testing.T) {
 				h := admit(t, s, "1")
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				j.hook = func(w port.JournalWrite) {
+				j.hook = func(w repo.JournalWrite) {
 					if w.Entry.Kind == kind {
 						if fault == "cancelled context" {
 							cancel()
@@ -348,7 +349,7 @@ func TestReadIntentWithdrawalPendingRejectsMutationReplay(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
 			h := admit(t, s, "1")
 			entered, release := make(chan struct{}), make(chan struct{})
-			j.hook = func(w port.JournalWrite) {
+			j.hook = func(w repo.JournalWrite) {
 				if w.Entry.Kind == kind {
 					close(entered)
 					<-release
@@ -457,7 +458,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	cancelRevision := s.revision + 1
 	reserveEntered, reserveRelease := make(chan struct{}), make(chan struct{})
 	prepareDone := make(chan error, 1)
-	j.hook = func(w port.JournalWrite) {
+	j.hook = func(w repo.JournalWrite) {
 		if w.Entry.Kind == "reserve" {
 			close(reserveEntered)
 			<-reserveRelease
@@ -500,7 +501,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 }
 
 // sendPermitted is the consumer check of a turn that may be sent.
-func sendPermitted(ctx context.Context, current port.SendCurrent) error {
+func sendPermitted(ctx context.Context, current capability.SendCurrent) error {
 	return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 }
 
@@ -880,7 +881,7 @@ type recordingJournal struct {
 	contexts []context.Context
 }
 
-func (r *recordingJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (r *recordingJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	r.contexts = append(r.contexts, ctx)
 	return r.journalFixture.Commit(ctx, w)
 }
@@ -898,7 +899,7 @@ func TestReadIntentConfirmWritesOutliveTheirCaller(t *testing.T) {
 	s.deps.Journal = recorded
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	j.hook = func(port.JournalWrite) { cancel() }
+	j.hook = func(repo.JournalWrite) { cancel() }
 	if err := staged.Confirm(ctx, func() bool { return ctx.Err() == nil }); err != nil || s.unknown || len(recorded.contexts) != 2 {
 		t.Fatal(err, s.unknown, len(recorded.contexts))
 	}

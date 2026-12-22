@@ -5,7 +5,9 @@ import (
 	"math"
 	"sort"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
@@ -39,7 +41,7 @@ func (s *Service) FreezeAdmissions(ctx context.Context, _ FreezeAdmissionsComman
 // RetireCommand takes nothing: the retirement covers the whole owner.
 type RetireCommand struct{}
 
-type RetireResult struct{ Retirement port.CleanRetirement }
+type RetireResult struct{ Retirement repo.CleanRetirement }
 
 // Retire freezes admission before checking the actual live registry. Busy or
 // incomplete cleanup performs no retirement IO; the frozen owner can finish only
@@ -49,7 +51,7 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
-	journal, ok := s.deps.Journal.(port.RetirementJournal)
+	journal, ok := s.deps.Journal.(repo.RetirementJournal)
 	if !ok {
 		return nil, Unavailable
 	}
@@ -125,7 +127,7 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 }
 
 type retirementResult struct {
-	receipt port.RetainReceipt
+	receipt storeport.RetainReceipt
 	text    string
 }
 
@@ -133,7 +135,7 @@ func (s *Service) verifyRetirementResults(ctx context.Context, retained []retire
 	if len(retained) == 0 {
 		return nil
 	}
-	store, ok := s.deps.Results.(port.DurableResults)
+	store, ok := s.deps.Results.(storeport.DurableResults)
 	if !ok {
 		return Unavailable
 	}
@@ -142,7 +144,7 @@ func (s *Service) verifyRetirementResults(ctx context.Context, retained []retire
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
 			return Mismatch
 		}
-		read, err := store.Read(ctx, port.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
+		read, err := store.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
 			return Unsettled
 		}
@@ -203,7 +205,7 @@ type retirementProof struct {
 	receipt domainjournal.RetirementReceipt
 }
 
-var _ port.CleanRetirement = (*retirementProof)(nil)
+var _ repo.CleanRetirement = (*retirementProof)(nil)
 
 func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*domainjournal.RetirementReceipt) error) error {
 	if p == nil || p.owner == nil || ctx == nil || inspect == nil {
@@ -234,7 +236,7 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*doma
 type Retirer struct{}
 
 // Retire returns New's error or the owner's retirement.
-func (Retirer) Retire(ctx context.Context, scope domainjournal.Scope, gate domainowner.Gate, journal port.Journal) (port.CleanRetirement, error) {
+func (Retirer) Retire(ctx context.Context, scope domainjournal.Scope, gate domainowner.Gate, journal repo.Journal) (repo.CleanRetirement, error) {
 	owner, err := New(ctx, scope, Dependencies{Gate: gate, Journal: journal})
 	if err != nil {
 		return nil, err
@@ -246,4 +248,4 @@ func (Retirer) Retire(ctx context.Context, scope domainjournal.Scope, gate domai
 	return result.Retirement, nil
 }
 
-var _ port.RecoveryRetirement = Retirer{}
+var _ capability.RecoveryRetirement = Retirer{}

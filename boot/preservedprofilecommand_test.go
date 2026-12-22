@@ -12,7 +12,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
@@ -24,17 +25,17 @@ import (
 // Test-only renames of the family's values that moved to Chat, so the
 // existing tests read unchanged.
 type (
-	preservedProfileInspectionInput = chatport.PreservedRecoveryInput
-	preservedProfileInspection      = chatport.PreservedRecoveryInspection
+	preservedProfileInspectionInput = store.PreservedRecoveryInput
+	preservedProfileInspection      = store.PreservedRecoveryInspection
 )
 
 // preservedProfileObservationReply is the observation's output line, as the
 // adapter writes it.
 type preservedProfileObservationReply struct {
-	Schema             string                              `json:"schema"`
-	BuildID            string                              `json:"buildId"`
-	Selection          chatport.PreservedRecoverySelection `json:"selection"`
-	RecoveryAuthorized bool                                `json:"recoveryAuthorized"`
+	Schema             string                           `json:"schema"`
+	BuildID            string                           `json:"buildId"`
+	Selection          store.PreservedRecoverySelection `json:"selection"`
+	RecoveryAuthorized bool                             `json:"recoveryAuthorized"`
 }
 
 // The family's entry points now live in the Chat recovery adapter and the
@@ -122,7 +123,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
 }
 
-func selectPreservedProfilePlan(s chatport.PreservedRecoverySelection, o chatport.PreservedRecoveryObservation, head *chatport.HandoffHead, retired *archive.RecordedEmptyRetirement) (*chatport.PreservedRecoveryPlan, error) {
+func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *archive.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
 	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{})
 }
 

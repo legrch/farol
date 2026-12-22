@@ -3,14 +3,14 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // SendCurrent wraps one private live dispatch capability, with independent DTOs.
 // It authorizes only this Send's final disclosure, not another Computer operation.
-type SendCurrent struct{ current port.SendCurrent }
+type SendCurrent struct{ current capability.SendCurrent }
 
 func (c *SendCurrent) WithCurrent(ctx context.Context, inspect func(*Binding) error) error {
 	if c == nil || c.current == nil {
@@ -54,8 +54,8 @@ func (c *SendCurrent) AccountSnapshot(ctx context.Context) (*AccountSnapshot, er
 // The function port makes missing callbacks unambiguous without reflection.
 type SendAuthorization func(context.Context, *SendCurrent) error
 
-func mapSendAuthorization(selected SendAuthorization) port.SendAuthorization {
-	return func(ctx context.Context, current port.SendCurrent) error {
+func mapSendAuthorization(selected SendAuthorization) capability.SendAuthorization {
+	return func(ctx context.Context, current capability.SendCurrent) error {
 		return selected(ctx, &SendCurrent{current: current})
 	}
 }

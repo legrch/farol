@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	domainselection "github.com/legrch/farol/modules/chat/domain/selection"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -34,7 +34,7 @@ const (
 // digester is called once, only after selection validation, with exact canonical
 // taskPolicyIdentity bytes. Inputs must not be concurrently mutated during the
 // call. The returned value retains no input maps, slices or pointers.
-func Resolve(digests port.IntentDigester, policy port.ModelPolicy, requested port.ModelRequest, profiles []port.BrowserModelProfile, accountID string) (*port.ModelSelectionCapture, error) {
+func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested client.ModelRequest, profiles []client.BrowserModelProfile, accountID string) (*client.ModelSelectionCapture, error) {
 	if !validPolicy(policy) {
 		return nil, ConfigInvalid
 	}
@@ -68,7 +68,7 @@ func Resolve(digests port.IntentDigester, policy port.ModelPolicy, requested por
 	if !exists {
 		return nil, ModelMissing
 	}
-	var selected *port.BrowserModelProfile
+	var selected *client.BrowserModelProfile
 	for n := range profiles {
 		p := &profiles[n]
 		if p.Executor == executor && p.RuntimeModel == model.Model {
@@ -122,10 +122,10 @@ func Resolve(digests port.IntentDigester, policy port.ModelPolicy, requested por
 	if !resolution.Valid(selection) {
 		return nil, DigestUnavailable
 	}
-	return &port.ModelSelectionCapture{Selection: selection, Resolution: resolution, Required: p.Required}, nil
+	return &client.ModelSelectionCapture{Selection: selection, Resolution: resolution, Required: p.Required}, nil
 }
 
-func validPolicy(p port.ModelPolicy) bool {
+func validPolicy(p client.ModelPolicy) bool {
 	if !taskName(p.DefaultHarness) || len(p.Harnesses) < 1 || len(p.Harnesses) > 16 {
 		return false
 	}
@@ -148,7 +148,7 @@ func validPolicy(p port.ModelPolicy) bool {
 	return true
 }
 
-func validProfile(p port.BrowserModelProfile) bool {
+func validProfile(p client.BrowserModelProfile) bool {
 	if !opaque.Valid(p.ID) || !taskName(p.Executor) || !runtimeModel(p.RuntimeModel) || !opaque.Valid(p.ModelID) || !profileMode(p.Mode) || !p.Required.Model || p.Required.Mode != (p.Mode != "") || len(p.Efforts) == 0 {
 		return false
 	}
@@ -167,7 +167,7 @@ func validProfile(p port.BrowserModelProfile) bool {
 // All policy strings are restricted ASCII, so json.Marshal has the same string
 // bytes as JSON.stringify (no HTML escaping or Unicode sorting differences).
 // Empty arrays must be [] and absent defaultEffort must be null, never omitted.
-func canonicalPolicy(p port.ModelPolicy) ([]byte, error) {
+func canonicalPolicy(p client.ModelPolicy) ([]byte, error) {
 	names := make([]string, 0, len(p.Harnesses))
 	for name := range p.Harnesses {
 		names = append(names, name)

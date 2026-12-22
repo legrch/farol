@@ -1,7 +1,9 @@
 package archive
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
@@ -17,7 +19,7 @@ type RecordedEmptyRetirement struct {
 // The canonical native chain and lifecycle must agree under retained claims.
 // The old namespace is archived unchanged; only a fresh physical Chat may
 // publish a NEW retirement/ACK/terminal under the enclosing maintenance gates.
-func (Policy) SelectRetiredEmpty(s port.PreservedRecoverySelection, o port.PreservedRecoveryObservation, head *port.HandoffHead, retired *RecordedEmptyRetirement, validator port.EmptyRecoveryRecordValidator) (*port.PreservedRecoveryPlan, error) {
+func (Policy) SelectRetiredEmpty(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *RecordedEmptyRetirement, validator capability.EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error) {
 	if !o.RetirementPresent || o.WriteCount != 0 || o.TurnCount != 0 || o.PlanCount != 0 || o.ResultCount != 0 || o.ResultsUnresolved || retired == nil || retired.TurnCount != 0 || head == nil || head.Record == nil || !head.EmptyRetirementChain || validator == nil || validator.Validate(*head.Record) != nil || head.Digest == ([32]byte{}) || head.Digest != s.HandoffDigest || o.HandoffSteps < 3 {
 		return nil, Refused
 	}

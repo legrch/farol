@@ -17,7 +17,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -418,7 +418,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				t.Fatal("fresh File effect missing", err)
 			}
 			peer := &retainedNativePeer{t: t, runtime: next}
-			chatInput := chatport.ConversationInput{Binding: turn.TurnBinding{ProfileID: hosted.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
+			chatInput := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: hosted.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
 			created, err := next.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: chatInput})
 			if err != nil {
 				t.Fatal("fresh Chat unavailable", err)

@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -79,7 +79,7 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 	if ctx.Err() != nil {
 		return 1
 	}
-	var selected port.PreservedRecoveryInput
+	var selected store.PreservedRecoveryInput
 	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		return 2
 	}
@@ -110,9 +110,9 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 		return 1
 	}
 	if emit(ctx, output, struct {
-		Schema          string                       `json:"schema"`
-		BuildID         string                       `json:"buildId"`
-		Acknowledgement port.RecoveryAcknowledgement `json:"acknowledgement"`
+		Schema          string                        `json:"schema"`
+		BuildID         string                        `json:"buildId"`
+		Acknowledgement store.RecoveryAcknowledgement `json:"acknowledgement"`
 	}{"farol-preserved-recovery-acknowledged/1", d.BuildID, result.Acknowledgement}) != nil || ctx.Err() != nil {
 		return 1
 	}

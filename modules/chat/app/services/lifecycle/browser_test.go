@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
@@ -84,9 +84,9 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
 			if operation == "send" {
-				b.sendHook = func(port.SendRequest) { close(entered); <-release }
+				b.sendHook = func(client.SendRequest) { close(entered); <-release }
 			} else {
-				b.prepareHook = func(port.PrepareRequest) { close(entered); <-release }
+				b.prepareHook = func(client.PrepareRequest) { close(entered); <-release }
 			}
 			done := make(chan error, 1)
 			go func() {

@@ -74,7 +74,7 @@ The concrete application owner is the only writer of its live admission registry
 and queue. `infra/gate.Mutex` supplies dedicated injected serialization; pure
 app/domain/contracts import no locks, filesystem or native adapters. The
 consumer-owned `port.Journal` describes a fresh exclusive journal claim and
-atomic CAS append of content-free transitions. `port.ResultRetention` keeps
+atomic CAS append of content-free transitions. `store.ResultRetention` keeps
 actual delivery bytes separate, with an explicitly supplied accepted byte budget.
 This source checkpoint defines no disk format, boot registration or new capacity
 policy. The initial owner permits one transaction in flight, withdrawing all

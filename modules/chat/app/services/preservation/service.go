@@ -10,7 +10,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -18,18 +22,18 @@ import (
 
 // Dependencies are the Chat-owned ports of the preserved-profile recovery.
 type Dependencies struct {
-	Profiles   port.RecoveryProfiles
-	Namespaces port.RecoveryNamespaces
-	Journals   port.PreservedJournals
-	Inventory  port.PreservedInventory
-	Archive    port.PreservedArchive
-	Stores     port.RecoveryStores
-	Retirement port.RecoveryRetirement
-	Handoffs   port.RecoveryHandoffs
-	Empty      port.EmptyRecoveryPlanner
-	Records    port.EmptyRecoveryRecordValidator
+	Profiles   client.RecoveryProfiles
+	Namespaces client.RecoveryNamespaces
+	Journals   repo.PreservedJournals
+	Inventory  store.PreservedInventory
+	Archive    store.PreservedArchive
+	Stores     repo.RecoveryStores
+	Retirement capability.RecoveryRetirement
+	Handoffs   capability.RecoveryHandoffs
+	Empty      capability.EmptyRecoveryPlanner
+	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
-	Computers port.ComputerInspection
+	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
 	ValidID func(string) bool
 	// BuildID is the running build; a selection must name it.
@@ -49,16 +53,16 @@ func New(deps Dependencies) *Service { return &Service{deps: deps} }
 // physical archive after the exclusive rename; original path checks cannot be
 // falsely claimed to pass after relocation.
 type claims struct {
-	h              port.PreservedHandoffClaim
-	l              port.PreservedLifecycleClaim
-	r              port.PreservedResultsClaim
-	preserved      *port.RecoveryPreservation
+	h              repo.PreservedHandoffClaim
+	l              repo.PreservedLifecycleClaim
+	r              repo.PreservedResultsClaim
+	preserved      *store.RecoveryPreservation
 	effectsStarted bool
 	ctx            context.Context
-	inventory      port.PreservedSnapshot
+	inventory      store.PreservedSnapshot
 }
 
-func (c *claims) verifyInventory(preserved *port.RecoveryPreservation) error {
+func (c *claims) verifyInventory(preserved *store.RecoveryPreservation) error {
 	if c.inventory == nil {
 		return handoff.Refused
 	}
@@ -82,7 +86,7 @@ func (c *claims) verifyOriginal() error {
 // policies remain owned by their repositories. This observation supplies no
 // maintenance or process authority; the initiating native host must own those
 // separately.
-func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, discover bool, visit func(port.PreservedRecoveryInspection, *claims) error) (resultErr error) {
+func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, discover bool, visit func(store.PreservedRecoveryInspection, *claims) error) (resultErr error) {
 	if ctx == nil || visit == nil {
 		return archive.Refused
 	}
@@ -158,7 +162,7 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 				return err
 			}
 			steps := hv.Steps
-			observation := port.PreservedRecoveryObservation{Scope: lv.Scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest, HandoffSteps: steps, WriteCount: lv.WriteCount, TurnCount: lv.TurnCount, PlanCount: lv.PlanCount, ResultCount: rv.ResultCount, Incarnations: lv.Incarnations, RetirementPresent: lv.Retirement != nil, ResultsUnresolved: rv.Unresolved}
+			observation := store.PreservedRecoveryObservation{Scope: lv.Scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest, HandoffSteps: steps, WriteCount: lv.WriteCount, TurnCount: lv.TurnCount, PlanCount: lv.PlanCount, ResultCount: rv.ResultCount, Incarnations: lv.Incarnations, RetirementPresent: lv.Retirement != nil, ResultsUnresolved: rv.Unresolved}
 			if discover {
 				in.Selection.HandoffDigest = hv.HeadDigest
 				in.Selection.LifecycleDigest = lv.SnapshotDigest
@@ -202,7 +206,7 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 			if err := verify(); err != nil {
 				return err
 			}
-			value := port.PreservedRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, Handoff: hv, Lifecycle: *lv, Results: rv}
+			value := store.PreservedRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, Handoff: hv, Lifecycle: *lv, Results: rv}
 			invoke := func() error {
 				if err := verify(); err != nil {
 					return err
@@ -220,7 +224,7 @@ func (s *Service) retain(ctx context.Context, in port.PreservedRecoveryInput, di
 					return invoke()
 				})
 			}
-			return computers.InspectOwner(ctx, root, port.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained recovery.ComputerOwnerInspection) error {
+			return computers.InspectOwner(ctx, root, peer.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}, in.Mutations, func(retained recovery.ComputerOwnerInspection) error {
 				value.Mutations = &retained
 				return invoke()
 			})

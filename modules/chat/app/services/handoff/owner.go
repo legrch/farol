@@ -3,7 +3,8 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -11,7 +12,7 @@ import (
 // the service operations. A refused operation has no value.
 type owner struct{ service *Service }
 
-func (o owner) Capture(ctx context.Context, binding handoff.Binding, id string, origin port.CleanRetirement) (*handoff.Publication, error) {
+func (o owner) Capture(ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
 	result, err := o.service.Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if err != nil {
 		return nil, err
@@ -27,7 +28,7 @@ func (o owner) Acknowledge(ctx context.Context, ack handoff.ACK) ([32]byte, erro
 	return result.Digest, nil
 }
 
-func (o owner) ObserveTerminal(ctx context.Context, terminal handoff.Terminal) (port.HandoffPreparation, error) {
+func (o owner) ObserveTerminal(ctx context.Context, terminal handoff.Terminal) (repo.HandoffPreparation, error) {
 	result, err := o.service.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
 	if err != nil {
 		return nil, err
@@ -36,6 +37,6 @@ func (o owner) ObserveTerminal(ctx context.Context, terminal handoff.Terminal) (
 }
 
 var (
-	_ port.RecoveryHandoff = owner{}
-	_ port.HandoffRecorder = owner{}
+	_ capability.RecoveryHandoff = owner{}
+	_ capability.HandoffRecorder = owner{}
 )

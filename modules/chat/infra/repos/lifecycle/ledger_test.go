@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -260,7 +260,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		image := r.owner.current
 		image.Version = variant.version
 		if variant.admission {
-			image.Writes = []port.JournalWrite{admissionWrite(t)}
+			image.Writes = []repo.JournalWrite{admissionWrite(t)}
 		}
 		before, err := encode(image, r.owner.limits)
 		if err != nil {
@@ -272,7 +272,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 			Retirement   *journal.RetirementWrite `json:"retirement"`
 			Version      int                      `json:"version"`
 			Scope        journal.Scope            `json:"scope"`
-			Writes       []port.JournalWrite      `json:"writes"`
+			Writes       []repo.JournalWrite      `json:"writes"`
 		}
 		old.Root = image.Root
 		old.Incarnations = image.Incarnations

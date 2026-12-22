@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
@@ -13,8 +13,8 @@ import (
 // DiscoverQuery selects one discovery: its scope generation and digests are
 // empty, and the discovery supplies them.
 type DiscoverQuery struct {
-	Input port.PreservedRecoveryInput
-	Visit func(port.PreservedRecoveryInspection) error
+	Input store.PreservedRecoveryInput
+	Visit func(store.PreservedRecoveryInspection) error
 }
 
 // DiscoverResult reports a completed discovery; it went to Visit.
@@ -31,7 +31,7 @@ func (s *Service) Discover(ctx context.Context, q DiscoverQuery) (*DiscoverResul
 	return &DiscoverResult{}, nil
 }
 
-func (s *Service) discover(ctx context.Context, in port.PreservedRecoveryInput, visit func(port.PreservedRecoveryInspection) error) error {
+func (s *Service) discover(ctx context.Context, in store.PreservedRecoveryInput, visit func(store.PreservedRecoveryInspection) error) error {
 	if visit == nil || !s.discoverable(in) {
 		return archive.Refused
 	}
@@ -49,7 +49,7 @@ func (s *Service) discover(ctx context.Context, in port.PreservedRecoveryInput, 
 	return s.observe(ctx, in, visit)
 }
 
-func (s *Service) discoverable(in port.PreservedRecoveryInput) bool {
+func (s *Service) discoverable(in store.PreservedRecoveryInput) bool {
 	v := s.deps.ValidID
 	c := in.Selection
 	return s.deps.Profiles.Valid(in.Profile) && recovery.DevRoot(in.Profile.Root) && v(in.OwnerID) && v(in.ComputerID) &&
@@ -64,7 +64,7 @@ func (s *Service) discoverable(in port.PreservedRecoveryInput) bool {
 // canonical observation. Only the existing lifecycle decoder derives the
 // generation. An unknown close, changed root or expired original budget
 // publishes no scope.
-func (s *Service) scope(ctx context.Context, in port.PreservedRecoveryInput) (scope domainjournal.Scope, result error) {
+func (s *Service) scope(ctx context.Context, in store.PreservedRecoveryInput) (scope domainjournal.Scope, result error) {
 	qualified, err := s.deps.Profiles.Qualify(in.Profile)
 	if err != nil {
 		return scope, err

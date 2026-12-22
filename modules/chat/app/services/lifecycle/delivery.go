@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 )
 
@@ -12,10 +12,10 @@ import (
 // independent copies of the bounded, owner-generated original completion group.
 // Mutating a returned DTO cannot change the retained source or grant another issue.
 type CallerDelivery struct {
-	Context                     port.ComputerContext
-	Scope                       port.CallerScope
+	Context                     peer.ComputerContext
+	Scope                       peer.CallerScope
 	ProducerOperationID         string
-	Call                        port.CallerFunctionCall
+	Call                        peer.CallerFunctionCall
 	FirstSequence, LastSequence uint64
 	Frames                      []stream.Frame
 }

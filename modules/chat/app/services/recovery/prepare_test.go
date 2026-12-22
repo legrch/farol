@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -31,7 +31,7 @@ func TestPrepareAcknowledgesOnlyAfterTheExactHostAcknowledgement(t *testing.T) {
 		t.Fatalf("Prepare = %v, %v", result, err)
 	}
 	requireEvents(t, h, join(claimsOpen, recheck(), owners, sequence("acknowledge"), release))
-	want := port.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
+	want := store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "0700000000000000000000000000000000000000000000000000000000000000", AckDigest: "0900000000000000000000000000000000000000000000000000000000000000"}
 	if result.Acknowledgement != want {
 		t.Fatalf("acknowledgement = %+v", result.Acknowledgement)
 	}

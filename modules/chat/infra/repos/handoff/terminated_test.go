@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
@@ -81,7 +81,7 @@ func TestTerminatedRetirementInspectionPureEntireEmptyChainAndCopy(t *testing.T)
 		if err != nil || strings.Contains(string(external), `"Head":`) || strings.Contains(string(external), `"Receipt":`) || strings.Contains(string(external), `"Terminal":`) || strings.Contains(string(external), `"ACK":`) || strings.Contains(string(external), `"Consumption":`) {
 			t.Fatal("private head entered external metadata", err)
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("observation became origin proof")
 		}
 		l := &ClosedLease{value: got, verify: func() error { return nil }, close: func() error { return nil }}

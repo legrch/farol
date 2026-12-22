@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -37,7 +37,7 @@ func TextLimits() Limits {
 }
 
 type retained struct {
-	receipt port.RetainReceipt
+	receipt store.RetainReceipt
 	payload []byte
 }
 
@@ -54,7 +54,7 @@ type Memory struct {
 	closed    bool
 }
 
-var _ port.ResultRetention = (*Memory)(nil)
+var _ store.ResultRetention = (*Memory)(nil)
 
 func NewMemory(lifetime context.Context, scope journal.Scope, limits Limits) (*Memory, error) {
 	if nilContext(lifetime) || lifetime.Err() != nil || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
@@ -68,7 +68,7 @@ func NewMemory(lifetime context.Context, scope journal.Scope, limits Limits) (*M
 // Retain copies real bytes before attesting them. An exact known duplicate reads
 // the existing receipt, including at capacity; any changed binding/result/bytes
 // conflicts without overwriting it. An error authorizes no lifecycle retry.
-func (m *Memory) Retain(ctx context.Context, request port.RetainRequest) (*port.RetainReceipt, error) {
+func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
 	if m == nil || nilContext(ctx) {
 		return nil, Invalid
 	}
@@ -97,7 +97,7 @@ func (m *Memory) Retain(ctx context.Context, request port.RetainRequest) (*port.
 	if ctx.Err() != nil || m.lifetime.Err() != nil {
 		return nil, Unavailable
 	}
-	receipt := port.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(payload), Conversation: request.Conversation}
+	receipt := store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(payload), Conversation: request.Conversation}
 	m.entries[request.Binding.OperationID] = retained{receipt: receipt, payload: payload}
 	m.usedBytes += len(payload)
 	return &receipt, nil

@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	app "github.com/legrch/farol/modules/chat/app/services/archive"
 	"github.com/legrch/farol/modules/chat/app/services/history"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -24,33 +25,33 @@ import (
 // exercised on the native graph in boot/archivenative_test.go.
 type authority struct{ closed bool }
 
-func (a *authority) AdmitHistoryRead(context.Context) (chatport.HistoryReadLease, error) {
+func (a *authority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	if a.closed {
 		return nil, errors.New("chat_history_authority_unavailable")
 	}
 	return a, nil
 }
-func (a *authority) WithCurrent(_ context.Context, inspect func(chatport.HistoryReadScope) error) error {
+func (a *authority) WithCurrent(_ context.Context, inspect func(capability.HistoryReadScope) error) error {
 	if a.closed {
 		return errors.New("chat_history_authority_unavailable")
 	}
-	return inspect(chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"})
+	return inspect(capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "recovery", OwnerID: "owner"})
 }
 
 type archiveStoreFixture struct {
 	calls   int
-	reply   *chatport.ArchivedReply
+	reply   *store.ArchivedReply
 	listErr error
 }
 
-func (s *archiveStoreFixture) ListStoredReplies(context.Context, chatport.ArchiveListSelection) (*chatport.ArchivePage, error) {
+func (s *archiveStoreFixture) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	s.calls++
 	if s.listErr != nil {
 		return nil, s.listErr
 	}
-	return &chatport.ArchivePage{Entries: []chatport.ArchiveSummary{}}, nil
+	return &store.ArchivePage{Entries: []store.ArchiveSummary{}}, nil
 }
-func (s *archiveStoreFixture) ReadStoredReply(context.Context, chatport.ArchiveReadSelection) (*chatport.ArchivedReply, error) {
+func (s *archiveStoreFixture) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	s.calls++
 	if s.reply != nil {
 		return s.reply, nil
@@ -125,8 +126,8 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 	for _, text := range []string{"", "first line\n<script>plain text</script> ✓", strings.Repeat("x", 8192), strings.Repeat("✓", 2730) + "ab"} {
 		t.Run(strconv.Itoa(len(text)), func(t *testing.T) {
 			digest := [32]byte{1}
-			summary := chatport.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
-			store := &archiveStoreFixture{reply: &chatport.ArchivedReply{Summary: summary, Text: text}}
+			summary := store.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
+			store := &archiveStoreFixture{reply: &store.ArchivedReply{Summary: summary, Text: text}}
 			a := &authority{}
 			service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
 			if err != nil {
@@ -237,11 +238,11 @@ type testGate struct{ sync.Mutex }
 // real authority in front of it is what this test exercises.
 type countingArchive struct{ calls int }
 
-func (s *countingArchive) ListStoredReplies(context.Context, chatport.ArchiveListSelection) (*chatport.ArchivePage, error) {
+func (s *countingArchive) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	s.calls++
-	return &chatport.ArchivePage{Entries: []chatport.ArchiveSummary{}}, nil
+	return &store.ArchivePage{Entries: []store.ArchiveSummary{}}, nil
 }
-func (s *countingArchive) ReadStoredReply(context.Context, chatport.ArchiveReadSelection) (*chatport.ArchivedReply, error) {
+func (s *countingArchive) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	s.calls++
 	return nil, errors.New("absent")
 }
@@ -249,7 +250,7 @@ func (s *countingArchive) ReadStoredReply(context.Context, chatport.ArchiveReadS
 // A closed history authority refuses a retired read through the Chat desktop
 // adapter before the archive is touched, and keeps refusing afterwards.
 func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
-	a, err := history.New(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
+	a, err := history.New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

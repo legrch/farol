@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	inferencesvc "github.com/legrch/farol/modules/chat/app/services/inference"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
@@ -178,7 +179,7 @@ func newComposed(t *testing.T) *composed {
 	now := uint64(time.Now().UnixMilli())
 	c := &compositionClock{now: now}
 	f.clock = c
-	scope := chatport.AccountScope{ProfileID: "controlled-profile", BackendGeneration: "controlled-backend", OwnerID: "controlled-owner", SessionID: "controlled-session"}
+	scope := client.AccountScope{ProfileID: "controlled-profile", BackendGeneration: "controlled-backend", OwnerID: "controlled-owner", SessionID: "controlled-session"}
 	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: now, ExpiresAtMillis: now + 60000}
 	var err error
 	f.owner, err = approval.New(scope, gate.New(), c)
@@ -205,7 +206,7 @@ func newComposed(t *testing.T) *composed {
 	f.binding = inference.Binding{OperationID: "controlled-operation", ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: scope.OwnerID, SessionID: scope.SessionID, Selection: selection, Context: inference.ContextSelection{CheckpointID: "controlled-context", InputHash: hash, EstimatedTokens: 40, TokenLimit: 1000}, DeadlineMillis: now + 30000}
 	f.credentials = &compositionCredentials{value: inference.Credential{Account: selection.Account, AccessToken: "synthetic-composition-credential", RequestedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, GrantedScopes: []string{"resource.invoke", "chatgpt.tokens.use.direct"}, ExpiresAtMillis: now + 60000, Generation: 1}}
 	f.http = &controlledHTTP{body: summaryStream, status: 200, t: t}
-	f.service, err = inferencesvc.New(chatport.InferenceOptions{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: c, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: f.credentials, Authority: authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func newComposed(t *testing.T) *composed {
 // typed nil grant.
 func TestConsentFenceRefusesAnAbsentWitness(t *testing.T) {
 	f := newComposed(t)
-	scope := chatport.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
+	scope := client.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
 	minted, err := f.owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "second-consent", ExpectedRevision: 1, Observation: f.selected.observation})
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +408,7 @@ func (p *compositionRefresh) Refresh(ctx context.Context, r inferencesvc.Refresh
 
 type compositionCredentialPolicy struct {
 	binding   inference.Binding
-	authority chatport.InferenceAuthority
+	authority client.InferenceAuthority
 }
 
 func (p compositionCredentialPolicy) Current(ctx context.Context, s inference.Selection) error {
@@ -426,7 +427,7 @@ func composedCredentialManager(t *testing.T, f *composed) (*inferencesvc.Credent
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service, err = inferencesvc.New(chatport.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+	f.service, err = inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: manager, Authority: f.authority, Ledger: f.ledger, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,7 +512,7 @@ func (l *preflightLedger) Reserve(ctx context.Context, b inference.Binding, hash
 }
 
 type preflightCredentials struct {
-	chatport.InferenceCredentials
+	client.InferenceCredentials
 	calls int
 }
 
@@ -558,7 +559,7 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				if err != nil || inference.ValidateRequest(inference.Dispatch{Model: f.binding.Selection.Model, Input: input, DeadlineMillis: f.binding.DeadlineMillis}) != nil {
 					t.Fatal("counterexample does not pass app structural validation")
 				}
-				var credentials chatport.InferenceCredentials = f.credentials
+				var credentials client.InferenceCredentials = f.credentials
 				var store *compositionStore
 				var provider *compositionRefresh
 				if refresh {
@@ -566,7 +567,7 @@ func TestProductionPreflightRejectsWireBeforeOwnerIO(t *testing.T) {
 				}
 				c := &preflightCredentials{InferenceCredentials: credentials}
 				l := &preflightLedger{compositionLedger: f.ledger}
-				service, err := inferencesvc.New(chatport.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
+				service, err := inferencesvc.New(capability.InferenceOptions{Clock: f.clock, Deadline: openai.OperationDeadline{}, Digester: intent.SHA256{}, Credentials: c, Authority: f.authority, Ledger: l, Publication: f.publication, Transport: openai.New(&http.Client{Transport: f.http})})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -593,10 +594,10 @@ type scriptedGrant struct {
 
 func (g *scriptedGrant) Present() bool { return true }
 
-func (g *scriptedGrant) WithCurrent(_ context.Context, _ chatport.AccountScope, _ string, _ domainapproval.AccountObservation, f func(chatport.AccountApproval) error) error {
+func (g *scriptedGrant) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ domainapproval.AccountObservation, f func(client.AccountApproval) error) error {
 	err := g.result
 	for range g.calls {
-		if inner := f(chatport.AccountApproval{Revision: g.revision}); inner != nil && !g.swallow {
+		if inner := f(client.AccountApproval{Revision: g.revision}); inner != nil && !g.swallow {
 			err = inner
 		}
 	}
@@ -623,7 +624,7 @@ func TestConsentFenceNeedsExactlyOneInspection(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newComposed(t)
 			c.grant.revision = f.binding.Selection.ConsentRevision + c.revision
-			scope := chatport.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
+			scope := client.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
 			fence, err := openai.NewConsentFence(&c.grant, scope, f.binding.Selection, f.selected)
 			if err != nil {
 				t.Fatal(err)

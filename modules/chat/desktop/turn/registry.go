@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -19,7 +19,7 @@ type Handle struct {
 	Binding      conversation.Binding
 	Conversation *conversation.Handle
 	beforeSend   func(context.Context) error
-	account      chatport.AccountOwner
+	account      client.AccountOwner
 	model        capability.CapturedModel
 }
 

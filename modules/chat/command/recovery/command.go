@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -71,7 +71,7 @@ func decode[T any](raw []byte, value *T) bool { return ipc.Decode(raw, value) }
 func line(out io.Writer, value any) error { return cli.Line(out, value) }
 
 // selected reports whether a decoded selection left its profile to the flags.
-func selected(in port.EmptyRecoveryInput) bool {
+func selected(in store.EmptyRecoveryInput) bool {
 	return in.Profile == (domainrecovery.RecoveryProfile{})
 }
 

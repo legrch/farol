@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 )
 
@@ -24,7 +24,7 @@ func (c *retirementCells) retirement(t *testing.T, owner *Service) *Retirement {
 	t.Helper()
 	var retirement *Retirement
 	retirement = NewRetirement(RetirementDependencies{Gate: &c.gate, Owner: owner, Binding: binding(),
-		Freeze: func(context.Context) (port.CleanRetirement, error) {
+		Freeze: func(context.Context) (repo.CleanRetirement, error) {
 			c.freezes++
 			if !retirement.attempted || !c.gate.inside {
 				t.Fatal("froze before the claim or outside the gate")

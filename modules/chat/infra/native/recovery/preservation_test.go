@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
@@ -38,7 +38,7 @@ func TestPreservedArchiveVerifyRefusesMissingEvidence(t *testing.T) {
 func TestEvidenceCopiesEveryPreservedValue(t *testing.T) {
 	p := &Preservation{Archive: profile.Root{Path: "/p/chat-retired-x", Inode: 4}, NewChat: profile.Root{Path: "/p/chat", Inode: 6}, Files: map[string]File{"chat-lifecycle.json": {Inode: 7, SHA256: [32]byte{1}}}, PendingDigest: [32]byte{2}, PendingIdentity: File{Inode: 8}}
 	got := evidence(p)
-	want := &port.RecoveryPreservation{Archive: recovery.RecoveryRoot{Path: "/p/chat-retired-x", Inode: 4}, NewChat: recovery.RecoveryRoot{Path: "/p/chat", Inode: 6}, Files: map[string]port.RecoveryFile{"chat-lifecycle.json": {Inode: 7, SHA256: [32]byte{1}}}, PendingDigest: [32]byte{2}, PendingIdentity: port.RecoveryFile{Inode: 8}}
+	want := &store.RecoveryPreservation{Archive: recovery.RecoveryRoot{Path: "/p/chat-retired-x", Inode: 4}, NewChat: recovery.RecoveryRoot{Path: "/p/chat", Inode: 6}, Files: map[string]store.RecoveryFile{"chat-lifecycle.json": {Inode: 7, SHA256: [32]byte{1}}}, PendingDigest: [32]byte{2}, PendingIdentity: store.RecoveryFile{Inode: 8}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("evidence = %+v", got)
 	}

@@ -16,7 +16,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -93,9 +93,9 @@ func preservedEmptyHistoryProfileFixture(t *testing.T, incarnations int, retired
 	if err != nil {
 		t.Fatal(err)
 	}
-	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: chatport.PreservedRecoverySelection{
+	return preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Selection: store.PreservedRecoverySelection{
 		OperationID: freshEmptyRecoveryFixtureUUID(t),
-		Current:     chatport.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Current:     store.PreservedRecoveryBinding{Scope: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}, ParentRoot: journal.Root{Device: launch.Profile.Device, Inode: launch.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
 		Next:        journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-empty-maintenance"}, BuildID: BuildID, HostLifetimeID: "fresh-empty-host", ChildLaunchID: "fresh-empty-child",
 	}}
 }
@@ -111,7 +111,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 	calls := 0
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
 		calls++
-		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations, RetirementPresent: true}
+		base := store.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations, RetirementPresent: true}
 		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != handoff.Terminated {
 			t.Fatal("daily fixture lost original retired history")
 		}
@@ -207,7 +207,7 @@ func TestPreservedProfileNativeEmptySelectionKeepsExistingRefusals(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(in), func(v preservedProfileInspection) error {
-		base := chatport.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations}
+		base := store.PreservedRecoveryObservation{Scope: v.Lifecycle.Scope, ParentRoot: v.Handoff.ParentRoot, ChatRoot: v.Handoff.ChatRoot, ResultsRoot: v.Results.Root, ResultsStorageRoot: v.Results.StorageRoot, HandoffDigest: v.Handoff.HeadDigest, LifecycleDigest: v.Lifecycle.SnapshotDigest, ResultsDigest: v.Results.SnapshotDigest, HandoffSteps: v.Handoff.Steps, Incarnations: v.Lifecycle.Incarnations}
 		unknown := base
 		unknown.ResultsUnresolved = true
 		if plan, err := selectPreservedProfilePlan(v.Plan.Selection, unknown, v.Handoff.EmptyHead, nil); err != nil || plan == nil || !plan.RetainsUnresolvedResults {

@@ -8,7 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	domainbrowser "github.com/legrch/farol/modules/chat/domain/browser"
@@ -23,22 +25,22 @@ import (
 // storage, and emitting valid text frames is not full Codex client qualification.
 type journal struct{ revision uint64 }
 
-func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Scope: s}, nil
+func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
-func (j *journal) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
 	j.revision = w.Revision
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type results struct{ text string }
 
-func (r *results) Retain(_ context.Context, w port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *results) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
 	r.text = string(w.Payload)
-	return &port.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
+	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
 }
 
 type browser struct {
@@ -47,20 +49,20 @@ type browser struct {
 	entered, release chan struct{}
 }
 
-func (b *browser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
-	readiness := port.Ready
+func (b *browser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	readiness := client.Ready
 	if b.ownerRequired {
-		readiness = port.OwnerRequired
+		readiness = client.OwnerRequired
 	}
-	return &port.PrepareResponse{Saved: false, Readiness: readiness, Binding: domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
+	return &client.PrepareResponse{Saved: false, Readiness: readiness, Binding: domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
 }
 func (b *browser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies++
 	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
-func (b *browser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *browser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
-	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
 func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	if r.AfterSequence == 2 && b.entered != nil {
@@ -85,8 +87,8 @@ func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.Observ
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func (*browser) Cancel(port.CancelRequest) (*port.CancelResponse, error)    { panic("unused") }
-func (*browser) Dispose(port.DisposeRequest) (*port.DisposeResponse, error) { panic("unused") }
+func (*browser) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
+func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
 func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
 	t.Helper()
 	b := &browser{}
@@ -290,7 +292,7 @@ type followStateJournal struct {
 	loseRelease bool
 }
 
-func (j *followStateJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *followStateJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	receipt, err := j.journal.Commit(ctx, w)
 	if j.loseRelease && w.Entry.Kind == "release" {
 		return nil, nil
@@ -448,7 +450,7 @@ type refusedEnqueue struct {
 	allowed int
 }
 
-func (j *refusedEnqueue) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *refusedEnqueue) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.Entry.Kind == "enqueue" {
 		if j.allowed == 0 {
 			return nil, errors.New("fixture enqueue refusal")

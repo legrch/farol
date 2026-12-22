@@ -8,7 +8,7 @@ import (
 	"io"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
@@ -306,7 +306,7 @@ func (r *NativeRuntime) release() error {
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
 // runtime lifetime. The first failed step ends it.
-func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.CleanRetirement, error) {
+func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
 	if err := r.closeCodexRead(); err != nil {

@@ -6,21 +6,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Pure consumer-port doubles only; no native storage/host/provider evidence.
 type authorityFixture struct {
-	scope  port.HistoryReadScope
+	scope  capability.HistoryReadScope
 	closed bool
 	calls  int
 }
 
-func (a *authorityFixture) AdmitHistoryRead(context.Context) (port.HistoryReadLease, error) {
+func (a *authorityFixture) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	return a, nil
 }
-func (a *authorityFixture) WithCurrent(ctx context.Context, inspect func(port.HistoryReadScope) error) error {
+func (a *authorityFixture) WithCurrent(ctx context.Context, inspect func(capability.HistoryReadScope) error) error {
 	a.calls++
 	if a.closed || ctx.Err() != nil {
 		return errors.New("withdrawn")
@@ -29,16 +30,16 @@ func (a *authorityFixture) WithCurrent(ctx context.Context, inspect func(port.Hi
 }
 
 type storeFixture struct {
-	page                 *port.ArchivePage
-	reply                *port.ArchivedReply
+	page                 *store.ArchivePage
+	reply                *store.ArchivedReply
 	err                  error
 	listCalls, readCalls int
-	selectedList         port.ArchiveListSelection
-	selectedRead         port.ArchiveReadSelection
+	selectedList         store.ArchiveListSelection
+	selectedRead         store.ArchiveReadSelection
 	afterIO              func()
 }
 
-func (s *storeFixture) ListStoredReplies(_ context.Context, query port.ArchiveListSelection) (*port.ArchivePage, error) {
+func (s *storeFixture) ListStoredReplies(_ context.Context, query store.ArchiveListSelection) (*store.ArchivePage, error) {
 	s.listCalls++
 	s.selectedList = query
 	if s.afterIO != nil {
@@ -46,7 +47,7 @@ func (s *storeFixture) ListStoredReplies(_ context.Context, query port.ArchiveLi
 	}
 	return s.page, s.err
 }
-func (s *storeFixture) ReadStoredReply(_ context.Context, query port.ArchiveReadSelection) (*port.ArchivedReply, error) {
+func (s *storeFixture) ReadStoredReply(_ context.Context, query store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	s.readCalls++
 	s.selectedRead = query
 	if s.afterIO != nil {
@@ -56,9 +57,9 @@ func (s *storeFixture) ReadStoredReply(_ context.Context, query port.ArchiveRead
 }
 func fixture(t *testing.T) (*Service, *authorityFixture, *storeFixture) {
 	t.Helper()
-	a := &authorityFixture{scope: port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}}
-	summary := port.ArchiveSummary{Key: strings.Repeat("a", 64), ProfileID: "profile", OwnerID: "owner", BackendGeneration: "old", OperationID: "operation", ResultID: "result", ConversationID: "conversation", RecordedOutcome: "completed", Bytes: 6, Digest: [32]byte{1}}
-	s := &storeFixture{page: &port.ArchivePage{Entries: []port.ArchiveSummary{summary}, Unresolved: true}, reply: &port.ArchivedReply{Summary: summary, Text: "stored"}}
+	a := &authorityFixture{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}}
+	summary := store.ArchiveSummary{Key: strings.Repeat("a", 64), ProfileID: "profile", OwnerID: "owner", BackendGeneration: "old", OperationID: "operation", ResultID: "result", ConversationID: "conversation", RecordedOutcome: "completed", Bytes: 6, Digest: [32]byte{1}}
+	s := &storeFixture{page: &store.ArchivePage{Entries: []store.ArchiveSummary{summary}, Unresolved: true}, reply: &store.ArchivedReply{Summary: summary, Text: "stored"}}
 	service, err := New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, Dependencies{Authority: a, Store: s})
 	if err != nil {
 		t.Fatal(err)

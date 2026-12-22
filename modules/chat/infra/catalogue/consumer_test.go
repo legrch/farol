@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	browserpolicy "github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
@@ -271,9 +271,9 @@ func TestBrowserCaptureDetachedFromCallbackMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	alias, effort := "friendly", "deliberate"
-	p := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: alias, Models: map[string]port.ConfiguredModel{alias: {Model: "fixture-runtime", DefaultEffort: &effort}}}}}
-	request := port.ModelRequest{Model: &alias, Effort: &effort}
-	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: effort, Efforts: []port.BrowserModelEffort{{Requested: effort, Resolved: effort}}, Required: selection.RequiredControls{Model: true}}}
+	p := client.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]client.ModelHarnessPolicy{"browser": {DefaultModel: alias, Models: map[string]client.ConfiguredModel{alias: {Model: "fixture-runtime", DefaultEffort: &effort}}}}}
+	request := client.ModelRequest{Model: &alias, Effort: &effort}
+	profiles := []client.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: effort, Efforts: []client.BrowserModelEffort{{Requested: effort, Resolved: effort}}, Required: selection.RequiredControls{Model: true}}}
 	d := changingDigester{change: func() {
 		alias = "changed"
 		effort = "changed"

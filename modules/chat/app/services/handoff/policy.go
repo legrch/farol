@@ -9,7 +9,8 @@ import (
 	"encoding/json"
 	"math"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
@@ -225,12 +226,12 @@ func sameTerminal(a, b domainhandoff.Terminal) bool {
 
 type Service struct {
 	guard     domainowner.Gate
-	store     port.HandoffStore
+	store     repo.HandoffStore
 	uncertain bool
 	knownHead [32]byte
 }
 
-func New(store port.HandoffStore) (*Service, error) {
+func New(store repo.HandoffStore) (*Service, error) {
 	if store == nil {
 		return nil, Invalid
 	}
@@ -252,7 +253,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
+func (s *Service) load(ctx context.Context) (*repo.HandoffHead, error) {
 	h, err := s.store.Load(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
 		s.markUnknown(ctx)
@@ -263,7 +264,7 @@ func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
 			s.markUnknown(ctx)
 			return nil, Unknown
 		}
-		return &port.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
 	d, e := s.store.Digest(domainhandoff.CopyRecord(*h.Record))
 	if ValidateRecord(*h.Record) != nil || e != nil || h.Digest == ([32]byte{}) || d != h.Digest || (h.EmptyRetirementChain && len(h.Record.Receipt.Write.Turns) != 0) {
@@ -271,12 +272,12 @@ func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
 		return nil, Unknown
 	}
 	r := domainhandoff.CopyRecord(*h.Record)
-	return &port.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
+	return &repo.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
 }
 
 // admit judges the transition from h to r before any store IO and returns the
 // digest the store's reply must carry.
-func (s *Service) admit(h *port.HandoffHead, r domainhandoff.Record) ([32]byte, error) {
+func (s *Service) admit(h *repo.HandoffHead, r domainhandoff.Record) ([32]byte, error) {
 	if err := ValidateTransition(h.Record, h.Digest, r); err != nil {
 		return [32]byte{}, err
 	}
@@ -286,7 +287,7 @@ func (s *Service) admit(h *port.HandoffHead, r domainhandoff.Record) ([32]byte, 
 	}
 	return want, nil
 }
-func (s *Service) publish(ctx context.Context, h *port.HandoffHead, r domainhandoff.Record) (*port.HandoffHead, error) {
+func (s *Service) publish(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record) (*repo.HandoffHead, error) {
 	want, err := s.admit(h, r)
 	if err != nil {
 		return nil, err
@@ -297,7 +298,7 @@ func (s *Service) publish(ctx context.Context, h *port.HandoffHead, r domainhand
 
 // confirm accepts a store reply only if it is exactly the admitted record at
 // its digest; any other is unknown.
-func (s *Service) confirm(ctx context.Context, h *port.HandoffHead, r domainhandoff.Record, want [32]byte, got *port.HandoffHead, err error) (*port.HandoffHead, error) {
+func (s *Service) confirm(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record, want [32]byte, got *repo.HandoffHead, err error) (*repo.HandoffHead, error) {
 	if err != nil || ctx.Err() != nil || got == nil || got.Record == nil || got.Digest != want {
 		s.markUnknown(ctx)
 		return nil, Unknown
@@ -309,14 +310,14 @@ func (s *Service) confirm(ctx context.Context, h *port.HandoffHead, r domainhand
 	}
 	copy := domainhandoff.CopyRecord(r)
 	s.knownHead = got.Digest
-	return &port.HandoffHead{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
+	return &repo.HandoffHead{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
 }
 
 // CaptureCommand names one publication of the actual origin's retirement.
 type CaptureCommand struct {
 	Binding   domainhandoff.Binding
 	HandoffID string
-	Origin    port.CleanRetirement
+	Origin    repo.CleanRetirement
 }
 
 type CaptureResult struct{ Publication domainhandoff.Publication }
@@ -405,7 +406,7 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
 
 // ObserveTerminalResult is the provisional step its caller settles.
-type ObserveTerminalResult struct{ Preparation port.HandoffPreparation }
+type ObserveTerminalResult struct{ Preparation repo.HandoffPreparation }
 
 // ObserveTerminal is intended for boot's root-qualified recorder mode of the
 // same attested executable. It creates no runtime, Chat owner or provider.
@@ -448,13 +449,13 @@ func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 // checks as every other publication.
 type preparation struct {
 	service *Service
-	step    port.HandoffPreparation
-	head    *port.HandoffHead
+	step    repo.HandoffPreparation
+	head    *repo.HandoffHead
 	record  domainhandoff.Record
 	want    [32]byte
 }
 
-func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+func (p *preparation) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
 	s := p.service
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -487,7 +488,7 @@ type ConsumeCommand struct {
 // through wire DTOs. Lost launch/open/handshake cannot replay Consume.
 type ConsumeResult struct {
 	Scope   journal.Scope
-	Proof   port.CleanRetirement
+	Proof   repo.CleanRetirement
 	History *HistoryOrigin
 }
 
@@ -520,7 +521,7 @@ func (s *Service) Consume(ctx context.Context, cmd ConsumeCommand) (*ConsumeResu
 	if err != nil {
 		return nil, err
 	}
-	return &ConsumeResult{Scope: c.Next, Proof: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard}, History: &HistoryOrigin{owner: s, anchor: port.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}}}, nil
+	return &ConsumeResult{Scope: c.Next, Proof: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard}, History: &HistoryOrigin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}}}, nil
 }
 
 type retainedOrigin struct {
@@ -554,7 +555,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journ
 	return nil
 }
 
-var _ port.CleanRetirement = (*retainedOrigin)(nil)
+var _ repo.CleanRetirement = (*retainedOrigin)(nil)
 
 func (s *Service) markUnknown(ctx context.Context) {
 	if !s.uncertain {
@@ -569,7 +570,7 @@ func (s *Service) markUnknown(ctx context.Context) {
 type Opener struct{}
 
 // Open returns New's owner or its error, never a nil owner with nil error.
-func (Opener) Open(store port.HandoffStore) (port.RecoveryHandoff, error) {
+func (Opener) Open(store repo.HandoffStore) (capability.RecoveryHandoff, error) {
 	service, err := New(store)
 	if err != nil {
 		return nil, err
@@ -577,4 +578,4 @@ func (Opener) Open(store port.HandoffStore) (port.RecoveryHandoff, error) {
 	return owner{service}, nil
 }
 
-var _ port.RecoveryHandoffs = Opener{}
+var _ capability.RecoveryHandoffs = Opener{}

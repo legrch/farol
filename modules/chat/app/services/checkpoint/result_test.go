@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
@@ -44,20 +44,20 @@ func (o *originals) CheckOriginal(ctx context.Context, b cb.Binding, r uint64) e
 }
 
 type retained struct {
-	values  map[string]port.RetainRequest
+	values  map[string]storeport.RetainRequest
 	reads   int
 	missing bool
 	hook    func()
 	memory  *result.Memory
 }
 
-func (r *retained) Retain(ctx context.Context, q port.RetainRequest) (*port.RetainReceipt, error) {
+func (r *retained) Retain(ctx context.Context, q storeport.RetainRequest) (*storeport.RetainReceipt, error) {
 	return r.memory.Retain(ctx, q)
 }
 
 func (r *retained) Fence(context.Context) error { return nil }
 
-func (r *retained) Read(_ context.Context, q port.ResultRead) (*port.RetainRequest, error) {
+func (r *retained) Read(_ context.Context, q storeport.ResultRead) (*storeport.RetainRequest, error) {
 	r.reads++
 	if r.hook != nil {
 		r.hook()

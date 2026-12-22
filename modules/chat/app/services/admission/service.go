@@ -5,7 +5,7 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
@@ -31,14 +31,14 @@ type TaskBinding struct {
 }
 
 type Service struct {
-	owner port.BoundTurn
+	owner capability.BoundTurn
 	fixed turn.TurnBinding
 }
 
 // New captures the owner handle and its immutable route correlation. Neither
 // construction nor Binding alone grants current admission; every phase calls
 // WithCurrent again. Trusted composition supplies the actual owning handle.
-func New(owner port.BoundTurn) (*Service, error) {
+func New(owner capability.BoundTurn) (*Service, error) {
 	if owner == nil {
 		return nil, Unavailable
 	}
@@ -67,7 +67,7 @@ func (s *Service) WithCurrent(ctx context.Context, cmd WithCurrentCommand) (*Wit
 	calls := 0
 	var rejected error
 	var inspected error
-	err := s.owner.WithCurrent(ctx, func(current *port.CurrentTurn) error {
+	err := s.owner.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
 		calls++
 		if calls != 1 {
 			rejected = Unavailable
@@ -105,14 +105,14 @@ func (s *Service) WithCurrent(ctx context.Context, cmd WithCurrentCommand) (*Wit
 	return &WithCurrentResult{}, nil
 }
 
-func (s *Service) project(current *port.CurrentTurn) (*TaskBinding, error) {
+func (s *Service) project(current *capability.CurrentTurn) (*TaskBinding, error) {
 	if current == nil {
 		return nil, nil
 	}
 	if current.Binding != s.fixed || current.Turn.Identity != identity(s.fixed) {
 		return nil, Mismatch
 	}
-	if current.Persistence != port.Committed {
+	if current.Persistence != capability.Committed {
 		return nil, Unsettled
 	}
 	view := current.Turn

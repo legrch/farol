@@ -13,7 +13,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -40,16 +40,16 @@ type ChatComputerIngress = relaydesktop.Adapter
 
 type chatComputerJournal struct {
 	revision uint64
-	entries  []chatport.JournalEntry
+	entries  []repo.JournalEntry
 	fail     string
 	// hook runs once, inside the next commit.
 	hook func()
 }
 
-func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: s}, nil
+func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
-func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
+func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -62,7 +62,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite)
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &chatport.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type chatComputerClock struct{}

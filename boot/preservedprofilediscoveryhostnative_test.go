@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -96,11 +96,11 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 				selected.Mutations = []recovery.ComputerOwnerRecord{}
 			}
 			fixture := struct {
-				Schema   string                              `json:"schema"`
-				Input    preservedProfileInspectionInput     `json:"input"`
-				Expected chatport.PreservedRecoverySelection `json:"expected"`
-				Profile  profile.Binding                     `json:"profile"`
-				Home     string                              `json:"home"`
+				Schema   string                           `json:"schema"`
+				Input    preservedProfileInspectionInput  `json:"input"`
+				Expected store.PreservedRecoverySelection `json:"expected"`
+				Profile  profile.Binding                  `json:"profile"`
+				Home     string                           `json:"home"`
 			}{"farol.preserved-discovery-native/1", selected, in.Selection, profile.Binding(in.Profile), base}
 			raw, err := json.Marshal(fixture)
 			if err != nil {
@@ -124,7 +124,7 @@ func TestNativePreservedProfileDiscoveryWithBuiltCore(t *testing.T) {
 			}
 			var reply struct {
 				Schema, Phase, BuildID, SourceCommit string
-				Selection                            chatport.PreservedRecoverySelection
+				Selection                            store.PreservedRecoverySelection
 			}
 			if json.Unmarshal(output, &reply) != nil || reply.Schema != fixture.Schema || reply.Phase != "observed" || reply.BuildID != manifest.BuildID || reply.SourceCommit != manifest.SourceCommit || reply.Selection != in.Selection {
 				t.Fatal("built discovery did not return the selected canonical metadata")

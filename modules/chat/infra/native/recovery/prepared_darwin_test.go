@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	handoffpolicy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -20,12 +20,12 @@ import (
 func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 	parent := recoveryRoot(t, "", "state")
 	root := filepath.Join(parent.Path, "go-core")
-	original := port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
+	original := store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
 	raw, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := port.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
+	in := store.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
 	if _, err := pending(in); err != handoff.Refused {
 		t.Fatal("absent intent", err)
 	}
@@ -34,7 +34,7 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 	if want := fileOf(t, PendingPath(root), string(raw)); err != nil || got != want {
 		t.Fatalf("pending = %+v, %v, want %+v", got, err, want)
 	}
-	if converted, err := (Archive{}).Pending(in); err != nil || converted != port.RecoveryFile(got) {
+	if converted, err := (Archive{}).Pending(in); err != nil || converted != store.RecoveryFile(got) {
 		t.Fatalf("Archive.Pending = %+v, %v", converted, err)
 	}
 	other := in
@@ -47,7 +47,7 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 
 func TestArchivedRefusesAnAbsentOrForeignArchive(t *testing.T) {
 	parent := recoveryRoot(t, "", "go-core")
-	in := port.PreparedEmptyInput{Original: port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: port.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
+	in := store.PreparedEmptyInput{Original: store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: store.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
 	if files, err := archived(context.Background(), in, handoffpolicy.RecordValidator{}); files != nil || err == nil {
 		t.Fatal(files, err)
 	}

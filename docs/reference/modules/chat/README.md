@@ -108,8 +108,8 @@ acknowledgement or lifecycle settlement.
 
 ## Browser capability proposal
 
-`app/port/browser.go` is a consumer-owned application interface for Desktop/Core
-agreement. It is not a second wire schema. Application/domain/contract/wire values
+`app/ports/client/browser.go` is a consumer-owned application interface for
+Desktop/Core agreement. It is not a second wire schema. Application/domain/contract/wire values
 must be explicitly mapped. Only Core owns the canonical generated Desktop bridge;
 React components consume Desktop's narrower window facade.
 
@@ -120,7 +120,8 @@ Observe exposes selected semantic events, no cookie or storage dump. A page has 
 most 128 events, 64 KiB UTF-8 text per event, and 256 KiB combined text/code bytes.
 An optional smaller request limit caps cardinality. Optional classification codes
 must use `[A-Z][A-Z0-9_]*` and at most 120 ASCII bytes; raw exceptions, control
-characters and malformed UTF-8 are refused. `ValidateObserveResponse`
+characters and malformed UTF-8 are refused. `ValidateObserveResponse` in
+`domain/browser`
 rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequence
 and gaps before application; Core independently bounds the encoded wire frame. Cancellation
 requested, confirmed terminal, already terminal and unknown are distinct.

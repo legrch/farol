@@ -6,8 +6,8 @@ import (
 	"math"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/transport/desktop"
@@ -56,7 +56,7 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	}
 	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: input.SessionId, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turn, OperationID: operation, TurnGeneration: 1}
 	var previous *conversation.Handle
-	var owner chatport.AccountOwner
+	var owner client.AccountOwner
 	var model capability.CapturedModel
 	if input.PreviousHandle != nil {
 		if account != nil {

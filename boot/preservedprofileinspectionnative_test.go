@@ -18,7 +18,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -113,7 +114,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		}
 	}
 	peer := &retainedNativePeer{t: t, runtime: runtime}
-	input := chatport.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
+	input := capability.ConversationInput{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
 	ctx := context.Background()
 	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: input})
 	if err != nil {
@@ -235,7 +236,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		digest := sha256.Sum256(record)
 		expected = []mutationrepo.ExpectedOwnerRecord{{Key: key, SHA256: hex.EncodeToString(digest[:]), Binding: binding}}
 	}
-	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerOwnerRecord](t, expected), Selection: chatport.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: chatport.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
+	in := preservedProfileInspectionInput{Profile: recovery.RecoveryProfile(launch.Profile), OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, AccessDigest: sha256.Sum256(access), Mutations: seamConvert[[]recovery.ComputerOwnerRecord](t, expected), Selection: store.PreservedRecoverySelection{OperationID: freshEmptyRecoveryFixtureUUID(t), Current: store.PreservedRecoveryBinding{Scope: scope, ParentRoot: hv.ParentRoot, ChatRoot: hv.ChatRoot}, Next: journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: "fresh-maintenance-generation"}, BuildID: BuildID, HostLifetimeID: "new-maintenance-host", ChildLaunchID: "new-maintenance-child", HandoffDigest: hv.HeadDigest, LifecycleDigest: lv.SnapshotDigest, ResultsDigest: rv.SnapshotDigest}}
 	return in, workspace
 }
 

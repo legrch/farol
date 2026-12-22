@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 )
@@ -17,23 +17,23 @@ const PlanMaxBytes = 256 << 10
 // source lease and returns detached values; edits cannot alter retained hashes.
 type PlanMaterialization struct {
 	owner           *Service
-	items           []port.PlanItem
+	items           []capability.PlanItem
 	input, provider []byte
 	window          budget.Window
-	receipt         port.PlanReceipt
+	receipt         capability.PlanReceipt
 }
 
 // Present reports that the plan is not a typed nil.
 func (m *PlanMaterialization) Present() bool { return m != nil }
 
-func (m *PlanMaterialization) View(ctx context.Context) (port.PlanView, error) {
+func (m *PlanMaterialization) View(ctx context.Context) (capability.PlanView, error) {
 	if m == nil || m.owner == nil || ctx == nil || ctx.Err() != nil {
-		return port.PlanView{}, domaincheckpoint.Invalid
+		return capability.PlanView{}, domaincheckpoint.Invalid
 	}
 	if m.owner.deps.Source.Check(ctx, m.receipt.Source) != nil || ctx.Err() != nil {
-		return port.PlanView{}, budget.Stale
+		return capability.PlanView{}, budget.Stale
 	}
-	return port.PlanView{Items: append([]port.PlanItem{}, m.items...), InputJSON: append([]byte{}, m.input...), ProviderJSON: append([]byte{}, m.provider...), Window: cloneWindow(m.window), Receipt: m.receipt}, nil
+	return capability.PlanView{Items: append([]capability.PlanItem{}, m.items...), InputJSON: append([]byte{}, m.input...), ProviderJSON: append([]byte{}, m.provider...), Window: cloneWindow(m.window), Receipt: m.receipt}, nil
 }
 
 func planIdentifier(s string) bool {
@@ -85,10 +85,10 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 	default:
 		return nil, domaincheckpoint.Invalid
 	}
-	items := make([]port.PlanItem, 0, len(m.Body.Input))
+	items := make([]capability.PlanItem, 0, len(m.Body.Input))
 	wireItems := make([]any, 0, len(m.Body.Input))
 	for _, item := range m.Body.Input {
-		v := port.PlanItem{Kind: item.Type, Role: item.Role, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}
+		v := capability.PlanItem{Kind: item.Type, Role: item.Role, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}
 		switch item.Type {
 		case "message":
 			if len(item.Content) != 1 {
@@ -166,7 +166,7 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 		return nil, domaincheckpoint.Invalid
 	}
 	tokens := max(usage.EstimatedTokens, inputUsage.EstimatedTokens)
-	r := port.PlanReceipt{CheckpointID: p.id, OperationID: p.operation, Source: m.Window.Source, Policy: p.policy, InputHash: inputHash, ProviderHash: providerHash, Usage: usage, InputUsage: inputUsage, EstimatedTokens: uint64(tokens), TokenLimit: uint64(p.policy.Limit.EstimatedTokens - p.policy.Reserve.EstimatedTokens)}
+	r := capability.PlanReceipt{CheckpointID: p.id, OperationID: p.operation, Source: m.Window.Source, Policy: p.policy, InputHash: inputHash, ProviderHash: providerHash, Usage: usage, InputUsage: inputUsage, EstimatedTokens: uint64(tokens), TokenLimit: uint64(p.policy.Limit.EstimatedTokens - p.policy.Reserve.EstimatedTokens)}
 	identity, _ := json.Marshal(r)
 	r.IdentityHash, err = s.deps.Digests.Digest(identity)
 	if err != nil || !budget.Digest(r.IdentityHash) {
@@ -178,4 +178,4 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 	return &MaterializePlanResult{Plan: &PlanMaterialization{owner: s, items: items, input: input, provider: provider, window: cloneWindow(m.Window), receipt: r}}, nil
 }
 
-var _ port.PlanMaterialization = (*PlanMaterialization)(nil)
+var _ capability.PlanMaterialization = (*PlanMaterialization)(nil)

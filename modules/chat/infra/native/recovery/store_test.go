@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	handoffpolicy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -46,16 +46,16 @@ func TestAdaptersHandTheirRulesToTheStore(t *testing.T) {
 	defer cancel()
 	scope := journal.Scope{ProfileID: "p1", BackendGeneration: "g"}
 	binding := handoff.Binding{ProfileID: "p1", BackendGeneration: "g"}
-	for name, open := range map[string]func(port.HandoffRules, recovery.RecoveryProfile, recovery.RecoveryRoot) error{
-		"closed": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+	for name, open := range map[string]func(capability.HandoffRules, recovery.RecoveryProfile, recovery.RecoveryRoot) error{
+		"closed": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			_, err := NewJournals(r).Handoff(ctx, p, c, scope, false)
 			return err
 		},
-		"interrupted": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+		"interrupted": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			_, err := NewJournals(r).Handoff(ctx, p, c, scope, true)
 			return err
 		},
-		"acknowledged": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+		"acknowledged": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			b := binding
 			b.ParentRoot = journal.Root{Device: p.Device, Inode: p.Inode, OwnerUID: c.OwnerUID}
 			b.ChatRoot = journal.Root{Device: c.Device, Inode: c.Inode, OwnerUID: c.OwnerUID}
@@ -63,15 +63,15 @@ func TestAdaptersHandTheirRulesToTheStore(t *testing.T) {
 			_, err := NewJournals(r).Acknowledged(ctx, p, c, b, "handoff")
 			return err
 		},
-		"preserved": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+		"preserved": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			_, err := NewPreservedJournals(r).Handoff(ctx, p, c, scope)
 			return err
 		},
-		"terminated": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+		"terminated": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			_, err := NewTerminatedHandoffs(r).Handoff(ctx, p, c, scope)
 			return err
 		},
-		"store": func(r port.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
+		"store": func(r capability.HandoffRules, p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
 			s, err := NewStores(r).Handoffs(ctx, p, c)
 			if err == nil {
 				err = s.Close()

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
@@ -614,8 +614,8 @@ type nativeReadRetirementJournal struct {
 	retireCalls int
 }
 
-func (j *nativeReadRetirementJournal) OpenFresh(_ context.Context, scope journal.Scope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: scope, Root: j.root}, nil
+func (j *nativeReadRetirementJournal) OpenFresh(_ context.Context, scope journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: scope, Root: j.root}, nil
 }
 
 func (j *nativeReadRetirementJournal) Retire(_ context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
@@ -625,7 +625,7 @@ func (j *nativeReadRetirementJournal) Retire(_ context.Context, write journal.Re
 
 type nativeReadHandoffStore struct {
 	guard     sync.Mutex
-	head      chatport.HandoffHead
+	head      repo.HandoffHead
 	publishes int
 }
 
@@ -638,14 +638,14 @@ func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error)
 	raw, err := json.Marshal(record)
 	return sha256.Sum256(raw), err
 }
-func (s *nativeReadHandoffStore) Load(context.Context) (*chatport.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if s.head.Record == nil {
-		return &chatport.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
 	record := handoff.CopyRecord(*s.head.Record)
-	return &chatport.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
+	return &repo.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
 }
-func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*chatport.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
 	}
@@ -658,13 +658,13 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	}
 	copy := handoff.CopyRecord(record)
 	emptyChain := (s.head.Record == nil || s.head.EmptyRetirementChain) && len(record.Receipt.Write.Turns) == 0
-	s.head = chatport.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
+	s.head = repo.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
 	s.publishes++
 	return s.Load(ctx)
 }
 
 // Prepare is never reached: these fixtures record no terminal.
-func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, handoff.Record) (chatport.HandoffPreparation, error) {
+func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, handoff.Record) (repo.HandoffPreparation, error) {
 	return nil, chathandoff.Refused
 }
 

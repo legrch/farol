@@ -5,7 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
@@ -134,22 +136,22 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 // host-drain fixtures. This is not native/provider/restart qualification.
 type completedBrowser struct{ sends int }
 
-func (*completedBrowser) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (*completedBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	b := browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
 		b.ProviderState, b.ConversationID = browser.ProviderBound, r.Target.ConversationID
 	}
-	return &port.PrepareResponse{Binding: b, Readiness: port.Ready, Saved: saved}, nil
+	return &client.PrepareResponse{Binding: b, Readiness: client.Ready, Saved: saved}, nil
 }
 
 func (*completedBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
 }
 
-func (b *completedBrowser) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (b *completedBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
-	return &port.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: port.Submitted}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
 
 func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
@@ -172,30 +174,30 @@ func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResp
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func (*completedBrowser) Cancel(port.CancelRequest) (*port.CancelResponse, error) {
+func (*completedBrowser) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
 	panic("unexpected cancellation")
 }
 
-func (*completedBrowser) Dispose(port.DisposeRequest) (*port.DisposeResponse, error) {
+func (*completedBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
 	panic("unexpected disposal")
 }
 
 type completedResults struct {
 	root         journal.Root
-	records      map[string]port.RetainRequest
+	records      map[string]store.RetainRequest
 	publications map[string]journal.ResultPublication
 	reads        int
 }
 
-func (s *completedResults) Retain(_ context.Context, r port.RetainRequest) (*port.RetainReceipt, error) {
+func (s *completedResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
 	key := r.Binding.OperationID
 	p := journal.ResultPublication{Version: 1, Root: s.root, StorageRoot: journal.Root{Device: s.root.Device, Inode: s.root.Inode + 1, OwnerUID: s.root.OwnerUID}, Digest: [32]byte{byte(len(s.records) + 1)}, EncodedBytes: 1024}
 	r.Payload = append([]byte(nil), r.Payload...)
 	s.records[key], s.publications[key] = r, p
-	return &port.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
+	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
 }
 
-func (s *completedResults) Read(_ context.Context, r port.ResultRead) (*port.RetainRequest, error) {
+func (s *completedResults) Read(_ context.Context, r store.ResultRead) (*store.RetainRequest, error) {
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
@@ -212,12 +214,12 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	bound := binding()
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
-	results := &completedResults{root: bound.ChatRoot, records: make(map[string]port.RetainRequest), publications: make(map[string]journal.ResultPublication)}
+	results := &completedResults{root: bound.ChatRoot, records: make(map[string]store.RetainRequest), publications: make(map[string]journal.ResultPublication)}
 	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := port.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
+	i := capability.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)

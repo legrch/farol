@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -71,7 +72,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	return r, p, s, h
 }
 
-func successorFixture(p *physicalFixture, origin port.CleanRetirement, next journal.Scope, limits Limits) (*Repository, error) {
+func successorFixture(p *physicalFixture, origin repo.CleanRetirement, next journal.Scope, limits Limits) (*Repository, error) {
 	proof, err := captureProof(context.Background(), origin)
 	if err != nil || p.leased {
 		return nil, failure(Refused, false)
@@ -106,7 +107,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if strings.Contains(string(p.raw), "fixture private prompt") || strings.Contains(string(p.raw), "fixture private answer") {
 		t.Fatal("private body persisted")
 	}
-	if err := old.WithCurrent(context.Background(), func(value *port.CurrentTurn) error {
+	if err := old.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
 		if value != nil {
 			t.Fatal("historical positive current")
 		}
@@ -143,7 +144,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || current == nil {
 		t.Fatal(current, err)
 	}
-	if err := current.WithCurrent(context.Background(), func(value *port.CurrentTurn) error {
+	if err := current.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
 		if value == nil || value.Binding != b {
 			t.Fatal("missing new live admission")
 		}
@@ -193,8 +194,8 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			if _, err := claimFixture(t, p); !errors.Is(err, Refused) {
 				t.Fatal("unknown root bypassed", err)
 			}
-			if err := h.WithCurrent(context.Background(), func(value *port.CurrentTurn) error {
-				if value == nil || value.Persistence != port.UnknownCommit {
+			if err := h.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
+				if value == nil || value.Persistence != capability.UnknownCommit {
 					t.Fatal("unknown became absent/current")
 				}
 				return nil
@@ -353,7 +354,7 @@ func (p invalidOrigin) WithRetirement(ctx context.Context, inspect func(*journal
 func TestCheapReopenOriginValidationNeverCallsNativeIO(t *testing.T) {
 	next := journal.Scope{ProfileID: "profile", BackendGeneration: "next"}
 	root := Root{Path: "deliberately invalid", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}
-	for _, proof := range []port.CleanRetirement{nil, invalidOrigin{"unknown"}, invalidOrigin{"nil"}, invalidOrigin{"twice"}, invalidOrigin{"no-callback"}} {
+	for _, proof := range []repo.CleanRetirement{nil, invalidOrigin{"unknown"}, invalidOrigin{"nil"}, invalidOrigin{"twice"}, invalidOrigin{"no-callback"}} {
 		if r, err := NewAfterRetirement(context.Background(), root, next, Limits{Bytes: 1024, Records: 3}, proof); r != nil || err == nil {
 			t.Fatal("invalid origin reached native constructor", r, err)
 		}
@@ -430,7 +431,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 
 // retired keeps the operation's value shape for the cases and holds its
 // contract: a refusal has no result, anything else has a retirement.
-func retired(s *app.Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *app.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, app.RetireCommand{})
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

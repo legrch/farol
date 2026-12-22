@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	computer "github.com/legrch/farol/modules/computer/contracts/inspection"
 )
@@ -152,7 +152,7 @@ func TestPeerMapsEveryFieldBothWays(t *testing.T) {
 	p := &Peer{computer: f}
 	ctx := context.Background()
 	root := recovery.ComputerRoot{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
-	selection := chatport.ComputerSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := peer.ComputerSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
 	settled := []recovery.ComputerSettledRecord{{Key: "a", SHA256: "b", Binding: peerBinding()}}
 	preserved := []recovery.ComputerPreservedRecord{{Key: "a", SHA256: "b", OutputParent: "parent", Identity: peerBinding().Identity}, {Key: "c", SHA256: "d", Identity: peerBinding().Identity}}
 	owner := []recovery.ComputerOwnerRecord{{Key: "a", SHA256: "b", Binding: peerBinding()}}
@@ -211,7 +211,7 @@ func TestPeerKeepsVisitorsSynchronousAndNested(t *testing.T) {
 	p := &Peer{computer: f}
 	ctx := context.Background()
 	err := p.InspectAccess(ctx, "/computer", recovery.ComputerAccessBinding{}, [32]byte{1}, func(recovery.ComputerAccessInspection) error {
-		return p.InspectSettled(ctx, recovery.ComputerRoot{}, chatport.ComputerSelection{}, nil, func(recovery.ComputerSettledInspection) error {
+		return p.InspectSettled(ctx, recovery.ComputerRoot{}, peer.ComputerSelection{}, nil, func(recovery.ComputerSettledInspection) error {
 			f.events = append(f.events, "visit")
 			return nil
 		})
@@ -227,7 +227,7 @@ func TestPeerKeepsNilAndErrorsUnchanged(t *testing.T) {
 	f := &fakeContract{t: t}
 	p := &Peer{computer: f}
 	ctx := context.Background()
-	root, selection := recovery.ComputerRoot{}, chatport.ComputerSelection{}
+	root, selection := recovery.ComputerRoot{}, peer.ComputerSelection{}
 	_ = p.InspectAccess(ctx, "", recovery.ComputerAccessBinding{}, [32]byte{}, nil)
 	_ = p.InspectSettled(ctx, root, selection, nil, nil)
 	_ = p.InspectInterrupted(ctx, root, selection, nil, nil)
@@ -276,7 +276,7 @@ func peerOtherBinding() recovery.ComputerMutationBinding {
 func TestPeerCopiesDistinctListsAndSelections(t *testing.T) {
 	ctx := context.Background()
 	root := recovery.ComputerRoot{Path: "/computer-2", Device: 21, Inode: 22, OwnerUID: 502}
-	selection := chatport.ComputerSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
+	selection := peer.ComputerSelection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
 	meta := `{"Root":{"Path":"/computer","Device":11,"Inode":12,"OwnerUID":501},"MutationsDevice":13,"MutationsInode":14,"LockDevice":15,"LockInode":16`
 	three := []computer.RetainedRecord{peerRecord(20), peerRecord(21), peerRecord(22)}
 	for _, list := range [][]computer.RetainedRecord{nil, {}, three} {

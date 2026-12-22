@@ -6,7 +6,8 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/stream"
@@ -23,21 +24,21 @@ const OutputBytesLimit = 8192
 // Earlier handles continue to read their own retained result and stream.
 type Conversation struct {
 	owner                  *Service
-	input                  port.ConversationInput
+	input                  capability.ConversationInput
 	target                 conversation.Target
 	providerID             string
 	handle                 *Handle
 	root, previous, latest *Conversation
-	sendAuthorization      port.SendAuthorization
+	sendAuthorization      capability.SendAuthorization
 	retained               *retainedContinuation
 }
 
-var _ port.ConversationOwner = (*Conversation)(nil)
+var _ capability.ConversationOwner = (*Conversation)(nil)
 
 type observationKey struct{}
 
 // CreateConversationCommand is the first turn of a new saved conversation.
-type CreateConversationCommand struct{ Input port.ConversationInput }
+type CreateConversationCommand struct{ Input capability.ConversationInput }
 
 // CreateConversationResult accompanies an error too: a turn that was admitted
 // but not queued stays owned by its caller.
@@ -55,7 +56,7 @@ func (s *Service) CreateConversation(ctx context.Context, cmd CreateConversation
 // FollowConversationCommand is the next turn after a settled one.
 type FollowConversationCommand struct {
 	Previous *Conversation
-	Input    port.ConversationInput
+	Input    capability.ConversationInput
 }
 
 // FollowConversationResult accompanies an error too: a turn that was admitted
@@ -100,18 +101,18 @@ func followSettled(h *Handle, view turn.Snapshot) bool {
 	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == "" && h.unresolvedCallID == ""
 }
 
-func (s *Service) createConversation(ctx context.Context, input port.ConversationInput, target conversation.Target, previous *Conversation, authorization port.SendAuthorization) (*Conversation, error) {
+func (s *Service) createConversation(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
 	return s.createConversationFrom(ctx, input, target, previous, authorization, nil)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input port.ConversationInput, target conversation.Target, previous *Conversation, authorization port.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
+func (s *Service) createConversationFrom(ctx context.Context, input capability.ConversationInput, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *retainedContinuation) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > PromptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, Unavailable
 	}
-	if _, ok := s.deps.Browser.(port.VerifiedBrowser); !ok {
+	if _, ok := s.deps.Browser.(client.VerifiedBrowser); !ok {
 		return nil, Unavailable
 	}
 	if err := retained.current(ctx); err != nil {
@@ -252,7 +253,7 @@ func (c *Conversation) Cancel(ctx context.Context) error {
 
 // WithConversation exposes only content-free live state under the owning gate.
 // Callbacks cannot perform IO/mutation/reentry or mint admission.
-func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.ConversationState) error) error {
+func (c *Conversation) WithConversation(ctx context.Context, inspect func(capability.ConversationState) error) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -269,7 +270,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.C
 	if err != nil {
 		return err
 	}
-	if err := inspect(port.ConversationState{
+	if err := inspect(capability.ConversationState{
 		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
 		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: selectionEvidence(h),
 		HasResult:            view.HasResult,
@@ -284,7 +285,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(port.C
 	}
 	return nil
 }
-func (c *Conversation) Result(ctx context.Context) (*port.ConversationResult, error) {
+func (c *Conversation) Result(ctx context.Context) (*capability.ConversationResult, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -304,7 +305,7 @@ func (c *Conversation) Result(ctx context.Context) (*port.ConversationResult, er
 	if !view.HasResult {
 		return nil, Unsettled
 	}
-	return &port.ConversationResult{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
+	return &capability.ConversationResult{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
 }
 func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if c == nil || c.owner == nil || c.handle == nil {

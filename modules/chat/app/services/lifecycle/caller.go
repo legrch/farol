@@ -9,7 +9,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -35,9 +36,9 @@ const (
 // ComputerCall is deliberately private: output acceptance cannot resolve it.
 type CallerToolCall struct {
 	original        *ComputerCall
-	request         port.BeginCallerToolRequest
+	request         peer.BeginCallerToolRequest
 	phase           callerPhase
-	output          port.CallerOutput
+	output          peer.CallerOutput
 	textOffset      int
 	roundOpened     bool
 	dispatchClaimed bool
@@ -46,14 +47,14 @@ type CallerToolCall struct {
 	deliveryIssued              bool
 }
 
-func cloneCallerFunction(c port.CallerFunctionCall) port.CallerFunctionCall {
+func cloneCallerFunction(c peer.CallerFunctionCall) peer.CallerFunctionCall {
 	if c.Namespace != nil {
 		value := *c.Namespace
 		c.Namespace = &value
 	}
 	return c
 }
-func callerScopeValid(s port.CallerScope) bool {
+func callerScopeValid(s peer.CallerScope) bool {
 	for _, v := range []string{s.SessionID, s.ThreadID, s.TurnID, s.RootTurnID} {
 		if v == "" || !utf8.ValidString(v) || len(utf16.Encode([]rune(v))) > 160 {
 			return false
@@ -61,7 +62,7 @@ func callerScopeValid(s port.CallerScope) bool {
 	}
 	return opaque.Valid(s.Model)
 }
-func callerFunctionEqual(a, b port.CallerFunctionCall) bool {
+func callerFunctionEqual(a, b peer.CallerFunctionCall) bool {
 	if a.ItemID != b.ItemID || a.CallID != b.CallID || a.Name != b.Name || a.Arguments != b.Arguments {
 		return false
 	}
@@ -77,7 +78,7 @@ func callerFunctionEqual(a, b port.CallerFunctionCall) bool {
 	}
 	return an == bn
 }
-func (c *Conversation) BeginCallerTool(ctx context.Context, input port.BeginCallerToolRequest) (*CallerToolCall, error) {
+func (c *Conversation) BeginCallerTool(ctx context.Context, input peer.BeginCallerToolRequest) (*CallerToolCall, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
 		return nil, Invalid
 	}
@@ -102,16 +103,16 @@ func (c *Conversation) BeginCallerTool(ctx context.Context, input port.BeginCall
 	}
 	call := &CallerToolCall{original: &ComputerCall{conversation: c, correlation: input.Context, callID: input.ProducerOperationID}, request: input, phase: callerPending}
 	var frames *stream.Buffer
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		current, err := c.computerContext(before)
 		if err != nil {
-			return port.JournalEntry{}, err
+			return repo.JournalEntry{}, err
 		}
 		if current != input.Context || input.Scope.Model != h.target.Selection.Alias || input.Call.ItemID == current.ReplyID || input.Call.ItemID == "resp-"+h.fixed.OperationID {
-			return port.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, Mismatch
 		}
 		if h.caller != nil || h.unresolvedCallID != "" {
-			return port.JournalEntry{}, Unsettled
+			return repo.JournalEntry{}, Unsettled
 		}
 		frames = h.frames.Clone()
 		call.textOffset = len(h.output.Text())
@@ -120,13 +121,13 @@ func (c *Conversation) BeginCallerTool(ctx context.Context, input port.BeginCall
 			if err == stream.Overflow {
 				s.unknown = true
 			}
-			return port.JournalEntry{}, err
+			return repo.JournalEntry{}, err
 		}
 		// Bounds belong to this candidate and are published with this exact call
 		// only after its original known request-computer commit.
 		call.deliveryFirst, call.deliveryLast = groupBefore+1, frames.Snapshot().LastSequence
 		after, err := q.RequestComputer(before.Binding, input.ProducerOperationID)
-		return port.JournalEntry{Binding: h.fixed, Kind: "request-computer", Before: before, After: after, CallID: input.ProducerOperationID, Closed: h.closed}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "request-computer", Before: before, After: after, CallID: input.ProducerOperationID, Closed: h.closed}, err
 	})
 	if err != nil {
 		return nil, err
@@ -202,7 +203,7 @@ func (call *CallerToolCall) ClaimDispatch(ctx context.Context) error {
 	call.dispatchClaimed = true
 	return nil
 }
-func (call *CallerToolCall) AcceptOutput(ctx context.Context, input port.AcceptCallerOutputRequest) (*port.CallerOutput, error) {
+func (call *CallerToolCall) AcceptOutput(ctx context.Context, input peer.AcceptCallerOutputRequest) (*peer.CallerOutput, error) {
 	if !call.valid() || ctx == nil {
 		return nil, Invalid
 	}
@@ -234,7 +235,7 @@ func (call *CallerToolCall) AcceptOutput(ctx context.Context, input port.AcceptC
 		call.phase, s.unknown = callerUnknown, true
 		return nil, err
 	}
-	call.output = port.CallerOutput{Output: output, SHA256: hash, Bytes: uint64(len(output))}
+	call.output = peer.CallerOutput{Output: output, SHA256: hash, Bytes: uint64(len(output))}
 	call.phase, call.roundOpened, h.frames = callerAccepted, true, frames
 	result := call.output
 	return &result, nil
@@ -242,7 +243,7 @@ func (call *CallerToolCall) AcceptOutput(ctx context.Context, input port.AcceptC
 
 // Only the trusted original parsed-result receipt supplies this edge. Acceptance,
 // reading Events, socket writes and AcknowledgeFrame never call it automatically.
-func (call *CallerToolCall) AcknowledgeReturn(ctx context.Context, ack *port.CallerReturn) error {
+func (call *CallerToolCall) AcknowledgeReturn(ctx context.Context, ack *peer.CallerReturn) error {
 	if !call.valid() || ctx == nil {
 		return Invalid
 	}
@@ -265,7 +266,7 @@ func (call *CallerToolCall) AcknowledgeReturn(ctx context.Context, ack *port.Cal
 	}
 	call.phase = callerReturning // consume before unlocked original journal IO
 	s.deps.Gate.Unlock()
-	err := call.original.AcknowledgeReturn(ctx, &port.ComputerReturn{Context: call.request.Context, CallID: call.request.ProducerOperationID, Returned: true})
+	err := call.original.AcknowledgeReturn(ctx, &peer.ComputerReturn{Context: call.request.Context, CallID: call.request.ProducerOperationID, Returned: true})
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if err != nil {

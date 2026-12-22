@@ -3,7 +3,8 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -16,15 +17,15 @@ import (
 // Stores creates the fresh Chat owners of a prepared recovery, returning the
 // stores' errors unchanged. Rules are the handoff store's canonical record
 // rules.
-type Stores struct{ rules port.HandoffRules }
+type Stores struct{ rules capability.HandoffRules }
 
 // NewStores binds the record rules, so no composition can omit them.
-func NewStores(rules port.HandoffRules) Stores { return Stores{rules: rules} }
+func NewStores(rules capability.HandoffRules) Stores { return Stores{rules: rules} }
 
-var _ port.RecoveryStores = Stores{}
+var _ repo.RecoveryStores = Stores{}
 
 // Journal creates the new Chat's lifecycle journal.
-func (Stores) Journal(ctx context.Context, chat recovery.RecoveryRoot) (port.RecoveryJournal, error) {
+func (Stores) Journal(ctx context.Context, chat recovery.RecoveryRoot) (repo.RecoveryJournal, error) {
 	journal, err := lifecyclerepo.New(ctx, lifecycleRoot(chat), limits)
 	if err != nil {
 		return nil, err
@@ -42,7 +43,7 @@ func (Stores) Results(ctx context.Context, chat recovery.RecoveryRoot, scope jou
 }
 
 // Handoffs opens the new Chat's handoff store.
-func (s Stores) Handoffs(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot) (port.RecoveryHandoffStore, error) {
+func (s Stores) Handoffs(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot) (repo.RecoveryHandoffStore, error) {
 	repo, err := handoffrepo.New(ctx, handoffRoots(p, chat, s.rules))
 	if err != nil {
 		return nil, err

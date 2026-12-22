@@ -9,7 +9,8 @@ import (
 	"math"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	ms "github.com/legrch/farol/modules/chat/domain/selection"
@@ -20,7 +21,7 @@ import (
 // Capture contains actual producer values. The estimate must have been captured
 // for this exact input by its qualified estimator owner, not inferred from text.
 type Capture struct {
-	Plan                              port.PlanMaterialization
+	Plan                              capability.PlanMaterialization
 	Binding                           inference.Binding
 	Resolved                          ms.Resolved
 	Estimate                          ms.CapturedEstimate
@@ -33,7 +34,7 @@ type Capture struct {
 // identities independently of provider text and all reservations stay explicit.
 type Reference struct {
 	Binding                           inference.Binding
-	Receipt                           port.PlanReceipt
+	Receipt                           capability.PlanReceipt
 	Window                            cb.Window
 	Model                             ms.Pin
 	Estimate                          ms.EstimateSnapshot
@@ -69,7 +70,7 @@ func (p *Prepared) Reference() Reference {
 // Prepare validates exact original producer identity, wire bytes and budgets
 // before any inference ledger reservation, credentials or HTTP. The concrete
 // transport's one builder proves byte equality; no duplicate wire builder exists.
-func Prepare(ctx context.Context, c Capture, digester port.IntentDigester) (*Prepared, error) {
+func Prepare(ctx context.Context, c Capture, digester client.IntentDigester) (*Prepared, error) {
 	if ctx == nil || ctx.Err() != nil || c.Plan == nil || !c.Plan.Present() || digester == nil {
 		return nil, inference.Invalid
 	}

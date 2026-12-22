@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -18,17 +18,17 @@ import (
 
 const observeUnconfirmed = "PRESERVED_PROFILE_OBSERVATION_UNCONFIRMED\n"
 
-var observedSelection = port.PreservedRecoverySelection{OperationID: "operation", BuildID: build, HandoffDigest: [32]byte{1}}
+var observedSelection = store.PreservedRecoverySelection{OperationID: "operation", BuildID: build, HandoffDigest: [32]byte{1}}
 
 // inspection is one observation or discovery; visit is what the service
 // does with the visitor, and the service fails with err after it.
 type inspection struct {
-	visit func(func(port.PreservedRecoveryInspection) error) error
+	visit func(func(store.PreservedRecoveryInspection) error) error
 	err   error
 }
 
-func (i inspection) dependencies(t *testing.T, now time.Time, read, write *time.Time, calls *int, input *port.PreservedRecoveryInput) Dependencies {
-	run := func(ctx context.Context, in port.PreservedRecoveryInput, visit func(port.PreservedRecoveryInspection) error) error {
+func (i inspection) dependencies(t *testing.T, now time.Time, read, write *time.Time, calls *int, input *store.PreservedRecoveryInput) Dependencies {
+	run := func(ctx context.Context, in store.PreservedRecoveryInput, visit func(store.PreservedRecoveryInspection) error) error {
 		*calls++
 		*input = in
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(Timeout)) || !read.Equal(deadline) || !write.Equal(deadline) {
@@ -66,21 +66,21 @@ var inspectionEntries = []struct {
 	run  func(Dependencies, []string, io.Reader, io.Writer, io.Writer) int
 }{{"observe", RunObserve}, {"discover", RunDiscover}}
 
-func runInspection(t *testing.T, entry func(Dependencies, []string, io.Reader, io.Writer, io.Writer) int, i inspection, stdin string, out *stream) (int, string, int, port.PreservedRecoveryInput) {
+func runInspection(t *testing.T, entry func(Dependencies, []string, io.Reader, io.Writer, io.Writer) int, i inspection, stdin string, out *stream) (int, string, int, store.PreservedRecoveryInput) {
 	t.Helper()
 	var read, write time.Time
 	in := &stream{Buffer: bytes.NewBufferString(stdin), read: &read, write: &write}
 	out.read, out.write = &read, &write
 	calls := 0
-	var input port.PreservedRecoveryInput
+	var input store.PreservedRecoveryInput
 	var diagnostics bytes.Buffer
 	code := entry(i.dependencies(t, time.Now(), &read, &write, &calls, &input), flags(devRoot), in, out, &diagnostics)
 	return code, diagnostics.String(), calls, input
 }
 
-func visitWith(selection port.PreservedRecoverySelection) func(func(port.PreservedRecoveryInspection) error) error {
-	return func(visit func(port.PreservedRecoveryInspection) error) error {
-		return visit(port.PreservedRecoveryInspection{Plan: port.PreservedRecoveryPlan{Selection: selection}})
+func visitWith(selection store.PreservedRecoverySelection) func(func(store.PreservedRecoveryInspection) error) error {
+	return func(visit func(store.PreservedRecoveryInspection) error) error {
+		return visit(store.PreservedRecoveryInspection{Plan: store.PreservedRecoveryPlan{Selection: selection}})
 	}
 }
 
@@ -108,7 +108,7 @@ func TestInspectionRefusesWithTheDiagnosticAndNoLine(t *testing.T) {
 			"refused":              {inspection{err: handoff.Refused}, &stream{Buffer: &bytes.Buffer{}}},
 			"refused after visit":  {inspection{visit: visitWith(observedSelection), err: handoff.Refused}, &stream{Buffer: &bytes.Buffer{}}},
 			"visitor never called": {inspection{}, &stream{Buffer: &bytes.Buffer{}}},
-			"visitor error":        {inspection{visit: func(func(port.PreservedRecoveryInspection) error) error { return errors.New("closed") }}, &stream{Buffer: &bytes.Buffer{}}},
+			"visitor error":        {inspection{visit: func(func(store.PreservedRecoveryInspection) error) error { return errors.New("closed") }}, &stream{Buffer: &bytes.Buffer{}}},
 			"write failure":        {inspection{visit: visitWith(observedSelection)}, &stream{Buffer: &bytes.Buffer{}, fail: 1}},
 		} {
 			code, diagnostics, _, _ := runInspection(t, entry.run, c.i, "{}\n", c.out)
@@ -120,7 +120,7 @@ func TestInspectionRefusesWithTheDiagnosticAndNoLine(t *testing.T) {
 		var read, write time.Time
 		short.read, short.write = &read, &write
 		calls := 0
-		var input port.PreservedRecoveryInput
+		var input store.PreservedRecoveryInput
 		var diagnostics bytes.Buffer
 		d := inspection{visit: visitWith(observedSelection)}.dependencies(t, time.Now(), &read, &write, &calls, &input)
 		if code := entry.run(d, flags(devRoot), &stream{Buffer: bytes.NewBufferString("{}\n"), read: &read, write: &write}, short, &diagnostics); code != 1 || diagnostics.String() != observeUnconfirmed {

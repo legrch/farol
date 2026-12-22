@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -16,8 +17,8 @@ import (
 // and the record incomplete, until it returns.
 type RecordCommand struct {
 	Profile     recovery.RecoveryProfile
-	Observation port.TerminalObservation
-	Acknowledge func(port.RecoveryAcknowledgement) error
+	Observation capability.TerminalObservation
+	Acknowledge func(storeport.RecoveryAcknowledgement) error
 }
 
 // RecordResult reports a durable terminal record whose reply the host
@@ -92,7 +93,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	if cmd.Acknowledge == nil {
 		err = handoff.Invalid
 	} else {
-		err = cmd.Acknowledge(port.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+		err = cmd.Acknowledge(storeport.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
 	}
 	if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
 		err = errors.Join(err, context.DeadlineExceeded)

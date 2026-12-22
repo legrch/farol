@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -15,7 +15,7 @@ import (
 // authorization captures the account consent of a new conversation as the Send
 // guard of the Chat contract. The identifiers and the binding must already have
 // their wire form; the consent itself belongs to the application.
-func authorization(consent capability.ConversationConsent, account *chatport.ApprovedAccount, original conversation.Binding, selectedAccount string, model capability.CapturedModel) (conversation.SendAuthorization, error) {
+func authorization(consent capability.ConversationConsent, account *client.ApprovedAccount, original conversation.Binding, selectedAccount string, model capability.CapturedModel) (conversation.SendAuthorization, error) {
 	if account == nil || !desktop.ValidID(account.ApprovalID) || !desktop.ValidID(selectedAccount) || desktop.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
 		return nil, errors.New("chat_account_authorization_invalid")
 	}

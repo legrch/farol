@@ -11,7 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -24,7 +25,7 @@ import (
 type memoryStore struct {
 	guard  sync.Mutex
 	fenced bool
-	head   port.HandoffHead
+	head   repo.HandoffHead
 	fault  string
 	calls  int
 	// finalized counts completions of prepared steps.
@@ -32,7 +33,7 @@ type memoryStore struct {
 	inside    *bool
 }
 
-func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
+func (m *memoryStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -40,12 +41,12 @@ func (m *memoryStore) Load(context.Context) (*port.HandoffHead, error) {
 		return nil, Unknown
 	}
 	if m.head.Record == nil {
-		return &port.HandoffHead{}, nil
+		return &repo.HandoffHead{}, nil
 	}
 	r := handoff.CopyRecord(*m.head.Record)
-	return &port.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
+	return &repo.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
-func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*port.HandoffHead, error) {
+func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*repo.HandoffHead, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -60,25 +61,25 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.
 }
 
 // commit makes r the head and answers with the configured reply fault.
-func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*port.HandoffHead, error) {
+func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*repo.HandoffHead, error) {
 	digest, _ := Digest(r)
 	r = handoff.CopyRecord(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	m.head = port.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
+	m.head = repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
 	switch m.fault {
 	case "error":
 		return nil, errors.New("lost publication")
 	case "nil":
 		return nil, nil
 	case "digest":
-		return &port.HandoffHead{Record: &r, Digest: [32]byte{}}, nil
+		return &repo.HandoffHead{Record: &r, Digest: [32]byte{}}, nil
 	case "crossed-digest":
-		return &port.HandoffHead{Record: &r, Digest: [32]byte{5}}, nil
+		return &repo.HandoffHead{Record: &r, Digest: [32]byte{5}}, nil
 	case "record":
 		r.Origin = ""
-		return &port.HandoffHead{Record: &r, Digest: digest}, nil
+		return &repo.HandoffHead{Record: &r, Digest: digest}, nil
 	case "prefix":
-		return &port.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
+		return &repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
 	case "cancel":
 		if cancel, ok := ctx.Value(cancelKey{}).(context.CancelFunc); ok {
 			cancel()
@@ -89,7 +90,7 @@ func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*port.Hando
 
 // Prepare holds the Terminated step back until Finalize publishes it; the
 // "prepare-" faults are its own reply, the others that of Finalize.
-func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.Record) (port.HandoffPreparation, error) {
+func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.Record) (repo.HandoffPreparation, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -120,7 +121,7 @@ type memoryStep struct {
 	record   handoff.Record
 }
 
-func (p *memoryStep) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+func (p *memoryStep) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
 	p.store.finalized++
 	if p.expected != p.store.head.Digest {
 		return nil, Refused
@@ -394,7 +395,7 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 			s, _ := New(m)
 			b := binding()
 			r := receipt(b)
-			var o port.CleanRetirement
+			var o repo.CleanRetirement
 			switch name {
 			case "nil-origin":
 			case "nil-turns":
@@ -587,10 +588,10 @@ func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
 type liveJournal struct{ root journal.Root }
 
-func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*port.JournalHead, error) {
-	return &port.JournalHead{Root: j.root, Scope: s}, nil
+func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Root: j.root, Scope: s}, nil
 }
-func (j liveJournal) Commit(context.Context, port.JournalWrite) (*port.JournalReceipt, error) {
+func (j liveJournal) Commit(context.Context, repo.JournalWrite) (*repo.JournalReceipt, error) {
 	return nil, errors.New("unused")
 }
 func (j liveJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
@@ -600,11 +601,11 @@ func (j liveJournal) Retire(_ context.Context, w journal.RetirementWrite) (*jour
 // Deterministic exact-reply journal, without native durability qualification.
 type withdrawalJournal struct {
 	liveJournal
-	writes       []port.JournalWrite
+	writes       []repo.JournalWrite
 	failRevision uint64
 }
 
-func (j *withdrawalJournal) Commit(_ context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *withdrawalJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != uint64(len(j.writes)) || w.Revision != w.PreviousRevision+1 {
 		return nil, errors.New("crossed fixture revision")
 	}
@@ -612,7 +613,7 @@ func (j *withdrawalJournal) Commit(_ context.Context, w port.JournalWrite) (*por
 	if w.Revision == j.failRevision {
 		return nil, errors.New("lost fixture reply")
 	}
-	return &port.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
@@ -650,7 +651,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 				} else if err := withdrawOn(actual, ctx, h); err != nil {
 					t.Fatal(err)
 				}
-				if err := h.WithCurrent(ctx, func(c *port.CurrentTurn) error {
+				if err := h.WithCurrent(ctx, func(c *capability.CurrentTurn) error {
 					if c != nil {
 						t.Fatal("closed read remained current")
 					}
@@ -1222,7 +1223,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*bro
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -1230,7 +1231,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input port.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -1246,7 +1247,7 @@ func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) 
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *Service, ctx context.Context, binding handoff.Binding, id string, origin port.CleanRetirement) (*handoff.Publication, error) {
+func captured(s *Service, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -1268,7 +1269,7 @@ func acked(s *Service, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	return out.Digest, nil
 }
 
-func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (port.HandoffPreparation, error) {
+func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (repo.HandoffPreparation, error) {
 	out, err := s.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
@@ -1288,7 +1289,7 @@ func consumeOnce(s *Service, ctx context.Context, publication handoff.Publicatio
 }
 
 // retired keeps the retirement operation's value shape for the cases.
-func retired(s *lifecycle.Service, ctx context.Context) (port.CleanRetirement, error) {
+func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
 	if err != nil {
 		return nil, err

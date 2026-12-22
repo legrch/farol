@@ -5,12 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
-func preparedInput() port.PreparedEmptyInput {
+func preparedInput() store.PreparedEmptyInput {
 	in := input()
 	in.Interrupted = nil
 	in.AccessDigest = [32]byte{1}
@@ -19,14 +21,14 @@ func preparedInput() port.PreparedEmptyInput {
 	s.HeadDigest, s.LifecycleDigest = [32]byte{2}, [32]byte{3}
 	s.Current.BackendGeneration, s.Current.BuildID, s.Current.HostLifetimeID, s.Current.ChildLaunchID = "current", "build0", "host1", "child1"
 	s.HostLifetimeID, s.ChildLaunchID = "host2", "child2"
-	return port.PreparedEmptyInput{Original: in, PendingSHA: [32]byte{4}, OriginalSteps: 1}
+	return store.PreparedEmptyInput{Original: in, PendingSHA: [32]byte{4}, OriginalSteps: 1}
 }
 
 type profiles struct{ valid bool }
 
 func (p profiles) Valid(recovery.RecoveryProfile) bool { return p.valid }
 func (profiles) ValidPath(string) bool                 { return true }
-func (profiles) Qualify(recovery.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+func (profiles) Qualify(recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
 	return nil, errors.New("not qualified here")
 }
 
@@ -38,26 +40,26 @@ func TestValidPrepared(t *testing.T) {
 	if ValidPrepared(preparedInput(), validID, profiles{false}) {
 		t.Fatal("invalid profile accepted")
 	}
-	for name, edit := range map[string]func(*port.PreparedEmptyInput){
-		"operation":         func(in *port.PreparedEmptyInput) { in.Original.Selection.OperationID = "not-a-uuid" },
-		"owner":             func(in *port.PreparedEmptyInput) { in.Original.OwnerID = "" },
-		"current build":     func(in *port.PreparedEmptyInput) { in.Original.Selection.Current.BuildID = "" },
-		"pending":           func(in *port.PreparedEmptyInput) { in.PendingSHA = [32]byte{} },
-		"no steps":          func(in *port.PreparedEmptyInput) { in.OriginalSteps = 0 },
-		"too many steps":    func(in *port.PreparedEmptyInput) { in.OriginalSteps = 1025 },
-		"one mutation":      func(in *port.PreparedEmptyInput) { in.Original.Mutations = in.Original.Mutations[:1] },
-		"access":            func(in *port.PreparedEmptyInput) { in.Original.AccessDigest = [32]byte{} },
-		"head":              func(in *port.PreparedEmptyInput) { in.Original.Selection.HeadDigest = [32]byte{} },
-		"lifecycle":         func(in *port.PreparedEmptyInput) { in.Original.Selection.LifecycleDigest = [32]byte{} },
-		"other profile":     func(in *port.PreparedEmptyInput) { in.Original.Selection.Current.ProfileID = "p2" },
-		"other parent":      func(in *port.PreparedEmptyInput) { in.Original.Selection.Current.ParentRoot.Inode = 9 },
-		"other device":      func(in *port.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.Device = 9 },
-		"chat is parent":    func(in *port.PreparedEmptyInput) { s := &in.Original.Selection.Current; s.ChatRoot = s.ParentRoot },
-		"other owner":       func(in *port.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.OwnerUID = 0 },
-		"next profile":      func(in *port.PreparedEmptyInput) { in.Original.Selection.Next.ProfileID = "p2" },
-		"same generation":   func(in *port.PreparedEmptyInput) { in.Original.Selection.Next.BackendGeneration = "current" },
-		"same host":         func(in *port.PreparedEmptyInput) { in.Original.Selection.HostLifetimeID = "host1" },
-		"same child launch": func(in *port.PreparedEmptyInput) { in.Original.Selection.ChildLaunchID = "child1" },
+	for name, edit := range map[string]func(*store.PreparedEmptyInput){
+		"operation":         func(in *store.PreparedEmptyInput) { in.Original.Selection.OperationID = "not-a-uuid" },
+		"owner":             func(in *store.PreparedEmptyInput) { in.Original.OwnerID = "" },
+		"current build":     func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.BuildID = "" },
+		"pending":           func(in *store.PreparedEmptyInput) { in.PendingSHA = [32]byte{} },
+		"no steps":          func(in *store.PreparedEmptyInput) { in.OriginalSteps = 0 },
+		"too many steps":    func(in *store.PreparedEmptyInput) { in.OriginalSteps = 1025 },
+		"one mutation":      func(in *store.PreparedEmptyInput) { in.Original.Mutations = in.Original.Mutations[:1] },
+		"access":            func(in *store.PreparedEmptyInput) { in.Original.AccessDigest = [32]byte{} },
+		"head":              func(in *store.PreparedEmptyInput) { in.Original.Selection.HeadDigest = [32]byte{} },
+		"lifecycle":         func(in *store.PreparedEmptyInput) { in.Original.Selection.LifecycleDigest = [32]byte{} },
+		"other profile":     func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ProfileID = "p2" },
+		"other parent":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ParentRoot.Inode = 9 },
+		"other device":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.Device = 9 },
+		"chat is parent":    func(in *store.PreparedEmptyInput) { s := &in.Original.Selection.Current; s.ChatRoot = s.ParentRoot },
+		"other owner":       func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.OwnerUID = 0 },
+		"next profile":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Next.ProfileID = "p2" },
+		"same generation":   func(in *store.PreparedEmptyInput) { in.Original.Selection.Next.BackendGeneration = "current" },
+		"same host":         func(in *store.PreparedEmptyInput) { in.Original.Selection.HostLifetimeID = "host1" },
+		"same child launch": func(in *store.PreparedEmptyInput) { in.Original.Selection.ChildLaunchID = "child1" },
 	} {
 		in := preparedInput()
 		edit(&in)
@@ -75,11 +77,11 @@ func TestInspectPreparedRefusesBeforeAnyEffect(t *testing.T) {
 	bad.OriginalSteps = 0
 	for name, c := range map[string]struct {
 		ctx   context.Context
-		in    port.PreparedEmptyInput
-		visit func(port.PreparedEmptyInspection) error
+		in    store.PreparedEmptyInput
+		visit func(store.PreparedEmptyInspection) error
 	}{
-		"cancelled": {cancelled, preparedInput(), func(port.PreparedEmptyInspection) error { return nil }},
-		"invalid":   {context.Background(), bad, func(port.PreparedEmptyInspection) error { return nil }},
+		"cancelled": {cancelled, preparedInput(), func(store.PreparedEmptyInspection) error { return nil }},
+		"invalid":   {context.Background(), bad, func(store.PreparedEmptyInspection) error { return nil }},
 		"no visit":  {context.Background(), preparedInput(), nil},
 	} {
 		if result, err := h.service().InspectPrepared(c.ctx, InspectPreparedCommand{Input: c.in, Visit: c.visit}); err != handoff.Refused || result != nil {
@@ -93,7 +95,7 @@ func TestInspectPreparedRefusesBeforeAnyEffect(t *testing.T) {
 // the release order are the command's.
 func TestInspectPreparedHoldsEveryClaimThroughTheFirstRecheck(t *testing.T) {
 	h := &harness{prepared: true}
-	result, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(port.PreparedEmptyInspection) error { t.Fatal("visited"); return nil }})
+	result, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(store.PreparedEmptyInspection) error { t.Fatal("visited"); return nil }})
 	if result != nil || !errors.Is(err, handoff.Refused) {
 		t.Fatalf("InspectPrepared = %v, %v", result, err)
 	}
@@ -104,7 +106,7 @@ func TestInspectPreparedHoldsEveryClaimThroughTheFirstRecheck(t *testing.T) {
 
 func TestInspectPreparedRefusesTheOriginalChat(t *testing.T) {
 	h := &harness{}
-	_, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(port.PreparedEmptyInspection) error { return nil }})
+	_, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(store.PreparedEmptyInspection) error { return nil }})
 	if !errors.Is(err, handoff.Refused) {
 		t.Fatal(err)
 	}
@@ -113,27 +115,27 @@ func TestInspectPreparedRefusesTheOriginalChat(t *testing.T) {
 
 func TestPreparedObservationRefusesAMissingHeadOrSnapshot(t *testing.T) {
 	in := preparedInput()
-	if v, err := PreparedObservation(in, newChatRoot, nil, &port.RecoveryLifecycleInspection{}, port.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (port.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, newChatRoot, nil, &repo.RecoveryLifecycleInspection{}, repo.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (store.PreparedEmptyInspection{}) {
 		t.Fatalf("missing head = %+v, %v", v, err)
 	}
-	if v, err := PreparedObservation(in, chatRoot, &port.HandoffHead{}, nil, port.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (port.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, chatRoot, &repo.HandoffHead{}, nil, repo.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (store.PreparedEmptyInspection{}) {
 		t.Fatalf("original chat = %+v, %v", v, err)
 	}
 }
 
 func TestSameFilesIsDeepEqual(t *testing.T) {
-	a := map[string]port.RecoveryFile{"x": {Inode: 1}}
+	a := map[string]store.RecoveryFile{"x": {Inode: 1}}
 	for name, c := range map[string]struct {
-		a, b map[string]port.RecoveryFile
+		a, b map[string]store.RecoveryFile
 		want bool
 	}{
-		"same":        {a, map[string]port.RecoveryFile{"x": {Inode: 1}}, true},
-		"both empty":  {map[string]port.RecoveryFile{}, map[string]port.RecoveryFile{}, true},
+		"same":        {a, map[string]store.RecoveryFile{"x": {Inode: 1}}, true},
+		"both empty":  {map[string]store.RecoveryFile{}, map[string]store.RecoveryFile{}, true},
 		"both nil":    {nil, nil, true},
-		"nil, empty":  {nil, map[string]port.RecoveryFile{}, false},
-		"other entry": {a, map[string]port.RecoveryFile{"x": {Inode: 2}}, false},
-		"other name":  {a, map[string]port.RecoveryFile{"y": {Inode: 1}}, false},
-		"extra":       {a, map[string]port.RecoveryFile{"x": {Inode: 1}, "y": {}}, false},
+		"nil, empty":  {nil, map[string]store.RecoveryFile{}, false},
+		"other entry": {a, map[string]store.RecoveryFile{"x": {Inode: 2}}, false},
+		"other name":  {a, map[string]store.RecoveryFile{"y": {Inode: 1}}, false},
+		"extra":       {a, map[string]store.RecoveryFile{"x": {Inode: 1}, "y": {}}, false},
 	} {
 		if got := sameFiles(c.a, c.b); got != c.want {
 			t.Errorf("%s: sameFiles = %v", name, got)

@@ -15,7 +15,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -26,11 +27,11 @@ import (
 
 // retiredCopyRuntime opens a normal owner whose profile holds one retired,
 // unconfirmed stored reply that an earlier, closed writer retained.
-func retiredCopyRuntime(t *testing.T) (NativeLaunch, *NativeRuntime, chatport.RetainRequest) {
+func retiredCopyRuntime(t *testing.T) (NativeLaunch, *NativeRuntime, store.RetainRequest) {
 	t.Helper()
 	launch, current := retirementStorageFixture(t, true)
 	oldLaunch, old := retirementStorageFixture(t, true)
-	q := chatport.RetainRequest{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
+	q := store.RetainRequest{Binding: turn.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
 	if _, err := old.results.Retain(context.Background(), q); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func archiveSnapshot(t *testing.T, root string) map[string]string {
 // and before it returns to the Chat service, so the reader can be closed in
 // that window.
 type pausedStore struct {
-	inner           chatport.StoredReplyArchive
+	inner           store.StoredReplyArchive
 	reached, resume chan struct{}
 }
 
@@ -164,14 +165,14 @@ func (s *pausedStore) hold() {
 	close(s.reached)
 	<-s.resume
 }
-func (s *pausedStore) ListStoredReplies(ctx context.Context, q chatport.ArchiveListSelection) (*chatport.ArchivePage, error) {
+func (s *pausedStore) ListStoredReplies(ctx context.Context, q store.ArchiveListSelection) (*store.ArchivePage, error) {
 	page, err := s.inner.ListStoredReplies(ctx, q)
 	if err == nil {
 		s.hold()
 	}
 	return page, err
 }
-func (s *pausedStore) ReadStoredReply(ctx context.Context, q chatport.ArchiveReadSelection) (*chatport.ArchivedReply, error) {
+func (s *pausedStore) ReadStoredReply(ctx context.Context, q store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	reply, err := s.inner.ReadStoredReply(ctx, q)
 	if err == nil {
 		s.hold()
@@ -199,10 +200,10 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			entry := page.Entries[0]
 			// The real authority and the real retired store of this reader,
 			// composed as boot/chat.go composes them, with a pause after I/O.
-			var scope chatport.HistoryReadScope
+			var scope capability.HistoryReadScope
 			lease, err := current.historyAuthority.AdmitHistoryRead(context.Background())
 			if err == nil {
-				err = lease.WithCurrent(context.Background(), func(s chatport.HistoryReadScope) error { scope = s; return nil })
+				err = lease.WithCurrent(context.Background(), func(s capability.HistoryReadScope) error { scope = s; return nil })
 			}
 			if err != nil {
 				t.Fatal(err)

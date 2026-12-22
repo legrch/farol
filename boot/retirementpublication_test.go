@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -235,7 +235,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 // malformed request or one without an operation identity claims nothing.
 func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
 	freezes := 0
-	runtime := &NativeRuntime{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (chatport.CleanRetirement, error) {
+	runtime := &NativeRuntime{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (repo.CleanRetirement, error) {
 		freezes++
 		return nil, errors.New("controlled unfrozen owner")
 	}})}
@@ -320,7 +320,7 @@ type lostHandoffStore struct {
 	fences int
 }
 
-func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*chatport.HandoffHead, error) {
+func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
 	if _, err := s.nativeReadHandoffStore.Publish(ctx, expected, record); err != nil {
 		return nil, err
 	}

@@ -3,7 +3,8 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
@@ -11,14 +12,14 @@ import (
 // lease. It holds no payload, result store, admission or execution capability.
 type historyPredecessor struct {
 	origin HistoryOrigin
-	lease  port.HistoryReadLease
-	view   port.HistoryPredecessorView
+	lease  capability.HistoryReadLease
+	view   capability.HistoryPredecessorView
 }
 
 // Predecessor mints a read witness for the exact latest completed retained
 // owner/CID pair. Selection and durable verification share one original lease;
 // public Latest/Read calls would independently admit and cannot build this proof.
-func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) (port.HistoryPredecessor, error) {
+func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) (capability.HistoryPredecessor, error) {
 	if !opaque.Valid(conversationID) {
 		return nil, Invalid
 	}
@@ -32,7 +33,7 @@ func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) 
 	s := r.origin.owner
 	s.guard.Lock()
 	err = r.currentLocked(ctx, lease, scope)
-	var match *port.HistoryMatch
+	var match *repo.HistoryMatch
 	if err == nil {
 		match, err = r.store.HistoryTail(ctx, r.origin.anchor, scope.OwnerID, conversationID)
 	}
@@ -51,7 +52,7 @@ func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) 
 		return nil, err
 	}
 	c := retained.Conversation
-	p := &historyPredecessor{origin: *r.origin, lease: lease, view: port.HistoryPredecessorView{
+	p := &historyPredecessor{origin: *r.origin, lease: lease, view: capability.HistoryPredecessorView{
 		Binding: retained.Binding, ResultID: retained.Result.ID,
 		ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID,
 		Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, CurrentScope: scope,
@@ -62,7 +63,7 @@ func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) 
 	return p, nil
 }
 
-func (p *historyPredecessor) WithCurrent(ctx context.Context, inspect func(port.HistoryPredecessorView) error) error {
+func (p *historyPredecessor) WithCurrent(ctx context.Context, inspect func(capability.HistoryPredecessorView) error) error {
 	if p == nil || ctx == nil || inspect == nil || p.lease == nil || p.origin.owner == nil || p.origin.owner.guard == nil || p.origin.anchor.HeadDigest == ([32]byte{}) {
 		return Invalid
 	}
@@ -78,7 +79,7 @@ func (p *historyPredecessor) WithCurrent(ctx context.Context, inspect func(port.
 	calls := 0
 	inspections := 0
 	var callbackErr error
-	err := p.lease.WithCurrent(ctx, func(scope port.HistoryReadScope) error {
+	err := p.lease.WithCurrent(ctx, func(scope capability.HistoryReadScope) error {
 		calls++
 		if calls != 1 || scope != p.view.CurrentScope || ctx.Err() != nil {
 			callbackErr = Refused
@@ -106,4 +107,4 @@ func (p *historyPredecessor) WithCurrent(ctx context.Context, inspect func(port.
 	return callbackErr
 }
 
-var _ port.HistoryPredecessor = (*historyPredecessor)(nil)
+var _ capability.HistoryPredecessor = (*historyPredecessor)(nil)

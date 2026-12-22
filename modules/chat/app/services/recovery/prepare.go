@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 )
@@ -15,13 +15,13 @@ import (
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PrepareCommand struct {
-	Input port.EmptyRecoveryInput
+	Input store.EmptyRecoveryInput
 	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
 // PrepareResult is the durable acknowledgement of the new handoff.
 type PrepareResult struct {
-	Acknowledgement port.RecoveryAcknowledgement
+	Acknowledgement store.RecoveryAcknowledgement
 }
 
 // Prepare is trusted closed maintenance, never a runtime method. The
@@ -35,15 +35,15 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, handoff.Invalid
 	}
 	in := cmd.Input
-	var ack port.RecoveryAcknowledgement
+	var ack store.RecoveryAcknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
-	err := s.withClaims(ctx, in, func(v port.EmptyRecoveryInspection, held *claims) (resultErr error) {
+	err := s.withClaims(ctx, in, func(v store.EmptyRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr }()
 		if held.preserved != nil {
 			return fmt.Errorf("empty recovery preservation: %w", handoff.Refused)
 		}
-		preserved, err := s.deps.Archive.Preserve(ctx, in, v, port.RecoveryRechecks{Handoff: held.h.Verify, Lifecycle: held.l.Verify, Results: held.r.Verify})
+		preserved, err := s.deps.Archive.Preserve(ctx, in, v, store.RecoveryRechecks{Handoff: held.h.Verify, Lifecycle: held.l.Verify, Results: held.r.Verify})
 		if err != nil {
 			return fmt.Errorf("empty recovery preservation: %w", err)
 		}
@@ -99,7 +99,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		if err != nil {
 			return err
 		}
-		ack = port.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
+		ack = store.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
 		return nil
 	})
 	if err != nil {

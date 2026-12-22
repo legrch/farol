@@ -4,14 +4,14 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 )
 
 // ObserveQuery selects one observation of a known scope; its digests are zero
 // and the observation supplies them.
 type ObserveQuery struct {
-	Input port.PreservedRecoveryInput
-	Visit func(port.PreservedRecoveryInspection) error
+	Input store.PreservedRecoveryInput
+	Visit func(store.PreservedRecoveryInspection) error
 }
 
 // ObserveResult reports a completed observation; it went to Visit.
@@ -27,9 +27,9 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	return &ObserveResult{}, nil
 }
 
-func (s *Service) observe(ctx context.Context, in port.PreservedRecoveryInput, visit func(port.PreservedRecoveryInspection) error) error {
+func (s *Service) observe(ctx context.Context, in store.PreservedRecoveryInput, visit func(store.PreservedRecoveryInspection) error) error {
 	if visit == nil || in.Selection.HandoffDigest != ([32]byte{}) || in.Selection.LifecycleDigest != ([32]byte{}) || in.Selection.ResultsDigest != ([32]byte{}) {
 		return archive.Refused
 	}
-	return s.retain(ctx, in, true, func(v port.PreservedRecoveryInspection, _ *claims) error { return visit(v) })
+	return s.retain(ctx, in, true, func(v store.PreservedRecoveryInspection, _ *claims) error { return visit(v) })
 }

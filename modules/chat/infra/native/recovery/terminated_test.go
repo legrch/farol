@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	handoffpolicy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -14,11 +14,11 @@ import (
 )
 
 func TestTerminatedObservationKeepsEveryJoinedField(t *testing.T) {
-	head := &port.HandoffHead{Digest: [32]byte{9}, EmptyRetirementChain: true}
+	head := &repo.HandoffHead{Digest: [32]byte{9}, EmptyRetirementChain: true}
 	v := handoffrepo.ClosedInspection{Scope: journal.Scope{ProfileID: "p", BackendGeneration: "g"}, ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}, ChatRoot: journal.Root{Device: 1, Inode: 4, OwnerUID: 3},
 		HeadDigest: [32]byte{9}, HeadStage: handoff.Terminated, Publication: handoff.Publication{HandoffID: "h"}, NextBinding: handoff.Binding{ProfileID: "next"}, AttemptID: "a",
 		Stages: make([]handoffrepo.ClosedInspectionStage, 7), Head: head}
-	want := port.TerminatedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Publication: v.Publication, NextBinding: v.NextBinding, AttemptID: "a", Steps: 7, Head: head}
+	want := repo.TerminatedHandoffObservation{Scope: v.Scope, ParentRoot: v.ParentRoot, ChatRoot: v.ChatRoot, HeadDigest: v.HeadDigest, HeadStage: v.HeadStage, Publication: v.Publication, NextBinding: v.NextBinding, AttemptID: "a", Steps: 7, Head: head}
 	if got := terminatedObservation(v); got != want {
 		t.Fatalf("observation = %+v", got)
 	}

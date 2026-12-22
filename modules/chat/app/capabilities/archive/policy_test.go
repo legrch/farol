@@ -7,16 +7,16 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
 // Synthetic metadata establishes pure selection behavior only. These values
 // attest no canonical files, original process closure, custody or live authority.
-func fixture() (port.PreservedRecoverySelection, port.PreservedRecoveryObservation) {
-	s := port.PreservedRecoverySelection{
+func fixture() (store.PreservedRecoverySelection, store.PreservedRecoveryObservation) {
+	s := store.PreservedRecoverySelection{
 		OperationID: "abcdef01-2345-6789-abcd-0123456789ef",
-		Current: port.PreservedRecoveryBinding{
+		Current: store.PreservedRecoveryBinding{
 			Scope:      journal.Scope{ProfileID: "profile", BackendGeneration: "current"},
 			ParentRoot: journal.Root{Device: 1, Inode: 10, OwnerUID: 501},
 			ChatRoot:   journal.Root{Device: 1, Inode: 11, OwnerUID: 501},
@@ -25,7 +25,7 @@ func fixture() (port.PreservedRecoverySelection, port.PreservedRecoveryObservati
 		BuildID: "maintenance-build", HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child",
 		LifecycleDigest: [32]byte{1}, ResultsDigest: [32]byte{2},
 	}
-	o := port.PreservedRecoveryObservation{
+	o := store.PreservedRecoveryObservation{
 		Scope: s.Current.Scope, ParentRoot: s.Current.ParentRoot, ChatRoot: s.Current.ChatRoot,
 		ResultsRoot: s.Current.ChatRoot, ResultsStorageRoot: journal.Root{Device: 1, Inode: 12, OwnerUID: 501},
 		LifecycleDigest: s.LifecycleDigest, ResultsDigest: s.ResultsDigest,
@@ -34,10 +34,10 @@ func fixture() (port.PreservedRecoverySelection, port.PreservedRecoveryObservati
 	return s, o
 }
 
-func requirePlan(t *testing.T, s port.PreservedRecoverySelection, o port.PreservedRecoveryObservation) *port.PreservedRecoveryPlan {
+func requirePlan(t *testing.T, s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) *store.PreservedRecoveryPlan {
 	t.Helper()
 	p, err := (archive.Policy{}).Select(s, o)
-	want := port.PreservedRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID, RetainsUnresolvedResults: o.ResultsUnresolved}
+	want := store.PreservedRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID, RetainsUnresolvedResults: o.ResultsUnresolved}
 	if err != nil || p == nil {
 		t.Fatalf("selection refused: plan=%+v error=%v", p, err)
 	}
@@ -47,7 +47,7 @@ func requirePlan(t *testing.T, s port.PreservedRecoverySelection, o port.Preserv
 	return p
 }
 
-func requireRefusal(t *testing.T, s port.PreservedRecoverySelection, o port.PreservedRecoveryObservation) {
+func requireRefusal(t *testing.T, s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) {
 	t.Helper()
 	p, err := (archive.Policy{}).Select(s, o)
 	if p != nil || err != archive.Refused {
@@ -61,59 +61,59 @@ func requireRefusal(t *testing.T, s port.PreservedRecoverySelection, o port.Pres
 func TestNonemptySelection(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(*port.PreservedRecoverySelection, *port.PreservedRecoveryObservation)
+		change func(*store.PreservedRecoverySelection, *store.PreservedRecoveryObservation)
 	}{
-		{"initial handoff", func(_ *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {}},
-		{"one handoff step", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"initial handoff", func(_ *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {}},
+		{"one handoff step", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.HandoffDigest = [32]byte{3}
 			o.HandoffDigest = s.HandoffDigest
 			o.HandoffSteps = 1
 		}},
-		{"handoff step bound", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"handoff step bound", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.HandoffDigest = [32]byte{3}
 			o.HandoffDigest = s.HandoffDigest
 			o.HandoffSteps = 1024
 		}},
-		{"turn only", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"turn only", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 0
 			o.TurnCount = 1
 		}},
-		{"plan only", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"plan only", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 0
 			o.PlanCount = 1
 		}},
-		{"result only", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"result only", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 0
 			o.ResultCount = 1
 		}},
-		{"unresolved only", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"unresolved only", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 0
 			o.ResultsUnresolved = true
 		}},
-		{"recorded retirement", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"recorded retirement", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.RetirementPresent = true
 		}},
-		{"retirement with unresolved only", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"retirement with unresolved only", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 0
 			o.RetirementPresent = true
 			o.ResultsUnresolved = true
 		}},
-		{"all count bounds", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"all count bounds", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.WriteCount = 4096
 			o.TurnCount = 4096
 			o.PlanCount = 4096
 			o.ResultCount = 4096
 		}},
-		{"single incarnation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"single incarnation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{"current"}
 		}},
-		{"incarnation bound", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"incarnation bound", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = history(4096)
 		}},
-		{"results storage equals parent", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"results storage equals parent", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot = s.Current.ParentRoot
 		}},
-		{"root uid zero", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"root uid zero", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot.OwnerUID = 0
 			s.Current.ChatRoot.OwnerUID = 0
 			o.ParentRoot = s.Current.ParentRoot
@@ -121,10 +121,10 @@ func TestNonemptySelection(t *testing.T) {
 			o.ResultsRoot = s.Current.ChatRoot
 			o.ResultsStorageRoot.OwnerUID = 0
 		}},
-		{"uuid spelling without version restriction", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"uuid spelling without version restriction", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.OperationID = "00000000-0000-0000-0000-000000000000"
 		}},
-		{"future lifetimes are only identifiers", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"future lifetimes are only identifiers", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.BuildID = "current"
 			s.HostLifetimeID = "current"
 			s.ChildLaunchID = "current"
@@ -146,75 +146,83 @@ func history(n int) []string {
 func TestSelectionRefusesCrossedMetadata(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(*port.PreservedRecoverySelection, *port.PreservedRecoveryObservation)
+		change func(*store.PreservedRecoverySelection, *store.PreservedRecoveryObservation)
 	}{
-		{"next profile", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"next profile", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.Next.ProfileID = "other"
 		}},
-		{"observed profile", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"observed profile", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Scope.ProfileID = "other"
 		}},
-		{"observed generation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"observed generation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Scope.BackendGeneration = "other"
 		}},
-		{"current reused", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"current reused", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.Next.BackendGeneration = "current"
 		}},
-		{"earliest generation reused", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"earliest generation reused", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.Next.BackendGeneration = "z-original"
 		}},
-		{"middle generation reused", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"middle generation reused", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.Next.BackendGeneration = "a-prior"
 		}},
-		{"nil incarnations", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) { o.Incarnations = nil }},
-		{"empty incarnations", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"nil incarnations", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) { o.Incarnations = nil }},
+		{"empty incarnations", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{}
 		}},
-		{"too many incarnations", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"too many incarnations", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = history(4097)
 		}},
-		{"duplicate prior generation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"duplicate prior generation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{"prior", "prior", "current"}
 		}},
-		{"duplicate current", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"duplicate current", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{"current", "current"}
 		}},
-		{"missing current", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"missing current", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{"prior"}
 		}},
-		{"current not last", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"current not last", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.Incarnations = []string{"current", "prior"}
 		}},
-		{"zero lifecycle digest", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"zero lifecycle digest", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.LifecycleDigest = [32]byte{}
 			o.LifecycleDigest = [32]byte{}
 		}},
-		{"zero results digest", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"zero results digest", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.ResultsDigest = [32]byte{}
 			o.ResultsDigest = [32]byte{}
 		}},
-		{"changed lifecycle observation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"changed lifecycle observation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.LifecycleDigest[31]++
 		}},
-		{"changed lifecycle selection", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) {
+		{"changed lifecycle selection", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
 			s.LifecycleDigest[31]++
 		}},
-		{"changed results observation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) { o.ResultsDigest[31]++ }},
-		{"changed results selection", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) { s.ResultsDigest[31]++ }},
-		{"changed initial handoff observation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) { o.HandoffDigest[31]++ }},
-		{"changed handoff selection", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation) { s.HandoffDigest[31]++ }},
-		{"changed nonempty handoff", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"changed results observation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
+			o.ResultsDigest[31]++
+		}},
+		{"changed results selection", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
+			s.ResultsDigest[31]++
+		}},
+		{"changed initial handoff observation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
+			o.HandoffDigest[31]++
+		}},
+		{"changed handoff selection", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation) {
+			s.HandoffDigest[31]++
+		}},
+		{"changed nonempty handoff", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.HandoffDigest[0] = 3
 			o.HandoffDigest[0] = 4
 			o.HandoffSteps = 1
 		}},
-		{"initial handoff with digest", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"initial handoff with digest", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.HandoffDigest[0] = 3
 			o.HandoffDigest = s.HandoffDigest
 		}},
-		{"nonempty handoff without digest", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) { o.HandoffSteps = 1 }},
-		{"negative handoff steps", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) { o.HandoffSteps = -1 }},
-		{"too many handoff steps", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"nonempty handoff without digest", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) { o.HandoffSteps = 1 }},
+		{"negative handoff steps", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) { o.HandoffSteps = -1 }},
+		{"too many handoff steps", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.HandoffDigest[0] = 3
 			o.HandoffDigest = s.HandoffDigest
 			o.HandoffSteps = 1025
@@ -229,11 +237,11 @@ func TestExactRootComparisons(t *testing.T) {
 	// the same object. Native identity qualification is outside this pure test.
 	for _, projected := range []struct {
 		name string
-		root func(*port.PreservedRecoveryObservation) *journal.Root
+		root func(*store.PreservedRecoveryObservation) *journal.Root
 	}{
-		{"parent", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ParentRoot }},
-		{"chat", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ChatRoot }},
-		{"results", func(o *port.PreservedRecoveryObservation) *journal.Root { return &o.ResultsRoot }},
+		{"parent", func(o *store.PreservedRecoveryObservation) *journal.Root { return &o.ParentRoot }},
+		{"chat", func(o *store.PreservedRecoveryObservation) *journal.Root { return &o.ChatRoot }},
+		{"results", func(o *store.PreservedRecoveryObservation) *journal.Root { return &o.ResultsRoot }},
 	} {
 		for _, component := range []string{"device", "inode", "owner"} {
 			t.Run(projected.name+"/"+component, func(t *testing.T) {
@@ -253,59 +261,59 @@ func TestExactRootComparisons(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		change func(*port.PreservedRecoverySelection, *port.PreservedRecoveryObservation)
+		change func(*store.PreservedRecoverySelection, *store.PreservedRecoveryObservation)
 	}{
-		{"parent zero device", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"parent zero device", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot.Device = 0
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"parent zero inode", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"parent zero inode", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot.Inode = 0
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"chat zero device", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"chat zero device", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ChatRoot.Device = 0
 			o.ChatRoot = s.Current.ChatRoot
 			o.ResultsRoot = s.Current.ChatRoot
 		}},
-		{"chat zero inode", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"chat zero inode", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ChatRoot.Inode = 0
 			o.ChatRoot = s.Current.ChatRoot
 			o.ResultsRoot = s.Current.ChatRoot
 		}},
-		{"parent chat same object", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"parent chat same object", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot = s.Current.ChatRoot
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"parent chat devices", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"parent chat devices", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot.Device++
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"parent chat owners", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"parent chat owners", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot.OwnerUID++
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"same parent chat object crossed owner", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"same parent chat object crossed owner", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			s.Current.ParentRoot = s.Current.ChatRoot
 			s.Current.ParentRoot.OwnerUID++
 			o.ParentRoot = s.Current.ParentRoot
 		}},
-		{"storage zero device", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage zero device", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot.Device = 0
 		}},
-		{"storage zero inode", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage zero inode", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot.Inode = 0
 		}},
-		{"storage device", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage device", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot.Device++
 		}},
-		{"storage owner", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage owner", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot.OwnerUID++
 		}},
-		{"storage aliases chat", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage aliases chat", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot = o.ChatRoot
 		}},
-		{"storage aliases chat crossed owner", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation) {
+		{"storage aliases chat crossed owner", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation) {
 			o.ResultsStorageRoot = o.ChatRoot
 			o.ResultsStorageRoot.OwnerUID++
 		}},
@@ -318,12 +326,12 @@ func TestCountBoundsAndEmptyRefusal(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
 	for _, field := range []struct {
 		name string
-		set  func(*port.PreservedRecoveryObservation, int)
+		set  func(*store.PreservedRecoveryObservation, int)
 	}{
-		{"writes", func(o *port.PreservedRecoveryObservation, n int) { o.WriteCount = n }},
-		{"turns", func(o *port.PreservedRecoveryObservation, n int) { o.TurnCount = n }},
-		{"plans", func(o *port.PreservedRecoveryObservation, n int) { o.PlanCount = n }},
-		{"results", func(o *port.PreservedRecoveryObservation, n int) { o.ResultCount = n }},
+		{"writes", func(o *store.PreservedRecoveryObservation, n int) { o.WriteCount = n }},
+		{"turns", func(o *store.PreservedRecoveryObservation, n int) { o.TurnCount = n }},
+		{"plans", func(o *store.PreservedRecoveryObservation, n int) { o.PlanCount = n }},
+		{"results", func(o *store.PreservedRecoveryObservation, n int) { o.ResultCount = n }},
 	} {
 		for _, n := range []int{-1, 4097, maxInt, -maxInt - 1} {
 			t.Run(fmt.Sprintf("%s/%d", field.name, n), func(t *testing.T) {
@@ -356,34 +364,34 @@ func TestCountBoundsAndEmptyRefusal(t *testing.T) {
 func TestIdentifierPolicy(t *testing.T) {
 	fields := []struct {
 		name string
-		set  func(*port.PreservedRecoverySelection, *port.PreservedRecoveryObservation, string)
+		set  func(*store.PreservedRecoverySelection, *store.PreservedRecoveryObservation, string)
 	}{
-		{"current profile", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation, v string) {
+		{"current profile", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, v string) {
 			s.Current.Scope.ProfileID = v
 			s.Next.ProfileID = v
 			o.Scope.ProfileID = v
 		}},
-		{"current generation", func(s *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation, v string) {
+		{"current generation", func(s *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, v string) {
 			s.Current.Scope.BackendGeneration = v
 			o.Scope.BackendGeneration = v
 			o.Incarnations[len(o.Incarnations)-1] = v
 		}},
-		{"next profile", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation, v string) {
+		{"next profile", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, v string) {
 			s.Next.ProfileID = v
 		}},
-		{"next generation", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation, v string) {
+		{"next generation", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, v string) {
 			s.Next.BackendGeneration = v
 		}},
-		{"build", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation, v string) {
+		{"build", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, v string) {
 			s.BuildID = v
 		}},
-		{"host", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation, v string) {
+		{"host", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, v string) {
 			s.HostLifetimeID = v
 		}},
-		{"child", func(s *port.PreservedRecoverySelection, _ *port.PreservedRecoveryObservation, v string) {
+		{"child", func(s *store.PreservedRecoverySelection, _ *store.PreservedRecoveryObservation, v string) {
 			s.ChildLaunchID = v
 		}},
-		{"prior incarnation", func(_ *port.PreservedRecoverySelection, o *port.PreservedRecoveryObservation, v string) {
+		{"prior incarnation", func(_ *store.PreservedRecoverySelection, o *store.PreservedRecoveryObservation, v string) {
 			o.Incarnations[0] = v
 		}},
 	}

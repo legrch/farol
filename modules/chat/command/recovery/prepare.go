@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	emptyrecovery "github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -78,7 +78,7 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 	}
 	reader := bufio.NewReaderSize(in, 65538)
 	raw, err := reader.ReadSlice('\n')
-	var selection port.EmptyRecoveryInput
+	var selection store.EmptyRecoveryInput
 	if err != nil || len(raw) > 65537 || !decode(raw, &selection) || !selected(selection) {
 		return 2
 	}
@@ -108,9 +108,9 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 		return 1
 	}
 	if line(out, struct {
-		Schema          string                       `json:"schema"`
-		BuildID         string                       `json:"buildId"`
-		Acknowledgement port.RecoveryAcknowledgement `json:"acknowledgement"`
+		Schema          string                        `json:"schema"`
+		BuildID         string                        `json:"buildId"`
+		Acknowledgement store.RecoveryAcknowledgement `json:"acknowledgement"`
 	}{"farol-empty-recovery-acknowledged/1", d.BuildID, result.Acknowledgement}) != nil {
 		return 1
 	}

@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -72,7 +74,7 @@ func historyNextBinding(b handoff.Binding, number int) handoff.Binding {
 
 // Encode individual valid records directly, avoiding Publish's repeated scans
 // when constructing large CPU-only chains. Lookup must still qualify the chain.
-func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Binding) port.HistoryAnchor {
+func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
 	t.Helper()
 	var digest [32]byte
 	for step := 0; step < 4; step++ {
@@ -91,10 +93,10 @@ func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Bi
 			}
 		}
 	}
-	return port.HistoryAnchor{HeadDigest: digest, Consumption: *r.Consumption}
+	return repoport.HistoryAnchor{HeadDigest: digest, Consumption: *r.Consumption}
 }
 
-func historyFixture(t *testing.T) (*Repository, *memoryDisk, port.HistoryAnchor, handoff.Record) {
+func historyFixture(t *testing.T) (*Repository, *memoryDisk, repoport.HistoryAnchor, handoff.Record) {
 	t.Helper()
 	d := &memoryDisk{}
 	r := historyRecord(recordFixture().Publication.Binding, "history-1", historyTurnSpec{"operation", "owner", false})
@@ -102,21 +104,21 @@ func historyFixture(t *testing.T) (*Repository, *memoryDisk, port.HistoryAnchor,
 	return repoFixture(d), d, a, r
 }
 
-func historyKey(v journal.RetirementTurn) port.HistoryKey {
-	return port.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
+func historyKey(v journal.RetirementTurn) repoport.HistoryKey {
+	return repoport.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
 }
 
 func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
 	ctx := context.Background()
 	repo, disk, anchorB, original := historyFixture(t)
 	key := historyKey(original.Receipt.Write.Turns[0])
-	check := func(a port.HistoryAnchor) {
+	check := func(a repoport.HistoryAnchor) {
 		t.Helper()
-		want := port.HistoryMatch{Anchor: a, Origin: original.Publication,
+		want := repoport.HistoryMatch{Anchor: a, Origin: original.Publication,
 			PreviousRevision: original.Receipt.Write.PreviousRevision, Turn: original.Receipt.Write.Turns[0]}
 		page, err := repo.HistoryPage(ctx, a, "owner", 0)
 		if err != nil || page == nil || page.Anchor != a || page.Offset != 0 || page.Total != 1 ||
-			!reflect.DeepEqual(page.Entries, []port.HistoryMatch{want}) {
+			!reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
 			t.Fatal("exact original page lost", page, err)
 		}
 		match, err := repo.HistoryFind(ctx, a, "owner", key)
@@ -157,21 +159,21 @@ func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
 }
 
 // Fixed CPU authority and unreachable result IO qualify only catalogue behavior.
-type compatibilityHistoryAuthority struct{ scope port.HistoryReadScope }
+type compatibilityHistoryAuthority struct{ scope capability.HistoryReadScope }
 
-func (a compatibilityHistoryAuthority) AdmitHistoryRead(context.Context) (port.HistoryReadLease, error) {
+func (a compatibilityHistoryAuthority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	return a, nil
 }
-func (a compatibilityHistoryAuthority) WithCurrent(_ context.Context, inspect func(port.HistoryReadScope) error) error {
+func (a compatibilityHistoryAuthority) WithCurrent(_ context.Context, inspect func(capability.HistoryReadScope) error) error {
 	return inspect(a.scope)
 }
 
 type compatibilityHistoryResults struct{}
 
-func (compatibilityHistoryResults) Retain(context.Context, port.RetainRequest) (*port.RetainReceipt, error) {
+func (compatibilityHistoryResults) Retain(context.Context, store.RetainRequest) (*store.RetainReceipt, error) {
 	panic("catalogue cannot retain")
 }
-func (compatibilityHistoryResults) Read(context.Context, port.ResultRead) (*port.RetainRequest, error) {
+func (compatibilityHistoryResults) Read(context.Context, store.ResultRead) (*store.RetainRequest, error) {
 	panic("empty history cannot read result bytes")
 }
 func (compatibilityHistoryResults) Fence(context.Context) error {
@@ -199,7 +201,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			t.Fatal(err)
 		}
 		reader, err := policy.NewHistoryReader(successor.History, policy.HistoryDependencies{
-			Authority: compatibilityHistoryAuthority{port.HistoryReadScope{ProfileID: successor.Scope.ProfileID, BackendGeneration: successor.Scope.BackendGeneration, OwnerID: "owner"}},
+			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope.ProfileID, BackendGeneration: successor.Scope.BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})
 		if err != nil {
@@ -220,7 +222,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Key != historyKey(r.Receipt.Write.Turns[0]) || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
 			t.Fatal("empty ancestors hid later meaningful same-build history")
 		}
-		if got, err := reader.Read(ctx, port.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, policy.Refused) {
+		if got, err := reader.Read(ctx, repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, policy.Refused) {
 			t.Fatal("empty ancestor fabricated a result", err)
 		}
 		if d.calls != calls || len(d.records) != count || d.fenced {
@@ -234,7 +236,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
 	b := recordFixture().Publication.Binding
-	var want []port.HistoryMatch
+	var want []repoport.HistoryMatch
 	for cycle := 1; cycle <= 2; cycle++ {
 		var specs []historyTurnSpec
 		for index := 0; index < 70; index++ {
@@ -249,7 +251,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 		a := historyCycle(t, d, r, historyNextBinding(b, cycle+1))
 		for _, v := range r.Receipt.Write.Turns {
 			if v.Binding.OwnerID == "owner" && v.Snapshot.Result.Outcome == turn.Completed {
-				want = append(want, port.HistoryMatch{Origin: r.Publication, PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: v})
+				want = append(want, repoport.HistoryMatch{Origin: r.Publication, PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: v})
 			}
 		}
 		b = a.Consumption.NextBinding
@@ -258,16 +260,16 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := port.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	a := repoport.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
 	for index := range want {
 		want[index].Anchor = a
 	}
 	repo := repoFixture(d)
 	for _, offset := range []uint32{0, 1, 31, 32, 64, uint32(len(want) - 1), uint32(len(want))} {
 		page, err := repo.HistoryPage(ctx, a, "owner", offset)
-		end := min(int(offset)+port.HistoryPageSize, len(want))
+		end := min(int(offset)+repoport.HistoryPageSize, len(want))
 		if err != nil || page == nil || page.Anchor != a || page.Offset != offset || page.Total != uint32(len(want)) ||
-			page.Entries == nil || !reflect.DeepEqual(page.Entries, append([]port.HistoryMatch{}, want[offset:end]...)) {
+			page.Entries == nil || !reflect.DeepEqual(page.Entries, append([]repoport.HistoryMatch{}, want[offset:end]...)) {
 			t.Fatal("owner offset or immutable order changed", offset, page, err)
 		}
 	}
@@ -282,7 +284,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 			t.Fatal("page/find disagree", err)
 		}
 	}
-	for _, key := range []port.HistoryKey{{BackendGeneration: "missing-generation", OperationID: "missing"}, {BackendGeneration: b.BackendGeneration, OperationID: "missing"}, historyKey(want[0].Turn)} {
+	for _, key := range []repoport.HistoryKey{{BackendGeneration: "missing-generation", OperationID: "missing"}, {BackendGeneration: b.BackendGeneration, OperationID: "missing"}, historyKey(want[0].Turn)} {
 		owner := "owner"
 		if key == historyKey(want[0].Turn) {
 			owner = "other"
@@ -320,18 +322,20 @@ func (d *historyReadDisk) read(ctx context.Context, index int) ([]byte, bool, er
 func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 	_, disk, good, original := historyFixture(t)
 	key := historyKey(original.Receipt.Write.Turns[0])
-	for name, mutate := range map[string]func(*port.HistoryAnchor){
-		"digest":     func(a *port.HistoryAnchor) { a.HeadDigest = [32]byte{} },
-		"drain":      func(a *port.HistoryAnchor) { a.Consumption.PreviousHostDrainConfirmed = false },
-		"attempt":    func(a *port.HistoryAnchor) { a.Consumption.AttemptID = "" },
-		"scope":      func(a *port.HistoryAnchor) { a.Consumption.Next.ProfileID = "different" },
-		"generation": func(a *port.HistoryAnchor) { a.Consumption.Next.BackendGeneration = "different" },
-		"root":       func(a *port.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.Device = 0 },
-		"same-root":  func(a *port.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot = a.Consumption.NextBinding.ParentRoot },
-		"build":      func(a *port.HistoryAnchor) { a.Consumption.NextBinding.BuildID = "" },
-		"host":       func(a *port.HistoryAnchor) { a.Consumption.NextBinding.HostLifetimeID = "invalid host" },
-		"child":      func(a *port.HistoryAnchor) { a.Consumption.NextBinding.ChildLaunchID = strings.Repeat("x", 121) },
-		"uid":        func(a *port.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.OwnerUID++ },
+	for name, mutate := range map[string]func(*repoport.HistoryAnchor){
+		"digest":     func(a *repoport.HistoryAnchor) { a.HeadDigest = [32]byte{} },
+		"drain":      func(a *repoport.HistoryAnchor) { a.Consumption.PreviousHostDrainConfirmed = false },
+		"attempt":    func(a *repoport.HistoryAnchor) { a.Consumption.AttemptID = "" },
+		"scope":      func(a *repoport.HistoryAnchor) { a.Consumption.Next.ProfileID = "different" },
+		"generation": func(a *repoport.HistoryAnchor) { a.Consumption.Next.BackendGeneration = "different" },
+		"root":       func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.Device = 0 },
+		"same-root": func(a *repoport.HistoryAnchor) {
+			a.Consumption.NextBinding.ChatRoot = a.Consumption.NextBinding.ParentRoot
+		},
+		"build": func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.BuildID = "" },
+		"host":  func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.HostLifetimeID = "invalid host" },
+		"child": func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChildLaunchID = strings.Repeat("x", 121) },
+		"uid":   func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.OwnerUID++ },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := &historyReadDisk{memoryDisk: disk}
@@ -368,7 +372,7 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 				t.Fatal("invalid tail owner/CID", err)
 			}
 		}
-		for _, badKey := range []port.HistoryKey{{BackendGeneration: id, OperationID: key.OperationID}, {BackendGeneration: key.BackendGeneration, OperationID: id}} {
+		for _, badKey := range []repoport.HistoryKey{{BackendGeneration: id, OperationID: key.OperationID}, {BackendGeneration: key.BackendGeneration, OperationID: id}} {
 			if match, err := repo.HistoryFind(context.Background(), good, "owner", badKey); match != nil || !errors.Is(err, Invalid) {
 				t.Fatal("invalid key", err)
 			}
@@ -540,7 +544,7 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 		t.Run(fmt.Sprint(overflow), func(t *testing.T) {
 			d := &memoryDisk{}
 			b := recordFixture().Publication.Binding
-			var a port.HistoryAnchor
+			var a repoport.HistoryAnchor
 			for cycle := 1; cycle <= 4; cycle++ {
 				var specs []historyTurnSpec
 				for index := 0; index < journal.MaxRetainedResults/4; index++ {
@@ -559,7 +563,7 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 				a = historyCycle(t, d, r, historyNextBinding(b, 6))
 			}
 			repo := repoFixture(d)
-			key := port.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation-0000"}
+			key := repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation-0000"}
 			if overflow {
 				if got, err := repo.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("global overflow silently truncated page", err)
@@ -659,7 +663,7 @@ func TestHistoryCancelledClosedAndUnknownBeforeRead(t *testing.T) {
 func TestHistoryChainStepBound(t *testing.T) {
 	d := &memoryDisk{}
 	b := recordFixture().Publication.Binding
-	var a port.HistoryAnchor
+	var a repoport.HistoryAnchor
 	for cycle := 1; cycle <= maxSteps/4; cycle++ {
 		a = historyCycle(t, d, historyRecord(b, fmt.Sprintf("history-%d", cycle)), historyNextBinding(b, cycle+1))
 		b = a.Consumption.NextBinding
@@ -669,7 +673,7 @@ func TestHistoryChainStepBound(t *testing.T) {
 		t.Fatal("exact step bound refused", err)
 	}
 	d.records = append(d.records, []byte("unbounded-suffix"))
-	if got, err := repoFixture(d).HistoryFind(context.Background(), a, "owner", port.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, Unknown) {
+	if got, err := repoFixture(d).HistoryFind(context.Background(), a, "owner", repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, Unknown) {
 		t.Fatal("scan step bound ignored", err)
 	}
 }

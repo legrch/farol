@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/pkg/profile"
@@ -380,7 +380,7 @@ func malformedReceiptACK(t *testing.T, p handoff.Publication, variant string) []
 // The durable head of the new Chat after the command released every claim. A
 // host ACK that was not delivered leaves the new handoff store fenced: it
 // cannot be reopened as delivered (or at all), only preserved for the host.
-func emptyRecoveryNewHead(t *testing.T, hosted profile.Binding) (*chatport.HandoffHead, error) {
+func emptyRecoveryNewHead(t *testing.T, hosted profile.Binding) (*repo.HandoffHead, error) {
 	t.Helper()
 	q, err := profile.Qualify(hosted)
 	if err != nil {

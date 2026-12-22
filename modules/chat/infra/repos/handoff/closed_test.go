@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -38,7 +38,7 @@ func TestClosedInspectionPureHandoffEntireEmptyConsumedChain(t *testing.T) {
 				t.Fatal("exact stage/digest lost", err)
 			}
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("diagnostic became origin proof")
 		}
 		if got.Head == nil || got.Head.Record == nil || !got.Head.EmptyRetirementChain || got.Head.Digest != got.HeadDigest || policy.ValidateRecord(*got.Head.Record) != nil {
@@ -124,7 +124,7 @@ func TestClosedInspectionPureHandoffRefusalsNeverPoison(t *testing.T) {
 	// Exact maxSteps and its first excess cycle use the same scanner budget.
 	d := &memoryDisk{}
 	b := recordFixture().Publication.Binding
-	var a port.HistoryAnchor
+	var a repo.HistoryAnchor
 	for cycle := 1; cycle <= maxSteps/4+1; cycle++ {
 		a = historyCycle(t, d, historyRecord(b, fmt.Sprintf("empty-%d", cycle)), historyNextBinding(b, cycle+1))
 		b = a.Consumption.NextBinding
@@ -231,7 +231,7 @@ func TestInterruptedRetirementPureHandoffCompleteEmptyACKChain(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(again, got) || again.Head == got.Head || again.Head.Record == got.Head.Record || again.Head.Record.ACK == got.Head.Record.ACK {
 			t.Fatal("observation aliases retained ACK", err)
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("ACK inspection became clean proof")
 		}
 	}

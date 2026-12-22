@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -22,16 +25,16 @@ type harness struct {
 	events []string
 	fail   map[string]error
 	// observations the claims return; fixture() fills a joinable set.
-	h port.TerminatedHandoffObservation
-	l port.RecoveryLifecycleObservation
-	r port.RecoveryResultsObservation
+	h repo.TerminatedHandoffObservation
+	l repo.RecoveryLifecycleObservation
+	r repo.RecoveryResultsObservation
 	// rootsCalls counts Roots; movedAfter moves the Chat root from that call on.
 	rootsCalls, movedAfter int
 	// computerMovedAfter moves the Computer root from that Roots call on.
 	computerMovedAfter int
 	// chat, when set, is the qualified Chat root instead of chatRoot.
 	chat      *recovery.RecoveryRoot
-	life      *port.RecoveryLifecycleInspection
+	life      *repo.RecoveryLifecycleInspection
 	empty     *recovery.ComputerEmptyInspection
 	terminals []handoff.Terminal
 	settled   []recovery.ComputerSettledRecord
@@ -74,7 +77,7 @@ func (h *harness) service() *Service {
 // Profiles and the qualified profile.
 func (h *harness) Valid(recovery.RecoveryProfile) bool { return true }
 func (h *harness) ValidPath(string) bool               { return true }
-func (h *harness) Qualify(recovery.RecoveryProfile) (port.QualifiedRecoveryProfile, error) {
+func (h *harness) Qualify(recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
 	if err := h.record("qualify"); err != nil {
 		return nil, err
 	}
@@ -126,24 +129,24 @@ func (c claim) Close() error  { return c.h.record(c.name + " close") }
 
 type handoffClaim struct{ claim }
 
-func (c handoffClaim) Observation() (port.TerminatedHandoffObservation, error) {
+func (c handoffClaim) Observation() (repo.TerminatedHandoffObservation, error) {
 	return c.h.h, c.h.fail["handoff observation"]
 }
 
 type lifecycleClaim struct{ claim }
 
-func (c lifecycleClaim) Observation() (port.RecoveryLifecycleObservation, error) {
+func (c lifecycleClaim) Observation() (repo.RecoveryLifecycleObservation, error) {
 	return c.h.l, c.h.fail["lifecycle observation"]
 }
 
 type resultsClaim struct{ claim }
 
-func (c resultsClaim) Observation() (port.RecoveryResultsObservation, error) {
+func (c resultsClaim) Observation() (repo.RecoveryResultsObservation, error) {
 	return c.h.r, c.h.fail["results observation"]
 }
 
 // Handoff is the terminated-retirement handoff claim.
-func (h *harness) Handoff(_ context.Context, _ recovery.RecoveryProfile, chat recovery.RecoveryRoot, _ journal.Scope) (port.TerminatedHandoffClaim, error) {
+func (h *harness) Handoff(_ context.Context, _ recovery.RecoveryProfile, chat recovery.RecoveryRoot, _ journal.Scope) (repo.TerminatedHandoffClaim, error) {
 	if err := h.record("handoff"); err != nil {
 		return nil, err
 	}
@@ -153,11 +156,11 @@ func (h *harness) Handoff(_ context.Context, _ recovery.RecoveryProfile, chat re
 // journals is the harness as the journal port.
 type journals struct{ *harness }
 
-func (journals) Handoff(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, journal.Scope, bool) (port.RecoveryHandoffClaim, error) {
+func (journals) Handoff(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, journal.Scope, bool) (repo.RecoveryHandoffClaim, error) {
 	return nil, errors.New("closed handoff claim selected")
 }
 
-func (h *harness) Lifecycle(_ context.Context, _ recovery.RecoveryRoot, _ journal.Scope, interrupted bool) (port.RecoveryLifecycleClaim, error) {
+func (h *harness) Lifecycle(_ context.Context, _ recovery.RecoveryRoot, _ journal.Scope, interrupted bool) (repo.RecoveryLifecycleClaim, error) {
 	if !interrupted {
 		return nil, errors.New("closed lifecycle inspector selected")
 	}
@@ -166,16 +169,16 @@ func (h *harness) Lifecycle(_ context.Context, _ recovery.RecoveryRoot, _ journa
 	}
 	return lifecycleClaim{claim{h, "lifecycle"}}, nil
 }
-func (h *harness) Results(context.Context, recovery.RecoveryRoot, journal.Scope) (port.RecoveryResultsClaim, error) {
+func (h *harness) Results(context.Context, recovery.RecoveryRoot, journal.Scope) (repo.RecoveryResultsClaim, error) {
 	if err := h.record("results"); err != nil {
 		return nil, err
 	}
 	return resultsClaim{claim{h, "results"}}, nil
 }
-func (h *harness) Acknowledged(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, handoff.Binding, string) (port.RecoveryAcknowledgedClaim, error) {
+func (h *harness) Acknowledged(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, handoff.Binding, string) (repo.RecoveryAcknowledgedClaim, error) {
 	return nil, h.record("acknowledged")
 }
-func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*port.RecoveryLifecycleInspection, error) {
+func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
 	return h.life, h.record("lifecycle inspect")
 }
 
@@ -187,17 +190,17 @@ func (s stores) Results(context.Context, recovery.RecoveryRoot, journal.Scope) (
 }
 
 type handoffStore struct {
-	port.HandoffStore
+	repo.HandoffStore
 	h *harness
 }
 
 func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
 func (s handoffStore) Close() error                { return s.h.record("store close") }
 
-func (h *harness) Journal(context.Context, recovery.RecoveryRoot) (port.RecoveryJournal, error) {
+func (h *harness) Journal(context.Context, recovery.RecoveryRoot) (repo.RecoveryJournal, error) {
 	return nil, h.record("journal")
 }
-func (h *harness) Handoffs(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot) (port.RecoveryHandoffStore, error) {
+func (h *harness) Handoffs(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot) (repo.RecoveryHandoffStore, error) {
 	if err := h.record("store"); err != nil {
 		return nil, err
 	}
@@ -208,13 +211,13 @@ func (h *harness) Gate() owner.Gate { return nil }
 // Recorders.
 type recorder struct{ h *harness }
 
-func (h *harness) Open(port.HandoffStore) (port.HandoffRecorder, error) {
+func (h *harness) Open(repo.HandoffStore) (capability.HandoffRecorder, error) {
 	if err := h.record("recorder"); err != nil {
 		return nil, err
 	}
 	return recorder{h}, nil
 }
-func (r recorder) ObserveTerminal(_ context.Context, t handoff.Terminal) (port.HandoffPreparation, error) {
+func (r recorder) ObserveTerminal(_ context.Context, t handoff.Terminal) (repo.HandoffPreparation, error) {
 	r.h.terminals = append(r.h.terminals, t)
 	if err := r.h.record("observe"); err != nil {
 		return nil, err
@@ -226,7 +229,7 @@ func (r recorder) ObserveTerminal(_ context.Context, t handoff.Terminal) (port.H
 // fences the store, so it records "fence".
 type preparation struct{ h *harness }
 
-func (p preparation) Finalize(context.Context) (*port.HandoffHead, error) {
+func (p preparation) Finalize(context.Context) (*repo.HandoffHead, error) {
 	return nil, p.h.record("finalize")
 }
 func (p preparation) Abandon(context.Context) error { return p.h.record("fence") }
@@ -246,23 +249,23 @@ func (h *harness) InspectAccess(_ context.Context, _ string, _ recovery.Computer
 	}
 	return errors.Join(visit(recovery.ComputerAccessInspection{Digest: [32]byte{5}}), h.record("access close"))
 }
-func (h *harness) InspectSettled(_ context.Context, _ recovery.ComputerRoot, _ port.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerSettledInspection) error) error {
+func (h *harness) InspectSettled(_ context.Context, _ recovery.ComputerRoot, _ peer.ComputerSelection, expected []recovery.ComputerSettledRecord, visit func(recovery.ComputerSettledInspection) error) error {
 	h.settled = expected
 	if err := h.record("settled"); err != nil {
 		return err
 	}
 	return errors.Join(visit(recovery.ComputerSettledInspection{LockInode: 1}), h.record("settled close"))
 }
-func (h *harness) InspectInterrupted(context.Context, recovery.ComputerRoot, port.ComputerSelection, []recovery.ComputerSettledRecord, func(recovery.ComputerInterruptedInspection) error) error {
+func (h *harness) InspectInterrupted(context.Context, recovery.ComputerRoot, peer.ComputerSelection, []recovery.ComputerSettledRecord, func(recovery.ComputerInterruptedInspection) error) error {
 	return h.record("interrupted")
 }
-func (h *harness) InspectPreserved(context.Context, recovery.ComputerRoot, port.ComputerSelection, []recovery.ComputerPreservedRecord, string, func(recovery.ComputerPreservedInspection) error) error {
+func (h *harness) InspectPreserved(context.Context, recovery.ComputerRoot, peer.ComputerSelection, []recovery.ComputerPreservedRecord, string, func(recovery.ComputerPreservedInspection) error) error {
 	return h.record("preserved")
 }
 func (h *harness) InspectClosedEmpty(context.Context, recovery.ComputerRoot, func(recovery.ComputerEmptyInspection) error) error {
 	return h.record("closed empty")
 }
-func (h *harness) InspectOwner(context.Context, recovery.ComputerRoot, port.ComputerSelection, []recovery.ComputerOwnerRecord, func(recovery.ComputerOwnerInspection) error) error {
+func (h *harness) InspectOwner(context.Context, recovery.ComputerRoot, peer.ComputerSelection, []recovery.ComputerOwnerRecord, func(recovery.ComputerOwnerInspection) error) error {
 	return h.record("owner")
 }
 func (h *harness) InspectEmpty(context.Context, recovery.ComputerRoot) (*recovery.ComputerEmptyInspection, error) {

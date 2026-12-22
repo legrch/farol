@@ -13,7 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
@@ -551,7 +553,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 		seen = append(seen, step+state)
 	}
 	history := &closeProbeGate{}
-	authority, err := chathistory.New(context.Background(), chatport.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}, history, func() error { return nil })
+	authority, err := chathistory.New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}, history, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +609,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		f.rt.results = retained
 		admissions.entered = func() {
 			state := "open"
-			if _, err := retained.Read(context.Background(), chatport.ResultRead{}); errors.Is(err, result.Unavailable) {
+			if _, err := retained.Read(context.Background(), store.ResultRead{}); errors.Is(err, result.Unavailable) {
 				state = "closed"
 			}
 			f.log.add("chat freeze, results " + state)
@@ -626,7 +628,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		if got := f.log.read(); !strings.HasSuffix(got, ",chat freeze, results open") || strings.Count(got, "chat freeze") != 1 {
 			t.Fatal("chat freeze order", got)
 		}
-		if _, err := retained.Read(context.Background(), chatport.ResultRead{}); !errors.Is(err, result.Unavailable) {
+		if _, err := retained.Read(context.Background(), store.ResultRead{}); !errors.Is(err, result.Unavailable) {
 			t.Fatal("results left open", err)
 		}
 	})
@@ -775,7 +777,7 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 }
 
 // retired keeps the retirement operation's value shape for the cases.
-func retired(s *chatlifecycle.Service, ctx context.Context) (chatport.CleanRetirement, error) {
+func retired(s *chatlifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx, chatlifecycle.RetireCommand{})
 	if err != nil {
 		return nil, err

@@ -3,7 +3,7 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -17,7 +17,7 @@ type RetirementDependencies struct {
 	Binding domainhandoff.Binding
 	// Freeze joins and freezes every owner of the lifetime in its order and
 	// returns the clean retirement of the retiring one.
-	Freeze func(context.Context) (port.CleanRetirement, error)
+	Freeze func(context.Context) (repo.CleanRetirement, error)
 	// Release joins the original reader; an unknown close forbids an ACK.
 	Release func() error
 }

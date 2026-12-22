@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 )
 
@@ -52,12 +53,12 @@ func (h *History) Read(ctx context.Context, key HistoryKey) (*Result, error) {
 	if h == nil || h.reader == nil {
 		return nil, historyFailure(handoff.Refused)
 	}
-	r, err := h.reader.Read(ctx, port.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: key.OperationID})
+	r, err := h.reader.Read(ctx, repo.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: key.OperationID})
 	if err != nil {
 		return nil, historyFailure(err)
 	}
 	return historyResult(*r), nil
 }
-func historyResult(r port.ConversationResult) *Result {
+func historyResult(r capability.ConversationResult) *Result {
 	return &Result{Binding: fromBinding(r.Binding), ConversationID: r.ProviderConversationID, UserTurnID: r.ProviderUserTurnID, ReplyID: r.ProviderReplyID, ResultID: r.ResultID, Requested: fromSelection(r.Requested), Observed: fromFacts(r.Observed), Text: r.Text, Evidence: fromEvidence(r.Evidence), Phase: r.Phase, Outcome: r.Outcome, Code: r.Code, Complete: r.Complete, Acknowledged: r.Acknowledged}
 }

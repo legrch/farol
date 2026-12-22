@@ -10,7 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	"github.com/legrch/farol/modules/chat/domain/inference"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -79,7 +80,7 @@ func journalOriginal() *Prepared {
 	source := cb.SourceRef{Binding: cb.Binding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", AccountID: "opaque-account", Provider: "openai", ModelID: "model", Effort: "high", CapabilityEpoch: "capability"}, Revision: 7, FirstSequence: 1, LastSequence: 4, FirstEventID: "first", LastEventID: "last", SHA256: strings.Repeat("b", 64)}
 	turn := cb.Turn{SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", OperationID: "root-operation", TaskEpoch: 2, TurnGeneration: 3}
 	window := cb.Window{Source: source, Events: []cb.Event{{ID: "event", Sequence: 1, Turn: turn, Kind: cb.User, Text: "original λ🙂"}}, Unresolved: []cb.UnknownReference{{Turn: turn, CallID: "original-call", ToolOperationID: "original-tool-operation", CallEventID: "call-event", ResultEventID: "result-event", Outcome: cb.Unknown}}, Usage: cb.Metrics{Bytes: 50, CodePoints: 40, EstimatedTokens: 1}, OmittedEvents: 3}
-	receipt := port.PlanReceipt{CheckpointID: "checkpoint", OperationID: "context-operation", Source: source, Policy: cb.Policy{Limit: cb.Metrics{Bytes: 100, CodePoints: 100, EstimatedTokens: 11}, Reserve: cb.Metrics{Bytes: 5, CodePoints: 6, EstimatedTokens: 1}}, InputHash: binding.Context.InputHash, ProviderHash: strings.Repeat("c", 64), IdentityHash: strings.Repeat("d", 64), Usage: cb.Metrics{Bytes: 50, CodePoints: 40, EstimatedTokens: 1}, InputUsage: cb.Metrics{Bytes: 40, CodePoints: 30, EstimatedTokens: 1}, EstimatedTokens: 1, TokenLimit: 10}
+	receipt := capability.PlanReceipt{CheckpointID: "checkpoint", OperationID: "context-operation", Source: source, Policy: cb.Policy{Limit: cb.Metrics{Bytes: 100, CodePoints: 100, EstimatedTokens: 11}, Reserve: cb.Metrics{Bytes: 5, CodePoints: 6, EstimatedTokens: 1}}, InputHash: binding.Context.InputHash, ProviderHash: strings.Repeat("c", 64), IdentityHash: strings.Repeat("d", 64), Usage: cb.Metrics{Bytes: 50, CodePoints: 40, EstimatedTokens: 1}, InputUsage: cb.Metrics{Bytes: 40, CodePoints: 30, EstimatedTokens: 1}, EstimatedTokens: 1, TokenLimit: 10}
 	model := ms.Pin{Route: ms.Route{Provider: "openai", Backend: ms.PlanInference, Billing: ms.Plan}, AccountID: "opaque-account", Epoch: 3, Revision: "catalogue-revision", Model: "model", Effort: "high", CapabilityRevision: "capability"}
 	estimate := ms.EstimateSnapshot{Selection: model, InputDigest: binding.Context.InputHash, Observation: ms.EstimateObservation{Qualified: true, ObservedAtMillis: 1, ExpiresAtMillis: 100}, Estimate: ms.Estimate{Source: "estimator", Version: "v1", InputTokens: ms.Quantity{Known: true, Value: 1}}}
 	return &Prepared{reference: Reference{Binding: binding, Receipt: receipt, Window: window, Model: model, Estimate: estimate, Budget: ms.Budget{MaxInputTokens: ms.Quantity{Known: true, Value: 10}}, EstimatorSource: "estimator", EstimatorVersion: "v1"}, input: []inference.InputItem{{Kind: "message", Role: "user", Content: "synthetic protocol fixture"}}, provider: []byte("synthetic private mapping bytes")}
@@ -89,7 +90,7 @@ func journalFixture(t *testing.T) (*JournalLedger, *Prepared, *journalCaptureFix
 	original := journalOriginal()
 	c := &journalCaptureFixture{head: lifecycle.PlanHead{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, Revision: 7, PublicationDigest: strings.Repeat("e", 64)}}
 	p := &journalProtocolFixture{}
-	l, err := newJournalLedger(context.Background(), original, c.capture, func(capture planledger.Capture) (port.InferenceLedger, error) { p.capture = capture; return p, nil })
+	l, err := newJournalLedger(context.Background(), original, c.capture, func(capture planledger.Capture) (repo.InferenceLedger, error) { p.capture = capture; return p, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +338,7 @@ func TestJournalConstructorRejectsUnqualifiedMissingCrossScopeOrCancelledInputs(
 				c.head.PublicationDigest = "invalid"
 			}
 			compositions := 0
-			l, err := newJournalLedger(ctx, original, c.capture, func(planledger.Capture) (port.InferenceLedger, error) {
+			l, err := newJournalLedger(ctx, original, c.capture, func(planledger.Capture) (repo.InferenceLedger, error) {
 				compositions++
 				return &journalProtocolFixture{}, nil
 			})

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -34,12 +34,12 @@ func TestUnsupportedPlatformNeverRetainsInspectsOrReads(t *testing.T) {
 	refused("closed", closed == nil, err, Unavailable)
 	preserved, err := acquirePreservationInspection(ctx, root, scope, limits)
 	refused("preservation", preserved == nil, err, Unavailable)
-	page, err := new(RetiredArchive).ListStoredReplies(ctx, port.ArchiveListSelection{})
+	page, err := new(RetiredArchive).ListStoredReplies(ctx, store.ArchiveListSelection{})
 	refused("retired list", page == nil, err, Unavailable)
-	reply, err := new(RetiredArchive).ReadStoredReply(ctx, port.ArchiveReadSelection{})
+	reply, err := new(RetiredArchive).ReadStoredReply(ctx, store.ArchiveReadSelection{})
 	refused("retired read", reply == nil, err, Unavailable)
-	page, err = new(Archive).listArchive(ctx, port.ArchiveListSelection{})
+	page, err = new(Archive).listArchive(ctx, store.ArchiveListSelection{})
 	refused("list", page == nil, err, Unavailable)
-	reply, err = new(Archive).readArchive(ctx, port.ArchiveReadSelection{})
+	reply, err = new(Archive).readArchive(ctx, store.ArchiveReadSelection{})
 	refused("read", reply == nil, err, Unavailable)
 }

@@ -8,8 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
-	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
@@ -38,13 +37,13 @@ type Scope struct{ ProfileID, BackendGeneration string }
 type Adapter struct {
 	lifetime context.Context
 	scope    Scope
-	exchange browserport.Exchange
+	exchange client.Exchange
 	clock    Clock
 }
 
-var _ port.VerifiedBrowser = (*Adapter)(nil)
+var _ client.VerifiedBrowser = (*Adapter)(nil)
 
-func New(ctx context.Context, scope Scope, exchange browserport.Exchange, clock Clock) (*Adapter, error) {
+func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock) (*Adapter, error) {
 	if nilCapability(ctx) || ctx.Err() != nil || nilCapability(exchange) || nilCapability(clock) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {
 		return nil, Invalid
 	}
@@ -111,7 +110,7 @@ func validPrevious(user, reply string) bool {
 	return (user == "" && reply == "") || (opaque.Valid(user) && opaque.Valid(reply))
 }
 
-func (a *Adapter) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) {
+func (a *Adapter) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
@@ -127,21 +126,21 @@ func (a *Adapter) Prepare(r port.PrepareRequest) (*port.PrepareResponse, error) 
 	if !a.validBinding(b) || b.Lease != r.Lease || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
-	switch port.Readiness(reply.Readiness) {
-	case port.Ready, port.OwnerRequired, port.SignInRequired, port.Unavailable:
+	switch client.Readiness(reply.Readiness) {
+	case client.Ready, client.OwnerRequired, client.SignInRequired, client.Unavailable:
 	default:
 		return nil, Unsettled
 	}
 	if r.Target.Mode == conversation.NewSaved && (reply.Saved || b.ProviderState != browser.ProviderHome) {
 		return nil, Unsettled
 	}
-	if (reply.Readiness == string(port.Ready) || reply.Readiness == string(port.OwnerRequired)) && r.Target.Mode == conversation.OwnedSaved && !reply.Saved {
+	if (reply.Readiness == string(client.Ready) || reply.Readiness == string(client.OwnerRequired)) && r.Target.Mode == conversation.OwnedSaved && !reply.Saved {
 		return nil, Unsettled
 	}
 	if r.Target.Mode == conversation.OwnedSaved && (b.ProviderState != browser.ProviderBound || b.ConversationID != r.Target.ConversationID) {
 		return nil, Unsettled
 	}
-	return &port.PrepareResponse{Saved: reply.Saved, Readiness: port.Readiness(reply.Readiness), Binding: b, Code: reply.Code}, nil
+	return &client.PrepareResponse{Saved: reply.Saved, Readiness: client.Readiness(reply.Readiness), Binding: b, Code: reply.Code}, nil
 }
 func (a *Adapter) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	if !a.validBinding(r.Binding) || !r.Requested.Valid() || !r.Required.Valid(r.Requested) || !kerneldigest.Valid(r.IntentDigest) || !validPrevious(r.PreviousUserTurnID, r.PreviousReplyID) {
@@ -161,7 +160,7 @@ func (a *Adapter) VerifySend(r browser.VerifySendRequest) (*browser.SendVerifica
 	}
 	return &proof, nil
 }
-func (a *Adapter) Send(r port.SendRequest) (*port.SendResponse, error) {
+func (a *Adapter) Send(r client.SendRequest) (*client.SendResponse, error) {
 	v := r.Verification
 	expected := browser.VerifySendRequest{Binding: r.Binding, Requested: v.Pinned, Required: v.Required, PreviousUserTurnID: v.PreviousUserTurnID, PreviousReplyID: v.PreviousReplyID, IntentDigest: r.IntentDigest}
 	if !a.validBinding(r.Binding) || !kerneldigest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !browser.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
@@ -175,12 +174,12 @@ func (a *Adapter) Send(r port.SendRequest) (*port.SendResponse, error) {
 	if !ok || bindingToPort(reply.Binding) != r.Binding || reply.VerificationID != v.EvidenceID || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
-	switch port.SendStatus(reply.Status) {
-	case port.Submitted, port.NotSent, port.SendUnknown:
+	switch client.SendStatus(reply.Status) {
+	case client.Submitted, client.NotSent, client.SendUnknown:
 	default:
 		return nil, Unsettled
 	}
-	return &port.SendResponse{Binding: r.Binding, VerificationID: reply.VerificationID, Status: port.SendStatus(reply.Status), Code: reply.Code}, nil
+	return &client.SendResponse{Binding: r.Binding, VerificationID: reply.VerificationID, Status: client.SendStatus(reply.Status), Code: reply.Code}, nil
 }
 func (a *Adapter) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	limit := r.Limit
@@ -219,7 +218,7 @@ func (a *Adapter) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, e
 	}
 	return result, nil
 }
-func (a *Adapter) Cancel(r port.CancelRequest) (*port.CancelResponse, error) {
+func (a *Adapter) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
 	if !a.validBinding(r.Binding) {
 		return nil, Invalid
 	}
@@ -231,14 +230,14 @@ func (a *Adapter) Cancel(r port.CancelRequest) (*port.CancelResponse, error) {
 	if !ok || bindingToPort(reply.Binding) != r.Binding || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
-	switch port.CancelStatus(reply.Status) {
-	case port.CancelRequested, port.CancelConfirmed, port.AlreadyTerminal, port.CancelUnknown:
+	switch client.CancelStatus(reply.Status) {
+	case client.CancelRequested, client.CancelConfirmed, client.AlreadyTerminal, client.CancelUnknown:
 	default:
 		return nil, Unsettled
 	}
-	return &port.CancelResponse{Binding: r.Binding, Status: port.CancelStatus(reply.Status), Code: reply.Code}, nil
+	return &client.CancelResponse{Binding: r.Binding, Status: client.CancelStatus(reply.Status), Code: reply.Code}, nil
 }
-func (a *Adapter) Dispose(r port.DisposeRequest) (*port.DisposeResponse, error) {
+func (a *Adapter) Dispose(r client.DisposeRequest) (*client.DisposeResponse, error) {
 	if !a.validLease(r.Lease) {
 		return nil, Invalid
 	}
@@ -250,7 +249,7 @@ func (a *Adapter) Dispose(r port.DisposeRequest) (*port.DisposeResponse, error) 
 	if !ok || leaseToPort(reply.Lease) != r.Lease || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
-	return &port.DisposeResponse{Lease: r.Lease, Confirmed: reply.Confirmed, Code: reply.Code}, nil
+	return &client.DisposeResponse{Lease: r.Lease, Confirmed: reply.Confirmed, Code: reply.Code}, nil
 }
 
 func nilCapability(value any) bool {

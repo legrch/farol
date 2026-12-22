@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -21,7 +21,7 @@ type record struct {
 	Retirement   *journal.RetirementWrite `json:"retirement"`
 	Version      int                      `json:"version"`
 	Scope        journal.Scope            `json:"scope"`
-	Writes       []port.JournalWrite      `json:"writes"`
+	Writes       []repo.JournalWrite      `json:"writes"`
 	Plans        []planRecord             `json:"plans,omitempty"`
 }
 
@@ -66,7 +66,7 @@ func validate(value record, limits Limits) error {
 	}
 	bindings := make(map[string]turn.TurnBinding)
 	promoted := make(map[string]bool)
-	pending := port.JournalEntry{}
+	pending := repo.JournalEntry{}
 	proofs := make(map[string]journal.RetirementTurn)
 	unresolvedCalls := make(map[string]string)
 	for n, w := range value.Writes {
@@ -160,7 +160,7 @@ func validate(value record, limits Limits) error {
 		if expectedEffect != "" {
 			pending = e
 		} else {
-			pending = port.JournalEntry{}
+			pending = repo.JournalEntry{}
 		}
 	}
 	if err := validatePlans(value, limits, bindings); err != nil {
@@ -169,7 +169,7 @@ func validate(value record, limits Limits) error {
 	return validateRetirement(value, limits, proofs, pending.Effect != "" || len(unresolvedCalls) != 0)
 }
 
-func transition(q *turn.Queue, e port.JournalEntry, before turn.Snapshot, pending port.JournalEntry) (turn.Snapshot, error) {
+func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pending repo.JournalEntry) (turn.Snapshot, error) {
 	i, b := before.Identity, before.Binding
 	switch e.Kind {
 	case "enqueue", "promote-conversation":

@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 	"golang.org/x/sys/unix"
@@ -187,7 +187,7 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 	return raw, nil
 }
 
-func (a *archiveDisk) record(ctx context.Context, key string) (*port.ArchivedReply, string, error) {
+func (a *archiveDisk) record(ctx context.Context, key string) (*store.ArchivedReply, string, error) {
 	raw, err := archiveFile(ctx, a.d, key+".attempt", journal.MaxResultRecordBytes)
 	if err != nil {
 		return nil, "", err
@@ -208,16 +208,16 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*port.ArchivedRep
 	if !utf8.Valid(q.Payload) {
 		return nil, q.Binding.OwnerID, nil
 	}
-	return &port.ArchivedReply{Summary: port.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
+	return &store.ArchivedReply{Summary: store.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
 }
 
-func (a *Archive) listArchive(ctx context.Context, selection port.ArchiveListSelection) (result *port.ArchivePage, err error) {
+func (a *Archive) listArchive(ctx context.Context, selection store.ArchiveListSelection) (result *store.ArchivePage, err error) {
 	return a.observeArchive(ctx, selection, nil)
 }
 
 // A visitor streams qualified metadata to the retired namespace projection.
 // It never escapes the original read-only claim or exposes unverified text.
-func (a *Archive) observeArchive(ctx context.Context, selection port.ArchiveListSelection, visit func(port.ArchiveSummary) error) (result *port.ArchivePage, err error) {
+func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveListSelection, visit func(store.ArchiveSummary) error) (result *store.ArchivePage, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
@@ -245,7 +245,7 @@ func (a *Archive) observeArchive(ctx context.Context, selection port.ArchiveList
 	if err != nil || !resultStable(opened, disk.d.dirMeta) {
 		return nil, Refused
 	}
-	page := &port.ArchivePage{Entries: []port.ArchiveSummary{}, Unresolved: disk.unknown}
+	page := &store.ArchivePage{Entries: []store.ArchiveSummary{}, Unresolved: disk.unknown}
 	claimSeen := false
 	for {
 		if ctx.Err() != nil {
@@ -298,8 +298,8 @@ func (a *Archive) observeArchive(ctx context.Context, selection port.ArchiveList
 			}
 			page.Entries = append(page.Entries, reply.Summary)
 			sort.Slice(page.Entries, func(i, j int) bool { return page.Entries[i].Key < page.Entries[j].Key })
-			if len(page.Entries) > port.ArchivePageSize+1 {
-				page.Entries = page.Entries[:port.ArchivePageSize+1]
+			if len(page.Entries) > store.ArchivePageSize+1 {
+				page.Entries = page.Entries[:store.ArchivePageSize+1]
 			}
 		}
 		if readErr == io.EOF {
@@ -309,8 +309,8 @@ func (a *Archive) observeArchive(ctx context.Context, selection port.ArchiveList
 	if !claimSeen {
 		return nil, Refused
 	}
-	if len(page.Entries) > port.ArchivePageSize {
-		page.Entries = page.Entries[:port.ArchivePageSize]
+	if len(page.Entries) > store.ArchivePageSize {
+		page.Entries = page.Entries[:store.ArchivePageSize]
 		page.Next = page.Entries[len(page.Entries)-1].Key
 	}
 	// Every exposed summary still matches its original complete pair after the
@@ -330,7 +330,7 @@ func (a *Archive) observeArchive(ctx context.Context, selection port.ArchiveList
 	return page, nil
 }
 
-func (a *Archive) readArchive(ctx context.Context, selection port.ArchiveReadSelection) (result *port.ArchivedReply, err error) {
+func (a *Archive) readArchive(ctx context.Context, selection store.ArchiveReadSelection) (result *store.ArchivedReply, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)

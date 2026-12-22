@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 )
@@ -21,9 +21,9 @@ const maxSafeMillis = uint64(1<<53 - 1)
 // Service must be retained by pointer, never copied. All state is protected by
 // its dedicated injected Gate; no concrete synchronization belongs to app.
 type Service struct {
-	scope    port.AccountScope
+	scope    client.AccountScope
 	gate     domainowner.Gate
-	clock    port.AccountClock
+	clock    client.AccountClock
 	revision uint64
 	current  *Grant
 	usedIDs  map[string]struct{}
@@ -34,10 +34,10 @@ type Service struct {
 // value copy of a minted Grant is not the exact private grant retained by owner.
 type Grant struct {
 	owner    *Service
-	approval port.AccountApproval
+	approval client.AccountApproval
 }
 
-func New(scope port.AccountScope, gate domainowner.Gate, clock port.AccountClock) (*Service, error) {
+func New(scope client.AccountScope, gate domainowner.Gate, clock client.AccountClock) (*Service, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
 		return nil, domainapproval.Invalid
 	}
@@ -56,7 +56,7 @@ func validID(value string) bool {
 	return true
 }
 
-func validScope(scope port.AccountScope) bool {
+func validScope(scope client.AccountScope) bool {
 	return validID(scope.ProfileID) && validID(scope.BackendGeneration) && validID(scope.OwnerID) && validID(scope.SessionID)
 }
 
@@ -141,7 +141,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		return nil, err
 	}
 	s.revision++
-	g := &Grant{owner: s, approval: port.AccountApproval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
+	g := &Grant{owner: s, approval: client.AccountApproval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
 	s.usedIDs[approvalID] = struct{}{}
 	s.current = g
 	return &ApproveResult{Grant: g}, nil
@@ -190,7 +190,7 @@ func (s *Service) Revision(ctx context.Context, _ RevisionQuery) (*RevisionResul
 	return &RevisionResult{Revision: s.revision}, nil
 }
 
-func (g *Grant) current(scope port.AccountScope, approvalID string) error {
+func (g *Grant) current(scope client.AccountScope, approvalID string) error {
 	s := g.owner
 	if s.current != g || s.revision != g.approval.Revision {
 		return domainapproval.Stale
@@ -212,7 +212,7 @@ func (g *Grant) Present() bool { return g != nil }
 // it must not reacquire an earlier gate. This cannot attest later provider work.
 // Callback errors are classified, never disclose callback/input content, and
 // imply no success. Recheck cancellation/current/time even after callback failure.
-func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approvalID string, observation domainapproval.AccountObservation, inspect func(port.AccountApproval) error) error {
+func (g *Grant) WithCurrent(ctx context.Context, scope client.AccountScope, approvalID string, observation domainapproval.AccountObservation, inspect func(client.AccountApproval) error) error {
 	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
 		return domainapproval.Invalid
 	}
@@ -253,4 +253,4 @@ func (g *Grant) WithCurrent(ctx context.Context, scope port.AccountScope, approv
 	return nil
 }
 
-var _ port.ConsentGrant = (*Grant)(nil)
+var _ client.ConsentGrant = (*Grant)(nil)

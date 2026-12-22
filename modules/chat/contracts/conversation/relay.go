@@ -3,7 +3,7 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	admissionsvc "github.com/legrch/farol/modules/chat/app/services/admission"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/contracts/admission"
@@ -70,20 +70,20 @@ func (call *ComputerCall) AcknowledgeReturn(ctx context.Context, ack *ComputerRe
 	if call == nil || call.current == nil {
 		return failure(lifecycle.Invalid)
 	}
-	var mapped *port.ComputerReturn
+	var mapped *peer.ComputerReturn
 	if ack != nil {
 		if ack.Context.Physical.Binding != ack.Context.Binding {
 			return failure(lifecycle.Mismatch)
 		}
-		mapped = &port.ComputerReturn{Context: toComputerContext(ack.Context), CallID: ack.CallID, Returned: ack.Returned}
+		mapped = &peer.ComputerReturn{Context: toComputerContext(ack.Context), CallID: ack.CallID, Returned: ack.Returned}
 	}
 	return failure(call.current.AcknowledgeReturn(ctx, mapped))
 }
-func fromComputerContext(c port.ComputerContext) ComputerContext {
+func fromComputerContext(c peer.ComputerContext) ComputerContext {
 	b := c.Browser
 	return ComputerContext{Binding: fromBinding(c.Binding), Physical: Prepared{Binding: fromBinding(c.Binding), ProviderState: string(b.ProviderState), SlotOrdinal: b.Lease.SlotOrdinal, SlotGeneration: b.Lease.SlotGeneration, ViewID: b.ViewID, ViewGeneration: b.ViewGeneration, DocumentGeneration: b.DocumentGeneration, ConversationID: b.ConversationID}, UserTurnID: c.UserTurnID, ReplyID: c.ReplyID, SourceSequence: c.SourceSequence}
 }
-func toComputerContext(c ComputerContext) port.ComputerContext {
+func toComputerContext(c ComputerContext) peer.ComputerContext {
 	p, b := c.Physical, toBinding(c.Binding)
-	return port.ComputerContext{Binding: b, Browser: browser.Binding{ProviderState: browser.ProviderState(p.ProviderState), Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}, BackendGeneration: b.BackendGeneration, SlotOrdinal: p.SlotOrdinal, SlotGeneration: p.SlotGeneration}, ViewID: p.ViewID, ViewGeneration: p.ViewGeneration, DocumentGeneration: p.DocumentGeneration, ConversationID: p.ConversationID}, UserTurnID: c.UserTurnID, ReplyID: c.ReplyID, SourceSequence: c.SourceSequence}
+	return peer.ComputerContext{Binding: b, Browser: browser.Binding{ProviderState: browser.ProviderState(p.ProviderState), Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}, BackendGeneration: b.BackendGeneration, SlotOrdinal: p.SlotOrdinal, SlotGeneration: p.SlotGeneration}, ViewID: p.ViewID, ViewGeneration: p.ViewGeneration, DocumentGeneration: p.DocumentGeneration, ConversationID: p.ConversationID}, UserTurnID: c.UserTurnID, ReplyID: c.ReplyID, SourceSequence: c.SourceSequence}
 }

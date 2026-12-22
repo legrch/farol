@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -22,7 +22,7 @@ import (
 // permanent pending intent, then the archive rename and a fresh private Chat,
 // verified before it returns. Its descriptors close parent's parent first,
 // then the parent.
-func preserve(ctx context.Context, in port.EmptyRecoveryInput, v port.EmptyRecoveryInspection, rechecks port.RecoveryRechecks) (_ *Preservation, resultErr error) {
+func preserve(ctx context.Context, in store.EmptyRecoveryInput, v store.EmptyRecoveryInspection, rechecks store.RecoveryRechecks) (_ *Preservation, resultErr error) {
 	if ctx == nil || ctx.Err() != nil || rechecks.Handoff == nil || rechecks.Lifecycle == nil || rechecks.Results == nil || v.Plan.Selection != in.Selection || rechecks.Handoff() != nil || rechecks.Lifecycle() != nil || rechecks.Results() != nil {
 		return nil, handoff.Refused
 	}

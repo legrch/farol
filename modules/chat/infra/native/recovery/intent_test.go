@@ -6,17 +6,17 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 func TestPendingMatchesOnlyTheExactCanonicalIntent(t *testing.T) {
-	original := port.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &port.InterruptedRecovery{OriginalHandoffID: "h"}}
+	original := store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &store.InterruptedRecovery{OriginalHandoffID: "h"}}
 	raw, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := port.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
+	in := store.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
 	if !PendingMatches(raw, in) {
 		t.Fatal("exact intent refused")
 	}

@@ -5,7 +5,7 @@ package result
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -28,18 +28,18 @@ func acquirePreservationInspection(context.Context, Root, journal.Scope, Limits)
 	return nil, Unavailable
 }
 
-func (*RetiredArchive) ListStoredReplies(context.Context, port.ArchiveListSelection) (*port.ArchivePage, error) {
+func (*RetiredArchive) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	return nil, Unavailable
 }
 
-func (*RetiredArchive) ReadStoredReply(context.Context, port.ArchiveReadSelection) (*port.ArchivedReply, error) {
+func (*RetiredArchive) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	return nil, Unavailable
 }
 
-func (*Archive) listArchive(context.Context, port.ArchiveListSelection) (*port.ArchivePage, error) {
+func (*Archive) listArchive(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	return nil, Unavailable
 }
 
-func (*Archive) readArchive(context.Context, port.ArchiveReadSelection) (*port.ArchivedReply, error) {
+func (*Archive) readArchive(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	return nil, Unavailable
 }

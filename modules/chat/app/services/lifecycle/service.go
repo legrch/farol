@@ -6,7 +6,10 @@ import (
 	"context"
 	"math"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -33,15 +36,15 @@ const (
 
 type Dependencies struct {
 	Gate    domainowner.Gate
-	Journal port.Journal
+	Journal repo.Journal
 	// Browser is optional for admission-only assembly. Any browser assembly also
 	// requires Results, so an effective Send never lacks terminal retention.
 	// A missing capability refuses BEFORE withdrawal, persistence or any effect.
-	Browser port.Browser
-	Results port.ResultRetention
+	Browser client.Browser
+	Results store.ResultRetention
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
-	IntentDigests    port.IntentDigester
+	IntentDigests    client.IntentDigester
 }
 
 type Service struct {
@@ -82,8 +85,8 @@ type Handle struct {
 	closed                                         bool // protected by owner's gate; monotonic membership withdrawal
 	readWithdrawal                                 bool // exact bare-read withdrawal intent, never a promoted turn
 	readPromoted                                   bool // known promotion receipt; ordinary Create is not promotion replay
-	sendAuthorization                              port.SendAuthorization
-	retained                                       *port.RetainReceipt
+	sendAuthorization                              capability.SendAuthorization
+	retained                                       *store.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
 	// Why an admitted conversation turn is not queued: Busy while its creator is
 	// still queueing it, then that creator's error. Protected by owner's gate.
@@ -94,7 +97,7 @@ type Handle struct {
 	contextToolRound bool
 }
 
-var _ port.BoundTurn = (*Handle)(nil)
+var _ capability.BoundTurn = (*Handle)(nil)
 
 // stagedConversation is a promotion its consumer has not confirmed: the turn is
 // still a bare admission, outside the queue, and nothing about it is journaled.
@@ -140,7 +143,7 @@ func (h *Handle) Binding() turn.TurnBinding {
 
 // WithCurrent only reads live memory under the owner's actual gate. No journal
 // read, browser effect or Computer reacquisition occurs at entry or in this path.
-func (h *Handle) WithCurrent(ctx context.Context, inspect func(*port.CurrentTurn) error) error {
+func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.CurrentTurn) error) error {
 	if h == nil || h.owner == nil || ctx == nil || inspect == nil {
 		return Invalid
 	}
@@ -160,16 +163,16 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*port.CurrentTurn
 	if err != nil {
 		return Unsettled
 	}
-	persistence := port.Committed
+	persistence := capability.Committed
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
-		persistence = port.UnknownCommit
+		persistence = capability.UnknownCommit
 	} else if s.pending != nil || s.retiring {
-		persistence = port.PendingCommit
+		persistence = capability.PendingCommit
 	}
-	var current *port.CurrentTurn
+	var current *capability.CurrentTurn
 	// Unknown and pending closure cannot be converted into settled absence.
-	if !h.closed || persistence != port.Committed || view.Phase == turn.Unknown {
-		current = &port.CurrentTurn{Binding: h.fixed, Turn: view, Persistence: persistence}
+	if !h.closed || persistence != capability.Committed || view.Phase == turn.Unknown {
+		current = &capability.CurrentTurn{Binding: h.fixed, Turn: view, Persistence: persistence}
 	}
 	if err := inspect(current); err != nil {
 		return err
@@ -253,7 +256,7 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 			return nil, err
 		}
 	}
-	m := s.begin(candidate, h, port.JournalEntry{Binding: binding, Kind: "admit", After: after, IntentDigest: digest})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: binding, Kind: "admit", After: after, IntentDigest: digest})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
@@ -308,9 +311,9 @@ func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, er
 }
 
 func (s *Service) transition(ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		after, err := apply(q, h.fixed, change)
-		return port.JournalEntry{Binding: h.fixed, Kind: string(change.Action), Before: before, After: after, CallID: change.CallID, Quiescence: change.Quiescence, Disposal: change.Disposal, Closed: h.closed}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: string(change.Action), Before: before, After: after, CallID: change.CallID, Quiescence: change.Quiescence, Disposal: change.Disposal, Closed: h.closed}, err
 	})
 	if err != nil {
 		return nil, err
@@ -335,9 +338,9 @@ type CancelResult struct{ Turn turn.Snapshot }
 // no second journal writer, compensating effect or optimistic absence is started.
 func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
 	h, resultID := cmd.Admission, cmd.ResultID
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		after, err := q.Cancel(identity(h.fixed), resultID)
-		return port.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {
 		return nil, err
@@ -379,24 +382,24 @@ func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, r
 		return nil, Invalid
 	}
 	var metadata conversation.Retained
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
+	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if before.HasResult {
-			return port.JournalEntry{}, turn.Transition
+			return repo.JournalEntry{}, turn.Transition
 		}
 		if binding.Reservation.Identity != identity(h.fixed) {
-			return port.JournalEntry{}, Mismatch
+			return repo.JournalEntry{}, Mismatch
 		}
 		if h.conversation != nil {
 			if observed == nil || observed.Text() != string(payload) {
-				return port.JournalEntry{}, Invalid
+				return repo.JournalEntry{}, Invalid
 			}
 			metadata = retainedConversation(h, *observed)
 			if !metadata.Valid(result, payload) {
-				return port.JournalEntry{}, Invalid
+				return repo.JournalEntry{}, Invalid
 			}
 		}
 		after, err := q.Finish(binding, result)
-		return port.JournalEntry{Binding: h.fixed, Kind: "finish", Before: before, After: after, Closed: true}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: "finish", Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {
 		return nil, err
@@ -405,7 +408,7 @@ func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, r
 		return nil, err
 	}
 	bytes := append([]byte(nil), payload...)
-	if err := s.retainResult(ctx, m, port.RetainRequest{Binding: h.fixed, Result: result, Payload: bytes, Conversation: metadata}); err != nil {
+	if err := s.retainResult(ctx, m, store.RetainRequest{Binding: h.fixed, Result: result, Payload: bytes, Conversation: metadata}); err != nil {
 		return nil, err
 	}
 	if err := s.commit(ctx, m, true); err != nil {
@@ -416,7 +419,7 @@ func (s *Service) finish(ctx context.Context, h *Handle, binding turn.Binding, r
 }
 
 type mutation struct {
-	retained       *port.RetainReceipt
+	retained       *store.RetainReceipt
 	readWithdrawal bool
 	promotion      *stagedConversation
 	caller         *CallerToolCall
@@ -424,13 +427,13 @@ type mutation struct {
 	candidate      *turn.Queue
 	handle         *Handle
 	fence          uint64
-	entry          port.JournalEntry
+	entry          repo.JournalEntry
 }
 
 // stage derives a private candidate under Gate and withdraws ALL positive views
 // before unlocked persistence/effects. This initial owner has one journal writer
 // in flight, retaining coherent global queue/slot ownership without partial merge.
-func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (port.JournalEntry, error)) (*mutation, error) {
+func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) (*mutation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return nil, Invalid
 	}
@@ -487,7 +490,7 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	return s.begin(candidate, h, entry), nil
 }
 
-func (s *Service) begin(q *turn.Queue, h *Handle, entry port.JournalEntry) *mutation {
+func (s *Service) begin(q *turn.Queue, h *Handle, entry repo.JournalEntry) *mutation {
 	s.fence++ // available checks exhaustion before any candidate/IO
 	m := &mutation{candidate: q, handle: h, fence: s.fence, entry: entry}
 	s.pending = m
@@ -540,7 +543,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		}
 		m.entry.ResultPublication = m.retained.Publication
 	}
-	write := port.JournalWrite{Scope: s.scope, PreviousRevision: s.revision, Revision: s.revision + 1, Entry: m.entry}
+	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: s.revision, Revision: s.revision + 1, Entry: m.entry}
 	s.deps.Gate.Unlock()
 	receipt, err := s.deps.Journal.Commit(ctx, write)
 	s.deps.Gate.Lock()

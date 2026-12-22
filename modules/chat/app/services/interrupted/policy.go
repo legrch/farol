@@ -4,7 +4,8 @@
 package interrupted
 
 import (
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -34,7 +35,7 @@ func operation(s string) bool {
 	return true
 }
 
-func selection(s port.InterruptedRetirementSelection) bool {
+func selection(s capability.InterruptedRetirementSelection) bool {
 	b := s.Current
 	if s.OperationID == s.OriginalHandoffID {
 		return false
@@ -61,7 +62,7 @@ func incarnations(used []string, current, next string) bool {
 // fresh live owner must produce its own retirement; this plan cannot retire it.
 // Native leases, full profile inventory, process closure, Computer preservation
 // and effect execution remain prerequisites owned by trusted composition.
-func Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementObservation, validator port.EmptyRecoveryRecordValidator) (*port.EmptyRecoveryPlan, error) {
+func Select(s capability.InterruptedRetirementSelection, o capability.InterruptedRetirementObservation, validator capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
 	if !selection(s) || validator == nil {
 		return nil, Refused
 	}
@@ -81,7 +82,7 @@ func Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementO
 	if w.Scope != scope || w.Root != b.ChatRoot || w.PreviousRevision != 0 || w.Revision != 1 || w.Turns == nil || len(w.Turns) != 0 || !journal.SameRetirement(*w, r.Receipt.Write) || r.Receipt.PublicationDigest != o.LifecycleDigest || r.Publication.ReceiptDigest != o.LifecycleDigest || !incarnations(o.Incarnations, b.BackendGeneration, s.Next.BackendGeneration) {
 		return nil, Refused
 	}
-	return &port.EmptyRecoveryPlan{Selection: s.EmptyRecoverySelection, ArchiveName: "chat-retired-" + s.OperationID}, nil
+	return &store.EmptyRecoveryPlan{Selection: s.EmptyRecoverySelection, ArchiveName: "chat-retired-" + s.OperationID}, nil
 }
 
 // The injected record owner receives independent values, never observation
@@ -111,8 +112,8 @@ func copyRecord(r handoff.Record) handoff.Record {
 type Planner struct{}
 
 // Select applies the package's Select unchanged.
-func (Planner) Select(s port.InterruptedRetirementSelection, o port.InterruptedRetirementObservation, validator port.EmptyRecoveryRecordValidator) (*port.EmptyRecoveryPlan, error) {
+func (Planner) Select(s capability.InterruptedRetirementSelection, o capability.InterruptedRetirementObservation, validator capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
 	return Select(s, o, validator)
 }
 
-var _ port.InterruptedRecoveryPlanner = Planner{}
+var _ capability.InterruptedRecoveryPlanner = Planner{}

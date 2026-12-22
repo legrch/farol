@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	storeport "github.com/legrch/farol/modules/chat/app/ports/store"
 	cp "github.com/legrch/farol/modules/chat/app/services/checkpoint"
 	cb "github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
@@ -149,7 +149,7 @@ func compose(t *testing.T, rounds int) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &retained{values: map[string]port.RetainRequest{}, memory: mem}
+	r := &retained{values: map[string]storeport.RetainRequest{}, memory: mem}
 	o := &originals{snapshot: cp.OriginalSnapshot{Source: s}, active: true}
 	for _, e := range s.Events {
 		if e.Kind != cb.Assistant {
@@ -157,13 +157,13 @@ func compose(t *testing.T, rounds int) *fixture {
 		}
 		tr := e.Turn
 		b := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: tr.SessionID, TaskID: tr.TaskID, TaskEpoch: tr.TaskEpoch, ParticipantID: tr.ParticipantID, TurnID: tr.TurnID, OperationID: tr.OperationID, TurnGeneration: tr.TurnGeneration}
-		q := port.RetainRequest{Binding: b, Result: turn.Result{ID: "reply-" + e.ID, Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Original retained answer " + strings.Repeat("answer 🙂; ", 20)), Conversation: retainedMetadata()}
+		q := storeport.RetainRequest{Binding: b, Result: turn.Result{ID: "reply-" + e.ID, Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Original retained answer " + strings.Repeat("answer 🙂; ", 20)), Conversation: retainedMetadata()}
 		receipt, err := mem.Retain(ctx, q)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r.values[q.Result.ID] = q
-		o.snapshot.Replies = append(o.snapshot.Replies, cp.RetainedReply{EventID: e.ID, Read: port.ResultRead{Binding: b, Result: q.Result, Publication: receipt.Publication}})
+		o.snapshot.Replies = append(o.snapshot.Replies, cp.RetainedReply{EventID: e.ID, Read: storeport.ResultRead{Binding: b, Result: q.Result, Publication: receipt.Publication}})
 	}
 	st, su := &store{}, &summary{}
 	d := cp.Dependencies{Gate: gate.New(), Source: cp.ResultsSource{Originals: o, Results: r}, Digests: intent.SHA256{}, Estimator: estimator{}, Store: st, Summary: su}

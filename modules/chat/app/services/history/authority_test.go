@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/owner"
 )
 
@@ -19,7 +19,7 @@ type testGate struct{ sync.Mutex }
 func TestAuthorityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	qualified := true
 	a, err := New(ctx, scope, new(testGate), func() error {
 		if !qualified {
@@ -35,7 +35,7 @@ func TestAuthorityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	inspect := func(actual port.HistoryReadScope) error {
+	inspect := func(actual capability.HistoryReadScope) error {
 		calls++
 		if actual != scope {
 			t.Fatal("reader identity crossed")
@@ -59,7 +59,7 @@ func TestAuthorityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
 		t.Fatal("closed lifetime admitted new read")
 	}
 	// A new owner object never changes the original lease's captured lifetime.
-	next, err := New(ctx, port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "next", OwnerID: "other"}, new(testGate), func() error { return nil })
+	next, err := New(ctx, capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "next", OwnerID: "other"}, new(testGate), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestAuthorityChecksCancellationBeforeAndAfterInspection(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			physical := true
-			a, err := New(life, port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error {
+			a, err := New(life, capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error {
 				if !physical {
 					return errors.New("root crossed")
 				}
@@ -96,7 +96,7 @@ func TestAuthorityChecksCancellationBeforeAndAfterInspection(t *testing.T) {
 			if fault == "lifetime" {
 				stop()
 			}
-			err = l.WithCurrent(ctx, func(port.HistoryReadScope) error {
+			err = l.WithCurrent(ctx, func(capability.HistoryReadScope) error {
 				if fault == "during-request" {
 					cancel()
 				}
@@ -113,14 +113,14 @@ func TestAuthorityChecksCancellationBeforeAndAfterInspection(t *testing.T) {
 }
 
 func TestAuthorityConstructorRefusesInvalidInput(t *testing.T) {
-	good := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	good := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	live, stop := context.WithCancel(context.Background())
 	defer stop()
 	ended, end := context.WithCancel(context.Background())
 	end()
 	ok := func() error { return nil }
 	gate := new(testGate)
-	with := func(edit func(*port.HistoryReadScope)) port.HistoryReadScope {
+	with := func(edit func(*capability.HistoryReadScope)) capability.HistoryReadScope {
 		s := good
 		edit(&s)
 		return s
@@ -128,19 +128,19 @@ func TestAuthorityConstructorRefusesInvalidInput(t *testing.T) {
 	cases := []struct {
 		name     string
 		lifetime context.Context
-		scope    port.HistoryReadScope
+		scope    capability.HistoryReadScope
 		gate     owner.Gate
 		qualify  func() error
 	}{
 		{"nil lifetime", nil, good, gate, ok},
 		{"ended lifetime", ended, good, gate, ok},
-		{"empty profile", live, with(func(s *port.HistoryReadScope) { s.ProfileID = "" }), gate, ok},
-		{"empty generation", live, with(func(s *port.HistoryReadScope) { s.BackendGeneration = "" }), gate, ok},
-		{"empty owner", live, with(func(s *port.HistoryReadScope) { s.OwnerID = "" }), gate, ok},
-		{"profile with space", live, with(func(s *port.HistoryReadScope) { s.ProfileID = "a b" }), gate, ok},
-		{"generation with newline", live, with(func(s *port.HistoryReadScope) { s.BackendGeneration = "a\nb" }), gate, ok},
-		{"owner with NUL", live, with(func(s *port.HistoryReadScope) { s.OwnerID = "a\x00b" }), gate, ok},
-		{"profile too long", live, with(func(s *port.HistoryReadScope) { s.ProfileID = strings.Repeat("a", 121) }), gate, ok},
+		{"empty profile", live, with(func(s *capability.HistoryReadScope) { s.ProfileID = "" }), gate, ok},
+		{"empty generation", live, with(func(s *capability.HistoryReadScope) { s.BackendGeneration = "" }), gate, ok},
+		{"empty owner", live, with(func(s *capability.HistoryReadScope) { s.OwnerID = "" }), gate, ok},
+		{"profile with space", live, with(func(s *capability.HistoryReadScope) { s.ProfileID = "a b" }), gate, ok},
+		{"generation with newline", live, with(func(s *capability.HistoryReadScope) { s.BackendGeneration = "a\nb" }), gate, ok},
+		{"owner with NUL", live, with(func(s *capability.HistoryReadScope) { s.OwnerID = "a\x00b" }), gate, ok},
+		{"profile too long", live, with(func(s *capability.HistoryReadScope) { s.ProfileID = strings.Repeat("a", 121) }), gate, ok},
 		{"nil gate", live, good, nil, ok},
 		{"nil qualify", live, good, gate, nil},
 	}
@@ -169,8 +169,8 @@ func TestAuthorityConstructorRefusesInvalidInput(t *testing.T) {
 }
 
 func TestAuthorityAdmissionRefusals(t *testing.T) {
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
-	unavailable := func(t *testing.T, l port.HistoryReadLease, err error) {
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	unavailable := func(t *testing.T, l capability.HistoryReadLease, err error) {
 		t.Helper()
 		if l != nil || err == nil || err.Error() != "chat_history_authority_unavailable" {
 			t.Fatal("unavailable authority admitted a read", l, err)
@@ -239,7 +239,7 @@ func TestAuthorityAdmissionRefusals(t *testing.T) {
 }
 
 func TestAuthorityWithCurrentRefusesUnusableLease(t *testing.T) {
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -255,8 +255,8 @@ func TestAuthorityWithCurrentRefusesUnusableLease(t *testing.T) {
 		}
 	}
 	var nilLease *lease
-	invalid(nilLease.WithCurrent(context.Background(), func(port.HistoryReadScope) error { t.Fatal("inspect ran"); return nil }))
-	invalid((&lease{}).WithCurrent(context.Background(), func(port.HistoryReadScope) error { t.Fatal("inspect ran"); return nil }))
+	invalid(nilLease.WithCurrent(context.Background(), func(capability.HistoryReadScope) error { t.Fatal("inspect ran"); return nil }))
+	invalid((&lease{}).WithCurrent(context.Background(), func(capability.HistoryReadScope) error { t.Fatal("inspect ran"); return nil }))
 	invalid(l.WithCurrent(context.Background(), nil))
 }
 
@@ -264,7 +264,7 @@ func TestAuthorityWithCurrentRefusesUnusableLease(t *testing.T) {
 // the callback, and the callback's own error is returned unchanged without a
 // second qualification.
 func TestAuthorityQualifiesAroundInspection(t *testing.T) {
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	var order []string
 	a, err := New(context.Background(), scope, new(testGate), func() error { order = append(order, "qualify"); return nil })
 	if err != nil {
@@ -275,7 +275,7 @@ func TestAuthorityQualifiesAroundInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	order = nil
-	if err := l.WithCurrent(context.Background(), func(port.HistoryReadScope) error { order = append(order, "inspect"); return nil }); err != nil {
+	if err := l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error { order = append(order, "inspect"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(order, []string{"qualify", "inspect", "qualify"}) {
@@ -283,7 +283,7 @@ func TestAuthorityQualifiesAroundInspection(t *testing.T) {
 	}
 	order = nil
 	boom := errors.New("inspect failed")
-	if err := l.WithCurrent(context.Background(), func(port.HistoryReadScope) error { order = append(order, "inspect"); return boom }); !errors.Is(err, boom) {
+	if err := l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error { order = append(order, "inspect"); return boom }); !errors.Is(err, boom) {
 		t.Fatal("inspect error was replaced", err)
 	}
 	if !reflect.DeepEqual(order, []string{"qualify", "inspect"}) {
@@ -294,7 +294,7 @@ func TestAuthorityQualifiesAroundInspection(t *testing.T) {
 // A qualification failure before the inspection keeps the callback from
 // running; one after it withholds the result with the qualification error.
 func TestAuthorityQualificationFailureBeforeAndAfterInspection(t *testing.T) {
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	boom := errors.New("root changed")
 	for _, failAt := range []int{1, 2} {
 		calls, armed := 0, false
@@ -317,7 +317,7 @@ func TestAuthorityQualificationFailureBeforeAndAfterInspection(t *testing.T) {
 		}
 		armed = true
 		inspected := 0
-		err = l.WithCurrent(context.Background(), func(port.HistoryReadScope) error { inspected++; return nil })
+		err = l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error { inspected++; return nil })
 		if !errors.Is(err, boom) || (failAt == 1 && inspected != 0) || (failAt == 2 && inspected != 1) {
 			t.Fatal("qualification failure was not honoured", failAt, inspected, err)
 		}
@@ -327,7 +327,7 @@ func TestAuthorityQualificationFailureBeforeAndAfterInspection(t *testing.T) {
 // A request that ends during the inspection is refused with the unavailable
 // code, never with the callback's success.
 func TestAuthorityRequestEndingDuringInspectionIsUnavailable(t *testing.T) {
-	scope := port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
+	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
 	a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestAuthorityRequestEndingDuringInspectionIsUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = l.WithCurrent(ctx, func(port.HistoryReadScope) error { cancel(); return nil })
+	err = l.WithCurrent(ctx, func(capability.HistoryReadScope) error { cancel(); return nil })
 	if err == nil || err.Error() != "chat_history_authority_unavailable" {
 		t.Fatal("request ending during inspection was admitted", err)
 	}
@@ -348,7 +348,7 @@ func TestAuthorityRequestEndingDuringInspectionIsUnavailable(t *testing.T) {
 // both handles and every lease issued before, while the lifetime is still live.
 func TestAuthorityCopiesShareRevocation(t *testing.T) {
 	for _, closeCopy := range []bool{false, true} {
-		a, err := New(context.Background(), port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
+		a, err := New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, new(testGate), func() error { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -371,8 +371,8 @@ func TestAuthorityCopiesShareRevocation(t *testing.T) {
 				t.Fatal("a copy admitted a read after close", closeCopy, err)
 			}
 		}
-		for _, l := range []port.HistoryReadLease{fromOriginal, fromCopy} {
-			if err := l.WithCurrent(context.Background(), func(port.HistoryReadScope) error { return nil }); err == nil || err.Error() != "chat_history_authority_unavailable" {
+		for _, l := range []capability.HistoryReadLease{fromOriginal, fromCopy} {
+			if err := l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error { return nil }); err == nil || err.Error() != "chat_history_authority_unavailable" {
 				t.Fatal("an earlier lease stayed usable after close", closeCopy, err)
 			}
 		}
@@ -413,7 +413,7 @@ func (g *watchedGate) attempted(t *testing.T, who string) {
 func TestAuthorityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) {
 	gate := &watchedGate{attempts: make(chan struct{}, 16)}
 	var qualifications int
-	a, err := New(context.Background(), port.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, gate, func() error {
+	a, err := New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, gate, func() error {
 		qualifications++
 		return nil
 	})
@@ -428,7 +428,7 @@ func TestAuthorityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) 
 	copied := *a
 	inside, release, inspected := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		inspected <- l.WithCurrent(context.Background(), func(port.HistoryReadScope) error {
+		inspected <- l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error {
 			close(inside)
 			<-release
 			return nil
@@ -439,7 +439,7 @@ func TestAuthorityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) 
 	closed := make(chan struct{})
 	go func() { copied.Close(); close(closed) }()
 	gate.attempted(t, "Close")
-	admitted := make(chan port.HistoryReadLease, 1)
+	admitted := make(chan capability.HistoryReadLease, 1)
 	go func() {
 		waiting, err := a.AdmitHistoryRead(context.Background())
 		if err != nil {
@@ -461,8 +461,8 @@ func TestAuthorityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) 
 	waiting := <-admitted
 	after := qualifications
 	ran := false
-	inspect := func(port.HistoryReadScope) error { ran = true; return nil }
-	leases := []port.HistoryReadLease{l}
+	inspect := func(capability.HistoryReadScope) error { ran = true; return nil }
+	leases := []capability.HistoryReadLease{l}
 	if waiting != nil {
 		leases = append(leases, waiting)
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/approval"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/selection"
@@ -15,26 +15,26 @@ import (
 // A retained continuation keeps provenance and its original read witness apart
 // from the mandatory fresh disclosure guard. It restores no live handle.
 type retainedContinuation struct {
-	witness port.HistoryPredecessor
-	view    port.HistoryPredecessorView
+	witness capability.HistoryPredecessor
+	view    capability.HistoryPredecessorView
 }
 
-func predecessorView(ctx context.Context, witness port.HistoryPredecessor) (port.HistoryPredecessorView, error) {
-	var view port.HistoryPredecessorView
+func predecessorView(ctx context.Context, witness capability.HistoryPredecessor) (capability.HistoryPredecessorView, error) {
+	var view capability.HistoryPredecessorView
 	if ctx == nil || witness == nil {
 		return view, Invalid
 	}
 	calls := 0
-	err := witness.WithCurrent(ctx, func(v port.HistoryPredecessorView) error {
+	err := witness.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
 		calls++
 		view = v
 		return nil
 	})
 	if err != nil {
-		return port.HistoryPredecessorView{}, err
+		return capability.HistoryPredecessorView{}, err
 	}
 	if calls != 1 || ctx.Err() != nil {
-		return port.HistoryPredecessorView{}, Unavailable
+		return capability.HistoryPredecessorView{}, Unavailable
 	}
 	return view, nil
 }
@@ -63,9 +63,9 @@ func sameRetained(a, b *retainedContinuation) bool {
 // ContinueConversationCommand continues a retained predecessor. The witness and
 // the authorization of the one send are both required.
 type ContinueConversationCommand struct {
-	Witness       port.HistoryPredecessor
-	Input         port.ConversationInput
-	Authorization port.SendAuthorization
+	Witness       capability.HistoryPredecessor
+	Input         capability.ConversationInput
+	Authorization capability.SendAuthorization
 }
 
 // ContinueConversationResult accompanies an error too: a turn that was admitted
@@ -85,7 +85,7 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 		return nil, err
 	}
 	b, old := input.Binding, v.Binding
-	if !validBinding(old) || v.CurrentScope != (port.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}) || old.ProfileID != b.ProfileID || old.OwnerID != b.OwnerID || old.BackendGeneration == b.BackendGeneration || old.OperationID == b.OperationID || old.TurnID == b.TurnID || !opaque.Valid(v.ResultID) || input.Selection != v.Requested || v.Evidence.Requested != v.Requested || v.Evidence.Observed != v.Observed {
+	if !validBinding(old) || v.CurrentScope != (capability.HistoryReadScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID}) || old.ProfileID != b.ProfileID || old.OwnerID != b.OwnerID || old.BackendGeneration == b.BackendGeneration || old.OperationID == b.OperationID || old.TurnID == b.TurnID || !opaque.Valid(v.ResultID) || input.Selection != v.Requested || v.Evidence.Requested != v.Requested || v.Evidence.Observed != v.Observed {
 		return nil, Mismatch
 	}
 	// Recovery preserves the original configured mapping just like Follow.
@@ -101,7 +101,7 @@ func (s *Service) ContinueConversation(ctx context.Context, cmd ContinueConversa
 	}
 	r := &retainedContinuation{witness: witness, view: v}
 	target := conversation.Target{Mode: conversation.OwnedSaved, Required: input.Required, ConversationID: v.ProviderConversationID, PreviousUserTurnID: v.ProviderUserTurnID, PreviousReplyID: v.ProviderReplyID, Selection: input.Selection, Resolution: input.Resolution}
-	guard := func(ctx context.Context, current port.SendCurrent) error {
+	guard := func(ctx context.Context, current capability.SendCurrent) error {
 		if err := r.current(ctx); err != nil {
 			return err
 		}
@@ -132,7 +132,7 @@ func (s *Service) conversationDigest(binding turn.TurnBinding, target conversati
 		Binding     turn.TurnBinding
 		Target      conversation.Target
 		Prompt      string
-		Predecessor port.HistoryPredecessorView
+		Predecessor capability.HistoryPredecessorView
 	}{2, binding, target, prompt, r.view})
 	if err != nil || s.deps.IntentDigests == nil {
 		return "", Invalid
@@ -142,7 +142,7 @@ func (s *Service) conversationDigest(binding turn.TurnBinding, target conversati
 
 type retainedSendCurrent struct {
 	retained *retainedContinuation
-	current  port.SendCurrent
+	current  capability.SendCurrent
 }
 
 func (c *retainedSendCurrent) inspect(ctx context.Context, callback func() error) (err error) {
@@ -162,7 +162,7 @@ func (c *retainedSendCurrent) inspect(ctx context.Context, callback func() error
 	}
 	calls := 0
 	var callbackErr error
-	err = c.retained.witness.WithCurrent(ctx, func(v port.HistoryPredecessorView) error {
+	err = c.retained.witness.WithCurrent(ctx, func(v capability.HistoryPredecessorView) error {
 		calls++
 		if calls != 1 || v != c.retained.view {
 			callbackErr = Mismatch

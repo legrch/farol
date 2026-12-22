@@ -14,7 +14,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
@@ -33,10 +33,10 @@ var emptyRecoveryCanonicalFields = ipc.CanonicalFields
 type (
 	emptyRecoveryRecordValidator = handoff.RecordValidator
 	emptyRecoveryFile            = recoverynative.File
-	emptyRecoveryInspectionInput = chatport.EmptyRecoveryInput
+	emptyRecoveryInspectionInput = store.EmptyRecoveryInput
 	emptyRecoveryProfile         = domainrecovery.RecoveryProfile
-	interruptedRetirementInput   = chatport.InterruptedRecovery
-	emptyRecoveryInspection      = chatport.EmptyRecoveryInspection
+	interruptedRetirementInput   = store.InterruptedRecovery
+	emptyRecoveryInspection      = store.EmptyRecoveryInspection
 )
 
 // The family's entry points now live in the Chat recovery adapter and service,
@@ -211,7 +211,7 @@ const zeroDigestJSON = `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 func emptyRecoveryAdmissible(root string) emptyRecoveryInspectionInput {
 	profile := profile.Binding{ProfileID: "p1", Root: root, Device: 1, Inode: 2}
 	current := domainhandoff.Binding{ProfileID: "p1", BackendGeneration: "failed-current", BuildID: "old-build", HostLifetimeID: "failed-host", ChildLaunchID: "failed-child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
-	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: chatport.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
+	return emptyRecoveryInspectionInput{Profile: emptyRecoveryProfile(profile), OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{1}, Selection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{2}, LifecycleDigest: [32]byte{3}, Next: journal.Scope{ProfileID: "p1", BackendGeneration: "maintenance"}, BuildID: BuildID, HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}}
 }
 
 const (

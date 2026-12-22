@@ -18,7 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/modules/chat/app/ports/repo"
 	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
 	lifecycleapp "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
@@ -106,7 +107,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		if err := withdrawOn(actual, ctx, h); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.WithCurrent(ctx, func(current *port.CurrentTurn) error {
+		if err := h.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
 			if current != nil {
 				t.Fatal("withdrawn read remains current")
 			}
@@ -378,7 +379,7 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 
 // nativeAcknowledged publishes Captured and Acknowledged in one closed lifetime
 // and returns the Terminated record that may follow them.
-func nativeAcknowledged(t *testing.T, roots Roots) (*port.HandoffHead, handoff.Record) {
+func nativeAcknowledged(t *testing.T, roots Roots) (*repoport.HandoffHead, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	repo := openRepo(t, roots)
@@ -402,7 +403,7 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*port.HandoffHead, handoff.R
 }
 
 // nativePrepared prepares the Terminated step in an open recorder repository.
-func nativePrepared(t *testing.T, roots Roots) (*Repository, port.HandoffPreparation, handoff.Record) {
+func nativePrepared(t *testing.T, roots Roots) (*Repository, repoport.HandoffPreparation, handoff.Record) {
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
@@ -932,7 +933,7 @@ func TestNativeHandoffScanFailureIsUnknown(t *testing.T) {
 // terminal and drain values are explicit fixtures. These tests supply no app,
 // current reader, actual journal successor, process, Electron or provider proof.
 // Names intentionally exclude the CPU-only -run '^TestHistory' lane.
-func historyNativeCycle(t *testing.T, repo *Repository, r handoff.Record, next handoff.Binding) port.HistoryAnchor {
+func historyNativeCycle(t *testing.T, repo *Repository, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
 	head, err := repo.Load(ctx)
@@ -953,7 +954,7 @@ func historyNativeCycle(t *testing.T, repo *Repository, r handoff.Record, next h
 			}
 		}
 	}
-	return port.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	return repoport.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
 }
 
 type historyNativeFile struct {
@@ -999,13 +1000,13 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	}
 	repo = openRepo(t, roots)
 	key := historyKey(r.Receipt.Write.Turns[0])
-	check := func(a port.HistoryAnchor) {
+	check := func(a repoport.HistoryAnchor) {
 		t.Helper()
 		before := historyNativeFiles(t, roots)
-		want := port.HistoryMatch{Anchor: a, Origin: r.Publication,
+		want := repoport.HistoryMatch{Anchor: a, Origin: r.Publication,
 			PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: r.Receipt.Write.Turns[0]}
 		page, err := repo.HistoryPage(ctx, a, "owner", 0)
-		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []port.HistoryMatch{want}) {
+		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
 		match, err := repo.HistoryFind(ctx, a, "owner", key)
@@ -1023,7 +1024,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if got, err := repo.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := repo.HistoryFind(ctx, a, "owner", port.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
+		if got, err := repo.HistoryFind(ctx, a, "owner", repoport.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
 		if got, err := repo.HistoryPage(ctx, a, "owner", 1); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {

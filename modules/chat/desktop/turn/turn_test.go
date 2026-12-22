@@ -10,7 +10,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
-	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
@@ -76,16 +77,16 @@ func wireJSON(t *testing.T, v any) string {
 
 type chatJournal struct {
 	revision uint64
-	entries  []chatport.JournalEntry
+	entries  []repo.JournalEntry
 	fail     string
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: s}, nil
+func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
+	return &repo.JournalHead{Scope: s}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
+func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -97,7 +98,7 @@ func (j *chatJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatp
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &chatport.JournalReceipt{Write: w}, nil
+	return &repo.JournalReceipt{Write: w}, nil
 }
 
 type chatClock struct{}
@@ -416,8 +417,8 @@ func chatAccountAuthorizationInput() conversation.Input {
 	}
 }
 
-func chatAccountAuthorizationScope(b conversation.Binding) chatport.AccountScope {
-	return chatport.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func chatAccountAuthorizationScope(b conversation.Binding) client.AccountScope {
+	return client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
 }
 
 func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
@@ -425,7 +426,7 @@ func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
 	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope) (*chatport.ApprovedAccount, *approval.Service, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope client.AccountScope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approval.New(scope, &gate.Mutex{}, clock)
@@ -439,10 +440,10 @@ func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope)
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
+	return &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, account *chatport.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
 	t.Helper()
 	a, err := authorization(consent.New(model.Browser{}), account, input.Binding, input.Selection.AccountID, nil)
 	if err != nil || a == nil {

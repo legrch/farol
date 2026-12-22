@@ -2,7 +2,8 @@ package conversation
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/chat/app/port"
+
+	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
 )
 
@@ -44,11 +45,11 @@ type CallerReturn struct {
 // Internal Go Computer reads use their existing ComputerCall, never this facade.
 type CallerToolCall struct{ current *lifecycle.CallerToolCall }
 
-func toCallerScope(s CallerScope) port.CallerScope {
-	return port.CallerScope{SessionID: s.SessionID, ThreadID: s.ThreadID, TurnID: s.TurnID, RootTurnID: s.RootTurnID, Model: s.Model}
+func toCallerScope(s CallerScope) peer.CallerScope {
+	return peer.CallerScope{SessionID: s.SessionID, ThreadID: s.ThreadID, TurnID: s.TurnID, RootTurnID: s.RootTurnID, Model: s.Model}
 }
-func toCallerFunction(c CallerFunctionCall) port.CallerFunctionCall {
-	out := port.CallerFunctionCall{ItemID: c.ItemID, CallID: c.CallID, Name: c.Name, Arguments: c.Arguments}
+func toCallerFunction(c CallerFunctionCall) peer.CallerFunctionCall {
+	out := peer.CallerFunctionCall{ItemID: c.ItemID, CallID: c.CallID, Name: c.Name, Arguments: c.Arguments}
 	if c.Namespace != nil {
 		n := *c.Namespace
 		out.Namespace = &n
@@ -62,7 +63,7 @@ func (h *Handle) BeginCallerTool(ctx context.Context, input BeginCallerToolReque
 	if input.Context.Physical.Binding != input.Context.Binding {
 		return nil, failure(lifecycle.Mismatch)
 	}
-	call, err := h.current.BeginCallerTool(ctx, port.BeginCallerToolRequest{Context: toComputerContext(input.Context), Scope: toCallerScope(input.Scope), ProducerOperationID: input.ProducerOperationID, Call: toCallerFunction(input.Call)})
+	call, err := h.current.BeginCallerTool(ctx, peer.BeginCallerToolRequest{Context: toComputerContext(input.Context), Scope: toCallerScope(input.Scope), ProducerOperationID: input.ProducerOperationID, Call: toCallerFunction(input.Call)})
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -75,12 +76,12 @@ func (call *CallerToolCall) AcceptOutput(ctx context.Context, input AcceptCaller
 	if input.Context.Physical.Binding != input.Context.Binding {
 		return nil, failure(lifecycle.Mismatch)
 	}
-	mapped := port.AcceptCallerOutputRequest{Context: toComputerContext(input.Context), Scope: toCallerScope(input.Scope)}
+	mapped := peer.AcceptCallerOutputRequest{Context: toComputerContext(input.Context), Scope: toCallerScope(input.Scope)}
 	for _, c := range input.Calls {
 		mapped.Calls = append(mapped.Calls, toCallerFunction(c))
 	}
 	for _, o := range input.Outputs {
-		mapped.Outputs = append(mapped.Outputs, port.CallerFunctionOutput{CallID: o.CallID, Raw: append([]byte(nil), o.Raw...)})
+		mapped.Outputs = append(mapped.Outputs, peer.CallerFunctionOutput{CallID: o.CallID, Raw: append([]byte(nil), o.Raw...)})
 	}
 	out, err := call.current.AcceptOutput(ctx, mapped)
 	if err != nil {
@@ -92,12 +93,12 @@ func (call *CallerToolCall) AcknowledgeReturn(ctx context.Context, ack *CallerRe
 	if call == nil || call.current == nil {
 		return failure(lifecycle.Invalid)
 	}
-	var mapped *port.CallerReturn
+	var mapped *peer.CallerReturn
 	if ack != nil {
 		if ack.Context.Physical.Binding != ack.Context.Binding {
 			return failure(lifecycle.Mismatch)
 		}
-		mapped = &port.CallerReturn{Context: toComputerContext(ack.Context), ProducerOperationID: ack.ProducerOperationID, CallID: ack.CallID, OutputSHA256: ack.OutputSHA256, OutputBytes: ack.OutputBytes, Returned: ack.Returned}
+		mapped = &peer.CallerReturn{Context: toComputerContext(ack.Context), ProducerOperationID: ack.ProducerOperationID, CallID: ack.CallID, OutputSHA256: ack.OutputSHA256, OutputBytes: ack.OutputBytes, Returned: ack.Returned}
 	}
 	return failure(call.current.AcknowledgeReturn(ctx, mapped))
 }
@@ -123,10 +124,10 @@ func (call *CallerToolCall) CheckDispatch(ctx context.Context) error {
 	return failure(call.current.CheckDispatch(ctx))
 }
 
-func fromCallerScope(s port.CallerScope) CallerScope {
+func fromCallerScope(s peer.CallerScope) CallerScope {
 	return CallerScope{SessionID: s.SessionID, ThreadID: s.ThreadID, TurnID: s.TurnID, RootTurnID: s.RootTurnID, Model: s.Model}
 }
-func fromCallerFunction(c port.CallerFunctionCall) CallerFunctionCall {
+func fromCallerFunction(c peer.CallerFunctionCall) CallerFunctionCall {
 	out := CallerFunctionCall{ItemID: c.ItemID, CallID: c.CallID, Name: c.Name, Arguments: c.Arguments}
 	if c.Namespace != nil {
 		n := *c.Namespace

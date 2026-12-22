@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
@@ -105,8 +106,8 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope journal.Scope) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.WithCurrent(context.Background(), func(current *port.CurrentTurn) error {
-		if current == nil || current.Binding != b || current.Persistence != port.Committed || current.Turn.Phase != turn.Admitted {
+	if err := h.WithCurrent(context.Background(), func(current *capability.CurrentTurn) error {
+		if current == nil || current.Binding != b || current.Persistence != capability.Committed || current.Turn.Phase != turn.Admitted {
 			t.Fatal("native known commit did not publish actual admission")
 		}
 		return nil
@@ -126,7 +127,7 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope journal.Scope) 
 	return h
 }
 
-func nativeKnownRetirement(t *testing.T, s *app.Service) (port.CleanRetirement, journal.RetirementReceipt) {
+func nativeKnownRetirement(t *testing.T, s *app.Service) (repo.CleanRetirement, journal.RetirementReceipt) {
 	t.Helper()
 	origin, err := retired(s, context.Background())
 	if err != nil || origin == nil {
@@ -173,7 +174,7 @@ func nativeRetirementPublication(t *testing.T, root Root, limits Limits) (record
 	return value, sha256.Sum256(raw)
 }
 
-func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin port.CleanRetirement) (*Repository, *app.Service) {
+func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, *app.Service) {
 	t.Helper()
 	r, err := NewAfterRetirement(context.Background(), root, next, limits, origin)
 	if err != nil {
@@ -211,7 +212,7 @@ func nativeKnownCleanSuccessor(t *testing.T) {
 	if len(fresh.Incarnations) != 2 || fresh.Incarnations[0] != first.BackendGeneration || fresh.Incarnations[1] != next.BackendGeneration {
 		t.Fatal("predecessor incarnation tombstone lost")
 	}
-	if err := h.WithCurrent(context.Background(), func(value *port.CurrentTurn) error {
+	if err := h.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
 		if value != nil {
 			t.Fatal("old handle became positive in fresh incarnation")
 		}
@@ -260,10 +261,10 @@ type nativeLostACKJournal struct {
 	retireCalls int
 }
 
-func (j *nativeLostACKJournal) OpenFresh(ctx context.Context, s journal.Scope) (*port.JournalHead, error) {
+func (j *nativeLostACKJournal) OpenFresh(ctx context.Context, s journal.Scope) (*repo.JournalHead, error) {
 	return j.repository.OpenFresh(ctx, s)
 }
-func (j *nativeLostACKJournal) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+func (j *nativeLostACKJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	return j.repository.Commit(ctx, w)
 }
 func (j *nativeLostACKJournal) Retire(ctx context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
@@ -301,8 +302,8 @@ func nativeLostRetirementACK(t *testing.T) {
 	if journal.retireCalls != 1 || journal.publication == nil || value.Retirement == nil || before != journal.publication.PublicationDigest {
 		t.Fatal("test did not exercise actual known native publication before ACK loss")
 	}
-	if err := h.WithCurrent(context.Background(), func(value *port.CurrentTurn) error {
-		if value == nil || value.Persistence != port.UnknownCommit {
+	if err := h.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
+		if value == nil || value.Persistence != capability.UnknownCommit {
 			t.Fatal("lost ACK became known absence or positive authority")
 		}
 		return nil

@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -116,8 +116,8 @@ func TestStateFailureDisclosesNoRawErrorAndNeverRepeats(t *testing.T) {
 func stateLine(planCount int) (*inspection.StateResult, string) {
 	value := &inspection.StateResult{
 		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 7, Inode: 8}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 2, Inode: 3},
-		Lifecycle: port.RecoveryLifecycleInspection{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, SnapshotDigest: [32]byte{0xab}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: planCount,
-			Incarnations: make([]string, 6), Retirement: &port.RecoveryLifecycleRetirement{}},
+		Lifecycle: repo.RecoveryLifecycleInspection{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, SnapshotDigest: [32]byte{0xab}, Version: 3, WriteCount: 4, TurnCount: 5, PlanCount: planCount,
+			Incarnations: make([]string, 6), Retirement: &repo.RecoveryLifecycleRetirement{}},
 		Mutations: recovery.ComputerEmptyInspection{MutationsDevice: 9, MutationsInode: 10, LockDevice: 11, LockInode: 12},
 	}
 	plan := ""

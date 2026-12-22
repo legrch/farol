@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 )
 
@@ -26,7 +26,7 @@ func TestClosedInspectionPureLifecycleClassification(t *testing.T) {
 			case "empty-successor":
 				r.Incarnations = []string{"old", scope.BackendGeneration}
 			case "admitted":
-				r.Writes, accept = []port.JournalWrite{admissionWrite(t)}, false
+				r.Writes, accept = []repo.JournalWrite{admissionWrite(t)}, false
 			case "retirement":
 				r.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 				accept = false
@@ -47,7 +47,7 @@ func TestClosedInspectionPureLifecycleClassification(t *testing.T) {
 				if observed.Incarnations[0] != r.Incarnations[0] {
 					t.Fatal("metadata aliases canonical projection")
 				}
-				if _, ok := any(got).(port.CleanRetirement); ok {
+				if _, ok := any(got).(repo.CleanRetirement); ok {
 					t.Fatal("diagnostic became retirement proof")
 				}
 			} else if !errors.Is(err, Refused) {
@@ -167,7 +167,7 @@ func TestInterruptedRetirementPureLifecycleExactWriteAndCopy(t *testing.T) {
 		}); err != nil || !journal.SameRetirement(*got.Retirement, before) {
 			t.Fatal("callback aliases retained retirement", err)
 		}
-		if _, ok := any(got).(port.CleanRetirement); ok {
+		if _, ok := any(got).(repo.CleanRetirement); ok {
 			t.Fatal("inspection manufactured CleanRetirement")
 		}
 		data, err := json.Marshal(got)
@@ -191,7 +191,7 @@ func TestInterruptedRetirementPureLifecycleRefusals(t *testing.T) {
 				r.Retirement = nil
 			case "admitted":
 				r = inspectionEmptyRecord()
-				r.Writes = []port.JournalWrite{admissionWrite(t)}
+				r.Writes = []repo.JournalWrite{admissionWrite(t)}
 			case "unknown":
 				r = inspectionUnknownRecord(t)
 			case "scope":
