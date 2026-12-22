@@ -1009,6 +1009,8 @@ export class UpdateDriver {
       const reply = await this.call("release.update.next", {
         deadlineMillis: deadline(),
       });
+      // A reply already resolved is not taken back by a loss in the same turn.
+      if (this.lost) return;
       if (
         reply.kind === "ok" &&
         validate("ReleaseUpdateNextResult", reply.data)
@@ -1040,6 +1042,7 @@ export class UpdateDriver {
   // Publications and cancellation are done here, in the order taken; every other
   // effect runs beside the rest.
   private take(effect: ReleaseUpdateEffect): void {
+    if (this.lost) return;
     this.serve();
     const id = effect.effect;
     if (id !== undefined) {
@@ -1123,6 +1126,7 @@ export class UpdateDriver {
       },
       randomUUID(),
     );
+    if (this.lost) return;
     // An effect Go no longer awaits was abandoned there; any other refusal
     // leaves it waiting for an answer that is never sent twice.
     if (

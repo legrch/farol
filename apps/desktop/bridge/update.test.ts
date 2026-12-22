@@ -601,6 +601,12 @@ function pipe(chosen: Fields = {}) {
       await settle();
       return request.body.body as Fields;
     },
+    // Publishes a view, as the state Go then shows.
+    async publish(effect: string, view: Fields) {
+      it_.state = { ...it_.state, view };
+      await it_.effect({ effect, kind: "publish", view });
+      await it_.answered(effect);
+    },
     async lose() {
       (await it_.take("next")).reply(lostChannel);
       await settle();
@@ -844,6 +850,39 @@ describe("release update driver over a pipe", () => {
       expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
     },
   );
+
+  const retained = { phase: "ready", version: "2.0.0", deferred: false };
+
+  // A driver that holds the package and shows it ready.
+  async function holding(chosen: Fields = {}) {
+    const wire = pipe(chosen);
+    wire.ports.recover!.mockImplementationOnce(async () => ({
+      ok: true,
+      update: ready,
+    }));
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "recover" });
+    await wire.answered("1");
+    await wire.publish("2", retained);
+    return wire;
+  }
+
+  it("performs nothing handed out in the turn the channel was lost", async () => {
+    const wire = await holding();
+    const next = await wire.take("next");
+    void wire.driver.check(true);
+    const check = await wire.take("check");
+    const before = wire.driver.snapshot();
+    check.reply(lostChannel);
+    next.reply(
+      ok({ effect: { effect: "3", kind: "restart", package: named } }),
+    );
+    await settle();
+    expect(wire.ports.restart).not.toHaveBeenCalled();
+    expect(wire.driver.snapshot()).toStrictEqual(before);
+    expect(wire.sent("answer")).toHaveLength(2);
+  });
+
 
   it("leaves what was published when the publication's answer is lost", async () => {
     const wire = pipe();
