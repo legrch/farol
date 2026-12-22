@@ -1894,8 +1894,8 @@ func runShellStartChild(t *testing.T, parent, self string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if !t.Failed() {
-			_ = os.RemoveAll(bundle)
+		if err := os.RemoveAll(bundle); err != nil {
+			t.Error(err)
 		}
 	})
 	data, err := os.ReadFile(self)
