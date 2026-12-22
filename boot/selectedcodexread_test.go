@@ -264,12 +264,12 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 }
 
 // The owner is compared whole before the provider is asked, so a changed grant
-// or pair never reaches it.
+// or pair never reaches it, nor does a slot that is no longer current.
 func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *testing.T) {
-	for _, mode := range []string{"authority", "reference", "withdraw"} {
+	for _, mode := range []string{"authority", "reference", "withdraw", "closed"} {
 		t.Run(mode, func(t *testing.T) {
 			asked := 0
-			s, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 				original := f.selectReader(t)
 				s.root.codexRead = selectedRead("codex", selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
 					asked++
@@ -300,6 +300,11 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 				s.root.mu.Unlock()
 			case "withdraw":
 				_, _ = s.root.rootState().Withdraw()
+			case "closed":
+				// The publication still stands; only the slot stopped being current.
+				if out, err := s.Close(context.Background(), "close-read", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil || !out.Closed {
+					t.Fatal("close", out, err)
+				}
 			}
 			if status, code := read(); status != "unavailable" || code != "TASK_UNAVAILABLE" || asked != 1 {
 				t.Fatal("changed owner reached the reader", status, code, asked)
