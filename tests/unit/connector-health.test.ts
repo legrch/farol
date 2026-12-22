@@ -3,7 +3,7 @@ import {
   connectorHealthWire,
   readConnectorHealth,
 } from "../../apps/desktop/connector-health";
-import { parseConnectorHealthSnapshot } from "../../apps/desktop/bridge/connector-health-snapshot";
+import { parseConnectorHealthSnapshot } from "../../apps/desktop/bridge/health";
 import { validate } from "../../apps/desktop/bridge/wire";
 
 // Producer-shaped passive HTTP fixtures only: no real helper/upstream/account.

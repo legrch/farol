@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { BuildIdentitySchema } from "../../../src/pkg/build-info/identity";
 import {
   BrowserHistoryStateSchema,
   BrowserRouteStatusSchema,
-} from "../../../src/pkg/ipc/runtime-status";
+} from "../../../src/pkg/ipc/runtime";
 import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/chat-history";
-import { WindowStateSchema } from "../../../src/pkg/ipc/shell-state";
+import { WindowStateSchema } from "../../../src/pkg/ipc/shell";
 import { ProductConfigurationSnapshotSchema } from "../../../src/pkg/product-settings/contract";
 import type { ProductConfigurationEvidence } from "../../../src/pkg/product-settings/contract";
 import { ProductTasksStateSchema } from "../../../src/modules/chat/contract/product-task";
@@ -17,7 +17,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed-update";
-import { ConnectionStatusViewSchema } from "./connection-status";
+import { ConnectionStatusViewSchema } from "./status";
 import { defaultSidebarPreference } from "./sidebar-presentation";
 
 type EditPreview = Extract<

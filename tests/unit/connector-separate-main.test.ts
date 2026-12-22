@@ -2,10 +2,10 @@ import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { confirmSeparateAppVerificationAttempt } from "../../src/apps/desktop/connector-app-verification-attempt";
-import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/separate-app-verification";
+import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/verification";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
-import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/connector-workspace-selection";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/connector-check-readiness";
+import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness";
 import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app-receipt-wait";
 import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof";
 import {

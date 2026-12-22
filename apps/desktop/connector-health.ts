@@ -1,7 +1,7 @@
 import {
   parseConnectorHealthSnapshot,
   type ConnectorHealthSnapshot,
-} from "./bridge/connector-health-snapshot.ts";
+} from "./bridge/health.ts";
 import {
   validate,
   type ComputerConnectorHealthSnapshot,

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
 import { cancelCanRepeat } from "./outcome";
-import { EMPTY_AGENT_DRAFT } from "../agent-draft";
+import { EMPTY_AGENT_DRAFT } from "../draft";
 import {
   agentAuthorityUnchanged,
   AGENT_AUTHORITY_CHANGED,

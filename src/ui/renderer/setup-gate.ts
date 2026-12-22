@@ -1,10 +1,10 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { chatGptPreSubmitRemedy } from "../chatgpt-pre-submit-remedy";
+import { chatGptPreSubmitRemedy } from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
-} from "../workspace-root-remedy";
+} from "../root";
 import { attemptOutgrown, dependencyFences } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";

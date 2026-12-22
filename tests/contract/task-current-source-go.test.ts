@@ -11,7 +11,7 @@ import {
   codexTaskReadCurrentSource,
 } from "../fixtures/task-current-source-oracle.ts";
 import { startTaskSourceFixture } from "../fixtures/task-source/process.ts";
-import { taskSettingsFacts } from "../../apps/desktop/bridge/task-current-settings.ts";
+import { taskSettingsFacts } from "../../apps/desktop/bridge/current.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,

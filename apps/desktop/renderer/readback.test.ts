@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConfigurationRequestOrder } from "../../../src/ui/configuration-request-order";
+import { ConfigurationRequestOrder } from "../../../src/ui/order";
 import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,
-} from "../../../src/ui/guided-workspace-access";
+} from "../../../src/ui/workspace";
 import type {
   ActivityEntry,
   Intent,

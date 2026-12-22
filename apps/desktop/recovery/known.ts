@@ -3,7 +3,7 @@ import type {
   EmptyRecoveryChildResult,
   EmptyRecoveryPublication,
   ExactEmptyRecoverySelection,
-} from "../bridge/empty-recovery-child";
+} from "../bridge/empty";
 import { validate } from "../bridge/wire";
 
 export interface KnownEmptyRecoveryFailure {

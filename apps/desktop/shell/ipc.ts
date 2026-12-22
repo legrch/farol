@@ -12,11 +12,8 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../../src/pkg/ipc/navigation-shortcuts";
-import type {
-  ShellOverlay,
-  SurfaceSection,
-} from "../../../src/pkg/ipc/shell-state";
+} from "../../../src/pkg/ipc/shortcuts";
+import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat-history-view";
 import type { DesktopGoCore } from "../go-core-host";

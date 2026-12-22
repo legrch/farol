@@ -10,7 +10,7 @@ import type {
   StartupSplash,
   StartupSplashOptions,
 } from "../../../src/apps/desktop/startup-splash";
-import type { NavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "../about-panel";
 import { DesktopUpdatesPanel } from "../updates-panel";
 import { aboutCommand, applicationMenu } from "./menu";

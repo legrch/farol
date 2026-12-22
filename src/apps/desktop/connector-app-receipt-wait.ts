@@ -1,5 +1,5 @@
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { connectorWorkspaceSelection } from "../../pkg/product-settings/connector-workspace-selection";
+import { connectorWorkspaceSelection } from "../../pkg/product-settings/choice";
 
 // A successful check consumes its one-time challenge. Subsequent read-only
 // checks use the already validated attachment, scoped to the live runtime and

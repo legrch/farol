@@ -29,7 +29,7 @@ type taskBridgeCPUControl struct {
 func TestTaskBridgeCPUFixture(t *testing.T) {
 	scenario := os.Getenv("FAROL_TASK_BRIDGE_CPU_SCENARIO")
 	if scenario == "" {
-		t.Skip("Controlled peer; executed by tests/integration/go-task-surface-peer.test.ts")
+		t.Skip("Controlled peer; executed by apps/desktop/bridge/task.test.ts")
 	}
 	if scenario != "followup" && scenario != "provider-lost-reply" {
 		t.Fatal("fixture scenario refused")

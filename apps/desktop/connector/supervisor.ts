@@ -15,7 +15,7 @@ import { ownerStopPresentationCurrent } from "../owner-stop-presentation";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../renderer/connection-status";
+} from "../renderer/status";
 import {
   bindingMatches,
   transportKey,

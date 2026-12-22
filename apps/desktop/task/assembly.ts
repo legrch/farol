@@ -11,10 +11,7 @@ import {
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
 import { channels } from "../../../src/pkg/ipc/channels";
-import type {
-  ShellOverlay,
-  SurfaceSection,
-} from "../../../src/pkg/ipc/shell-state";
+import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import { admissionLease } from "../host/lease";
 import type { agentCells, taskCells } from "../host/state";
 import { observeOperation } from "../operations/observe";

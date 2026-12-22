@@ -4,7 +4,7 @@ import {
   connectionStatusView,
 } from "../../apps/desktop/connection-status";
 import type { ComputerConnectorHealthState } from "../../apps/desktop/bridge/wire";
-import { ConnectionStatusViewSchema } from "../../apps/desktop/renderer/connection-status";
+import { ConnectionStatusViewSchema } from "../../apps/desktop/renderer/status";
 
 const binding = {
   profileId: "profile",

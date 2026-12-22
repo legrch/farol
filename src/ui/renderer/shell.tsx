@@ -1,4 +1,4 @@
-import { ConnectionTestButton } from "../../../apps/desktop/renderer/connection-test";
+import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
 import {
@@ -16,17 +16,17 @@ import {
 import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
-import { unresolvedActions } from "../../../apps/desktop/renderer/unresolved-actions";
+import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
-import { DeepTestPrompt } from "./deep-test-prompt";
+import { DeepTestPrompt } from "./deep";
 import { Setup } from "./setup";
-import { ChatDirect } from "./chat-direct";
-import { ChatReadonly } from "./chat-readonly";
-import { ChatHistory } from "./chat-history";
-import { RetiredReplies } from "./retired-replies";
+import { ChatDirect } from "./direct";
+import { ChatReadonly } from "./readonly";
+import { ChatHistory } from "./history";
+import { RetiredReplies } from "./retired";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";

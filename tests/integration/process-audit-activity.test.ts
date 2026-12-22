@@ -7,7 +7,7 @@ import {
   ProcessAuditCollector,
   ProcessAuditObserver,
 } from "../../apps/desktop/operations/process-audit-collector";
-import { ProcessAuditBridge } from "../../apps/desktop/bridge/process-audit";
+import { ProcessAuditBridge } from "../../apps/desktop/bridge/audit";
 
 it("collects a terminal without a renderer and retains UNKNOWN after reopen", async () => {
   const directory = fs.mkdtempSync(

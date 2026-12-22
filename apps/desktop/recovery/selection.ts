@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { EmptyRecoverySelectionInput } from "../bridge/empty-recovery-child";
+import type { EmptyRecoverySelectionInput } from "../bridge/empty";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const OPERATION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;

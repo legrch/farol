@@ -6,7 +6,7 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../src/apps/desktop/product-configuration";
-import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task-model-policy";
+import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";
 
 const roots: string[] = [];

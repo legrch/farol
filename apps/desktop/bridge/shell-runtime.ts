@@ -8,7 +8,7 @@ import {
   type QualificationObserver,
   type QualificationResult,
 } from "./qualification-metrics.ts";
-import { parseShellSupportDeclaration } from "./shell-support.ts";
+import { parseShellSupportDeclaration } from "./support.ts";
 
 const runtimeRelative = "Contents/Frameworks/Electron Runtime.app";
 const maximumEntries = 20_000;

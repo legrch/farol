@@ -19,7 +19,7 @@ import {
   workspaceDescriptor,
 } from "../../../src/apps/desktop/workspace-descriptor";
 import { BridgeError } from "../bridge/client";
-import { promotionBusy } from "../bridge/read-intent";
+import { promotionBusy } from "../bridge/intent";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import { readAccountFailure } from "../read-account-commands";
 import { projectReadConversation } from "../read-conversation-projection";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { channels } from "../../../src/pkg/ipc/channels";
-import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
+import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { updatesChannels } from "../renderer/updates/contract";
 import { createIpc, type IpcPorts } from "./ipc";
 

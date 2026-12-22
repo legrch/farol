@@ -5,7 +5,7 @@ import type {
   Input,
 } from "electron";
 import { channels } from "../../../src/pkg/ipc/channels";
-import type { WindowState } from "../../../src/pkg/ipc/shell-state";
+import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { ChatGptWindowPresentation } from "../../../src/apps/desktop/chatgpt-route";
 import {
   containWindowOpenFailure,
