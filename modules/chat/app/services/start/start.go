@@ -60,7 +60,8 @@ func (f *Failure) Unwrap() error { return f.Err }
 // refusal.
 var ErrUnconfirmed = errors.New("chat_start_unconfirmed")
 
-// ErrUnanswered reports a port that returned neither a value nor an error.
+// ErrUnanswered reports a port that returned neither a value nor an error. It
+// is reported only before admission, so nothing was admitted.
 var ErrUnanswered = errors.New("chat_start_port_unanswered")
 
 // Start resolves the captured model configuration, mints the private approval,
@@ -89,6 +90,9 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	grant, err := owner.Approve(ctx, approvalID, 0, cmd.Observation)
 	if err != nil {
 		return nil, &Failure{Stage: Approving, Err: err}
+	}
+	if grant == nil {
+		return nil, ErrUnanswered
 	}
 	account := &Account{Approved: port.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, Owner: owner}
 	account.Model, err = consent.Capture(ctx, s.models, &account.Approved, *capture, cmd.Scope, cmd.Observation, cmd.Clock)

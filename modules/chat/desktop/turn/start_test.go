@@ -11,6 +11,12 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	"github.com/legrch/farol/modules/chat/app/services/start"
+	"github.com/legrch/farol/modules/chat/infra/intent"
+	"github.com/legrch/farol/modules/chat/infra/modelruntime"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing.T) {
@@ -564,5 +570,41 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	}
 	if f.effects() != [4]int{} {
 		t.Fatal("model correlation performed browser effects")
+	}
+}
+
+type unansweredStart struct {
+	chatport.ModelResolver
+	chatport.AccountOwners
+	step string
+}
+
+func (u unansweredStart) Resolve(policy chatport.ModelPolicy, request chatport.ModelRequest, profiles []chatport.BrowserModelProfile, principal string) (*chatport.ModelSelectionCapture, error) {
+	if u.step == "resolve" {
+		return nil, nil
+	}
+	return u.ModelResolver.Resolve(policy, request, profiles, principal)
+}
+func (u unansweredStart) Open(scope chatport.AccountScope, clock chatport.AccountClock) (chatport.AccountOwner, error) {
+	return nil, nil
+}
+
+// Nothing was admitted, so the desktop must not be told the outcome is unknown.
+func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
+	for _, step := range []string{"resolve", "open"} {
+		f := newChatStartFixture(t)
+		ports := unansweredStart{ModelResolver: modelselection.Resolver{Digests: intent.SHA256{}}, step: step}
+		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Models: modelruntime.Browser{}, NewID: desktop.NewID})
+		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "unanswered", chatStartInput())
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.ingress.used.Len() != 1 || f.effects() != [4]int{} {
+			t.Fatal(step, out, err)
+		}
+	}
+}
+
+func TestAnAbsentIngressHasNoIdentity(t *testing.T) {
+	var s *Ingress
+	if s.Peer() != (wire.Context{}) || s.Owner() != "" || s.Facade() != nil {
+		t.Fatal("an absent ingress named an identity")
 	}
 }

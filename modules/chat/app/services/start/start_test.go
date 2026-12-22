@@ -48,7 +48,7 @@ func (s *steps) Open(port.AccountScope, port.AccountClock) (port.AccountOwner, e
 }
 
 func (s *steps) Approve(_ context.Context, id string, revision uint64, _ port.AccountObservation) (port.AccountGrant, error) {
-	if err := s.enter("approve"); err != nil {
+	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
 	if id != "approval" || revision != 0 {
@@ -138,9 +138,9 @@ func TestStartCancellationAroundAdmissionIsUnconfirmed(t *testing.T) {
 }
 
 func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
-	for _, step := range []string{"resolve", "open", "capture"} {
+	for _, step := range []string{"resolve", "open", "approve", "capture"} {
 		s := &steps{empty: step}
-		if out, err := run(s); out != nil || err == nil || s.trace[len(s.trace)-1] != step {
+		if out, err := run(s); out != nil || err == nil || errors.Is(err, start.ErrUnanswered) != (step != "capture") || s.trace[len(s.trace)-1] != step {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
