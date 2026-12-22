@@ -723,3 +723,217 @@ func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *t
 		})
 	}
 }
+
+type nativeReadFunc func(context.Context, selectedthread.Request) (*selectedthread.Response, error)
+
+func (f nativeReadFunc) Read(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+	return f(ctx, in)
+}
+
+// An owner whose opening already completed with the given reader.
+func nativeReadOpened(parent context.Context, reader selectedthread.Reader) *nativeCodexRead {
+	n := newNativeCodexRead(parent, nil, PublishedCodexReadSource{}, nil)
+	n.initDone = make(chan struct{})
+	close(n.initDone)
+	n.reader = reader
+	return n
+}
+
+func TestNativeCodexReadOpeningOutlastingBudgetIsRetainedAndClosed(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var released sync.Once
+	t.Cleanup(func() { released.Do(func() { close(release) }) })
+	f.owner.openProfile = func() (*TaskProfile, error) {
+		f.opens.Add(1)
+		close(entered)
+		<-release
+		return f.source.publication.f.profile, nil
+	}
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		readDone <- err
+	}()
+	nativeReadAwait(t, entered)
+	if err := f.owner.close(); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("unjoined original opening became known cleanup", err)
+	}
+	if f.source.publication.f.closed.Load() != 0 {
+		t.Fatal("profile closed before the original opening returned it")
+	}
+	released.Do(func() { close(release) })
+	if err := <-readDone; err == nil {
+		t.Fatal("late original opening disclosed data")
+	}
+	nativeReadAwait(t, f.owner.closeDone)
+	if f.source.publication.f.closed.Load() != 1 || f.source.factories.Load() != 0 {
+		t.Fatal("late original opening was not retained and closed")
+	}
+	if err := f.owner.close(); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("late completion erased the original unknown outcome", err)
+	}
+}
+
+// Done publishes the completed proof at the moment the deadline is observed, so
+// both select cases are ready together.
+type nativeReadRacingBudget struct {
+	context.Context
+	complete func()
+}
+
+func (c nativeReadRacingBudget) Done() <-chan struct{} {
+	c.complete()
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+func TestNativeCodexReadCompletedProofBeatsSimultaneousDeadline(t *testing.T) {
+	for i := 0; i < 64; i++ {
+		n := newNativeCodexRead(context.Background(), nil, PublishedCodexReadSource{}, nil)
+		n.closing, n.closeDone = true, make(chan struct{})
+		var once sync.Once
+		n.closeContext = nativeReadRacingBudget{context.Background(), func() { once.Do(func() { close(n.closeDone) }) }}
+		if err := n.close(); err != nil {
+			t.Fatal("completed proof lost to a simultaneous deadline", err)
+		}
+	}
+}
+
+func TestNativeCodexReadJoinedHandlersBeatExpiredCleanupBudget(t *testing.T) {
+	for i := 0; i < 64; i++ {
+		resource := scratch.NewWith("/app/tmp", newTaskScratchDouble())
+		n := newNativeCodexRead(context.Background(), resource, PublishedCodexReadSource{}, nil)
+		n.closing, n.closeDone = true, make(chan struct{})
+		close(n.drained)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		n.cleanup(ctx, cancel)
+		if !errors.Is(n.closeErr, task.ErrUnknown) || !nativeReadRetention(resource).Released {
+			t.Fatal("drained handlers were reported as running", n.closeErr)
+		}
+	}
+}
+
+func TestNativeCodexReadNeverDisclosesAfterCancellation(t *testing.T) {
+	for _, kind := range []string{"caller", "lifetime", "close"} {
+		t.Run(kind, func(t *testing.T) {
+			parent, cancelParent := context.WithCancel(context.Background())
+			defer cancelParent()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			closed := make(chan error, 1)
+			var n *nativeCodexRead
+			n = nativeReadOpened(parent, nativeReadFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+				switch kind {
+				case "caller":
+					cancel()
+				case "lifetime":
+					cancelParent()
+				case "close":
+					go func() { closed <- n.close() }()
+					<-n.lifetime.Done()
+				}
+				// A provider that ignores cancellation and completes late.
+				return &selectedthread.Response{Text: "late"}, nil
+			}))
+			out, err := n.read(ctx, selectedthread.Request{IncludeResult: true})
+			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+			if kind == "close" {
+				<-closed
+			}
+		})
+	}
+}
+
+// Err records whether the closing fence is held by whoever consults the lifetime.
+type nativeReadFenceProbe struct {
+	context.Context
+	owner *nativeCodexRead
+	held  *[]bool
+}
+
+func (p nativeReadFenceProbe) Err() error {
+	held := !p.owner.mu.TryLock()
+	if !held {
+		p.owner.mu.Unlock()
+	}
+	*p.held = append(*p.held, held)
+	return nil
+}
+
+func TestNativeCodexReadClosingFenceCoversFinalDisclosureDecision(t *testing.T) {
+	var held []bool
+	reads := 0
+	n := nativeReadOpened(context.Background(), nativeReadFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		reads = len(held)
+		return &selectedthread.Response{Text: "disclosed"}, nil
+	}))
+	n.lifetime = nativeReadFenceProbe{context.Background(), n, &held}
+	out, err := n.read(context.Background(), selectedthread.Request{})
+	if err != nil || out == nil || out.Text != "disclosed" {
+		t.Fatal("open fence refused a current read", out, err)
+	}
+	if len(held) <= reads || !held[len(held)-1] {
+		t.Fatal("final disclosure decision ran outside the closing fence", held)
+	}
+}
+
+func TestNativeCodexReadCallerCancellationWhileAwaitingOpening(t *testing.T) {
+	n := newNativeCodexRead(context.Background(), nil, PublishedCodexReadSource{}, nil)
+	n.initDone = make(chan struct{})                  // Another caller owns the opening.
+	out, err := n.read(nil, selectedthread.Request{}) //nolint:staticcheck // the refusal under test
+	nativeReadCode(t, out, err, "TASK_INPUT_INVALID")
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	out, err = n.read(cancelled, selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	out, err = n.read(ctx, selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_REQUEST_CANCELLED")
+	if n.handlers != 0 {
+		t.Fatal("cancelled waiter remained a handler", n.handlers)
+	}
+}
+
+func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.dirs.childName = "../elsewhere"
+	for i := 0; i < 2; i++ {
+		out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+		nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	}
+	if err := f.owner.close(); !errors.Is(err, scratch.Invalid) || errors.Is(err, task.ErrUnknown) {
+		t.Fatal("scratch refusal was lost or reclassified", err)
+	}
+	if f.opens.Load() != 1 || f.source.factories.Load() != 0 || f.source.publication.f.closed.Load() != 1 {
+		t.Fatal("failed scratch opening was retried or lost the profile")
+	}
+}
+
+func TestNativeCodexReadFailureClassification(t *testing.T) {
+	passed := &selectedthread.Failure{Code: "private provider detail"}
+	for _, c := range []struct {
+		err                  error
+		code, status, public string
+	}{
+		{task.ErrIdentity, "TASK_IDENTITY_MISMATCH", "refused", "TASK_IDENTITY_MISMATCH"},
+		{task.ErrState, "TASK_STATE_REFUSED", "refused", "TASK_STATE_REFUSED"},
+		{task.ErrInvalid, "TASK_INPUT_INVALID", "refused", "TASK_INPUT_INVALID"},
+		{task.ErrUnavailable, "TASK_UNAVAILABLE", "unavailable", "TASK_UNAVAILABLE"},
+		{task.ErrUnsupported, "TASK_UNAVAILABLE", "unavailable", "TASK_UNAVAILABLE"},
+		{context.Canceled, "TASK_REQUEST_CANCELLED", "unknown", "TASK_REQUEST_CANCELLED"},
+		{context.DeadlineExceeded, "TASK_REQUEST_CANCELLED", "unknown", "TASK_REQUEST_CANCELLED"},
+		{task.ErrUnknown, "TASK_OBSERVATION_UNKNOWN", "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{errors.New("other"), "TASK_OBSERVATION_UNKNOWN", "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{passed, passed.Code, "unknown", "TASK_OBSERVATION_UNKNOWN"},
+	} {
+		nativeReadCode(t, nil, nativeCodexReadFailure(c.err), c.code)
+		out, err := selectedCodexReadOutcome(c.err)
+		if err != nil || out.Status != c.status || out.Code != c.public || len(out.Data) != 0 {
+			t.Fatal("wire outcome crossed", c.err, out, err)
+		}
+	}
+}
