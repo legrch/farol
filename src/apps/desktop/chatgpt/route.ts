@@ -508,12 +508,12 @@ export class ChatGptRoute {
   // page, and stamps the value into the page; a Cancel captures it, and every
   // effect of that Cancel requires it unchanged. "No turn" is not a value.
   private turnEpoch = 0;
-  // The Sends held back (see `holdSend`): each release, by the epoch it is for.
-  private readonly heldSends = new Map<Promise<void>, number>();
   // An admission advanced the epoch and its turn has not begun running yet:
   // a Cancel in this window has no turn to bind and is refused.
   private admittedEpochUnused = false;
   private taskObservationGeneration = 0;
+  // The Sends held back (see `holdSend`): each release, by the epoch it is for.
+  private readonly heldSends = new Map<Promise<void>, number>();
   private opening: Promise<ChatGptOpenResult> | null = null;
   private entryUrl: string;
   private displayTitle: string;
