@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadIntentBridge } from "../../apps/desktop/bridge/read-intent.ts";
-import { buildChatGptReadonlyTaskPrompt } from "../../src/apps/desktop/chatgpt-readonly-task.ts";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
+import { ReadIntentBridge } from "./intent.ts";
+import { buildChatGptReadonlyTaskPrompt } from "../../../src/apps/desktop/chatgpt-readonly-task.ts";
+import { BridgeError, type Client } from "./client.ts";
 import {
   requiresOperationID,
   type ChatComputerAdmissionResponse,
@@ -10,7 +10,7 @@ import {
   type ChatReadIntentAccountApprove,
   type Json,
   type Outcome,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Controlled transport. No native/profile/provider or durable owner is exercised.
 const context = { profileId: "profile", backendGeneration: "backend" };

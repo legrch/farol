@@ -8,7 +8,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder";
+import { recordTerminal } from "./recorder";
 
 const ports = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn: ports.spawn }));

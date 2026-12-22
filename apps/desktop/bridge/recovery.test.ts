@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   recoverClosedPreservedChat,
   type ClosedPreservedRecoveryInput,
-} from "../../apps/desktop/bridge/preserved-recovery-host";
-import type { PreservedRecoveryChildResult } from "../../apps/desktop/bridge/preserved";
-import type { ClosedRecoveryState } from "../../src/apps/desktop/closed-computer-recovery";
-import type { PromotionLeaseHandle } from "../../src/apps/desktop/promotion-lease";
-import { MAX_RUN_MARKER_BYTES } from "../../src/apps/desktop/run-marker";
-import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
-import { drainOwnedChildren } from "../../src/apps/desktop/quit-drain";
-import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt";
+} from "./recovery";
+import type { PreservedRecoveryChildResult } from "./preserved";
+import type { ClosedRecoveryState } from "../../../src/apps/desktop/closed-computer-recovery";
+import type { PromotionLeaseHandle } from "../../../src/apps/desktop/promotion-lease";
+import { MAX_RUN_MARKER_BYTES } from "../../../src/apps/desktop/run-marker";
+import { goCoreQuitClosers } from "../go-core-quit-closers";
+import { drainOwnedChildren } from "../../../src/apps/desktop/quit-drain";
+import { serializeQuitReceipt } from "../../../src/apps/desktop/quit-receipt";
 
 // CPU host orchestration only. Every filesystem/process/lease/child/lifecycle
 // boundary is a controlled port. The real Quit classifier and intent codec run.
@@ -19,13 +19,11 @@ import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt";
 // terminal recording, marker retention/durability, Go policy or native exclusion.
 // Crash reconciliation is also a mocked port, NOT Go/native or terminal evidence.
 type Mechanics =
-  typeof import("../../src/apps/desktop/closed-empty-chat-recovery").closedRecoveryHostMechanics;
+  typeof import("../../../src/apps/desktop/closed-empty-chat-recovery").closedRecoveryHostMechanics;
 type Finish = Parameters<Mechanics["finish"]>[0];
 type Snapshot = Awaited<ReturnType<Mechanics["snapshot"]>>;
-type Inspect =
-  typeof import("../../apps/desktop/bridge/inspection").inspectPreservedRecoveryChild;
-type Prepare =
-  typeof import("../../apps/desktop/bridge/preserved").preparePreservedRecoveryChild;
+type Inspect = typeof import("./inspection").inspectPreservedRecoveryChild;
+type Prepare = typeof import("./preserved").preparePreservedRecoveryChild;
 type Reconcile = {
   operationId: string;
   failedQuitSha256: string;
@@ -47,7 +45,7 @@ const ports = vi.hoisted(() => ({
   prepare: vi.fn<Prepare>(),
   acquire:
     vi.fn<
-      typeof import("../../src/apps/desktop/promotion-lease").acquirePromotionLease
+      typeof import("../../../src/apps/desktop/promotion-lease").acquirePromotionLease
     >(),
   release: vi.fn<(lease: PromotionLeaseHandle) => Promise<void>>(),
   verifyLease: vi.fn<(lease: PromotionLeaseHandle) => Promise<boolean>>(),
@@ -55,7 +53,7 @@ const ports = vi.hoisted(() => ({
   drain: vi.fn<(work: () => Promise<unknown>) => Promise<unknown>>(),
   retain:
     vi.fn<
-      typeof import("../../src/apps/desktop/retained-empty-archive").retainEmptyChatForArchival
+      typeof import("../../../src/apps/desktop/retained-empty-archive").retainEmptyChatForArchival
     >(),
   lifecycle: vi.fn<(root: string) => void>(),
   stop: vi.fn<() => Promise<void>>(),
@@ -67,22 +65,22 @@ const ports = vi.hoisted(() => ({
   connectorWork: vi.fn<(root: string) => Promise<void>>(),
   legacyMembership:
     vi.fn<
-      typeof import("../../apps/desktop/recovery/legacy-preparation").assertStartupLegacyPreparation
+      typeof import("../recovery/legacy-preparation").assertStartupLegacyPreparation
     >(),
 }));
-vi.mock("../../apps/desktop/recovery/legacy-preparation", () => ({
+vi.mock("../recovery/legacy-preparation", () => ({
   assertStartupLegacyPreparation: ports.legacyMembership,
 }));
-vi.mock("../../src/apps/desktop/closed-computer-recovery", async () => {
+vi.mock("../../../src/apps/desktop/closed-computer-recovery", async () => {
   const actual = await vi.importActual<
-    typeof import("../../src/apps/desktop/closed-computer-recovery")
-  >("../../src/apps/desktop/closed-computer-recovery");
+    typeof import("../../../src/apps/desktop/closed-computer-recovery")
+  >("../../../src/apps/desktop/closed-computer-recovery");
   return { ...actual, assertClosedConnectorDurableWork: ports.connectorWork };
 });
-vi.mock("../../src/apps/desktop/closed-empty-chat-recovery", async () => {
+vi.mock("../../../src/apps/desktop/closed-empty-chat-recovery", async () => {
   const actual = await vi.importActual<
-    typeof import("../../src/apps/desktop/closed-empty-chat-recovery")
-  >("../../src/apps/desktop/closed-empty-chat-recovery");
+    typeof import("../../../src/apps/desktop/closed-empty-chat-recovery")
+  >("../../../src/apps/desktop/closed-empty-chat-recovery");
   return {
     ...actual,
     closedRecoveryHostMechanics: {
@@ -94,16 +92,16 @@ vi.mock("../../src/apps/desktop/closed-empty-chat-recovery", async () => {
     },
   };
 });
-vi.mock("../../apps/desktop/bridge/inspection", () => ({
+vi.mock("./inspection", () => ({
   inspectPreservedRecoveryChild: ports.inspect,
 }));
-vi.mock("../../apps/desktop/bridge/preserved", () => ({
+vi.mock("./preserved", () => ({
   preparePreservedRecoveryChild: ports.prepare,
 }));
-vi.mock("../../src/apps/desktop/promotion-lease", async () => {
+vi.mock("../../../src/apps/desktop/promotion-lease", async () => {
   const actual = await vi.importActual<
-    typeof import("../../src/apps/desktop/promotion-lease")
-  >("../../src/apps/desktop/promotion-lease");
+    typeof import("../../../src/apps/desktop/promotion-lease")
+  >("../../../src/apps/desktop/promotion-lease");
   return {
     ...actual,
     acquirePromotionLease: ports.acquire,
@@ -111,7 +109,7 @@ vi.mock("../../src/apps/desktop/promotion-lease", async () => {
     verifyPromotionLease: ports.verifyLease,
   };
 });
-vi.mock("../../src/modules/computer/infra/mcp/execution-fence", () => ({
+vi.mock("../../../src/modules/computer/infra/mcp/execution-fence", () => ({
   PrivateExecutionFence: class {
     constructor(options: { root: string }) {
       ports.fence(options);
@@ -121,29 +119,32 @@ vi.mock("../../src/modules/computer/infra/mcp/execution-fence", () => ({
     }
   },
 }));
-vi.mock("../../src/modules/computer/infra/mcp/private-mcp-lifecycle", () => ({
-  PrivateMcpLifecycle: class {
-    constructor(root: string) {
-      ports.lifecycle(root);
-    }
-    beginClosedRecoveryStop() {
-      return ports.stop();
-    }
-    confirmStop(timeoutMs: number) {
-      return ports.confirmStop(timeoutMs);
-    }
-    waitForStop(timeoutMs: number) {
-      return ports.waitForStop(timeoutMs);
-    }
-    reconcileInactive(input: Reconcile) {
-      return ports.reconcile(input);
-    }
-    reconcileInactiveAfterCrash(input: CrashReconcile) {
-      return ports.reconcileInactiveAfterCrash(input);
-    }
-  },
-}));
-vi.mock("../../src/apps/desktop/retained-empty-archive", () => ({
+vi.mock(
+  "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle",
+  () => ({
+    PrivateMcpLifecycle: class {
+      constructor(root: string) {
+        ports.lifecycle(root);
+      }
+      beginClosedRecoveryStop() {
+        return ports.stop();
+      }
+      confirmStop(timeoutMs: number) {
+        return ports.confirmStop(timeoutMs);
+      }
+      waitForStop(timeoutMs: number) {
+        return ports.waitForStop(timeoutMs);
+      }
+      reconcileInactive(input: Reconcile) {
+        return ports.reconcile(input);
+      }
+      reconcileInactiveAfterCrash(input: CrashReconcile) {
+        return ports.reconcileInactiveAfterCrash(input);
+      }
+    },
+  }),
+);
+vi.mock("../../../src/apps/desktop/retained-empty-archive", () => ({
   retainEmptyChatForArchival: ports.retain,
 }));
 
@@ -1549,8 +1550,8 @@ describe("closed preserved recovery refuses progression", () => {
     "refuses the real reconciler's invalid UUID %s before host IO",
     async (operationId) => {
       const { PrivateMcpLifecycle: Reconciler } = await vi.importActual<
-        typeof import("../../src/modules/computer/infra/mcp/private-mcp-lifecycle")
-      >("../../src/modules/computer/infra/mcp/private-mcp-lifecycle");
+        typeof import("../../../src/modules/computer/infra/mcp/private-mcp-lifecycle")
+      >("../../../src/modules/computer/infra/mcp/private-mcp-lifecycle");
       const proveIdle = vi.fn(async () => {});
       await expect(
         new Reconciler("/synthetic/unused-mcp").reconcileInactive({

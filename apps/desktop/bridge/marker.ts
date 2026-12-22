@@ -4,9 +4,9 @@ import {
   SelfTestBridge,
   type PriorSelfTest,
   type SelfTestSelection,
-} from "./self-test.ts";
-import type { SelfTestMarker } from "./self-test-owner.ts";
-import { readSelfTestHistory } from "./self-test-history.ts";
+} from "./diagnostic.ts";
+import type { SelfTestMarker } from "./owner.ts";
+import { readSelfTestHistory } from "./records.ts";
 import {
   validate,
   type ComputerAuthorityPublication,

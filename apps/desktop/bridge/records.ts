@@ -6,7 +6,7 @@ import {
   type Context,
   type Json,
 } from "./wire.ts";
-import type { SelfTestSelection } from "./self-test.ts";
+import type { SelfTestSelection } from "./diagnostic.ts";
 
 // An unsuccessful or crossed inventory is never an empty history. Prepared
 // records are observations only; this read does not reconstruct a start permit.

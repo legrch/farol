@@ -5,14 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   SocketConnectorClient,
   type ConnectorSocket,
-} from "../../apps/desktop/bridge/connector-client.ts";
-import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
-import { frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
+} from "./connector-client.ts";
+import { ComputerBridge } from "./computer.ts";
+import { createGoComputerMcpServer } from "./mcp.ts";
+import { frame, parseJSON } from "./frame.ts";
 import {
   selectedCodexReadBridge,
   selectedCodexReadMethod,
-} from "../../apps/desktop/bridge/selected-codex-read.ts";
+} from "./selected.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -21,7 +21,7 @@ import {
   type Identity,
   type Json,
   type TaskSelectedCodexReadResponse,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Actual socket codec/handshake, selected-read bridge and MCP SDK over memory
 // streams. The backend replies are controlled DTOs; no Go/native/provider proof.

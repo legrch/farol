@@ -79,7 +79,7 @@ vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawn: ports.spawn,
 }));
-vi.mock("../../apps/desktop/bridge/profile-storage.ts", () => ({
+vi.mock("../../apps/desktop/bridge/storage.ts", () => ({
   openNativeProfileStorage: ports.provision,
   openExistingNativeProfileStorage: ports.existing,
 }));

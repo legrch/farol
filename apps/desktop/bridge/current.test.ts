@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
-import {
-  TaskCurrentSettingsBridge,
-  taskSettingsFacts,
-} from "../../apps/desktop/bridge/task-current-settings.ts";
-import type { Context, Json, Outcome } from "../../apps/desktop/bridge/wire.ts";
-import { currentTaskSettingsFixture } from "../fixtures/task-settings-cases.ts";
+import { BridgeError } from "./client.ts";
+import { TaskCurrentSettingsBridge, taskSettingsFacts } from "./current.ts";
+import type { Context, Json, Outcome } from "./wire.ts";
+import { currentTaskSettingsFixture } from "../../../tests/fixtures/task-settings-cases.ts";
 
 const context: Context = {
   profileId: "fixture-profile",

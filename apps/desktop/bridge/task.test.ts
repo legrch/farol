@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
-import { TaskBridge, TaskBridgeError } from "../../apps/desktop/bridge/task.ts";
-import {
-  validate,
-  type TaskMutation,
-  type TaskObservation,
-} from "../../apps/desktop/bridge/wire.ts";
+import { BridgeError } from "./client.ts";
+import { TaskBridge, TaskBridgeError } from "./task.ts";
+import { validate, type TaskMutation, type TaskObservation } from "./wire.ts";
 import {
   startGoTaskSurfaceFixture,
   TaskSurfaceCloseError,
   type TaskSurfaceCloseProof,
   type TaskSurfaceFixture,
-} from "./fixtures/go-task-surface-process.ts";
+} from "../../../tests/integration/fixtures/go-task-surface-process.ts";
 
 // Actual desktop Client + TaskBridge -> inherited fd3/fd4 -> Go Server and
 // TaskSurface, real Chat parent/Task owner/Codex adapter. Go's journal, host and

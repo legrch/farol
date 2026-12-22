@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  SettingsStorePump,
-  type SettingsStoreDriver,
-} from "../../apps/desktop/bridge/settings-store.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { SettingsStorePump, type SettingsStoreDriver } from "./settings.ts";
+import type { Client } from "./client.ts";
 import type {
   Context,
   Json,
@@ -15,7 +12,7 @@ import type {
   SettingsStoreReplace,
   SettingsStoreReplaceResult,
   SettingsStoreSnapshot,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Pure transport/storage doubles. No filesystem, backend, child process,
 // Electron, browser, provider or delivery policy is exercised here.

@@ -36,6 +36,8 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/go-computer-authority.test.ts",
   "src/ui/root.test.ts",
   "apps/desktop/bridge/continuity.test.ts",
+  "apps/desktop/bridge/selected.test.ts",
+  "apps/desktop/bridge/task.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",

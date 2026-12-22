@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ProcessAuditBridge } from "../../apps/desktop/bridge/process-audit";
+import { ProcessAuditBridge } from "./audit";
 
 const reference = {
   operationId: "process-1",

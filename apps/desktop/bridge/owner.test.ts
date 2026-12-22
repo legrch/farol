@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { openSelfTestOwner } from "../../apps/desktop/bridge/self-test-owner";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
-import type {
-  PriorSelfTest,
-  SelfTestSelection,
-} from "../../apps/desktop/bridge/self-test";
+import { openSelfTestOwner } from "./owner";
+import type { Json, Outcome } from "./wire";
+import type { PriorSelfTest, SelfTestSelection } from "./diagnostic";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
 function marker() {

@@ -9,7 +9,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { EmptyRecoveryChildResult } from "../../apps/desktop/bridge/empty";
 import type { ProfileLaunchBinding } from "../../apps/desktop/bridge/profile";
-import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder";
+import { recordTerminal } from "../../apps/desktop/bridge/recorder";
 import { closedRecoveryHostMechanics as host } from "../../src/apps/desktop/closed-empty-chat-recovery";
 import {
   acquirePromotionLease,
@@ -24,7 +24,7 @@ import {
   LEGACY_PREPARATION_ARCHIVE_NAME,
 } from "../../apps/desktop/recovery/legacy-preparation";
 
-vi.mock("../../apps/desktop/bridge/terminal-recorder", () => ({
+vi.mock("../../apps/desktop/bridge/recorder", () => ({
   recordTerminal: vi.fn(async () => undefined),
 }));
 

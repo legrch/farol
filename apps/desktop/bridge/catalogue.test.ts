@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { TaskModelCatalogueBridge } from "../../apps/desktop/bridge/task-model-catalogue";
-import type { Context, Json, Outcome } from "../../apps/desktop/bridge/wire";
-import { taskPolicy } from "../fixtures/task-policy";
+import { TaskModelCatalogueBridge } from "./catalogue";
+import type { Context, Json, Outcome } from "./wire";
+import { taskPolicy } from "../../../tests/fixtures/task-policy";
 
 const context: Context = {
   profileId: "profile",

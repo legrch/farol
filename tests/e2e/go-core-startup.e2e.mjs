@@ -584,7 +584,7 @@ async function attest(selected) {
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "apps/desktop/read-account-confirmation.ts",
-      "apps/desktop/bridge/read-intent.ts",
+      "apps/desktop/bridge/intent.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -604,8 +604,8 @@ async function attest(selected) {
       "apps/desktop/go-workspace-snapshot.ts",
       "apps/desktop/go-core-host.ts",
       "apps/desktop/go-computer-authority.ts",
-      "apps/desktop/bridge/settings-delivery.ts",
-      "apps/desktop/bridge/settings-store.ts",
+      "apps/desktop/bridge/delivery.ts",
+      "apps/desktop/bridge/settings.ts",
       "apps/desktop/settings-store-document.ts",
       "src/modules/computer/infra/repo/owner-settings-computer-approval.ts",
     ].map((inputPath) => {
@@ -640,7 +640,7 @@ async function attest(selected) {
       "src/ui/renderer/shell.tsx",
       "apps/desktop/go-core-host.ts",
       "apps/desktop/go-computer-authority.ts",
-      "apps/desktop/bridge/profile-storage.ts",
+      "apps/desktop/bridge/storage.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,

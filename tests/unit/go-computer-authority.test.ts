@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { taskSettingsFacts } from "../../apps/desktop/bridge/task-current-settings.ts";
+import { taskSettingsFacts } from "../../apps/desktop/bridge/current.ts";
 import { GoComputerAuthority } from "../../apps/desktop/go-computer-authority";
 import {
   ProductConfigurationService,

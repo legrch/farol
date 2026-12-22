@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  RequestNotSentError,
-  type Client,
-} from "../../apps/desktop/bridge/client.ts";
-import { SettingsDeliveryBridge } from "../../apps/desktop/bridge/settings-delivery.ts";
+import { RequestNotSentError, type Client } from "./client.ts";
+import { SettingsDeliveryBridge } from "./delivery.ts";
 import {
   validate,
   type ComputerSettingsEditRequest,
@@ -13,7 +10,7 @@ import {
   type SettingsDeliveryACKResult,
   type SettingsDeliveryResult,
   type SettingsStorePending,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: Mutable<T[K]> };
 type MutableOutcome = {

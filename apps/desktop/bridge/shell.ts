@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { BridgeError } from "./client.ts";
-import { bindShellSupportDeclaration } from "./shell-support.ts";
+import { bindShellSupportDeclaration } from "./support.ts";
 
 export interface ShellLaunchHost {
   readonly profileId: string;

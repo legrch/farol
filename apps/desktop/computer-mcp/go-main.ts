@@ -18,7 +18,7 @@ import { createGoComputerMcpServer } from "../bridge/mcp";
 import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
-} from "../bridge/selected-codex-read";
+} from "../bridge/selected";
 import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
 import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/execution-fence";
 

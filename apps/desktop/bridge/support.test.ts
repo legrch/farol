@@ -3,7 +3,7 @@ import {
   bindShellSupportDeclaration,
   parseShellSupportDeclaration,
   type ShellSupportDeclaration,
-} from "../../apps/desktop/bridge/shell-support.ts";
+} from "./support.ts";
 
 // Synthetic value fixtures only. No filesystem, native processes, qualification
 // issuer, runtime/provider, package, or Shell activation is exercised.

@@ -3,9 +3,9 @@ import {
   CoreSelfTestMarker,
   beginSelfTestMarker,
   readSelfTestMarkers,
-} from "../../apps/desktop/bridge/self-test-marker";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
-import { openSelfTestOwner } from "../../apps/desktop/bridge/self-test-owner";
+} from "./marker";
+import type { Json, Outcome } from "./wire";
+import { openSelfTestOwner } from "./owner";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
 const selection = {

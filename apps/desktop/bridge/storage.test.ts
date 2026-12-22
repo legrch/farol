@@ -3,7 +3,7 @@ import {
   openNativeProfileStorage,
   refuseProfileNewerThanBuild,
   openExistingNativeProfileStorage,
-} from "../../apps/desktop/bridge/profile-storage.ts";
+} from "./storage.ts";
 
 // CPU-only provisioning double: no real files, fsync, descriptors or native
 // profile are used. This does not attest crash durability or installed startup.

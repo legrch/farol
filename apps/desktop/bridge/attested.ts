@@ -21,7 +21,7 @@ import {
   type CoreRetirementAcknowledged,
 } from "./wire.ts";
 import type { ProfileLaunchBinding } from "./profile.ts";
-import { recordTerminal } from "./terminal-recorder.ts";
+import { recordTerminal } from "./recorder.ts";
 
 export interface TrustedCoreExpectation extends CoreArtifactExpectation {
   readonly profileId: string;

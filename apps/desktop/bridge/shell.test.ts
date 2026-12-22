@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import fixture from "../fixtures/shell-launch.json";
-import gitResourceFixture from "../fixtures/shell-launch-git-resources.json";
-import { encodeShellLaunch } from "../../apps/desktop/bridge/shell-launch.ts";
+import fixture from "../../../tests/fixtures/shell-launch.json";
+import gitResourceFixture from "../../../tests/fixtures/shell-launch-git-resources.json";
+import { encodeShellLaunch } from "./shell.ts";
 
 const host = () => ({
   ...structuredClone(fixture.host),

@@ -10,7 +10,7 @@ import {
   type EmptyRecoveryChildResult,
 } from "../../../apps/desktop/bridge/empty";
 import type { ProfileLaunchBinding } from "../../../apps/desktop/bridge/profile";
-import { recordTerminal } from "../../../apps/desktop/bridge/terminal-recorder";
+import { recordTerminal } from "../../../apps/desktop/bridge/recorder";
 import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
 import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/private-mcp-lifecycle";
 import {

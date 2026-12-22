@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { SelfTestManager } from "../../apps/desktop/bridge/self-test-manager";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
+import { SelfTestManager } from "./manager";
+import type { Json, Outcome } from "./wire";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
 const prior = {

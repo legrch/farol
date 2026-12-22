@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { readSelfTestHistory } from "../../apps/desktop/bridge/self-test-history";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
+import { readSelfTestHistory } from "./records";
+import type { Json, Outcome } from "./wire";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
 const original = {

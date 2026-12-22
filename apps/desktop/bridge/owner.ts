@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
-import { readSelfTestHistory } from "./self-test-history.ts";
+import { readSelfTestHistory } from "./records.ts";
 import {
   SelfTestBridge,
   type SelfTestSelection,
   type SelfTestSelectionStore,
   type PriorSelfTest,
-} from "./self-test.ts";
+} from "./diagnostic.ts";
 import {
   validate,
   type ComputerAuthorityPublication,

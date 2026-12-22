@@ -1,11 +1,11 @@
 import { BridgeError, type Client } from "./client.ts";
-import { readSelfTestHistory } from "./self-test-history.ts";
-import { readSelfTestMarkers } from "./self-test-marker.ts";
+import { readSelfTestHistory } from "./records.ts";
+import { readSelfTestMarkers } from "./marker.ts";
 import {
   SelfTestBridge,
   type SelfTestObservation,
   type SelfTestSelection,
-} from "./self-test.ts";
+} from "./diagnostic.ts";
 import type { Context } from "./wire.ts";
 
 // Reconnection grants only fresh observation under the new connector. It

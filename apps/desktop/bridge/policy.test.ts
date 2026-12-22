@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/task-model-policy";
-import { BridgeError } from "../../apps/desktop/bridge/client";
-import type { Context, Json, Outcome } from "../../apps/desktop/bridge/wire";
-import { taskPolicy } from "../fixtures/task-policy";
+import { TaskModelPolicyBridge } from "./policy";
+import { BridgeError } from "./client";
+import type { Context, Json, Outcome } from "./wire";
+import { taskPolicy } from "../../../tests/fixtures/task-policy";
 
 const context: Context = {
   profileId: "fixture-profile",

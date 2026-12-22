@@ -1,8 +1,8 @@
 import { BridgeError, type Client } from "./client.ts";
-import { CoreSelfTestMarker, readSelfTestMarkers } from "./self-test-marker.ts";
-import { readSelfTestHistory } from "./self-test-history.ts";
-import { openSelfTestOwner } from "./self-test-owner.ts";
-import type { SelfTestSelection } from "./self-test.ts";
+import { CoreSelfTestMarker, readSelfTestMarkers } from "./marker.ts";
+import { readSelfTestHistory } from "./records.ts";
+import { openSelfTestOwner } from "./owner.ts";
+import type { SelfTestSelection } from "./diagnostic.ts";
 import type { ComputerAuthorityPublication, Context } from "./wire.ts";
 
 // One owner per workspace and backend lifetime. Only read-only failed opens

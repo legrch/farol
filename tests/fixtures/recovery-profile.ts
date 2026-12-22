@@ -6,7 +6,7 @@ import {
   AttestedCore,
   parseCoreArtifactDeclaration,
 } from "../../apps/desktop/bridge/attested";
-import { openNativeProfileStorage } from "../../apps/desktop/bridge/profile-storage";
+import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
 import { GoComputerAuthority } from "../../apps/desktop/go-computer-authority";
 import {

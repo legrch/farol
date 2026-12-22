@@ -16,9 +16,9 @@ import {
   spawnCore,
 } from "../../apps/desktop/bridge/client.ts";
 import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
-import { SettingsStorePump } from "../../apps/desktop/bridge/settings-store.ts";
-import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/task-model-policy.ts";
-import { TaskCurrentSettingsBridge } from "../../apps/desktop/bridge/task-current-settings.ts";
+import { SettingsStorePump } from "../../apps/desktop/bridge/settings.ts";
+import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/policy.ts";
+import { TaskCurrentSettingsBridge } from "../../apps/desktop/bridge/current.ts";
 import { taskSettingsProjection } from "../fixtures/task-settings-projection.ts";
 import {
   currentTaskSettingsFixture,

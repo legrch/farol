@@ -14,7 +14,7 @@ import { observeConnectionStatus } from "./status.ts";
 import type { ConnectorMutationBridge } from "./change.ts";
 import type { ConnectorProcessBridge } from "./process.ts";
 import type { ConnectorVerificationBridge } from "./verification.ts";
-import type { SelectedCodexReadBridge } from "./selected-codex-read.ts";
+import type { SelectedCodexReadBridge } from "./selected.ts";
 import {
   annotations,
   BootstrapInputSchema,

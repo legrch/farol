@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { SelfTestObserver } from "../../apps/desktop/bridge/self-test-observer";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
+import { SelfTestObserver } from "./observer";
+import type { Json, Outcome } from "./wire";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
 const selection = {

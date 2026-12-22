@@ -12,8 +12,8 @@ import {
 } from "./attested.ts";
 import { BridgeError, spawnCore, type Client } from "./client.ts";
 
-import { recordTerminal } from "./terminal-recorder.ts";
-vi.mock("./terminal-recorder.ts", () => ({
+import { recordTerminal } from "./recorder.ts";
+vi.mock("./recorder.ts", () => ({
   recordTerminal: vi.fn(),
 }));
 

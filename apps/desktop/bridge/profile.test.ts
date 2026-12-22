@@ -3,7 +3,7 @@ import {
   qualifyProfileLaunch,
   type ProfileFailure,
   type QualifiedProfileLaunch,
-} from "../../apps/desktop/bridge/profile.ts";
+} from "./profile.ts";
 
 // CPU-only node metadata doubles. No real fs/child/provider/auth operation is
 // invoked. Descriptor numbers and native flags are synthetic, not kernel proof.
