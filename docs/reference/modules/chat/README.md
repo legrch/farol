@@ -83,6 +83,26 @@ Send is granted until the answer. A Stop stays out when its turn settles and is
 dropped when the thread's next turn is numbered. After an unknown Stop only the
 page can say the turn was cancelled: a later `Cancel` asks it again.
 
+`Settle` believes a page only as far as the turn supports it. A claim it does not
+support is unknown for the host, the record and the task. A record is released
+only when nothing can have been sent: a page that says nothing was submitted is
+believed only if every grant was reported as withheld, declined or nothing to
+press. A grant still unreported under a drain or a close leaves the task unknown.
+
+### Stricter on purpose
+
+`Route` differs from today's behaviour in these answers, always towards safety.
+[`route-turn-stricter.json`](../../../../tests/fixtures/route-turn-stricter.json)
+names each row and event with the answer the shared table has and the one `Route`
+gives:
+
+- a completion the rules reject, or a `not_submitted` the turn contradicts,
+  leaves the task unknown, where today's task is idle (`KNOWN` in the table);
+- that includes a completion that arrives after an expiry or a close;
+- a record that could not be made durable answers
+  `FAROL_TURN_STATE_UNKNOWN`, not `FAROL_TURN_JOURNAL_UNAVAILABLE`: it may have
+  been written.
+
 ### The owner
 
 `route.Service` holds one `Route` behind one gate. A transition is taken and
@@ -117,6 +137,15 @@ the adapter can do its own work between the steps:
   and denies every grant, but does not undo the admission: `Start` still
   launches. The caller, which hears of all three, can `Refuse` instead.
 
+A grant to press Send cannot be revoked from the owner's process. Only the page
+can fence its own dispatch, so `client.Page.Stop` answers `cancelled` only as a
+promise: the page proved the stop, fenced the epoch, uses no grant of it
+afterwards, also none already given, and reported the outcome of every grant it
+used before it answered. A page that cannot promise that answers
+`outcome_unknown`. A report that may have sent and arrives after such a proof is
+logged as `FAROL_ROUTE_B_SEND_AFTER_STOP`; the task is unknown again where the
+registry has not recorded the Cancel, and the record stays.
+
 A `Grant` that a Stop denied stays denied, whatever the Stop comes to. `Cancel`
 before `Start` answers `page_changed`. A Cancel of a turn that cannot have sent is
 written to the registry without touching the page. Otherwise the service takes
@@ -132,12 +161,22 @@ of the turn, and a task left running is restored as unknown at a later start. Th
 registry gets every settled turn, as unknown where the rules leave the task
 untouched.
 
+`Lost` takes only the response that is open: a report after its `Finish` changes
+nothing. An admitted turn is published with its deadline before its alarm is
+armed, and one already due expires at once.
+
 `Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
-attempts, which then count as unknown, disarms the alarms and returns once the
-service has no goroutine of its own. Both are safe to repeat and to call at once.
+attempts, which then count as unknown, and disarms the alarms. It returns once
+that is done or its context has ended, and says which: a registry call that is
+out or waiting its turn is neither cancelled nor overtaken, so an unconfirmed
+`Close` leaves the service closed and can be asked again. `Close` cannot promise
+that no click follows a grant given before it: such a turn keeps its record and
+settles as unknown, and one that never settles leaves its task running, which a
+later start restores as unknown. Both are safe to repeat and to call at once.
 
 What the service needs of the task registry:
 
+- Every call answers in finite time, as unreadable if it must.
 - The calls of one thread reach it one at a time, in the order of the transitions
   that decided them.
 - `Begin` admits the task when the thread has none and names that admission;
@@ -161,10 +200,11 @@ What the caller of the service must still do:
 - report `Deliver` only for output it accepted, `answer` only for non-empty answer
   text, and `Break` when the page's stream does not continue it;
 - `Grant` before every Send and `Report` what came back under the number `Grant`
-  gave;
+  gave, before it settles the turn or answers a Stop as proven;
 - reject the pending call that `Lost` or `Host.Ended` names;
-- implement `Page.Stop` so that it ends with its context and bounds itself, and
-  `Host` so that it does not call the service before it returns.
+- implement `Page.Stop` with the promise above, so that it ends with its context
+  and bounds itself, and `Host` so that it does not call the service before it
+  returns.
 
 ## Route B turn records
 
