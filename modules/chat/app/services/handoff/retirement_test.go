@@ -61,6 +61,20 @@ func TestRetirementPreparesOnceAndKeepsItsPublication(t *testing.T) {
 	}
 }
 
+// A copy taken before the attempt shares its claim and its publication.
+func TestRetirementIsSpentForACopyTakenBeforeIt(t *testing.T) {
+	s, _ := New(&memoryStore{})
+	cells := &retirementCells{freeze: errors.New("freeze unconfirmed")}
+	r := cells.retirement(t, s)
+	held := *r
+	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != cells.freeze {
+		t.Fatal("prepare", out, err)
+	}
+	if out, err := held.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != Refused || cells.freezes != 1 {
+		t.Fatal("a copy froze again", out, err, cells.freezes)
+	}
+}
+
 func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 	for name, c := range map[string]struct {
 		freeze error

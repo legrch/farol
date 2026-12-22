@@ -637,8 +637,9 @@ type closeFailingCustody struct{ closeLogCustody }
 
 func (closeFailingCustody) Close() error { return errors.New("custody close unconfirmed") }
 
-// A failed step never stops a later one: every owner is still released, and the
-// failures are joined in the order of the steps.
+// A failed step never stops a later one: every owner of this fixture is still
+// released, and their failures are joined in the order of the steps. The result
+// store, the access store, the fresh session and the profile are not in it.
 func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) {
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	connectorEndpointOf(t, connector).fail = true
@@ -697,6 +698,27 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	}
 	if again := rt.Close(); again != closed {
 		t.Fatal("a second close ran again", again)
+	}
+}
+
+// A runtime that lacks a required owner offers no method at all.
+func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
+	chat := newChatComputerFixture(t)
+	computer, _, _, _ := chat.computer(t)
+	exchange, err := browserdesktop.New(context.Background(), chat.ingress.Peer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, rt := range map[string]*NativeRuntime{
+		"zero":            {},
+		"no ingress":      {conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}},
+		"no browser":      {conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}},
+		"no conversation": {ingress: computer, browser: exchange, chatComputer: &ChatComputerIngress{}},
+		"no relay":        {conversations: chat.ingress, ingress: computer, browser: exchange},
+	} {
+		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
+			t.Fatal(name, len(methods), err)
+		}
 	}
 }
 

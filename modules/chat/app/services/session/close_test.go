@@ -91,6 +91,19 @@ func TestCloseStaysClaimedWhenTheDrainIsUnconfirmed(t *testing.T) {
 	}
 }
 
+// A copy taken before the attempt shares its claim.
+func TestCloseIsSpentForACopyTakenBeforeIt(t *testing.T) {
+	l := &lifetime{drain: errors.New("drain unconfirmed")}
+	held := *l.service()
+	if out, err := l.service().Close(context.Background(), CloseCommand{}); out != nil || err != Unconfirmed {
+		t.Fatal("close", out, err)
+	}
+	before := len(l.steps)
+	if out, err := held.Close(context.Background(), CloseCommand{}); out != nil || err != Refused || len(l.steps) != before {
+		t.Fatal("a copy drained again", out, err, l.steps)
+	}
+}
+
 func TestCodesKeepTheirWireText(t *testing.T) {
 	if Refused.Error() != "FRESH_SESSION_CLOSE_REFUSED" || Unconfirmed.Error() != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal(Refused, Unconfirmed)

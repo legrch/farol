@@ -1124,16 +1124,19 @@ func openDescriptors() (open int) {
 // A composition that fails part way releases every descriptor it had opened and
 // reports the constructor's own failure.
 func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
-	for name, fault := range map[string]func(*testing.T, *NativeLaunch){
-		"access-store": func(_ *testing.T, launch *NativeLaunch) { launch.StoreMode = "open" },
-		"journal": func(t *testing.T, launch *NativeLaunch) {
+	for name, row := range map[string]struct {
+		want  string
+		fault func(*testing.T, *NativeLaunch)
+	}{
+		"access-store": {"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)", func(_ *testing.T, launch *NativeLaunch) { launch.StoreMode = "open" }},
+		"journal": {"CHAT_LIFECYCLE_UNSETTLED", func(t *testing.T, launch *NativeLaunch) {
 			if err := os.WriteFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"), []byte("{}"), 0600); err != nil {
 				t.Fatal(err)
 			}
-		},
+		}},
 		// The mutations directory is never provisioned: everything up to the
 		// connector is built before this constructor refuses.
-		"mutation-store": func(_ *testing.T, launch *NativeLaunch) { launch.SettingsMutations = true },
+		"mutation-store": {"COMPUTER_MUTATION_STORE_UNAVAILABLE", func(_ *testing.T, launch *NativeLaunch) { launch.SettingsMutations = true }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			seed, runtime := retirementFixture(t)
@@ -1160,20 +1163,21 @@ func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
 			launch := seed
 			launch.Profile.ProfileID, launch.ComputerID = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
 			launch.Profile.Root, launch.Home, launch.Profile.Device, launch.Profile.Inode = root, root, uint64(st.Dev), st.Ino
-			fault(t, &launch)
+			row.fault(t, &launch)
 			before := openDescriptors()
 			failed, err := NewNativeRuntime(context.Background(), launch, "generation-1")
 			if failed != nil {
 				_ = failed.Close()
 				t.Fatal("faulted composition admitted")
 			}
-			if err == nil {
-				t.Fatal("missing constructor failure")
+			// The exact text names the constructor that failed and shows that
+			// releasing the others added no failure of its own.
+			if err == nil || err.Error() != row.want {
+				t.Fatal("constructor failure", err)
 			}
 			if after := openDescriptors(); after != before {
 				t.Fatalf("descriptors %d -> %d after %v", before, after, err)
 			}
-			t.Log(err)
 		})
 	}
 }

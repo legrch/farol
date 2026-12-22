@@ -2367,6 +2367,8 @@ async function native(selected, inputs, report, save) {
                 "modules/computer/desktop/settings/mutation.go",
                 "boot/nativeruntime.go",
                 "boot/chat.go",
+                "modules/chat/app/services/handoff/retirement.go",
+                "transport/desktop/lifetime.go",
                 "modules/computer/app/services/settingsdelivery/service.go",
                 "modules/computer/app/services/settingsdelivery/delivery.go",
                 "modules/computer/infra/repos/mutation/codec.go",

@@ -28,12 +28,15 @@ type Dependencies struct {
 // Service is the one close of one session.
 type Service struct {
 	deps Dependencies
-	// attempted is read and written under deps.Gate only. It lives as long as
-	// this value, so composition builds it once.
-	attempted bool
+	*attempt
 }
 
-func New(deps Dependencies) *Service { return &Service{deps: deps} }
+// attempt is the one claim, read and written under the gate only. Every copy of
+// a Service shares it, so a copy is never a second attempt; composition builds
+// the original once.
+type attempt struct{ attempted bool }
+
+func New(deps Dependencies) *Service { return &Service{deps: deps, attempt: &attempt{}} }
 
 // CloseCommand reports a request the adapter could not admit: it is refused
 // under the same gate and claims nothing.

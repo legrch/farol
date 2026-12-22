@@ -26,13 +26,20 @@ type RetirementDependencies struct {
 // through the handoff owner and judges no journal or store state itself.
 type Retirement struct {
 	deps RetirementDependencies
-	// The claim and its publication are read and written under deps.Gate only.
-	// They live as long as this value, so composition builds it once.
+	*retirementAttempt
+}
+
+// retirementAttempt is the one claim and its publication, read and written
+// under the gate only. Every copy of a Retirement shares it, so a copy is never
+// a second attempt; composition builds the original once.
+type retirementAttempt struct {
 	attempted   bool
 	publication *port.HandoffPublication
 }
 
-func NewRetirement(deps RetirementDependencies) *Retirement { return &Retirement{deps: deps} }
+func NewRetirement(deps RetirementDependencies) *Retirement {
+	return &Retirement{deps: deps, retirementAttempt: &retirementAttempt{}}
+}
 
 type PrepareCommand struct{ HandoffID string }
 

@@ -353,7 +353,7 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 }
 
 func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
-	if r == nil || r.lifetime.Closed() {
+	if r == nil || r.lifetime.Closed() || r.ingress == nil || r.browser == nil || r.conversations == nil || r.chatComputer == nil {
 		return nil, errors.New("native_runtime_unavailable")
 	}
 	// Every set is conflict-checked against every other, history and the retired
