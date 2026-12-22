@@ -9,6 +9,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -40,7 +41,7 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 				return desktop.InvalidRequest()
 			}
 			// Reject the closed existing projection before either root claim or native IO.
-			if _, err := parseDesktopApproval(body.Approval, s.ownerID, s.computerID); err != nil {
+			if _, err := settingsdesktop.ParseApproval(body.Approval, s.ownerID, s.computerID); err != nil {
 				return desktop.InvalidRequest()
 			}
 			value, err := s.Publish(ctx, r.OperationID, body)
