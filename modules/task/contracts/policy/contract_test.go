@@ -60,3 +60,12 @@ func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedNilServiceIsUnavailable(t *testing.T) {
+	var missing *app.Service
+	out, err := contract.New(missing).Resolve(context.Background(), contract.Request{Config: []byte(catalogueConfig), Selection: []byte(`{}`)})
+	var failure *contract.Failure
+	if out != nil || !errors.As(err, &failure) || failure.Code != "TASK_MODEL_POLICY_UNAVAILABLE" {
+		t.Fatalf("%+v %v", out, err)
+	}
+}

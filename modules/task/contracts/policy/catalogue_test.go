@@ -165,3 +165,11 @@ func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 		t.Fatalf("resolution changed %s %s", a, b)
 	}
 }
+
+func TestCatalogueTypedNilServiceIsUnavailable(t *testing.T) {
+	var missing *app.Service
+	out, err := contract.NewCatalogue(missing, native.JSONDecoder{}).Describe(context.Background(), contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"})
+	if out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_UNAVAILABLE" {
+		t.Fatal(out, err)
+	}
+}

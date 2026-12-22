@@ -70,3 +70,11 @@ func TestReadOnZeroContractIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNewRefusesTypedNilService(t *testing.T) {
+	var missing *tasksvc.Service
+	out, err := observation.New(missing)
+	if out != nil || code(t, err) != "TASK_UNAVAILABLE" {
+		t.Fatal(out, err)
+	}
+}

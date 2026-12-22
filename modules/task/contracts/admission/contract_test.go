@@ -186,3 +186,8 @@ func TestBrokenOwnerAndCancelledCallerFailClosed(t *testing.T) {
 		t.Fatal("invalid selection admitted")
 	}
 }
+
+func TestTypedNilOwnerIsRefusedLikeAMissingOne(t *testing.T) {
+	var missing *admissioncap.Controller
+	failure(t, New(missing).WithCurrent(context.Background(), func(*Binding) error { t.Fatal("missing owner inspected"); return nil }), "TASK_UNAVAILABLE")
+}

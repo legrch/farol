@@ -1103,3 +1103,12 @@ func TestFacadeMessageExactRefusesStaleDispatchAndUnqualifiedCapability(t *testi
 		})
 	}
 }
+
+func TestTypedNilServiceIsRefusedAtConstruction(t *testing.T) {
+	var missing *tasksvc.Service
+	out, err := control.New(missing)
+	if out != nil {
+		t.Fatal("typed nil service composed", out)
+	}
+	requireFailure(t, err, "TASK_UNAVAILABLE")
+}

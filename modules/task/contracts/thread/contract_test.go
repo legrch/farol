@@ -127,3 +127,16 @@ func TestReaderFuncPassesTheRequestAndItsAnswerThrough(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestTypedNilAndZeroContractRefuseLikeAMissingService(t *testing.T) {
+	var missing *selection.Service
+	for name, contract := range map[string]*Contract{"typed nil": New(missing), "zero": {}} {
+		for ctx, code := range map[context.Context]string{nil: "TASK_INPUT_INVALID", context.Background(): "TASK_UNAVAILABLE"} {
+			out, err := contract.Read(ctx, Request{})
+			var failure *Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != code {
+				t.Fatal(name, out, err)
+			}
+		}
+	}
+}
