@@ -67,7 +67,11 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	fail := func() (*Session, error) {
 		return nil, errors.Join(errClaimUnconfirmed, s.Close())
 	}
-	hold := func(name string, create bool, directory bool) error {
+	// open opens leaf under the pinned directory at, so that nothing is reached
+	// through the root's name once it is locked. keep holds it under the name
+	// that Verify checks.
+	open := func(at int, leaf string, create, directory bool) (*os.File, unix.Stat_t, error) {
+		var st unix.Stat_t
 		flags := unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 		if create {
 			flags = unix.O_RDWR | unix.O_CREAT | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
@@ -75,27 +79,36 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		if directory {
 			flags |= unix.O_DIRECTORY
 		}
-		fd, e := unix.Open(name, flags, 0600)
+		fd, e := unix.Openat(at, leaf, flags, 0600)
 		if e != nil {
-			return e
+			return nil, st, e
 		}
 		f := os.NewFile(uintptr(fd), "fresh-session-claim")
-		var st unix.Stat_t
 		mode := uint32(unix.S_IFREG | 0600)
 		if directory {
 			mode = unix.S_IFDIR | 0700
 		}
 		if unix.Fstat(fd, &st) != nil || uint32(st.Mode) != mode || st.Uid != original.OwnerUID || (!directory && st.Nlink != 1) {
 			_ = f.Close()
-			return errClaimUnsafe
+			return nil, st, errClaimUnsafe
 		}
 		if !directory && unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
 			_ = f.Close()
-			return errClaimBusy
+			return nil, st, errClaimBusy
 		}
+		return f, st, nil
+	}
+	keep := func(f *os.File, name string, st unix.Stat_t) {
 		s.held = append(s.held, f)
 		s.names = append(s.names, name)
 		s.identities = append(s.identities, st)
+	}
+	hold := func(at int, leaf, name string, create, directory bool) error {
+		f, st, e := open(at, leaf, create, directory)
+		if e != nil {
+			return e
+		}
+		keep(f, name, st)
 		return nil
 	}
 	if filepath.Clean(original.Path) != original.Path {
@@ -105,16 +118,16 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if e != nil || canonical != original.Path {
 		return fail()
 	}
-	if hold(original.Path, false, true) != nil {
+	if hold(unix.AT_FDCWD, original.Path, original.Path, false, true) != nil {
 		return fail()
 	}
-	root := s.identities[0]
+	root, locked := s.identities[0], int(s.held[0].Fd())
 	if uint64(root.Dev) != original.Device || uint64(root.Ino) != original.Inode {
 		return fail()
 	}
 	// Before the first create: ordinary owners hold this directory shared (see
 	// Share). The lock goes with the root's descriptor, which Close releases last.
-	if unix.Flock(int(s.held[0].Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if unix.Flock(locked, unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return fail()
 	}
 	claims := ownerClaims()
@@ -125,7 +138,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		}
 		// A root no legacy owner used may hold only this claim and earlier
 		// sessions.
-		return list(ctx, int(s.held[0].Fd()), func(name string) error {
+		return list(ctx, locked, func(name string) error {
 			if present == 0 && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
 				return errUnexplainedEntry
 			}
@@ -136,12 +149,12 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	// claims it would refuse every ordinary owner from then on. A claim already
 	// there is left to the checks below.
 	var existing unix.Stat_t
-	switch e := unix.Fstatat(int(s.held[0].Fd()), "fresh-session.claim", &existing, unix.AT_SYMLINK_NOFOLLOW); {
+	switch e := unix.Fstatat(locked, "fresh-session.claim", &existing, unix.AT_SYMLINK_NOFOLLOW); {
 	case errors.Is(e, unix.ENOENT):
 		present := 0
 		for _, name := range claims {
 			var claim unix.Stat_t
-			e := unix.Fstatat(int(s.held[0].Fd()), name, &claim, unix.AT_SYMLINK_NOFOLLOW)
+			e := unix.Fstatat(locked, name, &claim, unix.AT_SYMLINK_NOFOLLOW)
 			if e == nil {
 				present++
 			} else if !errors.Is(e, unix.ENOENT) {
@@ -154,7 +167,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	case e != nil:
 		return fail()
 	}
-	if hold(filepath.Join(original.Path, "fresh-session.claim"), true, false) != nil {
+	if hold(locked, "fresh-session.claim", filepath.Join(original.Path, "fresh-session.claim"), true, false) != nil {
 		return fail()
 	}
 	if s.held[len(s.held)-1].Sync() != nil {
@@ -162,17 +175,22 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	}
 	present := 0
 	for _, name := range claims {
-		p := filepath.Join(original.Path, name)
-		if _, e := os.Lstat(p); e != nil {
-			if errors.Is(e, os.ErrNotExist) {
+		var found unix.Stat_t
+		if e := unix.Fstatat(locked, name, &found, unix.AT_SYMLINK_NOFOLLOW); e != nil {
+			if errors.Is(e, unix.ENOENT) {
 				continue
 			}
 			return fail()
 		}
-		if name == filepath.Join("chat-results", "chat-results.claim") && hold(filepath.Dir(p), false, true) != nil {
-			return fail()
+		p := filepath.Join(original.Path, name)
+		at, leaf := locked, name
+		if dir := filepath.Dir(name); dir != "." {
+			if hold(locked, dir, filepath.Dir(p), false, true) != nil {
+				return fail()
+			}
+			at, leaf = int(s.held[len(s.held)-1].Fd()), filepath.Base(name)
 		}
-		if hold(p, false, false) != nil {
+		if hold(at, leaf, p, false, false) != nil {
 			return fail()
 		}
 		present++
@@ -184,20 +202,33 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	digest := sha256.Sum256([]byte(generation))
-	parent := filepath.Join(original.Path, "fresh-"+hex.EncodeToString(digest[:]))
+	generated := "fresh-" + hex.EncodeToString(digest[:])
+	parent := filepath.Join(original.Path, generated)
 	// Exclusive append-only names: failed initialization is retained, never reused.
-	if os.Mkdir(parent, 0700) != nil {
+	if unix.Mkdirat(locked, generated, 0700) != nil {
+		return fail()
+	}
+	session, sessionStat, e := open(locked, generated, false, true)
+	if e != nil {
+		return fail()
+	}
+	if unix.Mkdirat(int(session.Fd()), "chat", 0700) != nil {
+		_ = session.Close()
 		return fail()
 	}
 	chat := filepath.Join(parent, "chat")
-	if os.Mkdir(chat, 0700) != nil {
+	child, childStat, e := open(int(session.Fd()), "chat", false, true)
+	if e != nil {
+		_ = session.Close()
 		return fail()
 	}
-	for _, p := range []string{chat, parent, original.Path} {
-		if hold(p, false, true) != nil {
-			return fail()
-		}
-		if s.held[len(s.held)-1].Sync() != nil {
+	keep(child, chat, childStat)
+	keep(session, parent, sessionStat)
+	if hold(locked, ".", original.Path, false, true) != nil {
+		return fail()
+	}
+	for _, f := range s.held[len(s.held)-3:] {
+		if f.Sync() != nil {
 			return fail()
 		}
 	}

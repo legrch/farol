@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -417,5 +418,41 @@ func TestAcquireRefusesBeforeCreatingItsClaim(t *testing.T) {
 				t.Fatal("refused session created its claim", err)
 			}
 		})
+	}
+}
+
+// swapping replaces the root at the first look at the context after the root's
+// lock is taken and before the session claim exists: the listing made there.
+type swapping struct {
+	context.Context
+	reads int
+	swap  func()
+}
+
+func (c *swapping) Err() error {
+	if c.reads++; c.reads == 2 {
+		c.swap()
+	}
+	return nil
+}
+
+// What was locked is what gets written: a root that takes the locked one's name
+// is left as it is.
+func TestAcquireWritesNothingIntoAReplacedRoot(t *testing.T) {
+	root := claimRoot(t)
+	ctx := &swapping{Context: context.Background(), swap: func() {
+		if err := os.Rename(root.Path, root.Path+".locked"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(root.Path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	s, err := Acquire(ctx, root, "generation")
+	if s != nil || !errors.Is(err, errClaimUnconfirmed) {
+		t.Fatal("replaced root admitted", err)
+	}
+	if entries, err := os.ReadDir(root.Path); err != nil || len(entries) != 0 {
+		t.Fatal("replacement was written to", entries, err)
 	}
 }
