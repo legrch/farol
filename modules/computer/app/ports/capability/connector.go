@@ -10,7 +10,7 @@ import (
 // ConnectorExecutionCeiling is an independent copy of the original verified
 // publication seal. Exporting it does not grant liveness. Trusted root maps it to
 // execution's constructor DTO once and retains that issuer with this exact owner.
-// Subsequent operations and final disclosure still pass CurrentExecutionAdmission.
+// Subsequent operations and final disclosure still pass peer.CurrentTaskAdmission.
 type ConnectorExecutionCeiling struct {
 	Participant authority.Participant
 	Approval    authority.Approval
