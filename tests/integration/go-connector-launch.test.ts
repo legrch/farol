@@ -8,6 +8,13 @@ import {
   loadConnectorLaunch,
   type ConnectorLaunch,
 } from "../../apps/desktop/bridge/connector-launch.ts";
+import { connectorParent } from "../../apps/desktop/bridge/parent.ts";
+
+// Linux is a test target: its shared temporary directory stands in for the
+// macOS one, for this file only. The application keeps "/private/tmp".
+vi.mock("../../apps/desktop/bridge/parent.ts", async (original) =>
+  process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
+);
 
 // Disposable native filesystem evidence for the TS loader only. All identities,
 // challenge and token are synthetic; no profile, Go publisher, socket, connector
@@ -37,7 +44,9 @@ function checkRoot(root: Root): void {
 function newRoot(): Root {
   if (typeof process.getuid !== "function")
     throw new Error("FIXTURE_REQUIRES_POSIX_UID");
-  const directory = fs.mkdtempSync("/private/tmp/farol-mcp-loader-");
+  const directory = fs.mkdtempSync(
+    path.join(connectorParent, "farol-mcp-loader-"),
+  );
   const root: Root = {
     path: directory,
     stat: stat(directory),

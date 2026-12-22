@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseJSON } from "./frame.ts";
+import { connectorParent } from "./parent.ts";
 import { validate, type ComputerConnectorOpened } from "./wire.ts";
 
 export const connectorLaunchBasename = "computer-go-launch.json";
@@ -53,7 +54,7 @@ export function parseConnectorLaunch(bytes: Uint8Array): ConnectorLaunch {
   if (
     !canonical(socket) ||
     path.basename(socket) !== "computer.sock" ||
-    path.dirname(path.dirname(socket)) !== "/private/tmp" ||
+    path.dirname(path.dirname(socket)) !== connectorParent ||
     !/^farol-mcp-[A-Za-z0-9-]+$/u.test(path.basename(path.dirname(socket)))
   )
     invalid();

@@ -86,11 +86,6 @@ export const cloudDeferredFiles = Object.freeze(
         "macOS /bin/cp -c (APFS clonefile) to copy an app bundle under a non-package name",
       mixed: false,
     },
-    {
-      file: "tests/integration/go-connector-launch.test.ts",
-      prerequisite: "Connector's fixed physical /private/tmp socket parent",
-      mixed: true,
-    },
   ].map((entry) => Object.freeze(entry)),
 );
 
@@ -129,6 +124,12 @@ export const cloudMixedFiles = Object.freeze(
       file: "tests/integration/installed-update-runtime.test.ts",
       excludedTests: ["measures the installed plist before accepting a"],
       prerequisite: "Slot observer reads the plist with Darwin PlistBuddy",
+    },
+    {
+      file: "tests/integration/go-connector-launch.test.ts",
+      includedSuite: "Go connector launch TS loader on disposable native files",
+      prerequisite:
+        "Cloud stands in Linux's /tmp for the connector's fixed macOS /private/tmp",
     },
     {
       file: "tests/integration/readonly-computer-digest.test.ts",
