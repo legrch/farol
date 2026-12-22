@@ -577,6 +577,10 @@ func TestCLIServeRecordsTheRunningBuildInItsRetirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := serveChatNative(t, root, "--host-lifetime", "host", "--child-launch", "child")
+	// The Task half of the registry is serve's to add.
+	p.ok("task.models.describe", wire.TaskModelCatalogueRequest{Revision: "7", Harness: "codex",
+		Config:    json.RawMessage(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`),
+		Catalogue: json.RawMessage(`{"status":"unavailable","code":"fixture"}`)}, false)
 	p.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-build"}, true)
 	record, err := os.ReadFile(filepath.Join(root, "profile", "chat", "chat-handoff-0001.attempt"))
 	if err != nil || !bytes.Contains(record, []byte(`"`+BuildID+`"`)) {
