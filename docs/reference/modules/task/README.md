@@ -59,6 +59,50 @@ follow-up, and close. It reaches the journal, the client and the Chat parent
 through passive `app/ports` values; composition only constructs it. It also owns
 the [workflow](infra/workflow.md) captured over turns it already selected.
 
+## Live task file and promotion lease
+
+The Go owner of the live tasks (the ChatGPT tabs, `domain/registry`) has its
+file and its lease, and nothing opens them yet: no service, wire method or boot
+wiring. `apps/desktop/task/store.ts` and `apps/desktop/update/lease.ts` still do
+all the work of the shipping app.
+
+`app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
+explicit absolute directory. It reads and writes the store's `live-tasks.json`:
+the same modes, schema 1 and bytes, with no version change and no second file.
+Both are held to `tests/fixtures/live-task-registry-corpus.json`. A file of more
+than 128 KiB is refused on read; the domain's limits keep the largest legal
+state at 101,775 bytes, so a save has no size to refuse. A refused file is
+neither repaired nor replaced by the load.
+
+One difference remains, in the domain's address rule: a web address whose host
+holds what IDNA forbids (U+FFFD or a lone surrogate, for example) loads in Go and
+is refused by the store's URL parser. Neither side writes such an address.
+
+A save checks the target, writes and syncs `.live-tasks.json.<uuid>.tmp`,
+verifies the caller's lease hold if one was given, renames and syncs the
+directory. It has three answers:
+
+| Answer                    | Meaning                                                          |
+| ------------------------- | ---------------------------------------------------------------- |
+| no error                  | renamed, and the directory is synced                             |
+| `repo.ErrRegistryUnsaved` | the old state is certainly still stored                          |
+| `repo.ErrRegistryUnknown` | the new state may be stored; a caller must never call it refused |
+
+After a failed rename or directory sync it reads the target again. A temporary
+file left by a killed process stays, as with the store: no reader looks at it
+and nothing sweeps it.
+
+`app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
+over `<state directory>/promotion.lease`, the file, record and kernel lock of
+`lease.ts`. Another holder, in this process or another, is the value `busy` after
+four attempts 5 ms apart. `Verify` compares the named file with the locked one,
+`Release` empties the record and closes without removing the file, and a holder
+that dies loses the lock. `tests/integration/lease` holds it against the
+TypeScript lease run from source; it needs macOS and Node 24 and skips
+otherwise. The hosted `native` job runs it through `task test:core`; the Linux
+`portable_core` job skips it. Both packages build for macOS and Linux and answer
+unavailable elsewhere.
+
 ## Identity and effects
 
 A task binds the selected provider host/profile, saved project and physical
