@@ -171,6 +171,8 @@ describe("the executable root Go architecture boundary", () => {
     ["modules/chat/domain/turn", "modules/chat/domain/id"],
     ["modules/chat/domain/turn", "pkg/kernel/domain/id"],
     ["modules/chat/app/services/turn", "modules/chat/app/port"],
+    ["modules/chat/app/services/turn", "modules/chat/app/ports/capability"],
+    ["modules/chat/infra/repos/turn", "modules/chat/app/ports/repo"],
     ["modules/chat/app/services/turn", "modules/chat/app/capabilities/guard"],
     ["modules/chat/app/capabilities/guard", "pkg/kernel/app/port/clock"],
     ["modules/chat/infra/peer/task", "modules/task/contracts/task"],
@@ -804,6 +806,9 @@ var timestamp = time.Parse
     "modules/agent/domain/task/task.go",
     "modules/chat/service/service.go",
     "modules/chat/app/service/turn/create.go",
+    "modules/chat/app/ports/ports.go",
+    "modules/chat/app/ports/turn/turn.go",
+    "modules/chat/app/ports/repo/turn/turn.go",
     "pkg/misc/policy.go",
     "pkg/turnkit/policy.go",
     "pkg/chat/policy.go",
@@ -1045,6 +1050,13 @@ const migrationCodes = [
   "GO_CAPABILITY_DIRECTION",
   "GO_INFRA_SERVICE",
   "GO_DTO_ALIAS",
+  "GO_PORT_SHAPE",
+  "GO_PORT_IMPORT",
+  "GO_CAPABILITY_IMPORT",
+  "GO_APP_FORMAT",
+  "GO_ERROR_TEXT",
+  "GO_ERROR_INLINE",
+  "GO_CONTRACT_SERVICE",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
@@ -1200,6 +1212,52 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
+    "transport",
+  ],
+  GO_PORT_SHAPE: ["boot", "cmd", "command", "gen", "pkg", "transport"],
+  GO_PORT_IMPORT: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "transport",
+  ],
+  GO_CAPABILITY_IMPORT: [
+    "boot",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "transport",
+  ],
+  GO_APP_FORMAT: ["boot", "cmd", "command", "gen", "pkg", "transport"],
+  GO_ERROR_TEXT: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "task",
+    "transport",
+  ],
+  GO_ERROR_INLINE: ["boot", "cmd", "gen", "pkg", "transport"],
+  GO_CONTRACT_SERVICE: [
+    "boot",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
     "transport",
   ],
 };
@@ -2325,5 +2383,369 @@ describe("ADR-0003 module command adapters", () => {
       [enforcementFile]: migratedCommand,
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
+  });
+});
+
+describe("ADR-0004 passive ports, capabilities and formats", () => {
+  const flat = "modules/chat/app/port";
+  const repo = "modules/chat/app/ports/repo";
+  const scenario = "modules/chat/app/services/start";
+  const details = (files: Record<string, string>, code: string) =>
+    reportsOf(files, code).map(({ detail }) => detail);
+  const inChat = (files: Record<string, string>, code: string) =>
+    details(files, code).sort();
+
+  it.each([
+    [
+      "GO_PORT_SHAPE",
+      `${repo}/journal.go`,
+      { [`${repo}/journal.go`]: "package repo\nfunc Open() {}\n" },
+    ],
+    [
+      "GO_PORT_IMPORT",
+      `${repo}/journal.go`,
+      {
+        [`${repo}/journal.go`]: `package repo\nimport _ "${prefix}modules/chat/app/ports/client"\n`,
+        "modules/chat/app/ports/client/clock.go": "package client\n",
+      },
+    ],
+    [
+      "GO_CAPABILITY_IMPORT",
+      `${scenario}/start.go`,
+      {
+        [`${scenario}/start.go`]: `package start\nimport _ "${prefix}modules/chat/app/capabilities/consent"\n`,
+        "modules/chat/app/capabilities/consent/consent.go": "package consent\n",
+      },
+    ],
+    [
+      "GO_APP_FORMAT",
+      `${scenario}/start.go`,
+      {
+        [`${scenario}/start.go`]: 'package start\nimport _ "encoding/json"\n',
+      },
+    ],
+    [
+      "GO_ERROR_TEXT",
+      `${turn}/policy.go`,
+      {
+        [`${turn}/policy.go`]:
+          'package turn\nfunc Valid(err error) bool { return err.Error() == "x" }\n',
+      },
+    ],
+    [
+      "GO_ERROR_INLINE",
+      `${turn}/policy.go`,
+      {
+        [`${turn}/policy.go`]:
+          'package turn\nimport "errors"\nfunc Valid() error { return errors.New("x") }\n',
+      },
+    ],
+    [
+      "GO_CONTRACT_SERVICE",
+      "modules/chat/contracts/turn/contract.go",
+      {
+        "modules/chat/contracts/turn/contract.go": `package turn\nimport _ "${prefix}${service}"\n`,
+        [`${service}/create.go`]: "package turn\n",
+      },
+    ],
+  ])(
+    "%s blocks in a migrated scope and only reports elsewhere",
+    (code, file, files: Record<string, string>) => {
+      const elsewhere = check(files);
+      expect(elsewhere.status, JSON.stringify(elsewhere.report)).toBe(0);
+      expect(plain(elsewhere.report.report.findings)).toContainEqual(
+        expect.objectContaining({ code, file }),
+      );
+      denied(
+        check({
+          ...files,
+          [enforcementFile]: enforcement({
+            migrated: migrate(code, "chat"),
+          }),
+        }),
+        code,
+        file,
+      );
+    },
+  );
+
+  it("GO_PORT_SHAPE rejects behavior, test files and mutable variables", () => {
+    for (const directory of [flat, `${flat}/browser`, repo]) {
+      const file = `${directory}/journal.go`;
+      expect(
+        inChat(
+          {
+            [file]:
+              'package repo\nimport "errors"\ntype Claim struct{}\nfunc Open() {}\nfunc (c *Claim) Valid() bool { return func() bool { return true }() }\nfunc (Claim) sealed() {}\nvar count int\nvar Check = func() {}\nvar ErrJoined = errors.Join(nil)\n',
+          },
+          "GO_PORT_SHAPE",
+        ),
+      ).toEqual([
+        "Function Claim.Valid",
+        "Function Claim.sealed",
+        "Function Open",
+        "Function literal in Claim.Valid",
+        "Function literal in package scope",
+        "Variable Check",
+        "Variable ErrJoined",
+        "Variable count",
+      ]);
+      expect(
+        reportsOf(
+          { [`${directory}/journal_test.go`]: "package repo\n" },
+          "GO_PORT_SHAPE",
+        ),
+      ).toEqual([
+        {
+          code: "GO_PORT_SHAPE",
+          file: `${directory}/journal_test.go`,
+          detail: "Test file in a port package",
+        },
+      ]);
+    }
+  });
+
+  it("GO_PORT_SHAPE reads every spec of a variable block", () => {
+    expect(
+      inChat(
+        {
+          [`${repo}/journal.go`]:
+            'package repo\nimport e "errors"\nvar (\n\tErrBusy = e.New("busy")\n\tlimit = 8\n\tErrFirst, ErrSecond error = e.New(`first`), e.New(text)\n\tErrLong = e.New(\n\t\t"long",\n\t)\n\tbare error\n)\nvar known = e.New("busy") == ErrBusy\n',
+        },
+        "GO_PORT_SHAPE",
+      ),
+    ).toEqual([
+      "Variable ErrSecond",
+      "Variable bare",
+      "Variable known",
+      "Variable limit",
+    ]);
+  });
+
+  it("GO_PORT_SHAPE allows passive declarations and ignores comments and strings", () => {
+    expect(
+      reportsOf(
+        {
+          [`${repo}/journal.go`]:
+            'package repo\nimport "errors"\n// func Open() {}\n/* var count int */\nconst Text = "func Open() {}; var count int"\ntype Mode string\ntype Check func(string) error\ntype Claim struct {\n\tRun func() error\n}\ntype Journal interface {\n\tWalk(func(Claim) bool) error\n}\nvar ErrBusy = errors.New("busy")\n',
+          [`${flat}/journal.go`]: "package port\ntype Claim struct{}\n",
+          "modules/chat/domain/turn/turn_test.go": "package turn\n",
+          "pkg/kernel/app/port/peer/peer.go": "package peer\nfunc Open() {}\n",
+        },
+        "GO_PORT_SHAPE",
+      ),
+    ).toEqual([]);
+  });
+
+  it("GO_PORT_IMPORT rejects a kind importing a kind and allows the flat port", () => {
+    const target = "modules/chat/app/ports/client";
+    const files = (directory: string, imported: string) => ({
+      [`${directory}/journal.go`]: `package repo\nimport _ "${prefix}${imported}"\n// import _ "${prefix}${target}"\n`,
+      [`${imported}/clock.go`]: "package client\n",
+    });
+    expect(details(files(repo, target), "GO_PORT_IMPORT")).toEqual([
+      prefix + target,
+    ]);
+    for (const [from, to] of [
+      [repo, flat],
+      [repo, turn],
+      [flat, target],
+      ["modules/chat/infra/repos/turn", target],
+    ] as [string, string][])
+      expect(reportsOf(files(from, to), "GO_PORT_IMPORT")).toEqual([]);
+  });
+
+  it("GO_CAPABILITY_IMPORT covers services and infrastructure, not inbound adapters or boot", () => {
+    const capability = "modules/chat/app/capabilities/consent";
+    const files = (directory: string) => ({
+      [`${directory}/policy.go`]: source(prefix + capability),
+      [`${capability}/consent.go`]: "package consent\n",
+    });
+    for (const directory of [scenario, "modules/chat/infra/native/recovery"])
+      expect(details(files(directory), "GO_CAPABILITY_IMPORT")).toEqual([
+        prefix + capability,
+      ]);
+    for (const directory of [
+      "modules/chat/desktop/turn",
+      "modules/chat/command/turn",
+      "modules/chat/contracts/turn",
+      "modules/chat/app/capabilities/archive",
+      "boot",
+    ])
+      expect(reportsOf(files(directory), "GO_CAPABILITY_IMPORT")).toEqual([]);
+    expect(
+      reportsOf(
+        {
+          [`${scenario}/policy.go`]: `package start\n// import _ "${prefix}${capability}"\nconst path = "${prefix}${capability}"\n`,
+        },
+        "GO_CAPABILITY_IMPORT",
+      ),
+    ).toEqual([]);
+  });
+
+  it("GO_APP_FORMAT reports one row per file and kind", () => {
+    expect(
+      inChat(
+        {
+          [`${scenario}/start.go`]:
+            'package start\nimport codec "encoding/json"\ntype A struct {\n\tX string `yaml:"x" json:"x"`\n\tY string `json:"y"`\n}\ntype B struct {\n\tInner struct {\n\t\tZ string "json:\\"z\\""\n\t}\n}\n',
+        },
+        "GO_APP_FORMAT",
+      ),
+    ).toEqual(["Imports encoding/json", "Struct tag with a json: key"]);
+    expect(
+      reportsOf(
+        {
+          [`${scenario}/start.go`]:
+            'package start\n// import "encoding/json"\n// type A struct { X string `json:"x"` }\nconst tag = `json:"x"`\nconst text = "struct { encoding/json }"\ntype A struct {\n\tX string `yaml:"x"` // `json:"x"`\n\tY string `doc:"not json:y"`\n}\n',
+          "modules/chat/domain/turn/turn.go":
+            'package turn\nimport _ "encoding/json"\ntype A struct {\n\tX string `json:"x"`\n}\n',
+          "modules/chat/infra/repos/turn/turn.go":
+            'package turn\nimport _ "encoding/json"\n',
+          [`${scenario}/start_test.go`]:
+            'package start\nimport _ "encoding/json"\n',
+        },
+        "GO_APP_FORMAT",
+      ),
+    ).toEqual([]);
+  });
+
+  const policy = (body: string) => ({
+    [`${turn}/policy.go`]: `package turn\nfunc Valid(err error) {\n${body}\n}\n`,
+  });
+
+  it.each([
+    ['if err.Error() == "a" {}', ['err.Error() == "a" in Valid']],
+    ['if "a" != f.cause.Error() {}', ['f.cause.Error() != "a" in Valid']],
+    ["_ = load().Error() == code", ["load().Error() == in Valid"]],
+    ['_ = err.Error() < "a"', ['err.Error() < "a" in Valid']],
+    ['_ = "a" >= err.Error()', ['err.Error() >= "a" in Valid']],
+    ['_ = "a" > err.Error()', ['err.Error() > "a" in Valid']],
+    ["_ = errs[0].Error() != code", ["errs[0].Error() != in Valid"]],
+    [
+      "_ = err.(*Failure).Error() == code",
+      ["err.(*Failure).Error() == in Valid"],
+    ],
+    ["switch err.Error() {\n}", ["switch err.Error() in Valid"]],
+    ["switch prepare(); err.Error() {\n}", ["switch err.Error() in Valid"]],
+    [
+      'if text := err.Error(); text == "a" || text == "b" {}',
+      ['err.Error() == "a" in Valid', 'err.Error() == "b" in Valid'],
+    ],
+    [
+      'if ok, text := true, err.Error(); ok {\n} else if text != "a" {}',
+      ['err.Error() != "a" in Valid'],
+    ],
+    [
+      'switch text := err.Error(); text {\ncase "a":\n}',
+      ["switch err.Error() in Valid"],
+    ],
+    [
+      'switch text := err.Error(); {\ncase text == "a":\n}',
+      ['err.Error() == "a" in Valid'],
+    ],
+    [
+      'if err.Error() == "a" {}\nif err.Error() == "a" {}',
+      ['err.Error() == "a" in Valid', 'err.Error() == "a" in Valid #2'],
+    ],
+  ])("GO_ERROR_TEXT reports %s", (body, expected) => {
+    expect(details(policy(body), "GO_ERROR_TEXT").sort()).toEqual(
+      [...expected].sort(),
+    );
+  });
+
+  it.each([
+    "if errors.Is(err, errBusy) {}",
+    "text := err.Error()\nlog(text)",
+    "if text := err.Error(); len(text) > 1 {}",
+    'if text := err.Error(); ready(text) {}\nif text == "a" {}',
+    'if strings.Contains(err.Error(), "a") == true {}',
+    "switch classify(err.Error()) {\n}",
+    "code = err.Error()",
+    "texts <- err.Error()",
+    '// if err.Error() == "a" {}\n_ = "err.Error() == code; switch err.Error() {"',
+    "_ = `if m := err.Error(); m == code {}`",
+  ])("GO_ERROR_TEXT allows %s", (body) => {
+    expect(reportsOf(policy(body), "GO_ERROR_TEXT")).toEqual([]);
+  });
+
+  it("GO_ERROR_INLINE identifies each call by literal or enclosing function", () => {
+    expect(
+      inChat(
+        {
+          [`${turn}/policy.go`]:
+            'package turn\nimport e "errors"\nfunc (p *Policy) Check(text string) error {\n\tif text == "" {\n\t\treturn e.New("empty")\n\t}\n\tif text == "a" {\n\t\treturn e.New("empty")\n\t}\n\treturn e.New(text)\n}\nvar build = func() error { return e.New(`literal`) }\nfunc Join() error { return e.New("a" + "b") }\n',
+        },
+        "GO_ERROR_INLINE",
+      ),
+    ).toEqual([
+      "errors.New in Join",
+      "errors.New in Policy.Check",
+      'errors.New("empty")',
+      'errors.New("empty") #2',
+      "errors.New(`literal`)",
+    ]);
+  });
+
+  it("GO_ERROR_INLINE sees a call through a dot import", () => {
+    expect(
+      inChat(
+        {
+          "modules/chat/infra/repos/turn/turn.go":
+            'package turn\nimport . "errors"\nvar ErrBusy = New("busy")\nfunc Open() error { return New("lost") }\nfunc Read(r Reader) error { return r.New("other") }\n',
+        },
+        "GO_ERROR_INLINE",
+      ),
+    ).toEqual(['errors.New("lost")']);
+  });
+
+  it("GO_ERROR_INLINE allows package-level errors, tests, comments and strings", () => {
+    expect(
+      reportsOf(
+        {
+          [`${turn}/policy.go`]:
+            'package turn\nimport "errors"\nvar ErrBusy = errors.New("busy")\nvar (\n\tErrDone = errors.New("done")\n)\nfunc Valid() string {\n\t// return errors.New("x")\n\treturn "errors.New(\\"x\\")"\n}\n',
+          [`${turn}/policy_test.go`]:
+            'package turn\nimport "errors"\nfunc f() error { return errors.New("x") }\n',
+          "pkg/ipc/frame.go":
+            'package ipc\nimport "errors"\nfunc f() error { return errors.New("x") }\n',
+        },
+        "GO_ERROR_INLINE",
+      ),
+    ).toEqual([]);
+  });
+
+  it("GO_CONTRACT_SERVICE covers every application package a contract may hold", () => {
+    const contract = "modules/chat/contracts/turn";
+    const files = (directory: string, imported: string) => ({
+      [`${directory}/contract.go`]: source(prefix + imported),
+      [`${imported}/policy.go`]: "package fixture\n",
+    });
+    for (const imported of [
+      service,
+      "modules/chat/app/capabilities/consent",
+      flat,
+      `${flat}/browser`,
+      repo,
+    ])
+      expect(details(files(contract, imported), "GO_CONTRACT_SERVICE")).toEqual(
+        [prefix + imported],
+      );
+    for (const [directory, imported] of [
+      [contract, turn],
+      [contract, "modules/chat/contracts/start"],
+      ["modules/chat/desktop/turn", service],
+    ] as [string, string][])
+      expect(
+        reportsOf(files(directory, imported), "GO_CONTRACT_SERVICE"),
+      ).toEqual([]);
+    expect(
+      reportsOf(
+        {
+          [`${contract}/contract.go`]: `package turn\n// import _ "${prefix}${service}"\nconst path = "${prefix}${service}"\n`,
+        },
+        "GO_CONTRACT_SERVICE",
+      ),
+    ).toEqual([]);
   });
 });

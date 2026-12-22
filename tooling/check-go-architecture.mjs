@@ -180,7 +180,7 @@ const words = new Set(
   consent cursor download edit effect estimate frame invocation launch lifetime
   mapping memory milestone parser plist proxy queue quit reader select usage
   verify websocket boundary derive evidence materialize readiness rollback xml
-  metadata preserved system closed interrupted fresh shell terminated capture
+  metadata preserved system closed interrupted fresh shell terminated capability capture
   config predecessor record revoke sweep approve describe marker renewal resume
   settled withdraw authorization capacity continuity discover freeze guest
   ingress inventory outcome prepared ready repository run status acknowledge
@@ -243,6 +243,14 @@ const migrationCodes = [
   "GO_CAPABILITY_DIRECTION",
   "GO_INFRA_SERVICE",
   "GO_DTO_ALIAS",
+  // ADR-0004: passive ports, capabilities behind ports, formats and errors.
+  "GO_PORT_SHAPE",
+  "GO_PORT_IMPORT",
+  "GO_CAPABILITY_IMPORT",
+  "GO_APP_FORMAT",
+  "GO_ERROR_TEXT",
+  "GO_ERROR_INLINE",
+  "GO_CONTRACT_SERVICE",
 ];
 const scopes = [
   "boot",
@@ -343,11 +351,373 @@ function nameReports(file, zone, tokens, report) {
     );
 }
 
+const portKinds = new Set(["repo", "store", "peer", "client", "capability"]);
+
 function dependencyReports(from, to, specifier, file, report) {
   if (from.layer === "app" && from.capability && to.service)
     report("GO_CAPABILITY_DIRECTION", file, specifier);
   if (from.layer === "infra" && to.service)
     report("GO_INFRA_SERVICE", file, specifier);
+  // ADR-0004: scenarios and infrastructure reach a capability through a port.
+  if ((from.service || from.layer === "infra") && to.capability)
+    report("GO_CAPABILITY_IMPORT", file, specifier);
+  // The old flat app/port is not a `port` zone, so a ports/<kind> package may
+  // still import it until its module has moved.
+  if (
+    from.port &&
+    to.port &&
+    (from.module !== to.module || from.port !== to.port)
+  )
+    report("GO_PORT_IMPORT", file, specifier);
+  if (
+    from.layer === "contracts" &&
+    from.module === to.module &&
+    (to.service || to.capability || to.ports)
+  )
+    report("GO_CONTRACT_SERVICE", file, specifier);
+}
+
+// Files under app/port/** and app/ports/<kind>/** of a module.
+function inPorts(file) {
+  const parts = file.split("/");
+  return (
+    parts[0] === "modules" &&
+    parts[2] === "app" &&
+    (parts[3] === "port" || (parts[3] === "ports" && parts.length > 5))
+  );
+}
+
+// A row is identified by code, file and detail, so a repeated detail takes an
+// ordinal: each occurrence keeps its own row and no line number is stored.
+function numbered(code, file, report) {
+  const seen = new Map();
+  return (detail) => {
+    const count = (seen.get(detail) ?? 0) + 1;
+    seen.set(detail, count);
+    report(code, file, count === 1 ? detail : `${detail} #${count}`);
+  };
+}
+
+// Every function body in a file, declarations and literals, with the name of
+// the enclosing declaration.
+function functionBodies(tokens, functions) {
+  const declared = functions.map((fn) => ({
+    at: fn.at,
+    body: fn.body,
+    name: fn.receiver
+      ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
+      : fn.name,
+  }));
+  const starts = new Set(declared.map(({ at }) => at));
+  const enclosing = (index) =>
+    declared.find(({ body }) => body && index >= body[0] && index < body[1])
+      ?.name ?? "package scope";
+  const literals = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (
+      tokens[i].kind !== "identifier" ||
+      tokens[i].value !== "func" ||
+      starts.has(i) ||
+      tokens[i + 1]?.value !== "("
+    )
+      continue;
+    const sig = signature(tokens, closing(tokens, i + 1) + 1);
+    if (sig.body !== -1)
+      literals.push({
+        body: [sig.body + 1, sig.next - 1],
+        name: enclosing(i),
+      });
+  }
+  return { declared, literals, enclosing };
+}
+
+// `errors.New("<literal>")` and nothing else.
+function sentinel(values, errorsName) {
+  const [pkg, dot, name, open, literal, ...rest] = values;
+  return (
+    pkg?.value === errorsName &&
+    dot?.value === "." &&
+    name?.value === "New" &&
+    open?.value === "(" &&
+    literal?.kind === "string" &&
+    [")", ",)"].includes(rest.map(({ value }) => value).join(""))
+  );
+}
+
+// Split a token range at its top-level occurrences of one punctuation.
+function splitAt(range, separator) {
+  const parts = [[]];
+  let depth = 0;
+  for (const token of range) {
+    if (token.kind === "punctuation") {
+      if (openers.has(token.value)) depth++;
+      else if (closers.has(token.value)) depth--;
+      else if (token.value === separator && !depth) {
+        parts.push([]);
+        continue;
+      }
+    }
+    parts.at(-1).push(token);
+  }
+  return parts;
+}
+
+// Names of package-level variables that are not sentinel errors.
+function variableNames(tokens, errorsName) {
+  const found = [];
+  const inspect = (spec) => {
+    if (spec.at(-1)?.value === ";") spec = spec.slice(0, -1);
+    if (!spec.length) return;
+    // Only the first `=` assigns; a later one belongs to the initializer.
+    const [declared] = splitAt(spec, "=");
+    const names = [spec[0].value];
+    for (let k = 1; spec[k]?.value === ","; k += 2)
+      names.push(spec[k + 1]?.value);
+    const values = splitAt(spec.slice(declared.length + 1), ",");
+    names.forEach((name, index) => {
+      if (!sentinel(values[index] ?? [], errorsName)) found.push(name);
+    });
+  };
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.kind === "punctuation") {
+      if (openers.has(token.value)) depth++;
+      else if (closers.has(token.value)) depth--;
+      continue;
+    }
+    if (depth || token.value !== "var") continue;
+    const block = tokens[i + 1]?.value === "(";
+    let start = i + (block ? 2 : 1);
+    const end = block ? closing(tokens, i + 1) : tokens.length;
+    let inner = 0;
+    let k = start;
+    for (; k < end; k++) {
+      if (k > start && !inner && boundary(tokens, k)) {
+        inspect(tokens.slice(start, k));
+        start = k;
+        if (!block) break;
+      }
+      if (tokens[k].kind !== "punctuation") continue;
+      if (openers.has(tokens[k].value)) inner++;
+      else if (closers.has(tokens[k].value)) inner--;
+    }
+    if (block || k === end) inspect(tokens.slice(start, k));
+    i = block ? end : k - 1;
+  }
+  return found;
+}
+
+function portShapeReports(file, tokens, functions, errorsName, report) {
+  const row = numbered("GO_PORT_SHAPE", file, report);
+  const bodies = functionBodies(tokens, functions);
+  for (const { name } of bodies.declared) row(`Function ${name}`);
+  for (const { name } of bodies.literals) row(`Function literal in ${name}`);
+  for (const name of variableNames(tokens, errorsName)) row(`Variable ${name}`);
+}
+
+// Whether a struct tag literal carries a json key.
+function jsonTag(literal) {
+  const pair = /\s*([^\s:"]+):"(?:[^"\\]|\\.)*"/uy;
+  const tag = unquote(literal);
+  for (let match; (match = pair.exec(tag));)
+    if (match[1] === "json") return true;
+  return false;
+}
+
+function formatReports(file, tokens, dependencies, report) {
+  if (dependencies.some(({ specifier }) => specifier === "encoding/json"))
+    report("GO_APP_FORMAT", file, "Imports encoding/json");
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].value !== "struct" || tokens[i + 1]?.value !== "{") continue;
+    // Inside a struct type the only string literals are field tags.
+    if (
+      tokens
+        .slice(i + 2, closing(tokens, i + 1))
+        .some(({ kind, value }) => kind === "string" && jsonTag(value))
+    ) {
+      report("GO_APP_FORMAT", file, "Struct tag with a json: key");
+      return;
+    }
+  }
+}
+
+// The first token of the operand whose selector dot is at `dot`.
+function operandStart(tokens, dot) {
+  let k = dot - 1;
+  while (k >= 0) {
+    if ([")", "]"].includes(tokens[k].value)) {
+      for (let depth = 0; k >= 0; k--) {
+        if (tokens[k].kind !== "punctuation") continue;
+        if (closers.has(tokens[k].value)) depth++;
+        else if (openers.has(tokens[k].value) && !--depth) break;
+      }
+      const before = tokens[k - 1];
+      if (
+        before?.value === "." ||
+        [")", "]"].includes(before?.value) ||
+        (before?.kind === "identifier" && !goKeywords.has(before.value))
+      ) {
+        k -= before.value === "." ? 2 : 1;
+        continue;
+      }
+      return k;
+    }
+    if (tokens[k - 1]?.value !== ".") return k;
+    k -= 2;
+  }
+  return 0;
+}
+
+// Whether a token range is exactly one `<receiver>.Error()` call.
+function errorCall(tokens, start, end) {
+  return (
+    end - start > 4 &&
+    tokens
+      .slice(end - 4, end)
+      .map(({ value }) => value)
+      .join("") === ".Error()" &&
+    operandStart(tokens, end - 4) === start
+  );
+}
+
+// The comparison that holds the operand at [start, end), or null.
+function comparison(tokens, start, end) {
+  const value = (k) => tokens[k]?.value;
+  const wide = (k) =>
+    ["=", "!", "<", ">"].includes(value(k)) && value(k + 1) === "="
+      ? `${value(k)}=`
+      : null;
+  const ordered = (k) => (["<", ">"].includes(value(k)) ? value(k) : null);
+  const after = wide(end) ?? ordered(end);
+  if (after) return { operator: after, other: tokens[end + after.length] };
+  const before = wide(start - 2) ?? ordered(start - 1);
+  return before
+    ? { operator: before, other: tokens[start - 1 - before.length] }
+    : null;
+}
+
+// The brace that opens the body of the statement whose keyword is at `k`.
+function bodyBrace(tokens, k) {
+  let j = k + 1;
+  for (let depth = 0; j < tokens.length; j++) {
+    const value = tokens[j].kind === "punctuation" ? tokens[j].value : "";
+    if (value === "(" || value === "[") depth++;
+    else if (value === ")" || value === "]") depth--;
+    else if (value === "{" && !depth) break;
+  }
+  return j;
+}
+
+// Error texts that steer control flow: compared, switched on, or stored by the
+// if or switch header and then compared or switched on inside that statement.
+function errorTextReports(file, tokens, functions, report) {
+  const row = numbered("GO_ERROR_TEXT", file, report);
+  const { enclosing } = functionBodies(tokens, functions);
+  const text = (start, end) =>
+    tokens
+      .slice(start, end)
+      .map(({ value }) => value)
+      .join("");
+  const compared = (subject, found, index) =>
+    row(
+      `${subject} ${found.operator}${found.other?.kind === "string" ? ` ${found.other.value}` : ""} in ${enclosing(index)}`,
+    );
+  for (let i = 0; i < tokens.length; i++) {
+    const value = tokens[i].value;
+    if (value === "." && tokens[i + 1]?.value === "Error") {
+      if (tokens[i + 2]?.value !== "(" || tokens[i + 3]?.value !== ")")
+        continue;
+      const start = operandStart(tokens, i);
+      const found = comparison(tokens, start, i + 4);
+      if (found) compared(text(start, i + 4), found, i);
+      continue;
+    }
+    if (tokens[i].kind !== "identifier" || !["if", "switch"].includes(value))
+      continue;
+    const brace = bodyBrace(tokens, i);
+    const header = splitAt(tokens.slice(i + 1, brace), ";");
+    const subjectStart = brace - header.at(-1).length;
+    if (value === "switch" && errorCall(tokens, subjectStart, brace))
+      row(`switch ${text(subjectStart, brace)} in ${enclosing(i)}`);
+    if (header.length < 2) continue;
+    const init = header[0];
+    const define = init.findIndex(
+      (token, k) => token.value === ":" && init[k + 1]?.value === "=",
+    );
+    if (define === -1) continue;
+    const names = splitAt(init.slice(0, define), ",");
+    let at = i + 1 + define + 2;
+    const stored = new Map();
+    splitAt(init.slice(define + 2), ",").forEach((part, index) => {
+      if (errorCall(tokens, at, at + part.length))
+        stored.set(names[index]?.[0]?.value, text(at, at + part.length));
+      at += part.length + 1;
+    });
+    if (!stored.size) continue;
+    // The variable lives through the whole else chain.
+    let end = closing(tokens, brace);
+    while (tokens[end + 1]?.value === "else")
+      end = closing(
+        tokens,
+        tokens[end + 2]?.value === "if" ? bodyBrace(tokens, end + 2) : end + 2,
+      );
+    for (let k = i + 1 + init.length + 1; k < end; k++) {
+      const call = stored.get(tokens[k].value);
+      if (!call || tokens[k - 1].value === ".") continue;
+      const found = comparison(tokens, k, k + 1);
+      if (found) compared(call, found, k);
+      else if (
+        tokens[k + 1]?.value === "{" &&
+        (tokens[k - 1].value === "switch" || tokens[k - 1].value === ";")
+      )
+        row(`switch ${call} in ${enclosing(k)}`);
+    }
+  }
+}
+
+// errors.New inside a function body or literal: an error value without one
+// package-level owner.
+function errorInlineReports(file, tokens, functions, errorsName, report) {
+  const row = numbered("GO_ERROR_INLINE", file, report);
+  const bodies = functionBodies(tokens, functions);
+  const ranges = [...bodies.declared, ...bodies.literals].flatMap(({ body }) =>
+    body ? [body] : [],
+  );
+  // A dot import calls New without the package name.
+  const call =
+    errorsName === "." ? ["New", "("] : [errorsName, ".", "New", "("];
+  for (let i = 0; i < tokens.length; i++) {
+    if (
+      call.some((value, k) => tokens[i + k]?.value !== value) ||
+      [".", "func", "type"].includes(tokens[i - 1]?.value) ||
+      !ranges.some(([start, end]) => i >= start && i < end)
+    )
+      continue;
+    const argument = tokens[i + call.length];
+    const literal =
+      argument?.kind === "string" &&
+      [")", ","].includes(tokens[i + call.length + 1]?.value);
+    row(
+      literal
+        ? `errors.New(${argument.value})`
+        : `errors.New in ${bodies.enclosing(i)}`,
+    );
+  }
+}
+
+// ADR-0004 source rules for one production module file.
+function moduleReports(file, tokens, functions, dependencies, report) {
+  const errorsName = dependencies.find(
+    ({ specifier }) => specifier === "errors",
+  )?.alias;
+  if (inPorts(file))
+    portShapeReports(file, tokens, functions, errorsName, report);
+  if (file.split("/")[2] === "app")
+    formatReports(file, tokens, dependencies, report);
+  errorTextReports(file, tokens, functions, report);
+  if (errorsName)
+    errorInlineReports(file, tokens, functions, errorsName, report);
 }
 
 // Inspect type declarations, including grouped and generic aliases. The lexer
@@ -468,9 +838,15 @@ function classify(directory) {
       parts[2],
     )
   ) {
+    // ADR-0004: ports/<kind> is the admitted port package; the flat app/port
+    // stays admitted until each module has moved.
+    const kind =
+      parts[2] === "app" && parts[3] === "ports" ? parts[4] : undefined;
+    const portKind = parts.length === 5 && portKinds.has(kind);
     if (
       parts[2] === "app" &&
-      !["services", "capabilities", "port"].includes(parts[3])
+      !["services", "capabilities", "port"].includes(parts[3]) &&
+      !portKind
     )
       return { kind: "unclassified" };
     return {
@@ -479,6 +855,8 @@ function classify(directory) {
       layer: parts[2],
       peer: parts[3] === "peer",
       service: parts[2] === "app" && parts[3] === "services",
+      ports: parts[2] === "app" && ["port", "ports"].includes(parts[3]),
+      port: portKind ? kind : undefined,
       capability: parts[2] === "app" && parts[3] === "capabilities",
     };
   }
@@ -645,6 +1023,7 @@ function declarations(tokens) {
       const close = closing(tokens, j);
       const sig = signature(tokens, close + 1);
       functions.push({
+        at: i,
         name,
         receiver,
         params: [j + 1, close],
@@ -1243,7 +1622,11 @@ export function checkGoArchitecture(root, options = {}) {
         "Kernel admits only pkg/kernel/domain/<word>, pkg/kernel/app/port/<topic> and pkg/kernel/infra/peer",
       );
     // Tests may use filesystem doubles; they never grant production exceptions.
-    if (file.endsWith("_test.go")) continue;
+    if (file.endsWith("_test.go")) {
+      if (inPorts(file))
+        report("GO_PORT_SHAPE", file, "Test file in a port package");
+      continue;
+    }
     if (zone.kind === "unclassified")
       add(
         "GO_UNCLASSIFIED",
@@ -1276,6 +1659,14 @@ export function checkGoArchitecture(root, options = {}) {
       const shape = declarations(parsed.tokens);
       behavior.set(file, hasBehavior(parsed.tokens, shape));
       operationReports(file, zone, parsed.tokens, shape, report);
+      if (zone.kind === "module")
+        moduleReports(
+          file,
+          parsed.tokens,
+          shape.functions,
+          dependencies,
+          report,
+        );
       if (zone.kind === "boot")
         bootReports(file, source, parsed.tokens, report);
     }
