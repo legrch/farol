@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 )
 
 // Controlled composition witness: the real Workflow consumer calls the published
@@ -145,7 +146,7 @@ func (c workflowTaskExactCompose) Do(ctx context.Context, p wf.Parent, taskID st
 func workflowTaskExactService(t *testing.T, peer *workflowTaskExactPeer) capability.WorkflowEngine {
 	t.Helper()
 	c := workflowTaskExactCompose{f: peer.f}
-	s, err := workflowapp.NewEngine(peer, c, c)
+	s, err := workflowapp.Engines(workflowrt.JSONOutputs{})(peer, c, c)
 	if err != nil {
 		t.Fatal(err)
 	}

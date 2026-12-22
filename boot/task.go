@@ -217,7 +217,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 		}),
 		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
 		Controls: workflowrt.Controls{},
-		Runners:  workflowrt.Runners(workflow.NewEngine),
+		Runners:  workflowrt.Runners(workflow.Engines(workflowrt.JSONOutputs{})),
 	}, in)
 }
 

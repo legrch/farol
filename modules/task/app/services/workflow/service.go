@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"context"
-	"encoding/json"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
@@ -15,13 +14,14 @@ type Service struct {
 	tasks     capability.WorkflowTasks
 	composer  capability.WorkflowComposer
 	admission capability.WorkflowAdmission
+	outputs   capability.WorkflowOutputs
 }
 
-func New(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, admission capability.WorkflowAdmission) (*Service, error) {
-	if tasks == nil || composer == nil || admission == nil {
+func New(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, admission capability.WorkflowAdmission, outputs capability.WorkflowOutputs) (*Service, error) {
+	if tasks == nil || composer == nil || admission == nil || outputs == nil {
 		return nil, wf.ErrWorkflowUnavailable
 	}
-	return &Service{tasks, composer, admission}, nil
+	return &Service{tasks, composer, admission, outputs}, nil
 }
 
 // Engine exposes the finite Service rounds through the consumer-owned
@@ -30,13 +30,16 @@ func New(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, a
 // the original rounds.
 type Engine struct{ service *Service }
 
-// NewEngine is the capability.WorkflowEngines factory implemented by this service.
-func NewEngine(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, admission capability.WorkflowAdmission) (capability.WorkflowEngine, error) {
-	s, err := New(tasks, composer, admission)
-	if err != nil {
-		return nil, err
+// Engines is the capability.WorkflowEngines factory implemented by this service.
+// Every engine it builds reads child output through outputs.
+func Engines(outputs capability.WorkflowOutputs) capability.WorkflowEngines {
+	return func(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, admission capability.WorkflowAdmission) (capability.WorkflowEngine, error) {
+		s, err := New(tasks, composer, admission, outputs)
+		if err != nil {
+			return nil, err
+		}
+		return Engine{s}, nil
 	}
-	return Engine{s}, nil
 }
 
 func (e Engine) Tick(ctx context.Context, p wf.Plan, budget wf.Budget, mode capability.WorkflowMode) (capability.WorkflowReport, error) {
@@ -91,7 +94,7 @@ func validRecord(r capability.WorkflowRecord, taskID, operationID, action string
 	}
 	return r.Outcome == wf.Running || r.Outcome == wf.Completed || r.Outcome == wf.Failed || r.Outcome == wf.Cancelled || r.Outcome == wf.NeedsInput
 }
-func outcome(r capability.WorkflowRecord, expectation wf.Output) wf.Outcome {
+func (s *Service) outcome(r capability.WorkflowRecord, expectation wf.Output) wf.Outcome {
 	o := wf.Outcome{State: wf.Unknown, CancelRequested: r.CancelRequested}
 	if r.State == capability.WorkflowUnknown {
 		return o
@@ -106,7 +109,7 @@ func outcome(r capability.WorkflowRecord, expectation wf.Output) wf.Outcome {
 	case wf.Completed:
 		o.State = wf.Completed
 		if len(r.Output) > expectation.MaxBytes || !utf8.ValidString(r.Output) ||
-			expectation.Kind == wf.OutputJSON && !json.Valid([]byte(r.Output)) {
+			expectation.Kind == wf.OutputJSON && !s.outputs.Document(r.Output) {
 			o.State = wf.InvalidOutput
 		} else {
 			o.Accepted = true
@@ -151,7 +154,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode capability.Workfl
 			r = latest
 		}
 		v.records[step.ID] = r
-		v.outcomes[step.ID] = outcome(r, step.Output)
+		v.outcomes[step.ID] = s.outcome(r, step.Output)
 		if v.outcomes[step.ID].Accepted {
 			v.outputs[step.ID] = r.Output
 		}
@@ -216,7 +219,7 @@ func (s *Service) capture(ctx context.Context, p wf.Plan) (wf.Plan, error) {
 	if ctx == nil {
 		return wf.Plan{}, wf.ErrWorkflowInvalid
 	}
-	if s == nil || s.tasks == nil || s.composer == nil || s.admission == nil {
+	if s == nil || s.tasks == nil || s.composer == nil || s.admission == nil || s.outputs == nil {
 		return wf.Plan{}, wf.ErrWorkflowUnavailable
 	}
 	if err := ctx.Err(); err != nil {

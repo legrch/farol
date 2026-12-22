@@ -25,6 +25,7 @@ import (
 	providerclient "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	repo "github.com/legrch/farol/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"golang.org/x/sys/unix"
 )
 
@@ -421,7 +422,7 @@ func (f *composition) open() {
 	for _, step := range f.plan.Steps {
 		f.install(step.TaskID, 1)
 	}
-	f.workflow, err = app.New(f.tasks, f.composer, f.admission)
+	f.workflow, err = app.New(f.tasks, f.composer, f.admission, workflowrt.JSONOutputs{})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -1034,7 +1035,7 @@ func TestCompositionCapturedIdentitySurvivesPortYieldAndJournalReopen(t *testing
 		p.Steps[2].Dependencies[0] = "changed-dependency"
 		available[wf.CapabilityCreate] = false
 	}}
-	service, err := app.New(ports, f.composer, f.admission)
+	service, err := app.New(ports, f.composer, f.admission, workflowrt.JSONOutputs{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1170,7 +1171,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	services := make([]*app.Service, 2)
 	for i := range services {
 		var err error
-		services[i], err = app.New(f.tasks, composer, admission)
+		services[i], err = app.New(f.tasks, composer, admission, workflowrt.JSONOutputs{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1199,7 +1200,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("two callers did not reach the controlled dispatch boundary", ctx.Err())
 	}
-	reader, err := app.New(f.tasks, f.composer, admission)
+	reader, err := app.New(f.tasks, f.composer, admission, workflowrt.JSONOutputs{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1233,7 +1234,7 @@ func TestTraceConcurrentAdmissionAndReconnectDuringLostACK(t *testing.T) {
 	// A fresh controlled admission owner restores its ONE reservation from the
 	// original Task operation, not missing children or a workflow summary.
 	restored := &traceAtomicAdmission{parent: f.plan.Parent, capacity: 1, occupied: map[string]bool{"task-a": true}}
-	f.workflow, err = app.New(f.tasks, f.composer, restored)
+	f.workflow, err = app.New(f.tasks, f.composer, restored, workflowrt.JSONOutputs{})
 	if err != nil {
 		t.Fatal(err)
 	}

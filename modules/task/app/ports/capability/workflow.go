@@ -25,6 +25,13 @@ type WorkflowAdmission interface {
 	Do(context.Context, wf.Parent, string, func() error) error
 }
 
+// WorkflowOutputs reads the syntax of one child's output. Implementations are
+// deterministic, concurrency safe, perform no IO and retain no input.
+type WorkflowOutputs interface {
+	// Document reports whether text is exactly one well-formed JSON document.
+	Document(text string) bool
+}
+
 // WorkflowEngine runs finite rounds over one immutable plan. Runtime owns the
 // per-plan admission, so it receives engines through a WorkflowEngines factory
 // and never imports the service that implements them.

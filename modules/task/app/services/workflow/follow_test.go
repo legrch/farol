@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/task/contracts/control"
 	task "github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 )
 
 func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *testing.T) {
@@ -80,7 +81,7 @@ func TestCompositionUnknownFollowupReadsOriginalAndNeverRepeatsEffect(t *testing
 	}
 	// Rebuild the workflow service; selected Task routes remain the original
 	// trusted selection. Neither same nor changed content can resend its intent.
-	f.workflow, err = app.New(f.tasks, f.composer, f.admission)
+	f.workflow, err = app.New(f.tasks, f.composer, f.admission, workflowrt.JSONOutputs{})
 	if err != nil {
 		t.Fatal(err)
 	}
