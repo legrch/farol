@@ -67,9 +67,11 @@ jobs:
 
   # The heavy work runs as three parallel jobs so a pull request waits for the
   # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
-  # is `task ci:cloud`; the Darwin core gate stays in `native` because it reuses
-  # the Go build cache that the native selection warms, and one macOS runner
-  # per pull request is all the account's capacity allows.
+  # is `task ci:cloud`. The Darwin core gate, `task test:core:native`, tests only
+  # the Go packages that differ by platform; Linux tests every package. It stays
+  # in `native` because it reuses the Go build cache that the native selection
+  # warms, and one macOS runner per pull request is all the account's capacity
+  # allows.
   portable:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -135,7 +137,7 @@ jobs:
       - name: Run deferred Darwin cases and Go platform checks
         run: |
           /usr/bin/python3 -I scripts/assert-owner-untouched.py -- node tooling/ci-native.mjs
-          task test:core
+          task test:core:native
           task test:witness-inputs
       # Hidden disposable Electron lanes that the unstable build (or nobody)
       # ran before. Each creates only show:false windows, uses loopback or

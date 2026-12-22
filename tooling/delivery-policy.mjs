@@ -34,7 +34,10 @@ const IDENTITY_STEP = {
 const FAILED_SCOPE_PRINT =
   "node tooling/print-failed-scope.mjs _output/evidence/test-scopes";
 const HEAVY_JOBS = ["portable", "portable_core", "native"];
-const TASK_KEYS = ["desc", "cmds", "platforms"];
+// `internal` only hides a task from the command line.
+const TASK_KEYS = ["desc", "cmds", "platforms", "internal"];
+const CORE_GATE =
+  "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core.mjs";
 const CHECKOUT_USES =
   "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683";
 const WORKFLOW_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
@@ -293,6 +296,40 @@ export function assertDeliveryPolicy(
   assert.ok(publish.steps[0].uses.startsWith("actions/checkout@"));
   assert.ok(publish.steps[1].uses.startsWith("actions/setup-node@"));
   assert.deepEqual(publish.steps[2].env, { GH_TOKEN: "${{ github.token }}" });
+  assertFullMacGate(release, release.jobs.build, { run: "task ci" }, taskfile);
+}
+
+// A pull request tests only platform Go packages on the Mac, so the tagged and
+// daily builds keep the whole core running there. The step that starts
+// `task ci` is pinned, and `ci` is expanded as Task would run it on macOS:
+// nothing on the way may skip the core gate or ignore its failure.
+function assertFullMacGate(workflow, job, { run, env }, taskfile) {
+  assert.equal(job["runs-on"], "macos-26", "full gate runner");
+  for (const key of ["defaults", "env"])
+    assert.equal(workflow[key], undefined, `full gate workflow ${key}`);
+  for (const key of ["continue-on-error", "defaults", "strategy", "container"])
+    assert.equal(job[key], undefined, `full gate job ${key}`);
+  assert.deepEqual(job.env, env, "full gate job env");
+  const steps = job.steps.filter((step) => /^task ci$/mu.test(step.run ?? ""));
+  assert.deepEqual(
+    steps,
+    [
+      {
+        name: "Run the full unchanged source gate including secret scans",
+        run,
+      },
+    ],
+    "full gate step",
+  );
+  assert.deepEqual(
+    Object.keys(taskfile),
+    ["version", "tasks"],
+    "Taskfile: top-level keys",
+  );
+  assert.ok(
+    taskCommands(taskfile, "ci", "darwin").includes(CORE_GATE),
+    "ci runs the full core on macOS",
+  );
 }
 
 // The pull request graph: three heavy jobs run in parallel and `required`
@@ -503,7 +540,7 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     [
       IDENTITY_STEP.run,
       `${OWNER_GUARD} node tooling/ci-native.mjs`,
-      "task test:core",
+      "task test:core:native",
       "task test:witness-inputs",
       "task test:e2e:chatgpt-startup-readiness",
       `${OWNER_GUARD} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
@@ -517,6 +554,14 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
     work("native").some((line) => line.includes("--check-witness-inputs")),
     "witness inputs expand on Darwin",
   );
+  // The Mac job tests only what differs by platform; the full core gate keeps
+  // its meaning.
+  assert.deepEqual(taskfile.tasks["test:core"].cmds, [CORE_GATE]);
+  assert.equal(taskfile.tasks["test:core"].platforms, undefined);
+  assert.deepEqual(taskfile.tasks["test:core:native"].cmds, [
+    "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/check-core-native.mjs {{.CLI_ARGS}}",
+  ]);
+  assert.deepEqual(taskfile.tasks["test:core:native"].platforms, ["darwin"]);
   // Task names the split: ci:cloud is its portable part plus the core gate.
   assert.deepEqual(taskfile.tasks["ci:cloud"].cmds, [
     { task: "ci:cloud:portable" },
@@ -554,7 +599,10 @@ function assertPullRequestGraph(pr, taskfile, setupAction) {
 
 // The dry unstable build: read-only and unpublished. Like release preparation,
 // it never transfers unqualified bytes through Actions artifacts or caches.
-export function assertUnstablePolicy(unstable) {
+export function assertUnstablePolicy(
+  unstable,
+  taskfile = readWorkflow("Taskfile.yml"),
+) {
   assert.deepEqual(Object.keys(unstable.on), ["schedule", "workflow_dispatch"]);
   assert.equal(unstable.on.schedule.length, 1);
   assert.match(unstable.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/u);
@@ -629,4 +677,71 @@ export function assertUnstablePolicy(unstable) {
     "source_sha",
     "version",
   ]);
+  assertFullMacGate(
+    unstable,
+    build,
+    {
+      run: `start=$(date +%s)
+task ci
+printf 'source gate (task ci)\\t%s\\n' "$(( $(date +%s) - start ))" >> "$DURATIONS"
+`,
+      env: { SOURCE_SHA: "${{ needs.decide.outputs.source_sha }}" },
+    },
+    taskfile,
+  );
+}
+
+// The on-demand Linux run: development feedback for a pushed branch, never a
+// pull request check. Each job is the reviewed pull request job without its
+// place in that graph, so the two cannot run different commands.
+// Job id to its choice input and the pull request job it repeats.
+const LINUX_JOBS = {
+  linux_dev_checks: { scope: "checks", source: "checks" },
+  linux_dev_portable: { scope: "portable", source: "portable" },
+  linux_dev_core: { scope: "core", source: "portable_core" },
+};
+
+export function assertLinuxPolicy(linux) {
+  assert.deepEqual(Object.keys(linux), WORKFLOW_KEYS, "linux workflow keys");
+  assert.deepEqual(
+    linux.on,
+    {
+      workflow_dispatch: {
+        inputs: {
+          scope: {
+            description: "Which Linux checks to run",
+            required: true,
+            type: "choice",
+            options: ["all", "portable", "core", "checks"],
+            default: "all",
+          },
+        },
+      },
+    },
+    "linux trigger",
+  );
+  assert.deepEqual(linux.permissions, { contents: "read" });
+  assert.deepEqual(linux.concurrency, {
+    group: "linux-dev-${{ github.ref }}",
+    "cancel-in-progress": true,
+  });
+  assert.deepEqual(Object.keys(linux.jobs), Object.keys(LINUX_JOBS), "job set");
+  for (const [id, { scope, source }] of Object.entries(LINUX_JOBS)) {
+    const reviewed = { ...REVIEWED_JOBS[source] };
+    delete reviewed.needs;
+    assert.deepEqual(
+      linux.jobs[id],
+      {
+        ...reviewed,
+        name: `linux-dev ${scope}`,
+        if: `inputs.scope == 'all' || inputs.scope == '${scope}'`,
+      },
+      `${id} definition`,
+    );
+    assert.equal(linux.jobs[id]["runs-on"], "ubuntu-24.04", `${id} runner`);
+  }
+  assert.doesNotMatch(
+    JSON.stringify(linux),
+    /secrets\.|pull_request|workflow_run|"write"/u,
+  );
 }
