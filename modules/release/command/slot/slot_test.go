@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	slotnative "github.com/legrch/farol/modules/release/infra/native/slotbinding"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
 	"golang.org/x/sys/unix"
 )
 
 // These tests carry over the behavior of the former boot implementation,
 // boot/installedslotbinding.go, which this adapter replaced.
 
-const fixturePath = "../../infra/native/slotbinding/testdata/slot-binding.bytes"
+const fixturePath = "../../infra/native/slot/testdata/slot-binding.bytes"
 
 // native is the composition boot builds: the real Release publisher.
 func native(build string) Dependencies[*slotnative.Publisher] {

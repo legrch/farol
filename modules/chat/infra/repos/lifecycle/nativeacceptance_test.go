@@ -100,7 +100,7 @@ func nativeRetirementOwner(t *testing.T, root Root, scope port.JournalScope, lim
 func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope port.JournalScope) *app.Handle {
 	t.Helper()
 	b := port.TurnBinding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: "native-owner", SessionID: "native-session", TaskID: "native-task", TaskEpoch: 7, ParticipantID: "native-participant", TurnID: "turn-" + scope.BackendGeneration, OperationID: "operation-" + scope.BackendGeneration, TurnGeneration: 1}
-	h, err := s.Admit(context.Background(), b, strings.Repeat("a", 64))
+	h, err := admitOn(s, context.Background(), b, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,14 +112,14 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope port.JournalSco
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.Cancel(context.Background(), h, "result-"+scope.BackendGeneration)
+	view, err := cancelOn(s, context.Background(), h, "result-"+scope.BackendGeneration)
 	if err != nil || view.Result.Code != "NOT_DISPATCHED" || view.Reserved || view.SendIntent {
 		t.Fatal("fixture is not a known unreserved cancellation", err)
 	}
-	if _, err := s.Apply(context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: view.Result.ID}); err != nil {
+	if _, err := applyOn(s, context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: view.Result.ID}); err != nil {
 		t.Fatal("explicit initiating-client fixture ACK", err)
 	}
 	return h

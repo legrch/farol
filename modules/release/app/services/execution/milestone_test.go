@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -551,10 +551,10 @@ func TestHelperMilestoneCancellationAndMissingReadinessConsume(t *testing.T) {
 type testRecoveryPolicies struct{}
 
 func (testRecoveryPolicies) Observe(ctx context.Context, r port.HelperRequest, o port.HelperRecoveryObservation) (port.HelperRecoveryInspection, error) {
-	return helperrecovery.Policies{}.Observe(ctx, r, o)
+	return recovery.Policies{}.Observe(ctx, r, o)
 }
 func (testRecoveryPolicies) Bind(ctx context.Context, r port.HelperRequest, n port.HelperRecoveryRuntime) (port.HelperRecoveryReconciliation, error) {
-	return helperrecovery.Policies{}.Bind(ctx, r, n)
+	return recovery.Policies{}.Bind(ctx, r, n)
 }
 func testMilestone(ctx context.Context, r port.HelperRequest) (*Milestone, error) {
 	return NewMilestone(ctx, r, testRecoveryPolicies{})

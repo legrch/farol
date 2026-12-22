@@ -21,7 +21,7 @@ import { nativeGoExecutable } from "./fixtures/installed-update-go-helper.ts";
 const native = process.env["FAROL_DESKTOP_GO_HELPER_NATIVE"] === "1";
 const testdata = path.join(
   process.cwd(),
-  "modules/release/infra/native/appidentity/testdata",
+  "modules/release/infra/native/identity/testdata",
 );
 const BUILD_ID = "a".repeat(64);
 const VERSION = "1.2.3-preview.4";

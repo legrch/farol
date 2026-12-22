@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -361,5 +364,113 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	}
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused", err)
+	}
+}
+
+// currentHost is a host guard that never loses the connector.
+type currentHost struct{}
+
+func (currentHost) WithConnectorCurrent(_ context.Context, _ port.ConnectorHost, inspect func(bool) error) error {
+	return inspect(true)
+}
+
+// publishedOwner is the real connector owner over this real journal, published.
+func publishedOwner(t *testing.T, f stateFixture) *connectorsvc.Service {
+	t.Helper()
+	approve(t, f)
+	r, err := NewConnectorJournal(f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := connectorsvc.New(&sync.Mutex{}, r, currentHost{}, f.clock, connectorInput(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = owner.Publish(context.Background(), connectorsvc.PublishCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	return owner
+}
+
+// requireUnknownAtTheDesktop fails unless the desktop mapper passes err on, as
+// it does for every outcome it may not report as refused or unavailable.
+func requireUnknownAtTheDesktop(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("committed withdrawal reported a clean success")
+	}
+	outcome, passed := desktop.Result(struct{}{}, err)
+	if outcome != nil || passed == nil || kernel.Of(passed) != kernel.Unknown {
+		t.Fatalf("committed withdrawal is not unknown at the desktop: %+v %v", outcome, err)
+	}
+}
+
+// The revocation is committed once RevokeParticipant answers, so a failed
+// readback can only be unknown, and nothing withdraws a second time.
+func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testing.T) {
+	f := fixtureState(t)
+	owner := publishedOwner(t, f)
+	before := status(t, f.store).Revision
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	commits := 0
+	// The Store gate never reads ctx again once it holds the committed bytes, so
+	// the cancel lands exactly between the revocation and the readback.
+	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
+	_, err := owner.Withdraw(ctx, connectorsvc.WithdrawCommand{})
+	requireUnknownAtTheDesktop(t, err)
+	var first *authority.Failure
+	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Retry != "never" {
+		t.Fatal("missing publication code", err)
+	}
+	if !hasFailureCode(err, "WORKSPACE_REQUEST_CANCELLED") {
+		t.Fatal("readback cause is no longer reachable", err)
+	}
+	if _, err = owner.Withdraw(context.Background(), connectorsvc.WithdrawCommand{}); err == nil || commits != 1 {
+		t.Fatal("withdrawal was repeated", err, commits)
+	}
+	if status(t, f.store).Revision != before+1 || snapshot(t, f.store, f.participant.ParticipantID).Participant != nil {
+		t.Fatal("revocation was not committed")
+	}
+}
+
+// Up to the revocation nothing changed, so its refusal stays a refusal.
+func TestNativeConnectorJournalRefusalBeforeRevocationStaysRefused(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	r, err := NewConnectorJournal(f.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := status(t, f.store).Revision
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, got := range map[string]struct {
+		err  error
+		code string
+	}{
+		"cancelled": {r.WithdrawConnector(cancelled, "main"), "WORKSPACE_REQUEST_CANCELLED"},
+		"absent":    {r.WithdrawConnector(context.Background(), "never-published"), "COMPUTER_PARTICIPANT_NOT_FOUND"},
+	} {
+		if kernel.Of(got.err) != kernel.Refused || !hasFailureCode(got.err, got.code) ||
+			hasFailureCode(got.err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+			t.Fatal(name, got.err)
+		}
+	}
+	if status(t, f.store).Revision != before {
+		t.Fatal("a refused withdrawal wrote")
+	}
+}
+
+// RevokeParticipant can itself fail after its rename. The Store already calls
+// that unknown, and its classification reaches the desktop unchanged.
+func TestNativeConnectorJournalUnknownRevocationCommitStaysUnknown(t *testing.T) {
+	f := fixtureState(t)
+	owner := publishedOwner(t, f)
+	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
+	_, err := owner.Withdraw(context.Background(), connectorsvc.WithdrawCommand{})
+	requireUnknownAtTheDesktop(t, err)
+	if !OutcomeUnknown(err) || hasFailureCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+		t.Fatal("the Store classification was replaced", err)
 	}
 }

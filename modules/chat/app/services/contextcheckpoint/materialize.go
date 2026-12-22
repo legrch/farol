@@ -8,7 +8,7 @@ import (
 )
 
 // Item is an explicit Responses-style history item, not a Browser document.
-// Source event IDs remain in Materialized.Window, since vendors have distinct
+// Source event IDs remain in MaterializeResult.Window, since vendors have distinct
 // ID grammars and callers must not rewrite originals into invented provider IDs.
 type Item struct {
 	Type      string  `json:"type"`
@@ -28,7 +28,14 @@ type ProviderBody struct {
 	Input []Item `json:"input"`
 	Store bool   `json:"store"`
 }
-type Materialized struct {
+
+// MaterializeQuery names one retained plan and the binding it must still match.
+type MaterializeQuery struct {
+	Prepared *Prepared
+	Binding  contextbudget.Binding
+}
+
+type MaterializeResult struct {
 	Window contextbudget.Window
 	Body   ProviderBody
 	JSON   []byte
@@ -39,16 +46,18 @@ type Materialized struct {
 // previous_response_id, invents Browser/thread IDs, sends IO or changes consent.
 // The actual transport owner must recheck its original lease immediately before
 // sending and must preserve Window.Unresolved as operation data outside summaries.
-func (s *Service) Materialize(ctx context.Context, p *Prepared, b contextbudget.Binding) (Materialized, error) {
+func (s *Service) Materialize(ctx context.Context, query MaterializeQuery) (*MaterializeResult, error) {
+	p, b := query.Prepared, query.Binding
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return Materialized{}, Invalid
+		return nil, Invalid
 	}
-	w, err := s.Window(ctx, p)
+	selected, err := s.Window(ctx, WindowQuery{Prepared: p})
 	if err != nil {
-		return Materialized{}, err
+		return nil, err
 	}
+	w := selected.Window
 	if b != w.Source.Binding || s.deps.Source.Check(ctx, w.Source) != nil || ctx.Err() != nil {
-		return Materialized{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
 	body := ProviderBody{Model: b.ModelID, Input: []Item{}, Store: false}
 	for _, e := range w.Events {
@@ -61,7 +70,7 @@ func (s *Service) Materialize(ctx context.Context, p *Prepared, b contextbudget.
 			body.Input = append(body.Input, Item{Type: "message", Role: "assistant", Content: []Text{{Type: "output_text", Text: e.Text}}})
 		case contextbudget.Call:
 			if !json.Valid([]byte(e.Text)) {
-				return Materialized{}, contextbudget.Invalid
+				return nil, contextbudget.Invalid
 			}
 			body.Input = append(body.Input, Item{Type: "function_call", CallID: e.CallID, Name: e.Name, Arguments: e.Text})
 		case contextbudget.Result:
@@ -77,7 +86,7 @@ func (s *Service) Materialize(ctx context.Context, p *Prepared, b contextbudget.
 			copy := string(resultData)
 			body.Input = append(body.Input, Item{Type: "function_call_output", CallID: e.CallID, Output: &copy})
 		default:
-			return Materialized{}, contextbudget.Invalid
+			return nil, contextbudget.Invalid
 		}
 	}
 	// An optional summary is placed in a quoted user-data message after original
@@ -95,18 +104,18 @@ func (s *Service) Materialize(ctx context.Context, p *Prepared, b contextbudget.
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return Materialized{}, Invalid
+		return nil, Invalid
 	}
 	tokens, err := s.deps.Estimator.EstimateTokens(string(raw))
 	if err != nil || tokens < 0 || tokens > contextbudget.MaxSourceBytes {
-		return Materialized{}, contextbudget.EstimateFailed
+		return nil, contextbudget.EstimateFailed
 	}
 	usage := contextbudget.Metrics{Bytes: len(raw), CodePoints: utf8.RuneCount(raw), EstimatedTokens: tokens}
 	if !p.policy.Fits(usage) {
-		return Materialized{}, contextbudget.RequiredTooLarge
+		return nil, contextbudget.RequiredTooLarge
 	}
 	if s.deps.Source.Check(ctx, w.Source) != nil || ctx.Err() != nil {
-		return Materialized{}, contextbudget.Stale
+		return nil, contextbudget.Stale
 	}
-	return Materialized{Window: w, Body: body, JSON: raw, Usage: usage}, nil
+	return &MaterializeResult{Window: w, Body: body, JSON: raw, Usage: usage}, nil
 }

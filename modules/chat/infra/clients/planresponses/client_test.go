@@ -22,8 +22,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func fixtureRequest() inference.Request {
-	return inference.Request{Model: inference.ModelSelection{Slug: "fixture-model", CapabilityEvidence: "fixture-capability-v1", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "Summarize selected text."}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
+func fixtureRequest() inference.Dispatch {
+	return inference.Dispatch{Model: inference.ModelSelection{Slug: "fixture-model", CapabilityEvidence: "fixture-capability-v1", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "Summarize selected text."}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
 }
 
 func fixtureCredential() inference.Credential {
@@ -105,25 +105,25 @@ func TestDefaultRequestOmitsOptionalFields(t *testing.T) {
 }
 
 func TestInvalidRequestNeverTouchesTransport(t *testing.T) {
-	cases := map[string]func(*inference.Request){
-		"system":                  func(r *inference.Request) { r.Input[0].Role = "system" },
-		"empty_kind":              func(r *inference.Request) { r.Input[0].Kind = "" },
-		"unknown_kind":            func(r *inference.Request) { r.Input[0].Kind = "computer_call" },
-		"unknown_effort":          func(r *inference.Request) { r.Model.Effort = "unlimited" },
-		"effort_without_evidence": func(r *inference.Request) { r.Model.Effort = "high"; r.Model.CapabilityEvidence = "" },
-		"empty_model":             func(r *inference.Request) { r.Model.Slug = "" },
-		"invalid_utf8":            func(r *inference.Request) { r.Input[0].Content = "\xff" },
-		"oversized":               func(r *inference.Request) { r.Input[0].Content = strings.Repeat("x", inference.MaxInputBytes+1) },
-		"unresolved_call": func(r *inference.Request) {
+	cases := map[string]func(*inference.Dispatch){
+		"system":                  func(r *inference.Dispatch) { r.Input[0].Role = "system" },
+		"empty_kind":              func(r *inference.Dispatch) { r.Input[0].Kind = "" },
+		"unknown_kind":            func(r *inference.Dispatch) { r.Input[0].Kind = "computer_call" },
+		"unknown_effort":          func(r *inference.Dispatch) { r.Model.Effort = "unlimited" },
+		"effort_without_evidence": func(r *inference.Dispatch) { r.Model.Effort = "high"; r.Model.CapabilityEvidence = "" },
+		"empty_model":             func(r *inference.Dispatch) { r.Model.Slug = "" },
+		"invalid_utf8":            func(r *inference.Dispatch) { r.Input[0].Content = "\xff" },
+		"oversized":               func(r *inference.Dispatch) { r.Input[0].Content = strings.Repeat("x", inference.MaxInputBytes+1) },
+		"unresolved_call": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call", CallID: "call_1", Name: "lookup", Arguments: `{}`}}
 		},
-		"output_before_call": func(r *inference.Request) {
+		"output_before_call": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call_output", CallID: "call_1", Content: "result"}}
 		},
-		"duplicate_argument_key": func(r *inference.Request) {
+		"duplicate_argument_key": func(r *inference.Dispatch) {
 			r.Input = []inference.InputItem{{Kind: "function_call", CallID: "call_1", Name: "lookup", Arguments: `{"x":1,"x":2}`}, {Kind: "function_call_output", CallID: "call_1", Content: "result"}}
 		},
-		"missing_deadline": func(r *inference.Request) { r.DeadlineMillis = 0 },
+		"missing_deadline": func(r *inference.Dispatch) { r.DeadlineMillis = 0 },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -178,7 +178,11 @@ func TestHTTPRejectionNoRetryNoRedirectAndSanitized(t *testing.T) {
 			})}
 			client := New(original)
 			got := client.Infer(context.Background(), fixtureCredential(), fixtureRequest())
-			if got.State != inference.Failed || got.HTTPStatus != status || count.Load() != 1 || got.Text != "" {
+			want := inference.Failed
+			if status >= 500 { // An unrecognized server answer proves no refusal.
+				want = inference.Unknown
+			}
+			if got.State != want || got.HTTPStatus != status || count.Load() != 1 || got.Text != "" {
 				t.Fatalf("%+v count=%d", got, count.Load())
 			}
 			public, _ := json.Marshal(got)
@@ -187,6 +191,67 @@ func TestHTTPRejectionNoRetryNoRedirectAndSanitized(t *testing.T) {
 			}
 			if original.CheckRedirect == nil {
 				t.Fatal("caller HTTP client mutated")
+			}
+		})
+	}
+}
+
+// Only an answer that proves the provider refused is a known failure. A gateway
+// or server that failed on its own may have run the request.
+func TestHTTPAnswerIsKnownFailureOnlyWhenItProvesRefusal(t *testing.T) {
+	const limited = `{"error":{"code":"rate_limit_exceeded"}}`
+	const unrecognized = `{"error":{"code":"server_error","message":"PRIVATE"}}`
+	for _, v := range []struct {
+		name   string
+		status int
+		body   string
+		code   inference.Code // empty means the outcome is unknown
+	}{
+		{"201 empty", 201, "", ""},
+		{"202 empty", 202, "", ""},
+		{"202 recognized", 202, limited, ""},
+		{"204 empty", 204, "", ""},
+		{"304 empty", 304, "", HTTPRejected},
+		{"400 empty", 400, "", HTTPRejected},
+		{"401 empty", 401, "", CredentialRejected},
+		{"403 page", 403, "<html>", HTTPRejected},
+		{"429 empty", 429, "", UsageLimited},
+		{"418 unrecognized", 418, unrecognized, HTTPRejected},
+		{"499 unrecognized", 499, unrecognized, ""},
+		{"503 conflicting keys", 503, `{"error":{"code":"server_error","Code":"rate_limit_exceeded"}}`, ""},
+		{"503 alias key", 503, `{"error":{"CODE":"rate_limit_exceeded"}}`, ""},
+		{"503 escaped alias", 503, `{"error":{"\u0043ode":"rate_limit_exceeded"}}`, ""},
+		{"503 outer alias", 503, `{"Error":{"code":"rate_limit_exceeded"}}`, ""},
+		{"408 empty", 408, "", ""},
+		{"408 recognized", 408, limited, ""},
+		{"500 empty", 500, "", ""},
+		{"500 unrecognized", 500, unrecognized, ""},
+		{"500 recognized", 500, limited, UsageLimited},
+		{"500 model", 500, `{"error":{"code":"model_not_found"}}`, ModelDenied},
+		{"500 duplicate key", 500, `{"error":{"code":"rate_limit_exceeded","code":"rate_limit_exceeded"}}`, ""},
+		{"500 truncated", 500, `{"error":{"code":"rate_limit_exceeded"}`, ""},
+		{"500 oversized", 500, limited + strings.Repeat(" ", MaxFrameBytes), ""},
+		{"501 empty", 501, "", ""},
+		{"502 page", 502, "<html>", ""},
+		{"502 recognized", 502, limited, ""},
+		{"503 empty", 503, "", ""},
+		{"503 recognized", 503, limited, UsageLimited},
+		{"504 empty", 504, "", ""},
+		{"504 recognized", 504, limited, ""},
+		{"529 empty", 529, "", ""},
+	} {
+		t.Run(v.name, func(t *testing.T) {
+			var count atomic.Int32
+			client := New(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				count.Add(1)
+				return &http.Response{StatusCode: v.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(v.body))}, nil
+			})})
+			want := inference.Outcome{State: inference.Failed, Code: v.code, HTTPStatus: v.status}
+			if v.code == "" {
+				want = inference.Outcome{State: inference.Unknown, Code: TransportUnknown, HTTPStatus: v.status}
+			}
+			if got := client.Infer(context.Background(), fixtureCredential(), fixtureRequest()); got != want || count.Load() != 1 {
+				t.Fatalf("%+v want %+v requests=%d", got, want, count.Load())
 			}
 		})
 	}
@@ -338,7 +403,7 @@ func (w *prepareByteWriter) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestPreparedBytesUseActualImmutableTransportBuilder(t *testing.T) {
-	r := inference.Request{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "café λ🙂"}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
+	r := inference.Dispatch{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "message", Role: "user", Content: "café λ🙂"}}, DeadlineMillis: uint64(time.Now().Add(time.Minute).UnixMilli())}
 	transport := New(nil)
 	first, err := transport.PrepareRequest(r)
 	if err != nil {
@@ -358,7 +423,7 @@ func TestPreparedBytesUseActualImmutableTransportBuilder(t *testing.T) {
 }
 
 func TestPreparedBytesRejectStrictGrammarWithoutEffects(t *testing.T) {
-	r := inference.Request{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "function_call", CallID: "call", Name: "observe", Arguments: `{"a":1,"a":2}`}, {Kind: "function_call_output", CallID: "call", Content: "data"}}}
+	r := inference.Dispatch{Model: inference.ModelSelection{Slug: "model", Effort: "high", CapabilityEvidence: "capability", CatalogueEpoch: 1}, Input: []inference.InputItem{{Kind: "function_call", CallID: "call", Name: "observe", Arguments: `{"a":1,"a":2}`}, {Kind: "function_call_output", CallID: "call", Content: "data"}}}
 	c := New(nil)
 	if _, err := c.PrepareRequest(r); err == nil || c.Preflight(r) == nil {
 		t.Fatal("strict preparation accepted duplicate original keys")

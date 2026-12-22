@@ -83,10 +83,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}
 	binding := chatport.TurnBinding{ProfileID: profile, BackendGeneration: backend, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "admit-turn", TurnGeneration: 11}
 	intent := sha256.Sum256([]byte("bounded-native-fixture"))
-	handle, err := owner.Admit(ctx, binding, hex.EncodeToString(intent[:]))
-	if err != nil || handle == nil {
+	opened, err := owner.Admit(ctx, chatlifecycle.AdmitCommand{Binding: binding, Digest: hex.EncodeToString(intent[:])})
+	if err != nil || opened.Admission == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}
+	handle := opened.Admission
 	admitted, err := chatadmission.New(handle)
 	if err != nil {
 		t.Fatal(err)

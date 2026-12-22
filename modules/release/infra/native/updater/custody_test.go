@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // Admission is built only over this package's own route set and lease.
@@ -62,7 +62,7 @@ func TestCustodyOpensOnlyExistingRoutes(t *testing.T) {
 		}
 		return
 	}
-	if _, ok := err.(*helperroutes.Error); !ok {
+	if _, ok := err.(*route.Error); !ok {
 		t.Fatalf("not the route owner's refusal: %#v", err)
 	}
 }

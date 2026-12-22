@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	"golang.org/x/sys/unix"
 )
 
@@ -37,7 +37,7 @@ func TestConstructorAndRecordPhysicalPersistence(t *testing.T) {
 	path := filepath.Join(f.path, filename)
 	data, err := os.ReadFile(path)
 	must(t, err)
-	value, err := records.DecodeRejectedTarget(data, record(f.owner.op, f.expected).Operation)
+	value, err := codec.DecodeRejectedTarget(data, record(f.owner.op, f.expected).Operation)
 	must(t, err)
 	want := record(f.owner.op, f.expected)
 	if *value != want || len(data) > 8192 || !nativeState(t, path).file() || nativeState(t, filepath.Join(f.path, failedName)) != failedBefore {
@@ -99,7 +99,7 @@ func TestPreexistingRecordNeverAdoptedOrRead(t *testing.T) {
 			f := setup(t)
 			r := f.open(t)
 			path := filepath.Join(f.path, filename)
-			data, err := records.EncodeRejectedTarget(record(f.owner.op, f.expected))
+			data, err := codec.EncodeRejectedTarget(record(f.owner.op, f.expected))
 			must(t, err)
 			switch kind {
 			case "malformed":

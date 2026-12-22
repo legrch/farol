@@ -167,11 +167,11 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				case "changed-source":
 					f.physical.account.Source = "unknown"
 				case "revoked":
-					if _, err := owner.Revoke(context.Background(), 1); err != nil {
+					if _, err := owner.Revoke(context.Background(), accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal("revoke private approval", err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(context.Background(), "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
 						t.Fatal("replace private approval with same principal", err)
 					}
 				case "expired":
@@ -316,11 +316,11 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				case "changed-principal":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "revoked":
-					if _, err := owner.Revoke(ctx, 1); err != nil {
+					if _, err := owner.Revoke(ctx, accountapproval.RevokeCommand{ExpectedRevision: 1}); err != nil {
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(ctx, "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: "replacement-approval", ExpectedRevision: 1, Observation: chatAccountAuthorizationObservation()}); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":
@@ -468,11 +468,11 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(ctx, accountapproval.ApproveCommand{ApprovalID: "ordered-approval", ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &chatport.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
+	a := chatAccountAuthorizationCapture(t, &chatport.ApprovedAccount{Grant: grant.Grant, ApprovalID: "ordered-approval"}, input)
 	h := chatAccountAuthorizationPromote(t, f, input, conversation.SendAuthorization(func(ctx context.Context, current *conversation.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)

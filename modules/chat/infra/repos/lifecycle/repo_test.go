@@ -235,7 +235,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, err := s.Admit(context.Background(), binding(), digest)
+		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
 			if h != nil || !errors.Is(err, app.Unsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
@@ -257,7 +257,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = s.Cancel(context.Background(), h, "cancel"); err != nil {
+		if _, err = cancelOn(s, context.Background(), h, "cancel"); err != nil {
 			t.Fatal(err)
 		}
 		if err = projection.WithCurrent(context.Background(), func(b *admissionsvc.TaskBinding) error {
@@ -341,23 +341,23 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.Admit(context.Background(), binding(), digest)
+	h, err := admitOn(s, context.Background(), binding(), digest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	apply := func(c app.Change) *turn.Snapshot {
 		t.Helper()
-		view, err := s.Apply(context.Background(), h, c)
+		view, err := applyOn(s, context.Background(), h, c)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return view
 	}
 	apply(app.Change{Action: app.Enqueue})
-	if _, err = s.PrepareNext(context.Background(), 1000); err != nil {
+	if _, err = prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.Send(context.Background(), h, "fixture private prompt", 1000, "send-failure")
+	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	apply(app.Change{Action: app.AwaitOwner, Binding: b})
 	apply(app.Change{Action: app.Resume, Binding: b})
 	apply(app.Change{Action: app.Delta, Binding: b, Sequence: 1})
-	if _, err = s.Finish(context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+	if _, err = finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
 		t.Fatal(err)
 	}
 	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
@@ -418,4 +418,86 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	if firstErr != again || !errors.As(again, &f) || f.OutcomeUnknown || f.Code != Refused || p.replaces != 0 {
 		t.Fatal("known refusal changed classification", firstErr, again)
 	}
+}
+
+func admitOn(s *app.Service, ctx context.Context, b port.TurnBinding, digest string) (*app.Handle, error) {
+	r, err := s.Admit(ctx, app.AdmitCommand{Binding: b, Digest: digest})
+	if r == nil {
+		return nil, err
+	}
+	return r.Admission, err
+}
+
+func applyOn(s *app.Service, ctx context.Context, h *app.Handle, change app.Change) (*turn.Snapshot, error) {
+	r, err := s.Apply(ctx, app.ApplyCommand{Admission: h, Change: change})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func cancelOn(s *app.Service, ctx context.Context, h *app.Handle, resultID string) (*turn.Snapshot, error) {
+	r, err := s.Cancel(ctx, app.CancelCommand{Admission: h, ResultID: resultID})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func finishOn(s *app.Service, ctx context.Context, h *app.Handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
+	r, err := s.Finish(ctx, app.FinishCommand{Admission: h, Binding: binding, Result: result, Payload: payload})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func sendOn(s *app.Service, ctx context.Context, h *app.Handle, prompt string, deadline uint64, failureResultID string) (*turn.Snapshot, error) {
+	r, err := s.Send(ctx, app.SendCommand{Admission: h, Prompt: prompt, DeadlineMillis: deadline, FailureResultID: failureResultID})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *app.Service, ctx context.Context, input port.ConversationInput) (*app.Conversation, error) {
+	r, err := s.CreateConversation(ctx, app.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input port.ConversationInput) (*app.Conversation, error) {
+	r, err := s.FollowConversation(ctx, app.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input port.ConversationInput) (*app.Conversation, error) {
+	r, err := s.PromoteConversation(ctx, app.PromoteConversationCommand{Admission: h, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func withdrawOn(s *app.Service, ctx context.Context, h *app.Handle) error {
+	_, err := s.WithdrawReadIntent(ctx, app.WithdrawReadIntentCommand{Admission: h})
+	return err
+}
+
+func freezeOn(s *app.Service, ctx context.Context) error {
+	_, err := s.FreezeAdmissions(ctx, app.FreezeAdmissionsCommand{})
+	return err
 }

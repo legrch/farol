@@ -3,6 +3,7 @@
 package modelpolicy
 
 import (
+	"context"
 	"encoding/json"
 	"sort"
 	"strings"
@@ -34,7 +35,11 @@ type Selection struct {
 	Effort     *string `json:"effort,omitempty"`
 }
 
-type Resolution struct {
+// ResolveQuery is one configured-policy snapshot and one raw selection.
+type ResolveQuery struct{ Config, Selection []byte }
+
+// ResolveResult carries every outcome in Status; Resolve itself never errors.
+type ResolveResult struct {
 	Status       Status     `json:"status"`
 	Selection    *Selection `json:"selection,omitempty"`
 	ConfigSHA256 string     `json:"configSha256,omitempty"`
@@ -44,6 +49,7 @@ type Service struct {
 	decoder   port.TaskModelPolicyDecoder
 	digester  port.TaskModelPolicyDigester
 	supported []string
+	catalogue port.TaskModelCatalogueDecoder
 }
 
 // New receives trusted, concurrency-safe adapters; their interface values must
@@ -60,57 +66,58 @@ func New(decoder port.TaskModelPolicyDecoder, digester port.TaskModelPolicyDiges
 // ordering. Raw wire limits include whitespace and are intentionally narrower
 // than an already-parsed JavaScript value. Inputs must not be mutated during
 // this call; outputs retain no mutable input or decoder-owned pointers.
-func (s *Service) Resolve(configJSON, requestJSON []byte) Resolution {
+func (s *Service) Resolve(_ context.Context, query ResolveQuery) (*ResolveResult, error) {
+	configJSON, requestJSON := query.Config, query.Selection
 	if s == nil || s.decoder == nil {
-		return Resolution{Status: Unavailable}
+		return &ResolveResult{Status: Unavailable}, nil
 	}
 	if len(configJSON) > MaxPolicyBytes {
-		return Resolution{Status: ConfigInvalid}
+		return &ResolveResult{Status: ConfigInvalid}, nil
 	}
 	p, err := s.decoder.DecodePolicy(append([]byte(nil), configJSON...))
 	if err != nil {
-		return Resolution{Status: ConfigInvalid}
+		return &ResolveResult{Status: ConfigInvalid}, nil
 	}
 	if p == nil {
-		return Resolution{Status: ConfigMissing}
+		return &ResolveResult{Status: ConfigMissing}, nil
 	}
 	if !validPolicy(*p) {
-		return Resolution{Status: ConfigInvalid}
+		return &ResolveResult{Status: ConfigInvalid}, nil
 	}
 	if len(requestJSON) > MaxSelectionBytes {
-		return Resolution{Status: SelectionInvalid}
+		return &ResolveResult{Status: SelectionInvalid}, nil
 	}
 	r, err := s.decoder.DecodeSelection(append([]byte(nil), requestJSON...))
 	if err != nil || !optional(r.Harness, taskName) || !optional(r.Model, taskName) || !optional(r.Effort, effortName) {
-		return Resolution{Status: SelectionInvalid}
+		return &ResolveResult{Status: SelectionInvalid}, nil
 	}
 	harness := fallback(r.Harness, p.DefaultHarness)
 	h, ok := p.Harnesses[harness]
 	if !ok {
-		return Resolution{Status: HarnessMissing}
+		return &ResolveResult{Status: HarnessMissing}, nil
 	}
 	supported := false
 	for _, name := range s.supported {
 		supported = supported || name == harness
 	}
 	if !supported {
-		return Resolution{Status: HarnessUnsupported}
+		return &ResolveResult{Status: HarnessUnsupported}, nil
 	}
 	alias := fallback(r.Model, h.DefaultModel)
 	m, ok := h.Models[alias]
 	if !ok {
-		return Resolution{Status: ModelMissing}
+		return &ResolveResult{Status: ModelMissing}, nil
 	}
 	if s.digester == nil {
-		return Resolution{Status: Unavailable}
+		return &ResolveResult{Status: Unavailable}, nil
 	}
 	identity, err := canonicalPolicy(*p)
 	if err != nil {
-		return Resolution{Status: Unavailable}
+		return &ResolveResult{Status: Unavailable}, nil
 	}
 	digest, err := s.digester.Digest(identity)
 	if err != nil || !kerneldigest.Valid(digest) {
-		return Resolution{Status: Unavailable}
+		return &ResolveResult{Status: Unavailable}, nil
 	}
 	effort := r.Effort
 	if effort == nil {
@@ -121,7 +128,7 @@ func (s *Service) Resolve(configJSON, requestJSON []byte) Resolution {
 		value := strings.Clone(*effort)
 		selection.Effort = &value
 	}
-	return Resolution{Status: Ready, Selection: selection, ConfigSHA256: strings.Clone(digest)}
+	return &ResolveResult{Status: Ready, Selection: selection, ConfigSHA256: strings.Clone(digest)}, nil
 }
 
 func validPolicy(p port.TaskModelPolicy) bool {

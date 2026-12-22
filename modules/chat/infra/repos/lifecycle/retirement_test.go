@@ -25,32 +25,32 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.Admit(context.Background(), binding(), digest)
+	h, err := admitOn(s, context.Background(), binding(), digest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bound {
-		if _, err := s.Cancel(context.Background(), h, "cancel"); err != nil {
+		if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Apply(context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: "cancel"}); err != nil {
+		if _, err := applyOn(s, context.Background(), h, app.Change{Action: app.Acknowledge, ResultID: "cancel"}); err != nil {
 			t.Fatal(err)
 		}
 		return r, p, s, h
 	}
 	apply := func(c app.Change) *turn.Snapshot {
 		t.Helper()
-		view, err := s.Apply(context.Background(), h, c)
+		view, err := applyOn(s, context.Background(), h, c)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return view
 	}
 	apply(app.Change{Action: app.Enqueue})
-	if _, err := s.PrepareNext(context.Background(), 1000); err != nil {
+	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.Send(context.Background(), h, "fixture private prompt", 1000, "send-failure")
+	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-failure")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "call"})
 	apply(app.Change{Action: app.ResolveComputer, Binding: b, CallID: "call"})
 	apply(app.Change{Action: app.Delta, Binding: b, Sequence: 1})
-	if _, err := s.Finish(context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
 		t.Fatal(err)
 	}
 	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
@@ -130,7 +130,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || freshRecord.Retirement != nil || len(freshRecord.Writes) != 0 || len(freshRecord.Incarnations) != 2 {
 		t.Fatal("history restored as live state", freshRecord, err)
 	}
-	if _, err := newOwner.Admit(context.Background(), binding(), digest); !errors.Is(err, app.Mismatch) {
+	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, app.Mismatch) {
 		t.Fatal("old incarnation admitted", err)
 	}
 	b := binding()
@@ -138,7 +138,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	b.OperationID = "new-operation"
 	b.TurnID = "new-turn"
 	b.TurnGeneration++
-	current, err := newOwner.Admit(context.Background(), b, digest)
+	current, err := admitOn(newOwner, context.Background(), b, digest)
 	if err != nil || current == nil {
 		t.Fatal(current, err)
 	}
@@ -369,30 +369,30 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.Admit(context.Background(), binding(), digest)
+	h, err := admitOn(s, context.Background(), binding(), digest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	apply := func(c app.Change) *turn.Snapshot {
 		t.Helper()
-		v, err := s.Apply(context.Background(), h, c)
+		v, err := applyOn(s, context.Background(), h, c)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return v
 	}
 	apply(app.Change{Action: app.Enqueue})
-	if _, err := s.PrepareNext(context.Background(), 1000); err != nil {
+	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.Send(context.Background(), h, "fixture prompt", 1000, "send-failure")
+	view, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-failure")
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := view.Binding
 	apply(app.Change{Action: app.Accept, Binding: b})
 	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "unresolved"})
-	if _, err := s.Finish(context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	apply(app.Change{Action: app.Acknowledge, ResultID: "failure"})

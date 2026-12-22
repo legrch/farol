@@ -34,11 +34,15 @@ func (s *Ingress) revokeAccount(ctx context.Context, operation string, in wire.C
 	// Record this owner's one revoke attempt before withdrawal so a late or
 	// unknown result is never replayed.
 	s.revoked[h.account] = true
-	revision, err := h.account.Revision(ctx)
+	// The spent attempt is the only one, so a caller that leaves now must not
+	// leave the approval active. Both calls only touch memory under the owner's
+	// gate, which no holder keeps across IO, so they take no deadline.
+	withdrawal := context.WithoutCancel(ctx)
+	revision, err := h.account.Revision(withdrawal)
 	if err != nil {
 		return err
 	}
-	if _, err = h.account.Revoke(ctx, revision); err != nil || ctx.Err() != nil {
+	if _, err = h.account.Revoke(withdrawal, revision); err != nil || ctx.Err() != nil {
 		return errors.New("chat_account_revoke_unconfirmed")
 	}
 	return nil

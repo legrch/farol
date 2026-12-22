@@ -186,11 +186,11 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	if configured {
 		i.Resolution = port.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "original"}
 	}
-	c, err := old.CreateConversation(ctx, i)
+	c, err := createOn(old, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = old.PrepareNext(ctx, 100); err != nil {
+	if _, err = prepareOn(old, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = c.Send(ctx, 100); err != nil {
@@ -514,10 +514,12 @@ func TestContinueRetainedAuthorizedPreservesKnownHandleOnLateRefusal(t *testing.
 	}
 	// A fresh read lease can select the same predecessor for replay, but it may
 	// not replace the original witness held by the already admitted operation.
+	// That operation was never queued, so the replay repeats its refusal.
 	replay, err := f.facade.ContinueRetainedAuthorized(ctx, f.history, "conversation", f.input, retainedGuard)
-	if err != nil || replay == nil || f.journal.revision != 1 {
+	if replay == nil || f.journal.revision != 1 {
 		t.Fatal("known replay lost", err)
 	}
+	expectRetainedFailure(t, err, "chat-conversation", "CHAT_CONVERSATION_UNAVAILABLE")
 	if err = h.Send(ctx, 100); err == nil {
 		t.Fatal("withdrawn original proof sent")
 	}
@@ -632,4 +634,20 @@ func TestContinueRetainedAuthorizedCannotLoseCurrentCallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
 }

@@ -52,6 +52,56 @@ func retainedGuard(ctx context.Context, c port.SendCurrent) error {
 	return c.WithCurrent(ctx, func(port.TurnBinding) error { return nil })
 }
 
+// refusingWitness refuses one numbered read and answers every other.
+type refusingWitness struct {
+	*retainedWitnessFixture
+	reads, refuse int
+	before        func()
+}
+
+func (w *refusingWitness) WithCurrent(ctx context.Context, f func(port.HistoryPredecessorView) error) error {
+	if w.reads++; w.reads == w.refuse {
+		if w.before != nil {
+			w.before()
+		}
+		return Unavailable
+	}
+	return w.retainedWitnessFixture.WithCurrent(ctx, f)
+}
+
+// The retained check between admission and queueing can fail while a later
+// replay passes it; the turn is still not queued, so the answer must not change.
+func TestRetainedContinuationReplayKeepsTheRefusedCheck(t *testing.T) {
+	s, b, j, _ := conversationOwner(t)
+	ctx, i := context.Background(), input("1")
+	// The reads before it belong to ContinueConversation and the admission.
+	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
+	c, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	if c == nil || err != Unavailable || j.count() != 1 {
+		t.Fatal("refused check lost its admitted turn", c, err, j.count())
+	}
+	again, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	if again != c || err != Unavailable || j.count() != 1 || len(b.prepares) != 0 || len(b.sent) != 0 {
+		t.Fatal("replay of an unqueued turn changed its answer", again == c, err, j.count())
+	}
+}
+
+// A turn another writer queued meanwhile will start, whatever its creator was
+// refused: the replay must not report it as unqueued.
+func TestRetainedContinuationReplayKeepsAnotherWritersQueueing(t *testing.T) {
+	s, _, j, _ := conversationOwner(t)
+	ctx, i := context.Background(), input("1")
+	w := &refusingWitness{retainedWitnessFixture: retainedFixture(), refuse: 3}
+	w.before = func() { applyOK(t, s, s.handles[i.Binding.OperationID], Change{Action: Enqueue}) }
+	c, err := s.ContinueConversation(ctx, w, i, retainedGuard)
+	if c == nil || err != Unavailable || j.count() != 2 {
+		t.Fatal("creator lost its own refusal", c, err, j.count())
+	}
+	if again, err := s.ContinueConversation(ctx, w, i, retainedGuard); again != c || err != nil || j.count() != 2 {
+		t.Fatal("queued turn reported as refused", again == c, err)
+	}
+}
+
 func TestRetainedContinuationPreservesHistoricalResolution(t *testing.T) {
 	for _, change := range []string{"configured", "hash", "translation", "requested-effort", "configured-to-zero", "zero-to-invented", "zero"} {
 		t.Run(change, func(t *testing.T) {
@@ -120,7 +170,7 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	if err != nil || replayed != c || j.count() != writes {
 		t.Fatal("replay made a replacement", err)
 	}
-	prepared, err := s.PrepareNext(ctx, 100)
+	prepared, err := prepareOn(s, ctx, 100)
 	if err != nil || prepared.ConversationID != w.view.ProviderConversationID {
 		t.Fatal("saved preparation refused", err)
 	}
@@ -144,11 +194,11 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	observeOK(t, c)
 	next := followInput()
 	next.Prompt = "Next current-lifetime turn."
-	n, err := s.FollowConversation(ctx, c, next)
+	n, err := followOn(s, ctx, c, next)
 	if err != nil {
 		t.Fatal("retained root lost Follow", err)
 	}
-	if _, err = s.PrepareNext(ctx, 100); err != nil {
+	if _, err = prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = n.Send(ctx, 100); err != nil {
@@ -254,7 +304,7 @@ func TestRetainedContinuationCannotReplaceCurrentOwnerOrRenewOldWitness(t *testi
 		if err != nil || replayed != c || j.count() != before {
 			t.Fatal("replay replaced source", err)
 		}
-		if _, err = s.PrepareNext(ctx, 100); err == nil || len(b.prepares) != 0 {
+		if _, err = prepareOn(s, ctx, 100); err == nil || len(b.prepares) != 0 {
 			t.Fatal("fresh witness renewed old operation", err)
 		}
 	})
@@ -270,7 +320,7 @@ func TestRetainedContinuationSupportsUnavailableHistoricalEffortControl(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(context.Background(), 100); err != nil {
+	if _, err = prepareOn(s, context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = c.Send(context.Background(), 100); err != nil || len(b.sent) != 1 {
@@ -360,7 +410,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 					}
 				}
 			}
-			_, err = s.PrepareNext(ctx, 100)
+			_, err = prepareOn(s, ctx, 100)
 			if where == "before-prepare" || where == "prepare-io" {
 				if err == nil || len(b.prepares) != 0 {
 					t.Fatal("prepared after withdrawal", err)
@@ -377,7 +427,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				b.verifyFault = "reply"
 			}
 			if where == "freeze" {
-				if err = s.FreezeAdmissions(ctx); err != nil {
+				if err = freezeOn(s, ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -404,7 +454,7 @@ func TestRetainedContinuationWithdrawalAfterFinalGuardPreventsSend(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -474,7 +524,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = s.PrepareNext(ctx, 100); err != nil {
+			if _, err = prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			if err = c.Send(ctx, 100); err != nil {

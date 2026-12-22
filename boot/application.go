@@ -15,21 +15,21 @@ import (
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/modules/release/app/services/execution"
-	"github.com/legrch/farol/modules/release/app/services/helperinput"
-	"github.com/legrch/farol/modules/release/app/services/helperprotocol"
-	"github.com/legrch/farol/modules/release/app/services/helperrecovery"
+	"github.com/legrch/farol/modules/release/app/services/input"
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
-	"github.com/legrch/farol/modules/release/app/services/processwait"
+	"github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
 	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
+	"github.com/legrch/farol/modules/release/app/services/wait"
 	installcommand "github.com/legrch/farol/modules/release/command/install"
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/modules/release/infra/native/install"
-	slotnative "github.com/legrch/farol/modules/release/infra/native/slotbinding"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/transport/cli"
@@ -87,8 +87,8 @@ func serve(ctx context.Context, profileID string, launch *NativeLaunch, in io.Re
 func commandTable() (cli.Table, error) {
 	return cli.NewTable(
 		launcher.New(launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}),
-		updatercommand.NewClosed(updatercommand.Dependencies{Closed: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Closed, Now: time.Now}),
-		updatercommand.NewLive(updatercommand.Dependencies{Live: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: processwait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: helperprotocol.Binder{Parser: helperinput.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{}}).Live, Now: time.Now}),
+		updatercommand.NewClosed(updatercommand.Dependencies{Closed: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}}).Closed, Now: time.Now}),
+		updatercommand.NewLive(updatercommand.Dependencies{Live: updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}}).Live, Now: time.Now}),
 		recoverycommand.NewDiscover(chatRecovery()),
 		recoverycommand.NewObserve(chatRecovery()),
 		recoverycommand.NewPreserve(chatRecovery()),

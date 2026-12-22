@@ -217,6 +217,8 @@ type writer struct {
 	err    error
 	after  func()
 	stream string
+	status int // a non-zero status answers without a stream
+	answer string
 }
 
 func (w *writer) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -231,6 +233,9 @@ func (w *writer) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	if w.err != nil {
 		return nil, w.err
+	}
+	if w.status != 0 {
+		return &http.Response{StatusCode: w.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(w.answer))}, nil
 	}
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(w.stream))}, nil
 }
@@ -315,14 +320,15 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.policy = cb.Policy{Limit: cb.Metrics{Bytes: 14000, CodePoints: 12000, EstimatedTokens: 8000}, Reserve: cb.Metrics{Bytes: 2000, CodePoints: 2000, EstimatedTokens: 1000}}
-	prepared, err := f.context.Prepare(context.Background(), binding, "checkpoint", "context-operation", f.policy)
+	prepared, err := f.context.Prepare(context.Background(), cp.PrepareCommand{Binding: binding, CheckpointID: "checkpoint", OperationID: "context-operation", Policy: f.policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.materialized, err = f.context.MaterializePlan(context.Background(), prepared, binding)
+	planned, err := f.context.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.materialized = planned.Plan
 	f.original, err = f.materialized.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -344,10 +350,11 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(context.Background(), selection.ConsentID, 0, observation)
+	minted, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: selection.ConsentID, ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant := minted.Grant
 	authority, err := planresponses.NewConsentFence(grant, accountScope, selection, f.selected)
 	if err != nil {
 		t.Fatal(err)
@@ -534,6 +541,44 @@ func TestRuntimeLostOriginalAcknowledgementsRemainUnknownWithoutHTTPReplay(t *te
 	}
 }
 
+// The ledger is what outlives the call: a gateway answer must be stored unknown
+// there, and neither outcome permits a second request.
+func TestRuntimeStoresGatewayAnswersAsUnknown(t *testing.T) {
+	for _, v := range []struct {
+		status int
+		answer string
+		state  inference.State
+		code   inference.Code
+	}{
+		{502, "", inference.Unknown, planresponses.TransportUnknown},
+		{503, "upstream unavailable", inference.Unknown, planresponses.TransportUnknown},
+		{504, "", inference.Unknown, planresponses.TransportUnknown},
+		{408, "", inference.Unknown, planresponses.TransportUnknown},
+		{202, "", inference.Unknown, planresponses.TransportUnknown},
+		{503, `{"error":{"code":"server_error","Code":"rate_limit_exceeded"}}`, inference.Unknown, planresponses.TransportUnknown},
+		{500, "", inference.Unknown, planresponses.TransportUnknown},
+		{503, `{"error":{"code":"rate_limit_exceeded"}}`, inference.Failed, planresponses.UsageLimited},
+		{400, "", inference.Failed, planresponses.HTTPRejected},
+	} {
+		t.Run(fmt.Sprint(v.status, v.state), func(t *testing.T) {
+			// The estimate expires after a second, so the body runs on virtual time.
+			synctest.Test(t, func(t *testing.T) {
+				f := newFixture(t)
+				f.writer.status, f.writer.answer = v.status, v.answer
+				want := inference.Outcome{State: v.state, Code: v.code, HTTPStatus: v.status}
+				got := f.runtime.Infer(context.Background(), f.prepared)
+				if got != want || len(f.ledger.outcomes) != 1 || f.ledger.outcomes[0] != want {
+					t.Fatalf("outcome=%+v stored=%+v want=%+v", got, f.ledger.outcomes, want)
+				}
+				again := f.runtime.Infer(context.Background(), f.prepared)
+				if again.Code != inference.AlreadyReserved || f.writer.calls != 1 || f.publication.calls != 0 {
+					t.Fatalf("original HTTP retried %+v", again)
+				}
+			})
+		})
+	}
+}
+
 func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) {
 	// Each body runs in a synctest bubble so the estimate deadline is measured on
 	// virtual time: it cannot expire from host scheduling delay.
@@ -560,15 +605,15 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 				if err != nil {
 					t.Fatal(err)
 				}
-				prepared, err := s.Prepare(context.Background(), f.source.value.Binding, "checkpoint", "context-operation", f.policy)
+				prepared, err := s.Prepare(context.Background(), cp.PrepareCommand{Binding: f.source.value.Binding, CheckpointID: "checkpoint", OperationID: "context-operation", Policy: f.policy})
 				if err != nil {
 					t.Fatal(err)
 				}
-				projection, err := s.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
+				projection, err := s.MaterializePlan(context.Background(), cp.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: f.source.value.Binding})
 				if err != nil {
 					t.Fatal(err)
 				}
-				view, err := projection.View(context.Background())
+				view, err := projection.Plan.View(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -576,7 +621,7 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 					t.Fatal("not a same-provider/different-original counterexample")
 				}
 				c := f.capture
-				c.Plan = projection
+				c.Plan = projection.Plan
 				snap := c.Estimate.Snapshot()
 				snap.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
 				c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, snap.Observation, snap.Estimate)

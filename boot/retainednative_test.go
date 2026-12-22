@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"os"
 	"path/filepath"
 	"testing"
@@ -187,13 +188,17 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 	}
 	p := &retainedNativePeer{t: t, runtime: runtime}
 	i := port.ConversationInput{Binding: port.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "generation-1", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: port.RequiredControls{Model: true}, Prompt: "Synthetic durable result test"}
-	c, err := runtime.chat.CreateConversation(ctx, i)
+	created, err := runtime.chat.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: i})
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := created.Conversation
 	want := make(map[string]port.ConversationResult)
 	for n := 0; n < 2; n++ {
-		p.run(func(d uint64) error { _, err := runtime.chat.PrepareNext(ctx, d); return err }, "prepare")
+		p.run(func(d uint64) error {
+			_, err := runtime.chat.PrepareNext(ctx, chatlifecycle.PrepareNextCommand{DeadlineMillis: d})
+			return err
+		}, "prepare")
 		p.run(func(d uint64) error { return c.Send(ctx, d) }, "verify-send", "send")
 		for _, kind := range []string{"accepted", "answer-delta", "completed"} {
 			p.run(func(d uint64) error { return c.Observe(ctx, d) }, kind)
@@ -209,10 +214,11 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		p.run(func(d uint64) error { return c.Observe(ctx, d) }, "quiescent")
 		if n == 0 {
 			i.Binding.OperationID, i.Binding.TurnID, i.Binding.TurnGeneration = "operation-2", "turn-2", 2
-			c, err = runtime.chat.FollowConversation(ctx, c, i)
+			followed, err := runtime.chat.FollowConversation(ctx, chatlifecycle.FollowConversationCommand{Previous: c, Input: i})
 			if err != nil {
 				t.Fatal(err)
 			}
+			c = followed.Conversation
 		}
 	}
 	reads := retainedNativeRetire(t, launch, runtime)

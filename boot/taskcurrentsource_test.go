@@ -341,7 +341,11 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	resolver := taskpublication.Models(policy)
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	digest := policy.Identity(config).ConfigSHA256
+	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := identity.ConfigSHA256
 	got, err := resolver.ResolveTaskSourceModel(context.Background(), config)
 	if err != nil || got.Status != "ready" || got.Selection == nil || got.Selection.Harness != "codex" || got.Selection.ModelAlias != "small" ||
 		got.Selection.Model != "fixture-model" || got.Selection.ConfigSHA256 != digest || got.Selection.Effort == nil || *got.Selection.Effort != "high" {

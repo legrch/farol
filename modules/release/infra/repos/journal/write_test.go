@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 func TestInvalidAndCancelledWritesHaveNoMetadataEffect(t *testing.T) {
@@ -31,7 +31,7 @@ func TestInvalidAndCancelledWritesHaveNoMetadataEffect(t *testing.T) {
 			case "token":
 				token = "invalid"
 			case "oversized":
-				next.Phase = strings.Repeat("a", records.MaxHelperRecordBytes)
+				next.Phase = strings.Repeat("a", codec.MaxHelperRecordBytes)
 			case "cancelled":
 				c, cancel := context.WithCancel(ctx)
 				cancel()

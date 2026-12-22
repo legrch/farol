@@ -68,7 +68,7 @@ func legacyRejection(err error) bool {
 }
 
 // legacyRecovery is the retired walker from
-// modules/release/app/services/helperrecovery/service.go (dependencyUncertain),
+// modules/release/app/services/recovery/service.go (dependencyUncertain),
 // kept verbatim.
 func legacyRecovery(err error) bool {
 	pending := []error{err}

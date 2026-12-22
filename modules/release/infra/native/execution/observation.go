@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // ObservationConfig borrows only the existing bounded physical reader. It
@@ -15,7 +15,7 @@ import (
 // or weakened JournalAdmission is manufactured for a pre-ACK call.
 type ObservationConfig struct {
 	Request       port.HelperRequest
-	Files         helperroutes.Files
+	Files         route.Files
 	Journal       port.HelperJournalObservationReader
 	Until         time.Time
 	Reverify      func(context.Context, port.HelperRequest) error

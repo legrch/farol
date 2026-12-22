@@ -1,4 +1,4 @@
-package release
+package domain
 
 // Phase describes updater presentation, not native helper completion.
 type Phase uint8

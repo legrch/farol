@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
@@ -11,7 +12,10 @@ import (
 func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 	service := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	valid := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model"}}}}}`)
-	digest := service.Identity(valid)
+	digest, err := service.Identity(context.Background(), modelapp.IdentityQuery{Config: valid})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if digest.Status != modelapp.Ready || digest.ConfigSHA256 == "" {
 		t.Fatalf("fixture policy is not ready: %#v", digest)
 	}

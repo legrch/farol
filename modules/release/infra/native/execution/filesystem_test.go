@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	"github.com/legrch/farol/modules/release/infra/native/installmove"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/native/identity"
+	"github.com/legrch/farol/modules/release/infra/native/move"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 func TestOpaqueFailuresNeverInheritNestedRefusal(t *testing.T) {
@@ -47,7 +47,7 @@ func TestInspectedRecordFailuresRemainKnown(t *testing.T) {
 	for _, tc := range []struct {
 		cause error
 		code  string
-	}{{records.Invalid, "journal_invalid"}, {records.Oversized, "journal_invalid"}, {records.EncodingInvalid, "journal_invalid"}, {records.BindingMismatch, "journal_mismatch"}} {
+	}{{codec.Invalid, "journal_invalid"}, {codec.Oversized, "journal_invalid"}, {codec.EncodingInvalid, "journal_invalid"}, {codec.BindingMismatch, "journal_mismatch"}} {
 		f.journal.read = func(context.Context) (*port.JournalView, error) { return nil, tc.cause }
 		err := f.with(context.Background(), func(r port.HelperRecoveryRuntime) error { _, err := r.ReadPhase(context.Background()); return err })
 		var failure *port.HelperRecoveryFailure
@@ -132,7 +132,7 @@ func TestNativeExchangeReadsBackBothIdentities(t *testing.T) {
 	}))
 }
 func TestOnlyPureIdentityAndVerifierRefusalsCanBeNegative(t *testing.T) {
-	for _, e := range []error{&appidentity.Error{Code: appidentity.Canceled}, &appidentity.Error{Code: appidentity.InvalidInput}, fmt.Errorf("opaque: %w", &appidentity.Error{Code: appidentity.BuildMismatch}), errors.Join(&apptree.Error{Code: apptree.CodeDigest}, errors.New("cleanup")), &installmove.Failure{Code: "source_replaced"}} {
+	for _, e := range []error{&identity.Error{Code: identity.Canceled}, &identity.Error{Code: identity.InvalidInput}, fmt.Errorf("opaque: %w", &identity.Error{Code: identity.BuildMismatch}), errors.Join(&tree.Error{Code: tree.CodeDigest}, errors.New("cleanup")), &move.Failure{Code: "source_replaced"}} {
 		if pureIdentityRefusal(e) {
 			t.Fatal("non-policy error accepted as identity refusal")
 		}

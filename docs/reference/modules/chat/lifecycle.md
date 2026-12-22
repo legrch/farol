@@ -75,6 +75,14 @@ guard. `CreateAuthorized` captures the function port before journal admission;
 legacy unguarded admission cannot replay that binding. A late invalid callback or
 context clears an earlier positive disclosure check under the owning gate.
 
+An admitted conversation turn can fail to be queued. Its exact replay returns the
+same handle with the creator's error until an explicit queueing publishes, and
+`CHAT_LIFECYCLE_BUSY` only while the creator is still queueing it; a creator that
+gave up because another write held the owner answers
+`CHAT_LIFECYCLE_UNAVAILABLE`. An exact call that its twin overtook is a replay
+too. Replay queues nothing. After a lost journal write the owner is fenced and a replay stays
+unsettled.
+
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
 `modules/chat/desktop/turn` serves it and owns the handle registry;
@@ -84,10 +92,12 @@ The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. `chat.conversation.account.revoke` uses the same
 retained account service across all successor handles. Each admitted account
 owner has exactly one revoke attempt, kept as a marker rather than a ledger
-slot. Chat ingress keeps every claimed operation ID for the whole backend
-lifetime in a compact `fence` set with no eviction and no count cap, so a late
-or lost result can never mint replacement work and withdrawal never depends on
-spare capacity. Unknown outcomes remain consumed. A client that re-sends an ID
+slot. Once that marker is set, the in-memory withdrawal completes even if the
+caller leaves; such a caller still gets the unconfirmed answer. Chat ingress
+keeps every claimed operation ID for the whole backend lifetime in a compact
+`fence` set with no eviction and no count cap, so a late or lost result can
+never mint replacement work and withdrawal never depends on spare capacity.
+Unknown outcomes remain consumed. A client that re-sends an ID
 after a Farol restart is not deduplicated; closing that needs a durable table.
 
 `ReadConversationClient.startAuthorized` uses this effect and the existing

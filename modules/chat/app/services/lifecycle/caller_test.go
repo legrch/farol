@@ -280,7 +280,7 @@ func TestCallerBeginValidationAndInternalSeparation(t *testing.T) {
 				}
 				before = j.count()
 			case "frozen":
-				if err := s.FreezeAdmissions(context.Background()); err != nil {
+				if err := freezeOn(s, context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -625,7 +625,7 @@ func TestCallerFreezeRefusesFirstDispatchButSettlesClaimedReturn(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := s.FreezeAdmissions(context.Background()); err != nil {
+			if err := freezeOn(s, context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			before := j.count()
@@ -705,7 +705,7 @@ func TestCallerCheckDispatchIsRepeatableReadNotClaimOrFence(t *testing.T) {
 	}
 	// Positive observation does not lock the transport. Freeze can follow it;
 	// the next observation must refuse, while original settlement still works.
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	before = ownerReadProbe(t, c)
@@ -846,7 +846,7 @@ func TestCallerCheckDispatchRefusesAwaitingOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding := relayView(t, s, c).Binding
-	if _, err := s.Apply(context.Background(), c.handle, Change{Action: AwaitOwner, Binding: binding}); err != nil {
+	if _, err := applyOn(s, context.Background(), c.handle, Change{Action: AwaitOwner, Binding: binding}); err != nil {
 		t.Fatal(err)
 	}
 	before, writes := ownerReadProbe(t, c), j.count()

@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperchannels"
+	"github.com/legrch/farol/modules/release/infra/native/channel"
 	"golang.org/x/sys/unix"
 )
 
@@ -177,8 +177,8 @@ func takeClosed(f closedFiles) (port.UpdaterInput, port.UpdaterChannels, error) 
 	if result != nil {
 		return nil, nil, closeConsumed(result, consumed)
 	}
-	input, err := helperchannels.TakeRequest(f.Request)
-	channels, other := helperchannels.Take(f.ACK, f.Continuation)
+	input, err := channel.TakeRequest(f.Request)
+	channels, other := channel.Take(f.ACK, f.Continuation)
 	return input, channels, port.UpdaterJoin(false, err, other)
 }
 
@@ -205,8 +205,8 @@ func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
 	if result != nil {
 		return nil, nil, closeConsumed(result, consumed)
 	}
-	input, err := helperchannels.TakeRequest(f.Request)
-	channels, other := helperchannels.Take(f.ACK, nil)
+	input, err := channel.TakeRequest(f.Request)
+	channels, other := channel.Take(f.ACK, nil)
 	return input, channels, port.UpdaterJoin(false, err, other)
 }
 
@@ -215,7 +215,7 @@ func takeLive(f liveFiles) (port.UpdaterInput, port.UpdaterAck, error) {
 // constructors also disable owned socket linger on failure.
 func closeConsumed(result error, consumed []role) error {
 	for _, r := range consumed {
-		owner, err := helperchannels.TakeRequest(r.file)
+		owner, err := channel.TakeRequest(r.file)
 		result = port.UpdaterJoin(false, result, err)
 		if owner != nil {
 			result = port.UpdaterJoin(false, result, owner.Close())

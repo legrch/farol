@@ -609,3 +609,74 @@ func TestFacadeFollowStateUnknownReleaseDoesNotPublish(t *testing.T) {
 		t.Fatal("unknown state read retried or changed retention")
 	}
 }
+
+// refusedEnqueue queues the allowed turns, then admits one more and refuses the
+// write that queues it.
+type refusedEnqueue struct {
+	journal
+	allowed int
+}
+
+func (j *refusedEnqueue) Commit(ctx context.Context, w port.JournalWrite) (*port.JournalReceipt, error) {
+	if w.Entry.Kind == "enqueue" {
+		if j.allowed == 0 {
+			return nil, errors.New("fixture enqueue refusal")
+		}
+		j.allowed--
+	}
+	return j.journal.Commit(ctx, w)
+}
+
+func TestFacadeCreateReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
+	_, b, input := fixture(t)
+	s, err := lifecycle.New(context.Background(), port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := conversation.New(s)
+	h, err := f.Create(context.Background(), input)
+	if h == nil {
+		t.Fatal("the admitted turn lost its handle", err)
+	}
+	assertConversationFailure(t, err, "CHAT_LIFECYCLE_UNSETTLED")
+}
+
+func TestFacadeFollowReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
+	ctx := context.Background()
+	_, b, input := fixture(t)
+	s, err := lifecycle.New(ctx, port.JournalScope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: &refusedEnqueue{allowed: 1}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := conversation.New(s)
+	first, err := f.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.PrepareNext(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if err := first.Observe(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := first.Result(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
+		t.Fatal(err)
+	}
+	next := input
+	next.Binding.OperationID, next.Binding.TurnID = "next-operation", "next-turn"
+	next.Binding.TurnGeneration++
+	followed, err := f.Follow(ctx, first, next)
+	if followed == nil {
+		t.Fatal("the admitted follow-up lost its handle", err)
+	}
+	assertConversationFailure(t, err, "CHAT_LIFECYCLE_UNSETTLED")
+}

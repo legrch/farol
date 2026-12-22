@@ -29,7 +29,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		}
 		expectUnavailable(t, h)
 	}
-	c, err := s.PromoteConversation(ctx, h, i)
+	c, err := promoteOn(s, ctx, h, i)
 	if err != nil || c.handle != h || s.handles[i.Binding.OperationID] != h || j.count() != 2 || j.writes[0] != admission || len(b.prepares)+len(b.sent)+len(b.verifies) != 0 {
 		t.Fatal("promotion replaced identity/admission or performed IO", c, err)
 	}
@@ -48,12 +48,12 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	}
 	writes := j.count()
 	for n := 0; n < 2; n++ {
-		replay, err := s.PromoteConversation(ctx, h, i)
+		replay, err := promoteOn(s, ctx, h, i)
 		if err != nil || replay != c || j.count() != writes {
 			t.Fatal("duplicate promotion mutated", err)
 		}
 	}
-	prepared, err := s.PrepareNext(ctx, 100)
+	prepared, err := prepareOn(s, ctx, 100)
 	if err != nil || prepared.Lease.Identity != browserLease(turn.Reservation{Identity: identity(i.Binding)}).Identity {
 		t.Fatal(prepared, err)
 	}
@@ -80,10 +80,10 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	}
 	observeOK(t, c)
 	writes = j.count()
-	if replay, err := s.PromoteConversation(ctx, h, i); err != nil || replay != c || j.count() != writes {
+	if replay, err := promoteOn(s, ctx, h, i); err != nil || replay != c || j.count() != writes {
 		t.Fatal("completed promotion did not observe same result", err)
 	}
-	next, err := s.FollowConversation(ctx, c, followInput())
+	next, err := followOn(s, ctx, c, followInput())
 	if err != nil || next.previous != c || next.target.ConversationID != r.ProviderConversationID || next.target.PreviousReplyID != r.ProviderReplyID || next.root != c {
 		t.Fatal("follow lost conversation ownership", next, err)
 	}
@@ -110,13 +110,13 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			h := admit(t, s, "1")
 			i := input("1")
-			c, err := s.PromoteConversation(context.Background(), h, i)
+			c, err := promoteOn(s, context.Background(), h, i)
 			if err != nil {
 				t.Fatal(err)
 			}
 			writes := j.count()
 			change.apply(&i)
-			if got, err := s.PromoteConversation(context.Background(), h, i); got != nil || err == nil || j.count() != writes || h.conversation != c || len(b.sent) != 0 {
+			if got, err := promoteOn(s, context.Background(), h, i); got != nil || err == nil || j.count() != writes || h.conversation != c || len(b.sent) != 0 {
 				t.Fatal("changed intent accepted", got, err)
 			}
 		})
@@ -142,7 +142,7 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 			s, b, j, _ := conversationOwner(t)
 			h, i := admit(t, s, "1"), input("1")
 			change.apply(s, &i)
-			if c, err := s.PromoteConversation(context.Background(), h, i); c != nil || err == nil || j.count() != 1 || h.conversation != nil || len(b.prepares)+len(b.sent) != 0 {
+			if c, err := promoteOn(s, context.Background(), h, i); c != nil || err == nil || j.count() != 1 || h.conversation != nil || len(b.prepares)+len(b.sent) != 0 {
 				t.Fatal("invalid promotion mutated", c, err)
 			}
 		})
@@ -162,7 +162,7 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 				copy := *h
 				h = &copy
 			case "cancelled":
-				if _, err := s.Cancel(context.Background(), h, "cancel"); err != nil {
+				if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
 					t.Fatal(err)
 				}
 			case "queued":
@@ -173,18 +173,18 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 				running(t, s, h)
 			case "result":
 				binding := running(t, s, h)
-				if _, err := s.Finish(context.Background(), h, binding, turn.Result{ID: "completed-read", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("read result")); err != nil {
+				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "completed-read", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("read result")); err != nil {
 					t.Fatal(err)
 				}
 			case "outstanding":
 				h.unresolvedCallID = "call"
 			case "frozen":
-				if err := s.FreezeAdmissions(context.Background()); err != nil {
+				if err := freezeOn(s, context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			}
 			writes := j.count()
-			if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || err == nil || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || err == nil || j.count() != writes {
 				t.Fatal("non-bare handle promoted", c, err)
 			}
 		})
@@ -203,7 +203,7 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			} else {
 				j.fault = fault
 			}
-			if c, err := s.PromoteConversation(ctx, h, input("1")); c != nil || err == nil {
+			if c, err := promoteOn(s, ctx, h, input("1")); c != nil || err == nil {
 				t.Fatal(c, err)
 			}
 			if h.conversation != nil || h.prompt != "" || h.frames != nil || h.digest != intentDigest {
@@ -212,10 +212,10 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			expectUnavailable(t, h)
 			writes := j.count()
 			j.hook, j.fault = nil, ""
-			if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
 				t.Fatal("unknown promotion retried", c, err)
 			}
-			if err := s.WithdrawReadIntent(context.Background(), h); !errors.Is(err, Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
 				t.Fatal("unknown withdrawn", err)
 			}
 		})
@@ -228,15 +228,15 @@ func TestReadIntentCancellationFencesLatePromotion(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	j.hook = func(port.JournalWrite) { close(entered); <-release }
 	done := make(chan error, 1)
-	go func() { _, err := s.PromoteConversation(context.Background(), h, input("1")); done <- err }()
+	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered
-	if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || !errors.Is(err, Busy) {
+	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Busy) {
 		t.Fatal("pending promotion replay", err)
 	}
-	if err := s.WithdrawReadIntent(context.Background(), h); !errors.Is(err, Busy) {
+	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Busy) {
 		t.Fatal("pending withdrawal", err)
 	}
-	if _, err := s.Cancel(context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
 		t.Fatal(err)
 	}
 	close(release)
@@ -249,10 +249,10 @@ func TestReadIntentCancellationFencesLatePromotion(t *testing.T) {
 func TestReadIntentWithdrawalKnownCancelAckAndDuplicate(t *testing.T) {
 	s, b, j, retained := conversationOwner(t)
 	h := admit(t, s, "1")
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.WithdrawReadIntent(context.Background(), h); err != nil {
+	if err := withdrawOn(s, context.Background(), h); err != nil {
 		t.Fatal(err)
 	}
 	view, err := s.queue.Snapshot(identity(h.fixed))
@@ -263,7 +263,7 @@ func TestReadIntentWithdrawalKnownCancelAckAndDuplicate(t *testing.T) {
 		t.Fatal("unexpected withdrawal effect")
 	}
 	expectCurrent(t, h, false)
-	if err := s.WithdrawReadIntent(context.Background(), h); err != nil || j.count() != 3 {
+	if err := withdrawOn(s, context.Background(), h); err != nil || j.count() != 3 {
 		t.Fatal("known duplicate withdrawal mutated", err)
 	}
 }
@@ -281,7 +281,7 @@ func TestReadIntentWithdrawalRefusesOtherOwnersAndNonBareTurns(t *testing.T) {
 				copy := *h
 				h = &copy
 			case "promoted":
-				if _, err := s.PromoteConversation(context.Background(), h, input("1")); err != nil {
+				if _, err := promoteOn(s, context.Background(), h, input("1")); err != nil {
 					t.Fatal(err)
 				}
 			case "queued":
@@ -290,16 +290,16 @@ func TestReadIntentWithdrawalRefusesOtherOwnersAndNonBareTurns(t *testing.T) {
 				running(t, s, h)
 			case "completed":
 				binding := running(t, s, h)
-				if _, err := s.Finish(context.Background(), h, binding, turn.Result{ID: "read", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
+				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "read", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
 					t.Fatal(err)
 				}
 			case "cancelled":
-				if _, err := s.Cancel(context.Background(), h, h.fixed.OperationID); err != nil {
+				if _, err := cancelOn(s, context.Background(), h, h.fixed.OperationID); err != nil {
 					t.Fatal(err)
 				}
 			}
 			writes := j.count()
-			if err := s.WithdrawReadIntent(context.Background(), h); err == nil || j.count() != writes {
+			if err := withdrawOn(s, context.Background(), h); err == nil || j.count() != writes {
 				t.Fatal("withdrawal changed non-bare turn", err)
 			}
 		})
@@ -323,16 +323,16 @@ func TestReadIntentWithdrawalUnknownCancelOrAckCannotRetry(t *testing.T) {
 						}
 					}
 				}
-				if err := s.WithdrawReadIntent(ctx, h); err == nil {
+				if err := withdrawOn(s, ctx, h); err == nil {
 					t.Fatal("unknown withdrawal succeeded")
 				}
 				expectUnavailable(t, h)
 				writes := j.count()
 				j.hook, j.fault = nil, ""
-				if err := s.WithdrawReadIntent(context.Background(), h); !errors.Is(err, Unsettled) || j.count() != writes {
+				if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Unsettled) || j.count() != writes {
 					t.Fatal("unknown withdrawal retried", err)
 				}
-				if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
+				if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
 					t.Fatal("unknown withdrawal promoted", err)
 				}
 			})
@@ -353,21 +353,21 @@ func TestReadIntentWithdrawalPendingRejectsMutationReplay(t *testing.T) {
 				}
 			}
 			done := make(chan error, 1)
-			go func() { done <- s.WithdrawReadIntent(context.Background(), h) }()
+			go func() { done <- withdrawOn(s, context.Background(), h) }()
 			<-entered
 			expectUnavailable(t, h)
 			writes := j.count()
-			if err := s.WithdrawReadIntent(context.Background(), h); !errors.Is(err, Busy) || j.count() != writes {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Busy) || j.count() != writes {
 				t.Fatal("pending withdrawal replayed", err)
 			}
-			if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || !errors.Is(err, Busy) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Busy) || j.count() != writes {
 				t.Fatal("pending withdrawal promoted", err)
 			}
 			close(release)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			if err := s.WithdrawReadIntent(context.Background(), h); err != nil || j.count() != 3 {
+			if err := withdrawOn(s, context.Background(), h); err != nil || j.count() != 3 {
 				t.Fatal("known terminal replay mutated", err)
 			}
 		})
@@ -386,7 +386,7 @@ func TestReadIntentPromotionRefusesBrokenInjectedDigest(t *testing.T) {
 		s, _, j, _ := conversationOwner(t)
 		h := admit(t, s, "1")
 		s.deps.IntentDigests = digester
-		if c, err := s.PromoteConversation(context.Background(), h, input("1")); c != nil || !errors.Is(err, Invalid) || j.count() != 1 || h.conversation != nil {
+		if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Invalid) || j.count() != 1 || h.conversation != nil {
 			t.Fatal("broken digest admitted", c, err)
 		}
 	}
@@ -396,7 +396,7 @@ func TestReadIntentPromotionAcceptsExactUTF8PromptByteLimit(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	h, i := admit(t, s, "1"), input("1")
 	i.Prompt = strings.Repeat("é", PromptBytesLimit/2)
-	if c, err := s.PromoteConversation(context.Background(), h, i); err != nil || c == nil || j.count() != 2 || h.prompt != i.Prompt {
+	if c, err := promoteOn(s, context.Background(), h, i); err != nil || c == nil || j.count() != 2 || h.prompt != i.Prompt {
 		t.Fatal("exact valid byte limit refused", err)
 	}
 }
@@ -404,12 +404,12 @@ func TestReadIntentPromotionAcceptsExactUTF8PromptByteLimit(t *testing.T) {
 func TestReadIntentPromotionCannotReinterpretOrdinaryCreateAsDuplicate(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	i := input("1")
-	c, err := s.CreateConversation(context.Background(), i)
+	c, err := createOn(s, context.Background(), i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writes := j.count()
-	if got, err := s.PromoteConversation(context.Background(), c.handle, i); got != nil || !errors.Is(err, turn.Transition) || j.count() != writes || c.handle.readPromoted {
+	if got, err := promoteOn(s, context.Background(), c.handle, i); got != nil || !errors.Is(err, turn.Transition) || j.count() != writes || c.handle.readPromoted {
 		t.Fatal("ordinary Create became promotion replay", got, err)
 	}
 }
@@ -448,7 +448,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	g := &readIntentInterleaveGate{}
 	s.deps.Gate = g
 	ctx := context.Background()
-	if _, err := s.CreateConversation(ctx, input("2")); err != nil {
+	if _, err := createOn(s, ctx, input("2")); err != nil {
 		t.Fatal(err)
 	}
 	h := admit(t, s, "1")
@@ -470,7 +470,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 		g.afterUnlock = nil
 		return func() {
 			interleaved = true
-			go func() { _, err := s.PrepareNext(ctx, 100); prepareDone <- err }()
+			go func() { _, err := prepareOn(s, ctx, 100); prepareDone <- err }()
 			select {
 			case <-reserveEntered:
 				stoleWriter = true
@@ -478,7 +478,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 			}
 		}
 	}
-	err := s.WithdrawReadIntent(ctx, h)
+	err := withdrawOn(s, ctx, h)
 	close(reserveRelease)
 	if stoleWriter {
 		prepareErr = <-prepareDone
@@ -489,10 +489,10 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	if j.count() != int(cancelRevision+1) || j.writes[cancelRevision-1].Entry.Kind != "cancel" || j.writes[cancelRevision].Entry.Kind != "acknowledge" || h.ackRevision != cancelRevision+1 {
 		t.Fatal("withdrawal did not retain consecutive known cancel/ACK commits")
 	}
-	if err := s.WithdrawReadIntent(ctx, h); err != nil {
+	if err := withdrawOn(s, ctx, h); err != nil {
 		t.Fatal("known duplicate did not settle", err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal("writer not released after ACK", err)
 	}
 }
@@ -509,7 +509,7 @@ func TestReadIntentUnconfirmedPromotionNeverTakesAnotherPreparation(t *testing.T
 	s, b, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	h := admit(t, s, "1")
-	earlier, err := s.CreateConversation(ctx, input("2"))
+	earlier, err := createOn(s, ctx, input("2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,20 +518,20 @@ func TestReadIntentUnconfirmedPromotionNeverTakesAnotherPreparation(t *testing.T
 	if err != nil || j.count() != writes {
 		t.Fatal("stage wrote", err)
 	}
-	later, err := s.CreateConversation(ctx, input("3"))
+	later, err := createOn(s, ctx, input("3"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for n, own := range []*Conversation{earlier, later} {
-		prepared, err := s.PrepareNext(ctx, 100)
+		prepared, err := prepareOn(s, ctx, 100)
 		if err != nil || prepared.Lease.Identity.OperationID != own.handle.fixed.OperationID || int(prepared.Lease.SlotOrdinal) != n+1 {
 			t.Fatal("preparation taken by another turn", n, prepared, err)
 		}
-		if named, err := s.PreparedOwner(ctx, *prepared); err != nil || named != own.handle.fixed {
+		if named, err := ownerOn(s, ctx, *prepared); err != nil || named != own.handle.fixed {
 			t.Fatal(named, err)
 		}
 	}
-	if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+	if _, err := prepareOn(s, ctx, 100); !errors.Is(err, turn.NotFound) {
 		t.Fatal("an unconfirmed turn was reserved", err)
 	}
 	view, err := s.queue.Snapshot(identity(h.fixed))
@@ -560,26 +560,26 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 	changed.Prompt = "other"
 	for name, replay := range map[string]func() (*Conversation, error){
 		"changed input": func() (*Conversation, error) { return stageConversation(ctx, s, h, changed, sendPermitted) },
-		"unguarded":     func() (*Conversation, error) { return s.PromoteConversation(ctx, h, i) },
-		"second create": func() (*Conversation, error) { return s.CreateConversation(ctx, i) },
+		"unguarded":     func() (*Conversation, error) { return promoteOn(s, ctx, h, i) },
+		"second create": func() (*Conversation, error) { return createOn(s, ctx, i) },
 	} {
 		if c, err := replay(); c != nil || !errors.Is(err, turn.Conflict) {
 			t.Fatal(name, c, err)
 		}
 	}
-	if _, err := s.Admit(ctx, h.fixed, strings.Repeat("b", 64)); !errors.Is(err, turn.Conflict) {
+	if _, err := admitOn(s, ctx, h.fixed, strings.Repeat("b", 64)); !errors.Is(err, turn.Conflict) {
 		t.Fatal("second admission in its place", err)
 	}
 	for name, move := range map[string]func() error{
-		"enqueue": func() error { _, err := s.Apply(ctx, h, Change{Action: Enqueue}); return err },
+		"enqueue": func() error { _, err := applyOn(s, ctx, h, Change{Action: Enqueue}); return err },
 		"raw send": func() error {
-			_, err := s.Send(ctx, h, "other prompt", 100, "failure")
+			_, err := sendOn(s, ctx, h, "other prompt", 100, "failure")
 			return err
 		},
 		"send":            func() error { return staged.Send(ctx, 100) },
-		"raw cancel":      func() error { _, err := s.Cancel(ctx, h, "cancelled"); return err },
+		"raw cancel":      func() error { _, err := cancelOn(s, ctx, h, "cancelled"); return err },
 		"cancel":          func() error { return staged.Cancel(ctx) },
-		"withdraw":        func() error { return s.WithdrawReadIntent(ctx, h) },
+		"withdraw":        func() error { return withdrawOn(s, ctx, h) },
 		"resume":          func() error { return staged.Resume(ctx) },
 		"acknowledge":     func() error { return staged.Acknowledge(ctx, "operation-1") },
 		"events":          func() error { _, err := staged.Events(ctx, 0); return err },
@@ -603,7 +603,7 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 	if again, err := stageConversation(ctx, s, h, i, sendPermitted); err != nil || again != staged || j.count() != writes+1 {
 		t.Fatal("confirmed replay lost its handle", again, err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := staged.Send(ctx, 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt {
@@ -630,7 +630,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, Invalid) || h.staged != nil {
 		t.Fatal("unguarded stage", err)
 	}
-	created, err := s.CreateConversation(ctx, input("2"))
+	created, err := createOn(s, ctx, input("2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -665,7 +665,7 @@ func TestReadIntentConfirmRefusalsWriteNothing(t *testing.T) {
 	}{
 		"caller left": {func(*Service) {}, cancelled, Cancelled},
 		"frozen": {func(s *Service) {
-			if err := s.FreezeAdmissions(context.Background()); err != nil {
+			if err := freezeOn(s, context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}, context.Background(), Frozen},
@@ -692,7 +692,7 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx := context.Background()
 			h := admit(t, s, "1")
-			other, err := s.CreateConversation(ctx, input("2"))
+			other, err := createOn(s, ctx, input("2"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -730,7 +730,7 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 			if err := staged.Cancel(ctx); !errors.Is(err, Unsettled) || j.count() != writes {
 				t.Fatal("unknown owner answered a transition", err)
 			}
-			if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
+			if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
 				t.Fatal(err)
 			}
 		})
@@ -746,13 +746,13 @@ func TestReadIntentCreateUsesSnapshotBeforePromotionAtUnlock(t *testing.T) {
 	var promotionErr error
 	g.afterUnlock = func() func() {
 		g.afterUnlock = nil
-		return func() { promoted, promotionErr = s.PromoteConversation(context.Background(), h, i) }
+		return func() { promoted, promotionErr = promoteOn(s, context.Background(), h, i) }
 	}
-	c, err := s.CreateConversation(context.Background(), i)
+	c, err := createOn(s, context.Background(), i)
 	if !errors.Is(err, turn.Conflict) || c != nil || promotionErr != nil || promoted == nil || j.count() != 2 {
 		t.Fatal("Create read promotion fields after releasing Gate", c, err, promotionErr)
 	}
-	if duplicate, err := s.CreateConversation(context.Background(), i); err != nil || duplicate != promoted || j.count() != 2 {
+	if duplicate, err := createOn(s, context.Background(), i); err != nil || duplicate != promoted || j.count() != 2 {
 		t.Fatal("known duplicate lost coherent snapshot", err)
 	}
 }
@@ -764,10 +764,10 @@ func TestReadIntentSendValidatesPromotionSnapshotInsideStage(t *testing.T) {
 	h, i := admit(t, s, "1"), input("1")
 	var promotionErr, prepareErr error
 	g.beforeLock = func() {
-		_, promotionErr = s.PromoteConversation(context.Background(), h, i)
-		_, prepareErr = s.PrepareNext(context.Background(), 100)
+		_, promotionErr = promoteOn(s, context.Background(), h, i)
+		_, prepareErr = prepareOn(s, context.Background(), 100)
 	}
-	view, err := s.Send(context.Background(), h, "crossed prompt", 100, "failure")
+	view, err := sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
 	if promotionErr != nil || prepareErr != nil || !errors.Is(err, Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
 		t.Fatal("Send missed promotion before protected stage", view, err, promotionErr, prepareErr)
 	}
@@ -788,13 +788,13 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			promoted, promotionErr = s.PromoteConversation(context.Background(), h, i)
+			promoted, promotionErr = promoteOn(s, context.Background(), h, i)
 		}()
-		go func() { defer wg.Done(); <-start; created, createErr = s.CreateConversation(context.Background(), i) }()
+		go func() { defer wg.Done(); <-start; created, createErr = createOn(s, context.Background(), i) }()
 		go func() {
 			defer wg.Done()
 			<-start
-			_, sendErr = s.Send(context.Background(), h, "crossed prompt", 100, "failure")
+			_, sendErr = sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
 		}()
 		close(start)
 		wg.Wait()
@@ -813,7 +813,7 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
 			ctx := context.Background()
 			h := admit(t, s, "1")
-			earlier, err := s.CreateConversation(ctx, input("2"))
+			earlier, err := createOn(s, ctx, input("2"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -828,7 +828,7 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 					t.Error("asked before the queueing was written")
 				}
 				// A held gate would deadlock here.
-				if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, Busy) {
+				if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Busy) {
 					t.Error("preparation before the answer", err)
 				}
 				if err := staged.Cancel(ctx); !errors.Is(err, turn.Transition) || s.unknown {
@@ -860,12 +860,12 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 				t.Fatal("writes", j.count()-writes)
 			}
 			for _, own := range want {
-				prepared, err := s.PrepareNext(ctx, 100)
+				prepared, err := prepareOn(s, ctx, 100)
 				if err != nil || prepared.Lease.Identity.OperationID != own.handle.fixed.OperationID {
 					t.Fatal(prepared, err)
 				}
 			}
-			if _, err := s.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+			if _, err := prepareOn(s, ctx, 100); !errors.Is(err, turn.NotFound) {
 				t.Fatal("an unexpected turn was queued", err)
 			}
 		})

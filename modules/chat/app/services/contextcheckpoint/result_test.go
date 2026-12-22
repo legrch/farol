@@ -80,14 +80,14 @@ func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {
 	t.Run("missing-result", func(t *testing.T) {
 		f := compose(t, 3)
 		f.results.missing = true
-		if _, err := f.service.Prepare(context.Background(), binding(), "c", "o", policy()); err == nil {
+		if _, err := prepareOn(f.service, context.Background(), binding(), "c", "o", policy()); err == nil {
 			t.Fatal("missing original accepted")
 		}
 	})
 	t.Run("revoked-after-read", func(t *testing.T) {
 		f := compose(t, 3)
 		f.results.hook = func() { f.original.active = false }
-		if _, err := f.service.Prepare(context.Background(), binding(), "c", "o", policy()); err == nil {
+		if _, err := prepareOn(f.service, context.Background(), binding(), "c", "o", policy()); err == nil {
 			t.Fatal("late result disclosed")
 		}
 	})
@@ -95,7 +95,7 @@ func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {
 		f := compose(t, 3)
 		p := prepare(t, f)
 		f.original.snapshot.Source.Revision++
-		if _, err := f.service.Publish(context.Background(), p); err != cb.Stale || f.store.writes != 0 {
+		if _, err := publishOn(f.service, context.Background(), p); err != cb.Stale || f.store.writes != 0 {
 			t.Fatal("stale checkpoint published", err)
 		}
 	})
@@ -103,7 +103,7 @@ func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {
 		f := compose(t, 3)
 		p := prepare(t, f)
 		f.store.hook = func() { f.original.snapshot.Source.Revision++ }
-		if _, err := f.service.Publish(context.Background(), p); err != cp.PublicationUnknown {
+		if _, err := publishOn(f.service, context.Background(), p); err != cp.PublicationUnknown {
 			t.Fatal("uncertain stale write became known", err)
 		}
 	})
@@ -111,21 +111,21 @@ func TestSourceAppendRevocationAndMissingOriginalFailClosed(t *testing.T) {
 		f := compose(t, 3)
 		p := prepare(t, f)
 		f.original.active = false
-		if _, err := f.service.Window(context.Background(), p); err != cb.Stale {
+		if _, err := windowOf(f.service, context.Background(), p); err != cb.Stale {
 			t.Fatal("revoked source disclosed", err)
 		}
 		b := binding()
 		b.AccountID = "new-account"
-		if _, err := f.service.Materialize(context.Background(), p, b); err != cb.Stale {
+		if _, err := materialized(f.service, context.Background(), p, b); err != cb.Stale {
 			t.Fatal("old account request materialized", err)
 		}
 	})
 	t.Run("stale-recovery", func(t *testing.T) {
 		f := compose(t, 3)
 		p := prepare(t, f)
-		_, _ = f.service.Publish(context.Background(), p)
+		_, _ = publishOn(f.service, context.Background(), p)
 		f.original.snapshot.Source.Revision++
-		if _, err := f.service.Recover(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != cb.Stale {
+		if _, err := recoverOn(f.service, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != cb.Stale {
 			t.Fatal("stale checkpoint recovered", err)
 		}
 	})
@@ -135,7 +135,7 @@ func TestIncompleteHistoryReturnsExactUnansweredIdentity(t *testing.T) {
 	f := compose(t, 1)
 	events := f.original.snapshot.Source.Events
 	f.original.snapshot.Source.Events = append(events[:3], events[4:]...)
-	_, err := f.service.Prepare(context.Background(), binding(), "c", "o", policy())
+	_, err := prepareOn(f.service, context.Background(), binding(), "c", "o", policy())
 	var failure *cb.Failure
 	if !errors.As(err, &failure) || !errors.Is(err, cb.Incomplete) || len(failure.Unresolved) != 1 || failure.Unresolved[0].CallEventID != "event-0-1" || failure.Unresolved[0].ToolOperationID != "tool-0" || failure.Unresolved[0].Outcome != cb.Pending {
 		t.Fatal("lost incomplete operation identity", err)

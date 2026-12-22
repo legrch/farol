@@ -213,12 +213,12 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 		t.Fatal(err)
 	}
 	i := port.ConversationInput{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: port.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if _, err := s.PrepareNext(ctx, 100); err != nil {
+		if _, err := prepareOn(s, ctx, 100); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.Send(ctx, 100); err != nil {
@@ -242,7 +242,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 		if n == 0 {
 			i.Binding.OperationID, i.Binding.TurnID = "operation-2", "turn-2"
 			i.Binding.TurnGeneration++
-			c, err = s.FollowConversation(ctx, c, i)
+			c, err = followOn(s, ctx, c, i)
 			if err != nil {
 				t.Fatal(err)
 			}

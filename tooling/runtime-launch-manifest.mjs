@@ -286,7 +286,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.installed-executable-signatures",
-      "modules/release/infra/native/process/signatures.go",
+      "modules/release/infra/native/process/signature.go",
       "VerifyExecutableSignatures",
       "go.CommandContext",
       '"/usr/bin/codesign"',
@@ -310,7 +310,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.desktop-lifetime-runtime",
-      "modules/release/infra/native/desktop/darwin.go",
+      "modules/release/infra/native/desktop/lifetime_darwin.go",
       "Run",
       "go.Command",
       "runtime",
@@ -318,7 +318,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.go-process-observation",
-      "modules/release/infra/native/processprobe/native.go",
+      "modules/release/infra/native/probe/boundary.go",
       "nativeBoundary.prepare",
       "go.Command",
       '"/bin/ps"',

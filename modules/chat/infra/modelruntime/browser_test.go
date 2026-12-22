@@ -52,10 +52,11 @@ func existingOwners(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	observation := port.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
-	grant, err := owner.Approve(context.Background(), "approval", 0, observation)
+	minted, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: "approval", ExpectedRevision: 0, Observation: observation})
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant := minted.Grant
 	source := modelruntime.BrowserSource{Observation: observation}
 	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a port.AccountApproval) error {
 		source.Approval = a
@@ -238,7 +239,7 @@ func TestOriginalObservationCannotRefreshCapturedModelLifetime(t *testing.T) {
 func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	f := existingOwners(t)
 	captured := prepare(t, f)
-	if _, err := f.owner.Revoke(context.Background(), f.source.Approval.Revision); err != nil {
+	if _, err := f.owner.Revoke(context.Background(), accountapproval.RevokeCommand{ExpectedRevision: f.source.Approval.Revision}); err != nil {
 		t.Fatal(err)
 	}
 	// The detached correlation has no IO and cannot observe withdrawal itself.

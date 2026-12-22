@@ -63,7 +63,7 @@ type Service struct {
 // Bind independently parses the captured request. Composition supplies trusted
 // non-panicking/non-typed-nil ports bound to that same immutable request and the
 // existing admitted native owner. Only apply/rollback belong to this service;
-// recovery remains the existing helperrecovery application owner.
+// recovery remains the existing recovery application owner.
 func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, runtime port.HelperInstallationRuntime) (*Service, error) {
 	bad := func(code string, internal bool, cause error) (*Service, error) {
 		return nil, &Failure{Code: code, Phase: "refused", Internal: internal, Cause: cause}

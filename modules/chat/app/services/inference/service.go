@@ -96,10 +96,24 @@ func (s *Service) settle(ctx context.Context, b Binding, o Outcome) Outcome {
 	return o
 }
 
+// InferCommand is one original operation and its ordered history.
+type InferCommand struct {
+	Binding Binding
+	Input   []InputItem
+}
+
+// InferResult carries every outcome, refused and UNKNOWN included.
+type InferResult struct{ Outcome Outcome }
+
 // Infer reserves exactly the original operation before any outbound inference.
 // Lost reservation, transport or settlement never produces a second request.
 // Text is buffered until a successful terminal and final current publication.
-func (s *Service) Infer(ctx context.Context, b Binding, input []InputItem) Outcome {
+// The error is always nil: a failure is an outcome, never a reason to repeat.
+func (s *Service) Infer(ctx context.Context, cmd InferCommand) (*InferResult, error) {
+	return &InferResult{Outcome: s.infer(ctx, cmd.Binding, cmd.Input)}, nil
+}
+
+func (s *Service) infer(ctx context.Context, b Binding, input []InputItem) Outcome {
 	if s == nil || !validBinding(b) {
 		return Outcome{State: NotSent, Code: Invalid}
 	}
@@ -116,7 +130,7 @@ func (s *Service) Infer(ctx context.Context, b Binding, input []InputItem) Outco
 	defer cancel()
 	ctx = bounded
 	var last uint64
-	r := Request{Model: b.Selection.Model, Input: append([]InputItem(nil), input...), DeadlineMillis: b.DeadlineMillis}
+	r := Dispatch{Model: b.Selection.Model, Input: append([]InputItem(nil), input...), DeadlineMillis: b.DeadlineMillis}
 	if ValidateRequest(r) != nil {
 		return Outcome{State: NotSent, Code: Invalid}
 	}
@@ -134,7 +148,7 @@ func (s *Service) Infer(ctx context.Context, b Binding, input []InputItem) Outco
 	}
 	raw, err := json.Marshal(struct {
 		Binding Binding
-		Request Request
+		Request Dispatch
 	}{b, r})
 	if err != nil {
 		return Outcome{State: NotSent, Code: Invalid}

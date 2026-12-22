@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // The journal binding is the pinned operation directory beneath the update
@@ -21,10 +21,10 @@ func TestFilesBindingIsThePinnedOperationDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer operation.Close()
-	f := Files{Routes: helperroutes.Files{
+	f := Files{Routes: route.Files{
 		Operation:         operation,
-		OperationIdentity: helperroutes.Identity{Device: "1", Inode: "2"},
-		UpdateIdentity:    helperroutes.Identity{Device: "3", Inode: "4"},
+		OperationIdentity: route.Identity{Device: "1", Inode: "2"},
+		UpdateIdentity:    route.Identity{Device: "3", Inode: "4"},
 	}}
 	binding, ok := f.Binding()
 	if !ok || binding != (port.JournalDirectory{Device: "1", Inode: "2", ParentDevice: "3", ParentInode: "4"}) {
@@ -37,7 +37,7 @@ func TestFilesBindingIsThePinnedOperationDirectory(t *testing.T) {
 func TestFilesLogWritesUnderTheOperationDirectory(t *testing.T) {
 	Files{}.Log("starting", "") // Must not panic.
 	dir, operation := helperLogDirectory(t)
-	Files{Routes: helperroutes.Files{Operation: operation}}.Log("starting", "")
+	Files{Routes: route.Files{Operation: operation}}.Log("starting", "")
 	requireHelperLog(t, dir, "starting:")
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != filepath.Base("helper.log.jsonl") {
 		t.Fatal("log leaf", entries)

@@ -25,7 +25,7 @@ func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if len(in.Settings) > app.MaxSnapshotBytes {
 		return nil, &Failure{Code: app.Invalid}
 	}
-	out, err := c.service.Resolve(ctx, append([]byte(nil), in.Settings...), in.NowMillis)
+	out, err := c.service.Resolve(ctx, app.ResolveQuery{Settings: append([]byte(nil), in.Settings...), NowMillis: in.NowMillis})
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: app.Unavailable}
 	}

@@ -60,3 +60,15 @@ func TestReservationGivesNoReceiptWithoutAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+// Without a publication nothing was proven either way, so the launch intent is
+// unknown and no receipt exists.
+func TestReservationWithoutAPublicationIsUnknown(t *testing.T) {
+	for name, r := range map[string]*Reservation{"nil": nil, "zero": {}, "no publication": NewReservation(nil)} {
+		out, err := r.Reserve(context.Background(), reservationIntent())
+		var failure *Failure
+		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_RESERVATION_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
+			t.Fatal(name, out, err)
+		}
+	}
+}

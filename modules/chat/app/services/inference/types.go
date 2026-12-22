@@ -80,7 +80,8 @@ type InputItem struct {
 	Kind, Role, Content, CallID, Name, Arguments string
 }
 
-type Request struct {
+// Dispatch is the one no-tools request the transport validates and sends.
+type Dispatch struct {
 	Model ModelSelection
 	Input []InputItem
 	// DeadlineMillis is transport metadata, never a Responses body field.
@@ -120,8 +121,8 @@ type Transport interface {
 	// Preflight performs bounded, deterministic wire validation without IO,
 	// credentials, clock reads or owner reentry. It must use the same immutable
 	// request grammar as Infer. Service supplies a detached copy of Input.
-	Preflight(Request) error
-	Infer(context.Context, Credential, Request) Outcome
+	Preflight(Dispatch) error
+	Infer(context.Context, Credential, Dispatch) Outcome
 }
 
 // Authority pins the original consent/selection/lease. The complete callback is

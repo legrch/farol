@@ -34,4 +34,5 @@ only the concrete published contract. Real selected root binding, current CLI
 capability/entitlement, effective confinement, cohort/parent-death supervision,
 durable reservation/result/reconnect routing and native qualification remain
 Lead/Computer-owned. This peer advertises no Claude provider capability and does
-not widen the selected lease's original ordinary <=15s deadline.
+not widen the deadline Computer chose for the selected lease: at most 15 seconds for
+ordinary work, up to ten minutes for a root-scoped Shell, both capped by the approval.
