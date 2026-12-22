@@ -184,7 +184,7 @@ func (r *rootFixture) compose(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.binding = *binding
-	r.issuer, err = execution.New(r.journal, r.owner, r.clock, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
+	r.issuer, err = execution.New(r.journal, connector.Borrow(r.owner), r.clock, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func observe(l *execution.Lease) error {
 func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	f := newFixture(t)
 	calls := 0
-	if err := f.owner.WithCurrent(ctx, func(b *port.TaskBinding) error {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *port.TaskBinding) error {
 		calls++
 		if b != nil {
 			t.Fatal("pending positive")
@@ -245,7 +245,7 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	go func() { done <- connector.Borrow(f.owner).Publish(ctx) }()
 	<-entered
 	refused(t, connector.Borrow(f.owner).Publish(ctx))
-	if err := f.owner.WithCurrent(ctx, func(b *port.TaskBinding) error {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *port.TaskBinding) error {
 		if b != nil {
 			t.Fatal("publishing positive")
 		}
@@ -274,7 +274,7 @@ func TestPendingPublicationExactlyOnceAndSameOwnerReconnect(t *testing.T) {
 	if b.SessionID != "root-session" || b.TaskID != "root-work-scope" || b.TaskEpoch != 11 || b.TurnID != "root-correlation" {
 		t.Fatal("root correlation changed", b)
 	}
-	if err := f.owner.WithCurrent(ctx, func(b *port.TaskBinding) error { b.TurnID = "provider-turn"; return nil }); err != nil {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(b *port.TaskBinding) error { b.TurnID = "provider-turn"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if lease(t, s).Binding() != b {
@@ -712,7 +712,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 			}
 			broken.Store(true)
 			calls := 0
-			refused(t, s.WithCurrent(ctx, func(*port.TaskBinding) error { calls++; return nil }))
+			refused(t, connector.Borrow(s).WithCurrent(ctx, func(*port.TaskBinding) error { calls++; return nil }))
 			if calls > 1 {
 				t.Fatal("consumer inspected twice")
 			}
@@ -752,7 +752,7 @@ func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	sentinel := errors.New("consumer result")
-	if err := f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return sentinel }); !errors.Is(err, sentinel) {
+	if err := connector.Borrow(f.owner).WithCurrent(ctx, func(*port.TaskBinding) error { return sentinel }); !errors.Is(err, sentinel) {
 		t.Fatal("consumer error lost", err)
 	}
 	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
@@ -869,7 +869,7 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 		t.Fatal(err)
 	}
 	calls := 0
-	if err := owner.WithCurrent(ctx, func(b *port.TaskBinding) error {
+	if err := connector.Borrow(owner).WithCurrent(ctx, func(b *port.TaskBinding) error {
 		calls++
 		if b == nil || !gate.held.Load() {
 			t.Fatal("inspection outside injected gate")
@@ -1011,7 +1011,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	defer cancel()
 	f.guard.check = cancel
 	inspected := false
-	err := f.owner.WithCurrent(c, func(*port.TaskBinding) error { inspected = true; return nil })
+	err := connector.Borrow(f.owner).WithCurrent(c, func(*port.TaskBinding) error { inspected = true; return nil })
 	var failure *authority.Failure
 	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || failure.Source != "native-workspace" || inspected {
 		t.Fatal("cancelled request", inspected, err)
@@ -1022,9 +1022,9 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	}
 	// Lost host authority stays terminal, whoever asks.
 	f.guard.change(func(g *guard) { g.current = false })
-	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
 	f.guard.change(func(g *guard) { g.current = true })
-	refused(t, f.owner.WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(ctx, func(*port.TaskBinding) error { return nil }))
 }
 
 // A cancellation never hides a host lost in the same check.
@@ -1036,7 +1036,7 @@ func TestCancellationDoesNotHideALostHost(t *testing.T) {
 	c, cancel := context.WithCancel(ctx)
 	defer cancel()
 	f.guard.check = func() { cancel(); f.guard.current = false }
-	refused(t, f.owner.WithCurrent(c, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	refused(t, connector.Borrow(f.owner).WithCurrent(c, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
 	f.guard.check = nil
 	f.guard.change(func(g *guard) { g.current = true })
 	if binding, err := connector.Borrow(f.owner).Reconnect(ctx); err == nil || binding != nil {
@@ -1080,7 +1080,7 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 	inspect := func(wantBound bool) {
 		t.Helper()
 		calls := 0
-		if err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
+		if out, err := s.WithCurrent(ctx, connector.WithCurrentQuery{Inspect: func(b *port.TaskBinding) error {
 			calls++
 			if gate.TryLock() || f.guard.gate.TryLock() {
 				t.Fatal("inspected outside a gate")
@@ -1089,8 +1089,8 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 				t.Fatal("binding presence", b)
 			}
 			return nil
-		}); err != nil || calls != 1 {
-			t.Fatal(err, calls)
+		}}); err != nil || out == nil || calls != 1 {
+			t.Fatal(out, err, calls)
 		}
 		if !gate.TryLock() {
 			t.Fatal("owner gate kept")
@@ -1109,9 +1109,14 @@ func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 	f := newFixture(t)
 	publish(t, f)
-	refused(t, f.owner.WithCurrent(ctx, nil))
+	out, err := f.owner.WithCurrent(ctx, connector.WithCurrentQuery{})
+	refused(t, err)
 	var missing *connector.Service
-	refused(t, missing.WithCurrent(ctx, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
+	absent, err := missing.WithCurrent(ctx, connector.WithCurrentQuery{Inspect: func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }})
+	refused(t, err)
+	if out != nil || absent != nil {
+		t.Fatal("result beside refusal", out, absent)
+	}
 	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
 		t.Fatal("a refused call withdrew the owner", err)
 	}

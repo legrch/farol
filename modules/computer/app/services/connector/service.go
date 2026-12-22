@@ -38,8 +38,6 @@ type Service struct {
 	ownerStopConfirmed   bool
 }
 
-var _ port.CurrentExecutionAdmission = (*Service)(nil)
-
 // New is for trusted root, never a wire handler. It performs no persistence and
 // starts pending even when the journal already contains this participant. Root
 // must supply freshly minted lifetime correlations and a qualified host guard.
@@ -245,13 +243,26 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	return nil
 }
 
+// WithCurrentQuery runs Inspect over the current task correlation.
+type WithCurrentQuery struct{ Inspect func(*port.TaskBinding) error }
+
+// WithCurrentResult is empty: Inspect receives the value under the gates.
+type WithCurrentResult struct{}
+
 // WithCurrent provides an independent value under the synchronous owner gate.
 // Pending/publishing is absent; unsettled/withdrawn is unavailable. No journal,
 // filesystem, native host or provider call is made on entry. Only one workspace-parent
 // mkdir or final file publication callback may run native IO under these locks.
 // Trusted root approval renewal may also publish one prepared Store snapshot;
 // staging, durability and readback stay outside, with no owner/Store reentry.
-func (s *Service) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (s *Service) WithCurrent(ctx context.Context, q WithCurrentQuery) (*WithCurrentResult, error) {
+	if err := s.withCurrent(ctx, q.Inspect); err != nil {
+		return nil, err
+	}
+	return &WithCurrentResult{}, nil
+}
+
+func (s *Service) withCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
 	if s == nil || inspect == nil {
 		return failure()
 	}
@@ -291,7 +302,7 @@ type ReconnectResult struct{ Binding port.TaskBinding }
 // one. Each operation still admits a fixed lease through current access/owner gates.
 func (s *Service) Reconnect(ctx context.Context, _ ReconnectQuery) (*ReconnectResult, error) {
 	var result *ReconnectResult
-	err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *port.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}
@@ -319,7 +330,7 @@ type ExecutionCeilingResult struct {
 // as CurrentExecutionAdmission for every operation and final disclosure.
 func (s *Service) ExecutionCeiling(ctx context.Context, _ ExecutionCeilingQuery) (*ExecutionCeilingResult, error) {
 	var result *ExecutionCeilingResult
-	err := s.WithCurrent(ctx, func(b *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *port.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}

@@ -7,16 +7,26 @@ import "context"
 // terminal capture loop under a clock-controlled authority implementation.
 const maximumTerminalPages = 2*(MaximumOutput/WindowBytes) + 2
 
+// CaptureTerminalCommand names the later READ lifetime and the fixed physical
+// workspace observer. Neither is optional.
+type CaptureTerminalCommand struct {
+	Current   ConnectorObservationAuthority
+	Workspace ObservationWorkspace
+}
+
+// CaptureTerminalResult is the complete original result.
+type CaptureTerminalResult struct{ Terminal TerminalResult }
+
 // CaptureTerminal reads the SAME retained connector child under ONE independently
 // admitted READ lifetime. It neither publishes a result nor establishes clean
 // retirement. Root must retain this exact value through the existing repository
 // and distinguish a known publication from a lost/late acknowledgement.
 // Original execution admission/deadline, intent and native ownership never change.
-func (s *Service) CaptureTerminal(ctx context.Context, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*TerminalResult, error) {
+func (s *Service) CaptureTerminal(ctx context.Context, cmd CaptureTerminalCommand) (*CaptureTerminalResult, error) {
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	observer, err := NewConnectorObserver(s, current, workspace)
+	observer, err := NewConnectorObserver(s, cmd.Current, cmd.Workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +82,7 @@ func (s *Service) CaptureTerminal(ctx context.Context, current ConnectorObservat
 			if err != nil {
 				return nil, err
 			}
-			return &result, nil
+			return &CaptureTerminalResult{Terminal: result}, nil
 		}
 		if observed.StdoutNext == request.StdoutOffset && observed.StderrNext == request.StderrOffset {
 			return nil, s.terminalCaptureUnknown()
