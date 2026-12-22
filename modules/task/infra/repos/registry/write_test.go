@@ -40,7 +40,6 @@ var fault = errors.New("fault")
 // may refuse the step; after runs once it is done and may still report failure.
 type faulty struct {
 	folder
-	target        string
 	log           *[]string
 	before, after map[string]func(int) error
 	seen          map[string]int
@@ -123,13 +122,13 @@ func (h holder) Verify() error {
 	return nil
 }
 
-func inject(r *Repository, target string, log *[]string, before, after map[string]func(int) error) {
+func inject(r *Repository, log *[]string, before, after map[string]func(int) error) {
 	r.open = func(directory string) (folder, error) {
 		held, err := openFolder(directory)
 		if err != nil {
 			return nil, err
 		}
-		return &faulty{folder: held, target: target, log: log, before: before, after: after, seen: map[string]int{}}, nil
+		return &faulty{folder: held, log: log, before: before, after: after, seen: map[string]int{}}, nil
 	}
 }
 
@@ -331,7 +330,7 @@ func TestASaveUnderFaults(t *testing.T) {
 			if c.after != nil {
 				after = c.after(target)
 			}
-			inject(r, target, &log, before, after)
+			inject(r, &log, before, after)
 			err := r.Save(background, state(2), stored, holder{&log, func() error { return c.verify }})
 			check(t, err, c.want)
 			if c.verify != nil && !errors.Is(err, c.verify) {
@@ -365,7 +364,7 @@ func TestTheHoldIsVerifiedDirectlyBeforeTheRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log []string
-	inject(r, target, &log, nil, nil)
+	inject(r, &log, nil, nil)
 	verify := func() error {
 		temporaries, _ := filepath.Glob(filepath.Join(filepath.Dir(target), ".live-tasks.json.*.tmp"))
 		if len(temporaries) != 1 || !bytes.Equal(content(t, temporaries[0]), written(t, 2)) {
@@ -395,7 +394,7 @@ func TestASaveNeverStartedIsNotSaved(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(background)
 	var log []string
-	inject(r, target, &log, map[string]func(int) error{stepSync: func(int) error { cancel(); return nil }}, nil)
+	inject(r, &log, map[string]func(int) error{stepSync: func(int) error { cancel(); return nil }}, nil)
 	err := r.Save(cancelled, state(2), stored, nil)
 	check(t, err, notSaved)
 	if !errors.Is(err, context.Canceled) {
@@ -506,7 +505,7 @@ func TestSaveUntilKilled(t *testing.T) {
 	if when == "after" {
 		before, after = nil, die
 	}
-	inject(r, filepath.Join(directory, fileName), &log, before, after)
+	inject(r, &log, before, after)
 	t.Fatal("survived", r.Save(background, state(2), stored, holder{log: &log}))
 }
 

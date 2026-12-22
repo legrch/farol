@@ -105,20 +105,17 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 func (d directoryHandle) create(name string) (file, error) {
 	created, err := d.open(name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0o600)
 	if err != nil {
-		return nil, unreadable(err)
+		return nil, err
 	}
 	// The mask of the process must not decide the mode of the stored file.
 	if err := created.Chmod(0o600); err != nil {
-		return nil, unreadable(errors.Join(err, created.Close(), d.remove(name)))
+		return nil, errors.Join(err, created.Close(), d.remove(name))
 	}
 	return created, nil
 }
 
 func (d directoryHandle) rename(from, to string) error {
-	if err := unix.Renameat(d.descriptor(), from, d.descriptor(), to); err != nil {
-		return unreadable(err)
-	}
-	return nil
+	return unix.Renameat(d.descriptor(), from, d.descriptor(), to)
 }
 
 func (d directoryHandle) remove(name string) error { return unix.Unlinkat(d.descriptor(), name, 0) }

@@ -24,8 +24,8 @@ const (
 // ErrDirectory refuses a directory that would depend on where the process runs.
 var ErrDirectory = errors.New("live task directory is not absolute")
 
-// folder is the directory of the file, held open for one load or save. Its
-// errors match a sentinel of the repo port, or fs.ErrNotExist.
+// folder is the directory of the file, held open for one load or save. An error
+// of stat or read is fs.ErrNotExist or matches a sentinel of the repo port.
 type folder interface {
 	// stat describes a name without following it.
 	stat(name string) (entry, error)

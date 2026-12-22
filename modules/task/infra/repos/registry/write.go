@@ -99,7 +99,7 @@ func fill(held folder, created file, name string, data []byte) (entry, error) {
 		err = closed
 	}
 	if err != nil {
-		return entry{}, errors.Join(repo.ErrRegistryUnreadable, err)
+		return entry{}, err
 	}
 	return held.stat(name)
 }
