@@ -27,10 +27,10 @@ const (
 )
 
 type Selection struct {
-	Harness    string  `json:"harness"`
-	ModelAlias string  `json:"modelAlias"`
-	Model      string  `json:"model"`
-	Effort     *string `json:"effort,omitempty"`
+	Harness    string
+	ModelAlias string
+	Model      string
+	Effort     *string
 }
 
 // ResolveQuery is one configured-policy snapshot and one raw selection.
@@ -38,9 +38,9 @@ type ResolveQuery struct{ Config, Selection []byte }
 
 // ResolveResult carries every outcome in Status; Resolve itself never errors.
 type ResolveResult struct {
-	Status       Status     `json:"status"`
-	Selection    *Selection `json:"selection,omitempty"`
-	ConfigSHA256 string     `json:"configSha256,omitempty"`
+	Status       Status
+	Selection    *Selection
+	ConfigSHA256 string
 }
 
 type Service struct {
