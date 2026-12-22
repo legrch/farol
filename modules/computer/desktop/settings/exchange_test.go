@@ -410,3 +410,11 @@ func TestSettingsStoreExchangeLostAnswerFencesBeforeAnyLaterCall(t *testing.T) {
 		t.Fatalf("lost answer left the exchange open: %+v", state)
 	}
 }
+
+// The call ends at the whole millisecond its command advertises.
+func TestSettingsStoreExchangeEndsAtTheAdvertisedDeadline(t *testing.T) {
+	until, deadline := advertised(time.UnixMilli(1_700_000_000_123).Add(999 * time.Microsecond))
+	if deadline != "1700000000123" || !until.Equal(time.UnixMilli(1_700_000_000_123)) {
+		t.Fatal("the call outlives its advertised deadline", until, deadline)
+	}
+}

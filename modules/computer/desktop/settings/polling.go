@@ -74,7 +74,9 @@ func (s *Exchange) Methods() map[string]desktop.Method {
 			raw, _ := json.Marshal(wire.SettingsStoreNextResult{Command: command})
 			return &desktop.Outcome{Status: "ok", Data: raw}, nil
 		}},
-		"computer.settings.store.reply": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		// Not concurrent: the first reply to arrive spends its command, so a
+		// corrected one behind it must not overtake.
+		"computer.settings.store.reply": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if ctx.Err() != nil || r.OperationID == "" {
 				return desktop.InvalidRequest()
 			}
