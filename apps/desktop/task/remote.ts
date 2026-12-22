@@ -437,8 +437,9 @@ export function createRemoteTaskOwner(
       // An open still running is waited for, like any command.
       await enqueue(async () => undefined);
       // A run that was never given the tasks sends no change, and an open that
-      // was answered has ended its write, so nothing of it is being saved. Holding an update here would keep a build that
-      // cannot open them from being replaced.
+      // was answered has ended its write, so nothing of it is being saved.
+      // Holding an update here would keep a build that cannot open them from
+      // being replaced.
       if (!reached) return true;
       await repayAll();
       // Go answers a read after the change it was running.
