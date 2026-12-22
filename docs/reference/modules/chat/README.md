@@ -32,6 +32,55 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Route B turns
+
+A Codex host's turns on the Farol model route (Route B) are a second product
+with its own rules, kept as the pure value `turn.Route` in `domain/turn`. Nothing
+calls it yet: the TypeScript provider and runtime still decide every Route B
+turn, and `tests/fixtures/route-turn-cases.json` is the behaviour both are held
+to. Switching to it is one later change that also removes the TypeScript rules.
+
+`Route` and `Queue` do not share state because their rules are opposite:
+
+| Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |
+| ----------------------- | ----------------------------- | --------------------------------------- |
+| Capacity                | five views, the sixth waits   | eight open turns, the ninth is refused  |
+| Turn that ended unknown | keeps its view for good       | the thread's next turn runs             |
+| Cancel after a Send     | always unknown                | cancelled when the page proves the stop |
+| Who numbers a turn      | the caller's `TurnGeneration` | `Route` mints the page-turn epoch       |
+
+`Route` owns thread holds, one turn or summary per thread, the limit, the epoch,
+the one outstanding Send grant, tool calls and how a turn settles. A transition
+returns the next value and a closed answer and leaves its input unchanged. It
+holds IDs, digests and facts only; parsing, canonical JSON, digests, stream
+numbering and text comparison stay in the adapter.
+
+An admission runs `Receive`, `Admit` (the durable record's answer), `Claim`,
+`Advance` (the epoch), then `Start` or `Refuse`. A started turn takes `Grant`,
+`Report`, `Call`, `Output`, `Deliver`, `Break`, `Cancel` and `Stopped`, and ends
+with `Settle`. `End`, `Expire`, `Drain` and `Close` end the host side only: the
+slot is freed while the thread stays held until the page returns.
+
+The owner of a `Route` must:
+
+- serialize transitions and publish each next value before acting on its answer;
+- answer every new `Receipt` with `Admit` or `Abandon`, and every claimed turn
+  with `Refuse`, or `Start` and then `Settle`;
+- remove the durable record when an answer says `Release`, before the host hears
+  the end, and never otherwise;
+- call `Advance` before the first effect of the task admission that a Cancel
+  could see, and give the task registry that number;
+- ask `Grant` before every Send and `Report` what came back; a lost answer is
+  never asked again;
+- treat output that has no open response as a broken stream (`Break`);
+- refuse a continuation that arrives while a response is still open, before
+  `Output`: the value does not know about responses;
+- report a delivery only for output it accepted, and `answer` only for
+  non-empty answer text;
+- give the task registry the settled turn even when `Settle` leaves the task
+  untouched: a proven Stop already decided its lifecycle there;
+- run a timer for `Expire`.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and
