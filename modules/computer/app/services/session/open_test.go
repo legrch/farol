@@ -50,6 +50,8 @@ type openPorts struct {
 	live                                 *authority.Participant
 	renewErr                             error
 	renewed                              chan parts
+	// onRenew runs inside Renew, after it reported.
+	onRenew func(context.Context)
 }
 
 func newOpenPorts(c *calls, now time.Time) *openPorts {
@@ -151,10 +153,13 @@ func (p *openPorts) Start(lifetime context.Context, a parts, binding connector.B
 	return &openTransport{p: p, endpoint: endpoint}, p.startErr
 }
 func (p *openPorts) AttachRenewal(a parts) { p.step("attach renewal %s", a.name) }
-func (p *openPorts) Renew(_ context.Context, a parts) error {
+func (p *openPorts) Renew(ctx context.Context, a parts) error {
 	err := p.renewErr // read before the report: the test changes it after
 	p.calls.add("renew %s", a.name)
 	p.renewed <- a
+	if p.onRenew != nil {
+		p.onRenew(ctx)
+	}
 	return err
 }
 
