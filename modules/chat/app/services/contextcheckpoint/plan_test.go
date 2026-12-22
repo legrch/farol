@@ -15,7 +15,7 @@ import (
 
 func planView(t *testing.T, f *fixture, p *cp.Prepared) (*cp.PlanMaterialization, cp.PlanView) {
 	t.Helper()
-	m, err := f.service.MaterializePlan(context.Background(), p, f.original.snapshot.Source.Binding)
+	m, err := planned(f.service, context.Background(), p, f.original.snapshot.Source.Binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestPlanReceiptSeparatesSourceAccountOrderAndReservations(t *testing.T) {
 				f.original.snapshot.Source.Events[i].Sequence = uint64(i + 1)
 			}
 		}
-		p, err := f.service.Prepare(context.Background(), b, "checkpoint", "checkpoint-operation", pol)
+		p, err := prepareOn(f.service, context.Background(), b, "checkpoint", "checkpoint-operation", pol)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,16 +141,16 @@ func TestPlanProjectionNeverDropsUnsupportedHistoricalCalls(t *testing.T) {
 		}
 	}
 	p := prepare(t, f)
-	if _, err := f.service.MaterializePlan(context.Background(), p, binding()); err != cp.Invalid {
+	if _, err := planned(f.service, context.Background(), p, binding()); err != cp.Invalid {
 		t.Fatal("nonportable call was removed or rewritten", err)
 	}
 	f2 := compose(t, 40)
 	wide := cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
-	p2, err := f2.service.Prepare(context.Background(), binding(), "many-c", "many-o", wide)
+	p2, err := prepareOn(f2.service, context.Background(), binding(), "many-c", "many-o", wide)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f2.service.MaterializePlan(context.Background(), p2, binding()); err != cb.RequiredTooLarge {
+	if _, err := planned(f2.service, context.Background(), p2, binding()); err != cb.RequiredTooLarge {
 		t.Fatal("128-item cap dropped an original round", err)
 	}
 }
@@ -158,7 +158,7 @@ func TestPlanProjectionNeverDropsUnsupportedHistoricalCalls(t *testing.T) {
 func TestPlanProjectionRetainsSummaryAndRechecksBeforeExpose(t *testing.T) {
 	f := compose(t, 3)
 	p := prepare(t, f)
-	if err := f.service.AddSummary(context.Background(), p, "v1"); err != nil {
+	if err := addSummary(f.service, context.Background(), p, "v1"); err != nil {
 		t.Fatal(err)
 	}
 	m, v := planView(t, f, p)
@@ -180,10 +180,10 @@ func TestPlanReceiptBindsOmittedOriginalBytes(t *testing.T) {
 	}
 	f.original.snapshot.Source.Events[1].Text = "Different omitted original user intent."
 	f.original.snapshot.Source.Revision++
-	if _, err := f.service.MaterializePlan(context.Background(), p, binding()); err != cb.Stale {
+	if _, err := planned(f.service, context.Background(), p, binding()); err != cb.Stale {
 		t.Fatal("old source exposed after append/change", err)
 	}
-	next, err := f.service.Prepare(context.Background(), binding(), "next-checkpoint", "next-operation", policy())
+	next, err := prepareOn(f.service, context.Background(), binding(), "next-checkpoint", "next-operation", policy())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestPlanConversionKeepsReservationsInEveryDimension(t *testing.T) {
 	}
 	p := prepare(t, f)
 	_, v := planView(t, f, p)
-	legacy, err := f.service.Materialize(context.Background(), p, binding())
+	legacy, err := materialized(f.service, context.Background(), p, binding())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestPlanConversionKeepsReservationsInEveryDimension(t *testing.T) {
 				pol.Reserve.EstimatedTokens = 512
 				pol.Limit.EstimatedTokens = v.Receipt.InputUsage.EstimatedTokens + 512
 			}
-			p, err := f.service.Prepare(context.Background(), binding(), fmt.Sprintf("exact-c-%d", n), fmt.Sprintf("exact-o-%d", n), pol)
+			p, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("exact-c-%d", n), fmt.Sprintf("exact-o-%d", n), pol)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -245,14 +245,14 @@ func TestPlanConversionKeepsReservationsInEveryDimension(t *testing.T) {
 			case "tokens":
 				pol.Reserve.EstimatedTokens++
 			}
-			tight, err := f.service.Prepare(context.Background(), binding(), fmt.Sprintf("tight-c-%d", n), fmt.Sprintf("tight-o-%d", n), pol)
+			tight, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("tight-c-%d", n), fmt.Sprintf("tight-o-%d", n), pol)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.service.Materialize(context.Background(), tight, binding()); err != nil {
+			if _, err := materialized(f.service, context.Background(), tight, binding()); err != nil {
 				t.Fatal("original representation should still fit", err)
 			}
-			if _, err := f.service.MaterializePlan(context.Background(), tight, binding()); err != cb.RequiredTooLarge {
+			if _, err := planned(f.service, context.Background(), tight, binding()); err != cb.RequiredTooLarge {
 				t.Fatal("mapped representation lost reserve", err)
 			}
 		})
@@ -262,12 +262,12 @@ func TestPlanConversionKeepsReservationsInEveryDimension(t *testing.T) {
 func TestLegacyMaterializedMutationCannotChangeCheckpointOrPlan(t *testing.T) {
 	f := compose(t, 3)
 	p := prepare(t, f)
-	m, err := f.service.Materialize(context.Background(), p, binding())
+	m, err := materialized(f.service, context.Background(), p, binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := append([]byte(nil), m.JSON...)
-	r, err := f.service.Publish(context.Background(), p)
+	r, err := publishOn(f.service, context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,11 +281,11 @@ func TestLegacyMaterializedMutationCannotChangeCheckpointOrPlan(t *testing.T) {
 			*m.Body.Input[i].Output = "changed"
 		}
 	}
-	next, err := f.service.Materialize(context.Background(), p, binding())
+	next, err := materialized(f.service, context.Background(), p, binding())
 	if err != nil || !bytes.Equal(next.JSON, want) {
 		t.Fatal("raw returned materialization changed retained original", err)
 	}
-	r, err = f.service.Publish(context.Background(), p)
+	r, err = publishOn(f.service, context.Background(), p)
 	if err != nil || *r != receipt || f.store.writes != 1 {
 		t.Fatal("raw mutation changed checkpoint receipt or repeated IO", err)
 	}

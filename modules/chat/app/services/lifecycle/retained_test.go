@@ -120,7 +120,7 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	if err != nil || replayed != c || j.count() != writes {
 		t.Fatal("replay made a replacement", err)
 	}
-	prepared, err := s.PrepareNext(ctx, 100)
+	prepared, err := prepareOn(s, ctx, 100)
 	if err != nil || prepared.ConversationID != w.view.ProviderConversationID {
 		t.Fatal("saved preparation refused", err)
 	}
@@ -144,11 +144,11 @@ func TestRetainedContinuationUsesNewTurnAndOriginalGuard(t *testing.T) {
 	observeOK(t, c)
 	next := followInput()
 	next.Prompt = "Next current-lifetime turn."
-	n, err := s.FollowConversation(ctx, c, next)
+	n, err := followOn(s, ctx, c, next)
 	if err != nil {
 		t.Fatal("retained root lost Follow", err)
 	}
-	if _, err = s.PrepareNext(ctx, 100); err != nil {
+	if _, err = prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = n.Send(ctx, 100); err != nil {
@@ -254,7 +254,7 @@ func TestRetainedContinuationCannotReplaceCurrentOwnerOrRenewOldWitness(t *testi
 		if err != nil || replayed != c || j.count() != before {
 			t.Fatal("replay replaced source", err)
 		}
-		if _, err = s.PrepareNext(ctx, 100); err == nil || len(b.prepares) != 0 {
+		if _, err = prepareOn(s, ctx, 100); err == nil || len(b.prepares) != 0 {
 			t.Fatal("fresh witness renewed old operation", err)
 		}
 	})
@@ -270,7 +270,7 @@ func TestRetainedContinuationSupportsUnavailableHistoricalEffortControl(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(context.Background(), 100); err != nil {
+	if _, err = prepareOn(s, context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = c.Send(context.Background(), 100); err != nil || len(b.sent) != 1 {
@@ -360,7 +360,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 					}
 				}
 			}
-			_, err = s.PrepareNext(ctx, 100)
+			_, err = prepareOn(s, ctx, 100)
 			if where == "before-prepare" || where == "prepare-io" {
 				if err == nil || len(b.prepares) != 0 {
 					t.Fatal("prepared after withdrawal", err)
@@ -377,7 +377,7 @@ func TestRetainedContinuationWithdrawalAndTailMismatchPreventEffects(t *testing.
 				b.verifyFault = "reply"
 			}
 			if where == "freeze" {
-				if err = s.FreezeAdmissions(ctx); err != nil {
+				if err = freezeOn(s, ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -404,7 +404,7 @@ func TestRetainedContinuationWithdrawalAfterFinalGuardPreventsSend(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -474,7 +474,7 @@ func TestRetainedAuthorizationCannotSkipOrLoseCurrentCallback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = s.PrepareNext(ctx, 100); err != nil {
+			if _, err = prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			if err = c.Send(ctx, 100); err != nil {

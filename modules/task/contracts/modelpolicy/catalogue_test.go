@@ -147,11 +147,18 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 }
 func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	service := app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"})
-	before := service.Resolve([]byte(catalogueConfig), []byte(`{}`))
-	if _, err := service.Describe([]byte(catalogueConfig), "codex", []byte(catalogueReady), native.JSONDecoder{}); err != nil {
+	query := app.ResolveQuery{Config: []byte(catalogueConfig), Selection: []byte(`{}`)}
+	before, err := service.Resolve(context.Background(), query)
+	if err != nil {
 		t.Fatal(err)
 	}
-	after := service.Resolve([]byte(catalogueConfig), []byte(`{}`))
+	if _, err := app.NewCatalogue(service, native.JSONDecoder{}).Describe(context.Background(), app.DescribeQuery{Config: []byte(catalogueConfig), Harness: "codex", Catalogue: []byte(catalogueReady)}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := service.Resolve(context.Background(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, _ := json.Marshal(before)
 	b, _ := json.Marshal(after)
 	if string(a) != string(b) || after.Status != app.Ready {

@@ -18,8 +18,8 @@ func (a models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (port.Ta
 	if ctx == nil || ctx.Err() != nil || a.policy == nil {
 		return port.TaskSourceModelResolution{}, task.ErrUnavailable
 	}
-	resolved := a.policy.Resolve(raw, []byte(`{"harness":"codex"}`))
-	if ctx.Err() != nil {
+	resolved, err := a.policy.Resolve(ctx, modelapp.ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
+	if ctx.Err() != nil || err != nil {
 		return port.TaskSourceModelResolution{}, task.ErrUnavailable
 	}
 	out := port.TaskSourceModelResolution{Status: string(resolved.Status)}

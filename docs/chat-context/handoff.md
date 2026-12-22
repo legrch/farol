@@ -91,7 +91,7 @@ The exact consumer types and obligations are documented in
    operation/digest receipts and durable admission/UNKNOWN observation. Nil
    observation must prove absence; lost ACK never authorizes another write.
    Keep source originals or exact reconstruction and existing journals intact.
-3. INFERENCE: map Materialized.JSON plus its original identity sidecar into the
+3. INFERENCE: map MaterializeResult.JSON plus its original identity sidecar into the
    real client, rechecking original account/model/consent before transport.
    Estimated budgeting needs a qualified model estimator and response/tool
    reservations. No new boot/contract edit is included here.

@@ -163,3 +163,16 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 		})
 	}
 }
+
+func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
+	var absent *Known
+	if fence, published := absent.Fence(); published || fence != "" {
+		t.Fatal(fence, published)
+	}
+	if fence, published := (&Known{Publication: connector.Publication{Fence: "7"}}).Fence(); !published || fence != "7" {
+		t.Fatal(fence, published)
+	}
+	if fence, published := (&Known{}).Fence(); !published || fence != "" {
+		t.Fatal("a record without a fence is still a record", fence, published)
+	}
+}

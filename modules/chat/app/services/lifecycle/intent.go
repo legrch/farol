@@ -11,12 +11,25 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
+// PromoteConversationCommand names the bare admission to promote and its input.
+type PromoteConversationCommand struct {
+	Admission *Handle
+	Input     port.ConversationInput
+}
+
+// PromoteConversationResult is the queued conversation.
+type PromoteConversationResult struct{ Conversation *Conversation }
+
 // PromoteConversation binds conversation intent to the actual bare admission.
 // The original queue admission digest remains admission-only deduplication;
 // the promoted handle's digest is the full canonical intent used by Send.
 // No browser operation occurs here, and no replacement turn/handle is minted.
-func (s *Service) PromoteConversation(ctx context.Context, h *Handle, input port.ConversationInput) (*Conversation, error) {
-	return s.promoteConversation(ctx, h, input, nil)
+func (s *Service) PromoteConversation(ctx context.Context, cmd PromoteConversationCommand) (*PromoteConversationResult, error) {
+	c, err := s.promoteConversation(ctx, cmd.Admission, cmd.Input, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &PromoteConversationResult{Conversation: c}, nil
 }
 
 // StageConversationCommand names the bare admission to promote, its input and
@@ -238,11 +251,23 @@ func (s *Service) queueConversation(h *Handle, staged *stagedConversation) (*mut
 	return m, nil
 }
 
+// WithdrawReadIntentCommand names the bare admission to withdraw.
+type WithdrawReadIntentCommand struct{ Admission *Handle }
+
+type WithdrawReadIntentResult struct{}
+
 // WithdrawReadIntent closes only the actual bare, never-dispatched admission.
 // Known cancellation and the explicit business ACK use the same owning journal.
 // A successful exact duplicate only observes terminal state. Pending/unknown
 // writes cannot authorize a cancellation or acknowledgement retry.
-func (s *Service) WithdrawReadIntent(ctx context.Context, h *Handle) error {
+func (s *Service) WithdrawReadIntent(ctx context.Context, cmd WithdrawReadIntentCommand) (*WithdrawReadIntentResult, error) {
+	if err := s.withdrawReadIntent(ctx, cmd.Admission); err != nil {
+		return nil, err
+	}
+	return &WithdrawReadIntentResult{}, nil
+}
+
+func (s *Service) withdrawReadIntent(ctx context.Context, h *Handle) error {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return Invalid
 	}

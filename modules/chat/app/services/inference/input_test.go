@@ -10,7 +10,7 @@ import (
 
 func TestInputExactByteAndItemBoundaries(t *testing.T) {
 	fixture := newFixture(t)
-	request := inference.Request{Model: fixture.binding.Selection.Model, Input: []inference.InputItem{{Kind: "message", Role: "user"}}}
+	request := inference.Dispatch{Model: fixture.binding.Selection.Model, Input: []inference.InputItem{{Kind: "message", Role: "user"}}}
 	empty, err := json.Marshal(request.Input)
 	if err != nil {
 		t.Fatal(err)

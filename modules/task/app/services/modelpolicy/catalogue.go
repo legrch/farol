@@ -1,6 +1,7 @@
 package modelpolicy
 
 import (
+	"context"
 	"strings"
 	"unicode/utf8"
 
@@ -16,7 +17,15 @@ type CatalogueFailure struct{ Code string }
 
 func (f *CatalogueFailure) Error() string { return f.Code }
 
-type CatalogueView struct {
+// DescribeQuery is one configured-policy snapshot, the harness to project and
+// the observed catalogue bytes.
+type DescribeQuery struct {
+	Config    []byte
+	Harness   string
+	Catalogue []byte
+}
+
+type DescribeResult struct {
 	Harness     string
 	Catalogue   port.TaskRuntimeCatalogue
 	ConfigError *string
@@ -30,22 +39,34 @@ type ConfiguredModel struct {
 	EffortAvailable *bool
 }
 
+// NewCatalogue is the same policy owner joined to the runtime catalogue decoder
+// that Describe reads. A missing owner stays missing.
+func NewCatalogue(service *Service, catalogue port.TaskModelCatalogueDecoder) *Service {
+	if service == nil {
+		return nil
+	}
+	joined := *service
+	joined.catalogue = catalogue
+	return &joined
+}
+
 // Describe projects a single configured-policy and observed-catalogue snapshot.
 // Every harness in the policy is validated by the same validator as Resolve.
 // It neither resolves a selection nor activates a harness. Inputs must remain
 // unchanged during this call; outputs retain no input or decoder-owned aliases.
-func (s *Service) Describe(configJSON []byte, harness string, catalogueJSON []byte, decoder port.TaskModelCatalogueDecoder) (*CatalogueView, error) {
-	if s == nil || s.decoder == nil || decoder == nil {
+func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeResult, error) {
+	configJSON, harness, catalogueJSON := query.Config, query.Harness, query.Catalogue
+	if s == nil || s.decoder == nil || s.catalogue == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}
 	if !taskName(harness) || len(catalogueJSON) > MaxCatalogueBytes {
 		return nil, &CatalogueFailure{Code: CatalogueInvalid}
 	}
-	catalogue, err := decoder.DecodeCatalogue(append([]byte(nil), catalogueJSON...))
+	catalogue, err := s.catalogue.DecodeCatalogue(append([]byte(nil), catalogueJSON...))
 	if err != nil || !validCatalogue(catalogue) {
 		return nil, &CatalogueFailure{Code: CatalogueInvalid}
 	}
-	out := &CatalogueView{Harness: strings.Clone(harness), Catalogue: cloneCatalogue(catalogue), Configured: make([]ConfiguredModel, 0)}
+	out := &DescribeResult{Harness: strings.Clone(harness), Catalogue: cloneCatalogue(catalogue), Configured: make([]ConfiguredModel, 0)}
 	configError := CatalogueConfigUnavailable
 	out.ConfigError = &configError
 	if len(configJSON) > MaxPolicyBytes {
@@ -63,7 +84,7 @@ func (s *Service) Describe(configJSON []byte, harness string, catalogueJSON []by
 	for alias, model := range entry.Models {
 		models[strings.Clone(alias)] = port.TaskModel{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
 	}
-	order, err := decoder.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
+	order, err := s.catalogue.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
 	if err != nil || len(order) != len(models) {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}

@@ -281,7 +281,10 @@ func (r *NativeRuntime) Close() error {
 		}),
 		desktop.Owned(r.connector, (*computerConnector).Shutdown),
 		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinCollectors),
-		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error { return s.FreezeAdmissions(context.Background()) }),
+		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error {
+			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
+			return err
+		}),
 		desktop.Owned(r.results, (*results.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
 		desktop.Owned(r.store, (*accessrepo.Store).Close),
@@ -320,7 +323,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if err := r.mutations.freezeForRetirement(); err != nil {
 		return nil, err
 	}
-	if err := r.chat.FreezeAdmissions(ctx); err != nil {
+	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		return nil, err
 	}
 	origin, err := r.chat.Retire(ctx)

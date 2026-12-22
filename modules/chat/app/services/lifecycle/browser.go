@@ -9,10 +9,16 @@ import (
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
 )
 
+// PrepareNextCommand bounds the one preparation of the next eligible route.
+type PrepareNextCommand struct{ DeadlineMillis uint64 }
+
+type PrepareNextResult struct{ Binding port.BrowserBinding }
+
 // PrepareNext reserves only the queue's next eligible route. Ordinal is never
 // used as a route lookup. The journal records the exact lease before one Prepare;
 // positive admission stays withdrawn until exact document settlement is committed.
-func (s *Service) PrepareNext(ctx context.Context, deadlineMillis uint64) (*port.BrowserBinding, error) {
+func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*PrepareNextResult, error) {
+	deadlineMillis := cmd.DeadlineMillis
 	if s == nil || ctx == nil || deadlineMillis == 0 {
 		return nil, Invalid
 	}
@@ -88,14 +94,26 @@ func (s *Service) PrepareNext(ctx context.Context, deadlineMillis uint64) (*port
 	if err != nil {
 		return nil, err
 	}
-	return &binding, nil
+	return &PrepareNextResult{Binding: binding}, nil
 }
+
+// SendCommand is the transient prompt of one admitted turn and the result ID a
+// known not-sent failure takes.
+type SendCommand struct {
+	Admission       *Handle
+	Prompt          string
+	DeadlineMillis  uint64
+	FailureResultID string
+}
+
+type SendResult struct{ Turn turn.Snapshot }
 
 // Send durably records one exact intent, then calls Desktop once with transient
 // prompt bytes. It never replays. Submitted is not provider acceptance; Accept
 // remains a separately correlated observation. Errors, lost/mismatched replies
 // and unknown outcomes commit sticky Unknown when possible, never another Send.
-func (s *Service) Send(ctx context.Context, h *Handle, prompt string, deadlineMillis uint64, failureResultID string) (*turn.Snapshot, error) {
+func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
+	h, prompt, deadlineMillis, failureResultID := cmd.Admission, cmd.Prompt, cmd.DeadlineMillis, cmd.FailureResultID
 	if s == nil || prompt == "" || !utf8.ValidString(prompt) || deadlineMillis == 0 || !opaque.Valid(failureResultID) {
 		return nil, Invalid
 	}
@@ -224,8 +242,7 @@ func (s *Service) Send(ctx context.Context, h *Handle, prompt string, deadlineMi
 	if err != nil {
 		return nil, err
 	}
-	view := m.entry.After
-	return &view, nil
+	return &SendResult{Turn: m.entry.After}, nil
 }
 
 func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {
@@ -270,24 +287,30 @@ func sameConversationOwner(a, b port.TurnBinding) bool {
 	return a.ProfileID == b.ProfileID && a.BackendGeneration == b.BackendGeneration && a.OwnerID == b.OwnerID && a.SessionID == b.SessionID && a.TaskID == b.TaskID && a.TaskEpoch == b.TaskEpoch && a.ParticipantID == b.ParticipantID
 }
 
+// PreparedOwnerQuery names the prepared browser route being asked about.
+type PreparedOwnerQuery struct{ Binding port.BrowserBinding }
+
+type PreparedOwnerResult struct{ Binding port.TurnBinding }
+
 // PreparedOwner returns only the exact current reservation's fixed caller
 // binding. The browser's DOM identity can never mint TaskEpoch/ParticipantID.
-func (s *Service) PreparedOwner(ctx context.Context, binding port.BrowserBinding) (port.TurnBinding, error) {
+func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (*PreparedOwnerResult, error) {
+	binding := query.Binding
 	if s == nil || ctx == nil {
-		return port.TurnBinding{}, Invalid
+		return nil, Invalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if err := s.settlementAvailable(ctx); err != nil {
-		return port.TurnBinding{}, err
+		return nil, err
 	}
 	h := s.handles[binding.Lease.Identity.OperationID]
 	if h == nil {
-		return port.TurnBinding{}, Mismatch
+		return nil, Mismatch
 	}
 	view, err := s.queue.Snapshot(identity(h.fixed))
 	if err != nil || h.closed || !view.Bound || browserBinding(view.Binding) != binding {
-		return port.TurnBinding{}, Mismatch
+		return nil, Mismatch
 	}
-	return h.fixed, nil
+	return &PreparedOwnerResult{Binding: h.fixed}, nil
 }

@@ -132,7 +132,7 @@ func Prepare(ctx context.Context, c Capture, digester inference.Digester) (*Prep
 	if err != nil || hash != r.InputHash {
 		return nil, inference.Invalid
 	}
-	request := inference.Request{Model: b.Selection.Model, Input: input, DeadlineMillis: b.DeadlineMillis}
+	request := inference.Dispatch{Model: b.Selection.Model, Input: input, DeadlineMillis: b.DeadlineMillis}
 	provider, err := planresponses.New(nil).PrepareRequest(request)
 	if err != nil || !bytes.Equal(provider, view.ProviderJSON) || r.Usage.Bytes != len(provider) || r.Usage.CodePoints != utf8.RuneCount(provider) {
 		return nil, inference.Invalid

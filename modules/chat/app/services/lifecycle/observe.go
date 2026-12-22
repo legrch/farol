@@ -107,12 +107,12 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			if before.Binding.Document.EffectiveProviderState() == turn.ProviderHome {
 				view, err = s.acceptProvider(internal, h, before.Binding, event.ProviderConversationID)
 			} else {
-				view, err = s.Apply(internal, h, Change{Action: Accept, Binding: before.Binding})
+				view, err = s.transition(internal, h, Change{Action: Accept, Binding: before.Binding})
 			}
 		}
 	case port.AnswerDelta:
 		if !duplicate {
-			view, err = s.Apply(internal, h, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
+			view, err = s.transition(internal, h, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
 		}
 	case port.Completed:
 		if !duplicate {
@@ -125,9 +125,9 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		}
 		view, err = s.finish(internal, h, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
 	case port.AwaitingOwner:
-		view, err = s.Apply(internal, h, Change{Action: AwaitOwner, Binding: before.Binding})
+		view, err = s.transition(internal, h, Change{Action: AwaitOwner, Binding: before.Binding})
 	case port.Quiescent:
-		view, err = s.Apply(internal, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}})
+		view, err = s.transition(internal, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}})
 	}
 	if err != nil {
 		return s.observationFailure(h)

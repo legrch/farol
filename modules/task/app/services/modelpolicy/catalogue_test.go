@@ -1,6 +1,7 @@
 package modelpolicy
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -37,6 +38,9 @@ func (d catalogueDecoderStub) ModelOrder(raw []byte, _ string) ([]string, error)
 	}
 	return d.order, d.orderErr
 }
+func described(s *Service, config []byte, harness string, catalogue []byte, decoder port.TaskModelCatalogueDecoder) (*DescribeResult, error) {
+	return NewCatalogue(s, decoder).Describe(context.Background(), DescribeQuery{Config: config, Harness: harness, Catalogue: catalogue})
+}
 func catalogueFixture() (*port.TaskModelPolicy, *catalogueDecoderStub) {
 	effort := "high"
 	policy := &port.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]port.TaskModelHarness{"codex": {DefaultModel: "alias", Models: map[string]port.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
@@ -48,7 +52,7 @@ func TestCatalogueDefensiveCopies(t *testing.T) {
 	policy, decoder := catalogueFixture()
 	service := New(cataloguePolicyStub{policy}, nil, nil)
 	config, raw := []byte("config"), []byte("catalogue")
-	out, err := service.Describe(config, "codex", raw, decoder)
+	out, err := described(service, config, "codex", raw, decoder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,43 +77,43 @@ func TestCatalogueRejectsInvalidAdapterOrder(t *testing.T) {
 	for _, order := range [][]string{nil, {}, {"other"}, {"alias", "alias"}} {
 		policy, decoder := catalogueFixture()
 		decoder.order = order
-		if out, err := New(cataloguePolicyStub{policy}, nil, nil).Describe(nil, "codex", nil, decoder); out != nil || err == nil || err.Error() != CatalogueUnavailable {
+		if out, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); out != nil || err == nil || err.Error() != CatalogueUnavailable {
 			t.Fatalf("order %v: %v %v", order, out, err)
 		}
 	}
 	policy, decoder := catalogueFixture()
 	decoder.orderErr = errors.New("adapter")
-	if _, err := New(cataloguePolicyStub{policy}, nil, nil).Describe(nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+	if _, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatalf("adapter error %v", err)
 	}
 	// Same cardinality still requires complete, unique membership.
 	policy.Harnesses["codex"].Models["second"] = port.TaskModel{Model: "runtime"}
 	decoder.orderErr = nil
 	decoder.order = []string{"alias", "alias"}
-	if _, err := New(cataloguePolicyStub{policy}, nil, nil).Describe(nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+	if _, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatal("duplicate accepted")
 	}
 }
 func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 	policy, decoder := catalogueFixture()
 	for _, service := range []*Service{nil, New(nil, nil, nil)} {
-		if _, err := service.Describe(nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
 			t.Fatalf("nil service %v", err)
 		}
 	}
 	service := New(cataloguePolicyStub{policy}, nil, nil)
-	if _, err := service.Describe(nil, "codex", nil, nil); err == nil || err.Error() != CatalogueUnavailable {
+	if _, err := described(service, nil, "codex", nil, nil); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatalf("nil decoder %v", err)
 	}
 	for _, harness := range []string{"", "Bad", "has space"} {
-		if _, err := service.Describe(nil, harness, nil, decoder); err == nil || err.Error() != CatalogueInvalid {
+		if _, err := described(service, nil, harness, nil, decoder); err == nil || err.Error() != CatalogueInvalid {
 			t.Fatalf("harness %q: %v", harness, err)
 		}
 	}
 	invalid := []port.TaskRuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
 	for _, observed := range invalid {
 		decoder.catalogue = observed
-		if _, err := service.Describe(nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueInvalid {
+		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueInvalid {
 			t.Fatalf("catalogue %+v: %v", observed, err)
 		}
 	}
@@ -127,7 +131,7 @@ func (d mutatingCatalogueDecoder) ModelOrder(raw []byte, harness string) ([]stri
 }
 func TestCatalogueSnapshotsBeforeNextAdapterCall(t *testing.T) {
 	policy, decoder := catalogueFixture()
-	out, err := New(cataloguePolicyStub{policy}, nil, nil).Describe(nil, "codex", nil, mutatingCatalogueDecoder{decoder, policy})
+	out, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, mutatingCatalogueDecoder{decoder, policy})
 	if err != nil {
 		t.Fatal(err)
 	}

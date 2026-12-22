@@ -50,7 +50,7 @@ func New(client *http.Client) *Client {
 // Preflight shares the actual builder, including strict JSON and final wire
 // size checks. It depends only on request values and performs no provider or
 // credential work. Infer retains the same validation as a defensive boundary.
-func (c *Client) Preflight(request inference.Request) error {
+func (c *Client) Preflight(request inference.Dispatch) error {
 	_, err := c.PrepareRequest(request)
 	return err
 }
@@ -58,7 +58,7 @@ func (c *Client) Preflight(request inference.Request) error {
 // PrepareRequest returns the exact bounded wire bytes used by Infer. Composition
 // owners can compare original context receipts before journal or credential IO.
 // It performs no IO and returns no authority or credential material.
-func (c *Client) PrepareRequest(request inference.Request) ([]byte, error) {
+func (c *Client) PrepareRequest(request inference.Dispatch) ([]byte, error) {
 	if c == nil {
 		return nil, inference.Invalid
 	}
@@ -69,7 +69,7 @@ func (c *Client) PrepareRequest(request inference.Request) ([]byte, error) {
 	return append([]byte(nil), raw...), nil
 }
 
-func (c *Client) Infer(ctx context.Context, credential inference.Credential, request inference.Request) inference.Outcome {
+func (c *Client) Infer(ctx context.Context, credential inference.Credential, request inference.Dispatch) inference.Outcome {
 	if ctx == nil || c == nil {
 		return refused(inference.Invalid)
 	}
@@ -183,7 +183,7 @@ func identifier(value string) bool {
 	return true
 }
 
-func requestBody(request inference.Request) ([]byte, bool) {
+func requestBody(request inference.Dispatch) ([]byte, bool) {
 	if inference.ValidateRequest(request) != nil {
 		return nil, false
 	}

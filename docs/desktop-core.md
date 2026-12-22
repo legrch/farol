@@ -645,9 +645,9 @@ supplied host qualifier and does not create an execution lease. The first
 selection is one-shot; subsequent observation reuses the same Host and original
 lease. Missing qualification stays unavailable, and an unknown selection, process
 start or cleanup cannot select a replacement process. When trusted composition
-omits a reservation port, Root maps the exact Computer process intent into the
-Task process peer of the same selected route, which publishes it through the
-durable reservation contract. The original operation,
+omits a reservation port, Computer's `infra/peer/reservation` maps the exact
+process intent onto Task's durable reservation contract of the same selected
+route, which publishes it. The original operation,
 full admission binding, prepared command seal and representable absolute deadline
 must match. A known fresh publication returns `Reserved`; retained state or a
 repeat returns `Existing`, which never permits another spawn. Lost publication

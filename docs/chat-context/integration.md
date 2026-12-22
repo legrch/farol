@@ -30,7 +30,7 @@ completed answer publications and takes original prompt/tool events from
 lease, account/model selection and exact immutable revision after every read.
 
 Call `Prepare` with owner-issued checkpoint/operation IDs and an explicit policy,
-then `Materialize` with the same binding. Preserve `Materialized.Window.Source`,
+then `Materialize` with the same binding. Preserve `MaterializeResult.Window.Source`,
 original event IDs and `Unresolved` beside the wire JSON. Tool outputs are encoded
 as quoted JSON data containing source outcome, original turn, tool operation and
 result event IDs plus exact original text. Their prose cannot turn UNKNOWN into
@@ -47,7 +47,7 @@ receipt for the pinned flat INFERENCE input and HTTP envelope. See
 [plan-compatibility.md](plan-compatibility.md) for actual fixture readback,
 canonical hashes, reservation tests and precise consumer-side identity limits.
 C7 has fixture consumption; shipping boot/store/authority integration remains
-open. Original Materialized.JSON and the pinned application InputHash are
+open. Original MaterializeResult.JSON and the pinned application InputHash are
 different representations and must not be substituted for one another.
 
 ## Exact shared-change requests
@@ -71,7 +71,7 @@ different representations and must not be substituted for one another.
    A nil observation must prove the original operation absent, including durable
    admission and UNKNOWN bookkeeping; an inconclusive observation is an error,
    never permission to redispatch. Restart preparation observes before admission.
-3. INFERENCE should consume `Materialized.JSON` and its identity sidecar through
+3. INFERENCE should consume `MaterializeResult.JSON` and its identity sidecar through
    an owner-controlled mapped seam, verifying the complete selected binding and
    original consent immediately before send. No cross-service import, published
    contract or boot edit is included in this branch.

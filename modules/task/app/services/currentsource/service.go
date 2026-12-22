@@ -15,11 +15,19 @@ type Service struct {
 func New(decoder port.TaskCurrentSettingsDecoder, resolver port.TaskSourceModelResolver) *Service {
 	return &Service{decoder: decoder, resolver: resolver}
 }
-func fail(code string) (*Result, error) { return nil, &Failure{Code: code} }
+
+// ResolveQuery is one immutable saved snapshot and the caller's sampled clock.
+type ResolveQuery struct {
+	Settings  []byte
+	NowMillis int64
+}
+
+func fail(code string) (*ResolveResult, error) { return nil, &Failure{Code: code} }
 
 // Resolve consumes one immutable caller snapshot and explicit sampled clock.
 // Saved metadata is not a physical recheck, publication or Task admission.
-func (s *Service) Resolve(ctx context.Context, raw []byte, nowMillis int64) (*Result, error) {
+func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResult, error) {
+	raw, nowMillis := query.Settings, query.NowMillis
 	if s == nil || s.decoder == nil || s.resolver == nil || ctx == nil || ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -34,14 +42,14 @@ func (s *Service) Resolve(ctx context.Context, raw []byte, nowMillis int64) (*Re
 		return fail(Invalid)
 	}
 	if facts.Status == "settings-invalid" {
-		return &Result{Status: Absent}, nil
+		return &ResolveResult{Status: Absent}, nil
 	}
 	if facts.Status != "parsed" {
 		return fail(Invalid)
 	}
 	r, h := facts.NativeHosts.Route, facts.NativeHosts.Host
 	if r == nil || h == nil || text(r["harness"]) != "codex" {
-		return &Result{Status: Absent}, nil
+		return &ResolveResult{Status: Absent}, nil
 	}
 	if ctx.Err() != nil {
 		return fail(Unavailable)
@@ -55,7 +63,7 @@ func (s *Service) Resolve(ctx context.Context, raw []byte, nowMillis int64) (*Re
 		if resolution.Selection != nil {
 			return fail(Unavailable)
 		}
-		return &Result{Status: Absent}, nil
+		return &ResolveResult{Status: Absent}, nil
 	case "ready":
 		if !validModel(resolution.Selection) {
 			return fail(Unavailable)
@@ -68,9 +76,9 @@ func (s *Service) Resolve(ctx context.Context, raw []byte, nowMillis int64) (*Re
 		return fail(Unavailable)
 	}
 	if source == nil {
-		return &Result{Status: Absent}, nil
+		return &ResolveResult{Status: Absent}, nil
 	}
-	result := &Result{Status: Available, Source: source}
+	result := &ResolveResult{Status: Available, Source: source}
 	if facts.Setup.Reachable == "reachable" && !facts.Setup.OutcomeUnknown {
 		thread, turn := text(r["observeThreadId"]), text(r["observeTurnId"])
 		if thread != "" && turn != "" {

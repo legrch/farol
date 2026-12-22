@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"strings"
 	"testing"
@@ -223,7 +224,7 @@ func TestChatCallerWireFreezeBlocksDispatchButAllowsOriginalReturn(t *testing.T)
 			if claimed {
 				taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
 			}
-			if err := f.service.FreezeAdmissions(context.Background()); err != nil {
+			if _, err := f.service.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 				t.Fatal(err)
 			}
 			if !claimed {

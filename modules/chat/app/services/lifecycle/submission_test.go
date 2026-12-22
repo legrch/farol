@@ -46,7 +46,7 @@ func submissionRead(t *testing.T, c *Conversation, want SubmissionState) {
 
 func TestSubmissionNotDispatchedIsObservationNotWithdrawal(t *testing.T) {
 	s, b, j, _ := conversationOwner(t)
-	c, err := s.CreateConversation(context.Background(), input("1"))
+	c, err := createOn(s, context.Background(), input("1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestSubmissionNotDispatchedIsObservationNotWithdrawal(t *testing.T) {
 	if j.count() != writes || len(b.sent) != 0 {
 		t.Fatal("queued read dispatched")
 	}
-	if _, err := s.PrepareNext(context.Background(), 100); err != nil {
+	if _, err := prepareOn(s, context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
 	writes = j.count()
@@ -89,7 +89,7 @@ func TestSubmissionReadNeverInvokesPortsOrRepairsCounters(t *testing.T) {
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
-			c, err := s.CreateConversation(context.Background(), input("1"))
+			c, err := createOn(s, context.Background(), input("1"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +146,7 @@ func TestSubmissionLostReplyNotSentAndKnownCancellation(t *testing.T) {
 	for _, kind := range []string{"lost-send", "known-not-sent", "cancel-before", "cancel-after", "lost-prepare-journal"} {
 		t.Run(kind, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
-			c, err := s.CreateConversation(context.Background(), input("1"))
+			c, err := createOn(s, context.Background(), input("1"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +154,7 @@ func TestSubmissionLostReplyNotSentAndKnownCancellation(t *testing.T) {
 			switch kind {
 			case "lost-prepare-journal":
 				j.fault = "nil"
-				if _, err := s.PrepareNext(context.Background(), 100); err == nil {
+				if _, err := prepareOn(s, context.Background(), 100); err == nil {
 					t.Fatal("lost journal reply treated as known")
 				}
 			case "cancel-before":
@@ -163,7 +163,7 @@ func TestSubmissionLostReplyNotSentAndKnownCancellation(t *testing.T) {
 				}
 				want = SubmissionNotDispatched
 			default:
-				if _, err := s.PrepareNext(context.Background(), 100); err != nil {
+				if _, err := prepareOn(s, context.Background(), 100); err != nil {
 					t.Fatal(err)
 				}
 				if kind == "lost-send" {
@@ -203,7 +203,7 @@ func TestSubmissionRejectsForgedAndWithdrawnContexts(t *testing.T) {
 	for _, kind := range []string{"nil-conversation", "empty-conversation", "nil-context", "cancelled-context", "owner-registry", "conversation-owner"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, _ := conversationOwner(t)
-			c, err := s.CreateConversation(context.Background(), input("1"))
+			c, err := createOn(s, context.Background(), input("1"))
 			if err != nil {
 				t.Fatal(err)
 			}

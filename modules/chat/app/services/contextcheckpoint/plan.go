@@ -72,13 +72,22 @@ func (s *Service) planMeasure(raw []byte) (contextbudget.Metrics, error) {
 	return contextbudget.Metrics{Bytes: len(raw), CodePoints: utf8.RuneCount(raw), EstimatedTokens: n}, nil
 }
 
+// MaterializePlanQuery names one retained plan and the binding it must match.
+type MaterializePlanQuery struct {
+	Prepared *Prepared
+	Binding  contextbudget.Binding
+}
+
+type MaterializePlanResult struct{ Plan *PlanMaterialization }
+
 // MaterializePlan projects the actual original materialization into the pinned
 // flat no-tools input and exact stream/reasoning envelope. It does no provider
 // IO, storage or consent mapping. Original instructions map to developer;
 // untrusted summaries keep their user-data role. Historical calls/results are
 // never removed to make a no-tools request succeed.
-func (s *Service) MaterializePlan(ctx context.Context, p *Prepared, b contextbudget.Binding) (*PlanMaterialization, error) {
-	m, err := s.Materialize(ctx, p, b)
+func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuery) (*MaterializePlanResult, error) {
+	p, b := query.Prepared, query.Binding
+	m, err := s.Materialize(ctx, MaterializeQuery{Prepared: p, Binding: b})
 	if err != nil {
 		return nil, err
 	}
@@ -183,5 +192,5 @@ func (s *Service) MaterializePlan(ctx context.Context, p *Prepared, b contextbud
 	if s.deps.Source.Check(ctx, r.Source) != nil || ctx.Err() != nil {
 		return nil, contextbudget.Stale
 	}
-	return &PlanMaterialization{owner: s, items: items, input: input, provider: provider, window: cloneWindow(m.Window), receipt: r}, nil
+	return &MaterializePlanResult{Plan: &PlanMaterialization{owner: s, items: items, input: input, provider: provider, window: cloneWindow(m.Window), receipt: r}}, nil
 }

@@ -121,13 +121,13 @@ func (p *credentialTestPolicy) withdraw()                 { p.mu.Lock(); p.denie
 type credentialTestProvider struct {
 	mu      sync.Mutex
 	calls   int
-	request RefreshRequest
-	fn      func(context.Context, RefreshRequest) (*RefreshResult, error)
+	request RefreshInput
+	fn      func(context.Context, RefreshInput) (*RefreshResult, error)
 	gate    *credentialTestGate
 	t       *testing.T
 }
 
-func (p *credentialTestProvider) Refresh(ctx context.Context, r RefreshRequest) (*RefreshResult, error) {
+func (p *credentialTestProvider) Refresh(ctx context.Context, r RefreshInput) (*RefreshResult, error) {
 	if p.gate != nil {
 		if !p.gate.TryLock() {
 			p.t.Error("provider IO under credential Gate")
@@ -153,7 +153,7 @@ func credentialFixture(t *testing.T) (*CredentialManager, *credentialTestStore, 
 		State: CredentialReady, AccessToken: "synthetic-access-old", RefreshToken: "synthetic-refresh-old", ExpiresAtMillis: 10, Generation: 2,
 		RequestedScopes: []string{ResourceInvokeScope, DirectTokensScope}, GrantedScopes: []string{ResourceInvokeScope, DirectTokensScope},
 	}}
-	provider := &credentialTestProvider{t: t, gate: g, fn: func(ctx context.Context, request RefreshRequest) (*RefreshResult, error) {
+	provider := &credentialTestProvider{t: t, gate: g, fn: func(ctx context.Context, request RefreshInput) (*RefreshResult, error) {
 		if got := store.snapshot(); got.State != CredentialRefreshing || got.Revision != 4 {
 			t.Error("refresh occurred without known atomic reservation")
 		}
@@ -378,7 +378,7 @@ func TestCredentialManagerOneRefreshConcurrentAndRestartFence(t *testing.T) {
 	m, store, provider, _, s := credentialFixture(t)
 	started, release := make(chan struct{}), make(chan struct{})
 	base := provider.fn
-	provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+	provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 		close(started)
 		<-release
 		return base(ctx, req)
@@ -408,7 +408,7 @@ func TestCredentialManagerLostRotationAndMalformedResultsNeverRetry(t *testing.T
 		t.Run(kind, func(t *testing.T) {
 			m, store, provider, _, s := credentialFixture(t)
 			base := provider.fn
-			provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+			provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 				r, _ := base(ctx, req)
 				switch kind {
 				case "lost-response":
@@ -504,7 +504,7 @@ func TestCredentialManagerZeroAndRollbackClock(t *testing.T) {
 				m.clock = credentialTestClock(19)
 			case "rollback-after-io":
 				base := provider.fn
-				provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+				provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 					r, err := base(ctx, req)
 					m.clock = credentialTestClock(19)
 					return r, err
@@ -571,7 +571,7 @@ func TestCredentialManagerRevokeBeforeAndDuringRefresh(t *testing.T) {
 			m, store, provider, _, s := credentialFixture(t)
 			if during {
 				base := provider.fn
-				provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+				provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 					r, err := base(ctx, req)
 					if revokeErr := m.Revoke(ctx, s); revokeErr != nil {
 						t.Fatal(revokeErr)
@@ -621,7 +621,7 @@ func TestCredentialManagerSelectionSwitchBeforeAndDuringRefresh(t *testing.T) {
 			}
 			if during {
 				base := provider.fn
-				provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+				provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 					r, err := base(ctx, req)
 					switchAccount()
 					return r, err
@@ -649,7 +649,7 @@ func TestCredentialManagerPolicyWithdrawalAndCancellationAfterIO(t *testing.T) {
 			ctx, cancelContext := context.WithCancel(context.Background())
 			defer cancelContext()
 			base := provider.fn
-			provider.fn = func(ctx context.Context, req RefreshRequest) (*RefreshResult, error) {
+			provider.fn = func(ctx context.Context, req RefreshInput) (*RefreshResult, error) {
 				r, err := base(ctx, req)
 				if cancel {
 					cancelContext()

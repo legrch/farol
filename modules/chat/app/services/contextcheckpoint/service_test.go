@@ -61,14 +61,14 @@ func source(rounds int) cb.Source {
 
 type store struct {
 	writes, observations int
-	saved                *cp.PublishRequest
+	saved                *cp.Intent
 	fault                string
 	hook                 func()
 	calls                []string
 	receipt              *cp.Publication
 }
 
-func (s *store) Publish(_ context.Context, q cp.PublishRequest) (*cp.Publication, error) {
+func (s *store) Publish(_ context.Context, q cp.Intent) (*cp.Publication, error) {
 	s.writes++
 	s.calls = append(s.calls, q.Checkpoint.OperationID)
 	if s.fault == "before-write" {
@@ -78,7 +78,7 @@ func (s *store) Publish(_ context.Context, q cp.PublishRequest) (*cp.Publication
 		return nil, cp.PublishRefused
 	}
 	raw, _ := json.Marshal(q)
-	var independent cp.PublishRequest
+	var independent cp.Intent
 	_ = json.Unmarshal(raw, &independent)
 	s.saved = &independent
 	if s.hook != nil {
@@ -98,7 +98,7 @@ func (s *store) Publish(_ context.Context, q cp.PublishRequest) (*cp.Publication
 	return p, nil
 }
 
-func (s *store) Observe(_ context.Context, id, op string) (*cp.PublishRequest, error) {
+func (s *store) Observe(_ context.Context, id, op string) (*cp.Intent, error) {
 	s.observations++
 	if s.saved == nil {
 		if s.writes > 0 {
@@ -112,11 +112,11 @@ func (s *store) Observe(_ context.Context, id, op string) (*cp.PublishRequest, e
 type summary struct {
 	calls int
 	hook  func()
-	value func(cp.SummaryRequest) *cb.Summary
+	value func(cp.SummaryInput) *cb.Summary
 	fail  bool
 }
 
-func (s *summary) Summarize(_ context.Context, q cp.SummaryRequest) (*cb.Summary, error) {
+func (s *summary) Summarize(_ context.Context, q cp.SummaryInput) (*cb.Summary, error) {
 	s.calls++
 	if s.hook != nil {
 		s.hook()
@@ -172,9 +172,80 @@ func compose(t *testing.T, rounds int) *fixture {
 	return &fixture{svc, o, r, st, su, d}
 }
 
+// The helpers below keep each operation's values positional for the cases and
+// refuse a result that accompanies an error.
+func alone(beside bool, err error) {
+	if err != nil && beside {
+		panic("result beside error")
+	}
+}
+
+func prepareOn(s *cp.Service, ctx context.Context, b cb.Binding, id, operation string, p cb.Policy) (*cp.Prepared, error) {
+	out, err := s.Prepare(ctx, cp.PrepareCommand{Binding: b, CheckpointID: id, OperationID: operation, Policy: p})
+	alone(out != nil, err)
+	if err != nil {
+		return nil, err
+	}
+	return out.Prepared, nil
+}
+
+func windowOf(s *cp.Service, ctx context.Context, p *cp.Prepared) (cb.Window, error) {
+	out, err := s.Window(ctx, cp.WindowQuery{Prepared: p})
+	alone(out != nil, err)
+	if err != nil {
+		return cb.Window{}, err
+	}
+	return out.Window, nil
+}
+
+func addSummary(s *cp.Service, ctx context.Context, p *cp.Prepared, version string) error {
+	out, err := s.AddSummary(ctx, cp.AddSummaryCommand{Prepared: p, PromptVersion: version})
+	alone(out != nil, err)
+	if err == nil && out == nil {
+		panic("no result and no error")
+	}
+	return err
+}
+
+func publishOn(s *cp.Service, ctx context.Context, p *cp.Prepared) (*cp.Publication, error) {
+	out, err := s.Publish(ctx, cp.PublishCommand{Prepared: p})
+	alone(out != nil, err)
+	if err != nil {
+		return nil, err
+	}
+	return &out.Publication, nil
+}
+
+func recoverOn(s *cp.Service, ctx context.Context, b cb.Binding, id, operation string, p cb.Policy) (cb.Window, error) {
+	out, err := s.Recover(ctx, cp.RecoverQuery{Binding: b, CheckpointID: id, OperationID: operation, Policy: p})
+	alone(out != nil, err)
+	if err != nil {
+		return cb.Window{}, err
+	}
+	return out.Window, nil
+}
+
+func materialized(s *cp.Service, ctx context.Context, p *cp.Prepared, b cb.Binding) (cp.MaterializeResult, error) {
+	out, err := s.Materialize(ctx, cp.MaterializeQuery{Prepared: p, Binding: b})
+	alone(out != nil, err)
+	if err != nil {
+		return cp.MaterializeResult{}, err
+	}
+	return *out, nil
+}
+
+func planned(s *cp.Service, ctx context.Context, p *cp.Prepared, b cb.Binding) (*cp.PlanMaterialization, error) {
+	out, err := s.MaterializePlan(ctx, cp.MaterializePlanQuery{Prepared: p, Binding: b})
+	alone(out != nil, err)
+	if err != nil {
+		return nil, err
+	}
+	return out.Plan, nil
+}
+
 func prepare(t *testing.T, f *fixture) *cp.Prepared {
 	t.Helper()
-	p, err := f.service.Prepare(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
+	p, err := prepareOn(f.service, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,13 +255,13 @@ func prepare(t *testing.T, f *fixture) *cp.Prepared {
 func TestPublicationAndRecoveryAreObservationOnly(t *testing.T) {
 	f := compose(t, 5)
 	p := prepare(t, f)
-	receipt, err := f.service.Publish(context.Background(), p)
+	receipt, err := publishOn(f.service, context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	receipt.OperationID = "caller-forged"
 	receipt.Source.Binding.AccountID = "caller-forged"
-	again, err := f.service.Publish(context.Background(), p)
+	again, err := publishOn(f.service, context.Background(), p)
 	if err != nil || again.OperationID != "checkpoint-operation" || again.Source.Binding.AccountID != "account" || f.store.writes != 1 {
 		t.Fatal("mutable receipt or repeated write", again, err)
 	}
@@ -198,12 +269,12 @@ func TestPublicationAndRecoveryAreObservationOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := restarted.Recover(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
+	w, err := recoverOn(restarted, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
 	if err != nil || len(w.Unresolved) != 1 || f.store.writes != 1 || f.store.observations != 2 {
 		t.Fatal("recovery reissued an effect", err)
 	}
 	w.Events[0].Text = "caller-mutated"
-	original, err := f.service.Window(context.Background(), p)
+	original, err := windowOf(f.service, context.Background(), p)
 	if err != nil || original.Events[0].Text == "caller-mutated" {
 		t.Fatal("aliased window")
 	}
@@ -216,7 +287,7 @@ func TestUnknownPublicationNeverReplays(t *testing.T) {
 			f.store.fault = fault
 			p := prepare(t, f)
 			for n := 0; n < 2; n++ {
-				if _, err := f.service.Publish(context.Background(), p); err != cp.PublicationUnknown {
+				if _, err := publishOn(f.service, context.Background(), p); err != cp.PublicationUnknown {
 					t.Fatal(err)
 				}
 			}
@@ -226,14 +297,14 @@ func TestUnknownPublicationNeverReplays(t *testing.T) {
 			// Restart recovery only observes original storage and reads source; even
 			// lost-ACK bytes never become a publication/permission acknowledgement.
 			restarted, _ := cp.New(f.deps)
-			_, err := restarted.Recover(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
+			_, err := recoverOn(restarted, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy())
 			if fault == "before-write" && err == nil {
 				t.Fatal("reconstructed missing checkpoint")
 			}
 			if f.store.writes != 1 {
 				t.Fatal("recovery wrote")
 			}
-			if _, err := restarted.Prepare(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err == nil || f.store.writes != 1 {
+			if _, err := prepareOn(restarted, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err == nil || f.store.writes != 1 {
 				t.Fatal("restart reissued original uncertain operation", err)
 			}
 		})
@@ -246,7 +317,7 @@ func TestInvalidInterruptedAndLateSummaryKeepSafeOriginals(t *testing.T) {
 			f := compose(t, 3)
 			p := prepare(t, f)
 			f.summary.fail = fault == "interrupted"
-			f.summary.value = func(q cp.SummaryRequest) *cb.Summary {
+			f.summary.value = func(q cp.SummaryInput) *cb.Summary {
 				s := &cb.Summary{Source: q.Source, PromptVersion: q.PromptVersion, Trust: cb.Untrusted, Text: "synthetic"}
 				if fault == "oversized" {
 					s.Text = strings.Repeat("x", cb.MaxEventBytes+1)
@@ -259,17 +330,17 @@ func TestInvalidInterruptedAndLateSummaryKeepSafeOriginals(t *testing.T) {
 			if fault == "late" {
 				f.summary.hook = func() { f.original.snapshot.Source.Revision++ }
 			}
-			if err := f.service.AddSummary(context.Background(), p, "v1"); err == nil {
+			if err := addSummary(f.service, context.Background(), p, "v1"); err == nil {
 				t.Fatal("invalid summary accepted")
 			}
 			if fault == "late" {
 				f.original.snapshot.Source.Revision--
 			}
-			w, err := f.service.Window(context.Background(), p)
+			w, err := windowOf(f.service, context.Background(), p)
 			if err != nil || w.Summary != nil || len(w.Unresolved) != 1 {
 				t.Fatal("safe originals lost", err)
 			}
-			if err := f.service.AddSummary(context.Background(), p, "v1"); err != cp.Conflict || f.summary.calls != 1 {
+			if err := addSummary(f.service, context.Background(), p, "v1"); err != cp.Conflict || f.summary.calls != 1 {
 				t.Fatal("summary repeated")
 			}
 		})
@@ -287,7 +358,7 @@ func TestKnownRefusalAndPreWriteFailureStayKnown(t *testing.T) {
 	p := prepare(t, f)
 	f.store.fault = "known-refusal"
 	for i := 0; i < 2; i++ {
-		if _, err := f.service.Publish(context.Background(), p); err != cp.PublishRefused {
+		if _, err := publishOn(f.service, context.Background(), p); err != cp.PublishRefused {
 			t.Fatal("known refusal mislabeled", err)
 		}
 	}
@@ -301,12 +372,12 @@ func TestKnownRefusalAndPreWriteFailureStayKnown(t *testing.T) {
 	d := &switchDigest{}
 	f2.deps.Digests = d
 	svc, _ := cp.New(f2.deps)
-	p2, err := svc.Prepare(context.Background(), binding(), "c", "o", policy())
+	p2, err := prepareOn(svc, context.Background(), binding(), "c", "o", policy())
 	if err != nil {
 		t.Fatal(err)
 	}
 	d.fail = true
-	if _, err := svc.Publish(context.Background(), p2); err != cp.Invalid || f2.store.writes != 0 {
+	if _, err := publishOn(svc, context.Background(), p2); err != cp.Invalid || f2.store.writes != 0 {
 		t.Fatal("pre-write failure invented UNKNOWN", err)
 	}
 }
@@ -330,9 +401,9 @@ func TestPreparedWindowCapacityIsBoundedWithoutEviction(t *testing.T) {
 	large := cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
 	var first *cp.Prepared
 	for i := 0; i < cp.MaxOperations; i++ {
-		p, err := f.service.Prepare(context.Background(), binding(), fmt.Sprintf("c-%d", i), fmt.Sprintf("o-%d", i), large)
+		p, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("c-%d", i), fmt.Sprintf("o-%d", i), large)
 		if err == cp.Capacity {
-			w, err := f.service.Window(context.Background(), first)
+			w, err := windowOf(f.service, context.Background(), first)
 			if err != nil || len(w.Events) != 5 {
 				t.Fatal("capacity evicted a known plan", err)
 			}
@@ -360,7 +431,7 @@ func TestStoreOwnedReceiptCannotChangeDuringCurrentCheck(t *testing.T) {
 			}
 		}
 	}
-	receipt, err := f.service.Publish(context.Background(), p)
+	receipt, err := publishOn(f.service, context.Background(), p)
 	if err != nil || receipt.OperationID != "checkpoint-operation" || receipt.Source.Binding.AccountID != "account" {
 		t.Fatal("retained mutable adapter receipt", receipt, err)
 	}
@@ -378,7 +449,7 @@ func TestRecoveryBoundsTypedObservationBeforeCopyOrHash(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			f := compose(t, 3)
 			p := prepare(t, f)
-			_, _ = f.service.Publish(context.Background(), p)
+			_, _ = publishOn(f.service, context.Background(), p)
 			switch fault {
 			case "events":
 				f.store.saved.Checkpoint.Window.Events = make([]cb.Event, cb.MaxEvents+1)
@@ -393,7 +464,7 @@ func TestRecoveryBoundsTypedObservationBeforeCopyOrHash(t *testing.T) {
 			f.deps.Digests = d
 			svc, _ := cp.New(f.deps)
 			reads := f.results.reads
-			if _, err := svc.Recover(context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != cp.Invalid || d.calls != 0 || f.results.reads != reads {
+			if _, err := recoverOn(svc, context.Background(), binding(), "checkpoint", "checkpoint-operation", policy()); err != cp.Invalid || d.calls != 0 || f.results.reads != reads {
 				t.Fatal("oversized observation crossed preflight", err, d.calls)
 			}
 		})
@@ -406,13 +477,13 @@ func TestConcurrentPublicationUsesOneOriginalOperation(t *testing.T) {
 	entered, resume := make(chan struct{}), make(chan struct{})
 	f.store.hook = func() { close(entered); <-resume }
 	first := make(chan error, 1)
-	go func() { _, err := f.service.Publish(context.Background(), p); first <- err }()
+	go func() { _, err := publishOn(f.service, context.Background(), p); first <- err }()
 	<-entered
 	var pending sync.WaitGroup
 	pending.Add(12)
 	errs := make(chan error, 12)
 	for i := 0; i < 12; i++ {
-		go func() { defer pending.Done(); _, err := f.service.Publish(context.Background(), p); errs <- err }()
+		go func() { defer pending.Done(); _, err := publishOn(f.service, context.Background(), p); errs <- err }()
 	}
 	pending.Wait()
 	close(errs)
@@ -439,14 +510,14 @@ func TestDenseUnknownHistoryRecoversWithinExactEncodedBudget(t *testing.T) {
 	events = append(events, cb.Event{ID: "event-0-3", Sequence: uint64(len(events) + 1), Turn: tr, Kind: cb.Assistant})
 	f.original.snapshot.Source.Events = events
 	large := cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
-	p, err := f.service.Prepare(context.Background(), binding(), "dense-c", "dense-o", large)
+	p, err := prepareOn(f.service, context.Background(), binding(), "dense-c", "dense-o", large)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.Publish(context.Background(), p); err != nil {
+	if _, err := publishOn(f.service, context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	w, err := f.service.Recover(context.Background(), binding(), "dense-c", "dense-o", large)
+	w, err := recoverOn(f.service, context.Background(), binding(), "dense-c", "dense-o", large)
 	if err != nil || len(w.Events) != cb.MaxEvents || len(w.Unresolved) != 4095 {
 		t.Fatal("valid exact-budget checkpoint rejected", err)
 	}

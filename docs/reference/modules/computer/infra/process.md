@@ -433,6 +433,8 @@ qualification, provider input acceptance or final result.
 Trusted root composition creates `infra/process.NewPreparer(runtimeID, template,
 qualification, clock)`, then `app/services/process.NewForInvocation(operationID,
 lease, preparer, reservation, gate, clock)` and publishes `contracts/process.New`.
+The Claude route does not repeat this: `contracts/process.NewAdmission(...).Admit`
+admits the lease, and its `Lease.Open` builds both over that same lease.
 The existing New constructors remain compatible. Template owns executable/hash,
 workspace/root/cwd/physical identity, write mode and explicit environment. Template
 args/stdin/binding must be empty so it cannot silently prepend/replace the selected

@@ -178,14 +178,14 @@ func (c estimateClock) NowMillis() uint64 {
 	return now
 }
 
-func (t transport) Preflight(r inference.Request) error {
+func (t transport) Preflight(r inference.Dispatch) error {
 	wire, err := t.original.PrepareRequest(r)
 	if err != nil || !bytes.Equal(wire, t.op.prepared.provider) {
 		return inference.Invalid
 	}
 	return nil
 }
-func (t transport) Infer(ctx context.Context, c inference.Credential, r inference.Request) inference.Outcome {
+func (t transport) Infer(ctx context.Context, c inference.Credential, r inference.Dispatch) inference.Outcome {
 	if t.Preflight(r) != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Invalid}
 	}
@@ -226,5 +226,10 @@ func (r *Runtime) Infer(ctx context.Context, p *Prepared) inference.Outcome {
 	if err != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Invalid}
 	}
-	return service.Infer(ctx, p.reference.Binding, append([]inference.InputItem(nil), p.input...))
+	result, err := service.Infer(ctx, inference.InferCommand{Binding: p.reference.Binding, Input: append([]inference.InputItem(nil), p.input...)})
+	if err != nil {
+		// Unreachable by contract; an unread result can never be a refusal.
+		return inference.Outcome{State: inference.Unknown, Code: inference.PersistenceUnknown}
+	}
+	return result.Outcome
 }

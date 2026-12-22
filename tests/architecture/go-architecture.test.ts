@@ -1057,6 +1057,7 @@ const migratedFloor: Record<string, string[]> = {
   GO_CATCH_ALL_NAME: ["command"],
   GO_TEST_ORPHAN: ["command"],
   GO_TEST_MISSING: ["command"],
+  GO_OPERATION_SHAPE: ["task"],
   GO_DTO_ALIAS: ["command"],
 };
 type Row = Finding & { amount?: number };

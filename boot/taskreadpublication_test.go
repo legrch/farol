@@ -7,16 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // publishedPair joins a source and its read pair as publication does.
@@ -297,4 +304,52 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	}
 	p.ingress.intents = intents
 	assertTaskReadMetadataHasNoEffects(t, p)
+}
+
+// countedFence counts the visits of one publication: every visit takes the
+// activation fence once.
+type countedFence struct {
+	sync.Mutex
+	visits atomic.Int32
+}
+
+func (g *countedFence) Lock() { g.visits.Add(1); g.Mutex.Lock() }
+
+// The snapshot and the read pair come from ONE visit, so a republication cannot
+// land between them, and a caller that may not read visits nothing.
+func TestTaskReadPublicationVisitsOnce(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	root, fence := p.ingress, &countedFence{}
+	var err error
+	root.root, err = publication.New(publication.Dependencies{Effects: &root.effects, Projection: &root.approvalProjection, Fence: fence, State: &root.mu,
+		Claims: root.claimSet, Store: heldStore(root), Codec: connectordesktop.Digest{}, Identity: root.publicationIdentity,
+		Clock: root.publicationClock, Timers: systemclock.System{}, NewID: desktop.NewID, Unavailable: workspacect.StoreUnavailable,
+		PublicationUnknown: settingsdesktop.PublicationUnknown})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	visited := func(want int32, read func()) {
+		t.Helper()
+		before := fence.visits.Load()
+		read()
+		if got := fence.visits.Load() - before; got != want {
+			t.Fatal("publication visits", got, "want", want)
+		}
+	}
+	visited(1, func() {
+		a, ref, err := root.currentCodexReadAuthority(ctx, p.input.HostID, p.input.ScratchRoot)
+		if err != nil || a.State != codexclient.AuthorityReady || ref != (controlct.Reference{ThreadID: "thread", TurnID: "turn"}) {
+			t.Fatal(a, ref, err)
+		}
+	})
+	visited(0, func() {
+		if _, _, err := root.currentCodexReadAuthority(ctx, p.input.HostID, "/"); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal(err)
+		}
+	})
 }

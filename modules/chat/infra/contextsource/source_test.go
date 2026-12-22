@@ -126,11 +126,11 @@ func owner(t *testing.T) (*lifecycle.Service, *browser, port.ConversationInput, 
 func complete(t *testing.T, s *lifecycle.Service, b *browser, i port.ConversationInput) (*lifecycle.Conversation, port.ConversationInput) {
 	t.Helper()
 	ctx := context.Background()
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(ctx, 100); err != nil {
+	if _, err = prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	b.events = []port.BrowserObservation{{Kind: port.Accepted, UserTurnID: "provider-user-original"}, {Kind: port.AnswerDelta, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original", SegmentID: "segment-original", Text: "original answer β"}, {Kind: port.Completed, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}, {Kind: port.Quiescent, UserTurnID: "provider-user-original", ReplyID: "provider-reply-original"}}
@@ -175,7 +175,7 @@ func adapter(t *testing.T, c *lifecycle.Conversation, binding contextbudget.Bind
 func TestActualLifecycleOriginalContextMaterializesPlan(t *testing.T) {
 	s, b, i, binding := owner(t)
 	first, next := complete(t, s, b, i)
-	latest, err := s.FollowConversation(context.Background(), first, next)
+	latest, err := followOn(s, context.Background(), first, next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,15 +185,15 @@ func TestActualLifecycleOriginalContextMaterializesPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := contextbudget.Policy{Limit: contextbudget.Metrics{Bytes: 65536, CodePoints: 65536, EstimatedTokens: 65536}, Reserve: contextbudget.Metrics{Bytes: 100, CodePoints: 100, EstimatedTokens: 100}}
-	prepared, err := selector.Prepare(context.Background(), binding, "checkpoint-original", "context-operation-original", policy)
+	prepared, err := selector.Prepare(context.Background(), contextcheckpoint.PrepareCommand{Binding: binding, CheckpointID: "checkpoint-original", OperationID: "context-operation-original", Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := selector.MaterializePlan(context.Background(), prepared, binding)
+	planned, err := selector.MaterializePlan(context.Background(), contextcheckpoint.MaterializePlanQuery{Prepared: prepared.Prepared, Binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := plan.View(context.Background())
+	view, err := planned.Plan.View(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestOriginalDisclosureLeaseNeverReacquired(t *testing.T) {
 	for _, change := range []string{"revoked", "account", "epoch", "zero-callback", "duplicate-callback", "cancelled"} {
 		t.Run(change, func(t *testing.T) {
 			s, _, i, binding := owner(t)
-			c, err := s.CreateConversation(context.Background(), i)
+			c, err := createOn(s, context.Background(), i)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -265,7 +265,7 @@ func TestOriginalSourceLeaseRejectsLateFollowAndFreeze(t *testing.T) {
 	s, b, i, binding := owner(t)
 	first, next := complete(t, s, b, i)
 	source, _ := adapter(t, first, binding)
-	latest, err := s.FollowConversation(context.Background(), first, next)
+	latest, err := followOn(s, context.Background(), first, next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestOriginalSourceLeaseRejectsLateFollowAndFreeze(t *testing.T) {
 		t.Fatal("late follow did not fence original source")
 	}
 	latestSource, _ := adapter(t, latest, binding)
-	if err = s.FreezeAdmissions(context.Background()); err != nil {
+	if err = freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = latestSource.Read(context.Background(), binding); !errors.Is(err, contextbudget.Stale) {
@@ -282,7 +282,7 @@ func TestOriginalSourceLeaseRejectsLateFollowAndFreeze(t *testing.T) {
 }
 func TestSourceRefusesCrossedSelectionBeforeDisclosure(t *testing.T) {
 	s, _, i, binding := owner(t)
-	c, err := s.CreateConversation(context.Background(), i)
+	c, err := createOn(s, context.Background(), i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestSourceRefusesCrossedSelectionBeforeDisclosure(t *testing.T) {
 
 func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testing.T) {
 	s, _, i, binding := owner(t)
-	c, err := s.CreateConversation(context.Background(), i)
+	c, err := createOn(s, context.Background(), i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,25 +328,25 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 		t.Fatal(err)
 	}
 	policy := contextbudget.Policy{Limit: contextbudget.Metrics{Bytes: 65536, CodePoints: 65536, EstimatedTokens: 65536}}
-	prepared, err := selector.Prepare(context.Background(), binding, "checkpoint-gate", "operation-gate", policy)
+	prepared, err := selector.Prepare(context.Background(), contextcheckpoint.PrepareCommand{Binding: binding, CheckpointID: "checkpoint-gate", OperationID: "operation-gate", Policy: policy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	window, err := selector.Window(context.Background(), prepared)
+	window, err := selector.Window(context.Background(), contextcheckpoint.WindowQuery{Prepared: prepared.Prepared})
 	if err != nil {
 		t.Fatal(err)
 	}
 	exactFailure := errors.New("original callback failure")
 	calls := 0
-	if err = source.WithCurrent(context.Background(), window.Source, func() error { calls++; return exactFailure }); err != exactFailure || calls != 1 {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error { calls++; return exactFailure }); err != exactFailure || calls != 1 {
 		t.Fatalf("callback wasn't exact: %v / %d", err, calls)
 	}
 	started := make(chan struct{})
 	completed := make(chan error, 1)
-	if err = source.WithCurrent(context.Background(), window.Source, func() error {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error {
 		// The callback performs no owner reentry. A separate goroutine requests
 		// the ordinary owner action; it cannot finish until this guard exits.
-		go func() { close(started); completed <- s.FreezeAdmissions(context.Background()) }()
+		go func() { close(started); completed <- freezeOn(s, context.Background()) }()
 		<-started
 		select {
 		case <-completed:
@@ -361,12 +361,41 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 		t.Fatal(err)
 	}
 	calls = 0
-	if err = source.WithCurrent(context.Background(), window.Source, func() error { calls++; return nil }); err == nil || calls != 0 {
+	if err = source.WithCurrent(context.Background(), window.Window.Source, func() error { calls++; return nil }); err == nil || calls != 0 {
 		t.Fatal("frozen source invoked guarded consumer")
 	}
-	foreign := window.Source
+	foreign := window.Window.Source
 	foreign.SHA256 = strings.Repeat("a", 64)
 	if err = source.WithCurrent(context.Background(), foreign, func() error { t.Fatal("partial reference entered source"); return nil }); err == nil {
 		t.Fatal("foreign source accepted")
 	}
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func freezeOn(s *lifecycle.Service, ctx context.Context) error {
+	_, err := s.FreezeAdmissions(ctx, lifecycle.FreezeAdmissionsCommand{})
+	return err
 }

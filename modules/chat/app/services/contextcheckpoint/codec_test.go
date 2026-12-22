@@ -13,7 +13,7 @@ import (
 func TestImportedCheckpointCannotAddPermissionFields(t *testing.T) {
 	f := compose(t, 3)
 	p := prepare(t, f)
-	if _, err := f.service.Publish(context.Background(), p); err != nil {
+	if _, err := publishOn(f.service, context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(f.store.saved.Checkpoint)
@@ -37,7 +37,7 @@ func TestImportedCheckpointCannotAddPermissionFields(t *testing.T) {
 func TestImportedCheckpointRejectsMalformedUTF8WithoutRepair(t *testing.T) {
 	f := compose(t, 1)
 	p := prepare(t, f)
-	if _, err := f.service.Publish(context.Background(), p); err != nil {
+	if _, err := publishOn(f.service, context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(f.store.saved.Checkpoint)

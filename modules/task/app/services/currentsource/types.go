@@ -62,7 +62,7 @@ type ReadReference struct {
 	ThreadID string `json:"threadId"`
 	TurnID   string `json:"turnId"`
 }
-type Result struct {
+type ResolveResult struct {
 	Status string         `json:"status"`
 	Source *CodexSource   `json:"source,omitempty"`
 	Read   *ReadReference `json:"read,omitempty"`
