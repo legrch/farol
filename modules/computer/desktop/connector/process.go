@@ -7,13 +7,16 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -204,4 +207,68 @@ func (p Process) Methods() map[string]desktop.Method {
 			return ProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: ExecutionToWire(p.Slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(processct.Cancelled(out.Response).Status)}, nil)
 		}},
 	}
+}
+
+// ProcessConnector is the connector process operations over the root's current
+// state.
+func (c *Connector) ProcessConnector() *processsvc.Connector {
+	return processsvc.NewConnector(c.processDependencies())
+}
+
+// processDependencies reads the root's current state. Without a ledger the
+// operations refuse, and a drain has nothing to do. A ledger of another root
+// still answers for the attempts it holds.
+func (c *Connector) processDependencies() processsvc.ConnectorDependencies {
+	w := c.writer()
+	if w.Records == nil {
+		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
+	}
+	view, err := w.Records.Processes()
+	if err != nil {
+		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
+	}
+	reservations, _ := w.Repository.(processsvc.Reservations)
+	results, _ := w.Repository.(processsvc.StoredResults)
+	publisher, _ := w.Repository.(processsvc.Publisher)
+	id := c.Identify()
+	return processsvc.ConnectorDependencies{Ledger: view, Claim: c.Claims,
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
+		Reservations: reservations, Results: results, Publisher: publisher, Observe: c.Observe,
+		Clock: c.Clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
+		Lifetime: c.Lifetime, Filter: c.AuditFilter, Slots: c.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
+}
+
+// processRetirement is the refusal a failed process drain leaves on the ledger.
+func processRetirement() error {
+	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+}
+
+// DrainProcesses drains the connector process operations for a native
+// retirement.
+func (c *Connector) DrainProcesses(ctx context.Context) error {
+	_, err := c.ProcessConnector().Drain(ctx, processsvc.DrainCommand{})
+	return err
+}
+
+// ProcessAuditMethod is the host-pipe process audit of this connector.
+func (c *Connector) ProcessAuditMethod() desktop.Method {
+	return AuditMethod(c.Lifetime, c.ProcessConnector)
+}
+
+// SelectShell answers a producer's contract refusals in process terms.
+func SelectShell(selectLaunch port.ShellSelection) port.ShellSelection {
+	if selectLaunch == nil {
+		return nil
+	}
+	return func(ctx context.Context, lease port.Execution, in port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+		prepared, workspace, err := selectLaunch(ctx, lease, in)
+		return prepared, workspace, processct.ServiceFailure(err)
+	}
+}
+
+func (c *Connector) processMethods(slot *Slot, selectLaunch port.ShellSelection) map[string]desktop.Method {
+	return Process{Connector: c.ProcessConnector, Slot: c.SlotPort(slot), Select: SelectShell(selectLaunch),
+		Check: func(ctx context.Context, current domain.Execution) error {
+			return c.CheckMutationSlot(ctx, slot, current)
+		}}.Methods()
 }

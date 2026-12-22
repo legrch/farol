@@ -72,8 +72,8 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	entered, release := make(chan struct{}), make(chan struct{})
-	native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace, after: func() { close(entered); <-release }}
-	connectorSlotHandle(t, s).Attachment().route.workspace = native
+	native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace, after: func() { close(entered); <-release }}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
 	go func() {
@@ -125,10 +125,10 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-			native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}
-			connectorSlotHandle(t, s).Attachment().route.workspace = native
+			native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}
+			connectorSlotHandle(t, s).Attachment().Route.Workspace = native
 			if scenario == "withdraw" {
-				guard := connectorSlotHandle(t, s).Attachment().guard
+				guard := connectorSlotHandle(t, s).Attachment().Guard
 				native.after = guard.Close
 			}
 			if scenario == "missing-custody" {

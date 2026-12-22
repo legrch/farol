@@ -110,7 +110,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 		t.Fatal("external endpoint exposes health input")
 	}
 	revision, expiry := j.revision, j.approval.ExpiresAt
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	query := healthWireQuery(now, opened.Endpoint.Binding)
 	got := healthRead(t, s, query)
 	want := wire.ComputerConnectorHealthState{
@@ -136,7 +136,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if again := healthRead(t, s, healthWireQuery(now, opened.Endpoint.Binding)); again.State != "recent_transport" {
 		t.Fatal("health query replaced the slot", again)
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().owner.Reconnect(context.Background()); err != nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil {
 		t.Fatal("health query changed original owner", err)
 	}
 }
@@ -147,7 +147,7 @@ func TestHealthRejectsForeignBindingsAndOperationIDs(t *testing.T) {
 	revision := j.revision
 	for _, field := range []string{"build", "profile", "backend", "runtime", "stale generation", "operation"} {
 		t.Run(field, func(t *testing.T) {
-			query := healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding)
+			query := healthWireQuery(uint64(s.Clock.Now().UnixMilli()), opened.Endpoint.Binding)
 			operation := ""
 			switch field {
 			case "build":
@@ -167,7 +167,7 @@ func TestHealthRejectsForeignBindingsAndOperationIDs(t *testing.T) {
 			healthRefused(t, out, err)
 		})
 	}
-	got := healthRead(t, s, healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding))
+	got := healthRead(t, s, healthWireQuery(uint64(s.Clock.Now().UnixMilli()), opened.Endpoint.Binding))
 	if got.State != "recent_transport" || j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || endpoint.closes != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("invalid read changed original owner or caused effects")
 	}
@@ -186,7 +186,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			} else {
 				opened = connectorOpen(t, s, "open", input)
 			}
-			query := healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding)
+			query := healthWireQuery(uint64(s.Clock.Now().UnixMilli()), opened.Endpoint.Binding)
 			callCtx := context.Background()
 			switch mode {
 			case "closed":
@@ -196,11 +196,11 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			case "closing":
 				endpoint.closeFails(t, s)
 			case "uncertain":
-				query = healthWireQuery(uint64(s.clock.Now().UnixMilli()), connectorUncertain(t, s).Endpoint.Binding)
+				query = healthWireQuery(uint64(s.Clock.Now().UnixMilli()), connectorUncertain(t, s).Endpoint.Binding)
 			case "withdrawn":
 				// The owner itself is withdrawn; revoking its journal record
 				// alone does not reach the owner's health.
-				if err := connectorSlotHandle(t, s).Attachment().owner.Withdraw(callCtx); err != nil {
+				if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(callCtx); err != nil {
 					t.Fatal(err)
 				}
 			case "authority fence":
@@ -210,7 +210,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 				s.root.rootState().SetUnknown(true)
 				s.root.mu.Unlock()
 			case "cancelled lifetime":
-				s.cancel()
+				s.Cancel()
 			case "nil context":
 				callCtx = nil
 			case "cancelled context":
@@ -247,7 +247,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 func TestHealthFreshnessAndHistoricalUploadRemainSeparate(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	tests := []struct {
 		name          string
 		change        func(*wire.ComputerConnectorHealthRequest)
@@ -336,7 +336,7 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 	s, j, native, _, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
 	revision := j.revision
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	for _, test := range []struct {
 		name   string
 		change func(*wire.ComputerConnectorHealthRequest)
@@ -494,8 +494,8 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	probe := &observeClock{Clock: s.clock, s: s}
-	s.clock = probe
+	probe := &observeClock{Clock: s.Clock, s: s}
+	s.Clock = probe
 	s.sessionFixture().SetClock(probe)
 	connectorOpen(t, s, "open", in)
 	return s, access, probe, in
@@ -531,7 +531,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			connectorEndpointOf(t, s).closeFails(t, s)
 		}},
 		{"uncertain slot with its own binding", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			*q = healthWireQuery(uint64(s.clock.Now().UnixMilli()), connectorUncertain(t, s).Endpoint.Binding)
+			*q = healthWireQuery(uint64(s.Clock.Now().UnixMilli()), connectorUncertain(t, s).Endpoint.Binding)
 		}},
 		{"nil context", observeUnavailable, func(_ *testing.T, _ *computerConnector, _ *wire.ComputerConnectorHealthRequest, ctx *context.Context) {
 			*ctx = nil
@@ -542,7 +542,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			if err := connectorSlotHandle(t, s).Attachment().owner.Withdraw(context.Background()); err != nil {
+			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -555,7 +555,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.root.mu.Unlock()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			s.cancel()
+			s.Cancel()
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -569,7 +569,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			} else {
 				opened = connectorOpen(t, s, "open", input)
 			}
-			query := healthWireQuery(uint64(s.clock.Now().UnixMilli()), opened.Endpoint.Binding)
+			query := healthWireQuery(uint64(s.Clock.Now().UnixMilli()), opened.Endpoint.Binding)
 			ctx := context.Background()
 			if test.arrange != nil {
 				test.arrange(t, s, &query, &ctx)
@@ -590,7 +590,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 func TestHealthReadChangesNoConnectorState(t *testing.T) {
 	s, j, _, endpoint, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	before := observeStateOf(s, j, endpoint)
 	for _, snapshot := range []bool{true, false} {
 		query := healthWireQuery(now, opened.Endpoint.Binding)
@@ -617,7 +617,7 @@ func TestHealthReadChangesNoConnectorState(t *testing.T) {
 func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	good := healthWireQuery(now, opened.Endpoint.Binding)
 	raw := mustHealthJSON(t, good)
 	overflow := healthWireQuery(now, opened.Endpoint.Binding)
@@ -670,7 +670,7 @@ func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s, j, _, endpoint, input := newConnectorFixture(t)
 			first := connectorOpen(t, s, "open", input)
-			now := uint64(s.clock.Now().UnixMilli())
+			now := uint64(s.Clock.Now().UnixMilli())
 			old := healthWireQuery(now, first.Endpoint.Binding)
 			healthRead(t, s, old)
 			closeRequest := wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}
@@ -798,7 +798,7 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 		})
 	}
 	s, _, _, _ := observeMutationFixture(t)
-	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), &connectorParts{}, "runtime"); out != nil || err == nil {
+	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), &connectordesktop.Parts{}, "runtime"); out != nil || err == nil {
 		t.Fatal("an origin without an owner answered stopped", out, err)
 	}
 }

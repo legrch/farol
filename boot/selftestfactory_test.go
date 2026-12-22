@@ -69,31 +69,31 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
 }
 
-func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
+func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Open(ctx, workspace, operation, publication)
 }
 
-func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
+func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Select(ctx, workspace, operation, publication)
 }
 
-func (s *computerConnector) reservedSelfTest(slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
+func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Reserved(workspace, operation, publication)
 }
 
-func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectorSlot, workspace string) ([]port.SelfTestMarkerHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]port.SelfTestMarkerHistoryEntry, error) {
 	return s.selfTest(slot).Markers(ctx, workspace)
 }
 
-func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectorSlot, workspace string) ([]port.SelfTestHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectordesktop.Slot, workspace string) ([]port.SelfTestHistoryEntry, error) {
 	return s.selfTest(slot).History(ctx, workspace)
 }
 
-func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectorSlot, binding state.SelfTestBinding) (selftestsvc.Report, error) {
+func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *connectordesktop.Slot, binding state.SelfTestBinding) (selftestsvc.Report, error) {
 	return s.selfTest(slot).Observe(ctx, binding)
 }
 
-func connectorSelfTestSteps(connector *computerConnector, slot *connectorSlot, publication connectordomain.Publication) selftestsvc.Steps {
+func connectorSelfTestSteps(connector *computerConnector, slot *connectordesktop.Slot, publication connectordomain.Publication) selftestsvc.Steps {
 	return connector.selfTest(slot).Steps(publication)
 }
 
@@ -113,7 +113,7 @@ func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Conte
 	return s.selfTestOwner().CleanupScratch(ctx, run, connectordesktop.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectorSlot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
+func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectordesktop.Slot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
 	return connector.selfTest(slot).MutateFixture(ctx, run, operation, call, edit)
 }
 
@@ -124,7 +124,7 @@ type selfTestShell struct {
 	*selftestdesktop.ShellCheck
 }
 
-func newSelfTestShell(owner *computerConnector, slot *connectorSlot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
+func newSelfTestShell(owner *computerConnector, slot *connectordesktop.Slot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
 	check, err := owner.selfTest(slot).NewShell(workspace, operation, call, cancelOperation, kind)
 	if err != nil {
 		return nil, err

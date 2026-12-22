@@ -115,9 +115,9 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			case "unknown-before":
 				s.root.rootState().SetUnknown(true)
 			case "withdraw-before":
-				connectorSlotHandle(t, s).Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().Guard.Close()
 			case "withdraw-load":
-				store.after = connectorSlotHandle(t, s).Attachment().guard.Close
+				store.after = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "unknown-load":
 				store.after = func() { s.root.rootState().SetUnknown(true) }
 			case "original-before":
@@ -248,7 +248,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
 			}
 			record, snapshot := processSnapshot(s, start.OperationID)
-			guard := processsvc.Guard(s.processConnector(), selected, start.OperationID, record.Process)
+			guard := processsvc.Guard(s.ProcessConnector(), selected, start.OperationID, record.Process)
 			contract, _ := processct.New(snapshot.Service)
 			observer, err := contract.ConnectorObserver(guard, child)
 			if err != nil {
@@ -274,13 +274,13 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				t.Fatal("wait holds ledger gate")
 			}
 			s.mutations.fixture().Gate().Unlock()
-			gate := connectorGuardGate(s, connectorSlotHandle(t, s).Attachment().guard)
+			gate := connectorGuardGate(s, connectorSlotHandle(t, s).Attachment().Guard)
 			if !gate.TryLock() {
 				t.Fatal("wait holds connector gate")
 			}
 			gate.Unlock()
 			if fault == "withdrawn" {
-				connectorSlotHandle(t, s).Attachment().guard.Close()
+				connectorSlotHandle(t, s).Attachment().Guard.Close()
 			}
 			if fault == "cancelled-read" {
 				cancel()

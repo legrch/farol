@@ -144,7 +144,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 				t.Run(time.Duration(elapsed).String()+"/"+map[bool]string{false: "first", true: "after-close"}[closed]+"/"+mode, func(t *testing.T) {
 					s, store, _, in := unopenedRenewalFixture(t, mode != "bounded")
 					original := s.root.receipt()
-					journal := s.journal.(*connectorJournalFixture)
+					journal := s.Journal.(*connectorJournalFixture)
 					if closed {
 						opened := connectorOpen(t, s, "first-open", in)
 						if _, err := s.Close(context.Background(), "first-close", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
@@ -187,7 +187,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 	start := store.clock.Now()
 	original := s.root.known().Approval.Clone()
 	receipt := s.root.receipt()
-	ceiling, err := connectorSlotHandle(t, s).Attachment().owner.ExecutionCeiling(context.Background())
+	ceiling, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 			s.root.receipt() != receipt || !reflect.DeepEqual(s.root.known().Approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}
-		after, err := connectorSlotHandle(t, s).Attachment().owner.ExecutionCeiling(context.Background())
+		after, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 		if err != nil || !reflect.DeepEqual(ceiling, after) {
 			t.Fatal("original seal changed", err)
 		}
@@ -213,7 +213,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 	if store.updates != 3 || s.root.known().RefreshCount != 3 {
 		t.Fatal("wrong known renewal count", store.updates)
 	}
-	if j := s.journal.(*connectorJournalFixture); j.publications != 1 || j.withdrawals != 0 {
+	if j := s.Journal.(*connectorJournalFixture); j.publications != 1 || j.withdrawals != 0 {
 		t.Fatal("renewal re-created connector")
 	}
 }
@@ -223,12 +223,12 @@ func TestComputerRenewalCoalescesConcurrentNewAdmissions(t *testing.T) {
 	store.clock.now = store.approval.ExpiresAt.Add(24 * time.Hour)
 	var wg sync.WaitGroup
 	errs := make(chan error, 32)
-	route := connectorSlotHandle(t, s).Attachment().route
+	route := connectorSlotHandle(t, s).Attachment().Route
 	for range 32 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := route.admit(context.Background(), authority.List)
+			_, err := route.Admit(context.Background(), authority.List)
 			errs <- err
 		}()
 	}
@@ -246,13 +246,13 @@ func TestComputerRenewalCoalescesConcurrentNewAdmissions(t *testing.T) {
 
 func TestComputerRenewalKeepsExistingExecutionDeadline(t *testing.T) {
 	s, store, _, _ := renewalFixture(t, true)
-	old, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List)
+	old, err := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List)
 	if err != nil {
 		t.Fatal(err)
 	}
 	deadline := old.Deadline()
 	store.clock.now = store.approval.ExpiresAt
-	if _, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List); err != nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List); err != nil {
 		t.Fatal(err)
 	}
 	if !old.Deadline().Equal(deadline) {
@@ -386,7 +386,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			original := s.root.receipt()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			guard := connectorSlotHandle(t, s).Attachment().guard
+			guard := connectorSlotHandle(t, s).Attachment().Guard
 			store.afterUpdate = func() {
 				switch fault {
 				case "withdraw":
@@ -394,7 +394,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 				case "host-close":
 					guard.Close()
 				case "lifetime-cancel":
-					s.cancel()
+					s.Cancel()
 				case "caller-cancel":
 					cancel()
 				}
@@ -409,7 +409,7 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			if err := s.root.freezeForRetirement(context.Background()); err != nil {
 				t.Fatal("known acknowledgement prevented clean retirement", err)
 			}
-			if _, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
+			if _, err := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List); err == nil || store.updates != 1 {
 				t.Fatal("closed authority revived or effect repeated")
 			}
 		})
@@ -428,7 +428,7 @@ func TestComputerRenewalKnownPreWriteRevocationDoesNotBecomeUnknown(t *testing.T
 		s.root.known().RefreshCount != 0 || !reflect.DeepEqual(store.approval, previous) {
 		t.Fatal("known revocation corrupted acknowledgement/uncertainty")
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().route.admit(context.Background(), authority.List); err == nil || store.updates != 1 {
+	if _, err := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List); err == nil || store.updates != 1 {
 		t.Fatal("revocation renewed or repeated")
 	}
 	if err := s.root.freezeForRetirement(context.Background()); err != nil {
@@ -448,7 +448,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				previous, revision := store.approval.Clone(), store.revision
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				guard := connectorSlotHandle(t, s).Attachment().guard
+				guard := connectorSlotHandle(t, s).Attachment().Guard
 				store.beforeUpdate = func() error {
 					switch fault {
 					case "withdraw":
@@ -456,7 +456,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 					case "host-close":
 						guard.Close()
 					case "lifetime-cancel":
-						s.cancel()
+						s.Cancel()
 					case "caller-cancel":
 						cancel()
 					case "stale-observation":
@@ -466,9 +466,9 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				}
 				var selected *publication.Renewal
 				if scope == "connector" {
-					selected = connectorSlotHandle(t, s).Attachment().renewal
+					selected = connectorSlotHandle(t, s).Attachment().Renewal
 				}
-				if err := s.root.refreshApproval(ctx, selected); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
+				if _, err := s.root.root.Refresh(ctx, publication.RefreshCommand{Renewal: selected}); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
 					s.root.known().RefreshCount != 0 || s.root.known().Current != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
@@ -712,11 +712,13 @@ func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context
 // readback has five seconds of its own.
 func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 	for name, tc := range map[string]struct {
-		renew func(*computerConnector, *connectorParts) error
+		renew func(*computerConnector, *connectordesktop.Parts) error
 		poll  time.Duration
 	}{
-		"proactive poll": {func(s *computerConnector, parts *connectorParts) error { return s.Renew(context.Background(), parts) }, 5 * time.Second},
-		"before an operation": {func(s *computerConnector, _ *connectorParts) error {
+		"proactive poll": {func(s *computerConnector, parts *connectordesktop.Parts) error {
+			return s.Renew(context.Background(), parts)
+		}, 5 * time.Second},
+		"before an operation": {func(s *computerConnector, _ *connectordesktop.Parts) error {
 			return s.root.refreshCurrentApproval(context.Background())
 		}, 0},
 	} {
@@ -748,7 +750,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 		t.Run(attached, func(t *testing.T) {
 			s, store, _, _ := renewalFixture(t, true)
 			parts := connectorSlotHandle(t, s).Attachment()
-			other := *parts.renewal
+			other := *parts.Renewal
 			if attached == "foreign-publication" {
 				other.Publication = connectordomain.Publication{}
 			}
@@ -760,7 +762,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			if err := s.RefreshSlotApproval(ctx, parts); !renewalRefused(err) || store.updates != 0 {
 				t.Fatal("slot refresh left its own scope", err, store.updates)
 			}
-			if lease, err := parts.route.admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
+			if lease, err := parts.Route.Admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
 				t.Fatal("admission refreshed another scope", err, store.updates)
 			}
 			err := s.RefreshApproval(ctx)

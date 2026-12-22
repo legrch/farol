@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
@@ -30,7 +30,7 @@ type processWireNative struct {
 	cancelIO     func()
 	cancelErr    error
 	cancelStatus processsvc.CancelStatus
-	selection    connectorShellSelection
+	selection    port.ShellSelection
 }
 
 func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
@@ -112,7 +112,7 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("unqualified method exposed", name)
 		}
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().route.issuer.Admit(context.Background(), "shell"); err == nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Route.Issuer.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
 }
@@ -129,7 +129,7 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, _, native, _ := processWireFixture(t)
-			s.auditFilter = test.filter
+			s.AuditFilter = test.filter
 			request := processWireStart(t, s)
 			request.Command = "git --password=PRIVATE-COMMAND"
 			request.Stdin = new(string)
@@ -303,7 +303,7 @@ func TestConnectorProcessWireWrongCancelHandleDoesNotPoisonOriginal(t *testing.T
 func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T) {
 	s, _, n, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	n.cancelIO = connectorSlotHandle(t, s).Attachment().guard.Close
+	n.cancelIO = connectorSlotHandle(t, s).Attachment().Guard.Close
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-late", processWireCancel(t, s)); out.Status != "unknown" || n.cancels != 1 {
 		t.Fatal("late stale cancellation ACK disclosed", out.Status, out.Code)
 	}
@@ -378,7 +378,7 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			s, journal, native, _ := processWireFixtureWithPolicy(t, authority.RootScopedFiles)
 			f := newShellFactoryFixture(t)
-			f.factory.seam.Clock, f.factory.seam.Lifetime = s.clock, s.lifetime
+			f.factory.seam.Clock, f.factory.seam.Lifetime = s.Clock, s.lifetime
 			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) {
 				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 			}
@@ -486,7 +486,7 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 			&processct.Failure{Code: "PROCESS_NATIVE_REFUSED", Outcome: "refused", Retry: "never", NativeRefusalReason: reason},
 			&processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processsvc.NativeRefusalReason(reason)},
 		} {
-			out, e := connectorProcessOutcome(nil, err)
+			out, e := connectordesktop.ProcessOutcome(nil, err)
 			if e != nil || out.Status != "refused" || out.Code != "PROCESS_NATIVE_REFUSED" || out.NativeRefusalReason != want {
 				t.Fatal(out, e)
 			}
@@ -627,7 +627,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			})
 		}, request: cancel, want: unknown, reserves: 1},
 		{name: "cancel-withdrawn", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			connectorSlotHandle(t, s).Attachment().guard.Close()
+			connectorSlotHandle(t, s).Attachment().Guard.Close()
 		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
 		{name: "cancel-claimed-elsewhere", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			if err := s.root.claim("cancel-op"); err != nil {
@@ -814,7 +814,7 @@ func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
 			tc.lease.Execution = current.Execution
 			lease.Execution = tc.lease
 			_, err := readStoredFixture(s, &lease, physical, request)
-			out, outErr := connectorProcessOutcome(nil, err)
+			out, outErr := connectordesktop.ProcessOutcome(nil, err)
 			if outErr != nil {
 				t.Fatal(outErr)
 			}
