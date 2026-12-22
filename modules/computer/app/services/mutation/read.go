@@ -45,7 +45,7 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		s.gate.Unlock()
 		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 	}
-	cached, publication := s.terminal, s.publication
+	cached, publication, blocked := s.terminal, s.publication, s.blocked
 	if cached != nil && cached.Phase() == state.Prepared {
 		// A peer may still finish; re-observe this SAME durable key without effects.
 		cached = nil
@@ -57,6 +57,11 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	s.gate.Unlock()
 	if cached != nil {
 		return s.disclose(ctx, r, convert(r.Operation).Path(), cached, publication)
+	}
+	if blocked != nil {
+		// This attempt was already lost or refused. A journal that now looks empty
+		// or cannot be read must not replace what it retained.
+		return nil, blocked
 	}
 	record, err := s.repository.Load(ctx, expected.Identity)
 	if err != nil {
