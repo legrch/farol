@@ -77,7 +77,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
-      "amount": 12
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -101,7 +101,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 38
+      "amount": 32
     },
     {
       "code": "GO_BOOT_LOGIC",

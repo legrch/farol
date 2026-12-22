@@ -10,7 +10,7 @@ import (
 // ErrTable is the sentinel of every command-table construction failure.
 var ErrTable = errors.New("invalid command table")
 
-// Command is one one-shot command-line mode: the exact first argument that
+// Command is one command-line mode, one-shot or long-running: the exact first argument that
 // selects it and the entry that runs it. Run receives the arguments after the
 // name, the caller's own standard streams and the diagnostics writer, and
 // returns the process exit code. The signature is the one boot.Run hands on, so
