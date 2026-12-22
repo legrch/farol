@@ -39,7 +39,7 @@ import { desktopWindowState } from "../../../apps/desktop/shell/state";
 import { mainWindow } from "../../../apps/desktop/window/main";
 import { taskSurfaces } from "../../../apps/desktop/window/surface";
 import { guardDiagnosticPipes } from "./diagnostic-pipes";
-import { openStartupSplash, type StartupSplash } from "./startup-splash";
+import { openStartupSplash } from "./startup-splash";
 import { preventEmbeddedWindowDrag } from "./embedded-web-drag";
 import { refuseProfileNewerThanBuild } from "../../../apps/desktop/bridge/profile-storage";
 import { prepareConnectorCheckDocument } from "../../../apps/desktop/bridge/connector-check-readiness";
@@ -56,14 +56,7 @@ import { observeOperation } from "../../../apps/desktop/operations/observe";
 import { startProcessAudit } from "../../../apps/desktop/operations/audit";
 import { type SetupCompletionContext } from "../../ui/setup-completion";
 
-import {
-  ABOUT_PANEL_SIZE,
-  DesktopAboutPanel,
-} from "../../../apps/desktop/about-panel";
-import {
-  DesktopUpdatesPanel,
-  UPDATES_PANEL_SIZE,
-} from "../../../apps/desktop/updates-panel";
+import { UPDATES_PANEL_SIZE } from "../../../apps/desktop/updates-panel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/connector-uncertainty";
 
 import { connectorWorkspaceSelection } from "../../pkg/product-settings/connector-workspace-selection";
@@ -79,7 +72,7 @@ import {
   signInOutcomeRecorder,
 } from "../../../apps/desktop/chat/outcome";
 import { createProductTasksState } from "../../../apps/desktop/shell/demo";
-import { createShellRequests } from "../../../apps/desktop/shell/request";
+import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
 import { quitCollect } from "../../../apps/desktop/host/collect";
 import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
@@ -126,10 +119,6 @@ import { ReadAccountConfirmation } from "../../../apps/desktop/read-account-conf
 import { AccountObservationConfirmation } from "../../../apps/desktop/account-observation-confirmation";
 import { ReadAccountCommands } from "../../../apps/desktop/read-account-commands";
 import { createMenuBar } from "./menu-bar";
-import {
-  aboutCommand,
-  applicationMenu,
-} from "../../../apps/desktop/shell/menu";
 import { createBridge } from "../../../apps/desktop/runtime/bridge";
 import { assembleModelHost } from "../../../apps/desktop/model/assembly";
 import { createRuntimeStatus } from "../../../apps/desktop/runtime/status";
@@ -137,7 +126,6 @@ import { createContextFixture } from "../../../apps/desktop/dev/fixture";
 import { createContextHost } from "../../../apps/desktop/task/context";
 import { startupEntry } from "../../../apps/desktop/shell/entry";
 import { startMenuBar } from "../../../apps/desktop/shell/menubar";
-import { openOwnerStartupSplash } from "../../../apps/desktop/shell/splash";
 import { createIpc } from "../../../apps/desktop/shell/ipc";
 import { createInstance } from "../../../apps/desktop/host/instance";
 import { runPrimaryStartup } from "../../../apps/desktop/host/primary";
@@ -514,14 +502,45 @@ nameDesktopApplication({
 });
 
 let window: BrowserWindow | null = null;
-let aboutPanel: DesktopAboutPanel | null = null;
-const updatesPanel = new DesktopUpdatesPanel(
-  () =>
-    !desktopAdmission.closed() &&
-    (buildEnvironment !== "preview" ||
-      (installedUpdates.updater !== null &&
-        installedUpdates.updater.ownerHandoffSafe())),
-);
+// The window chrome: brand image, About and Updates panels, application menu,
+// startup splash. It reads each later declaration when a call runs.
+const {
+  desktopBrandImage,
+  updatesPanel,
+  openedAboutPanel,
+  requestUpdates,
+  requestSettings,
+  installApplicationMenu,
+  showStartupSplash,
+  closeStartupSplash,
+  nativeMenuBarEnabled,
+} = createShellChrome({
+  app,
+  menu: Menu,
+  env: process.env,
+  platform: process.platform,
+  buildEnvironment,
+  productName: displayProductName,
+  windowTitle: displayWindowTitle,
+  version: buildIdentity.version,
+  builtAt: buildIdentity.builtAt,
+  windowMode,
+  ownerBackgroundOnly,
+  initialWindowSize,
+  brandImage: () => runtimeStatus().desktopBrandImage(),
+  closed: () => desktopAdmission.closed(),
+  updater: () => installedUpdates.updater,
+  requestUpdateCheck: () => installedUpdates.requestCheck(),
+  contain: (work) => containWindowOpenFailure(work, recoverWindowOpenFailure),
+  ensureWindow: () => ensureWindow(),
+  window: () => window,
+  placement: (size) => selectedVisibleTestPlacement(size),
+  openSplash: openStartupSplash,
+  navigationShortcuts: () => navigationShortcuts,
+  publisher: () => publishShellAction,
+  requestSidebarToggle: () => requestSidebarToggle(),
+  requestQuickSwitcher: () => requestQuickSwitcher(),
+});
 const ownedLocalRuntimes = new Map<LocalRuntimeLifetime, string>();
 let runtime: RuntimeReady | null = null;
 let runtimeState: "starting" | "ready" | "offline" | "failed" = "starting";
@@ -1028,7 +1047,7 @@ const {
   explicitPreviewWindowSize,
   screen,
   managedChatGptRoutes,
-  aboutPanel: () => aboutPanel,
+  aboutPanel: openedAboutPanel,
   updatesPanel: () => updatesPanel,
   liveTaskRoutes,
   demoMode,
@@ -2494,63 +2513,6 @@ function publishRuntimeStatus(): void {
   runtimeStatus().publishRuntimeStatus();
 }
 
-function desktopBrandImage() {
-  return runtimeStatus().desktopBrandImage();
-}
-
-const requestAbout = aboutCommand({
-  closed: () => desktopAdmission.closed(),
-  openWindow: () =>
-    containWindowOpenFailure(ensureWindow, recoverWindowOpenFailure),
-  window: () => window,
-  panel: () => (aboutPanel ??= new DesktopAboutPanel()),
-  name: displayProductName,
-  version: buildIdentity.version,
-  builtAt: buildIdentity.builtAt,
-  mode: windowMode,
-  icon: () => desktopBrandImage().toDataURL(),
-  place: () => selectedVisibleTestPlacement(ABOUT_PANEL_SIZE).bounds,
-});
-
-function shellRequests() {
-  return (shellRequestsCache ??= createShellRequests({
-    closed: () => desktopAdmission.closed(),
-    contain: (work) => containWindowOpenFailure(work, recoverWindowOpenFailure),
-    ensureWindow,
-    window: () => window,
-    publishShellAction,
-    requestUpdateCheck: () => installedUpdates.requestCheck(),
-  }));
-}
-let shellRequestsCache: ReturnType<typeof createShellRequests> | null = null;
-
-function requestUpdates(): void {
-  shellRequests().requestUpdates();
-}
-
-function requestSettings(): void {
-  shellRequests().requestSettings();
-}
-
-function installApplicationMenu(): void {
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate(
-      applicationMenu({
-        platform: process.platform,
-        productName: displayProductName,
-        sidebarShortcut: navigationShortcuts.sidebar,
-        actions: {
-          about: requestAbout,
-          updates: requestUpdates,
-          settings: requestSettings,
-          toggleSidebar: requestSidebarToggle,
-          quickSwitcher: requestQuickSwitcher,
-        },
-      }),
-    ),
-  );
-}
-
 function embeddedBrowserEnabled(): boolean {
   return embeddedBrowserSelected({
     environment: runtimeEnvironment,
@@ -2634,17 +2596,6 @@ function installIpc(): void {
     liveTaskRoutes,
     applyRendererLayout,
   }).install();
-}
-
-let startupSplash: StartupSplash | null = null;
-function closeStartupSplash(): void {
-  const splash = startupSplash;
-  startupSplash = null;
-  splash?.close();
-}
-
-function nativeMenuBarEnabled(): boolean {
-  return process.env.FAROL_E2E !== "1" && process.platform === "darwin";
 }
 
 function instance() {
@@ -2732,22 +2683,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // Ordinary owner launch only: show a window at once while Go core,
   // settings, journals and task state start. Tests and background
   // launches keep their existing window policy.
-  openOwnerStartupSplash({
-    windowMode,
-    ownerBackgroundOnly,
-    e2e: () => process.env.FAROL_E2E === "1",
-    title: displayWindowTitle,
-    size: initialWindowSize,
-    iconDataUrl: () => desktopBrandImage().toDataURL(),
-    placement: selectedVisibleTestPlacement,
-    open: openStartupSplash,
-    setSplash: (splash) => {
-      startupSplash = splash;
-    },
-    closeOnBeforeQuit: () => {
-      app.once("before-quit", closeStartupSplash);
-    },
-  });
+  showStartupSplash();
   // N03/D2: the run marker is this generation's first durable runtime obligation and the
   // last thing it removes — only after a quit whose drain was confirmed (see
   // the quit drain's `record` below and `run-marker.ts`). A promotion that
