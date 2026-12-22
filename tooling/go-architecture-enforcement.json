@@ -809,18 +809,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskclaude.go",
-      "detail": "conditions other than err != nil",
-      "amount": 20
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskclaude.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "conditions other than err != nil",
       "amount": 30
@@ -869,33 +857,21 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreservation.go",
+      "file": "boot/taskruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 3
+      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreservation.go",
+      "file": "boot/taskruntime.go",
       "detail": "switch statements",
       "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskruntime.go",
-      "detail": "conditions other than err != nil",
-      "amount": 17
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
-      "detail": "switch statements",
-      "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskruntime.go",
       "detail": "top-level types beyond one namespace type",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
