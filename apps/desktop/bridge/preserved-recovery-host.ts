@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { inspectPreservedRecoveryChild } from "./preserved-inspection-child";
+import { inspectPreservedRecoveryChild } from "./inspection";
 import {
   preparePreservedRecoveryChild,
   type ExactPreservedRecoverySelection,
   type PreservedRecoverySelectionInput,
-} from "./preserved-recovery-child";
+} from "./preserved";
 import {
   closedRecoveryHostMechanics as host,
   emptyRecoveryIntent,

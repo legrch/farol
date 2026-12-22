@@ -9,22 +9,16 @@ import {
   type CoreArtifactDeclaration,
   type CoreBuildBinding,
   type TrustedCoreExpectation,
-} from "../../apps/desktop/bridge/attested-core.ts";
-import {
-  BridgeError,
-  spawnCore,
-  type Client,
-} from "../../apps/desktop/bridge/client.ts";
+} from "./attested.ts";
+import { BridgeError, spawnCore, type Client } from "./client.ts";
 
-import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder.ts";
-vi.mock("../../apps/desktop/bridge/terminal-recorder.ts", () => ({
+import { recordTerminal } from "./terminal-recorder.ts";
+vi.mock("./terminal-recorder.ts", () => ({
   recordTerminal: vi.fn(),
 }));
 
-vi.mock("../../apps/desktop/bridge/client.ts", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../../apps/desktop/bridge/client.ts")
-  >()),
+vi.mock("./client.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./client.ts")>()),
   spawnCore: vi.fn(),
 }));
 

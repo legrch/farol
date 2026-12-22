@@ -40,7 +40,7 @@ import type {
   SurfaceSection,
 } from "../../../src/pkg/ipc/shell";
 import type { z } from "zod";
-import { NativeViewVisibility } from "../bridge/native-view-visibility";
+import { NativeViewVisibility } from "../bridge/visibility";
 import type {
   DirectChatStart,
   GoReadonlyConversation,

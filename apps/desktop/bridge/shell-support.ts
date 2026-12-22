@@ -1,7 +1,7 @@
 import {
   parseCoreArtifactDeclaration,
   type CoreArtifactDeclaration,
-} from "./attested-core.ts";
+} from "./attested.ts";
 import { BridgeError } from "./client.ts";
 
 export interface ShellSupportPin {

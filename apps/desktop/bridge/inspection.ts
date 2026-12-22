@@ -8,7 +8,7 @@ import type {
   ExactPreservedRecoverySelection,
   PreservedRecoveryRoot,
   PreservedRecoverySelectionInput,
-} from "./preserved-recovery-child.ts";
+} from "./preserved.ts";
 import type { ProfileLaunchBinding } from "./profile.ts";
 import { validate } from "./wire.ts";
 

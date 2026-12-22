@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseConnectorHealthSnapshot } from "../../apps/desktop/bridge/connector-health-snapshot";
+import { parseConnectorHealthSnapshot } from "./health";
 
 // In-memory examples of the public v0.0.16 aggregate producer schema only.
 // These fixtures provide no native, HTTP, provider, or installed evidence.

@@ -21,7 +21,7 @@ import type {
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
-import type { prepareConnectorCheckDocument } from "../bridge/connector-check-readiness";
+import type { prepareConnectorCheckDocument } from "../bridge/readiness";
 import type { DesktopGoCore } from "../go-core-host";
 import type { DesktopAdmission } from "../host/admission";
 import {

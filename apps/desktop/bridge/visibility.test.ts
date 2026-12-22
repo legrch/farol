@@ -1,27 +1,24 @@
-import { admissionFixture } from "../support/desktop-admission";
+import { admissionFixture } from "../../../tests/support/desktop-admission";
 import type { BrowserWindow } from "electron";
-import { windowHost } from "../support/window-host";
+import { windowHost } from "../../../tests/support/window-host";
 import { readFileSync } from "node:fs";
-import { startupRouteOptions } from "../../apps/desktop/chat/route";
-import { channels } from "../../src/pkg/ipc/channels";
+import { startupRouteOptions } from "../chat/route";
+import { channels } from "../../../src/pkg/ipc/channels";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { parse } from "@babel/parser";
 import type { Rectangle } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import {
-  NativeViewVisibility,
-  type NativeViewHost,
-} from "../../apps/desktop/bridge/native-view-visibility";
-import { deriveSurfaceLayout } from "../../src/apps/desktop/surface-layout";
-import { preventEmbeddedWindowDrag } from "../../src/apps/desktop/embedded-web-drag";
-import { ShellLayoutSchema } from "../../src/pkg/ipc/shell";
+import { NativeViewVisibility, type NativeViewHost } from "./visibility";
+import { deriveSurfaceLayout } from "../../../src/apps/desktop/surface-layout";
+import { preventEmbeddedWindowDrag } from "../../../src/apps/desktop/embedded-web-drag";
+import { ShellLayoutSchema } from "../../../src/pkg/ipc/shell";
 import {
   shellCommands,
   surfaceFocus,
   surfaceLayout,
-} from "../../apps/desktop/shell/navigation";
-import { navigationHost } from "../support/navigation-host";
+} from "../shell/navigation";
+import { navigationHost } from "../../../tests/support/navigation-host";
 
 // Native-interface fakes and extracted production callbacks only. These tests
 // prove attachment/focus calls, not Electron pixels, macOS AX, or provider state.
@@ -316,7 +313,7 @@ const navigationNames = [
 // The surface load moved out of main into the task surface factory; its
 // function is read from there under the name the composition binds.
 const surfaceSource = readFileSync(
-  new URL("../../apps/desktop/task/surface.ts", import.meta.url),
+  new URL("../../../apps/desktop/task/surface.ts", import.meta.url),
   "utf8",
 );
 const surfaceNodes = parse(surfaceSource, {

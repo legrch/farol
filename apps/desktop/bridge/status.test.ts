@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { observeConnectionStatus } from "../../apps/desktop/bridge/connection-status.ts";
+import { observeConnectionStatus } from "./status.ts";
 
 // Port-level projection tests only. A fabricated observation is not native Go,
 // a validated bridge response, a tunnel connection or a current permission.

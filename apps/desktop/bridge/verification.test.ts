@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { ConnectorVerificationBridge } from "../../apps/desktop/bridge/connector-verification";
+import { ConnectorVerificationBridge } from "./verification";
 import type {
   ComputerConnectorVerificationReceipt,
   Json,
   Outcome,
-} from "../../apps/desktop/bridge/wire";
+} from "./wire";
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const binding = {

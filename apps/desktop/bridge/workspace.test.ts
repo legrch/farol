@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ChatComputerBridge } from "../../apps/desktop/bridge/chat-computer.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatComputerBridge } from "./workspace.ts";
+import type { Client } from "./client.ts";
 import {
   validate,
   requiresOperationID,
@@ -10,7 +10,7 @@ import {
   type ComputerReadResponse,
   type Outcome,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Real bridge/validator, controlled transport. No native child or provider.
 const input: ChatComputerRead = {

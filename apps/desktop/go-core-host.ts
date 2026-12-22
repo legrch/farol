@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { AttestedCore } from "./bridge/attested-core.ts";
+import { AttestedCore } from "./bridge/attested.ts";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
@@ -22,7 +22,7 @@ import { BrowserPump, type BrowserDriver } from "./bridge/browser.ts";
 import { ChatBridge } from "./bridge/chat.ts";
 import { ChatHistoryBridge } from "./bridge/chat-history.ts";
 import { RecoveryArchiveReader } from "./recovery/archive.ts";
-import { ChatComputerBridge } from "./bridge/chat-computer.ts";
+import { ChatComputerBridge } from "./bridge/workspace.ts";
 import { ChatCallerBridge } from "./bridge/chat-caller.ts";
 import { ReadIntentBridge } from "./bridge/read-intent.ts";
 import { SettingsDeliveryBridge } from "./bridge/settings-delivery.ts";
@@ -61,7 +61,7 @@ import { attestShellRuntime } from "./bridge/shell-runtime.ts";
 import type { QualificationObserver } from "./bridge/qualification-metrics.ts";
 import { encodeShellLaunch } from "./bridge/shell-launch.ts";
 import { GoComputerAuthority } from "./go-computer-authority.ts";
-import { ContinuityStatusBridge } from "./bridge/continuity-status.ts";
+import { ContinuityStatusBridge } from "./bridge/continuity.ts";
 import { OriginalStopBridge } from "./bridge/original-stop.ts";
 import { ConnectionCheckBridge } from "./bridge/connection-check.ts";
 import {

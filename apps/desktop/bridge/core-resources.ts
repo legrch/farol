@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parseCoreArtifactDeclaration } from "./attested-core.ts";
+import { parseCoreArtifactDeclaration } from "./attested.ts";
 import { BridgeError } from "./client.ts";
 import {
   qualificationMetrics,

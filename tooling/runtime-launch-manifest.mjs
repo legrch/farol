@@ -352,7 +352,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.recovery-go",
-      "apps/desktop/bridge/empty-recovery-child.ts",
+      "apps/desktop/bridge/empty.ts",
       "prepareEmptyRecoveryChild",
       "spawn",
       "executable",
@@ -361,7 +361,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-recovery-go",
-      "apps/desktop/bridge/preserved-recovery-child.ts",
+      "apps/desktop/bridge/preserved.ts",
       "preparePreservedRecoveryChild",
       "spawn",
       "executable",
@@ -370,7 +370,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.preserved-inspection-go",
-      "apps/desktop/bridge/preserved-inspection-child.ts",
+      "apps/desktop/bridge/inspection.ts",
       "runPreservedInspectionChild",
       "spawn",
       "executable",

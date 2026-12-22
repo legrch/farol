@@ -1,4 +1,4 @@
-import type { ConnectorVerificationBridge } from "./connector-verification.ts";
+import type { ConnectorVerificationBridge } from "./verification.ts";
 
 // A thin projection of an existing authenticated Go observation. This adds no
 // health cache, authority owner, verification attempt, or workspace operation.

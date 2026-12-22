@@ -1,15 +1,14 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  preparePreservedRecoveryChild,
-  type PreservedRecoveryPublication,
-  type ExactPreservedRecoverySelection,
-} from "../../apps/desktop/bridge/preserved-recovery-child.ts";
+  prepareEmptyRecoveryChild,
+  type EmptyRecoveryPublication,
+  type ExactEmptyRecoverySelection,
+} from "./empty.ts";
 
 // CPU child/pipe events only. No executable, profile, native deadline support,
 // host lease, durable Go acknowledgement or terminal recorder is qualified here.
-const ports = vi.hoisted(() => ({ spawn: vi.fn(), now: vi.fn() }));
-vi.mock("node:perf_hooks", () => ({ performance: { now: ports.now } }));
+const ports = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn: ports.spawn }));
 const profile = {
   profileId: "profile",
@@ -18,14 +17,18 @@ const profile = {
   device: "1",
   inode: "2",
 };
-const expected: ExactPreservedRecoverySelection = {
+const expected: ExactEmptyRecoverySelection = {
   buildId: "b".repeat(64),
   operationId: "835a913b-bc20-42c6-bf56-9b83852cde3c",
   hostLifetimeId: "maintenance-host",
   childLaunchId: "maintenance-child",
   backendGeneration: "maintenance",
   current: {
-    Scope: { ProfileID: "profile", BackendGeneration: "failed-generation" },
+    ProfileID: "profile",
+    BackendGeneration: "failed-generation",
+    BuildID: "old-build",
+    HostLifetimeID: "failed-host",
+    ChildLaunchID: "failed-child",
     ParentRoot: { Device: 1, Inode: 2, OwnerUID: 501 },
     ChatRoot: { Device: 1, Inode: 3, OwnerUID: 501 },
   },
@@ -34,8 +37,7 @@ const selectionInput = {
   Selection: {
     OperationID: expected.operationId,
     Current: expected.current,
-    HandoffDigest: Array(32).fill(0),
-    ResultsDigest: Array(32).fill(4),
+    HeadDigest: Array(32).fill(1),
     LifecycleDigest: Array(32).fill(2),
     Next: {
       ProfileID: profile.profileId,
@@ -52,7 +54,7 @@ const selectionInput = {
 };
 const publication = {
   Binding: {
-    ProfileID: expected.current.Scope.ProfileID,
+    ...expected.current,
     ParentRoot: { ...expected.current.ParentRoot },
     BuildID: expected.buildId,
     BackendGeneration: expected.backendGeneration,
@@ -62,19 +64,19 @@ const publication = {
   },
   HandoffID: expected.operationId,
   ReceiptDigest: Array(32).fill(17),
-} satisfies PreservedRecoveryPublication;
+} satisfies EmptyRecoveryPublication;
 const acknowledgement = {
   handoffId: expected.operationId,
   receiptDigest: "11".repeat(32),
   ackDigest: "a".repeat(64),
 };
 const prepared = () => ({
-  schema: "farol-preserved-recovery-prepared/1",
+  schema: "farol-empty-recovery-prepared/1",
   buildId: expected.buildId,
   publication: structuredClone(publication),
 });
 const acknowledged = () => ({
-  schema: "farol-preserved-recovery-acknowledged/1",
+  schema: "farol-empty-recovery-acknowledged/1",
   buildId: expected.buildId,
   acknowledgement: { ...acknowledgement },
 });
@@ -89,7 +91,6 @@ let child: EventEmitter & {
 };
 beforeEach(() => {
   vi.useFakeTimers();
-  ports.now.mockReset().mockReturnValue(0);
   child = Object.assign(new EventEmitter(), {
     stdin: Object.assign(new EventEmitter(), {
       write: vi.fn((_bytes: string, cb: (error?: Error) => void) => {
@@ -108,7 +109,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 const run = () =>
-  preparePreservedRecoveryChild(
+  prepareEmptyRecoveryChild(
     "/attested/backend",
     profile,
     selectionInput,
@@ -147,7 +148,7 @@ it("writes a separate exact ACK only after actual publication, then waits for or
   expect(ports.spawn).toHaveBeenCalledExactlyOnceWith(
     "/attested/backend",
     [
-      "prepare-preserved-recovery",
+      "prepare-empty-recovery",
       "--profile",
       "profile",
       "--profile-root",
@@ -190,6 +191,29 @@ it("writes a separate exact ACK only after actual publication, then waits for or
   expect(child.kill).not.toHaveBeenCalled();
 });
 
+it("passes the explicit unacknowledged Dev selection unchanged to the Go owner", async () => {
+  const input = { ...selectionInput, UnacknowledgedDev: true as const };
+  const done = prepareEmptyRecoveryChild(
+    "/attested/backend",
+    profile,
+    input,
+    expected,
+  );
+  expect(ports.spawn).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(child.stdin.write.mock.calls[0]![0] as string)).toEqual(
+    input,
+  );
+  send(prepared());
+  send(acknowledged());
+  child.emit("close", 0, null);
+  await expect(done).resolves.toMatchObject({
+    publication,
+    acknowledgement,
+    terminal: { exitCode: "0", forced: false },
+  });
+  expect(child.kill).not.toHaveBeenCalled();
+});
+
 it.each([
   { UnacknowledgedDev: false },
   { UnacknowledgedDev: "true" },
@@ -207,17 +231,17 @@ it.each([
   "refuses invalid or competing recovery modes before spawn: %j",
   async (mode) => {
     await expect(
-      preparePreservedRecoveryChild(
+      prepareEmptyRecoveryChild(
         "/attested/backend",
         profile,
         { ...selectionInput, ...mode } as unknown as Parameters<
-          typeof preparePreservedRecoveryChild
+          typeof prepareEmptyRecoveryChild
         >[2],
         expected,
       ),
     ).rejects.toMatchObject({
       state: "refused",
-      code: "preserved_recovery_selection_invalid",
+      code: "empty_recovery_selection_invalid",
     });
     expect(ports.spawn).not.toHaveBeenCalled();
   },
@@ -357,7 +381,7 @@ it.each(["stdout", "stderr"] as const)(
   async (stream) => {
     const check = expect(run()).rejects.toMatchObject({
       state: "unknown",
-      message: "preserved_recovery_unconfirmed",
+      message: "empty_recovery_unconfirmed",
     });
     child[stream].emit(
       "data",
@@ -373,7 +397,7 @@ it.each(["stdin", "stdout", "stderr", "child"])(
   async (stream) => {
     const done = run();
     const check = expect(done).rejects.toMatchObject({
-      code: "preserved_recovery_cleanup_unconfirmed",
+      code: "empty_recovery_cleanup_unconfirmed",
     });
     (stream === "child"
       ? child
@@ -384,7 +408,7 @@ it.each(["stdin", "stdout", "stderr", "child"])(
     expect(child.kill).toHaveBeenCalledTimes(1);
     child.emit("close", 0, null);
     await expect(done).rejects.toMatchObject({
-      code: "preserved_recovery_cleanup_unconfirmed",
+      code: "empty_recovery_cleanup_unconfirmed",
     });
   },
 );
@@ -410,7 +434,7 @@ it("keeps cleanup unknown when the retained handle cannot be signalled", async (
     throw Error("signal refused");
   });
   const check = expect(run()).rejects.toMatchObject({
-    code: "preserved_recovery_cleanup_unconfirmed",
+    code: "empty_recovery_cleanup_unconfirmed",
   });
   await vi.advanceTimersByTimeAsync(9000);
   await check;
@@ -429,7 +453,7 @@ it("cannot upgrade a forced zero close or late replies to success", async () => 
 it("keeps missing original close unknown, even with both valid messages", async () => {
   const done = run();
   const check = expect(done).rejects.toMatchObject({
-    code: "preserved_recovery_cleanup_unconfirmed",
+    code: "empty_recovery_cleanup_unconfirmed",
   });
   send(prepared());
   send(acknowledged());
@@ -437,7 +461,7 @@ it("keeps missing original close unknown, even with both valid messages", async 
   await check;
   child.emit("close", 0, null);
   await expect(done).rejects.toMatchObject({
-    code: "preserved_recovery_cleanup_unconfirmed",
+    code: "empty_recovery_cleanup_unconfirmed",
   });
 });
 it("requires ACK write completion and refuses a lost host ACK", async () => {
@@ -457,7 +481,7 @@ it("keeps a missing host ACK write callback unknown at the original deadline", a
   const settled = observeSettlement(done);
   const check = expect(done).rejects.toMatchObject({
     state: "unknown",
-    code: "preserved_recovery_unconfirmed",
+    code: "empty_recovery_unconfirmed",
   });
   await vi.advanceTimersByTimeAsync(3000);
   send(prepared());
@@ -538,7 +562,7 @@ it.each([false, true])(
     const done = run();
     const check = expect(done).rejects.toMatchObject({
       state: "unknown",
-      code: "preserved_recovery_unconfirmed",
+      code: "empty_recovery_unconfirmed",
     });
     send(prepared());
     send(acknowledged());
@@ -666,7 +690,7 @@ it("snapshots caller correlation before spawn", async () => {
       ChatRoot: { ...expected.current.ChatRoot },
     },
   };
-  const done = preparePreservedRecoveryChild(
+  const done = prepareEmptyRecoveryChild(
     "/attested/backend",
     profile,
     selectionInput,
@@ -680,7 +704,7 @@ it("snapshots caller correlation before spawn", async () => {
 });
 it("refuses crossed input before spawning and never retries a launch exception", async () => {
   await expect(
-    preparePreservedRecoveryChild(
+    prepareEmptyRecoveryChild(
       "/attested/backend",
       profile,
       {
@@ -695,26 +719,31 @@ it("refuses crossed input before spawning and never retries a launch exception",
     throw Error("private launch error");
   });
   await expect(run()).rejects.toMatchObject({
-    code: "preserved_recovery_launch_unconfirmed",
+    code: "empty_recovery_launch_unconfirmed",
   });
   expect(ports.spawn).toHaveBeenCalledTimes(1);
 });
 
-it("refuses the legacy InstalledEmpty maintenance mode before any native call", async () => {
-  await expect(
-    preparePreservedRecoveryChild(
-      "/attested/backend",
-      profile,
-      { ...selectionInput, InstalledEmpty: true } as unknown as Parameters<
-        typeof preparePreservedRecoveryChild
-      >[2],
-      expected,
-    ),
-  ).rejects.toMatchObject({
-    state: "refused",
-    code: "preserved_recovery_selection_invalid",
+it("selects a distinct installed empty command from the captured request", async () => {
+  const input = { ...selectionInput, InstalledEmpty: true as const };
+  const done = prepareEmptyRecoveryChild(
+    "/attested/backend",
+    profile,
+    input,
+    expected,
+  );
+  expect(ports.spawn.mock.calls[0]![1][0]).toBe(
+    "prepare-installed-empty-recovery",
+  );
+  expect(JSON.parse(child.stdin.write.mock.calls[0]![0] as string)).toEqual(
+    input,
+  );
+  send(prepared());
+  send(acknowledged());
+  child.emit("close", 0, null);
+  await expect(done).resolves.toMatchObject({
+    terminal: { exitCode: "0", forced: false },
   });
-  expect(ports.spawn).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -734,39 +763,49 @@ it.each([
   "refuses ambiguous or nonempty installed mode before spawn %#",
   async (mode) => {
     await expect(
-      preparePreservedRecoveryChild(
+      prepareEmptyRecoveryChild(
         "/attested/backend",
         profile,
         { ...selectionInput, ...mode } as unknown as Parameters<
-          typeof preparePreservedRecoveryChild
+          typeof prepareEmptyRecoveryChild
         >[2],
         expected,
       ),
     ).rejects.toMatchObject({
       state: "refused",
-      code: "preserved_recovery_selection_invalid",
+      code: "empty_recovery_selection_invalid",
     });
     expect(ports.spawn).not.toHaveBeenCalled();
   },
 );
 
-it("refuses the legacy InstalledPreserved maintenance mode before any native call", async () => {
-  await expect(
-    preparePreservedRecoveryChild(
-      "/attested/backend",
-      profile,
-      { ...selectionInput, InstalledPreserved: true } as unknown as Parameters<
-        typeof preparePreservedRecoveryChild
-      >[2],
-      expected,
-    ),
-  ).rejects.toMatchObject({
-    state: "refused",
-    code: "preserved_recovery_selection_invalid",
+it("preserves read-only reservations through the installed maintenance command", async () => {
+  const input = {
+    ...selectionInput,
+    InstalledPreserved: true as const,
+    Preserved: [
+      { Key: "a".repeat(64) + ".json", SHA256: "b".repeat(64), Identity: {} },
+    ],
+  };
+  const done = prepareEmptyRecoveryChild(
+    "/attested/backend",
+    profile,
+    input,
+    expected,
+  );
+  expect(ports.spawn.mock.calls[0]![1][0]).toBe(
+    "prepare-installed-empty-recovery",
+  );
+  expect(JSON.parse(child.stdin.write.mock.calls[0]![0] as string)).toEqual(
+    input,
+  );
+  send(prepared());
+  send(acknowledged());
+  child.emit("close", 0, null);
+  await expect(done).resolves.toMatchObject({
+    terminal: { exitCode: "0", forced: false },
   });
-  expect(ports.spawn).not.toHaveBeenCalled();
 });
-
 it.each([
   { InstalledPreserved: false, Preserved: [{}] },
   { InstalledPreserved: true },
@@ -779,78 +818,14 @@ it.each([
   { InstalledPreserved: true, Preserved: [{}], Mutations: [{}] },
 ])("rejects ambiguous preserved selection before spawning %#", async (mode) => {
   await expect(
-    preparePreservedRecoveryChild(
+    prepareEmptyRecoveryChild(
       "/attested/backend",
       profile,
       { ...selectionInput, ...mode } as unknown as Parameters<
-        typeof preparePreservedRecoveryChild
+        typeof prepareEmptyRecoveryChild
       >[2],
       expected,
     ),
   ).rejects.toMatchObject({ state: "refused" });
   expect(ports.spawn).not.toHaveBeenCalled();
 });
-
-it.each(["prepared", "close", "write"] as const)(
-  "refuses %s arriving after the original monotonic budget when its timer has not run",
-  async (point) => {
-    const finish = deferAckWrite();
-    const done = run();
-    const check = expect(done).rejects.toMatchObject({ state: "unknown" });
-    if (point !== "prepared") {
-      send(prepared());
-      send(acknowledged());
-      if (point === "write") child.emit("close", 0, null);
-    }
-    ports.now.mockReturnValue(8001);
-    if (point === "prepared") send(prepared());
-    else if (point === "close") {
-      finish();
-      child.emit("close", 0, null);
-    } else finish();
-    if (point === "prepared") expect(child.stdin.end).not.toHaveBeenCalled();
-    if (point !== "write") child.emit("close", 0, null);
-    await check;
-    expect(ports.spawn).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(0);
-  },
-);
-
-it.each([
-  { InstalledEmpty: true },
-  { InstalledPreserved: true },
-  { Preserved: [] },
-  { UnacknowledgedDev: true },
-  { ColdRestartBeforeBootSession: "boot" },
-  {
-    Selection: {
-      ...selectionInput.Selection,
-      ResultsDigest: Array(32).fill(0),
-    },
-  },
-  {
-    Selection: {
-      ...selectionInput.Selection,
-      HandoffDigest: Array(32).fill(256),
-    },
-  },
-  { Mutations: Array(129).fill({}) },
-])(
-  "refuses unsupported modes and invalid bounded input before a native call: %j",
-  async (change) => {
-    await expect(
-      preparePreservedRecoveryChild(
-        "/attested/backend",
-        profile,
-        { ...selectionInput, ...change } as unknown as Parameters<
-          typeof preparePreservedRecoveryChild
-        >[2],
-        expected,
-      ),
-    ).rejects.toMatchObject({
-      state: "refused",
-      code: "preserved_recovery_selection_invalid",
-    });
-    expect(ports.spawn).not.toHaveBeenCalled();
-  },
-);

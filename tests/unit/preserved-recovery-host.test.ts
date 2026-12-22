@@ -5,7 +5,7 @@ import {
   recoverClosedPreservedChat,
   type ClosedPreservedRecoveryInput,
 } from "../../apps/desktop/bridge/preserved-recovery-host";
-import type { PreservedRecoveryChildResult } from "../../apps/desktop/bridge/preserved-recovery-child";
+import type { PreservedRecoveryChildResult } from "../../apps/desktop/bridge/preserved";
 import type { ClosedRecoveryState } from "../../src/apps/desktop/closed-computer-recovery";
 import type { PromotionLeaseHandle } from "../../src/apps/desktop/promotion-lease";
 import { MAX_RUN_MARKER_BYTES } from "../../src/apps/desktop/run-marker";
@@ -23,9 +23,9 @@ type Mechanics =
 type Finish = Parameters<Mechanics["finish"]>[0];
 type Snapshot = Awaited<ReturnType<Mechanics["snapshot"]>>;
 type Inspect =
-  typeof import("../../apps/desktop/bridge/preserved-inspection-child").inspectPreservedRecoveryChild;
+  typeof import("../../apps/desktop/bridge/inspection").inspectPreservedRecoveryChild;
 type Prepare =
-  typeof import("../../apps/desktop/bridge/preserved-recovery-child").preparePreservedRecoveryChild;
+  typeof import("../../apps/desktop/bridge/preserved").preparePreservedRecoveryChild;
 type Reconcile = {
   operationId: string;
   failedQuitSha256: string;
@@ -94,10 +94,10 @@ vi.mock("../../src/apps/desktop/closed-empty-chat-recovery", async () => {
     },
   };
 });
-vi.mock("../../apps/desktop/bridge/preserved-inspection-child", () => ({
+vi.mock("../../apps/desktop/bridge/inspection", () => ({
   inspectPreservedRecoveryChild: ports.inspect,
 }));
-vi.mock("../../apps/desktop/bridge/preserved-recovery-child", () => ({
+vi.mock("../../apps/desktop/bridge/preserved", () => ({
   preparePreservedRecoveryChild: ports.prepare,
 }));
 vi.mock("../../src/apps/desktop/promotion-lease", async () => {

@@ -2,8 +2,8 @@ import { expect, it, vi } from "vitest";
 import {
   waitForConnectorCheckReadiness,
   prepareConnectorCheckDocument,
-} from "../../apps/desktop/bridge/connector-check-readiness";
-import type { ChatGptSignInStatusObservation } from "../../src/apps/desktop/chatgpt-route";
+} from "./readiness";
+import type { ChatGptSignInStatusObservation } from "../../../src/apps/desktop/chatgpt-route";
 
 it("waits through initial page hydration without sending or reopening", async () => {
   let now = 0;

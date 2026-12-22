@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
-import {
-  ComputerBridge,
-  type ComputerCall,
-} from "../../apps/desktop/bridge/computer.ts";
+import { BridgeError, type Client } from "./client.ts";
+import { ComputerBridge, type ComputerCall } from "./computer.ts";
 import {
   maxFrameBytes,
   validate,
@@ -12,7 +9,7 @@ import {
   type ComputerCatalogueRequest,
   type ComputerBootstrapRequest,
   type ComputerReadRequest,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Injected request transport only. These fixtures do not instantiate Client,
 // start a child, admit authority, access native files or call a live provider.

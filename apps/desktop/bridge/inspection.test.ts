@@ -3,11 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   inspectPreservedRecoveryChild,
   discoverPreservedRecoveryChild,
-} from "../../apps/desktop/bridge/preserved-inspection-child.ts";
+} from "./inspection.ts";
 import type {
   ExactPreservedRecoverySelection,
   PreservedRecoverySelectionInput,
-} from "../../apps/desktop/bridge/preserved-recovery-child.ts";
+} from "./preserved.ts";
 
 // CPU-only mocked child/pipe events and monotonic time. These tests qualify no
 // executable, filesystem, Go digest/schema/journal/effect policy, profile lease,

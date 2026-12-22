@@ -7,7 +7,7 @@ import {
   type ConnectorSocket,
 } from "../../apps/desktop/bridge/connector-client.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/computer-mcp.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
 import { frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
 import {
   selectedCodexReadBridge,

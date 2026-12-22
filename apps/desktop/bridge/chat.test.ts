@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { ChatBridge } from "../../apps/desktop/bridge/chat.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatBridge } from "./chat.ts";
+import type { Client } from "./client.ts";
 import {
   requiresOperationID,
   type ChatHandle,
   type ChatSubmissionState,
   type Outcome,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 // Controlled transport only. State cannot authorize replay or guard release.
 const handle: ChatHandle = {
   handleId: "handle",

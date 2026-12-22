@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { EmptyRecoveryChildResult } from "../../apps/desktop/bridge/empty-recovery-child";
+import type { EmptyRecoveryChildResult } from "../../apps/desktop/bridge/empty";
 import type { ProfileLaunchBinding } from "../../apps/desktop/bridge/profile";
 import { recordTerminal } from "../../apps/desktop/bridge/terminal-recorder";
 import { closedRecoveryHostMechanics as host } from "../../src/apps/desktop/closed-empty-chat-recovery";

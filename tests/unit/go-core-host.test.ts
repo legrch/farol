@@ -16,7 +16,7 @@ import {
 import {
   AttestedCore,
   type CoreArtifactDeclaration,
-} from "../../apps/desktop/bridge/attested-core.ts";
+} from "../../apps/desktop/bridge/attested.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../../apps/desktop/bridge/core-resources.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContinuityStatusBridge } from "../../apps/desktop/bridge/continuity-status";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
+import { ContinuityStatusBridge } from "./continuity";
+import { BridgeError, type Client } from "./client";
 
 const base = {
   present: true,

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import {
   AttestedCore,
   parseCoreArtifactDeclaration,
-} from "../../apps/desktop/bridge/attested-core";
+} from "../../apps/desktop/bridge/attested";
 import { openNativeProfileStorage } from "../../apps/desktop/bridge/profile-storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
 import { GoComputerAuthority } from "../../apps/desktop/go-computer-authority";

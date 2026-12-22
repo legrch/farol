@@ -15,7 +15,7 @@ import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
 } from "../../../src/apps/desktop/chatgpt-route";
-import type { NativeViewVisibility } from "../bridge/native-view-visibility";
+import type { NativeViewVisibility } from "../bridge/visibility";
 import type { OperationsStore } from "../operations/store";
 import { chatTerminalOperationCode } from "../renderer/operations-vocabulary";
 

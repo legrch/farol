@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyRecoveryIntent } from "./intent";
-import type { EmptyRecoverySelectionInput } from "../bridge/empty-recovery-child";
+import type { EmptyRecoverySelectionInput } from "../bridge/empty";
 
 const profile = {
   profileId: "profile",

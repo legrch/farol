@@ -2,7 +2,7 @@ import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
 } from "../../src/ui/outcome";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/connector-process";
+import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
 import type {
   ComputerConnectorOpened,
   ComputerConnectorProcessResult,

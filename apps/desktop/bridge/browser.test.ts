@@ -6,9 +6,9 @@ import {
   BrowserPump,
   type BrowserDriver,
   type BrowserPumpFailure,
-} from "../../apps/desktop/bridge/browser.ts";
-import { BridgeError, Client } from "../../apps/desktop/bridge/client.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+} from "./browser.ts";
+import { BridgeError, Client } from "./client.ts";
+import { Decoder, frame } from "./frame.ts";
 import type {
   BrowserCommand,
   BrowserControlFact,
@@ -18,7 +18,7 @@ import type {
   BrowserSelection,
   Json,
   Request,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Actual framed Client and pump; in-memory child pipes and controlled physical
 // driver only. This is not an Electron, Go process or provider journey.

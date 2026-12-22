@@ -5,7 +5,7 @@ import { confirmSeparateAppVerificationAttempt } from "../../src/apps/desktop/co
 import { separateAppVerificationScopeCurrent } from "../../src/pkg/product-settings/verification";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice";
-import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/connector-check-readiness";
+import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness";
 import { currentConnectorAttachment } from "../../src/apps/desktop/connector-app-receipt-wait";
 import { connectorVerificationProof } from "../../src/apps/desktop/connector-verification-proof";
 import {

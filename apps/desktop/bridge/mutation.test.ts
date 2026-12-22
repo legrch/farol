@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ChatComputerMutationBridge } from "../../apps/desktop/bridge/chat-computer-mutation.ts";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatComputerMutationBridge } from "./mutation.ts";
+import { BridgeError, type Client } from "./client.ts";
 import {
   requiresOperationID,
   validate,
@@ -12,7 +12,7 @@ import {
   type ComputerMutationResponse,
   type Outcome,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Real bridge and canonical validator, controlled transport only. These cases
 // do not prove Go persistence, native filesystem behavior or a live provider.

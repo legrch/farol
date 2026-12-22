@@ -8,7 +8,7 @@ import {
   type ExactEmptyRecoverySelection,
   type EmptyRecoverySelectionInput,
   type EmptyRecoveryChildResult,
-} from "../../../apps/desktop/bridge/empty-recovery-child";
+} from "../../../apps/desktop/bridge/empty";
 import type { ProfileLaunchBinding } from "../../../apps/desktop/bridge/profile";
 import { recordTerminal } from "../../../apps/desktop/bridge/terminal-recorder";
 import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
@@ -45,7 +45,7 @@ import {
   retainEmptyArchive,
   retainEmptyChatForArchival,
 } from "./retained-empty-archive";
-import type { PreservedRecoveryBinding } from "../../../apps/desktop/bridge/preserved-recovery-child";
+import type { PreservedRecoveryBinding } from "../../../apps/desktop/bridge/preserved";
 import { LEGACY_PREPARATION_ARCHIVE_NAME } from "./chatgpt-task-journal-record";
 
 const FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;

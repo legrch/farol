@@ -7,8 +7,8 @@ import {
   spawnCore,
   type NativeCoreLaunch,
   type BackendLifecycleObservation,
-} from "../../apps/desktop/bridge/client.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+} from "./client.ts";
+import { Decoder, frame } from "./frame.ts";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 

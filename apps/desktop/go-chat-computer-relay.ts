@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { BridgeError } from "./bridge/client.ts";
-import type { ChatComputerBridge } from "./bridge/chat-computer.ts";
+import type { ChatComputerBridge } from "./bridge/workspace.ts";
 import { validate, type ChatHandle } from "./bridge/wire.ts";
 import {
   canonicalJson,

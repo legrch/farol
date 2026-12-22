@@ -2,7 +2,7 @@ import type { OperationsRecorder } from "../../apps/desktop/renderer/operations-
 import { OperationEntrySchema } from "../../apps/desktop/renderer/operations-contract";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { recordedModelTurn } from "../../apps/desktop/operations/model-turn";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/computer-mcp";
+import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer";
 import { BridgeError } from "../../apps/desktop/bridge/client";
 import {

@@ -10,10 +10,10 @@ import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { BridgeError } from "./client.ts";
 import { ComputerBridge, type ComputerCall } from "./computer.ts";
-import { observeConnectionStatus } from "./connection-status.ts";
-import type { ConnectorMutationBridge } from "./connector-mutation.ts";
-import type { ConnectorProcessBridge } from "./connector-process.ts";
-import type { ConnectorVerificationBridge } from "./connector-verification.ts";
+import { observeConnectionStatus } from "./status.ts";
+import type { ConnectorMutationBridge } from "./change.ts";
+import type { ConnectorProcessBridge } from "./process.ts";
+import type { ConnectorVerificationBridge } from "./verification.ts";
 import type { SelectedCodexReadBridge } from "./selected-codex-read.ts";
 import {
   annotations,
