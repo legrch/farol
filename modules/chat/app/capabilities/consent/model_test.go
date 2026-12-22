@@ -41,13 +41,14 @@ type models struct {
 	resolved  []modelselection.Resolved
 	calls     int
 	refuse    error
+	empty     bool
 	stale     error
 	recheckAt uint64
 }
 
 func (m *models) Correlate(port.ModelSelectionCapture, port.AccountApproval, port.AccountObservation, uint64) (port.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
-	if m.refuse != nil {
+	if m.refuse != nil || m.empty {
 		return nil, m.refuse
 	}
 	out := &mapping{models: m}
@@ -186,5 +187,19 @@ func TestDispatchRefusesACrossedApprovalOrSelection(t *testing.T) {
 	m.refuse = errors.New("unmapped")
 	if check, err := captured.Dispatch(approval, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 		t.Fatal("correlation failure", err)
+	}
+}
+
+func TestAnUnansweredCorrelationIsNeverAMapping(t *testing.T) {
+	trace := []string{}
+	m := &models{trace: &trace}
+	captured := capture(t, m, &clock{now: 1})
+	m.empty = true
+	if check, err := captured.Dispatch(approval, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
+		t.Fatal(err)
+	}
+	account := &port.ApprovedAccount{Grant: grant{trace: &trace, approval: approval}, ApprovalID: "approval"}
+	if out, err := consent.Capture(context.Background(), m, account, port.ModelSelectionCapture{}, port.AccountScope{}, observation, &clock{now: 1}); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
+		t.Fatal(out, err)
 	}
 }

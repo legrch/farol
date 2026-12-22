@@ -35,6 +35,9 @@ func Capture(ctx context.Context, models port.BrowserModels, account *port.Appro
 	if err != nil {
 		return nil, err
 	}
+	if model.original == nil {
+		return nil, errors.New("chat_model_capture_invalid")
+	}
 	return model, nil
 }
 
@@ -54,7 +57,7 @@ func (m *Model) Dispatch(approval port.AccountApproval, observation port.Account
 		return nil, errors.New("chat_model_approval_crossed")
 	}
 	dispatch, err := m.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
-	if err != nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
+	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
 		return nil, errors.New("chat_model_selection_crossed")
 	}
 	// No IO or owner reentry. The final check runs account -> exact Chat guard,

@@ -60,6 +60,9 @@ func (f *Failure) Unwrap() error { return f.Err }
 // refusal.
 var ErrUnconfirmed = errors.New("chat_start_unconfirmed")
 
+// ErrUnanswered reports a port that returned neither a value nor an error.
+var ErrUnanswered = errors.New("chat_start_port_unanswered")
+
 // Start resolves the captured model configuration, mints the private approval,
 // and then admits the ordinary conversation. There is no Computer admission,
 // browser IO or separate grant registry. The order is fixed: nothing is admitted
@@ -69,9 +72,15 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if err != nil {
 		return nil, &Failure{Stage: Resolving, Err: err}
 	}
+	if capture == nil {
+		return nil, ErrUnanswered
+	}
 	owner, err := s.owners.Open(cmd.Scope, cmd.Clock)
 	if err != nil {
 		return nil, err
+	}
+	if owner == nil {
+		return nil, ErrUnanswered
 	}
 	approvalID, err := s.newID()
 	if err != nil {

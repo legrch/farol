@@ -15,6 +15,7 @@ import (
 type steps struct {
 	trace  []string
 	fail   string
+	empty  string
 	cancel string
 	stop   context.CancelFunc
 }
@@ -33,14 +34,14 @@ func (s *steps) enter(name string) error {
 }
 
 func (s *steps) Resolve(port.ModelPolicy, port.ModelRequest, []port.BrowserModelProfile, string) (*port.ModelSelectionCapture, error) {
-	if err := s.enter("resolve"); err != nil {
+	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
 	return &port.ModelSelectionCapture{Selection: port.Selection{ModelID: "model"}}, nil
 }
 
 func (s *steps) Open(port.AccountScope, port.AccountClock) (port.AccountOwner, error) {
-	if err := s.enter("open"); err != nil {
+	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
 	return s, nil
@@ -64,7 +65,7 @@ func (s *steps) WithCurrent(_ context.Context, _ port.AccountScope, _ string, _ 
 }
 
 func (s *steps) Correlate(port.ModelSelectionCapture, port.AccountApproval, port.AccountObservation, uint64) (port.BrowserModel, error) {
-	if err := s.enter("capture"); err != nil {
+	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
 	return model{}, nil
@@ -131,6 +132,15 @@ func TestStartCancellationAroundAdmissionIsUnconfirmed(t *testing.T) {
 		out, err := run(s)
 		var failure *start.Failure
 		if out != nil || err != start.ErrUnconfirmed || errors.As(err, &failure) || strings.Join(s.trace, " ") != want {
+			t.Fatal(step, out, err, s.trace)
+		}
+	}
+}
+
+func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
+	for _, step := range []string{"resolve", "open", "capture"} {
+		s := &steps{empty: step}
+		if out, err := run(s); out != nil || err == nil || s.trace[len(s.trace)-1] != step {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
