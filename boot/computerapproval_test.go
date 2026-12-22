@@ -2,6 +2,8 @@ package boot
 
 import (
 	"encoding/json"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +122,108 @@ func TestReadIntentUsesOnlyPublishedRootsAndOriginalExpiry(t *testing.T) {
 	approval.Capabilities = []authority.Capability{authority.List}
 	if _, err := readIntentPolicy(approval, []string{"work"}); err == nil {
 		t.Fatal("inferred read capability")
+	}
+}
+
+// P10d pin. Every bound and closed value refuses alone, with the one error text.
+func TestDesktopApprovalRefusesEachBound(t *testing.T) {
+	edit := func(old, new string) string {
+		if !strings.Contains(desktopApprovalFixture, old) {
+			t.Fatal("fixture lost", old)
+		}
+		return strings.Replace(desktopApprovalFixture, old, new, 1)
+	}
+	const workspaces = `"workspaces":[{"workspaceId":"work",`
+	workspace := func(id string) string {
+		return `{"workspaceId":"` + id + `","root":"/selected/` + id + `","access":"read","rootIdentity":{"device":"1","inode":"2"}}`
+	}
+	// many builds a fixture with count more entries ahead of the first one.
+	many := func(field string, count int, entry func(int) string) string {
+		entries := make([]string, count)
+		for i := range entries {
+			entries[i] = entry(i)
+		}
+		return edit(`"`+field+`":[`, `"`+field+`":[`+strings.Join(entries, ",")+`,`)
+	}
+	more := func(count int) string {
+		return many("workspaces", count, func(i int) string { return workspace("w" + strconv.Itoa(i)) })
+	}
+	excluded := func(count int) string {
+		return many("excludedPaths", count, func(i int) string {
+			return `{"workspaceId":"work","path":"/selected/work/` + strconv.Itoa(i) + `"}`
+		})
+	}
+	padded := func(size int) string {
+		return desktopApprovalFixture + strings.Repeat(" ", size-len(desktopApprovalFixture))
+	}
+	for name, body := range map[string]string{
+		"1048576 bytes": padded(1048576), "32 workspaces": more(31), "32 exclusions": excluded(31),
+		"6 capabilities": edit(`"workspace.shell"`, `"workspace.shell","workspace.search","verification.run","workspace.write"`),
+	} {
+		if _, err := parseDesktopApproval(json.RawMessage(body), "owner", "computer"); err != nil {
+			t.Fatal(name, "refused at its bound", err)
+		}
+	}
+	for name, body := range map[string]string{
+		"empty":                   "",
+		"not an object":           `[]`,
+		"over 1048576 bytes":      padded(1048577),
+		"33 workspaces":           more(32),
+		"33 exclusions":           excluded(32),
+		"7 capabilities":          edit(`"workspace.shell"`, `"workspace.shell","workspace.search","verification.run","workspace.write","workspace.write"`),
+		"duplicate capability":    edit(`"workspace.shell"`, `"workspace.read"`),
+		"no capability":           edit(`["workspace.list","workspace.read","workspace.shell"]`, `[]`),
+		"duplicate workspace":     edit(workspaces, `"workspaces":[`+workspace("work")+`,{"workspaceId":"work",`),
+		"duplicate exclusion":     edit(`"excludedPaths":[`, `"excludedPaths":[{"workspaceId":"work","path":"/selected/work/private"},`),
+		"unknown exclusion scope": edit(`"excludedPaths":[{"workspaceId":"work"`, `"excludedPaths":[{"workspaceId":"other"`),
+		"invalid workspace id":    edit(workspaces, `"workspaces":[{"workspaceId":"",`),
+		"invalid access":          edit(`"access":"write"`, `"access":"admin"`),
+		"invalid network":         edit(`"network":"none"`, `"network":"open"`),
+		"invalid commands":        edit(`"commands":"workspace"`, `"commands":"root"`),
+		"zero device":             edit(`"device":"18446744073709551615"`, `"device":"0"`),
+		"device over uint64":      edit(`"device":"18446744073709551615"`, `"device":"18446744073709551616"`),
+		"zero generation":         edit(`"generation":7`, `"generation":0`),
+		"negative generation":     edit(`"generation":7`, `"generation":-7`),
+		"string generation":       edit(`"generation":7`, `"generation":"x"`),
+		"missing expiry":          edit(`,"expiresAt":1791050000000`, ``),
+		"fractional expiry":       edit(`"expiresAt":1791050000000`, `"expiresAt":1.5`),
+		"null value":              edit(`"gitHistoryApproved":true`, `"gitHistoryApproved":null`),
+		"null list element":       edit(`"capabilities":["workspace.list",`, `"capabilities":[null,"workspace.list",`),
+		"unknown field":           edit(`"network":"none"`, `"extra":true,"network":"none"`),
+		"trailing value":          desktopApprovalFixture + `{}`,
+		"trailing garbage":        desktopApprovalFixture + `x`,
+		"other computer":          edit(`"computerId":"computer"`, `"computerId":"other"`),
+		"invalid owner":           edit(`"ownerId":"owner"`, `"ownerId":""`),
+		"invalid computer":        edit(`"computerId":"computer"`, `"computerId":""`),
+	} {
+		ownerID, computerID := "owner", "computer"
+		switch name {
+		case "invalid owner":
+			ownerID = ""
+		case "invalid computer":
+			computerID = ""
+		}
+		approval, err := parseDesktopApproval(json.RawMessage(body), ownerID, computerID)
+		if err == nil || err.Error() != "COMPUTER_APPROVAL_INPUT_INVALID" || approval.OwnerID != "" || approval.Workspaces != nil {
+			t.Fatal(name, "accepted or changed its refusal", err)
+		}
+	}
+}
+
+// P10d pin. The projection copies every workspace and exclusion field.
+func TestDesktopApprovalProjectsEveryField(t *testing.T) {
+	approval, err := parseDesktopApproval(json.RawMessage(desktopApprovalFixture), "owner", "computer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/selected/work", Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: "18446744073709551615", Inode: "9007199254740993"},
+			GitMetadata:  &authority.GitMetadata{GitDirectory: "/selected/git", CommonDirectory: "/selected/common"}, GitHistoryApproved: true, ShellVerified: true}},
+		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "work", Path: "/selected/work/private", RestrictionSource: authority.ComputerApprovalSource}},
+		Capabilities:  []authority.Capability{authority.List, authority.Read, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands,
+		ExpiresAt: time.UnixMilli(1791050000000).UTC()}
+	if !reflect.DeepEqual(approval, want) {
+		t.Fatalf("projection changed: %+v", approval)
 	}
 }
