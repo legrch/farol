@@ -101,7 +101,10 @@ remote owner keeps no rule of its own:
 
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, or a task in doubt, holds the update.
-It does not drain, so an aborted update leaves the tasks usable.
+It does not drain, so an aborted update leaves the tasks usable. A run whose
+open was never answered done or unknown (no Go core, open refused) has sent no
+change and does not hold an update, so that a build which cannot open the tasks
+can be replaced; `update/obligations.ts` still reads the file for owed work.
 
 Quit admits no further Route B turn, then waits, within one deadline, for each
 admitted turn to report its end and for the queued commands, sends

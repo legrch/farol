@@ -40,7 +40,10 @@ export type RemoteTaskOwner = TaskOwner &
     writable(): boolean;
     /** The stored tasks were read, so a task that is not held is gone. */
     loaded(): boolean;
-    /** Every command sent before this one ended, and no task is in doubt. */
+    /**
+     * Every command sent before this one ended, and no task is in doubt; always
+     * so where open was never answered done or unknown.
+     */
     saved(): Promise<boolean>;
     /** Quit: waits for `writers` and the queue, drains, takes no more. */
     seal(deadlineAt: number, writers: Promise<void>): Promise<void>;
@@ -67,6 +70,8 @@ export function createRemoteTaskOwner(
 ): RemoteTaskOwner {
   // Open did not give this run the tasks.
   let closedOff = false;
+  // Open was answered done or unknown: a change may have been sent.
+  let reached = false;
   let restored = false;
   // Quit: no command is taken, and then none that still waits is sent.
   let sealed = false;
@@ -223,6 +228,7 @@ export function createRemoteTaskOwner(
           closedOff = true;
           if (!go || sealed) return UNAVAILABLE;
           const answer = await ask(() => go.open());
+          reached ||= answer.status === "done" || answer.status === "unknown";
           note(answer, {}, false);
           if (answer.status !== "done") return answer;
           try {
@@ -296,10 +302,19 @@ export function createRemoteTaskOwner(
     drain: () => command((go) => go.drain()),
     writable: () => held() !== null,
     loaded: () => held() !== null && restored,
-    // Go answers a read after the change it was running.
-    saved: async () =>
-      (await command((go) => go.read())).status === "done" &&
-      doubted.size === 0,
+    saved: async () => {
+      // An open still running is waited for, like any command.
+      await enqueue(async () => undefined);
+      // A run that was never given the tasks has sent no change, so nothing of
+      // it is being saved. Holding an update here would keep a build that
+      // cannot open them from being replaced.
+      if (!reached) return true;
+      // Go answers a read after the change it was running.
+      return (
+        (await command((go) => go.read())).status === "done" &&
+        doubted.size === 0
+      );
+    },
     seal: async (deadlineAt, writers) => {
       const ended = async (): Promise<void> => {
         await writers;

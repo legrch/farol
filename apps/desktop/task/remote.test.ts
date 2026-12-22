@@ -85,6 +85,7 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
     },
   });
   const { owner, go } = built;
+  value(await owner.open());
   const task = value(await owner.admit({ origin: "owner" }));
   const ref = owner.ref(task.taskId)!;
   saves.length = 0;
@@ -341,12 +342,55 @@ describe("what an update waits for", () => {
     await expect(h.owner.saved()).resolves.toBe(false);
   });
 
-  it("is not satisfied by a read that did not answer", async () => {
-    const lost = await build();
-    lost.go.loseNext();
-    await expect(lost.owner.saved()).resolves.toBe(false);
-    const { owner } = remoteOwner({ closed: true });
+  it("is not satisfied once the client was lost after the open", async () => {
+    const h = await build();
+    h.go.loseNext();
+    await h.owner.edit(h.ref, { pinned: true });
+    await expect(h.owner.saved()).resolves.toBe(false);
+  });
+
+  // A run that was never given the tasks has sent no change. The update's own
+  // reader of the file still decides whether work is owed.
+  it("waits for nothing where there is no Go core", async () => {
+    const { owner } = remoteOwner({ ports: { registry: () => null } });
+    await expect(owner.open()).resolves.toEqual(unavailable);
+    await expect(owner.saved()).resolves.toBe(true);
+  });
+
+  it("waits for nothing after a refused open", async () => {
+    const { owner, go } = remoteOwner({ closed: true });
+    vi.spyOn(go, "open").mockResolvedValueOnce({
+      status: "refused",
+      code: "TASK_ROUTE_UNAVAILABLE",
+    });
+    await expect(owner.open()).resolves.toMatchObject({ status: "refused" });
+    await expect(owner.saved()).resolves.toBe(true);
+  });
+
+  it("is not satisfied after an open whose answer was lost", async () => {
+    const { owner, go } = remoteOwner({ closed: true });
+    go.loseNext();
+    await expect(owner.open()).resolves.toMatchObject({ status: "unknown" });
     await expect(owner.saved()).resolves.toBe(false);
+  });
+
+  it("waits for an open that is still running", async () => {
+    const { owner, go } = remoteOwner({ closed: true });
+    let answer!: () => void;
+    const open = go.open.bind(go);
+    vi.spyOn(go, "open").mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      go.loseNext();
+      return open();
+    });
+    const opening = owner.open();
+    let answered: boolean | undefined;
+    const saved = owner.saved().then((value) => (answered = value));
+    await flush();
+    expect(answered).toBeUndefined();
+    answer();
+    await Promise.all([opening, saved]);
+    expect(answered).toBe(false);
   });
 });
 
