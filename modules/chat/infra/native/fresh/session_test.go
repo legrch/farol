@@ -19,6 +19,9 @@ func TestSessionNilIsUnconfirmedAndClosesClean(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err := new(Session).Verify(); err == nil || err.Error() != claimText {
+		t.Fatal("unacquired claim verified", err)
+	}
 }
 
 func TestSessionVerifyDetectsReplacementAndCloseStillReleases(t *testing.T) {

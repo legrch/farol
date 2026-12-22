@@ -38,6 +38,10 @@ func (s *Session) Verify() error {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if len(s.held) == 0 {
+		// Nothing was acquired, or everything was released.
+		return errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
+	}
 	return s.verifyHeld()
 }
 
