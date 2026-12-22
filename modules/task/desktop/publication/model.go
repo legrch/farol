@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 

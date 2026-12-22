@@ -11,12 +11,12 @@ import (
 	"os"
 
 	"github.com/legrch/farol/modules/task/app/port"
-	sourceapp "github.com/legrch/farol/modules/task/app/services/currentsource"
-	policyapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
-	sourcecontract "github.com/legrch/farol/modules/task/contracts/currentsource"
-	policycontract "github.com/legrch/farol/modules/task/contracts/modelpolicy"
-	"github.com/legrch/farol/modules/task/infra/currentsettings"
-	"github.com/legrch/farol/modules/task/infra/modelpolicy"
+	policyapp "github.com/legrch/farol/modules/task/app/services/policy"
+	sourceapp "github.com/legrch/farol/modules/task/app/services/source"
+	policycontract "github.com/legrch/farol/modules/task/contracts/policy"
+	sourcecontract "github.com/legrch/farol/modules/task/contracts/source"
+	policynative "github.com/legrch/farol/modules/task/infra/policy"
+	"github.com/legrch/farol/modules/task/infra/settings"
 )
 
 // This consumer-owned fixture adapter maps published policy DTOs, with explicit
@@ -36,8 +36,8 @@ func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (
 	return mapped, nil
 }
 func compose() *sourcecontract.Contract {
-	policy := policycontract.New(policyapp.New(modelpolicy.JSONDecoder{}, modelpolicy.SHA256Digester{}, []string{"codex"}))
-	return sourcecontract.New(sourceapp.New(currentsettings.JSONDecoder{}, modelResolver{policy}))
+	policy := policycontract.New(policyapp.New(policynative.JSONDecoder{}, policynative.SHA256Digester{}, []string{"codex"}))
+	return sourcecontract.New(sourceapp.New(settings.JSONDecoder{}, modelResolver{policy}))
 }
 
 type request struct {
