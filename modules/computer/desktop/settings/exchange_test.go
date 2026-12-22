@@ -344,3 +344,17 @@ func TestSettingsStoreExchangeUnavailableReadDoesNotFence(t *testing.T) {
 		})
 	}
 }
+
+// The lost answer itself fences: nothing else has to fail first.
+func TestSettingsStoreExchangeLostAnswerFencesBeforeAnyLaterCall(t *testing.T) {
+	s, _, before, pending := settingsStoreExchangeFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startSettingsSave(s, ctx, delivery.Change{Expected: before, Next: &pending})
+	nextSettingsStoreCall(t, s)
+	cancel()
+	awaitSettingsSave(t, done)
+	if state := s.queue.State(); !state.Fenced || state.Live != 0 {
+		t.Fatalf("lost answer left the exchange open: %+v", state)
+	}
+}

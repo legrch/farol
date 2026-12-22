@@ -288,3 +288,19 @@ func TestSettingsStoreExchangeMethodsKeepStatusesAndCodes(t *testing.T) {
 		t.Fatalf("repeated reply: %q", got)
 	}
 }
+
+// The crossed body is valid for the kind it claims, so only the comparison with
+// the sent command refuses it.
+func TestSettingsStoreExchangeRefusesReplyOfAnotherKind(t *testing.T) {
+	s, _, _, _ := settingsStoreExchangeFixture(t)
+	done := make(chan error, 1)
+	go func() { _, err := s.Load(context.Background()); done <- err }()
+	call := nextSettingsStoreCall(t, s)
+	crossed := wire.SettingsStoreReply{CommandId: call.CommandId, Kind: "replace", Body: json.RawMessage(`{"status":"not_written"}`)}
+	if s.complete(crossed) == nil {
+		t.Fatal("reply of another kind accepted")
+	}
+	if err := <-done; err == nil || !s.queue.State().Fenced {
+		t.Fatal("crossed reply left the exchange open", err)
+	}
+}
