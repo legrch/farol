@@ -228,7 +228,11 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 		t.Fatal(err)
 	}
 	zero := 0
-	if err = h.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero}); err != nil {
+	step, err := h.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := step.Finalize(ctx); err != nil {
 		t.Fatal(err)
 	}
 	bound.BackendGeneration, bound.HostLifetimeID, bound.ChildLaunchID = "backend", "host", "child"

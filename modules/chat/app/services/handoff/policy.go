@@ -292,15 +292,31 @@ func (s *Service) load(ctx context.Context) (*port.HandoffHead, error) {
 	r := Copy(*h.Record)
 	return &port.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
 }
-func (s *Service) publish(ctx context.Context, h *port.HandoffHead, r port.HandoffRecord) (*port.HandoffHead, error) {
+
+// admit judges the transition from h to r before any store IO and returns the
+// digest the store's reply must carry.
+func (s *Service) admit(h *port.HandoffHead, r port.HandoffRecord) ([32]byte, error) {
 	if err := ValidateTransition(h.Record, h.Digest, r); err != nil {
-		return nil, err
+		return [32]byte{}, err
 	}
 	want, e := s.store.Digest(Copy(r))
 	if e != nil || want == ([32]byte{}) {
-		return nil, Invalid
+		return [32]byte{}, Invalid
+	}
+	return want, nil
+}
+func (s *Service) publish(ctx context.Context, h *port.HandoffHead, r port.HandoffRecord) (*port.HandoffHead, error) {
+	want, err := s.admit(h, r)
+	if err != nil {
+		return nil, err
 	}
 	got, err := s.store.Publish(ctx, h.Digest, Copy(r))
+	return s.confirm(ctx, h, r, want, got, err)
+}
+
+// confirm accepts a store reply only if it is exactly the admitted record at
+// its digest; any other is unknown.
+func (s *Service) confirm(ctx context.Context, h *port.HandoffHead, r port.HandoffRecord, want [32]byte, got *port.HandoffHead, err error) (*port.HandoffHead, error) {
 	if err != nil || ctx.Err() != nil || got == nil || got.Record == nil || got.Digest != want {
 		s.markUnknown(ctx)
 		return nil, Unknown
@@ -389,28 +405,69 @@ func (s *Service) Acknowledge(ctx context.Context, a port.HandoffACK) ([32]byte,
 
 // ObserveTerminal is intended for boot's root-qualified recorder mode of the
 // same attested executable. It creates no runtime, Chat owner or provider.
-func (s *Service) ObserveTerminal(ctx context.Context, t port.HandoffTerminal) error {
+// The Terminated stage it returns is provisional: the caller finalizes it only
+// after the host confirmed the reply, and abandons it otherwise.
+func (s *Service) ObserveTerminal(ctx context.Context, t port.HandoffTerminal) (port.HandoffPreparation, error) {
 	if s == nil || s.guard == nil {
-		return Invalid
+		return nil, Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
 	if err := s.check(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	h, err := s.load(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if h.Record == nil || h.Record.Stage != port.HandoffAcknowledged || h.Record.Publication != t.Publication || t.KnownACKDigest != h.Digest {
-		return Refused
+		return nil, Refused
 	}
 	r := Copy(*h.Record)
 	r.Stage = port.HandoffTerminated
 	r.Terminal = &t
 	r = Copy(r)
-	_, err = s.publish(ctx, h, r)
-	return err
+	want, err := s.admit(h, r)
+	if err != nil {
+		return nil, err
+	}
+	step, err := s.store.Prepare(ctx, h.Digest, Copy(r))
+	if err != nil || ctx.Err() != nil || step == nil {
+		s.markUnknown(ctx)
+		return nil, Unknown
+	}
+	return &preparation{service: s, step: step, head: h, record: r, want: want}, nil
+}
+
+// preparation holds the store's provisional Terminated step to the same reply
+// checks as every other publication.
+type preparation struct {
+	service *Service
+	step    port.HandoffPreparation
+	head    *port.HandoffHead
+	record  port.HandoffRecord
+	want    [32]byte
+}
+
+func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+	s := p.service
+	s.guard.Lock()
+	defer s.guard.Unlock()
+	// A cancelled completion is not refused: the store and confirm judge it,
+	// so it is unknown and fenced like any other failed reply.
+	if s.uncertain {
+		return nil, Unknown
+	}
+	got, err := p.step.Finalize(ctx)
+	return s.confirm(ctx, p.head, p.record, p.want, got, err)
+}
+
+// Abandon fences the store through the step, and leaves this owner unknown.
+func (p *preparation) Abandon(ctx context.Context) error {
+	p.service.guard.Lock()
+	defer p.service.guard.Unlock()
+	p.service.uncertain = true
+	return p.step.Abandon(ctx)
 }
 
 // Successor pairs proof with the ONLY next scope consumed in durable storage.

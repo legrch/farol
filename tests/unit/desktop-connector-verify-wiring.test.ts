@@ -52,14 +52,16 @@ describe("connector verify wiring in main", () => {
     expect(body).toContain(
       " connectorCheck, connectorConnection, currentConnectionStatus, connectorVerificationProof, connectorAppVerificationAttemptExists, confirmSeparateAppVerificationAttempt, prepareConnectorAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
     );
-    for (const owner of ["desktopAdmission", "buildIdentity"])
-      expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
+    expect(source).toMatch(/\nconst desktopAdmission\b/);
+    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
     // The boot identity fixes the runtime environment once, at import time.
     expect(source).toMatch(
-      /\nconst \{[^}]*\bruntimeEnvironment,[^}]*\} = selectBootIdentity\(/,
+      /\nconst \{[^}]*\bruntimeEnvironment,[^}]*\} = readDesktopEnvironment\(/,
+    );
+    expect(source).toMatch(
+      /\n  statePaths,\n[^}]*\} = readDesktopEnvironment\(/,
     );
     for (const fn of [
-      "statePaths",
       "configurationFailure",
       "embeddedBrowserEnabled",
       "chatGptTaskAdmissionReady",

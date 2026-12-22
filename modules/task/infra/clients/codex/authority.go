@@ -92,6 +92,18 @@ func NewSelectionAuthority(o SelectionAuthorityOptions) (*SelectionAuthority, er
 	return &SelectionAuthority{o.Selected, o.ReadCurrent, o.Verifier, o.Now}, nil
 }
 
+// WithScratchIdentity names the directory the scratch owner qualified. A bound
+// follow-up witness covers the whole selection, so it moves with it; any other
+// witness is left as it was for check to judge.
+func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySnapshot {
+	bound := s.Followup.Selection == s.Selection
+	s.Selection.ScratchDevice, s.Selection.ScratchInode = device, inode
+	if bound {
+		s.Followup.Selection = s.Selection
+	}
+	return s
+}
+
 func (s AuthoritySnapshot) check() error {
 	switch s.State {
 	case AuthorityUnknown:

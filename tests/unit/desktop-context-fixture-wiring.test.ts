@@ -36,7 +36,7 @@ describe("context fixture wiring in main", () => {
     );
     // The demo flag is fixed at launch by the launch host.
     expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readLaunchArguments\(/,
+      /\nconst \{[^}]*\bdemoMode,[^}]*\} = readDesktopEnvironment\(/,
     );
     for (const owner of ["liveTaskRegistry", "contextHost", "contextModel"])
       expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));

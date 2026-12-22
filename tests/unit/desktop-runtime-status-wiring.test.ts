@@ -59,13 +59,13 @@ describe("runtime status wiring in main", () => {
       "directory",
       "productName",
       "bundleId",
-      "buildIdentity",
-      "compiledGoCore",
     ])
       expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
+    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
+    expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
     // The launch flags are read once, at import time, by the launch host.
     expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\blegacySetupTestMode,[^}]*\} = readLaunchArguments\(process\.argv, process\.env, buildEnvironment\);/,
+      /\nconst \{[^}]*\bdemoMode,[^}]*\blegacySetupTestMode,[^}]*\} = readDesktopEnvironment\(\{ directory, app, process \}\);/,
     );
     for (const fn of [
       "productTasksState",

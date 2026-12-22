@@ -180,7 +180,7 @@ func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthor
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ObserveTerminal(ctx, terminal(*p, ack)); err != nil {
+	if err := observe(ctx, s, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
 	next, err := s.Consume(ctx, *p, consumption())

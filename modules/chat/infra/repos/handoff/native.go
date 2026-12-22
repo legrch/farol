@@ -78,26 +78,39 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	// The permanent lock is created only on a never-used root. Existing claims are
 	// opened as-is; no replacement, mode repair, stale cleanup or unlink occurs.
 	cf := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
+	// Positive evidence of an unresolved publication outranks a claim that is
+	// missing or unusable: such a store is unknown, never merely refused. Under
+	// a held claim only the fence is evidence: a step with one of its files may
+	// be its live owner's publication in progress.
+	unclaimed := func() (storage, error) {
+		if d.unresolved() {
+			return failure(Unknown)
+		}
+		return failure(Refused)
+	}
 	var namedClaim unix.Stat_t
 	if e := unix.Fstatat(d.dir, claimName, &namedClaim, unix.AT_SYMLINK_NOFOLLOW); errors.Is(e, unix.ENOENT) {
 		if d.inventory(1) != nil {
-			return failure(Refused)
+			return unclaimed()
 		}
 	} else if e != nil {
-		return failure(Refused)
+		return unclaimed()
 	}
 	d.claim, err = unix.Openat(d.dir, claimName, cf|unix.O_CREAT|unix.O_EXCL, 0600)
 	if errors.Is(err, unix.EEXIST) {
 		d.claim, err = unix.Openat(d.dir, claimName, cf, 0)
 	}
 	if err != nil {
-		return failure(Refused)
+		return unclaimed()
 	}
 	d.claimMeta, err = descriptor.Stat(d.claim)
 	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, uid) {
-		return failure(Refused)
+		return unclaimed()
 	}
 	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		if d.fenced() {
+			return failure(Unknown)
+		}
 		return failure(Refused)
 	}
 	if unix.Fsync(d.claim) != nil || unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
@@ -188,24 +201,29 @@ func (d *disk) read(ctx context.Context, index int) ([]byte, bool, error) {
 	}
 	return raw, true, nil
 }
-func (d *disk) write(ctx context.Context, name string, raw []byte) error {
+
+// exclusive creates name, private and new, and returns it open.
+func (d *disk) exclusive(ctx context.Context, name string, mode int) (*os.File, error) {
 	if ctx.Err() != nil || d.check() != nil {
-		return fail(Unknown, true)
+		return nil, fail(Unknown, true)
 	}
-	fd, err := unix.Openat(d.dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	fd, err := unix.Openat(d.dir, name, mode|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
-		return fail(Unknown, true)
+		return nil, fail(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), name)
 	meta, err := descriptor.Stat(fd)
 	if err != nil || !descriptor.Private(meta, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) {
 		f.Close()
-		return fail(Unknown, true)
+		return nil, fail(Unknown, true)
 	}
-	n, e := f.Write(raw)
-	ok := e == nil && n == len(raw) && f.Sync() == nil
-	closed := f.Close()
-	if !ok || closed != nil || unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
+	return f, nil
+}
+
+// settle syncs the directory entry of a written and synced name and reads it
+// back.
+func (d *disk) settle(ctx context.Context, name string, raw []byte) error {
+	if unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
 		return fail(Unknown, true)
 	}
 	visible, present, e := d.readFile(name, len(raw))
@@ -213,6 +231,84 @@ func (d *disk) write(ctx context.Context, name string, raw []byte) error {
 		return fail(Unknown, true)
 	}
 	return nil
+}
+func (d *disk) write(ctx context.Context, name string, raw []byte) error {
+	f, err := d.exclusive(ctx, name, unix.O_WRONLY)
+	if err != nil {
+		return err
+	}
+	n, e := f.Write(raw)
+	ok := e == nil && n == len(raw) && f.Sync() == nil
+	closed := f.Close()
+	if !ok || closed != nil {
+		return fail(Unknown, true)
+	}
+	return d.settle(ctx, name, raw)
+}
+
+// attempt is a durable attempt without its commit. Its original descriptor
+// stays open, so no replacement can take its identity.
+type attempt struct {
+	disk  *disk
+	index int
+	raw   []byte
+	file  *os.File
+	meta  unix.Stat_t
+}
+
+func (d *disk) prepare(ctx context.Context, index int, raw []byte) (staged, error) {
+	if index < 1 || index > maxSteps || len(raw) > maxBytes {
+		return nil, fail(Invalid, false)
+	}
+	name := stepName(index, "attempt")
+	f, err := d.exclusive(ctx, name, unix.O_RDWR)
+	if err != nil {
+		return nil, err
+	}
+	a := &attempt{disk: d, index: index, raw: bytes.Clone(raw), file: f}
+	n, e := f.Write(raw)
+	ok := e == nil && n == len(raw) && f.Sync() == nil
+	a.meta, err = descriptor.Stat(int(f.Fd()))
+	if !ok || err != nil || d.settle(ctx, name, raw) != nil || a.verify() != nil {
+		f.Close()
+		return nil, fail(Unknown, true)
+	}
+	return a, nil
+}
+
+// verify requires the name to be still the held file, private and unchanged
+// since it was synced, with exactly the prepared bytes; no commit; and no
+// handoff artifact after this step.
+func (a *attempt) verify() error {
+	d := a.disk
+	if a.file == nil || d.check() != nil || d.inventory(a.index+1) != nil {
+		return fail(Unknown, true)
+	}
+	var named unix.Stat_t
+	if err := unix.Fstatat(d.dir, stepName(a.index, "commit"), &named, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+		return fail(Unknown, true)
+	}
+	held, err := descriptor.Stat(int(a.file.Fd()))
+	if err != nil || !descriptor.Stable(held, a.meta) || !descriptor.Private(held, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) || unix.Fstatat(d.dir, stepName(a.index, "attempt"), &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, held) || held.Size != int64(len(a.raw)) {
+		return fail(Unknown, true)
+	}
+	visible := make([]byte, len(a.raw))
+	if _, err := a.file.ReadAt(visible, 0); err != nil || !bytes.Equal(visible, a.raw) {
+		return fail(Unknown, true)
+	}
+	return nil
+}
+func (a *attempt) commit(ctx context.Context) error {
+	sum := sha256.Sum256(a.raw)
+	return a.disk.write(ctx, stepName(a.index, "commit"), []byte(hex.EncodeToString(sum[:])))
+}
+func (a *attempt) release() error {
+	if a.file == nil {
+		return nil
+	}
+	f := a.file
+	a.file = nil
+	return f.Close()
 }
 
 // poison is a one-shot best-effort additional durable fence. Partial attempt or
@@ -272,6 +368,28 @@ func (d *disk) close() error {
 	}
 	d.claim, d.dir, d.parent = -1, -1, -1
 	return d.closeErr
+}
+
+// unresolved reports positive evidence of an unresolved publication in the
+// held Chat directory: the unknown fence, or a step with only one of its files.
+// It means nothing while another owner holds the claim and may be writing.
+func (d *disk) unresolved() bool {
+	if d.fenced() {
+		return true
+	}
+	for index := 1; index <= maxSteps; index++ {
+		if d.named(stepName(index, "attempt")) != d.named(stepName(index, "commit")) {
+			return true
+		}
+	}
+	return false
+}
+
+// fenced reports the durable unknown fence, which no owner ever removes.
+func (d *disk) fenced() bool { return d.named(unknownName) }
+func (d *disk) named(name string) bool {
+	var meta unix.Stat_t
+	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil
 }
 
 // inventory bounds names and refuses gaps, orphan commits, unexpected handoff

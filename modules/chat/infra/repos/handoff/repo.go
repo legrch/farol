@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"sync"
 	"unicode/utf8"
@@ -63,8 +64,20 @@ func fail(c Code, unknown bool) error { return &Failure{Code: c, OutcomeUnknown:
 type storage interface {
 	read(context.Context, int) ([]byte, bool, error)
 	append(context.Context, int, []byte) error
+	// prepare durably creates and verifies only the attempt of one step.
+	prepare(context.Context, int, []byte) (staged, error)
 	close() error
 	poison() error
+}
+
+// staged is an attempt without its commit, held through its original
+// descriptor until release.
+type staged interface {
+	// verify requires the attempt to be still the held, unchanged file with
+	// exactly the prepared bytes, and nothing after it.
+	verify() error
+	commit(context.Context) error
+	release() error
 }
 type Repository struct{ owner *owner }
 type owner struct {
@@ -75,9 +88,25 @@ type owner struct {
 	poisoned, closed bool
 	closeErr         error
 	fenceErr         error
+	// provisional is the unsettled step, so that Close releases it.
+	provisional *preparation
+}
+
+// preparation is one provisional Terminated step of its owner.
+type preparation struct {
+	owner    *owner
+	index    int
+	expected [32]byte
+	record   port.HandoffRecord
+	raw      []byte
+	// prefix is the digest of the records the step was prepared on.
+	prefix  [32]byte
+	held    staged
+	settled bool
 }
 
 var _ port.HandoffStore = (*Repository)(nil)
+var _ port.HandoffPreparation = (*preparation)(nil)
 var _ port.HandoffHistoryStore = (*Repository)(nil)
 
 func New(ctx context.Context, roots Roots) (*Repository, error) {
@@ -154,10 +183,15 @@ func (s *owner) scan(ctx context.Context) (*port.HandoffHead, int, []port.Handof
 // The visitor sees validated records, but its output cannot be exposed until
 // the complete chain, including the first missing step's inventory, is known.
 func (s *owner) scanEach(ctx context.Context, visit func(port.HandoffRecord) error) (*port.HandoffHead, int, []port.HandoffRecord, error) {
+	return s.scanFrom(ctx, s.disk.read, visit)
+}
+
+// scanFrom is scanEach over the given step reader.
+func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(port.HandoffRecord) error) (*port.HandoffHead, int, []port.HandoffRecord, error) {
 	head := &port.HandoffHead{}
 	history := []port.HandoffRecord{}
 	for index := 1; index <= maxSteps+1; index++ {
-		raw, present, err := s.disk.read(ctx, index)
+		raw, present, err := read(ctx, index)
 		if err != nil || ctx.Err() != nil {
 			return nil, 0, nil, s.uncertain()
 		}
@@ -168,7 +202,7 @@ func (s *owner) scanEach(ctx context.Context, visit func(port.HandoffRecord) err
 			return nil, 0, nil, s.uncertain()
 		}
 		r, err := decode(raw)
-		if err != nil || !s.bound(r) || policy.ValidateTransition(head.Record, head.Digest, r) != nil || (!head.EmptyRetirementChain && crossesBuild(r)) || reused(history, r) {
+		if err != nil || !s.follows(head, history, r) {
 			return nil, 0, nil, s.uncertain()
 		}
 		if visit != nil {
@@ -229,6 +263,16 @@ func (r *Repository) Load(ctx context.Context) (*port.HandoffHead, error) {
 	h, _, _, err := s.scan(ctx)
 	return h, err
 }
+
+// follows reports whether r may be the step after the validated prefix.
+func (s *owner) follows(head *port.HandoffHead, history []port.HandoffRecord, r port.HandoffRecord) bool {
+	return s.bound(r) && policy.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
+}
+
+// after is the head of record r, encoded as raw, following head.
+func after(head *port.HandoffHead, r port.HandoffRecord, raw []byte) *port.HandoffHead {
+	return &port.HandoffHead{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+}
 func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.HandoffRecord) (*port.HandoffHead, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
@@ -248,7 +292,8 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	if err != nil {
 		return nil, err
 	}
-	if h.Digest != expected || policy.ValidateTransition(h.Record, h.Digest, next) != nil || (!h.EmptyRetirementChain && crossesBuild(next)) || reused(history, next) || index > maxSteps {
+	// A Terminated stage is complete only through Prepare and Finalize.
+	if h.Digest != expected || !s.follows(h, history, next) || index > maxSteps || next.Stage == port.HandoffTerminated {
 		return nil, fail(Refused, false)
 	}
 	if ctx.Err() != nil {
@@ -261,7 +306,134 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next port.H
 	if err != nil || !present || !bytes.Equal(visible, raw) || ctx.Err() != nil {
 		return nil, s.uncertain()
 	}
-	return &port.HandoffHead{Record: &next, Digest: sha256.Sum256(raw), EmptyRetirementChain: (h.Record == nil || h.EmptyRetirementChain) && len(next.Receipt.Write.Turns) == 0}, nil
+	return after(h, next, raw), nil
+}
+
+// Prepare writes a Terminated step's attempt and keeps it open; its commit is
+// written only by Finalize. Until then the repository's own reads, like every
+// other reader, refuse the step as UNKNOWN.
+func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next port.HandoffRecord) (port.HandoffPreparation, error) {
+	if r == nil || r.owner == nil {
+		return nil, fail(Invalid, false)
+	}
+	s := r.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.check(ctx); err != nil {
+		return nil, err
+	}
+	next = policy.Copy(next)
+	raw, err := encode(next)
+	if err != nil || !s.bound(next) || next.Stage != port.HandoffTerminated {
+		return nil, fail(Invalid, false)
+	}
+	prefix, read := digested(s.disk.read)
+	h, index, history, err := s.scanFrom(ctx, read, nil)
+	if err != nil {
+		return nil, err
+	}
+	if h.Digest != expected || !s.follows(h, history, next) || index > maxSteps {
+		return nil, fail(Refused, false)
+	}
+	if ctx.Err() != nil {
+		return nil, fail(Cancelled, false)
+	}
+	held, err := s.disk.prepare(ctx, index, raw)
+	if err != nil {
+		return nil, s.uncertain()
+	}
+	s.provisional = &preparation{owner: s, index: index, expected: expected, record: next, raw: raw, prefix: prefix(), held: held}
+	return s.provisional, nil
+}
+
+// digested wraps a step reader. sum is the digest of every record read so far,
+// in order: a head digest alone binds only its own cycle, not older ones.
+func digested(read func(context.Context, int) ([]byte, bool, error)) (sum func() [32]byte, _ func(context.Context, int) ([]byte, bool, error)) {
+	chain := sha256.New()
+	return func() [32]byte { return [32]byte(chain.Sum(nil)) }, func(ctx context.Context, index int) ([]byte, bool, error) {
+		raw, present, err := read(ctx, index)
+		if present {
+			step := sha256.Sum256(raw)
+			chain.Write(step[:])
+		}
+		return raw, present, err
+	}
+}
+
+// Finalize re-verifies the held attempt and requires the whole prefix under it
+// to be the very records it was prepared on, with the same checks as Publish, then writes its commit and reads the pair back. A
+// commit can stay visible after a failed final sync: the caller is still told
+// UNKNOWN and never retries, and a complete matching pair proves only that the
+// host had confirmed the reply.
+func (p *preparation) Finalize(ctx context.Context) (*port.HandoffHead, error) {
+	if ctx == nil {
+		return nil, fail(Invalid, false)
+	}
+	s := p.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.poisoned || s.closed {
+		return nil, fail(Unknown, true)
+	}
+	if p.settled {
+		return nil, fail(Invalid, false)
+	}
+	p.settled = true
+	prefix, read := digested(func(ctx context.Context, index int) ([]byte, bool, error) {
+		if index == p.index {
+			return nil, false, p.held.verify()
+		}
+		return s.disk.read(ctx, index)
+	})
+	head, index, history, err := s.scanFrom(ctx, read, nil)
+	if err != nil {
+		return nil, errors.Join(err, p.release())
+	}
+	if index != p.index || prefix() != p.prefix || head.Digest != p.expected || !s.follows(head, history, p.record) || p.held.commit(ctx) != nil {
+		return nil, errors.Join(s.uncertain(), p.release())
+	}
+	visible, present, err := s.disk.read(ctx, p.index)
+	if err != nil || !present || !bytes.Equal(visible, p.raw) || ctx.Err() != nil {
+		return nil, errors.Join(s.uncertain(), p.release())
+	}
+	if p.release() != nil {
+		return nil, s.uncertain()
+	}
+	return after(head, p.record, p.raw), nil
+}
+
+// Abandon leaves the step without its commit and writes the unknown fence.
+func (p *preparation) Abandon(ctx context.Context) error {
+	if ctx == nil {
+		return fail(Invalid, false)
+	}
+	s := p.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fail(Unknown, true)
+	}
+	if p.settled {
+		return fail(Invalid, false)
+	}
+	p.settled = true
+	if !s.poisoned {
+		s.poisoned = true
+		s.fenceErr = s.disk.poison()
+	}
+	return errors.Join(s.fenceErr, p.release())
+}
+
+// release closes the held attempt once.
+func (p *preparation) release() error {
+	if p.owner.provisional != p {
+		return nil
+	}
+	p.owner.provisional = nil
+	if p.held.release() != nil {
+		return fail(Unknown, true)
+	}
+	return nil
 }
 
 // Close releases only owned descriptors. It never removes a claim, attempt,
@@ -277,7 +449,11 @@ func (r *Repository) Close() error {
 		return s.closeErr
 	}
 	s.closed = true
-	if s.disk.close() != nil {
+	var held error
+	if s.provisional != nil {
+		held = s.provisional.release()
+	}
+	if errors.Join(held, s.disk.close()) != nil {
 		s.poisoned = true
 		s.closeErr = fail(Unknown, true)
 	}

@@ -87,6 +87,11 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 					if out.err != nil || out.response == nil || out.response.Receipt.State != state {
 						t.Fatalf("exact operation race: out=%+v err=%v", out.response, out.err)
 					}
+				} else if state != task.Rejected {
+					// The effect happened or may have: unknown, with no receipt.
+					if out.err != nil || out.response == nil || out.response.Receipt != (task.Receipt{State: task.Uncertain}) {
+						t.Errorf("withdrawn caller was not told unknown: out=%+v err=%v", out.response, out.err)
+					}
 				} else if !errors.Is(out.err, wantErr) || out.response != nil {
 					t.Errorf("withdrawn caller received competing delivery receipt: out=%+v err=%v", out.response, out.err)
 				}
@@ -100,6 +105,24 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 				}
 			})
 		}
+	}
+}
+
+// The parent already holds the result, so a binding lost after the receipt was
+// stored withholds it without claiming the delivery was refused.
+func TestBindingWithdrawalAfterDeliveryWithholdsTheReceiptAsUnknown(t *testing.T) {
+	_, base, a, p, d := setup(task.Codex)
+	j := &parentWindowJournal{fakeJournal: base}
+	s := newService(j, a, map[task.Provider]port.Provider{task.Codex: p}, d)
+	create(t, s, task.Codex)
+	complete(t, s)
+	j.afterFinish = func() { a.denied = true }
+	out, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+	if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) || d.calls != 1 {
+		t.Fatal(out, err, d.calls)
+	}
+	if op, err := j.Lookup(ctx, "delivery"); err != nil || !op.Settled || op.Receipt.State != task.Known {
+		t.Fatal("lost the delivery receipt", op, err)
 	}
 }
 

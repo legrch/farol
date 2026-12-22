@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -106,3 +107,26 @@ func (r *SelectedThreadReader) Read(ctx context.Context, req selectedthread.Requ
 }
 
 var _ selectedthread.Reader = (*SelectedThreadReader)(nil)
+
+type selectedPort struct{ reader selectedthread.Reader }
+
+// SelectedPort serves the Task read port over a published selected reader. Its
+// failures pass through unchanged. No reader yields no port.
+func SelectedPort(reader selectedthread.Reader) port.SelectedReader {
+	if reader == nil {
+		return nil
+	}
+	return selectedPort{reader}
+}
+
+func (p selectedPort) ReadSelected(ctx context.Context, includeResult bool) (*port.SelectedThread, error) {
+	out, err := p.reader.Read(ctx, selectedthread.Request{IncludeResult: includeResult})
+	if err != nil || out == nil {
+		return nil, err
+	}
+	return &port.SelectedThread{
+		Binding: selectedBinding(out.Selection.Binding), Reference: selectedReference(out.Selection.Reference),
+		Lifecycle: task.Lifecycle(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot,
+		Retained: out.Retained, ResultEvidence: out.ResultEvidence,
+	}, nil
+}

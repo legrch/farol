@@ -111,16 +111,18 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 		}
 		// A competing caller may finish the same operation while Admit waits.
 		// Its retained receipt is evidence, not authority for this disclosure.
-		if err := s.recheck(ctx, current.Binding); err != nil {
-			return nil, err
-		}
-		if err := s.authority.RecheckParent(ctx, current.Parent); err != nil {
-			return nil, err
-		}
+		receipt := unknown.Receipt
 		if admitted.Operation.Settled {
-			return &DeliverResult{req.OperationID, req.TaskID, admitted.Operation.Receipt}, nil
+			receipt = admitted.Operation.Receipt
 		}
-		return unknown, nil
+		err := s.recheck(ctx, current.Binding)
+		if err == nil {
+			err = s.authority.RecheckParent(ctx, current.Parent)
+		}
+		if err != nil {
+			return withheld(unknown, receipt, err)
+		}
+		return &DeliverResult{req.OperationID, req.TaskID, receipt}, nil
 	}
 	if err := s.recheck(ctx, current.Binding); err != nil {
 		return unknown, nil
@@ -142,11 +144,12 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 	if s.journal.Finish(ctx, req.OperationID, receipt, current) != nil {
 		return unknown, nil
 	}
-	if err := s.recheck(ctx, current.Binding); err != nil {
-		return nil, err
+	err = s.recheck(ctx, current.Binding)
+	if err == nil {
+		err = s.authority.RecheckParent(ctx, current.Parent)
 	}
-	if err := s.authority.RecheckParent(ctx, current.Parent); err != nil {
-		return nil, err
+	if err != nil {
+		return withheld(unknown, receipt, err)
 	}
 	return &DeliverResult{req.OperationID, req.TaskID, receipt}, nil
 }

@@ -19,6 +19,9 @@ type Selection struct {
 	Protocol, SchemaSHA256                                                       string
 	Sandbox, ApprovalPolicy                                                      string
 	GrantedAt, ExpiresAt                                                         time.Time
+	// ScratchDevice and ScratchInode name the directory whose scratch owner
+	// qualified ScratchRoot. Both zero means composition qualified none.
+	ScratchDevice, ScratchInode uint64
 }
 
 func canonical(s string) bool {

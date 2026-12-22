@@ -33,6 +33,7 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	"github.com/legrch/farol/modules/task/app/services/selection"
 )
 
 // NativeLaunch is supplied by the trusted desktop launcher. The explicit create
@@ -80,7 +81,7 @@ type NativeRuntime struct {
 	historyAuthority         *chathistory.Authority
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
-	codexRead                *nativeCodexRead
+	codexRead                *selection.Service
 }
 
 func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation string) (*NativeRuntime, error) {

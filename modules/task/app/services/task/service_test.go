@@ -518,12 +518,34 @@ func TestDisclosureRechecksAfterEffect(t *testing.T) {
 	s, j, a, f, _ := setup(task.Codex)
 	a.denyAt = 4
 	r, err := s.Create(ctx, request(task.Codex))
-	if err == nil || r != nil || f.calls != 1 {
+	if err != nil || r == nil || r.Receipt != (task.Receipt{State: task.Uncertain}) || f.calls != 1 {
 		t.Fatal(r, err, f.calls)
 	}
 	op, _ := j.Lookup(ctx, "create-1")
-	if !op.Settled {
+	if !op.Settled || op.Receipt.State != task.Known {
 		t.Fatal("lost durable receipt after disclosure refusal")
+	}
+}
+
+// Nothing happened on a provider refusal, so a caller that lost authority
+// afterwards is still refused rather than told the outcome is unknown.
+func TestProviderRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
+	for _, withdrawn := range []string{"parent", "binding"} {
+		t.Run(withdrawn, func(t *testing.T) {
+			f := parentWindowSetup(t, task.Codex, task.Create)
+			f.provider.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
+			f.journal.afterFinish = func() {
+				if withdrawn == "parent" {
+					f.authority.withdrawn = true
+				} else {
+					f.authority.denied = true
+				}
+			}
+			if out, err := f.mutate(); !errors.Is(err, task.ErrState) || out != nil {
+				t.Fatal("refusal became another outcome", out, err)
+			}
+			requireAbsent(t, f.route, true)
+		})
 	}
 }
 func TestFailedProgressCannotBeIgnoredByProvider(t *testing.T) {
@@ -1336,7 +1358,7 @@ func TestParentWithdrawalBeforeDispatch(t *testing.T) {
 		})
 	}
 }
-func TestParentWithdrawalBlocksMutationDisclosureButKeepsHistoricalEvidence(t *testing.T) {
+func TestParentWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T) {
 	for _, c := range parentWindowCases() {
 		t.Run(c.name, func(t *testing.T) {
 			for _, window := range []string{"dispatch", "finish"} {
@@ -1351,8 +1373,8 @@ func TestParentWithdrawalBlocksMutationDisclosureButKeepsHistoricalEvidence(t *t
 						f.journal.afterFinish = withdraw
 					}
 					out, err := f.mutate()
-					if !errors.Is(err, task.ErrState) || out != nil || f.provider.calls != sends+1 {
-						t.Fatalf("parent withdrawal disclosed mutation ACK: out=%+v err=%v sends=%d", out, err, f.provider.calls)
+					if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) || f.provider.calls != sends+1 {
+						t.Fatalf("completed effect refused or disclosed: out=%+v err=%v sends=%d", out, err, f.provider.calls)
 					}
 					requireAbsent(t, f.route, true)
 					op, err := f.service.Operation(ctx, OperationQuery{f.operationID()})

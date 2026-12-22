@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -14,6 +15,39 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
+
+// scanBatch bounds the names held at once while the root is listed.
+const scanBatch = 128
+
+// scan lists the pinned root a batch at a time. Every session leaves its
+// directory and history is append-only, so there is no total ceiling to apply.
+// A root no legacy owner used may hold only this claim and earlier sessions.
+func scan(ctx context.Context, root *os.File, unused bool) error {
+	// A second open file leaves the held claim's read position alone.
+	fd, err := unix.Openat(int(root.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	listing := os.NewFile(uintptr(fd), "fresh-session-root")
+	defer listing.Close()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		names, err := listing.Readdirnames(scanBatch)
+		for _, name := range names {
+			if unused && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
+				return errors.New("unexplained entry")
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
 
 // Acquire claims root for one new session and creates its Chat root. Either
 // every claim is held on return or none is. The caller holds generation to the
@@ -99,17 +133,8 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if present != 0 && present != len(claims) {
 		return fail()
 	}
-	entries, e := os.ReadDir(original.Path)
-	if e != nil || len(entries) > 1024 {
+	if scan(ctx, s.held[0], present == 0) != nil {
 		return fail()
-	}
-	if present == 0 {
-		for _, entry := range entries {
-			name := entry.Name()
-			if name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
-				return fail()
-			}
-		}
 	}
 	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()

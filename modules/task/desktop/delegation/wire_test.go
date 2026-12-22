@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -154,5 +158,143 @@ func TestMethodsRefuseBadIdentityAndShapeBeforeTheFacade(t *testing.T) {
 	unavailable := delegationTestNew(t, Selected{Parent: f.parent}).Methods()
 	if out := delegationTestCall(t, unavailable, "task.resolve", "", "{}"); out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" {
 		t.Fatal(out)
+	}
+}
+
+func TestSelectedOutcomeKeepsUncertaintyAndSanitizes(t *testing.T) {
+	for _, c := range []struct {
+		err          error
+		status, code string
+	}{
+		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
+		{task.ErrState, "refused", "TASK_STATE_REFUSED"},
+		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
+		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
+		{task.ErrUnsupported, "unavailable", "TASK_UNAVAILABLE"},
+		{context.Canceled, "unknown", "TASK_REQUEST_CANCELLED"},
+		{context.DeadlineExceeded, "unknown", "TASK_REQUEST_CANCELLED"},
+		{task.ErrUnknown, "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{errors.New("other"), "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{&selectedthread.Failure{Code: "private provider detail"}, "unknown", "TASK_OBSERVATION_UNKNOWN"},
+		{&selectedthread.Failure{Code: "TASK_STATE_REFUSED"}, "refused", "TASK_STATE_REFUSED"},
+	} {
+		out, err := SelectedOutcome(c.err)
+		if err != nil || out.Status != c.status || out.Code != c.code || len(out.Data) != 0 {
+			t.Fatal("wire outcome crossed", c.err, out, err)
+		}
+	}
+}
+
+// delegationTestFramed serves the methods over real framed pipes, so a test
+// reads the status a desktop peer reads.
+func delegationTestFramed(t *testing.T, methods map[string]desktop.Method) func(method, operation, body string) wire.Outcome {
+	t.Helper()
+	server, err := desktop.New(desktop.Config{BuildID: "delegation-fixture", ProfileID: "profile", Generation: "backend", Methods: methods})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, send := io.Pipe()
+	receive, output := io.Pipe()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(ctx, input, output) }()
+	t.Cleanup(func() {
+		cancel()
+		send.Close()
+		receive.Close()
+		<-done
+	})
+	sequence := 0
+	call := func(method, operation, body string) wire.Outcome {
+		t.Helper()
+		sequence++
+		request := wire.Request{Jsonrpc: "2.0", Id: fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", sequence), Method: method, Params: wire.Call{Body: json.RawMessage(body)}}
+		if method != "core.handshake" {
+			request.Params.Context = &wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+		}
+		if operation != "" {
+			request.Params.OperationId = &operation
+		}
+		raw, err := json.Marshal(request)
+		if err != nil || ipc.WriteFrame(send, raw) != nil {
+			t.Fatal("write", method, err)
+		}
+		raw, err = ipc.ReadFrame(receive)
+		var response wire.Response
+		if err != nil || wire.Validate("Response", raw) != nil || json.Unmarshal(raw, &response) != nil || response.Result == nil {
+			t.Fatal("read", method, err, string(raw))
+		}
+		return *response.Result
+	}
+	if out := call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"delegation-fixture","profileId":"profile"}`); out.Status != "ok" {
+		t.Fatal("handshake", out)
+	}
+	return call
+}
+
+// The provider has answered and the journal holds its receipt, so the effect
+// happened. A parent that left meanwhile gets no receipt, and never "refused".
+func TestFramedWithdrawalAfterTheEffectIsUnknownNotRefused(t *testing.T) {
+	for _, sample := range []struct {
+		name     string
+		provider task.Provider
+		method   string
+		body     string
+		epoch    uint64
+		observe  bool
+	}{
+		{"codex create", task.Codex, "task.create", `{"message":"first"}`, 1, false},
+		{"claude create", task.Claude, "task.create", `{"message":"first"}`, 1, false},
+		{"codex message", task.Codex, "task.message", `{"dispatchId":"create","message":"adjust"}`, 1, false},
+		{"codex continue", task.Codex, "task.continue", `{"dispatchId":"create","message":"next"}`, 2, true},
+		{"claude resume", task.Claude, "task.resume", `{"dispatchId":"create","message":"next"}`, 2, true},
+	} {
+		for _, window := range []string{"dispatch", "finish"} {
+			t.Run(sample.name+"/"+window, func(t *testing.T) {
+				f := delegationTestSetup(t, sample.provider)
+				ingress := delegationTestNew(t, f.selected(t, 1))
+				operation := "create"
+				if sample.method != "task.create" {
+					operation = "follow"
+					if _, err := ingress.Create(context.Background(), "create", CreateRequest{Message: "first"}); err != nil {
+						t.Fatal(err)
+					}
+					if sample.observe {
+						if _, err := ingress.Observe(context.Background()); err != nil {
+							t.Fatal(err)
+						}
+						ingress = delegationTestNew(t, f.selected(t, sample.epoch))
+					}
+				}
+				call := delegationTestFramed(t, ingress.Methods())
+				sends := len(f.provider.dispatched)
+				withdraw := func() { f.provider.withdrawn = true }
+				if window == "dispatch" {
+					f.provider.afterDispatch = withdraw
+				} else {
+					f.journal.afterFinish = withdraw
+				}
+				out := call(sample.method, operation, sample.body)
+				var mutation wire.TaskMutation
+				if out.Status != "unknown" || json.Unmarshal(out.Data, &mutation) != nil {
+					code := ""
+					if out.Code != nil {
+						code = *out.Code
+					}
+					t.Fatalf("completed effect reported as %s %q %s", out.Status, code, out.Data)
+				}
+				if mutation.OperationId != operation || mutation.Receipt.State != "outcome_unknown" || mutation.Receipt.Reference != (wire.TaskReference{}) || mutation.Receipt.Lifecycle != nil {
+					t.Fatalf("withdrawn parent received the receipt: %s", out.Data)
+				}
+				retained := call("task.operation.status", "", `{"operationId":"`+operation+`"}`)
+				var query wire.TaskOperation
+				if retained.Status != "ok" || json.Unmarshal(retained.Data, &query) != nil || query.Receipt.State != "known" || query.Receipt.Reference.ThreadId == nil && query.Receipt.Reference.SessionId == nil {
+					t.Fatalf("retained receipt unreadable: %s %s", retained.Status, retained.Data)
+				}
+				if len(f.provider.dispatched) != sends+1 {
+					t.Fatal("effect count", len(f.provider.dispatched)-sends)
+				}
+			})
+		}
 	}
 }

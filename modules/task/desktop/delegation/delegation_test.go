@@ -21,8 +21,9 @@ import (
 )
 
 type delegationTestJournal struct {
-	snapshot   *port.Snapshot
-	operations map[string]port.Operation
+	snapshot    *port.Snapshot
+	operations  map[string]port.Operation
+	afterFinish func()
 }
 
 func (j *delegationTestJournal) Lookup(_ context.Context, id string) (*port.Operation, error) {
@@ -67,6 +68,9 @@ func (j *delegationTestJournal) Finish(_ context.Context, id string, r task.Rece
 	j.operations[id] = op
 	j.snapshot.Task, j.snapshot.Pending = next, ""
 	j.snapshot.Revision++
+	if j.afterFinish != nil {
+		j.afterFinish()
+	}
 	return nil
 }
 func (j *delegationTestJournal) Observe(_ context.Context, _ port.Snapshot, next task.Task) error {
@@ -92,13 +96,21 @@ type delegationTestProvider struct {
 	dispatched []port.Dispatch
 	contexts   []context.Context
 	turns      int
+	// The initiating parent can leave while the effect is in flight.
+	withdrawn     bool
+	afterDispatch func()
 }
 
 func (p *delegationTestProvider) Resolve(context.Context, port.Selection) (task.Binding, error) {
 	return p.binding, nil
 }
-func (*delegationTestProvider) Recheck(context.Context, task.Binding) error      { return nil }
-func (*delegationTestProvider) RecheckParent(context.Context, task.Parent) error { return nil }
+func (*delegationTestProvider) Recheck(context.Context, task.Binding) error { return nil }
+func (p *delegationTestProvider) RecheckParent(context.Context, task.Parent) error {
+	if p.withdrawn {
+		return task.ErrState
+	}
+	return nil
+}
 func (*delegationTestProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Resume: true, Message: true}, nil
 }
@@ -114,6 +126,9 @@ func (p *delegationTestProvider) Dispatch(ctx context.Context, d port.Dispatch, 
 	}
 	if err := record(ref); err != nil {
 		return task.Receipt{}, err
+	}
+	if p.afterDispatch != nil {
+		p.afterDispatch()
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
