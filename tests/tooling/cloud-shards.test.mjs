@@ -106,7 +106,10 @@ describe("the split of task ci:cloud", () => {
       const mean =
         plan.shards.reduce((sum, one) => sum + one.seconds, 0) / shards;
       for (const one of plan.shards) {
-        expect(assignedIds(one).length).toBeGreaterThan(0);
+        // main's judge refuses a shard without all three kinds of work.
+        expect(one.steps.length).toBeGreaterThan(0);
+        expect(Object.values(one.go).flat().length).toBeGreaterThan(0);
+        expect(one.files.length).toBeGreaterThan(0);
         expect(one.seconds).toBeLessThanOrEqual(1.4 * mean);
         for (const lane of goLanes)
           for (const name of one.go[lane.id])
@@ -202,26 +205,35 @@ describe("one shard", () => {
         ["modules/a", 1.5],
         ["modules/b", 2.25],
       ],
+      passed: [names[1], names[3]],
       complete: false,
     });
     expect(goReport(output, names.slice(0, 4)).complete).toBe(true);
   });
 
+  const suite = (id, ...files) => ({ id, runner: "vitest", files });
+  const counts = { total: 1, passed: 1, failed: 0, skipped: 0, todo: 0 };
+  const passing = (...names) => ({
+    testResults: names.map((name) => ({
+      name: "/r/" + name,
+      status: "passed",
+      startTime: 0,
+      endTime: 1500,
+      assertionResults: [{ status: "passed", fullName: "works" }],
+    })),
+  });
+
   it("names the failed test files and cases from the scope report", () => {
     const report = {
       results: [
-        { id: "good", status: "PASS" },
+        { id: "good", status: "PASS", counts },
         { id: "bad", status: "FAIL" },
         { id: "late", status: "BLOCKED", terminal: { timedOut: true } },
       ],
       notRun: 2,
     };
     const suites = {
-      good: {
-        testResults: [
-          { name: "/r/tests/a.test.ts", startTime: 0, endTime: 1500 },
-        ],
-      },
+      good: passing("tests/a.test.ts"),
       bad: {
         testResults: [
           {
@@ -237,26 +249,140 @@ describe("one shard", () => {
         ],
       },
     };
-    expect(typescriptReport(report, (id) => suites[id] ?? null, "/r")).toEqual({
-      failures: [
-        { where: "tests/b.test.ts", test: "b breaks" },
-        { where: "late", test: "(timed out)" },
-        { where: "typescript", test: "(2 suites not run)" },
-      ],
-      timings: [
-        ["tests/a.test.ts", 1.5],
-        ["tests/b.test.ts", 0.5],
-      ],
-    });
+    const found = typescriptReport(
+      report,
+      (id) => suites[id] ?? null,
+      [suite("good", "tests/a.test.ts"), suite("bad", "tests/b.test.ts")],
+      "/r",
+    );
+    expect(found.failures).toEqual([
+      { where: "tests/b.test.ts", test: "b breaks" },
+      { where: "late", test: "(timed out)" },
+      { where: "typescript", test: "(2 suites not run)" },
+      { where: "typescript", test: "(report suites differ from the plan)" },
+      { where: "typescript", test: "(not a finished passing report)" },
+    ]);
+    expect(found.passed).toEqual(["tests/a.test.ts"]);
+    expect(found.timings).toEqual([
+      ["tests/a.test.ts", 1.5],
+      ["tests/b.test.ts", 0.5],
+    ]);
   });
 
-  it("runs every item after a failure and marks the evidence complete only then", async () => {
+  const planned = [
+    suite("one", "tests/a.test.ts", "tests/b.test.ts"),
+    { id: "git", runner: "node", files: ["tests/c.selftest.mjs"] },
+  ];
+  const finished = () => ({
+    scope: "cloud",
+    status: "PASS",
+    finishedAt: "now",
+    selected: 2,
+    executed: 2,
+    passed: 2,
+    notRun: 0,
+    results: [
+      { id: "one", status: "PASS", counts },
+      { id: "git", status: "PASS", counts },
+    ],
+  });
+  const written = () => passing("tests/a.test.ts", "tests/b.test.ts");
+
+  // The scope runner exits zero and leaves these two files.
+  async function scoped(report, cases) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-scope-"));
+    try {
+      const write = (name, value) =>
+        value === undefined ||
+        fs.writeFileSync(
+          path.join(directory, name),
+          typeof value === "string" ? value : JSON.stringify(value),
+        );
+      write("report.json", report);
+      write("one.json", cases);
+      const items = shardItems(
+        {
+          steps: [],
+          go: { "go-root": [], "go-native": [] },
+          files: planned.flatMap((one) => one.files),
+        },
+        "/e/files.json",
+        planned,
+      );
+      const line = JSON.stringify({
+        scope: "cloud",
+        report: path.join(directory, "report.json"),
+      });
+      return await runShard({
+        head: {},
+        items,
+        root: "/r",
+        save: () => {},
+        execute: async () => ({ exit: 0, output: line + "\n" }),
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true });
+    }
+  }
+  const statuses = (evidence) => evidence.results.map((one) => one.status);
+
+  it("passes the files of a finished report of the planned suites", async () => {
+    const evidence = await scoped(finished(), written());
+    expect(evidence.failures).toEqual([]);
+    expect(statuses(evidence)).toEqual(["PASS", "PASS", "PASS"]);
+  });
+
+  const changed = (change) => {
+    const report = finished();
+    change(report);
+    return report;
+  };
+  it.each([
+    ["an empty report file", "", written()],
+    ["an empty report", {}, written()],
+    ["no report file", undefined, written()],
+    ["a truncated report", JSON.stringify(finished()).slice(0, 60), written()],
+    [
+      "a truncated suite report",
+      finished(),
+      JSON.stringify(written()).slice(0, 60),
+    ],
+    ["no suite report", finished(), undefined],
+    ["an unfinished run", changed((r) => delete r.finishedAt), written()],
+    ["a running report", changed((r) => (r.status = "RUNNING")), written()],
+    ["fewer suites", changed((r) => r.results.pop()), written()],
+    ["another suite", changed((r) => (r.results[1].id = "two")), written()],
+    [
+      "a doubled suite",
+      changed((r) => (r.results[1] = r.results[0])),
+      written(),
+    ],
+    ["another selection", changed((r) => (r.selected = 1)), written()],
+    ["missing counts", changed((r) => delete r.results[1].counts), written()],
+    [
+      "counts that do not add up",
+      changed((r) => (r.results[1].counts = { ...counts, total: 2 })),
+      written(),
+    ],
+    ["a file fewer", finished(), passing("tests/a.test.ts")],
+    ["another file", finished(), passing("tests/a.test.ts", "tests/x.test.ts")],
+  ])("fails a zero-exit run with %s", async (_name, report, cases) => {
+    const evidence = await scoped(report, cases);
+    expect(statuses(evidence)).toContain("FAIL");
+    expect(evidence.results).toHaveLength(3);
+    expect(evidence.failures.length).toBeGreaterThan(0);
+  });
+
+  it("records one result for each assigned step, package and file", async () => {
     const assignment = {
       steps: ["typecheck", "lint"],
-      go: { "go-root": [`${ROOT}/modules/a`], "go-native": [] },
+      go: {
+        "go-root": [`${ROOT}/modules/a`, `${ROOT}/modules/b`],
+        "go-native": [],
+      },
       files: ["tests/a.test.ts"],
     };
-    const items = shardItems(assignment, "/e/files.json");
+    const items = shardItems(assignment, "/e/files.json", []);
     expect(items.map((item) => item.id)).toEqual(assignedIds(assignment));
     expect(items[2].command).toContain(`${ROOT}/modules/a`);
     expect(items[3].command).toContain("--only=/e/files.json");
@@ -273,19 +399,50 @@ describe("one shard", () => {
               exit: 0,
               output:
                 item.id === "go-root"
-                  ? `ok  \t${path.posix.join(ROOT, "modules/a")}\t1s\n`
+                  ? `ok  \t${ROOT}/modules/a\t1s\nok  \t${ROOT}/modules/b\t1s\n`
                   : "",
             },
+    });
+    expect(evidence.assigned).toEqual({
+      gates: ["typecheck", "lint"],
+      packages: assignment.go["go-root"],
+      files: assignment.files,
     });
     expect(evidence.results.map((one) => [one.id, one.status])).toEqual([
       ["typecheck", "FAIL"],
       ["lint", "PASS"],
-      ["go-root", "PASS"],
+      [`${ROOT}/modules/a`, "PASS"],
+      [`${ROOT}/modules/b`, "PASS"],
       // Exit zero without the runner's own report is not a pass.
-      ["typescript", "FAIL"],
+      ["tests/a.test.ts", "FAIL"],
     ]);
     expect(evidence.complete).toBe(true);
     expect(saved[0]).toMatchObject({ complete: false, results: [] });
+  });
+
+  it("fails every package of a lane that exits red with each package ok", async () => {
+    const items = shardItems(
+      {
+        steps: [],
+        go: { "go-root": [`${ROOT}/modules/a`], "go-native": [] },
+        files: [],
+      },
+      "/e/files.json",
+    );
+    const evidence = await runShard({
+      head: {},
+      items,
+      root: process.cwd(),
+      save: () => {},
+      execute: async () => ({
+        exit: 1,
+        output: `ok  \t${ROOT}/modules/a\t1s\n`,
+      }),
+    });
+    expect(evidence.results).toEqual([
+      { id: `${ROOT}/modules/a`, status: "FAIL" },
+    ]);
+    expect(evidence.failures).toEqual([{ where: "go-root", test: "(exit 1)" }]);
   });
 
   it("runs an item through the owner guard and ends one that hangs", async () => {

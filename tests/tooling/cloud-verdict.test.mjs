@@ -23,10 +23,12 @@ const line = (shard, options = {}) => {
     sha = SHA,
     run = "r1",
     plan = PLAN,
+    items = "6+60+280",
   } = options;
   return (
     `SHARD ${shard}/${shards} ${status} 7 sha=${sha.slice(0, 12)} run=${run}` +
-    (plan ? ` plan=${plan}` : "")
+    (plan ? ` plan=${plan}` : "") +
+    (items ? ` items=${items}` : "")
   );
 };
 const all = [1, 2, 3, 4].map((shard) => line(shard));
@@ -43,6 +45,8 @@ describe("join", () => {
     expect(result.refusals).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.text).toContain(`PASS 4/4 sha=${SHA.slice(0, 12)} run=r1`);
+    expect(result.text).toContain("shard 1/4 PASS 7 min items=6+60+280");
+    expect(result.text).toContain("items: gates=24 packages=240 files=1120");
     expect(result.text).toContain("  31 typecheck\n  20 modules/a\n  4 lint");
   });
 
@@ -68,6 +72,16 @@ describe("join", () => {
       "a pass without a plan",
       [...all.slice(0, 3), line(4, { plan: null })],
       "shard 4/4 has no plan digest",
+    ],
+    [
+      "a pass without item counts",
+      [...all.slice(0, 3), line(4, { items: null })],
+      "shard 4/4 has no item counts",
+    ],
+    [
+      "a pass with a kind of work counted as none",
+      [...all.slice(0, 3), line(4, { items: "6+0+280" })],
+      "shard 4/4 has no item counts",
     ],
     [
       "another run",
@@ -209,6 +223,7 @@ describe("what leaves the container", () => {
       sha: SHA,
       run: "r1",
       plan: PLAN,
+      items: [25, 243, 1128],
       steps: Array(60).fill("root-go-vet"),
       failures: Array(9).fill({
         where: "tests/" + "long-name/".repeat(20),
@@ -219,7 +234,7 @@ describe("what leaves the container", () => {
     expect(text.length).toBeLessThanOrEqual(verdictLimit);
     const lines = text.split("\n");
     expect(lines[0]).toBe(
-      `SHARD 1/4 FAIL 12 sha=${SHA.slice(0, 12)} run=r1 plan=${PLAN}`,
+      `SHARD 1/4 FAIL 12 sha=${SHA.slice(0, 12)} run=r1 plan=${PLAN} items=25+243+1128`,
     );
     expect(lines.filter((one) => one.startsWith("- "))).toHaveLength(5);
     expect(lines).toContain("(+4 more)");
@@ -230,21 +245,26 @@ describe("what leaves the container", () => {
 describe("judge", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-judge-"));
   afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const ids = ["lint", "example.test/m/a", "tests/a.test.ts"];
+  const record = (id, status = "PASS") => ({ id, status });
   const evidence = {
     schema: "farol-cloud-shard/1",
     sha: SHA,
     shard: 1,
     shards: 4,
     plan: PLAN,
-    assigned: ["lint", "go-root"],
-    results: [
-      { id: "lint", status: "PASS" },
-      { id: "go-root", status: "PASS" },
-    ],
+    assigned: { gates: [ids[0]], packages: [ids[1]], files: [ids[2]] },
+    results: ids.map((id) => record(id)),
     failures: [],
     timings: [["lint", 4]],
     complete: true,
   };
+  const results = (...more) => ({ ...evidence, results: more });
+  const assigned = (change) => ({
+    ...evidence,
+    assigned: { ...evidence.assigned, ...change },
+  });
+  const green = ids.map((id) => record(id));
   const input = {
     sha: SHA,
     shard: "1/4",
@@ -257,7 +277,7 @@ describe("judge", () => {
 
   it("passes only a finished run of every assigned item", () => {
     expect(judge(input)).toBe(
-      `SHARD 1/4 PASS 2 sha=${SHA.slice(0, 12)} run=r1 plan=${PLAN}\ntimes: lint=4`,
+      `SHARD 1/4 PASS 2 sha=${SHA.slice(0, 12)} run=r1 plan=${PLAN} items=1+1+1\ntimes: lint=4`,
     );
   });
 
@@ -274,14 +294,79 @@ describe("judge", () => {
       "incomplete",
     ],
     [
-      "an item without a result",
-      { evidence: { ...evidence, results: [evidence.results[0]] } },
-      "go-root",
+      "a step without a result",
+      { evidence: results(green[1], green[2]) },
+      "lint",
     ],
     [
-      "nothing assigned",
-      { evidence: { ...evidence, assigned: [] } },
-      "incomplete",
+      "a package without a result",
+      { evidence: results(green[0], green[2]) },
+      "go-packages",
+    ],
+    [
+      "a failed file",
+      { evidence: results(green[0], green[1], record(ids[2], "FAIL")) },
+      "test-files",
+    ],
+    [
+      "an extra result",
+      { evidence: results(...green, record("other")) },
+      "results-mismatch",
+    ],
+    [
+      "a doubled result",
+      { evidence: results(...green, green[0]) },
+      "lint, results-mismatch",
+    ],
+    [
+      "contradictory results",
+      { evidence: results(...green, record("lint", "FAIL")) },
+      "lint, results-mismatch",
+    ],
+    [
+      "a status that is neither",
+      { evidence: results(record("lint", "SKIP"), green[1], green[2]) },
+      "lint, results-mismatch",
+    ],
+    [
+      "an item assigned twice",
+      { evidence: assigned({ gates: ["lint", "lint"] }) },
+      "results-mismatch",
+    ],
+    [
+      "a failure listed beside success",
+      { evidence: { ...evidence, failures: [{ where: "a", test: "b" }] } },
+      "failures-listed",
+    ],
+    [
+      "no gate step",
+      {
+        evidence: {
+          ...assigned({ gates: [] }),
+          results: green.slice(1),
+        },
+      },
+      "empty-assignment",
+    ],
+    [
+      "no Go package",
+      {
+        evidence: {
+          ...assigned({ packages: [] }),
+          results: [green[0], green[2]],
+        },
+      },
+      "empty-assignment",
+    ],
+    [
+      "no test file",
+      {
+        evidence: {
+          ...assigned({ files: [] }),
+          results: green.slice(0, 2),
+        },
+      },
+      "empty-assignment",
     ],
     ["a time-out", { exit: 124 }, "timeout"],
     ["a failing status", { exit: 3 }, "exit-3"],

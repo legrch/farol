@@ -235,13 +235,21 @@ export function planShards({ packages, files, shards = defaultShards }) {
   const loads = Array.from({ length: shards }, () => ({
     seconds: 0,
     items: [],
+    kinds: new Set(),
   }));
+  const left = {};
+  for (const item of items) left[item.kind] = (left[item.kind] ?? 0) + 1;
   for (const item of items) {
-    const lightest = loads.reduce((best, load) =>
+    // main's judge refuses a shard without all three kinds of work, so the last
+    // items of a kind go to the shards that still lack it.
+    const lacking = loads.filter((load) => !load.kinds.has(item.kind));
+    const open = left[item.kind]-- <= lacking.length ? lacking : loads;
+    const lightest = open.reduce((best, load) =>
       load.seconds < best.seconds ? load : best,
     );
     lightest.seconds += item.seconds;
     lightest.items.push(item);
+    lightest.kinds.add(item.kind);
   }
   const names = (load, kind) =>
     load.items
@@ -249,7 +257,7 @@ export function planShards({ packages, files, shards = defaultShards }) {
       .map((item) => item.name)
       .sort();
   const split = loads.map((load) => {
-    if (!load.items.length) throw Error("CLOUD_SHARD_EMPTY");
+    if (load.kinds.size !== 3) throw Error("CLOUD_SHARD_EMPTY");
     const steps = new Set(names(load, "step"));
     const own = names(load, "package");
     return {

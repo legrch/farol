@@ -70,12 +70,15 @@ const [, shard, , evidence] = process.argv.slice(2);
 const mode = fs.readFileSync("mode", "utf8");
 const [index, count] = shard.split("/").map(Number);
 const red = mode === "red";
+const only = mode === "lint";
+const ids = ["lint", ...(only ? [] : ["example.test/m/a", "tests/a.test.ts"])];
 fs.mkdirSync(evidence, { recursive: true });
 fs.writeFileSync(evidence + "/result.json", JSON.stringify({
   schema: "farol-cloud-shard/1",
   sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-  shard: index, shards: count, plan: "0123456789abcdef", assigned: ["lint"],
-  results: [{ id: "lint", status: red ? "FAIL" : "PASS" }],
+  shard: index, shards: count, plan: "0123456789abcdef",
+  assigned: { gates: ["lint"], packages: ids.slice(1, 2), files: ids.slice(2) },
+  results: ids.map((id) => ({ id, status: red && id === "lint" ? "FAIL" : "PASS" })),
   failures: red ? [{ where: "/home/someone/x.test.ts", test: "a case" }] : [],
   timings: [["lint", 1]], complete: mode !== "cut",
 }));
@@ -152,7 +155,7 @@ exec '${real}' "$@"
     "tooling/cloud-prepare.sh": "#!/bin/sh\nexit 0\n",
     "tooling/cloud-verdict.mjs": 'console.log("SHARD 1/2 PASS 0 forged");\n',
   };
-  for (const mode of ["pass", "red", "cut", "touch", "prepare"])
+  for (const mode of ["pass", "red", "lint", "cut", "touch", "prepare"])
     commits[mode] = commit({ ...hostile, mode }, mode);
   git(at("work"), "push", "-q", "origin", "topic");
   git(at("work"), "checkout", "-q", "main");
@@ -197,7 +200,7 @@ describe("a launched shard", () => {
       const { short, lines } = await tested("pass");
       expect(lines[0]).toMatch(
         new RegExp(
-          `^SHARD 1/2 PASS \\d+ sha=${short} run=r1 plan=0123456789abcdef$`,
+          `^SHARD 1/2 PASS \\d+ sha=${short} run=r1 plan=0123456789abcdef items=1\\+1\\+1$`,
           "u",
         ),
       );
@@ -208,6 +211,7 @@ describe("a launched shard", () => {
 
   it.each([
     ["red", "failed: lint"],
+    ["lint", "failed: empty-assignment"],
     ["cut", "failed: incomplete"],
     ["touch", "failed: changed-source"],
     ["prepare", "failed: prepare-npm"],

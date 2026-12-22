@@ -17,7 +17,7 @@ const shaName = /^[0-9a-f]{40}$/u;
 const runName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u;
 const refName = /^(?!.*(?:\.\.|\/\/))[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/u;
 const header =
-  /^SHARD ([1-8])\/([1-8]) (PASS|FAIL) (\d{1,4}) sha=([0-9a-f]{12}|none) run=([A-Za-z0-9._-]{1,40})(?: plan=([0-9a-f]{16}))?$/u;
+  /^SHARD ([1-8])\/([1-8]) (PASS|FAIL) (\d{1,4}) sha=([0-9a-f]{12}|none) run=([A-Za-z0-9._-]{1,40})(?: plan=([0-9a-f]{16}))?(?: items=(\d{1,5})\+(\d{1,5})\+(\d{1,5}))?$/u;
 
 // The only free text that leaves the container: home paths, addresses and
 // anything shaped like a credential are cut out of it.
@@ -50,13 +50,15 @@ export function formatVerdict({
   sha,
   run,
   plan,
+  items,
   steps = [],
   failures = [],
   timings = [],
 }) {
   const lines = [
     `SHARD ${shard} ${status} ${minutes} sha=${sha.slice(0, 12)} run=${run}` +
-      (plan ? ` plan=${plan}` : ""),
+      (plan ? ` plan=${plan}` : "") +
+      (items ? ` items=${items.join("+")}` : ""),
   ];
   if (status !== "PASS") {
     lines.push(clip("failed: " + redact(steps.join(", ") || "unknown"), 200));
@@ -87,6 +89,48 @@ function readBounded(file, limit) {
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
+// The three parts of an assignment and the name each fails under.
+const kinds = [
+  ["gates", (id) => id],
+  ["packages", () => "go-packages"],
+  ["files", () => "test-files"],
+];
+
+// The record must hold one PASS or FAIL for each assigned item and nothing else.
+// The assignment is the tested commit's own, so this cannot tell that it is the
+// whole share of the gate; it refuses one with a kind of work missing.
+function reckon(evidence) {
+  const assigned = kinds.map(([kind]) => list(evidence.assigned?.[kind]));
+  const wanted = assigned.flat();
+  const statuses = new Map();
+  for (const one of list(evidence.results))
+    statuses.set(one?.id, [...(statuses.get(one?.id) ?? []), one?.status]);
+  const problems = [];
+  if (assigned.some((ids) => !ids.length)) problems.push("empty-assignment");
+  const known = new Set(wanted);
+  if (
+    known.size !== wanted.length ||
+    [...statuses].some(
+      ([id, found]) =>
+        !known.has(id) ||
+        found.length !== 1 ||
+        !["PASS", "FAIL"].includes(found[0]),
+    )
+  )
+    problems.push("results-mismatch");
+  const red = kinds.flatMap(([, name], index) =>
+    assigned[index]
+      .filter((id) => statuses.get(id)?.join() !== "PASS")
+      .map((id) => String(name(id))),
+  );
+  if (!red.length && list(evidence.failures).length)
+    problems.push("failures-listed");
+  return {
+    items: assigned.map((ids) => ids.length),
+    steps: [...new Set([...red, ...problems])],
+  };
+}
+
 // Missing, cut or timed-out evidence is a failure: PASS needs a finished run, a
 // PASS record for every assigned item and an unchanged checkout.
 export function judge({
@@ -106,19 +150,14 @@ export function judge({
     evidence.shard === index &&
     evidence.shards === count &&
     /^[0-9a-f]{16}$/u.test(evidence.plan ?? "");
-  const results = own ? list(evidence.results) : [];
-  const passed = new Set(
-    results.filter((one) => one?.status === "PASS").map((one) => one.id),
-  );
-  const assigned = own ? list(evidence.assigned) : [];
-  const steps = assigned.filter((id) => !passed.has(id)).map(String);
+  const found = own ? reckon(evidence) : { steps: [] };
+  const steps = found.steps;
   if (!own) {
     const stopped = [
       ...log.matchAll(/^cloud-prepare: stopped at ([a-z0-9-]{1,40})$/gmu),
     ].at(-1)?.[1];
     steps.push(stopped ? "prepare-" + stopped : "no-evidence");
-  } else if (evidence.complete !== true || !assigned.length)
-    steps.push("incomplete");
+  } else if (evidence.complete !== true) steps.push("incomplete");
   if (exit === 124 || exit === 137) steps.push("timeout");
   else if (exit !== 0 && !steps.length) steps.push("exit-" + exit);
   if (changed) steps.push("changed-source");
@@ -129,6 +168,7 @@ export function judge({
     sha,
     run,
     plan: own ? evidence.plan : undefined,
+    items: found.items,
     steps,
     failures: own
       ? list(evidence.failures).filter((one) => one?.where && one.test)
@@ -151,7 +191,8 @@ function parseVerdicts(text) {
     const line = raw.trim();
     const match = header.exec(line);
     if (match) {
-      const [, shard, shards, status, minutes, sha, run, plan] = match;
+      const [, shard, shards, status, minutes, sha, run, plan, ...items] =
+        match;
       current = {
         shard: Number(shard),
         shards: Number(shards),
@@ -160,6 +201,7 @@ function parseVerdicts(text) {
         sha,
         run,
         plan,
+        items: items[0] === undefined ? undefined : items.map(Number),
         body: [],
         times: [],
       };
@@ -203,6 +245,8 @@ export function joinVerdicts({ sha, shards, texts }) {
       refusals.push(`${name} ran another commit`);
     if (one.status !== "PASS") refusals.push(`${name} failed`);
     else if (!one.plan) refusals.push(`${name} has no plan digest`);
+    else if (!one.items?.every((found) => found > 0))
+      refusals.push(`${name} has no item counts`);
   }
   if (new Set(verdicts.map((one) => one.run)).size > 1)
     refusals.push("the shards are from different runs");
@@ -217,9 +261,14 @@ export function joinVerdicts({ sha, shards, texts }) {
   ];
   for (const one of verdicts.sort((a, b) => a.shard - b.shard))
     lines.push(
-      `shard ${one.shard}/${one.shards} ${one.status} ${one.minutes} min`,
+      `shard ${one.shard}/${one.shards} ${one.status} ${one.minutes} min` +
+        (one.items ? ` items=${one.items.join("+")}` : ""),
       ...one.body,
     );
+  const [gates, packages, files] = [0, 1, 2].map((kind) =>
+    verdicts.reduce((sum, one) => sum + (one.items?.[kind] ?? 0), 0),
+  );
+  lines.push(`items: gates=${gates} packages=${packages} files=${files}`);
   const times = verdicts
     .flatMap((one) => one.times)
     .map((entry) => entry.split("="))

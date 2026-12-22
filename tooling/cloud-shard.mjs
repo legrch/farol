@@ -73,6 +73,7 @@ export function goReport(output, packages) {
   const failures = [];
   const timings = [];
   const seen = new Set();
+  const passed = [];
   let failed = [];
   for (const line of output.split("\n")) {
     const test = /^\s*--- FAIL: (\S+)/u.exec(line);
@@ -86,7 +87,8 @@ export function goReport(output, packages) {
     const where = packageDirectory(name);
     seen.add(name);
     if (seconds) timings.push([where, Number(seconds)]);
-    if (status === "FAIL") {
+    if (status !== "FAIL") passed.push(name);
+    else {
       // A parent test fails with its subtest; the subtest says more.
       const leaves = failed.filter(
         (one) => !failed.some((other) => other.startsWith(one + "/")),
@@ -102,19 +104,44 @@ export function goReport(output, packages) {
     .map(packageDirectory);
   for (const where of missing)
     failures.push({ where, test: "(no result reported)" });
-  return { failures, timings, complete: missing.length === 0 };
+  return { failures, timings, passed, complete: missing.length === 0 };
 }
 
-/** Failed cases and per-file seconds of one run of the scope runner. */
-export function typescriptReport(report, readSuite, root = repository) {
+const same = (left, right) =>
+  left.length === right.length &&
+  [...left].sort().join("\0") === [...right].sort().join("\0");
+
+// Whether the runner's own counts account for every case of a passing suite.
+function counted(counts) {
+  const all = ["total", "passed", "failed", "skipped", "todo"];
+  return (
+    all.every((name) => Number.isSafeInteger(counts?.[name])) &&
+    counts.passed > 0 &&
+    counts.failed === 0 &&
+    counts.passed + counts.skipped + counts.todo === counts.total
+  );
+}
+
+/**
+ * Failed cases, passed files and per-file seconds of one run of the scope
+ * runner. A file passed only inside a finished report that holds exactly the
+ * planned suites, so a zero exit with an empty or other report passes nothing.
+ */
+export function typescriptReport(report, readSuite, suites, root = repository) {
   const failures = [];
   const timings = [];
-  for (const result of report.results ?? []) {
+  const passed = [];
+  const broken = (test) => failures.push({ where: "typescript", test });
+  const results = report.results ?? [];
+  for (const result of results) {
     const found = failures.length;
+    const names = [];
     for (const file of readSuite(result.id)?.testResults ?? []) {
       const where = path.relative(root, file.name);
+      names.push(where);
       timings.push([where, (file.endTime - file.startTime) / 1000]);
-      if (result.status === "PASS" || file.status === "passed") continue;
+      if (file.status === "passed" && file.assertionResults?.length) continue;
+      if (result.status === "PASS") continue;
       const cases = (file.assertionResults ?? []).filter(
         (one) => one.status === "failed",
       );
@@ -123,26 +150,51 @@ export function typescriptReport(report, readSuite, root = repository) {
         : [{ fullName: "(file did not run)" }])
         failures.push({ where, test: one.fullName });
     }
-    if (result.status !== "PASS" && failures.length === found)
-      failures.push({
-        where: result.id,
-        test: result.terminal?.timedOut
-          ? "(timed out)"
-          : (result.error ?? "(failed without a named case)"),
-      });
+    if (result.status !== "PASS") {
+      if (failures.length === found)
+        failures.push({
+          where: result.id,
+          test: result.terminal?.timedOut
+            ? "(timed out)"
+            : (result.error ?? "(failed without a named case)"),
+        });
+      continue;
+    }
+    const suite = suites.find((one) => one.id === result.id);
+    if (!suite) continue;
+    // The node runner writes no per-file report; its counts stand for the suite.
+    const reported =
+      suite.runner === "node" ||
+      (same(names, suite.files) &&
+        readSuite(result.id).testResults.every(
+          (file) => file.status === "passed" && file.assertionResults?.length,
+        ));
+    if (reported && counted(result.counts)) passed.push(...suite.files);
+    else failures.push({ where: result.id, test: "(incomplete suite report)" });
   }
   const scope = report.prerequisiteError ?? report.scopeErrors?.[0];
-  if (scope) failures.push({ where: "typescript", test: scope });
-  if (report.notRun)
-    failures.push({
-      where: "typescript",
-      test: `(${report.notRun} suites not run)`,
-    });
-  return { failures, timings };
+  if (scope) broken(scope);
+  if (report.notRun) broken(`(${report.notRun} suites not run)`);
+  if (
+    !same(
+      results.map((one) => one.id),
+      suites.map((one) => one.id),
+    )
+  )
+    broken("(report suites differ from the plan)");
+  if (
+    report.status !== "PASS" ||
+    typeof report.finishedAt !== "string" ||
+    ["selected", "executed", "passed"].some(
+      (name) => report[name] !== suites.length,
+    )
+  )
+    broken("(not a finished passing report)");
+  return { failures, timings, passed };
 }
 
 /** What one shard runs, in order: the cheap steps first, test files last. */
-export function shardItems(assignment, list) {
+export function shardItems(assignment, list, suites) {
   const own = new Set(assignment.steps);
   return [
     ...gateSteps
@@ -161,6 +213,8 @@ export function shardItems(assignment, list) {
           {
             ...typescriptLane,
             command: [...typescriptLane.command, "--only=" + list],
+            files: assignment.files,
+            suites,
             timeoutMs: minutes(40),
           },
         ]
@@ -170,7 +224,7 @@ export function shardItems(assignment, list) {
 
 function examine(item, output, root) {
   if (item.packages) return goReport(output, item.packages);
-  if (item.id !== typescriptLane.id) return { failures: [], timings: [] };
+  if (!item.files) return { failures: [], timings: [], passed: [item.id] };
   const line = output
     .split("\n")
     .findLast((one) => one.startsWith('{"scope":"cloud"'));
@@ -178,7 +232,7 @@ function examine(item, output, root) {
     return {
       failures: [{ where: item.id, test: "(no scope report)" }],
       timings: [],
-      complete: false,
+      passed: [],
     };
   const file = JSON.parse(line).report;
   const read = (name) => {
@@ -190,15 +244,25 @@ function examine(item, output, root) {
   return typescriptReport(
     JSON.parse(fs.readFileSync(file, "utf8")),
     read,
+    item.suites,
     root,
   );
 }
+
+// The units a run item answers for: its packages, its files or itself.
+const units = (item) => item.packages ?? item.files ?? [item.id];
 
 // Every item runs even after a failure, so one run names everything that is red.
 export async function runShard({ head, items, execute, save, root }) {
   const evidence = {
     ...head,
-    assigned: items.map((item) => item.id),
+    assigned: {
+      gates: items
+        .filter((item) => !item.packages && !item.files)
+        .map((item) => item.id),
+      packages: items.flatMap((item) => item.packages ?? []),
+      files: items.flatMap((item) => item.files ?? []),
+    },
     results: [],
     failures: [],
     timings: [],
@@ -216,16 +280,25 @@ export async function runShard({ head, items, execute, save, root }) {
       examined = {
         failures: [{ where: item.id, test: "(unreadable: " + error + ")" }],
         timings: [],
-        complete: false,
+        passed: [],
       };
     }
-    const passed =
-      exit === 0 && examined.complete !== false && !examined.failures.length;
-    evidence.results.push({
-      id: item.id,
-      status: passed ? "PASS" : "FAIL",
-      seconds,
-    });
+    const passed = new Set(examined.passed);
+    // A red item whose every unit looks green is red as a whole.
+    if (
+      (exit !== 0 || examined.failures.length) &&
+      units(item).every((id) => passed.has(id))
+    )
+      passed.clear();
+    const red = units(item).some((id) => !passed.has(id));
+    if (red && !examined.failures.length)
+      examined.failures.push({ where: item.id, test: `(exit ${exit})` });
+    evidence.results.push(
+      ...units(item).map((id) => ({
+        id,
+        status: passed.has(id) ? "PASS" : "FAIL",
+      })),
+    );
     evidence.failures.push(...examined.failures);
     evidence.timings.push([item.id, seconds], ...examined.timings);
     save(evidence);
@@ -332,7 +405,11 @@ async function main(args) {
       shards: options.shards,
       plan: plan.digest,
     },
-    items: shardItems(assignment, list),
+    items: shardItems(
+      assignment,
+      list,
+      planTests("cloud", discoverTests(), assignment.files).suites,
+    ),
     execute: executor(repository, directory),
     save: (value) => {
       fs.writeFileSync(result + ".tmp", JSON.stringify(value));

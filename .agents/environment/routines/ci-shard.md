@@ -48,21 +48,32 @@ A fire text is `TARGET_SHA=<40-hex> TARGET_REF=<branch> SHARD=K/N RUN=<id>` with
 `N` at most 8. Every key is required once; any other word refuses.
 
 `join` passes only when all `N` shards passed on the same commit, run and plan
-digest. A shard that did not answer is a failed run.
+digest, and prints the three item totals. A shard that did not answer is a failed
+run, and so is any line starting with `SHARD` that is not a verdict.
+
+## What the verdict trusts
+
+The split and a shard's record come from the tested commit, as the pull request
+checks come from their candidate; the judge from `main` requires only that a
+shard claims gate steps, Go packages and test files and passes each exactly once.
+A commit that edits the plan can therefore narrow its own run: compare the
+`items` totals, and rely on the `required` check for merging.
 
 ## The verdict
 
 At most 1000 characters:
 
 ```text
-SHARD K/N PASS|FAIL <minutes> sha=<12> run=<id> plan=<digest>
+SHARD K/N PASS|FAIL <minutes> sha=<12> run=<id> plan=<digest> items=<gates>+<packages>+<files>
 failed: <steps>
 - <package or file>: <test name>
 times: <name>=<seconds> ...
 ```
 
 The `failed:` and `-` lines appear only on failure, with at most five tests. A
-refusal before the run starts has `step=<reason>` instead of a plan. Missing,
+refusal before the run starts, or a check or judge that stalls after it
+(`step=verify-timeout`, `step=judge-timeout`), has `step=<reason>` instead of a
+plan. Missing,
 cut or timed-out evidence is `FAIL`. No other log text leaves the container, and
 home paths, addresses and token-like values are cut out of what does. A run is
 never repeated by the task; a new run is a new fire.
