@@ -93,3 +93,23 @@ func TestCataloguePolicyPublishesEveryMappedValue(t *testing.T) {
 		t.Fatal("refusal changed", got, err)
 	}
 }
+
+func TestCataloguePolicySharesNoEffortWithTheWire(t *testing.T) {
+	effort := "effort"
+	policy := wire.ChatModelPolicy{DefaultHarness: "harness", Harnesses: []wire.ChatHarnessPolicy{{Name: "harness", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "runtime", DefaultEffort: &effort}}}}}
+	profiles := []wire.ChatBrowserModelProfile{{Id: "id", Executor: "executor", RuntimeModel: "runtime", ModelId: "canonical", DefaultEffort: "default", Mode: "mode",
+		Efforts: []wire.ChatModelEffort{{Requested: "requested", Resolved: "resolved"}}}}
+	published, _, err := CataloguePolicy(policy, profiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := published.Harnesses["harness"].Models["alias"].DefaultEffort
+	effort = "changed by the host"
+	if kept == nil || *kept != "effort" {
+		t.Fatal("the host changed the published effort")
+	}
+	*kept = "changed by the reader"
+	if effort != "changed by the host" {
+		t.Fatal("the reader changed the host's effort")
+	}
+}

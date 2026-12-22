@@ -52,7 +52,12 @@ type Lease struct {
 
 // Admit issues one shell lease from the current owners.
 func (a *Admission) Admit(ctx context.Context) (*Lease, error) {
-	admitted, err := a.issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
+	issuer := a.issuer
+	if issuer == nil {
+		// The nil issuer refuses a cancelled request before anything else.
+		issuer = (*execution.Service)(nil)
+	}
+	admitted, err := issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
 	if err != nil {
 		return nil, failure(err)
 	}

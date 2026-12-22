@@ -28,6 +28,15 @@ type Contract struct{ service workspaces }
 
 func New(service workspaces) *Contract { return &Contract{service: service} }
 
+// app is the service, or the nil one, which refuses a cancelled or invalid
+// request before it needs its dependencies.
+func (c *Contract) app() workspaces {
+	if c.service == nil {
+		return (*workspacesvc.Service)(nil)
+	}
+	return c.service
+}
+
 // Failure is safe to cross the module boundary. No raw native error is exposed.
 type Failure struct{ Code, Source, Retry, Stage, Reason, DiagnosticBinding string }
 
@@ -119,7 +128,7 @@ func (c *Contract) AuthorizeReadDiagnostic(ctx context.Context, request ReadRequ
 	if request.Range != nil {
 		return "", failure(authority.Fail("COMPUTER_INVALID_REQUEST", "contract"))
 	}
-	out, err := c.service.AuthorizeReadDiagnostic(ctx, input)
+	out, err := c.app().AuthorizeReadDiagnostic(ctx, input)
 	if err != nil {
 		return "", failure(err)
 	}
@@ -135,7 +144,7 @@ func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if request.Range != nil {
 		app.Range = &workspacesvc.Range{Offset: request.Range.Offset, Length: request.Range.Length}
 	}
-	out, err := c.service.Read(ctx, app)
+	out, err := c.app().Read(ctx, app)
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -173,7 +182,7 @@ type ListResponse struct {
 }
 
 func (c *Contract) List(ctx context.Context, request ListRequest) (*ListResponse, error) {
-	out, err := c.service.List(ctx, workspacesvc.ListQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
+	out, err := c.app().List(ctx, workspacesvc.ListQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, failure(err)

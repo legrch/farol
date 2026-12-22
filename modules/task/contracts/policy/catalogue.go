@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -91,7 +90,7 @@ func (c *CatalogueContract) Describe(ctx context.Context, in CatalogueRequest) (
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}
-	view, err := c.service.Describe(ctx, app.DescribeQuery{Config: bytes.Clone(in.Config), Harness: in.Harness, Catalogue: bytes.Clone(in.Catalogue)})
+	view, err := c.service.Describe(ctx, app.DescribeQuery{Config: detached(in.Config, app.MaxPolicyBytes), Harness: in.Harness, Catalogue: detached(in.Catalogue, app.MaxCatalogueBytes)})
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_CATALOGUE_UNAVAILABLE"}
 	}

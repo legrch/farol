@@ -852,11 +852,18 @@ function specs(tokens, keyword) {
   return found;
 }
 
-// A service or capability is assembled by an exported New... function of its
-// package (or is called a Service); a handle one of them issues is neither.
+// A service or capability is a struct that an exported function of its package
+// builds, that is called a Service, or that has exported methods and is handed
+// out by nothing, so that composition writes it as a literal. A handle that a
+// method issues, or that a value without methods carries, is none of these, and
+// neither is an error.
 function assembled(files) {
   const structs = new Set();
   const built = new Set();
+  const issued = new Set();
+  const behaves = new Set();
+  const failures = new Set();
+  const carried = new Map();
   for (const { tokens } of files) {
     for (const [start, end] of specs(tokens, "type")) {
       const name = tokens[start].value;
@@ -865,15 +872,30 @@ function assembled(files) {
       ) {
         structs.add(name);
         if (name.endsWith("Service")) built.add(name);
+        if (exported(name) && !name.endsWith("Dependencies"))
+          carried.set(name, tokens.slice(start + 2, end));
       }
     }
     for (const fn of declarations(tokens).functions) {
-      if (fn.receiver || !/^New(?:\p{Lu}|$)/u.test(fn.name)) continue;
+      if (fn.receiver) {
+        const owner = receiverType(tokens, fn.receiver);
+        if (fn.name === "Error") failures.add(owner);
+        else if (exported(fn.name)) behaves.add(owner);
+      }
+      const out = !fn.receiver && exported(fn.name) ? built : issued;
       for (let k = fn.results[0]; k < fn.results[1]; k++)
-        if (tokens[k - 1]?.value !== ".") built.add(tokens[k].value);
+        if (tokens[k - 1]?.value !== ".") out.add(tokens[k].value);
     }
   }
-  return new Set([...structs].filter((name) => built.has(name)));
+  for (const [name, fields] of carried)
+    if (!behaves.has(name)) for (const { value } of fields) issued.add(value);
+  return new Set(
+    [...structs].filter(
+      (name) =>
+        !failures.has(name) &&
+        (built.has(name) || (behaves.has(name) && !issued.has(name))),
+    ),
+  );
 }
 
 // Holding: any mention of a concrete service or capability type, except the
@@ -973,7 +995,9 @@ function publishedTypes(files, report) {
     if (
       tokens[start].value === "*" ||
       end - start === 1 ||
-      tokens[start + 1].value === "."
+      tokens[start + 1].value === "." ||
+      (tokens[start + 1].value === "[" &&
+        closing(tokens, start + 1) === end - 1)
     )
       return walk(file, start, end, handedOut);
     let k = start;
@@ -993,6 +1017,29 @@ function publishedTypes(files, report) {
       walk(file, close + 1, end, true);
     }
   }
+  // Without a declared type the initializer decides it. A value that starts
+  // with a name of an internal package counts, whatever the call returns: name
+  // the type or convert the value to publish it.
+  function initializers(file, start, end) {
+    const { tokens, imported } = file;
+    let fresh = true;
+    let depth = 0;
+    for (let k = start; k < end; k++) {
+      const { value, kind } = tokens[k];
+      if (!depth && value === ",") fresh = true;
+      else if (fresh && kind === "identifier") {
+        const target = tokens[k + 1]?.value === "." && imported.get(value);
+        if (target?.internal) report(file.name, target.specifier);
+        fresh = false;
+      } else if (fresh && value === "[") {
+        k = closing(tokens, k);
+        continue;
+      }
+      if (kind !== "punctuation" || (fresh && value === "(")) continue;
+      if (openers.has(value)) depth++;
+      else if (closers.has(value)) depth = Math.max(0, depth - 1);
+    }
+  }
   for (const name of types.keys()) if (exported(name)) follow(name, true);
   for (const root of roots) signatureOf(root);
   for (const file of files)
@@ -1007,7 +1054,9 @@ function publishedTypes(files, report) {
         }
         let to = k + 1;
         while (to < end && tokens[to].value !== "=") to++;
-        if (shown) walk(file, k + 1, to, true);
+        if (!shown) continue;
+        if (to > k + 1) walk(file, k + 1, to, true);
+        else initializers(file, to + 1, end);
       }
 }
 

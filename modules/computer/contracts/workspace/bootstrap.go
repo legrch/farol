@@ -41,7 +41,7 @@ type BootstrapResponse struct {
 }
 
 func (c *Contract) Bootstrap(ctx context.Context, request BootstrapRequest) (*BootstrapResponse, error) {
-	out, err := c.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory})
+	out, err := c.app().Bootstrap(ctx, workspacesvc.BootstrapQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory})
 	if err != nil {
 		return nil, failure(err)
 	}

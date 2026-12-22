@@ -38,10 +38,10 @@ func (c *Contract) Inspect(ctx context.Context, request ContextRequest) (*Contex
 }
 
 func (c *Contract) directoryContext(ctx context.Context, request ContextRequest, inspectOnly bool) (*ContextResponse, error) {
-	read := c.service.Context
+	read := c.app().Context
 	if inspectOnly {
 		read = func(ctx context.Context, q workspacesvc.ContextQuery) (*workspacesvc.ContextResult, error) {
-			result, err := c.service.Inspect(ctx, workspacesvc.InspectQuery(q))
+			result, err := c.app().Inspect(ctx, workspacesvc.InspectQuery(q))
 			return (*workspacesvc.ContextResult)(result), err
 		}
 	}

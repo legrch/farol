@@ -105,3 +105,21 @@ func TestCallerValuesStayApartFromWhatTheServiceHolds(t *testing.T) {
 		t.Fatal("caller changed the held results", next, owner.list.Entries)
 	}
 }
+
+// An absent service still refuses what the service refuses before it needs a
+// dependency.
+func TestAbsentServiceKeepsItsEarlyRefusals(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, c := range map[string]*Contract{"zero": {}, "nil": New(nil), "typed nil": New((*workspacesvc.Service)(nil))} {
+		t.Run(name, func(t *testing.T) {
+			var out *Failure
+			if _, err := c.Search(context.Background(), SearchRequest{}); !errors.As(err, &out) || out.Code != "WORKSPACE_INVALID_REQUEST" {
+				t.Fatalf("search = %v", err)
+			}
+			if _, err := c.List(cancelled, ListRequest{}); !errors.As(err, &out) || out.Code != "WORKSPACE_REQUEST_CANCELLED" {
+				t.Fatalf("list = %v", err)
+			}
+		})
+	}
+}
