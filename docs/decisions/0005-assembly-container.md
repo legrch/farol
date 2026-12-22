@@ -113,9 +113,12 @@ Both protocols stay explicit in the root and are different on purpose.
 | Another caller  | waits for the one run and gets its result | is refused: the attempt is claimed once                       |
 | Synchronization | its own, in the lifetime                  | its own, in the retirement owner                              |
 
-The two never share a gate. Close finishes while a retirement is still inside
-its freeze, and releasing that freeze afterwards publishes nothing and starts no
-second attempt.
+The two never share an attempt gate, so Close does not wait for a retirement as
+such: it finishes while a freeze is blocked in settings delivery, and releasing
+that freeze afterwards publishes nothing and starts no second attempt. Close
+still waits for an operation in flight on a resource it releases. While Chat
+retirement replaces the journal, Close cannot release that journal; it waits for
+the replacement to end.
 
 The freeze runs: Task reads, Computer ingress, history, settings delivery, drain
 of processes, mutations, admission to Chat, retirement of Chat, browser polling,
@@ -185,20 +188,20 @@ by anything but the root. Start and stop traces are tests, not checker rules.
 
 ## What can go wrong
 
-| Failure                                        | Result without protection                       | Protection                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Start fails after any opening step             | A claim or descriptor leaks                     | A test fails each step and compares the closed owners with the opened                                                                 |
-| Cleanup calls a getter                         | A new resource opens while closing              | Cleanup reads recorded owners; the checker refuses getters there                                                                      |
-| The order of start changes                     | A lock order reverses, or a check runs late     | A trace of the old start, recorded before the move and compared after                                                                 |
-| A Close step fails                             | Later owners stay open                          | Every step runs once; a test fails each position                                                                                      |
-| A retirement step fails, even the last         | A handoff claims a clean stop                   | A test fails each position and checks three things apart: the durable journal, the answer to the caller, the admission of a successor |
-| The reply of a handoff publication is lost     | The publication is repeated                     | One publication, a fence, and refusal of a second prepare and of the acknowledgement                                                  |
-| Close meets a retirement in progress           | Close waits for a stalled freeze                | Separate synchronization; the existing blocked-freeze test keeps its cases in its new place                                           |
-| A fresh session loses its claim while draining | A false clean close                             | The check after the drain, with its test                                                                                              |
-| Behavior moves whole into one module           | A forbidden import, or authority kept as a flag | The division in decision 6                                                                                                            |
-| Two callers close at once                      | A double release                                | One run; the second caller waits and gets the same result                                                                             |
-| Two sessions or profiles share a component     | State or authority crosses                      | A container per run, no package-level instance; a test with two roles                                                                 |
-| A one-shot command builds `serve` parts        | It opens a claim it must not hold               | A test of what each command opens                                                                                                     |
+| Failure                                        | Result without protection                                                      | Protection                                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start fails after any opening step             | A claim or descriptor leaks                                                    | A test fails each step and compares the closed owners with the opened                                                                                                                   |
+| Cleanup calls a getter                         | A new resource opens while closing                                             | Cleanup reads recorded owners; the checker refuses getters there                                                                                                                        |
+| The order of start changes                     | A lock order reverses, or a check runs late                                    | A trace of the old start, recorded before the move and compared after                                                                                                                   |
+| A Close step fails                             | Later owners stay open                                                         | Every step runs once; a test fails each position                                                                                                                                        |
+| A retirement step fails, even the last         | A handoff claims a clean stop                                                  | A test fails each position and checks three things apart: the durable journal, the answer to the caller, the admission of a successor                                                   |
+| The reply of a handoff publication is lost     | The publication is repeated                                                    | One publication, a fence, and refusal of a second prepare and of the acknowledgement                                                                                                    |
+| Close meets a retirement in progress           | Close waits for a stalled attempt, or releases a journal that is being written | Separate attempt gates, shared resource locks. The blocked-freeze test keeps its cases; a new one blocks the journal replacement and checks the journal, the retirement and the handoff |
+| A fresh session loses its claim while draining | A false clean close                                                            | The check after the drain, with its test                                                                                                                                                |
+| Behavior moves whole into one module           | A forbidden import, or authority kept as a flag                                | The division in decision 6                                                                                                                                                              |
+| Two callers close at once                      | A double release                                                               | One run; the second caller waits and gets the same result                                                                                                                               |
+| Two sessions or profiles share a component     | State or authority crosses                                                     | A container per run, no package-level instance; a test with two roles                                                                                                                   |
+| A one-shot command builds `serve` parts        | It opens a claim it must not hold                                              | A test of what each command opens                                                                                                                                                       |
 
 Stored data does not change, so an upgrade or a restore needs no migration.
 
