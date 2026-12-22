@@ -105,8 +105,8 @@ func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 	calls := m.calls
 	undrained := openCommand(port.StoreOpen, journal, &attempts)
 	undrained.PreviousHostDrainConfirmed = false
-	if out, err := s.Open(context.Background(), undrained); out != nil || err != Refused {
-		t.Fatal("undrained successor", out, err)
+	if out, err := s.Open(context.Background(), undrained); out != nil || err != Refused || attempts != 0 {
+		t.Fatal("undrained successor", out, err, attempts)
 	}
 	same := openCommand(port.StoreOpen, journal, &attempts)
 	same.Binding.BackendGeneration = binding().BackendGeneration

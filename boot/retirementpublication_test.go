@@ -23,6 +23,8 @@ import (
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -379,5 +381,25 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	}
 	if journal.retireCalls != 1 || store.publishes != 0 || f.run.browser.State().Quiesced {
 		t.Fatal("a later step ran or the retirement was retried", journal.retireCalls, store.publishes)
+	}
+}
+
+// An unknown close of the original reader ends the sequence before the next
+// owner is touched, although every later step would succeed.
+func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.profiles.open = func() (*TaskProfile, error) {
+		f.opens.Add(1)
+		return f.source.publication.f.profile, task.ErrUnknown
+	}
+	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	journal, store := nativeReadEmptyRetirement(t, f)
+	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "unknown-reader"})
+	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
+		t.Fatal("unknown reader close", prepared)
+	}
+	if f.run.ingress.rootState().Retiring() || f.run.browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
+		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
 	}
 }
