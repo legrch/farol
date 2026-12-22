@@ -173,7 +173,7 @@ func (h *Handle) replays(binding port.TurnBinding, digest string, c *Conversatio
 // would promise a queueing that nobody is doing.
 func (s *Service) keepUnqueued(h *Handle, err error) error {
 	if errors.Is(err, Busy) {
-		err = Busy
+		err = Unavailable
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
