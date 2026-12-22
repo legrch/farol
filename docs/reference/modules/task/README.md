@@ -121,8 +121,9 @@ acknowledgement closes the owner before returning uncertainty.
 The parent recheck before an effect may wait, so the owned route is asked once
 more after it (`SelectedJournal.Sendable`), from memory, immediately before the
 provider call and again at the Codex write boundary. It refuses once the journal
-can no longer publish, the route was fenced, another turn took the binding or,
-except for the cancellation that revokes its own turn, admission was withdrawn.
+can no longer publish or another turn took the binding and, for every action but
+an admitted cancellation, once the route was fenced or admission was withdrawn.
+A cancellation withheld for those would stay pending while the provider runs.
 The intention is already durable at that point, so the outcome stays unknown.
 Damage that no operation has met yet is not detected: this check does no IO.
 A journal that failed a read also refuses every further turn selection with

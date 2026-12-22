@@ -32,9 +32,6 @@ type Owner struct {
 	issued      bool
 	version     uint64
 	closedEpoch uint64
-	// fencedEpoch is closedEpoch without the intended revocations, so that an
-	// admitted cancellation can still be sent.
-	fencedEpoch uint64
 }
 type Route struct {
 	owner   *Owner
@@ -111,9 +108,6 @@ func (r *Route) Fence() {
 	if r.binding.TaskEpoch > o.closedEpoch {
 		o.closedEpoch = r.binding.TaskEpoch
 	}
-	if r.binding.TaskEpoch > o.fencedEpoch {
-		o.fencedEpoch = r.binding.TaskEpoch
-	}
 }
 
 // Sendable deliberately ignores the passing unavailable state of a write in
@@ -126,10 +120,11 @@ func (r *Route) Sendable(action task.Action) error {
 	}
 	o.gate.Lock()
 	defer o.gate.Unlock()
-	if o.binding != r.binding || r.binding.TaskEpoch <= o.fencedEpoch {
+	if o.binding != r.binding {
 		return task.ErrUnavailable
 	}
-	// Admitting a cancellation revokes its own turn.
+	// An admitted cancellation is sent over its own fenced or revoked turn:
+	// withheld, it stays pending while the provider keeps running.
 	if action != task.Cancel && r.binding.TaskEpoch <= o.closedEpoch {
 		return task.ErrState
 	}

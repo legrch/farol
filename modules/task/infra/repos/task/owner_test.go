@@ -229,7 +229,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	t.Run("fenced", func(t *testing.T) {
 		_, _, _, r := admitted(t)
 		r.Fence()
-		want(t, r, task.ErrUnavailable, task.ErrUnavailable)
+		want(t, r, task.ErrState, nil)
 	})
 	t.Run("journal-fenced", func(t *testing.T) {
 		j, m, _, r := admitted(t)
@@ -244,4 +244,119 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		defer j.mu.Unlock()
 		want(t, r, nil, nil)
 	})
+}
+
+type cancellingProvider struct {
+	filesystemProvider
+	cancels *int
+}
+
+func (cancellingProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
+	return task.Capabilities{Create: true, Cancel: true}, nil
+}
+func (p cancellingProvider) Dispatch(ctx context.Context, d port.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+	if d.Intent.Action != task.Cancel {
+		return p.filesystemProvider.Dispatch(ctx, d, progress)
+	}
+	*p.cancels++
+	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil
+}
+
+// cancelWait runs one hook at the parent recheck that follows the durable
+// cancellation, the third of a control call.
+type cancelWait struct {
+	filesystemAuthority
+	checks int
+	hook   func()
+}
+
+func (a *cancelWait) RecheckParent(context.Context, task.Parent) error {
+	if a.checks++; a.checks == 3 && a.hook != nil {
+		a.hook()
+	}
+	return nil
+}
+
+// An admitted cancellation is the one effect its own route's fence or revocation
+// must not withhold: withheld, the provider keeps running under an intention that
+// stays pending for good. A journal that cannot record it still does.
+func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
+	revoke := func(t *testing.T, r *Route) {
+		if err := r.Revoke(filesystemCtx); err != nil {
+			t.Error(err)
+		}
+	}
+	type rig struct {
+		j *Filesystem
+		m *filesystemMemory
+		r *Route
+		s *tasksvc.Service
+		a *cancelWait
+	}
+	for name, c := range map[string]struct {
+		before, during func(*testing.T, rig)
+		sent           bool
+	}{
+		"revoked": {before: func(t *testing.T, x rig) { revoke(t, x.r) }, sent: true},
+		"expired-status-read": {before: func(t *testing.T, x rig) {
+			expired, cancel := context.WithCancel(filesystemCtx)
+			cancel()
+			if _, err := x.s.Status(expired, tasksvc.StatusQuery{TaskID: "task"}); err == nil {
+				t.Error("expired read answered")
+			}
+			if err := x.r.WithCurrent(filesystemCtx, func(*port.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+				t.Error("expired read did not fence the route", err)
+			}
+		}, sent: true},
+		"revoked-during-the-wait": {during: func(t *testing.T, x rig) { revoke(t, x.r) }, sent: true},
+		"fenced-during-the-wait":  {during: func(_ *testing.T, x rig) { x.r.Fence() }, sent: true},
+		"journal-fenced-during-the-wait": {during: func(_ *testing.T, x rig) {
+			x.m.uncertain = true
+			_, _ = x.j.Read(filesystemCtx, "task")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			o, _ := New(j, "task")
+			r, _ := o.Select(ownerSelection())
+			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
+			cancels := 0
+			providers := map[task.Provider]port.Provider{task.Codex: cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}}
+			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "keep running",
+				Selection: port.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
+				Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}}); err != nil {
+				t.Fatal(err)
+			}
+			x := rig{j, m, r, service, authority}
+			if c.before != nil {
+				c.before(t, x)
+			}
+			authority.checks = 0
+			if c.during != nil {
+				authority.hook = func() { c.during(t, x) }
+			}
+			out, err := service.Control(filesystemCtx, tasksvc.ControlCommand{OperationID: "cancel", TaskID: "task", Action: task.Cancel})
+			if err != nil {
+				t.Fatal(err)
+			}
+			op, err := j.Lookup(filesystemCtx, "cancel")
+			if err != nil || op == nil {
+				t.Fatal(op, err)
+			}
+			if !c.sent {
+				if cancels != 0 || out.Receipt != (task.Receipt{State: task.Uncertain}) || op.Settled {
+					t.Fatal("cancellation sent over a journal that cannot record it", cancels, out.Receipt, op.Settled)
+				}
+				return
+			}
+			snapshot, err := j.Read(filesystemCtx, "task")
+			if cancels != 1 || out.Receipt.State != task.Known || !out.Receipt.CancelRequested || !op.Settled || err != nil || snapshot.Pending != "" {
+				t.Fatal("cancellation withheld", cancels, out.Receipt, op.Settled, err)
+			}
+		})
+	}
 }
