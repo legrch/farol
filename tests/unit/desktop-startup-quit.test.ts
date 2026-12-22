@@ -86,9 +86,14 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     snapshot: () => ({
       status: "ready",
       settings: {
-        setup: { journey: { dismissed: true, currentStep: "chatgpt" } },
+        setup: {
+          journey: { dismissed: true, currentStep: "chatgpt" },
+          computer: { verified: null },
+        },
         general: { openAtLaunch: "home", sidebarDefault: "full" },
         connectors: { secureMcp: { credential: "absent" } },
+        nativeHosts: { taskRoute: null },
+        computer: { pendingEdit: null },
       },
     }),
     attachComputerAuthority: () => {},
@@ -270,7 +275,7 @@ function fixture(
     connectorStatusTimer: { current: null },
     stopAndConfirmComputerMcp: async () => void log.push("connector-stop"),
     currentConnectionStatus: () => ({ state: "off", label: "Off" }),
-    startConnectorTransportWatch: () => {},
+    startConnectorTransportWatch: () => void log.push("transport-watch"),
     start: () => ({}),
   };
   const done = {
@@ -287,7 +292,7 @@ function fixture(
       initialize: opened("update-check"),
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
-    startupStage: () => {},
+    startupStage: (stage: string) => void log.push(`stage:${stage}`),
     showStartupSplash: () => {},
     desktopBrandImage: () => ({}),
     operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
@@ -519,8 +524,13 @@ describe("Quit during startup", () => {
     drift.resolve(true);
     await started;
     await until(exited);
+    await idle();
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
     expect(host.state.log).toContain("dispose-menu-bar");
+    expect(host.state.log).not.toContain("transport-watch");
+    expect(
+      host.state.log.filter((entry) => entry.startsWith("stage:connector-")),
+    ).toEqual([]);
   });
 
   it("drains a Quit after startup as it always did", async () => {
@@ -528,6 +538,9 @@ describe("Quit during startup", () => {
     await f.start();
     expect(f.signals.ready).toHaveBeenCalledOnce();
     expect(host.state.log).toContain("update-check");
+    // The launch resume runs when no Quit arrived.
+    await until(logged("transport-watch"));
+    expect(host.state.log).toContain("stage:connector-resume-skipped");
     host.app.quit();
     // Without a step in flight nothing is waited for before collection.
     await until(exited);
