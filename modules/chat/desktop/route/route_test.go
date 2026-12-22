@@ -235,7 +235,7 @@ func TestAMalformedRequestIsRefusedBeforeTheService(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &fields); err != nil {
 			t.Fatal(name, err)
 		}
-		broken := map[string]string{"an unknown field": `{"prompt":"x"` + strings.TrimPrefix(strings.Replace(body, "{", "{,", 1), "{")}
+		broken := map[string]string{"an unknown field": `{"prompt":"x",` + body[1:]}
 		if len(fields) == 0 {
 			broken["an unknown field"] = `{"prompt":"x"}`
 		}
