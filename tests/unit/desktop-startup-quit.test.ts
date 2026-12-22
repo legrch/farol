@@ -183,6 +183,8 @@ function fixture(
     core?: Promise<unknown>;
     window?: Promise<void>;
     drift?: Promise<boolean>;
+    /** The local runtime start, which fails by state and still resolves. */
+    runtime?: Promise<"ready" | "failed">;
   }> = {},
 ) {
   const { log } = host.state;
@@ -300,7 +302,10 @@ function fixture(
     installApplicationMenu: () => void log.push("menu"),
     nativeMenuBarEnabled: () => true,
     productTasksState: () => ({ tasks: [] }),
-    startRuntime: opened("runtime"),
+    startRuntime: async () => {
+      log.push("runtime");
+      if (options.runtime) cells.run.state.set(await options.runtime);
+    },
     ensureWindow: opened("window", options.window),
     reopenWindow: () => {},
     reconcileVisibleTestDisplay: () => {},
@@ -499,6 +504,35 @@ describe("Quit during startup", () => {
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(host.state.log).toContain("dispose-menu-bar");
+  });
+
+  it("keeps the marker when the local runtime start fails during Quit", async () => {
+    const runtime = deferred<"ready" | "failed">();
+    const f = fixture({ runtime: runtime.promise });
+    const started = f.start();
+    await until(logged("runtime"));
+    host.app.quit();
+    await idle();
+    runtime.resolve("failed");
+    await started;
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
+    expect(host.state.log).not.toContain("window");
+  });
+
+  it("confirms a later Quit after a runtime that failed on a normal start", async () => {
+    const f = fixture({ runtime: Promise.resolve("failed") });
+    await f.start();
+    expect(f.cells.run.state.get()).toBe("failed");
+    expect(host.state.log).toContain("window");
+    host.app.quit();
+    await until(exited);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
   });
 
   it("waits out a startup cleanup that rejects during Quit, then keeps the marker", async () => {

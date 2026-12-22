@@ -20,6 +20,7 @@ export async function presentDesktop(
   done: DesktopSteps,
   configuration: ProductConfigurationService,
   proceed: () => void,
+  handled: (failed: boolean) => void,
 ): Promise<void> {
   const { cells } = base;
   const {
@@ -82,6 +83,8 @@ export async function presentDesktop(
   cells.quit.menuBar.set(disposeMenuBar);
   proceed();
   await runDesktopStartupBoundary("local-runtime", done.startRuntime);
+  // A failed start resolves: the window stays usable without the runtime.
+  handled(cells.run.state.get() === "failed");
   proceed();
   await runDesktopStartupBoundary("main-window", done.ensureWindow);
 }

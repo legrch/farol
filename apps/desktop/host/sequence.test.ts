@@ -96,4 +96,22 @@ describe("startup sequence", () => {
       expect(startup.confirmed()).toBe(false);
     },
   );
+
+  it.each([
+    { failed: true, quitting: true, confirmed: false },
+    { failed: true, quitting: false, confirmed: true },
+    { failed: false, quitting: true, confirmed: true },
+  ])(
+    "judges a handled failure by whether Quit had begun (failed: $failed, quitting: $quitting)",
+    async ({ failed, quitting, confirmed }) => {
+      const { startup, state } = build();
+      await startup.run(async () => {
+        state.quitting = quitting;
+        startup.handled(failed);
+      });
+      // A Quit that begins afterwards does not change the judgement.
+      state.quitting = true;
+      expect(startup.confirmed()).toBe(confirmed);
+    },
+  );
 });
