@@ -11,7 +11,7 @@ import {
   captureInstalledProcessStart,
   installedSlotBindingBytes,
   startInstalledUpdateHelper,
-} from "../../src/modules/release/infra/native/installed-update-helper.ts";
+} from "../../src/modules/release/infra/native/helper.ts";
 import {
   compiledGoHelper,
   referenceGoHelper,

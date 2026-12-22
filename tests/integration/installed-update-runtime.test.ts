@@ -17,7 +17,7 @@ import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,
 } from "../../src/pkg/build-info/identity";
-import type { ReleaseManifest } from "../../src/modules/release/domain/github-release-contract";
+import type { ReleaseManifest } from "../../src/modules/release/domain/github";
 import { RestoreIntent } from "../../apps/desktop/update/record";
 
 const mocks = vi.hoisted(() => ({
@@ -64,51 +64,42 @@ vi.mock("../../src/modules/release/app/github-release", async (original) => ({
   findGithubReleaseManifest: mocks.find,
   downloadAndVerifyGithubUpdate: mocks.download,
 }));
-vi.mock(
-  "../../src/modules/release/infra/native/github-update-transport",
-  () => ({
-    createGithubUpdateTransport: () => ({
-      verifyPackage: mocks.verify,
-      download: mocks.archiveDownload,
-      importLocal: mocks.importLocal,
-      cancelPending: mocks.cancelPending,
-      discard: mocks.discardArchive,
-      reclaimRetained: mocks.reclaimArchive,
+vi.mock("../../src/modules/release/infra/native/transport", () => ({
+  createGithubUpdateTransport: () => ({
+    verifyPackage: mocks.verify,
+    download: mocks.archiveDownload,
+    importLocal: mocks.importLocal,
+    cancelPending: mocks.cancelPending,
+    discard: mocks.discardArchive,
+    reclaimRetained: mocks.reclaimArchive,
+  }),
+}));
+vi.mock("../../src/modules/release/infra/native/verifier", async () => {
+  const { reclaimExtractions } =
+    await import("../../src/modules/release/infra/native/reclaim");
+  return {
+    createUpdatePackageVerifier: () => ({
+      discard: mocks.discardPackage,
+      // The reclaim itself is real; only its process table is doubled.
+      reclaimAbandoned: reclaimExtractions,
     }),
-  }),
-);
-vi.mock(
-  "../../src/modules/release/infra/native/update-package-verifier",
-  async () => {
-    const { reclaimExtractions } =
-      await import("../../src/modules/release/infra/native/reclaim");
-    return {
-      createUpdatePackageVerifier: () => ({
-        discard: mocks.discardPackage,
-        // The reclaim itself is real; only its process table is doubled.
-        reclaimAbandoned: reclaimExtractions,
-      }),
-    };
-  },
-);
-vi.mock(
-  "../../src/modules/release/infra/native/installed-update-helper",
-  async (original) => ({
-    ...(await original<
-      typeof import("../../src/modules/release/infra/native/installed-update-helper")
-    >()),
-    captureInstalledProcessStart: mocks.captureStart,
-    startInstalledUpdateHelper: mocks.helper,
-    publishInstalledOperationBinding: mocks.publishBinding,
-  }),
-);
+  };
+});
+vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
+  ...(await original<
+    typeof import("../../src/modules/release/infra/native/helper")
+  >()),
+  captureInstalledProcessStart: mocks.captureStart,
+  startInstalledUpdateHelper: mocks.helper,
+  publishInstalledOperationBinding: mocks.publishBinding,
+}));
 import {
   createInstalledUpdateRuntime,
   createSupervisedInstalledUpdateRuntime,
   observeSupervisedReadyUpdate,
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
-import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/installed-update-helper";
+import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
@@ -3451,8 +3442,8 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
 
   it("bounds abandoned extraction directories before invoking a verifier or opening an archive", async () => {
     const { createUpdatePackageVerifier } = await vi.importActual<
-      typeof import("../../src/modules/release/infra/native/update-package-verifier")
-    >("../../src/modules/release/infra/native/update-package-verifier");
+      typeof import("../../src/modules/release/infra/native/verifier")
+    >("../../src/modules/release/infra/native/verifier");
     const directory = path.join(root, "bounded-extractions");
     await fs.mkdir(directory, { mode: 0o700 });
     for (const name of [
@@ -4740,8 +4731,8 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     async (failure) => {
       const first = await prepared();
       const actual = await vi.importActual<
-        typeof import("../../src/modules/release/infra/native/installed-update-helper")
-      >("../../src/modules/release/infra/native/installed-update-helper");
+        typeof import("../../src/modules/release/infra/native/helper")
+      >("../../src/modules/release/infra/native/helper");
       mocks.helper.mockImplementationOnce(async (_path, request) => {
         if (failure === "home")
           vi.mocked(os.userInfo).mockReturnValueOnce({
@@ -9676,8 +9667,8 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
   it("refuses with the existing not-started reason, never Python, when the Go capability fails to qualify", async () => {
     const controller = await prepared();
     const actual = await vi.importActual<
-      typeof import("../../src/modules/release/infra/native/installed-update-helper")
-    >("../../src/modules/release/infra/native/installed-update-helper");
+      typeof import("../../src/modules/release/infra/native/helper")
+    >("../../src/modules/release/infra/native/helper");
     const adapter = mocks.goAdapter.getMockImplementation()!;
     // The slot publisher's capability is built; the update helper's is not.
     mocks.goAdapter

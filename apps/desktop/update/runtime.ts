@@ -16,7 +16,7 @@ import {
   type ConfirmedUpdateRestart,
   type ReadyUpdate,
   type UpdateHandoff,
-} from "../../../src/modules/release/app/installed-updater";
+} from "../../../src/modules/release/app/installed";
 import {
   discoverGithubUpdate,
   downloadAndVerifyGithubUpdate,
@@ -28,17 +28,17 @@ import type {
   UpdateCandidate,
   VerifiedGithubUpdate,
   ReleaseManifest,
-} from "../../../src/modules/release/domain/github-release-contract";
+} from "../../../src/modules/release/domain/github";
 import { compareReleaseVersions } from "../../../src/modules/release/domain/github-version";
-import { legacyPredecessorRequiresStateRecovery } from "../../../src/modules/release/domain/predecessor-state";
+import { legacyPredecessorRequiresStateRecovery } from "../../../src/modules/release/domain/predecessor";
 import {
   AutomaticUpdatePreferenceResultSchema,
   InstallOnQuitPreferenceResultSchema,
   type NormalQuitApplyContext,
   type InstalledUpdateView,
 } from "../../../src/modules/release/contract/installed-update";
-import { createGithubUpdateTransport } from "../../../src/modules/release/infra/native/github-update-transport";
-import { createUpdatePackageVerifier } from "../../../src/modules/release/infra/native/update-package-verifier";
+import { createGithubUpdateTransport } from "../../../src/modules/release/infra/native/transport";
+import { createUpdatePackageVerifier } from "../../../src/modules/release/infra/native/verifier";
 import {
   captureInstalledProcessStart,
   installedFarolSlot,
@@ -51,7 +51,7 @@ import {
   type InstalledUpdateLaunch,
   type InstalledUpdateHelperSelection,
   type InstalledHelperLifetime,
-} from "../../../src/modules/release/infra/native/installed-update-helper";
+} from "../../../src/modules/release/infra/native/helper";
 import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,

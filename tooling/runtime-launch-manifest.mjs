@@ -60,7 +60,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   launches: [
     launch(
       "release.update-go",
-      release + "installed-update-helper.ts",
+      release + "helper.ts",
       "startInstalledUpdateHelper",
       "spawn",
       "executable",
@@ -69,7 +69,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.slot-binding",
-      release + "installed-update-helper.ts",
+      release + "helper.ts",
       "publishInstalledOperationBinding",
       "spawn",
       "executable",
@@ -245,7 +245,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.helper-process-observation",
-      release + "installed-update-helper.ts",
+      release + "helper.ts",
       "captureInstalledProcessStart",
       "execFile",
       '"/bin/ps"',
@@ -318,7 +318,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.archive-go",
-      release + "update-package-verifier.ts",
+      release + "verifier.ts",
       "createUpdatePackageVerifier.verifyPackage",
       "execFile",
       "extractorCopy",
@@ -327,7 +327,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.package-verifier-runtime",
-      release + "update-package-verifier.ts",
+      release + "verifier.ts",
       "createUpdatePackageVerifier.verifyPackage",
       "execFile",
       "execution?.nodeExecutable??options.nodeExecutable??process.execPath",

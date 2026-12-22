@@ -35,11 +35,11 @@ import {
 } from "../../modules/computer/infra/native/readonly";
 import { discoverWorkspaceGitMetadata } from "../../modules/computer/infra/native/verification";
 import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/consent";
-import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/app/installed-updater";
+import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/app/installed";
 import {
   announceDrainedQuit,
   createDesktopHelperLifetime,
-} from "../../modules/release/infra/native/desktop-helper-lifetime";
+} from "../../modules/release/infra/native/lifetime";
 import { app } from "electron";
 import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
 

@@ -16,7 +16,7 @@ import {
 } from "../apps/desktop/update/lease.ts";
 import { parseGithubReleaseManifest } from "../src/modules/release/app/github-release.ts";
 import { compareReleaseVersions } from "../src/modules/release/domain/github-version.ts";
-import { installedFarolSlot } from "../src/modules/release/infra/native/installed-update-helper.ts";
+import { installedFarolSlot } from "../src/modules/release/infra/native/helper.ts";
 import {
   activationObligations,
   assertActivationDrained,

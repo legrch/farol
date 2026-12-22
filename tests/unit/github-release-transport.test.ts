@@ -76,17 +76,17 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { PackageVerificationError } from "../../src/modules/release/infra/native/update-package-verifier";
+import { PackageVerificationError } from "../../src/modules/release/infra/native/verifier";
 import { tmpdir } from "node:os";
 import {
   createGithubUpdateTransport,
   type HttpsResponse,
   type OpenHttps,
-} from "../../src/modules/release/infra/native/github-update-transport";
+} from "../../src/modules/release/infra/native/transport";
 import {
   GITHUB_RELEASES_API,
   type ReleaseManifest,
-} from "../../src/modules/release/domain/github-release-contract";
+} from "../../src/modules/release/domain/github";
 
 // All responses are scripted in memory. No test makes a GitHub or other network request.
 const asset =

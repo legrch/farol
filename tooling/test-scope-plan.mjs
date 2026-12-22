@@ -93,6 +93,7 @@ export const integrationUnitFiles = Object.freeze([
   "src/modules/computer/infra/native/verification.test.ts",
   "src/modules/computer/infra/native/snapshot.test.ts",
   "src/modules/computer/infra/repo/consent.test.ts",
+  "src/modules/release/infra/native/helper.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",

@@ -15,7 +15,7 @@ import {
   type ReleaseManifest,
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
-} from "../../src/modules/release/domain/github-release-contract";
+} from "../../src/modules/release/domain/github";
 import { compareReleaseVersions } from "../../src/modules/release/domain/github-version";
 
 // GitHub-shaped fixtures exercise source policy only; they do not prove live GitHub or installed updates.

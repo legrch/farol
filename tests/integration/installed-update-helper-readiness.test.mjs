@@ -8,7 +8,7 @@ import { installedUpdateHelperModule } from "./fixtures/installed-update-helper-
 import {
   captureInstalledProcessStart,
   startInstalledUpdateHelper,
-} from "../../src/modules/release/infra/native/installed-update-helper.ts";
+} from "../../src/modules/release/infra/native/helper.ts";
 import { referenceGoHelper } from "./fixtures/installed-update-go-helper.ts";
 
 // Real children over real descriptors. The executable is the disposable

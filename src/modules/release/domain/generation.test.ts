@@ -6,7 +6,7 @@ import {
   releaseWork,
   switchGeneration,
   verifyGeneration,
-} from "../../src/modules/release/domain/generation";
+} from "./generation";
 
 describe("release generation policy", () => {
   it("does not apply an update while accepted work remains", () => {

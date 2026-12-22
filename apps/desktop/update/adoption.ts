@@ -4,7 +4,7 @@ import {
   findGithubReleaseManifest,
   parseGithubReleaseManifest,
 } from "../../../src/modules/release/app/github-release.ts";
-import type { ReleaseManifest } from "../../../src/modules/release/domain/github-release-contract";
+import type { ReleaseManifest } from "../../../src/modules/release/domain/github";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 
 // First-launch adoption of a copy that was dragged into a slot rather than

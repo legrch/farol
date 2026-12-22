@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   startInstalledUpdateHelper,
   type InstalledUpdateRequest,
-} from "../../src/modules/release/infra/native/installed-update-helper.js";
+} from "../../src/modules/release/infra/native/helper.js";
 import {
   ProductConfigurationService,
   ProductSettingsStore,

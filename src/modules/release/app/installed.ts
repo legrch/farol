@@ -10,7 +10,7 @@ import type {
   UpdateNotice,
 } from "../domain/installed-update";
 import { parseInstallOnQuitPreference } from "../domain/installed-update";
-import type { RetainedReleaseManifest } from "../domain/github-release-contract";
+import type { RetainedReleaseManifest } from "../domain/github";
 import {
   admissionRecheckable,
   restartBlockPermitted,

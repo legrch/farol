@@ -11,7 +11,7 @@ import { get as httpsGet, type RequestOptions } from "node:https";
 import type { IncomingMessage } from "node:http";
 import path from "node:path";
 import { parseGithubReleaseManifest } from "../../app/github-release";
-import { PackageVerificationError } from "./update-package-verifier";
+import { PackageVerificationError } from "./verifier";
 import { cdnUrl, initialKind, redirected, validLimit } from "./endpoint";
 import {
   fail,
@@ -30,7 +30,7 @@ import {
   type GithubReleasePorts,
   type RetainedReleaseManifest,
   type VerifiedPackage,
-} from "../../domain/github-release-contract";
+} from "../../domain/github";
 
 const STAGING_NAME = "github-updates";
 const JSON_TIMEOUT_MS = 30_000;

@@ -1,9 +1,6 @@
 import { fstatSync, writeSync } from "node:fs";
 import { Socket } from "node:net";
-import type {
-  InstalledHelperLifetime,
-  InstalledUpdateRequest,
-} from "./installed-update-helper";
+import type { InstalledHelperLifetime, InstalledUpdateRequest } from "./helper";
 
 const LIMIT = 4096;
 

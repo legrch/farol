@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createNoticeLane } from "../../apps/desktop/update/runtime";
+import { createNoticeLane } from "../../../../apps/desktop/update/runtime";
 import {
   InstalledUpdater,
   UPDATE_NOTICE_TIMEOUT_MS,
   UPDATE_RECHECK_MS,
   type InstalledUpdaterPorts,
   type UpdateView,
-} from "../../src/modules/release/app/installed-updater";
+} from "./installed";
 
 // A promise that never settles models the field defect: an update.* journal
 // that went silent for two days while the renderer stayed on "checking".

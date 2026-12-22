@@ -1,4 +1,4 @@
-import type { PortFailure } from "../../domain/github-release-contract";
+import type { PortFailure } from "../../domain/github";
 
 export type TransportFailure = PortFailure &
   Readonly<{

@@ -33,10 +33,9 @@ vi.mock("../../apps/desktop/update/lease.ts", () => ({
   releasePromotionLease: ports.release,
   verifyPromotionLease: ports.lease,
 }));
-vi.mock(
-  "../../src/modules/release/infra/native/installed-update-helper.ts",
-  () => ({ installedFarolSlot: ports.slot }),
-);
+vi.mock("../../src/modules/release/infra/native/helper.ts", () => ({
+  installedFarolSlot: ports.slot,
+}));
 vi.mock("../../tooling/promotion-obligations.mjs", async (original) => ({
   ...(await original()),
   activationObligations: ports.obligations,
@@ -51,7 +50,7 @@ vi.mock("../../tooling/update-slot-observer.mjs", () => ({
   observeUpdateSlot: ports.observe,
 }));
 import { runSupervisedUpdate } from "../../tooling/supervised-update-controller.mjs";
-import { InstalledUpdater } from "../../src/modules/release/app/installed-updater.ts";
+import { InstalledUpdater } from "../../src/modules/release/app/installed.ts";
 
 // Real disposable archive reads; installed roots/lifecycle/lease/package/helper
 // adapters are mocked. No process, app, provider or actual profile is touched.

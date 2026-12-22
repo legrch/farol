@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import type {
   InstalledGoUpdateHelper,
   InstalledUpdateHelperSelection,
-} from "../../../src/modules/release/infra/native/installed-update-helper";
+} from "../../../src/modules/release/infra/native/helper";
 
 const execFileAsync = promisify(execFile);
 export const FIXTURE_GO_BUILD_ID = "7".repeat(64);

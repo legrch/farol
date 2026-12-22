@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { legacyPredecessorRequiresStateRecovery } from "../../src/modules/release/domain/predecessor-state";
+import { legacyPredecessorRequiresStateRecovery } from "./predecessor";
 
 const pairs = [
   ["0.1.11-owner.beta.1", "0.2.0-owner.beta.2", true],

@@ -6,7 +6,7 @@ observer and wait service are called by those entries through the Release update
 (`modules/release/app/services/updater`). The retained Python
 [`process_start` and `wait_exit`](../../../../resources/native/update_helper.py)
 are the behavioural reference and are no longer dispatched. The TypeScript
-[`installed-update-helper` adapter](../../../../src/modules/release/infra/native/installed-update-helper.ts)
+[`installed-update-helper` adapter](../../../../src/modules/release/infra/native/helper.ts)
 captures the process-start token and supervises the helper protocol. This page
 records the source contract and the remaining gates; it does not claim Python
 retirement or installed acceptance.

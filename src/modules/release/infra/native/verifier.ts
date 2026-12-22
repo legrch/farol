@@ -4,7 +4,7 @@ import { constants, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { captureInstalledProcessStart } from "./installed-update-helper";
+import { captureInstalledProcessStart } from "./helper";
 import { reclaimExtractions } from "./reclaim";
 import {
   createLeaseWriter,
@@ -15,7 +15,7 @@ import {
 import type {
   PackageIdentity,
   RetainedReleaseManifest,
-} from "../../domain/github-release-contract";
+} from "../../domain/github";
 
 const execFileAsync = promisify(execFile);
 // Reviewed Go extractor; the legacy filename is a schema-6 transport boundary.

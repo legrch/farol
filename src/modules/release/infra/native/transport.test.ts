@@ -1,6 +1,6 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { openNativeHttps } from "../../src/modules/release/infra/native/github-update-transport";
+import { openNativeHttps } from "./transport";
 
 // Discovery has no outer cap: it relies on this per-request total deadline.
 describe("native HTTPS transport", () => {

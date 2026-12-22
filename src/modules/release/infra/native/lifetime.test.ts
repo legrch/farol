@@ -6,8 +6,8 @@ import {
   announceDrainedQuit,
   DRAINED_QUIT_FRAME,
   lifetimeChannel,
-} from "../../src/modules/release/infra/native/desktop-helper-lifetime";
-import type { InstalledUpdateRequest } from "../../src/modules/release/infra/native/installed-update-helper";
+} from "./lifetime";
+import type { InstalledUpdateRequest } from "./helper";
 
 const request: InstalledUpdateRequest = {
   operationId: "a".repeat(32),
@@ -131,7 +131,7 @@ describe("drained Quit announcement", () => {
   it("sends exactly the bytes the Go launcher recognizes", () => {
     const go = readFileSync(
       new URL(
-        "../../modules/release/infra/native/desktop/lifetime_darwin.go",
+        "../../../../../modules/release/infra/native/desktop/lifetime_darwin.go",
         import.meta.url,
       ),
       "utf8",

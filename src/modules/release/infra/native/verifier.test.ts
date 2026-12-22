@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  PackageIdentity,
-  ReleaseManifest,
-} from "../../src/modules/release/domain/github-release-contract";
+import type { PackageIdentity, ReleaseManifest } from "../../domain/github";
 
 // CPU/source control-flow evidence only. File bytes, descriptor observations,
 // helper pin and child results are scripted. No extractor, content verifier,
@@ -159,7 +156,7 @@ import { createHash } from "node:crypto";
 import {
   createUpdatePackageVerifier,
   UPDATE_ARCHIVE_HELPER_SHA256,
-} from "../../src/modules/release/infra/native/update-package-verifier";
+} from "./verifier";
 
 const expected: ReleaseManifest = {
   schema: "farol.github-release/1",

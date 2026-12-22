@@ -3,7 +3,7 @@ import { resolveAdoptionManifest } from "./adoption";
 import {
   GITHUB_RELEASES_API,
   type ReleaseManifest,
-} from "../../../src/modules/release/domain/github-release-contract";
+} from "../../../src/modules/release/domain/github";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 
 const digest = (character: string) => character.repeat(64);

@@ -10,12 +10,12 @@ import {
   type InstalledUpdateRequest,
   type PromotionLeaseTransfer,
   type InstalledHelperLifetime,
-} from "../../src/modules/release/infra/native/installed-update-helper.js";
+} from "./helper.js";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,
   goSelection,
-} from "./fixtures/installed-update-go-helper";
+} from "../../../../../tests/integration/fixtures/installed-update-go-helper";
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
@@ -109,7 +109,7 @@ async function launch(
   readinessTimeoutMs = 1000,
   input: InstalledUpdateRequest = request,
   recordSpawn?: (
-    operation: import("../../src/modules/release/infra/native/installed-update-helper.js").InstalledUpdateOperation,
+    operation: import("./helper.js").InstalledUpdateOperation,
   ) => Promise<void>,
   promotionLease?: PromotionLeaseTransfer,
   transport?: Transport,

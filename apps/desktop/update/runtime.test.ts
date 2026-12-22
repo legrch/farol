@@ -1,4 +1,4 @@
-import { installedSlotBindingBytes } from "../../../src/modules/release/infra/native/installed-update-helper";
+import { installedSlotBindingBytes } from "../../../src/modules/release/infra/native/helper";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -22,15 +22,12 @@ vi.mock(
     findGithubReleaseManifest: adoptionMocks.find,
   }),
 );
-vi.mock(
-  "../../../src/modules/release/infra/native/github-update-transport",
-  () => ({
-    createGithubUpdateTransport: (...args: unknown[]) => {
-      adoptionMocks.transport(...args);
-      return { fetchJson: vi.fn() };
-    },
-  }),
-);
+vi.mock("../../../src/modules/release/infra/native/transport", () => ({
+  createGithubUpdateTransport: (...args: unknown[]) => {
+    adoptionMocks.transport(...args);
+    return { fetchJson: vi.fn() };
+  },
+}));
 import fs from "node:fs/promises";
 import {
   installedUpdateStartupDecision,

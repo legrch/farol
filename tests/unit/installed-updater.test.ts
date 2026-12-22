@@ -10,7 +10,7 @@ import {
   UPDATE_RECHECK_MS,
   type InstalledUpdaterPorts,
   type ReadyUpdate,
-} from "../../src/modules/release/app/installed-updater";
+} from "../../src/modules/release/app/installed";
 
 const staged: ReadyUpdate = {
   handle: "owned-stage",

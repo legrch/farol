@@ -5,7 +5,7 @@ import {
   installedSlotBindingBytes,
   startInstalledUpdateHelper,
   type InstalledUpdateRequest,
-} from "../../src/modules/release/infra/native/installed-update-helper";
+} from "../../src/modules/release/infra/native/helper";
 
 afterEach(() => vi.restoreAllMocks());
 describe("trusted installed slot selection (pure fixtures)", () => {
