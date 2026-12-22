@@ -146,6 +146,7 @@ async function compose(
     },
   }));
   provider = await startCodexChatGptProvider({
+    ready: () => true,
     model: "chatgpt",
     token: "lost-answer-test-token",
     conversation,

@@ -253,6 +253,7 @@ async function assembly(
         token,
         conversation,
         owner: localOwner({ journal: journal() }),
+        ready: () => true,
       },
     );
     ownedProvider = provider;

@@ -77,6 +77,12 @@ provider and runtime still decide every Route B turn, and
 `tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
 Switching to it is one later change that also removes the TypeScript rules.
 
+Until then the provider takes no new initial request while Farol's tasks are not
+open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the
+turn record or the thread's private context is touched; the Farol model
+provider of a Codex host retries no request, so that turn ends there. A repeat
+answered from an active turn is not affected.
+
 `Route` and `Queue` do not share state because their rules are opposite:
 
 | Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |

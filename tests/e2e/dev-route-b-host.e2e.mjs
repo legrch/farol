@@ -299,6 +299,7 @@ async function main() {
     root: callerRelayRoot,
   });
   routeRuntime = await production.startRouteBRuntime({
+    ready: () => true,
     stateRoot,
     surfaces: {
       surfaceFor: async () => ({ ok: true, surface }),

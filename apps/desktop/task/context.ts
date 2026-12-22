@@ -65,6 +65,8 @@ export type ContextHostPorts = Readonly<{
   owner: Pick<TaskOwner, "state" | "ref" | "admit" | "observe">;
   // The stored tasks were read, so a task that is not held is gone.
   tasksLoaded: () => boolean;
+  // The tasks are open, so a turn's task could be stored.
+  writable: () => boolean;
   liveTaskRoutes: Map<string, ChatGptRoute>;
   routeBTaskSurfaces: RouteBTaskSurfaces;
   callerRelay: () => RouteBToolRelay | null;
@@ -93,6 +95,7 @@ export function createContextHost(ports: ContextHostPorts) {
     taskMutations,
     owner,
     tasksLoaded,
+    writable,
     liveTaskRoutes,
     routeBTaskSurfaces,
     callerRelay,
@@ -195,6 +198,7 @@ export function createContextHost(ports: ContextHostPorts) {
         await startRouteBRuntime({
           stateRoot: statePaths().state,
           surfaces: routeBTaskSurfaces,
+          ready: writable,
           compaction: controller.continuity,
           ...(relay ? { relay } : {}),
         }),

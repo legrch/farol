@@ -20,6 +20,7 @@ import {
   type RouteBRuntime,
   type RouteBTaskSurfaces,
 } from "./route";
+import { remoteOwner } from "../../../tests/support/tasks";
 import type { CheckpointContent } from "../../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000b001";
@@ -142,6 +143,7 @@ describe("Route B runtime composed as the product composes it", () => {
     task: ChatGptContextSummaryRoute,
     relay?: CodexCallerRelayRuntime,
     journal?: ProviderTurnJournal,
+    ready: () => boolean = () => true,
   ) {
     const root = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-route-b-")),
@@ -160,6 +162,7 @@ describe("Route B runtime composed as the product composes it", () => {
       stateRoot: root,
       surfaces,
       compaction: controller.continuity,
+      ready,
       ...(relay ? { relay } : {}),
       ...(journal ? { journal } : {}),
     });
@@ -182,6 +185,55 @@ describe("Route B runtime composed as the product composes it", () => {
       body: JSON.stringify(body),
     });
   }
+
+  it.each([
+    ["without", []],
+    [
+      "with",
+      [{ type: "compaction", encrypted_content: "farol-checkpoint:absent" }],
+    ],
+  ])(
+    "refuses a new request %s a checkpoint marker while the tasks are not open",
+    async (_name, input) => {
+      const { owner } = remoteOwner({ closed: true });
+      const surfaceFor = vi.fn(async () => ({
+        ok: false as const,
+        code: "TASK_STATE_UNAVAILABLE",
+      }));
+      const {
+        root,
+        controller,
+        runtime: route,
+      } = await compose(
+        { surfaceFor },
+        new TaskConversation(),
+        undefined,
+        undefined,
+        owner.writable,
+      );
+      const prepare = vi.spyOn(controller.continuity, "prepareTurn");
+
+      const response = await post(
+        route,
+        "/responses",
+        initialRequest("turn-closed", "Say hello.", input),
+      );
+
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "TASK_STATE_UNAVAILABLE" },
+      });
+      expect(route.provider.diagnostics().lastRefusalCode).toBe(
+        "TASK_STATE_UNAVAILABLE",
+      );
+      expect(prepare).not.toHaveBeenCalled();
+      expect(surfaceFor).not.toHaveBeenCalled();
+      expect(route.owns(threadId)).toBe(false);
+      await expect(
+        fs.readdir(path.join(root, "provider-turns")),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 
   it("runs a host turn in the task bound to its thread, compacts it and continues with the checkpoint", async () => {
     const task = new TaskConversation();
@@ -862,6 +914,7 @@ describe("Route B runtime composed as the product composes it", () => {
       summaryRoutes: { retained: () => task, createFallback: vi.fn() },
     });
     const restarted = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces,
       compaction: controller.continuity,

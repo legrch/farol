@@ -373,6 +373,7 @@ async function startHarness(seed: number | null) {
     },
   };
   const runtime: RouteBRuntime = await startRouteBRuntime({
+    ready: () => true,
     stateRoot: root,
     surfaces: lifecycle.surfaces,
     relay,

@@ -153,6 +153,7 @@ describe("provider turn records as tests/fixtures/provider-turn-records.json sta
     "writes one record for a request: $name",
     async (vector) => {
       const provider = await startCodexChatGptProvider({
+        ready: () => true,
         model: "chatgpt",
         token: "record-vector-test-token",
         owner: localOwner({ journal: journal() }),
@@ -399,6 +400,7 @@ describe("provider turn records as tests/fixtures/provider-turn-records.json sta
       const run = vi.fn();
       const released = vi.fn();
       const provider = await startCodexChatGptProvider({
+        ready: () => true,
         model: "chatgpt",
         token: "record-vector-test-token",
         owner: localOwner({

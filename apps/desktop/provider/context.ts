@@ -88,6 +88,8 @@ export async function startCodexContextRuntime(
     token: options.token,
     conversation: options.conversation,
     compaction: controller.continuity,
+    // This runtime has no Farol tasks.
+    ready: () => true,
     owner: localOwner({
       journal: new PrivateProviderTurnJournal({
         root: options.providerTurnsRoot,

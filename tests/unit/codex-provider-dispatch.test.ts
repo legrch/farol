@@ -136,6 +136,7 @@ describe("provider dispatch without a listening transport", () => {
   it("delivers one executable call when the same queued turn is not cancelled", async () => {
     const response = new ResponseFixture("response.output_text.delta");
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: body.model,
       token,
       owner: localOwner({
@@ -185,6 +186,7 @@ describe("provider dispatch without a listening transport", () => {
       const response = new ResponseFixture(blockedEvent);
       let toolRejected = false;
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: body.model,
         token,
         owner: localOwner({
@@ -250,6 +252,7 @@ describe("provider dispatch without a listening transport", () => {
       }));
       const admit = vi.fn(async () => "admitted" as const);
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: body.model,
         token,
         owner: localOwner({ journal: { admit, release: async () => {} } }),

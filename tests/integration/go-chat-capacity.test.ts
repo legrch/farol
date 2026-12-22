@@ -27,6 +27,7 @@ it("keeps a sixth HTTP request queued behind five unacknowledged Go slots", asyn
     }),
   });
   const runtime = await startRouteBRuntime({
+    ready: () => true,
     stateRoot: root,
     surfaces: { surfaceFor: legacy },
     goResponses: transport,

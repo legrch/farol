@@ -220,6 +220,9 @@ type ProviderOptions = Readonly<{
         owner: RouteTurnOwner;
         // How long one answer of the owner is waited for.
         answerMs?: number;
+        // Farol's tasks are open. A new initial request is refused while they
+        // are not, before anything is written for it.
+        ready: () => boolean;
         goResponses?: never;
         turns?: never;
         threads?: never;
@@ -240,6 +243,7 @@ type ProviderOptions = Readonly<{
         conversation?: never;
         owner?: never;
         answerMs?: never;
+        ready?: never;
       }>
   );
 
@@ -1100,6 +1104,13 @@ async function serveInitialRequest(
     await abandon();
     refusal(response, status, code);
   };
+  // Preparing writes the thread's private context, which a restart removes
+  // for a task that was never stored.
+  if (!options.ready()) {
+    onRefusal("TASK_STATE_UNAVAILABLE");
+    await refuse(503, "TASK_STATE_UNAVAILABLE");
+    return;
+  }
   let prepared;
   try {
     prepared = await prepareInput(raw, data, options, onRefusal, refuse);

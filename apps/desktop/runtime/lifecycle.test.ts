@@ -303,6 +303,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       },
     });
     route = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: {
         surfaceFor: (threadId) => lifecycle.surfaceFor(threadId),

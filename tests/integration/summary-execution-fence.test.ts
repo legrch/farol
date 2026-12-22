@@ -215,6 +215,7 @@ describe("summary-only phase fences the Computer connector as the product compos
       },
     });
     runtime = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: {
         surfaceFor: async (id) => ({

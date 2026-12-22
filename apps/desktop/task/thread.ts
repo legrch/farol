@@ -143,6 +143,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     taskMutations,
     owner,
     tasksLoaded,
+    writable: ports.writable,
     liveTaskRoutes,
     routeBTaskSurfaces,
     callerRelay: ports.callerRelay,

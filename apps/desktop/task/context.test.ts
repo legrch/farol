@@ -170,6 +170,7 @@ function build(
   const relayHandle = { openTurn: vi.fn() };
   const routeBTaskSurfaces = { surfaceFor: vi.fn() };
 
+  const writable = () => true;
   const ports: ContextHostPorts = {
     statePaths: () => ({
       state: path.join(options.root, "state"),
@@ -186,6 +187,7 @@ function build(
     owner,
     liveTaskRoutes,
     tasksLoaded: () => state.storeLoaded && state.registryRestored,
+    writable,
     routeBTaskSurfaces:
       fake<ContextHostPorts["routeBTaskSurfaces"]>(routeBTaskSurfaces),
     callerRelay: () => (state.relay ? fake<never>(relayHandle) : null),
@@ -217,6 +219,7 @@ function build(
     createCodexContextController,
     runtime,
     runtimeStarts,
+    writable,
     startRouteBRuntime,
     relayHandle,
     routeBTaskSurfaces,
@@ -525,6 +528,7 @@ describe("Route B runtime start", () => {
     expect(h.runtimeStarts[0]).toEqual({
       stateRoot: path.join(root, "state"),
       surfaces: h.routeBTaskSurfaces,
+      ready: h.writable,
       compaction: h.controller.continuity,
     });
     // A second start finds the runtime and leaves it alone.

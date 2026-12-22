@@ -58,6 +58,8 @@ export type RouteBRuntimeOptions = Readonly<{
   // Private Farol state directory; the provider's turn journal lives inside it.
   stateRoot: string;
   surfaces: RouteBTaskSurfaces;
+  // Farol's tasks are open, so a new initial request may be taken.
+  ready: () => boolean;
   // An explicit startup selection; never a fallback from a Go operation.
   goResponses?: GoChatResponses;
   compaction: CodexChatGptCompaction;
@@ -335,6 +337,7 @@ export async function startRouteBRuntime(
     token,
     conversation: chatGptTaskConversation(options.surfaces, options.relay),
     owner,
+    ready: options.ready,
     compaction: admittedCompaction(options.compaction, owner),
   });
   return {
