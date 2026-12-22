@@ -4834,8 +4834,16 @@ describe("Farol product configuration", () => {
       ProductConfigurationCommandSchema.safeParse({
         kind: "chatgpt.submit-readonly-task",
         operationId,
+        attemptId: "00000000-0000-4000-8000-000000000003",
       }).success,
     ).toBe(true);
+    // Every submission names its click, so a late copy stays recognisable.
+    expect(
+      ProductConfigurationCommandSchema.safeParse({
+        kind: "chatgpt.submit-readonly-task",
+        operationId,
+      }).success,
+    ).toBe(false);
     expect(
       ProductConfigurationCommandSchema.safeParse({
         kind: "chatgpt.cancel-readonly-task",
