@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
@@ -155,7 +156,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 			case "missing-chat":
 				input.ChatHandle = "missing"
 			case "other-chat":
-				other, err := f.chat.ingress.create(context.Background(), "other", chatComputerInput(true))
+				other, err := turndesktop.FixtureOf(f.chat.ingress.Ingress).Create(context.Background(), "other", chatComputerInput(true))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -212,7 +213,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 			f := workflowProfileSetup(t, cut == "provider-lost-ack", 1)
 			ctx := context.Background()
 			if cut == "parent-before-constructor" {
-				if err := f.parent.handle.Cancel(ctx); err != nil {
+				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.profile.NewWorkflow(ctx, f.inputForWorkflow()); err == nil {
@@ -222,7 +223,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 			}
 			if cut == "parent-after-compose" {
 				f.composer.before = func() {
-					if err := f.parent.handle.Cancel(ctx); err != nil {
+					if err := f.parent.Conversation.Cancel(ctx); err != nil {
 						t.Fatal(err)
 					}
 				}

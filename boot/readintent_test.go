@@ -2,12 +2,17 @@ package boot
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -83,23 +88,23 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
-	p, err := f.ingress.facade.PrepareNext(ctx, 10000)
+	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
 	if err != nil || p.Binding.OperationID != a.AdmissionOperationId {
 		t.Fatal("prepare original", p, err)
 	}
-	actual, err := f.ingress.get(h.HandleId)
+	actual, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := actual.send(ctx, 10000); err != nil {
+	if err := actual.Send(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := actual.handle.Observe(ctx, 10000); err != nil {
+		if err := actual.Conversation.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
-	frames, err := actual.handle.Events(ctx, 0)
+	frames, err := actual.Conversation.Events(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,30 +119,30 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("no useful incremental output")
 	}
 	result := f.finish(t, actual)
-	retained, err := actual.handle.Result(ctx)
+	retained, err := actual.Conversation.Result(ctx)
 	if err != nil || retained.Text != result.Text || f.physical.sends != 1 {
 		t.Fatal("retained result replay", retained, err)
 	}
 	next := chatComputerInput(false)
 	next.Selection, next.Resolution = in.Selection, in.Resolution
 	next.PreviousHandle = &h.HandleId
-	follow, err := f.ingress.create(ctx, "next-turn", next)
+	follow, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "next-turn", next)
 	if err != nil || follow.Binding.TaskId != a.TaskId || follow.Binding.ParticipantId != a.ParticipantId || follow.Binding.TurnId == a.TurnId || follow.Binding.OperationId == a.AdmissionOperationId {
 		t.Fatal("same conversation follow", follow, err)
 	}
-	preparedFollow, err := f.ingress.facade.PrepareNext(ctx, 10000)
+	preparedFollow, err := f.ingress.Facade().PrepareNext(ctx, 10000)
 	if err != nil || preparedFollow.ConversationID != result.ConversationID {
 		t.Fatal("follow-up changed provider conversation", preparedFollow, err)
 	}
-	second, err := f.ingress.get(follow.HandleId)
+	second, err := f.ingress.Get(follow.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := second.handle.Send(ctx, 10000); err != nil {
+	if err := second.Conversation.Send(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := second.handle.Observe(ctx, 10000); err != nil {
+		if err := second.Conversation.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -154,18 +159,18 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.ingress.facade.PrepareNext(ctx, 10000); err != nil {
+	if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := computer.Deactivate(ctx, "revoke-after-queue"); err != nil {
 		t.Fatal(err)
 	}
-	actual, err := f.ingress.get(h.HandleId)
+	actual, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := len(f.journal.entries)
-	if err := actual.send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
+	if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 		t.Fatal("revoked queued intent reached Send", err)
 	}
 }
@@ -248,10 +253,10 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.facade.PrepareNext(ctx, 10000); err != nil {
+			if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
-			actual, err := f.ingress.get(h.HandleId)
+			actual, err := f.ingress.Get(h.HandleId)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -263,22 +268,22 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 				}
 			}
 			if raw {
-				err = actual.handle.Send(ctx, 10000)
+				err = actual.Conversation.Send(ctx, 10000)
 			} else {
-				err = actual.send(ctx, 10000)
+				err = actual.Send(ctx, 10000)
 			}
 			if err != nil || !verified || f.physical.sends != 0 || f.count("dispatch") != 1 || f.count("send-settled") != 1 {
 				t.Fatal("revoked disclosure sent or failed to settle", err, verified, f.physical.sends)
 			}
-			result, err := actual.handle.Result(ctx)
+			result, err := actual.Conversation.Result(ctx)
 			if err != nil || result.Outcome != "failed" || result.Code != "SEND_NOT_SENT" || result.Text != "" || result.Complete {
 				t.Fatal("known not-sent result not retained", result, err)
 			}
 			before := len(f.journal.entries)
-			if err := actual.handle.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
+			if err := actual.Conversation.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 				t.Fatal("refused disclosure retried", err)
 			}
-			retained, err := actual.handle.Result(ctx)
+			retained, err := actual.Conversation.Result(ctx)
 			if err != nil || !reflect.DeepEqual(retained, result) {
 				t.Fatal("retained refusal changed", retained, err)
 			}
@@ -390,5 +395,119 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 				t.Fatal("transport dispatched provider")
 			}
 		})
+	}
+}
+
+func readChatStateFixture(t *testing.T, s *ChatIngress, h wire.ChatHandle) wire.ChatState {
+	t.Helper()
+	raw, err := json.Marshal(wire.ChatHandleRequest{HandleId: h.HandleId})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Methods()["chat.conversation.state"].Handle(context.Background(), desktop.Request{RequestID: "state-read", Body: raw})
+	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
+		t.Fatal(out, err)
+	}
+	var result wire.ChatState
+	if err = json.Unmarshal(out.Data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Handle != h {
+		t.Fatal("state selected another handle", result)
+	}
+	return result
+}
+
+func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
+	f, s, a := readIntentFixture(t)
+	ctx := context.Background()
+	promote := readIntentPromotion(a)
+	h, err := s.promoteRead(ctx, "promote", promote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := readChatStateFixture(t, f.ingress, *h)
+	if initial.HasResult || initial.FollowReady || initial.Released || initial.DeliveryAcknowledged || initial.LifecycleSettled {
+		t.Fatal(initial)
+	}
+	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+		t.Fatal(err)
+	}
+	owned, err := f.ingress.Get(h.HandleId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = owned.Send(ctx, 10000); err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; n < 2; n++ {
+		if err = owned.Conversation.Observe(ctx, 10000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if readChatStateFixture(t, f.ingress, *h).HasResult {
+		t.Fatal("delta mistaken for terminal result")
+	}
+	result := f.finish(t, owned)
+	writes, sends := len(f.journal.entries), f.physical.sends
+	for n := 0; n < 3; n++ {
+		observed := readChatStateFixture(t, f.ingress, *h)
+		if !observed.HasResult || !observed.DeliveryAcknowledged || !observed.LifecycleSettled || !observed.Released || !observed.FollowReady || observed.ConversationId != result.ConversationID {
+			t.Fatal(observed)
+		}
+	}
+	if len(f.journal.entries) != writes || f.physical.sends != sends {
+		t.Fatal("state read had effects")
+	}
+	next := chatComputerInput(false)
+	next.Selection, next.Resolution = promote.Selection, promote.Resolution
+	next.PreviousHandle = &h.HandleId
+	successor, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "follow", next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := readChatStateFixture(t, f.ingress, *h)
+	latest := readChatStateFixture(t, f.ingress, *successor)
+	if old.FollowReady || !old.Released || latest.HasResult || latest.FollowReady || successor.Binding.TaskId != h.Binding.TaskId {
+		t.Fatal(old, latest)
+	}
+}
+
+func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
+	f, s, a := readIntentFixture(t)
+	h, err := s.promoteRead(context.Background(), "promote", readIntentPromotion(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	method, ok := f.ingress.Methods()["chat.conversation.state"]
+	if !ok || method.Handle == nil || method.Concurrent || method.AfterReply != nil {
+		t.Fatal("expected a serialized state read without a delivery callback")
+	}
+	valid := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: h.HandleId})
+	before := readChatStateFixture(t, f.ingress, *h)
+	writes := len(f.journal.entries)
+	for _, tc := range []struct{ name, operation, body string }{
+		{"effect", "unwanted-effect", valid},
+		{"unowned", "", `{"handleId":"unowned"}`},
+		{"duplicate", "", `{"handleId":"unowned",` + valid[1:]},
+		{"extra", "", `{"prompt":"unexpected",` + valid[1:]},
+		{"trailing", "", valid + ` {}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := method.Handle(context.Background(), desktop.Request{RequestID: "read", OperationID: tc.operation, Body: []byte(tc.body)})
+			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 {
+				t.Fatal("expected an empty invalid-request refusal", out, err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out, err := method.Handle(ctx, desktop.Request{RequestID: "cancelled", Body: []byte(valid)})
+	var failure *conversation.Failure
+	if out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_CANCELLED" || failure.Retry != "never" {
+		t.Fatal("expected cancellation from the live owner without a state payload", out, err)
+	}
+	if after := readChatStateFixture(t, f.ingress, *h); after != before || len(f.journal.entries) != writes || f.physical.sends != 0 {
+		t.Fatal("invalid or cancelled state request mutated the conversation")
 	}
 }

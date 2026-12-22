@@ -24,6 +24,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -216,7 +217,7 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 			t.Errorf("qualified descriptor cleanup UNKNOWN; retain root: %v", err)
 		}
 	}
-	if f.chat != nil && (len(f.chat.journal.entries) != 0 || len(f.chat.ingress.handles) != 0 || f.chat.ingress.used.Len() != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
+	if f.chat != nil && (len(f.chat.journal.entries) != 0 || turndesktop.FixtureOf(f.chat.ingress.Ingress).Retained() != 0 || turndesktop.FixtureOf(f.chat.ingress.Ingress).Claimed() != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
 		t.Error("storage qualification unexpectedly used Chat fixture")
 	}
 	if t.Failed() || !f.deleteSafe {
@@ -256,7 +257,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if err != nil || root.Path != filepath.Join(f.root, "task") || root.ProfileID != f.binding.ProfileID || root.Device != before["task"].device || root.Inode != before["task"].inode || root.OwnerUID != before["task"].uid || root.Mode != 0700 {
 			t.Fatal("actual fixed Task child not qualified", err)
 		}
-		owned, err := f.open(f.chat.ingress.peer, f.chat.ingress)
+		owned, err := f.open(f.chat.ingress.Peer(), f.chat.ingress)
 		if err != nil || owned == nil {
 			t.Fatal("actual OpenTaskProfile failed; retain root", err)
 		}
@@ -314,7 +315,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := newTaskProfileNativeFixture(t)
 			original := taskProfileNativeObserve(t, f.root, "task")
-			peer, chat := f.chat.ingress.peer, f.chat.ingress
+			peer, chat := f.chat.ingress.Peer(), f.chat.ingress
 			children := []string{"task"}
 			code := "TASK_RUNTIME_OWNER_UNAVAILABLE"
 			switch kind {
@@ -332,7 +333,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			case "profile-mismatch":
 				peer.ProfileId = "other-profile"
 				var err error
-				chat, err = NewChatIngress(chat.facade, peer, "owner")
+				chat, err = NewChatIngress(chat.Facade(), peer, "owner")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -365,14 +366,14 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 
 	t.Run("concurrent-writer-refused", func(t *testing.T) {
 		f := newTaskProfileNativeFixture(t)
-		first, err := f.open(f.chat.ingress.peer, f.chat.ingress)
+		first, err := f.open(f.chat.ingress.Peer(), f.chat.ingress)
 		if err != nil || first == nil {
 			t.Fatal("first original writer unavailable; retain root", err)
 		}
 		before := taskProfileNativeObserve(t, f.root, "task")
 		// Independent real native open while the first descriptor holds flock.
 		// Same-process concurrent lifetimes; no cross-process/crash claim is made.
-		if second, err := f.open(f.chat.ingress.peer, f.chat.ingress); second != nil {
+		if second, err := f.open(f.chat.ingress.Peer(), f.chat.ingress); second != nil {
 			t.Fatal("second writer acquired original leased root; retain root")
 		} else {
 			requireTaskProfileNativeRefusal(t, err, "TASK_RUNTIME_UNAVAILABLE")

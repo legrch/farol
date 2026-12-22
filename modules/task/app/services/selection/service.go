@@ -26,6 +26,7 @@ type Dependencies struct {
 	Gate        Gate
 	AfterFunc   func(context.Context, func()) (stop func() bool)
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Now         func() time.Time
 }
 
 // Service retains the original opening attempt, source, scratch and reader; no
@@ -34,6 +35,7 @@ type Service struct {
 	gate         Gate
 	after        func(context.Context, func()) func() bool
 	timeout      func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	now          func() time.Time
 	lifetime     context.Context
 	cancel       context.CancelFunc
 	scratch      port.SelectedDirectory
@@ -54,5 +56,5 @@ type Service struct {
 // New is inert. Ending ctx cancels every read; only Close releases resources.
 func New(ctx context.Context, d Dependencies) *Service {
 	lifetime, cancel := context.WithCancel(ctx)
-	return &Service{gate: d.Gate, after: d.AfterFunc, timeout: d.WithTimeout, lifetime: lifetime, cancel: cancel, scratch: d.Scratch, profiles: d.Profiles, drained: make(chan struct{})}
+	return &Service{gate: d.Gate, after: d.AfterFunc, timeout: d.WithTimeout, now: d.Now, lifetime: lifetime, cancel: cancel, scratch: d.Scratch, profiles: d.Profiles, drained: make(chan struct{})}
 }

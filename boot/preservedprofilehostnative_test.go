@@ -391,7 +391,7 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 				t.Fatal("new real terminal handoff did not admit cold Go", err)
 			}
 			defer next.Close()
-			next.settingsDelivery.store = &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Generation: 1}}}
+			withDeliveryStore(t, next, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: profile.ProfileID, OwnerID: in.OwnerID, ComputerID: in.ComputerID, Generation: 1}}})
 			publication := nativeSettingsPublication(t, next, workspace, 1)
 			before, err := os.ReadFile(filepath.Join(workspace, "note.md"))
 			if err != nil {

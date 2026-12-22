@@ -9,15 +9,16 @@ import (
 	"encoding/json"
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"strings"
 	"testing"
 )
 
-func chatCallerInput(h chatHandle) wire.ChatCallerBegin {
+func chatCallerInput(h turndesktop.Handle) wire.ChatCallerBegin {
 	identity := `{"rootTurnId":"root","sessionId":"session","threadId":"thread","turnId":"turn"}`
 	hash := sha256.Sum256([]byte(identity))
 	tag := hex.EncodeToString(hash[:])[:16]
-	return wire.ChatCallerBegin{HandleId: h.id, ProducerOperationId: "producer-operation", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), Scope: wire.ChatCallerScope{SessionId: "session", ThreadId: "thread", TurnId: "turn", RootTurnId: "root", Model: "chatgpt"}, Call: wire.ChatCallerFunction{ItemId: "fc_original", CallId: "farol_call_" + tag + strings.Repeat("c", 16), Name: "read_file", Arguments: `{"path":"note.md"}`}}
+	return wire.ChatCallerBegin{HandleId: h.ID, ProducerOperationId: "producer-operation", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), Scope: wire.ChatCallerScope{SessionId: "session", ThreadId: "thread", TurnId: "turn", RootTurnId: "root", Model: "chatgpt"}, Call: wire.ChatCallerFunction{ItemId: "fc_original", CallId: "farol_call_" + tag + strings.Repeat("c", 16), Name: "read_file", Arguments: `{"path":"note.md"}`}}
 }
 func chatCallerAccept(token wire.ChatCallerHandle, in wire.ChatCallerBegin) wire.ChatCallerAccept {
 	return wire.ChatCallerAccept{Handle: token, Scope: in.Scope, Calls: []wire.ChatCallerFunction{in.Call}, Outputs: []wire.ChatCallerFunctionOutput{{CallId: in.Call.CallId, Raw: json.RawMessage(`[{"type":"input_text","text":"external 🍐 output"}]`)}}}
@@ -29,10 +30,10 @@ func TestChatCallerWireRoundOutputReceiptAndSameConversation(t *testing.T) {
 	p := chatComputerWireConnect(t, f, computer)
 	in := chatCallerInput(h)
 	token := taskWireTestData[wire.ChatCallerHandle](t, p.call("chat.caller.begin", "begin", chatComputerWireJSON(t, in)), "ChatCallerHandle")
-	if token.TicketId == "" || token.HandleId != h.id || token.CallId != in.Call.CallId || token.ProducerOperationId != in.ProducerOperationId {
+	if token.TicketId == "" || token.HandleId != h.ID || token.CallId != in.Call.CallId || token.ProducerOperationId != in.ProducerOperationId {
 		t.Fatal(token)
 	}
-	frames := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.id, AfterSequence: "0"})), "ChatFrames")
+	frames := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.ID, AfterSequence: "0"})), "ChatFrames")
 	complete, calls := 0, 0
 	firstResponse := ""
 	for _, frame := range frames.Frames {
@@ -49,7 +50,7 @@ func TestChatCallerWireRoundOutputReceiptAndSameConversation(t *testing.T) {
 	if complete != 1 || calls != 1 || f.count("resolve-computer") != 0 {
 		t.Fatal("wrong first HTTP round")
 	}
-	r, err := h.handle.Result(context.Background())
+	r, err := h.Conversation.Result(context.Background())
 	if r != nil || err == nil || err.Error() != "CHAT_LIFECYCLE_UNSETTLED" {
 		t.Fatal("HTTP completion exposed a final Chat result", r, err)
 	}
@@ -61,11 +62,11 @@ func TestChatCallerWireRoundOutputReceiptAndSameConversation(t *testing.T) {
 	}
 	// Read and frame ACK are transport observations only, even after output arrived.
 	after := frames.Frames[len(frames.Frames)-1].Sequence
-	next := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.id, AfterSequence: after})), "ChatFrames")
+	next := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.ID, AfterSequence: after})), "ChatFrames")
 	if len(next.Frames) != 1 || next.Frames[0].Kind != "response.created" {
 		t.Fatal("missing next HTTP round")
 	}
-	taskWireTestData[wire.ChatFrameAckResult](t, p.call("chat.conversation.frame.ack", "frame-ack", chatComputerWireJSON(t, wire.ChatFrameAck{HandleId: h.id, Sequence: after})), "ChatFrameAckResult")
+	taskWireTestData[wire.ChatFrameAckResult](t, p.call("chat.conversation.frame.ack", "frame-ack", chatComputerWireJSON(t, wire.ChatFrameAck{HandleId: h.ID, Sequence: after})), "ChatFrameAckResult")
 	if f.count("resolve-computer") != 0 {
 		t.Fatal("frame ACK resolved tool")
 	}
@@ -75,7 +76,7 @@ func TestChatCallerWireRoundOutputReceiptAndSameConversation(t *testing.T) {
 	if result.Text != "Useful before tool. Continued after read." || f.physical.sends != 1 || f.count("request-computer") != 1 || f.count("resolve-computer") != 1 || native.calls != 0 || store.admits != 0 {
 		t.Fatal("external call executed internally or replaced conversation", result)
 	}
-	final := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.id, AfterSequence: after})), "ChatFrames")
+	final := taskWireTestData[wire.ChatFrames](t, p.call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: h.ID, AfterSequence: after})), "ChatFrames")
 	found := false
 	for _, frame := range final.Frames {
 		if frame.Kind == "response.completed" {
@@ -159,7 +160,7 @@ func TestChatCallerWireCrossedContinuationAndReceiptRefused(t *testing.T) {
 				case "output-bytes":
 					out.Receipt.OutputBytes = "1"
 				case "cancel":
-					_ = h.handle.Cancel(context.Background())
+					_ = h.Conversation.Cancel(context.Background())
 				}
 				chatComputerWireNotOK(t, p.call("chat.caller.return", "return", chatComputerWireJSON(t, out.Receipt)))
 			}
@@ -176,7 +177,7 @@ func TestChatCallerWireInternalReadNeverEmitsExternalCall(t *testing.T) {
 	p := chatComputerWireConnect(t, f, computer)
 	read := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "internal-read", chatComputerWireJSON(t, chatComputerWireInput(h))), "ChatComputerOutput")
 	chatComputerWireNotOK(t, p.call("chat.caller.begin", "external", chatComputerWireJSON(t, chatCallerInput(h))))
-	frames, err := h.handle.Events(context.Background(), 0)
+	frames, err := h.Conversation.Events(context.Background(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +204,7 @@ func TestChatCallerWireClosedBoundaryAndUnclaimedOutput(t *testing.T) {
 	}
 	token := taskWireTestData[wire.ChatCallerHandle](t, p.call("chat.caller.begin", "begin", raw), "ChatCallerHandle")
 	chatComputerWireNotOK(t, p.call("chat.caller.output", "unclaimed", chatComputerWireJSON(t, chatCallerAccept(token, in))))
-	_ = h.handle.Cancel(context.Background())
+	_ = h.Conversation.Cancel(context.Background())
 	chatComputerWireNotOK(t, p.call("chat.caller.claim", "closed", chatComputerWireJSON(t, token)))
 	if f.count("resolve-computer") != 0 || f.count("request-computer") != 1 || f.physical.sends != 1 || native.calls != 0 {
 		t.Fatal("closed boundary executed")
@@ -258,7 +259,7 @@ func TestChatCallerWireOutlivesFormerLifetimeRecordBudget(t *testing.T) {
 	}
 	in := chatCallerInput(h)
 	token := taskWireTestData[wire.ChatCallerHandle](t, p.call("chat.caller.begin", "begin", chatComputerWireJSON(t, in)), "ChatCallerHandle")
-	if token.TicketId == "" || token.HandleId != h.id {
+	if token.TicketId == "" || token.HandleId != h.ID {
 		t.Fatal("round past the former budget was refused", token)
 	}
 	// Settle a real record past the former budget. The record keeps its key and

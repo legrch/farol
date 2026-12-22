@@ -10,6 +10,7 @@ import (
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -125,10 +126,10 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.facade.PrepareNext(ctx, 10000); err != nil {
+			if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
-			actual, err := f.ingress.get(h.HandleId)
+			actual, err := f.ingress.Get(h.HandleId)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +155,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			}
 			// Bypass the ingress convenience wrapper: the actual Chat handle retains
 			// this final authorization, so direct callers cannot omit account checking.
-			if err := actual.handle.Send(ctx, 10000); err != nil {
+			if err := actual.Conversation.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			if !verified {
@@ -169,12 +170,12 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if f.physical.sends != 0 {
 				t.Fatal("unapproved account disclosed prompt")
 			}
-			result, err := actual.handle.Result(ctx)
+			result, err := actual.Conversation.Result(ctx)
 			if err != nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known refusal lost", result, err)
 			}
 			entries := len(f.journal.entries)
-			if err := actual.handle.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
+			if err := actual.Conversation.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
 				t.Fatal("refused account dispatch replayed", err)
 			}
 		})
@@ -191,18 +192,18 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = f.ingress.facade.PrepareNext(ctx, 10000); err != nil {
+			if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
-			actual, err := f.ingress.get(h.HandleId)
+			actual, err := f.ingress.Get(h.HandleId)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = actual.handle.Send(ctx, 10000); err != nil {
+			if err = actual.Conversation.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			for n := 0; n < 2; n++ {
-				if err = actual.handle.Observe(ctx, 10000); err != nil {
+				if err = actual.Conversation.Observe(ctx, 10000); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -211,18 +212,18 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			selected := readIntentPromotion(a)
 			next.Selection, next.Resolution = selected.Selection, selected.Resolution
 			next.PreviousHandle = &h.HandleId
-			follow, err := f.ingress.create(ctx, "followup", next)
+			follow, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "followup", next)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if follow.Binding.TaskId != a.TaskId || follow.Binding.TurnId == a.TurnId {
 				t.Fatal("followup identity lost")
 			}
-			prepared, err := f.ingress.facade.PrepareNext(ctx, 10000)
+			prepared, err := f.ingress.Facade().PrepareNext(ctx, 10000)
 			if err != nil || prepared.ConversationID != result.ConversationID {
 				t.Fatal("provider identity lost", err)
 			}
-			second, err := f.ingress.get(follow.HandleId)
+			second, err := f.ingress.Get(follow.HandleId)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,7 +239,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 					}
 				}
 			}
-			if err = second.handle.Send(ctx, 10000); err != nil {
+			if err = second.Conversation.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			if variant == "matching" {
@@ -250,7 +251,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if f.physical.sends != 1 {
 				t.Fatal("followup dropped captured account authority")
 			}
-			refused, err := second.handle.Result(ctx)
+			refused, err := second.Conversation.Result(ctx)
 			if err != nil || refused.Code != "SEND_NOT_SENT" {
 				t.Fatal("followup refusal missing", refused, err)
 			}

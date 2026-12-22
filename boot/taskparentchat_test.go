@@ -9,17 +9,18 @@ import (
 	"errors"
 	"testing"
 
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/domain/task"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 )
 
-func selectedTaskParent(h chatHandle) parentpeer.Selection {
-	b := h.binding
+func selectedTaskParent(h turndesktop.Handle) parentpeer.Selection {
+	b := h.Binding
 	return parentpeer.Selection{Parent: task.Parent{ThreadID: "actual-external-parent-thread", TurnID: "actual-external-parent-turn"}, Binding: parentpeer.Binding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}
 }
-func actualTaskParentPeer(t *testing.T, h chatHandle, s parentpeer.Selection) *parentpeer.Peer {
+func actualTaskParentPeer(t *testing.T, h turndesktop.Handle, s parentpeer.Selection) *parentpeer.Peer {
 	t.Helper()
-	current, err := h.handle.Admission()
+	current, err := h.Conversation.Admission()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,14 +42,14 @@ func TestTaskParentChatActualOwnerCompletionAndCancellationInvalidate(t *testing
 			if err := peer.RecheckParent(ctx, s.Parent); err != nil {
 				t.Fatal("actual parent unavailable", err)
 			}
-			if err := peer.RecheckParent(ctx, task.Parent{ThreadID: h.binding.TaskID, TurnID: h.binding.TurnID}); !errors.Is(err, task.ErrIdentity) {
+			if err := peer.RecheckParent(ctx, task.Parent{ThreadID: h.Binding.TaskID, TurnID: h.Binding.TurnID}); !errors.Is(err, task.ErrIdentity) {
 				t.Fatal("parent inferred from Chat identity", err)
 			}
 			if len(f.journal.entries) != entries || f.physical.sends != sends {
 				t.Fatal("parent check performed effects")
 			}
 			if cancelOwner {
-				if err := h.handle.Cancel(ctx); err != nil {
+				if err := h.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -76,10 +77,10 @@ func TestTaskParentChatOtherHandleCannotSatisfyOriginalAssociation(t *testing.T)
 	}
 	_ = f.finish(t, h)
 	next := chatComputerInput(true)
-	next.PreviousHandle = &h.id
+	next.PreviousHandle = &h.ID
 	next.Prompt = "Actual same-chat follow-up"
 	following := f.start(t, "following-parent-chat", next)
-	if following.binding.TaskID != h.binding.TaskID || following.binding.ParticipantID != h.binding.ParticipantID || following.binding.TurnID == h.binding.TurnID {
+	if following.Binding.TaskID != h.Binding.TaskID || following.Binding.ParticipantID != h.Binding.ParticipantID || following.Binding.TurnID == h.Binding.TurnID {
 		t.Fatal("fixture lost actual conversation lineage")
 	}
 	stale := actualTaskParentPeer(t, following, first)

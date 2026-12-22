@@ -337,3 +337,22 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 		t.Fatal("adapter manufactured a default for a capture the old producer cannot create")
 	}
 }
+
+func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
+	f := existingOwners(t)
+	var models port.BrowserModels = modelruntime.Browser{}
+	model, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
+	if err != nil || model.Resolved() != prepare(t, f).Resolved() {
+		t.Fatal(model, err)
+	}
+	if err := model.Recheck(101); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Recheck(f.source.Observation.ExpiresAtMillis); err != accountapproval.Stale {
+		t.Fatal("recheck renewed the observation", err)
+	}
+	refused, err := models.Correlate(port.ModelSelectionCapture{}, f.source.Approval, f.source.Observation, 100)
+	if refused != nil || err != modelruntime.Invalid {
+		t.Fatal("refused correlation returned a model", refused, err)
+	}
+}

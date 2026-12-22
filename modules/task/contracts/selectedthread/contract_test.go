@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/app/services/selection"
@@ -62,7 +63,7 @@ func (emptyDirectory) Close(context.Context, port.SelectedJoins) error { return 
 
 func published(t *testing.T, source observedSource) *Contract {
 	t.Helper()
-	service := selection.New(context.Background(), selection.Dependencies{Scratch: emptyDirectory{}, Profiles: source, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout})
+	service := selection.New(context.Background(), selection.Dependencies{Scratch: emptyDirectory{}, Profiles: source, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 	t.Cleanup(func() { _, _ = service.Close(context.Background(), selection.CloseCommand{}) })
 	return New(service)
 }

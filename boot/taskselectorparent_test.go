@@ -24,17 +24,17 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			if cancelOriginal {
-				if err := f.parent.handle.Cancel(ctx); err != nil {
+				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			f.chat.physical.distinctViews = true
 			other := f.chat.start(t, "unrelated-parent", chatComputerInput(true))
-			if other.binding.TaskID == f.parent.binding.TaskID || other.binding.ParticipantID == f.parent.binding.ParticipantID {
+			if other.Binding.TaskID == f.parent.Binding.TaskID || other.Binding.ParticipantID == f.parent.Binding.ParticipantID {
 				t.Fatal("fixture did not create an independent Chat task")
 			}
 			routes := len(f.profile.routes)
-			next, err := s.ContinueCodex(ctx, *h, "create", other.id)
+			next, err := s.ContinueCodex(ctx, *h, "create", other.ID)
 			if next != nil && err == nil {
 				// Demonstrate the downstream physical consequence in the original
 				// controlled provider; this is not an installed/live operation.
@@ -61,12 +61,12 @@ func TestTaskSelectorAcceptsFreshTurnOfOriginalChatTask(t *testing.T) {
 	}
 	f.chat.finish(t, f.parent)
 	input := chatComputerInput(true)
-	input.PreviousHandle = &f.parent.id
+	input.PreviousHandle = &f.parent.ID
 	parent := f.chat.start(t, "parent-follow", input)
-	if parent.binding.TaskID != f.parent.binding.TaskID || parent.binding.ParticipantID != f.parent.binding.ParticipantID || parent.binding.TurnID == f.parent.binding.TurnID || parent.binding.TurnGeneration != f.parent.binding.TurnGeneration+1 {
+	if parent.Binding.TaskID != f.parent.Binding.TaskID || parent.Binding.ParticipantID != f.parent.Binding.ParticipantID || parent.Binding.TurnID == f.parent.Binding.TurnID || parent.Binding.TurnGeneration != f.parent.Binding.TurnGeneration+1 {
 		t.Fatal("fixture did not follow the original Chat task")
 	}
-	next, err := s.ContinueCodex(ctx, *h, "create", parent.id)
+	next, err := s.ContinueCodex(ctx, *h, "create", parent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

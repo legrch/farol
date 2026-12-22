@@ -1,0 +1,57 @@
+package turn
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// authorization captures the account consent of a new conversation as the Send
+// guard of the Chat contract. The identifiers and the binding must already have
+// their wire form; the consent itself belongs to the application.
+func authorization(account *chatport.ApprovedAccount, original conversation.Binding, selectedAccount string, model *consent.Model) (conversation.SendAuthorization, error) {
+	if account == nil || !desktop.ValidID(account.ApprovalID) || !desktop.ValidID(selectedAccount) || desktop.ValidateValue("ChatTurnBinding", wireBinding(original)) != nil {
+		return nil, errors.New("chat_account_authorization_invalid")
+	}
+	captured, err := consent.New(account, turnBinding(original), selectedAccount, model)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, current *conversation.SendCurrent) error {
+		if current == nil {
+			return captured.Authorize(ctx, nil)
+		}
+		return captured.Authorize(ctx, sendCurrent{current})
+	}, nil
+}
+
+// sendCurrent presents the contract capability of one dispatch as the
+// application port. It adds no authority and keeps the contract's expiry.
+type sendCurrent struct{ live *conversation.SendCurrent }
+
+func (c sendCurrent) AccountSnapshot(ctx context.Context) (chatport.AccountObservation, error) {
+	v, err := c.live.AccountSnapshot(ctx)
+	if err != nil || v == nil {
+		return chatport.AccountObservation{}, errors.New("chat_account_unavailable")
+	}
+	return chatport.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
+}
+
+// A missing live binding reaches the guard as the zero binding, which crosses
+// every captured conversation.
+func (c sendCurrent) WithCurrent(ctx context.Context, inspect func(chatport.TurnBinding) error) error {
+	return c.live.WithCurrent(ctx, func(live *conversation.Binding) error {
+		if live == nil {
+			return inspect(chatport.TurnBinding{})
+		}
+		return inspect(turnBinding(*live))
+	})
+}
+
+func turnBinding(b conversation.Binding) chatport.TurnBinding {
+	return chatport.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+}

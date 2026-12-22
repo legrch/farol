@@ -101,11 +101,11 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 	if s == nil || ctx == nil || ctx.Err() != nil || !desktop.ValidID(operation) || desktop.ValidateValue("ChatComputerRead", input) != nil || s.mutations.repository == nil || s.mutations.native == nil || s.mutations.digester == nil {
 		return nil, mutationInvalid()
 	}
-	h, err := s.chat.get(input.HandleId)
+	h, err := s.chat.Get(input.HandleId)
 	if err != nil {
 		return nil, err
 	}
-	correlation, err := h.handle.ComputerContext(ctx)
+	correlation, err := h.Conversation.ComputerContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -120,19 +120,19 @@ func (s *ChatComputerIngress) mutate(ctx context.Context, operation string, inpu
 		s.mu.Unlock()
 		return nil, workspacect.StoreUnavailable()
 	}
-	turn := s.turns[h.handle]
-	if turn != nil && (turn.binding != h.binding || turn.last == nil || !turn.last.settled) {
+	turn := s.turns[h.Conversation]
+	if turn != nil && (turn.binding != h.Binding || turn.last == nil || !turn.last.settled) {
 		s.mu.Unlock()
 		return nil, workspacect.StoreUnavailable()
 	}
 	if turn == nil {
-		turn = &chatComputerTurn{binding: h.binding}
-		s.turns[h.handle] = turn
+		turn = &chatComputerTurn{binding: h.Binding}
+		s.turns[h.Conversation] = turn
 	}
 	s.calls[key], turn.last = record, record
 	selected := turn.route
 	s.mu.Unlock()
-	joined, err := s.computer.mutateConversationOnRoute(ctx, h.handle, *correlation, operation, input.CallId, input.WorkspaceId, action, s.mutations, selected)
+	joined, err := s.computer.mutateConversationOnRoute(ctx, h.Conversation, *correlation, operation, input.CallId, input.WorkspaceId, action, s.mutations, selected)
 	// Retain partial/uncertain operations for observation only. A failed result
 	// never gets a fabricated relay receipt or a replacement execution owner.
 	s.mu.Lock()
@@ -175,14 +175,14 @@ func (s *ChatComputerIngress) observeMutation(ctx context.Context, input wire.Ch
 	if s == nil || ctx == nil || ctx.Err() != nil || desktop.ValidateValue("ChatComputerMutationRead", input) != nil {
 		return nil, mutationInvalid()
 	}
-	h, err := s.chat.get(input.HandleId)
+	h, err := s.chat.Get(input.HandleId)
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	record := s.calls[chatComputerKey{input.HandleId, input.CallId}]
 	var operation *computerMutationOperation
-	if record != nil && record.correlation.Binding == h.binding {
+	if record != nil && record.correlation.Binding == h.Binding {
 		operation = record.mutation
 	}
 	s.mu.Unlock()
