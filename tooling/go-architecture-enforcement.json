@@ -157,6 +157,7 @@
       "boot",
       "cmd",
       "command",
+      "computer",
       "gen",
       "pkg",
       "release",
@@ -302,7 +303,7 @@
     },
     {
       "code": "GO_APP_FORMAT",
-      "file": "modules/computer/app/port/inspection.go",
+      "file": "modules/computer/app/ports/repo/inspection.go",
       "detail": "Struct tag with a json: key"
     },
     {
@@ -1293,7 +1294,7 @@
     {
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/computer/contracts/inspection/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/port"
+      "detail": "github.com/legrch/farol/modules/computer/app/ports/repo"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -1329,11 +1330,6 @@
       "code": "GO_CONTRACT_SERVICE",
       "file": "modules/computer/contracts/mutation/read.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/mutation"
-    },
-    {
-      "code": "GO_CONTRACT_SERVICE",
-      "file": "modules/computer/contracts/observation/contract.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/port/observation"
     },
     {
       "code": "GO_CONTRACT_SERVICE",
@@ -2518,71 +2514,6 @@
     {
       "code": "GO_PORT_SHAPE",
       "file": "modules/chat/app/port/selection_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/intent.go",
-      "detail": "Function IntentRefusal.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/lease/anchor.go",
-      "detail": "Function Failure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/lease/anchor.go",
-      "detail": "Function Failure.Retry"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/lease/anchor_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/mutation_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/observation/probe.go",
-      "detail": "Function Failure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/observation/probe.go",
-      "detail": "Function Failure.Retry"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/observation/probe_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/process.go",
-      "detail": "Function Invocation.Clone"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/process_test.go",
-      "detail": "Test file in a port package"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/selftest.go",
-      "detail": "Function SelfTestFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/selftest.go",
-      "detail": "Function SelfTestShellFailure.Error"
-    },
-    {
-      "code": "GO_PORT_SHAPE",
-      "file": "modules/computer/app/port/selftest_test.go",
       "detail": "Test file in a port package"
     },
     {
