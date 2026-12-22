@@ -13,10 +13,12 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
@@ -49,6 +51,28 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	})
 	return x
 }
+
+// taskProfileIdentity is the identity check composition holds its profile to.
+func taskProfileIdentity(peer wire.Context, owner string, chat *ChatIngress) bool {
+	return delegation.Bound(peer, owner, chat)
+}
+
+// CodexTaskTurn is one trusted Codex turn selection with its concrete values.
+type CodexTaskTurn struct {
+	Scope      port.CurrentBinding
+	Selection  codexclient.Selection
+	Followup   codexclient.FollowupQualification
+	Authority  port.Authority
+	Delivery   port.Delivery
+	ChatHandle string
+	Parent     controlct.Parent
+}
+
+func (in CodexTaskTurn) turn() port.ProfileTurn {
+	return port.ProfileTurn{Scope: in.Scope, Selection: codexclient.ProfileSelection{Selection: in.Selection, Followup: in.Followup},
+		Authority: in.Authority, Delivery: in.Delivery, ChatHandle: in.ChatHandle, Parent: task.Parent(in.Parent)}
+}
+
 func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIngress {
 	t.Helper()
 	in := f.input
@@ -56,7 +80,7 @@ func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIng
 	if epoch > 1 {
 		in.Scope.TurnID = "task-follow-up"
 	}
-	g, err := f.profile.SelectCodex(context.Background(), in)
+	g, err := f.profile.SelectCodex(context.Background(), in.turn())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +146,7 @@ func TestTaskProfileOneOwnerAndOriginalClientAcrossExactFollowup(t *testing.T) {
 	if _, err = second.Resolve(ctx); err == nil {
 		t.Fatal("closed facade still exposed")
 	}
-	if _, err = f.profile.SelectCodex(ctx, f.input); err == nil {
+	if _, err = f.profile.SelectCodex(ctx, f.input.turn()); err == nil {
 		t.Fatal("closed profile selected replacement")
 	}
 	if err = f.profile.Close(ctx); err != nil || f.closed.Load() != 1 {
@@ -155,7 +179,7 @@ func TestTaskProfileRejectsSubstitutedSelectionBeforeProvider(t *testing.T) {
 			case "missing-parent-handle":
 				in.ChatHandle = "missing"
 			}
-			if _, err := f.profile.SelectCodex(context.Background(), in); err == nil {
+			if _, err := f.profile.SelectCodex(context.Background(), in.turn()); err == nil {
 				t.Fatal("substitution admitted")
 			}
 			if f.profile.retained().Routes != 1 || f.profile.retained().Tasks != 1 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
@@ -173,7 +197,7 @@ func TestTaskProfileCurrentChatCancellationAndHostRecheckRemainIndependent(t *te
 				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := f.profile.SelectCodex(ctx, f.input); err == nil {
+				if _, err := f.profile.SelectCodex(ctx, f.input.turn()); err == nil {
 					t.Fatal("inactive parent selected")
 				}
 				return
@@ -652,10 +676,10 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	var failure *TaskRuntimeFailure
-	if g, err := absent.SelectCodex(ctx, CodexTaskTurn{}); g != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_INPUT_INVALID" {
+	if g, err := absent.SelectCodex(ctx, CodexTaskTurn{}.turn()); g != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_INPUT_INVALID" {
 		t.Fatal(g, err)
 	}
-	if g, err := (&TaskProfile{}).SelectCodex(ctx, CodexTaskTurn{}); g != nil || err != task.ErrUnavailable {
+	if g, err := (&TaskProfile{}).SelectCodex(ctx, CodexTaskTurn{}.turn()); g != nil || err != task.ErrUnavailable {
 		t.Fatal(g, err)
 	}
 	if err := (&TaskProfile{}).Available(ctx); err != task.ErrUnavailable {

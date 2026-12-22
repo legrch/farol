@@ -49,6 +49,31 @@ type taskReadSourceFixture struct {
 	chatEntries  int
 }
 
+// PublishedCodexReadSource is one publication and the trusted values a read
+// over it is selected with.
+type PublishedCodexReadSource struct {
+	Current             *ComputerIngress
+	HostID, ScratchRoot string
+	// The identity the scratch owner qualified for ScratchRoot.
+	ScratchDevice, ScratchInode uint64
+	Verifier                    codexclient.SelectionVerifier
+	Now                         func() time.Time
+}
+
+func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
+	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: s.Verifier, Now: s.Now}
+}
+
+// SelectPublishedCodexRead claims the lifetime's one read over the publication,
+// with the claim composition makes for the selected read.
+func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (selectedthread.Reader, error) {
+	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current, input.read()))
+	if err != nil {
+		return nil, err
+	}
+	return claimed.Reader.(selectedthread.Reader), nil
+}
+
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	t.Helper()
 	p := newTaskPublicationFixture(t)

@@ -114,6 +114,12 @@ type ProfileRead struct {
 	Now                         func() time.Time
 }
 
+// Over binds the read to the qualified scratch it was given, identity included.
+func (r ProfileRead) Over(root port.SelectedScratch) ProfileRead {
+	r.ScratchRoot, r.ScratchDevice, r.ScratchInode = root.Path, root.Device, root.Inode
+	return r
+}
+
 // Seal captures the publication once. A selected read always has a qualified
 // scratch: without its identity there is no read.
 func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {

@@ -17,14 +17,17 @@ import (
 
 const selectedCodexReadMethod = "task.codex.selected.read"
 
+// The two trusted launcher flags form one optional selection.
+type codexReadLaunchFlag = delegation.LaunchFlag
+
+var decodeCodexReadLaunch = delegation.DecodeReadLaunch
+
 // Trusted composition only. It reuses one original Task reader and owns no
 // Client, admission, journal or native qualification. Normal startup leaves nil.
 type connectorCodexRead struct {
 	hostID string
 	reader selectedthread.Reader
 }
-
-type selectedCodexReadFunc = selectedthread.ReaderFunc
 
 type connectorCodexReadSeal struct {
 	read      *delegation.SealedRead

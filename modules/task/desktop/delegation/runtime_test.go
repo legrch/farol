@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/port"
@@ -135,4 +136,112 @@ func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	}
 	var typed *delegationTestProvider
 	delegationTestFailure(t, CheckHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+}
+
+// openTestClaude scripts one selected invocation and records what was asked.
+type openTestClaude struct {
+	binding            task.Binding
+	scope              task.AdmissionBinding
+	native, contract   any
+	provider           port.Provider
+	check, build, hold error
+	asked              []string
+}
+
+func (c *openTestClaude) Selected() (task.Binding, task.AdmissionBinding) {
+	return c.binding, c.scope
+}
+func (c *openTestClaude) Check() error     { c.asked = append(c.asked, "check"); return c.check }
+func (c *openTestClaude) Held() (any, any) { return c.native, c.contract }
+func (c *openTestClaude) Native(port.SelectedJournal) (port.Provider, error) {
+	c.asked = append(c.asked, "native")
+	return c.provider, c.build
+}
+func (c *openTestClaude) Preselect() error { c.asked = append(c.asked, "preselect"); return c.hold }
+
+func openTestInputs(t *testing.T) (Inputs, Composition) {
+	t.Helper()
+	_, in := runtimeTestComposition(t)
+	return Inputs{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Codex: in.Provider}, in
+}
+
+func TestOpenNeverSwitchesTheBoundProvider(t *testing.T) {
+	in, composed := openTestInputs(t)
+	r, err := Open(in, composed.Fingerprint, composed.Progress)
+	if err != nil || r.Control() == nil {
+		t.Fatal(r, err)
+	}
+	var typed *delegationTestProvider
+	for name, c := range map[string]struct {
+		edit func(*Inputs)
+		code string
+	}{
+		"checked first": {func(in *Inputs) { in.Route, in.Codex = nil, nil }, "TASK_RUNTIME_OWNER_UNAVAILABLE"},
+		"no codex":      {func(in *Inputs) { in.Codex = typed }, "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"},
+		// The other executor is present and is still not chosen.
+		"no claude": {func(in *Inputs) { in.Binding.Provider = task.Claude }, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"},
+		"unknown":   {func(in *Inputs) { in.Binding.Provider = "other" }, "TASK_RUNTIME_INPUT_INVALID"},
+	} {
+		edited := in
+		c.edit(&edited)
+		r, err := Open(edited, composed.Fingerprint, composed.Progress)
+		if r != nil {
+			t.Fatal("refused selection built a runtime", name)
+		}
+		delegationTestFailure(t, err, c.code)
+	}
+}
+
+func TestOpenAsksTheSelectedInvocationInOrder(t *testing.T) {
+	in, composed := openTestInputs(t)
+	in.Binding.Provider, in.Codex = task.Claude, nil
+	scope := admissionScope(in.Route.Selection())
+	unknown := &Failure{"TASK_RUNTIME_OUTCOME_UNKNOWN"}
+	var typed *delegationTestProvider
+	for name, c := range map[string]struct {
+		claude openTestClaude
+		asked  []string
+		code   string
+	}{
+		"crossed":  {openTestClaude{scope: task.AdmissionBinding{}}, nil, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		"invalid":  {openTestClaude{scope: scope, check: task.ErrInvalid, native: 1}, []string{"check"}, "TASK_RUNTIME_INPUT_INVALID"},
+		"no host":  {openTestClaude{scope: scope, native: typed, contract: typed}, []string{"check"}, "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE"},
+		"refused":  {openTestClaude{scope: scope, contract: 1, hold: task.ErrUnknown}, []string{"check", "preselect"}, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+		"deferred": {openTestClaude{scope: scope, contract: 1}, []string{"check", "preselect"}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+		"native":   {openTestClaude{scope: scope, native: 1, build: unknown}, []string{"check", "native"}, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+	} {
+		invocation := c.claude
+		invocation.binding = in.Binding
+		edited := in
+		edited.Claude = &invocation
+		r, err := Open(edited, composed.Fingerprint, composed.Progress)
+		if r != nil || !slices.Equal(invocation.asked, c.asked) {
+			t.Fatal(name, r, invocation.asked)
+		}
+		delegationTestFailure(t, err, c.code)
+		if name == "native" && err != error(unknown) {
+			t.Fatal("native refusal was classified again", err)
+		}
+	}
+	provider := &delegationTestProvider{binding: in.Binding}
+	in.Claude = &openTestClaude{binding: in.Binding, scope: scope, native: 1, provider: provider}
+	if r, err := Open(in, composed.Fingerprint, composed.Progress); err != nil || r.Control() == nil {
+		t.Fatal(r, err)
+	}
+}
+
+func TestChosenKeepsAnExplicitPortAndATypedNil(t *testing.T) {
+	builds := 0
+	build := func() (port.Provider, error) { builds++; return &delegationTestProvider{}, nil }
+	var typed *delegationTestProvider
+	if got, err := Chosen(port.Provider(typed), build); err != nil || got != port.Provider(typed) || builds != 0 {
+		t.Fatal("invalid explicit port selected another owner", got, err)
+	}
+	if got, err := Chosen(port.Provider(nil), build); err != nil || got == nil || builds != 1 {
+		t.Fatal(got, err)
+	}
+}
+
+func TestRefuseIsTheCompositionRefusal(t *testing.T) {
+	delegationTestFailure(t, Refuse("TASK_RUNTIME_UNAVAILABLE"), "TASK_RUNTIME_UNAVAILABLE")
 }

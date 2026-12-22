@@ -33,6 +33,19 @@ func RuntimeFailure(err error) error {
 	return &Failure{code}
 }
 
+// Refuse is the composition refusal of a public code.
+func Refuse(code string) error { return &Failure{code} }
+
+// Chosen keeps the port composition chose, a typed nil included, and builds the
+// default only when none was given: an invalid port is not a request for
+// another owner.
+func Chosen[T any](explicit T, build func() (T, error)) (T, error) {
+	if any(explicit) == nil {
+		return build()
+	}
+	return explicit, nil
+}
+
 // Missing reports an absent port, including a typed nil inside an interface.
 func Missing(v any) bool {
 	if v == nil {
@@ -82,6 +95,92 @@ func CheckHost(prerequisites ...any) error {
 		}
 	}
 	return nil
+}
+
+// Inputs is trusted Root composition of one turn, never a wire request. Route
+// belongs to the ONE existing qualified Task Owner/journal lifetime. Codex is
+// the existing concrete selected connection; Claude captures one deferred
+// operation. Construction neither connects nor issues admission. Native
+// capability qualification and retirement remain separate.
+type Inputs struct {
+	Route     port.SelectedJournal
+	Binding   task.Binding
+	Authority port.Authority
+	Delivery  port.Delivery
+	Codex     port.Provider
+	Claude    Claude
+}
+
+// Claude is one selected invocation and what composition holds to run it. A
+// typed nil is no selection.
+type Claude interface {
+	// Selected names the invocation's binding and admission scope.
+	Selected() (task.Binding, task.AdmissionBinding)
+	// Check parses the invocation before either host is considered.
+	Check() error
+	// Held returns the native host and the already selected process contract.
+	// Either may be absent.
+	Held() (native, contract any)
+	// Native composes the deferred provider over the native host on this route.
+	Native(port.SelectedJournal) (port.Provider, error)
+	// Preselect validates the already selected contract against the invocation.
+	Preselect() error
+}
+
+// Open composes the runtime over the provider the turn's binding names. A
+// binding never switches to another executor.
+func Open(in Inputs, fingerprint port.Fingerprint, progress port.ProgressFactory) (*Runtime, error) {
+	if err := CheckRuntime(in.Route, in.Binding, in.Authority); err != nil {
+		return nil, err
+	}
+	provider, err := selectedProvider(in)
+	if err != nil {
+		return nil, err
+	}
+	return Compose(Composition{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Delivery: in.Delivery, Provider: provider, Fingerprint: fingerprint, Progress: progress})
+}
+
+func selectedProvider(in Inputs) (port.Provider, error) {
+	switch in.Binding.Provider {
+	case task.Codex:
+		if Missing(in.Codex) {
+			return nil, &Failure{"TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"}
+		}
+		// The concrete Client keeps its ObservedProvider implementation and
+		// owning lifetime. Root closes it; this per-turn facade does not.
+		return in.Codex, nil
+	case task.Claude:
+		return claudeProvider(in)
+	default:
+		return nil, &Failure{"TASK_RUNTIME_INPUT_INVALID"}
+	}
+}
+
+func claudeProvider(in Inputs) (port.Provider, error) {
+	if Missing(in.Claude) {
+		return nil, &Failure{"TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"}
+	}
+	selected, scope := in.Claude.Selected()
+	if err := CheckSelection(in.Route, in.Binding, selected, scope); err != nil {
+		return nil, err
+	}
+	if err := in.Claude.Check(); err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	native, contract := in.Claude.Held()
+	if !Missing(native) {
+		return in.Claude.Native(in.Route)
+	}
+	if Missing(contract) {
+		return nil, &Failure{"TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE"}
+	}
+	if err := in.Claude.Preselect(); err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	// A preselected contract cannot supply the missing deferred native
+	// composition or its qualification. Neither authority nor a Host is
+	// inferred from a Prepare echo.
+	return nil, &Failure{"TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
 }
 
 // Composition is what trusted composition chose to build one turn's runtime.
