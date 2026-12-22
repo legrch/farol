@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
@@ -81,20 +80,13 @@ func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request Authorize
 }
 
 func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
-	value := struct {
-		WorkspaceID, RelativePath, AuthorityID, ComputerID string
-		Identity                                           authority.Identity
-		ParticipantID                                      string
-		ComputerGeneration                                 uint64
-		Mode                                               authority.Mode
-		Descriptor                                         store.Descriptor
-	}{c.workspaceID, c.relativePath, a.authorityID, a.computerID, c.identity, c.participantID, a.computerGeneration, a.mode, a.descriptor}
-	raw, err := json.Marshal(value)
 	policy, ok := s.workspace.(store.ReadDiagnosticPolicy)
-	if err != nil || !ok {
+	if !ok {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	binding, err := policy.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath}, raw)
+	binding, err := policy.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
+		store.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
+			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
 	if err != nil || !digest.Valid(binding) {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}

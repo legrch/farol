@@ -91,7 +91,7 @@ func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, storep
 	d.calls++
 	return d.err
 }
-func (d *diagnosticPolicyDouble) BindReadDiagnostic(storeport.ReadRequest, []byte) (string, error) {
+func (d *diagnosticPolicyDouble) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
 	d.binds++
 	return "test-binding", d.err
 }
@@ -104,7 +104,7 @@ func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 	if err := owners.AuthorizeReadDiagnostic(context.Background(), request); err != root.err || root.calls != 1 || legacy.calls != 0 || root.reads != 0 {
 		t.Fatal("wrong owner, fallback or file read")
 	}
-	if _, err := owners.BindReadDiagnostic(request, []byte("snapshot")); err != root.err || root.binds != 1 || legacy.binds != 0 || root.reads != 0 {
+	if _, err := owners.BindReadDiagnostic(request, storeport.ReadDiagnosticSnapshot{AuthorityID: "grant"}); err != root.err || root.binds != 1 || legacy.binds != 0 || root.reads != 0 {
 		t.Fatal("binding used the wrong owner, fallback or file read")
 	}
 }
@@ -225,7 +225,7 @@ func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, storeport.ReadReq
 	d.ran = append(d.ran, "authorize")
 	return nil
 }
-func (d *routedOwner) BindReadDiagnostic(storeport.ReadRequest, []byte) (string, error) {
+func (d *routedOwner) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
 	d.ran = append(d.ran, "bind")
 	return "", nil
 }
@@ -292,7 +292,7 @@ func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 			return o.AuthorizeReadDiagnostic(ctx, read(p))
 		}},
 		"bind": {helper, func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.BindReadDiagnostic(read(p), nil)
+			_, err := o.BindReadDiagnostic(read(p), storeport.ReadDiagnosticSnapshot{})
 			return err
 		}},
 		"readscratch": {helper, func(o *Policies, p authority.FilePolicy) error {

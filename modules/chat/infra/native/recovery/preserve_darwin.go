@@ -5,7 +5,6 @@ package recovery
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -53,7 +52,7 @@ func preserve(ctx context.Context, in store.EmptyRecoveryInput, v store.EmptyRec
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(in)
+	raw, err := EncodeIntent(in)
 	if err != nil || len(raw) > 65536 {
 		return nil, handoff.Invalid
 	}

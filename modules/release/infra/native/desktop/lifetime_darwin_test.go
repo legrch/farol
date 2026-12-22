@@ -116,7 +116,7 @@ func TestLifetimeActor(t *testing.T) {
 		}
 		_, binding := nativeBinding(t, helper)
 		binding.Deadline = until.UnixMilli()
-		frame, _ := json.Marshal(binding)
+		frame, _ := json.Marshal(framed(binding))
 		metadata, ack := os.NewFile(7, "metadata"), os.NewFile(8, "ack")
 		if os.Getenv("FAROL_LIFETIME_TEST_DROP_ACK") == "1" {
 			ack.Close()
@@ -343,6 +343,13 @@ func testGuardianActor(t *testing.T, role string) {
 	}
 }
 
+// framed is the record the desktop would write for a binding.
+func framed(b client.DesktopLifetimeBinding) frameBinding {
+	return frameBinding{Schema: b.Schema, OperationID: b.OperationID, Action: b.Action, Location: b.Location,
+		Source: frameBuild(b.Source), Target: frameBuild(b.Target),
+		Predecessor: frameProcess(b.Predecessor), Helper: frameProcess(b.Helper), Deadline: b.Deadline}
+}
+
 func nativeBinding(t *testing.T, helper *exec.Cmd) (identity, client.DesktopLifetimeBinding) {
 	t.Helper()
 	desktop, err := snapshot(os.Getpid())
@@ -382,10 +389,43 @@ func child(t *testing.T) *exec.Cmd {
 	return c
 }
 
+// The frame the desktop writes, byte for byte. A frame parses only when it
+// equals its own re-encoding, so this literal pins every name, its order and the
+// escaping.
+func TestLifetimeFrameGoldenBytes(t *testing.T) {
+	const frame = `{"schema":"farol.desktop-helper-lifetime/1","operationId":"operation","action":"apply","installLocation":"shared",` +
+		`"source":{"buildId":"source-build","digest":"source-digest","version":"0.5.2"},` +
+		`"target":{"buildId":"target-build","digest":"target-digest","version":"0.5.3"},` +
+		`"predecessor":{"pid":11,"processStart":"first \u003cstart\u003e"},"helper":{"pid":12,"processStart":"second start"},"deadlineAt":9007199254740993}`
+	want := client.DesktopLifetimeBinding{Schema: "farol.desktop-helper-lifetime/1", OperationID: "operation", Action: "apply", Location: "shared",
+		Source:      client.DesktopLifetimeBuild{BuildID: "source-build", Digest: "source-digest", Version: "0.5.2"},
+		Target:      client.DesktopLifetimeBuild{BuildID: "target-build", Digest: "target-digest", Version: "0.5.3"},
+		Predecessor: client.DesktopLifetimeProcess{PID: 11, Start: "first <start>"}, Helper: client.DesktopLifetimeProcess{PID: 12, Start: "second start"}, Deadline: 9007199254740993}
+	var validated client.DesktopLifetimeBinding
+	got, err := parse([]byte(frame), 11, 1, func(b client.DesktopLifetimeBinding, desktop int, now int64) bool {
+		validated = b
+		return desktop == 11 && now == 1
+	})
+	if err != nil || got != want || validated != want {
+		t.Fatalf("frame no longer reads: %+v %+v %v", got, validated, err)
+	}
+	accept := func(client.DesktopLifetimeBinding, int, int64) bool { return true }
+	// Nothing is omitted, so an empty value is still written and read.
+	const empty = `{"schema":"","operationId":"","action":"","installLocation":"","source":{"buildId":"","digest":"","version":""},` +
+		`"target":{"buildId":"","digest":"","version":""},"predecessor":{"pid":0,"processStart":""},"helper":{"pid":0,"processStart":""},"deadlineAt":0}`
+	if zero, err := parse([]byte(empty), 11, 1, accept); err != nil || zero != (client.DesktopLifetimeBinding{}) {
+		t.Fatalf("empty frame no longer reads: %+v %v", zero, err)
+	}
+	unescaped := strings.Replace(frame, `\u003cstart\u003e`, `<start>`, 1)
+	if _, err := parse([]byte(unescaped), 11, 1, accept); !errors.Is(err, errBindingNoncanonical) {
+		t.Fatal("unescaped frame accepted", err)
+	}
+}
+
 func TestLifetimeCanonicalFrameAndDeadline(t *testing.T) {
 	c := child(t)
 	desktop, b := nativeBinding(t, c)
-	line, _ := json.Marshal(b)
+	line, _ := json.Marshal(framed(b))
 	if _, err := parse(line, desktop.pid, time.Now().UnixMilli(), desktopapp.Valid); err != nil {
 		t.Fatal(err)
 	}

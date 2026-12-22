@@ -99,7 +99,7 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 	if err != nil {
 		return nil, err
 	}
-	intent.Digest = s.digest(intent, current.Result)
+	intent.Digest = s.fingerprint(intent, current.Result, "")
 	admitted, err := s.journal.Admit(ctx, intent, before.Revision, current)
 	if err != nil {
 		return nil, s.admissionFailure(ctx, intent, err)

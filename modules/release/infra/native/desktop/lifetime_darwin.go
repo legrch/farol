@@ -78,20 +78,50 @@ func arm(queue, pid int) error {
 	return nil
 }
 
+// The frame records are the binding as the desktop writes it.
+type frameBuild struct {
+	BuildID string `json:"buildId"`
+	Digest  string `json:"digest"`
+	Version string `json:"version"`
+}
+
+type frameProcess struct {
+	PID   int    `json:"pid"`
+	Start string `json:"processStart"`
+}
+
+type frameBinding struct {
+	Schema      string       `json:"schema"`
+	OperationID string       `json:"operationId"`
+	Action      string       `json:"action"`
+	Location    string       `json:"installLocation"`
+	Source      frameBuild   `json:"source"`
+	Target      frameBuild   `json:"target"`
+	Predecessor frameProcess `json:"predecessor"`
+	Helper      frameProcess `json:"helper"`
+	Deadline    int64        `json:"deadlineAt"`
+}
+
+func (f frameBinding) binding() client.DesktopLifetimeBinding {
+	return client.DesktopLifetimeBinding{Schema: f.Schema, OperationID: f.OperationID, Action: f.Action, Location: f.Location,
+		Source: client.DesktopLifetimeBuild(f.Source), Target: client.DesktopLifetimeBuild(f.Target),
+		Predecessor: client.DesktopLifetimeProcess(f.Predecessor), Helper: client.DesktopLifetimeProcess(f.Helper), Deadline: f.Deadline}
+}
+
 func parse(line []byte, desktop int, now int64, validate func(client.DesktopLifetimeBinding, int, int64) bool) (client.DesktopLifetimeBinding, error) {
-	var b client.DesktopLifetimeBinding
+	var f frameBinding
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
-	if validate == nil || len(line) > frameLimit || d.Decode(&b) != nil || !validate(b, desktop, now) {
-		return b, errBindingInvalid
+	if validate == nil || len(line) > frameLimit || d.Decode(&f) != nil || !validate(f.binding(), desktop, now) {
+		return f.binding(), errBindingInvalid
 	}
 	// One canonical frame excludes duplicate keys, trailing values and silent
 	// field normalization. The inherited channel is never renderer-controlled.
-	canonical, err := json.Marshal(b)
+	canonical, err := json.Marshal(f)
 	if err != nil || !bytes.Equal(line, canonical) {
-		return b, errBindingNoncanonical
+		return f.binding(), errBindingNoncanonical
 	}
-	return b, nil
+	return f.binding(), nil
 }
 
 func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error {

@@ -67,6 +67,9 @@ raw HTML, Unicode, U+2028/U+2029 and JS control escaping. Go domain cannot repre
 unpaired UTF-16 surrogates: the future wire parser must refuse them before lossy
 replacement rather than claim legacy fingerprint parity for such strings.
 
+The connector's 512 KiB request limit counts other bytes: the digester's
+`RequestSize` measures the request's Go JSON encoding, HTML escapes included.
+
 Native edits match simultaneously in the original LF-normalized view; each old
 text must be unique, including overlapping occurrences, and original spans must
 not overlap. CRLF matching, untouched bytes, BOM and replacement-local line endings

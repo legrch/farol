@@ -72,6 +72,8 @@ func (j *contractStore) Load(_ context.Context, _ domain.Identity) (*domain.Stat
 
 type contractDigest struct{}
 
+func (contractDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
 func (contractDigest) Digest(client.MutationDigestInput) (string, error) {
 	return strings.Repeat("a", 64), nil
 }

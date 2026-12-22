@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -173,11 +174,11 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 	if err != nil {
 		return nil, nil, err
 	}
-	owner, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: s, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	owner, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: s, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 	if err != nil {
 		return nil, nil, err
 	}
-	ingress, err := boot.NewChatIngress(conversation.New(owner), wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := container.NewChatIngress(conversation.New(owner), wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
 	if err != nil {
 		return nil, nil, err
 	}

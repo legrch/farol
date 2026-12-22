@@ -2,7 +2,6 @@ package mutation
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -137,8 +136,12 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 	if err := ValidateOwnerRequest(OwnerCommand{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
 		return nil, &Boundary{Err: err}
 	}
-	raw, err := json.Marshal(request)
-	if err != nil || len(raw) > 512*1024 {
+	// Without a digester nothing can measure the request, nor run it.
+	if c.d.Digester == nil {
+		return nil, invalidRequest()
+	}
+	size, err := c.d.Digester.RequestSize(client.MutationDigestInput{WorkspaceID: request.WorkspaceID, Operation: convert(request.Operation)})
+	if err != nil || size > 512*1024 {
 		return nil, invalidRequest()
 	}
 	path, kind := target(request.Operation)

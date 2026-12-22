@@ -444,11 +444,11 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 		Message string
 	}{legacy, "bounded task"})
 	s, _, _, _, _ := setup(task.Codex)
-	if got := s.digest(i, "bounded task"); got != intent.Fingerprint(want) {
+	if got := s.fingerprint(i, "bounded task", ""); got != sum(want) {
 		t.Fatalf("legacy intention fingerprint changed: %s", got)
 	}
 	i.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}
-	if s.digest(i, "bounded task") == intent.Fingerprint(want) {
+	if s.fingerprint(i, "bounded task", "") == sum(want) {
 		t.Fatal("owned intention omitted admission identity")
 	}
 }

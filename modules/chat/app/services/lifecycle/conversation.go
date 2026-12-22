@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"unicode/utf8"
 
@@ -186,15 +185,10 @@ func (s *Service) keepUnqueued(h *Handle, err error) error {
 	return err
 }
 func (s *Service) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
-	if s.deps.IntentDigests == nil {
+	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
 		return "", Unavailable
 	}
-	bytes, err := json.Marshal(struct {
-		Version int
-		Binding turn.TurnBinding
-		Target  conversation.Target
-		Prompt  string
-	}{1, binding, target, prompt})
+	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
 	if err != nil {
 		return "", Invalid
 	}

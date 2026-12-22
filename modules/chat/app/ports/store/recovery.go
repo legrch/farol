@@ -9,21 +9,21 @@ import (
 )
 
 // EmptyRecoveryInput is the exact owner selection of one empty-profile
-// recovery. The command supplies Profile from its flags; the JSON carries it
-// zero.
+// recovery. The command supplies Profile from its flags; the decoded selection
+// carries it zero.
 type EmptyRecoveryInput struct {
 	Profile             recovery.RecoveryProfile
 	Selection           EmptyRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
 	Mutations           []recovery.ComputerSettledRecord
-	Interrupted         *InterruptedRecovery               `json:",omitempty"`
-	UnacknowledgedDev   bool                               `json:",omitempty"`
-	InstalledEmpty      bool                               `json:",omitempty"`
-	InstalledPreserved  bool                               `json:",omitempty"`
-	Preserved           []recovery.ComputerPreservedRecord `json:",omitempty"`
+	Interrupted         *InterruptedRecovery
+	UnacknowledgedDev   bool
+	InstalledEmpty      bool
+	InstalledPreserved  bool
+	Preserved           []recovery.ComputerPreservedRecord
 	// Trusted owner maintenance only; the host verifies its pinned before-boot plan.
-	ColdRestartBeforeBootSession string `json:",omitempty"`
+	ColdRestartBeforeBootSession string
 }
 
 // InterruptedRecovery selects the interrupted retirement an empty recovery
@@ -54,25 +54,25 @@ type PreparedEmptyInput struct {
 	OriginalSteps int
 }
 
-// RecoveryAcknowledgement formats a canonical acknowledgement head. Its JSON is
-// the desktop wire's retirement acknowledgement.
+// RecoveryAcknowledgement formats a canonical acknowledgement head: the values
+// of the desktop wire's retirement acknowledgement.
 type RecoveryAcknowledgement struct {
-	HandoffID     string `json:"handoffId"`
-	ReceiptDigest string `json:"receiptDigest"`
-	AckDigest     string `json:"ackDigest"`
+	HandoffID     string
+	ReceiptDigest string
+	AckDigest     string
 }
 
 // PreparedEmptyInspection is the private diagnostic of one prepared empty
 // recovery. Acknowledgement formats the current canonical ACK head only.
 type PreparedEmptyInspection struct {
-	Schema          string                  `json:"schema"`
-	ObserverBuildID string                  `json:"observerBuildId"`
-	ProfileID       string                  `json:"profileId"`
-	Publication     handoff.Publication     `json:"publication"`
-	Acknowledgement RecoveryAcknowledgement `json:"acknowledgement"`
-	LifecycleSHA    string                  `json:"lifecycleSHA"`
-	ArchiveDigest   string                  `json:"archiveInventoryDigest"`
-	NewChatRoot     journal.Root            `json:"newChatRoot"`
+	Schema          string
+	ObserverBuildID string
+	ProfileID       string
+	Publication     handoff.Publication
+	Acknowledgement RecoveryAcknowledgement
+	LifecycleSHA    string
+	ArchiveDigest   string
+	NewChatRoot     journal.Root
 }
 
 // RecoveryFile is the exact identity of one preserved entry.
@@ -96,8 +96,18 @@ type RecoveryRechecks struct {
 	Handoff, Lifecycle, Results func() error
 }
 
+// PreparedDigests computes the digests a prepared inspection compares and
+// reports.
+type PreparedDigests interface {
+	// RecordDigest is the canonical digest of one handoff head record.
+	RecordDigest(handoff.Record) ([32]byte, error)
+	// FilesDigest binds a complete archive inventory, independent of order.
+	FilesDigest(map[string]RecoveryFile) ([32]byte, error)
+}
+
 // RecoveryArchive preserves an empty Chat and reads the preserved evidence.
 type RecoveryArchive interface {
+	PreparedDigests
 	Preserve(ctx context.Context, in EmptyRecoveryInput, v EmptyRecoveryInspection, rechecks RecoveryRechecks) (*RecoveryPreservation, error)
 	Verify(ctx context.Context, profile recovery.RecoveryProfile, computer, task recovery.RecoveryRoot, p *RecoveryPreservation) error
 	Pending(in PreparedEmptyInput) (RecoveryFile, error)

@@ -66,7 +66,7 @@ func failure(t *testing.T, c *contract.Contract, ctx context.Context, in contrac
 func TestContractCopyAndIndependentResponses(t *testing.T) {
 	before, candidate := []byte("before"), []byte("candidate")
 	d := &decoder{}
-	c := contract.New(app.New(d, model()))
+	c := contract.New(app.New(d, model(), native.JSONComparator{}))
 	out, err := c.Compare(context.Background(), contract.Request{Before: before, Candidate: candidate})
 	if err != nil || out == nil || out.Changed || d.calls != 2 || string(before) != "before" || string(candidate) != "candidate" {
 		t.Fatalf("%+v %v", out, err)
@@ -89,7 +89,7 @@ func TestContractCopyAndIndependentResponses(t *testing.T) {
 }
 func TestContractRefusesWithoutResponse(t *testing.T) {
 	in := contract.Request{Before: []byte(`{"status":"settings-invalid"}`), Candidate: []byte(`{"status":"settings-invalid"}`)}
-	c := contract.New(app.New(native.JSONDecoder{}, model()))
+	c := contract.New(app.New(native.JSONDecoder{}, model(), native.JSONComparator{}))
 	failure(t, nil, context.Background(), in, app.Unavailable)
 	failure(t, contract.New(nil), context.Background(), in, app.Unavailable)
 	failure(t, c, nil, in, app.Unavailable)
@@ -102,12 +102,12 @@ func TestContractRefusesWithoutResponse(t *testing.T) {
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	d := &decoder{hook: cancel}
-	failure(t, contract.New(app.New(d, model())), ctx, in, app.Unavailable)
+	failure(t, contract.New(app.New(d, model(), native.JSONComparator{})), ctx, in, app.Unavailable)
 	if d.calls != 1 {
 		t.Fatal("continued after cancellation")
 	}
 	d = &decoder{err: errors.New("private settings path")}
-	failure(t, contract.New(app.New(d, model())), context.Background(), in, app.Invalid)
+	failure(t, contract.New(app.New(d, model(), native.JSONComparator{})), context.Background(), in, app.Invalid)
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {

@@ -2,6 +2,8 @@ package policy_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"sync"
@@ -22,11 +24,10 @@ const reordered = ` { "harnesses": { "browser": { "models": { "plain": {"model":
 const canonical = `["farol-task-policy/1","browser",[["browser","small",[["plain","fixture/no-effort",null],["small","fixture/small","medium"],["wide","fixture/wide","high"]]],["future","small",[["small","fixture/future",null]]]]]`
 const goldenSHA256 = "5d867c69e7c53e6d7990743608cf091b905492879ff70b818c6c055fa32784be"
 
-type captureDigest struct{ bytes []byte }
-
-func (d *captureDigest) Digest(raw []byte) (string, error) {
-	d.bytes = append([]byte(nil), raw...)
-	return (infra.SHA256Digester{}).Digest(raw)
+// sum is the identity that exactly these canonical bytes have.
+func sum(canonical string) string {
+	digest := sha256.Sum256([]byte(canonical))
+	return hex.EncodeToString(digest[:])
 }
 
 func service() *app.Service {
@@ -86,21 +87,19 @@ func TestOwnerConfigSourceVectors(t *testing.T) {
 	}
 	const controlled = `{"defaultHarness":"browser","harnesses":{"browser":{"defaultModel":"chatgpt","models":{"chatgpt":{"model":"controlled-model","defaultEffort":"low"}}}}}`
 	const identity = `["farol-task-policy/1","browser",[["browser","chatgpt",[["chatgpt","controlled-model","low"]]]]]`
-	d := &captureDigest{}
-	r := resolved(app.New(infra.JSONDecoder{}, d, []string{"browser"}), []byte(controlled), []byte(`{}`))
-	if r.Status != app.Ready || string(d.bytes) != identity || r.ConfigSHA256 != "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e" {
-		t.Fatalf("controlled source vector: %+v, %s", r, d.bytes)
+	r := resolved(app.New(infra.JSONDecoder{}, infra.SHA256Digester{}, []string{"browser"}), []byte(controlled), []byte(`{}`))
+	if r.Status != app.Ready || r.ConfigSHA256 != sum(identity) || r.ConfigSHA256 != "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e" {
+		t.Fatalf("controlled source vector: %+v", r)
 	}
 }
 
 func TestCanonicalIdentityGolden(t *testing.T) {
 	for _, raw := range []string{policy, reordered} {
-		d := &captureDigest{}
-		s := app.New(infra.JSONDecoder{}, d, []string{"browser"})
+		s := app.New(infra.JSONDecoder{}, infra.SHA256Digester{}, []string{"browser"})
 		for _, request := range []string{`{}`, `{"model":"wide","effort":"max"}`, `{"model":"plain"}`} {
 			r := resolved(s, []byte(raw), []byte(request))
-			if r.Status != app.Ready || r.ConfigSHA256 != goldenSHA256 || string(d.bytes) != canonical {
-				t.Fatalf("golden mismatch: %+v, %s", r, d.bytes)
+			if r.Status != app.Ready || r.ConfigSHA256 != goldenSHA256 || r.ConfigSHA256 != sum(canonical) {
+				t.Fatalf("golden mismatch: %+v", r)
 			}
 		}
 	}

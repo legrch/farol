@@ -29,7 +29,8 @@ Mutations delegate to `CancelExact`, `DeliverExact`, `ContinueExact` and
 
 `New` takes the existing concrete `task.Filesystem`, these Tasks, a composer,
 a `capability.WorkflowEngines` factory (boot passes the workflow service's
-`NewEngine`, so this package imports no service), the actual initiating-parent
+`Engines` over this package's `JSONOutputs`, so this package imports no service),
+the actual initiating-parent
 recheck and a trusted global capacity. `Activate`
 explicitly retains the exact immutable content-free plan before one finite
 scheduling round. `Reconnect` reconstructs that plan for observation only;

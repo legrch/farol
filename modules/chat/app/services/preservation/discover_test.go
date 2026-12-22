@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
@@ -39,7 +38,7 @@ func TestDiscoverObservesTheInspectedScope(t *testing.T) {
 func TestDiscoverRefusesASelectedScopeOrDigestBeforeAnyEffect(t *testing.T) {
 	for name, edit := range map[string]func(*store.PreservedRecoveryInput, *harness){
 		"invalid profile": func(_ *store.PreservedRecoveryInput, h *harness) {
-			h.fail = map[string]error{"invalid profile": archive.Refused}
+			h.fail = map[string]error{"invalid profile": recovery.Refused}
 		},
 		"owner":         func(in *store.PreservedRecoveryInput, _ *harness) { in.OwnerID = "" },
 		"computer":      func(in *store.PreservedRecoveryInput, _ *harness) { in.ComputerID = "" },
@@ -65,15 +64,15 @@ func TestDiscoverRefusesASelectedScopeOrDigestBeforeAnyEffect(t *testing.T) {
 		snapshotOf(h)
 		in := discovery()
 		edit(&in, h)
-		if result, err := h.service().Discover(bounded(t), DiscoverQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || result != nil || len(h.events) != 0 {
+		if result, err := h.service().Discover(bounded(t), DiscoverQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err != recovery.Refused || result != nil || len(h.events) != 0 {
 			t.Errorf("%s: Discover = %v, %v after %v", name, result, err, h.events)
 		}
 	}
 	h := &harness{}
-	if _, err := h.service().Discover(bounded(t), DiscoverQuery{Input: discovery()}); err != archive.Refused || len(h.events) != 0 {
+	if _, err := h.service().Discover(bounded(t), DiscoverQuery{Input: discovery()}); err != recovery.Refused || len(h.events) != 0 {
 		t.Fatalf("nil visitor = %v", err)
 	}
-	if _, err := h.service().Discover(context.Background(), DiscoverQuery{Input: discovery(), Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err != archive.Refused || len(h.events) != 0 {
+	if _, err := h.service().Discover(context.Background(), DiscoverQuery{Input: discovery(), Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err != recovery.Refused || len(h.events) != 0 {
 		t.Fatalf("unbounded = %v", err)
 	}
 }
@@ -88,12 +87,12 @@ func TestDiscoverPublishesNoScopeTheSnapshotDoesNotProve(t *testing.T) {
 		events   []string
 	}{
 		"inspect error": {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"lifecycle inspect": failure}, nil, failure, sequence("qualify", "lifecycle inspect", "profile close")},
-		"no snapshot":   {nil, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"other profile": {&repo.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p2", BackendGeneration: "current"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"no generation": {&repo.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p1"}, Root: chatID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"other root":    {&repo.RecoveryLifecycleInspection{Scope: scope, Root: parentID}, nil, nil, archive.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
-		"other chat":    {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *store.PreservedRecoveryInput) { in.Selection.Current.ChatRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},
-		"other parent":  {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *store.PreservedRecoveryInput) { in.Selection.Current.ParentRoot.Inode = 9 }, archive.Refused, sequence("qualify", "profile close")},
+		"no snapshot":   {nil, nil, nil, recovery.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other profile": {&repo.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p2", BackendGeneration: "current"}, Root: chatID}, nil, nil, recovery.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"no generation": {&repo.RecoveryLifecycleInspection{Scope: domainjournal.Scope{ProfileID: "p1"}, Root: chatID}, nil, nil, recovery.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other root":    {&repo.RecoveryLifecycleInspection{Scope: scope, Root: parentID}, nil, nil, recovery.Refused, sequence("qualify", "lifecycle inspect", "profile close")},
+		"other chat":    {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *store.PreservedRecoveryInput) { in.Selection.Current.ChatRoot.Inode = 9 }, recovery.Refused, sequence("qualify", "profile close")},
+		"other parent":  {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, nil, func(in *store.PreservedRecoveryInput) { in.Selection.Current.ParentRoot.Inode = 9 }, recovery.Refused, sequence("qualify", "profile close")},
 		"qualify error": {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"qualify": failure}, nil, failure, sequence("qualify")},
 		"roots error":   {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"roots": failure}, nil, failure, sequence("qualify", "profile close")},
 		"close error":   {&repo.RecoveryLifecycleInspection{Scope: scope, Root: chatID}, map[string]error{"profile close": failure}, nil, failure, sequence("qualify", "lifecycle inspect", "profile close")},

@@ -51,6 +51,8 @@ func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(port
 
 type testDigest struct{}
 
+func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
 func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 	v := in.Operation.(state.Write)
 	if v.Content == "different" {

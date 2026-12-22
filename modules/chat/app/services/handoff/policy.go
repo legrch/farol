@@ -4,9 +4,7 @@
 package handoff
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"math"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -168,13 +166,6 @@ func ValidateRecord(r domainhandoff.Record) error {
 	return nil
 }
 
-// sameRecord compares complete values without depending on native hashing.
-func sameRecord(a, b domainhandoff.Record) bool {
-	left, e := json.Marshal(a)
-	right, f := json.Marshal(b)
-	return e == nil && f == nil && bytes.Equal(left, right)
-}
-
 // ValidateTransition enforces adjacent durable steps. Only a new actual owner
 // matching a consumed successor may begin the next cycle. Native storage also
 // rejects reuse against its complete bounded immutable chain.
@@ -304,7 +295,7 @@ func (s *Service) confirm(ctx context.Context, h *repo.HandoffHead, r domainhand
 		return nil, Unknown
 	}
 	emptyChain := (h.Record == nil || h.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	if ValidateRecord(*got.Record) != nil || !sameRecord(*got.Record, r) || got.EmptyRetirementChain != emptyChain {
+	if ValidateRecord(*got.Record) != nil || !domainhandoff.SameRecord(*got.Record, r) || got.EmptyRetirementChain != emptyChain {
 		s.markUnknown(ctx)
 		return nil, Unknown
 	}

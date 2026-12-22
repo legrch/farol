@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -575,7 +576,7 @@ type promotionJournal struct {
 }
 
 func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
-	return app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}}
+	return app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
 }
 
 func newPromotionJournal(t *testing.T) *promotionJournal {

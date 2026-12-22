@@ -197,3 +197,50 @@ func (c *Connector) VerificationOwner(parts *Parts) capability.VerificationOwner
 	}
 	return connectorsvc.Borrow(parts.Owner)
 }
+
+// The proof as its digest covers it: every field of the observation, the
+// challenge digest as a list of numbers.
+type proofRecord struct {
+	Host            proofHostRecord    `json:"Host"`
+	Binding         proofBindingRecord `json:"Binding"`
+	ChallengeDigest [32]byte           `json:"ChallengeDigest"`
+	WorkspaceID     string             `json:"WorkspaceID"`
+	CallID          string             `json:"CallID"`
+	EntryCount      uint32             `json:"EntryCount"`
+	Truncated       bool               `json:"Truncated"`
+	Catalogue       bool               `json:"Catalogue"`
+}
+type proofHostRecord struct {
+	ProfileID           string `json:"ProfileID"`
+	BackendGeneration   string `json:"BackendGeneration"`
+	BuildID             string `json:"BuildID"`
+	RuntimeID           string `json:"RuntimeID"`
+	LaunchDigest        string `json:"LaunchDigest"`
+	ConnectorGeneration uint64 `json:"ConnectorGeneration"`
+}
+type proofBindingRecord struct {
+	OwnerID       string `json:"OwnerID"`
+	SessionID     string `json:"SessionID"`
+	TaskID        string `json:"TaskID"`
+	TaskEpoch     uint64 `json:"TaskEpoch"`
+	ParticipantID string `json:"ParticipantID"`
+	TurnID        string `json:"TurnID"`
+}
+
+// ProofDigest is the SHA-256 of one proof's JSON.
+func (c *Connector) ProofDigest(proof capability.ConnectorVerification) (string, error) {
+	h, b := proof.Host, proof.Binding
+	raw, err := json.Marshal(proofRecord{
+		Host: proofHostRecord{ProfileID: h.ProfileID, BackendGeneration: h.BackendGeneration, BuildID: h.BuildID,
+			RuntimeID: h.RuntimeID, LaunchDigest: h.LaunchDigest, ConnectorGeneration: h.ConnectorGeneration},
+		Binding: proofBindingRecord{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
+			ParticipantID: b.ParticipantID, TurnID: b.TurnID},
+		ChallengeDigest: proof.ChallengeDigest, WorkspaceID: proof.WorkspaceID, CallID: proof.CallID,
+		EntryCount: proof.EntryCount, Truncated: proof.Truncated, Catalogue: proof.Catalogue,
+	})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}

@@ -24,6 +24,7 @@ import (
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"golang.org/x/sys/unix"
@@ -185,7 +186,7 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	oldJournal := &retainedJournal{root: bound.ChatRoot}
 	r := &retainedResults{root: bound.ChatRoot}
 	deps := func(j *retainedJournal, b client.Browser) lifecycle.Dependencies {
-		return lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}}
+		return lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
 	}
 	old, err := lifecycle.New(ctx, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "old-backend"}, deps(oldJournal, &browser{}))
 	if err != nil {
@@ -483,7 +484,7 @@ func TestContinueRetainedAuthorizedLifecycleScopeChecks(t *testing.T) {
 			case "selection":
 				i.Selection.AccountID = "another"
 			case "service scope":
-				s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "another"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: f.journal, Browser: f.browser, Results: f.results, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+				s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "another"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: f.journal, Browser: f.browser, Results: f.results, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 				if err != nil {
 					t.Fatal(err)
 				}

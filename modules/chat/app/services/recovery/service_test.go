@@ -16,11 +16,14 @@ import (
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 )
 
 // harness fakes every recovery port and records each effect in order, so a
 // test pins the exact acquisition, recheck, effect and close sequence.
 type harness struct {
+	// The real digests, over the controlled archive.
+	recoverynative.Digests
 	events []string
 	fail   map[string]error
 	// prepared qualifies the profile after preparation, with its new Chat.

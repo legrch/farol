@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -21,11 +21,13 @@ type ConnectionCheckStore interface {
 	CheckPending(context.Context) (bool, error)
 }
 
-type ConnectionCheckBinding struct {
-	BuildID, BackendGeneration, RuntimeID, ConnectorGeneration, ComputerGeneration, ChallengeDigest string
-	ProofDigest, ProofWorkspaceID                                                                   string
-	ProofCurrent                                                                                    bool
-}
+// The native binding and the host's selection are the values the scope
+// digester covers.
+type (
+	ConnectionCheckBinding   = client.ConnectionCheckBinding
+	ConnectionCheckSelection = client.ConnectionCheckSelection
+)
+
 type ConnectionCheckNative interface {
 	CurrentConnectionCheck(context.Context) (ConnectionCheckBinding, error)
 	ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error
@@ -34,35 +36,21 @@ type ConnectionCheckNative interface {
 	RetireOriginalConnectionCheck(context.Context, string, check.Scope) error
 }
 
-// Only trusted host main may propose the exact selected app and original
-// challenge/attachment. The Go connector independently supplies runtime, proof
-// and challenge identity. The renderer cannot choose mode or a status nonce.
-type ConnectionCheckSelection struct {
-	Mode               check.Mode `json:"mode"`
-	AppName            string     `json:"appName"`
-	Model              string     `json:"model"`
-	TunnelID           string     `json:"tunnelId"`
-	WorkspaceID        string     `json:"workspaceId"`
-	Challenge          string     `json:"challenge"`
-	ChallengeDigest    string     `json:"challengeDigest"`
-	AttachmentDigest   string     `json:"attachmentDigest"`
-	ComputerGeneration string     `json:"computerGeneration"`
-	DocumentDigest     string     `json:"documentDigest"`
-}
 type ConnectionCheckScope struct {
 	ProfileID, OwnerID, ComputerID string
 }
 type ConnectionCheckOwner struct {
-	store  ConnectionCheckStore
-	native ConnectionCheckNative
-	scope  ConnectionCheckScope
+	store    ConnectionCheckStore
+	native   ConnectionCheckNative
+	digester client.ConnectionCheckDigester
+	scope    ConnectionCheckScope
 }
 
-func NewConnectionCheckOwner(store ConnectionCheckStore, native ConnectionCheckNative, scope ConnectionCheckScope) *ConnectionCheckOwner {
-	return &ConnectionCheckOwner{store: store, native: native, scope: scope}
+func NewConnectionCheckOwner(store ConnectionCheckStore, native ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
+	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope}
 }
 func (o *ConnectionCheckOwner) valid() bool {
-	return o != nil && o.store != nil && o.native != nil && o.scope.ProfileID != "" &&
+	return o != nil && o.store != nil && o.native != nil && o.digester != nil && o.scope.ProfileID != "" &&
 		o.scope.OwnerID != "" && o.scope.ComputerID != ""
 }
 func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string) (check.Entry, bool, error) {
@@ -133,19 +121,13 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 	default:
 		return check.Entry{}, "", check.ErrRefused
 	}
-	original := struct {
-		Request  check.Request            `json:"request"`
-		Selected ConnectionCheckSelection `json:"selected"`
-		Native   ConnectionCheckBinding   `json:"native"`
-	}{existing.Request, selected, current}
-	raw, err := json.Marshal(original)
+	digest, err := o.digester.ScopeDigest(client.ConnectionCheckScopeInput{Request: existing.Request, Selected: selected, Native: current})
 	if err != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	sum := sha256.Sum256(raw)
 	return o.store.PrepareConnectionCheck(ctx, id, check.Scope{
 		Mode:        selected.Mode,
-		ScopeDigest: hex.EncodeToString(sum[:]),
+		ScopeDigest: digest,
 		BuildID:     current.BuildID, BackendGeneration: current.BackendGeneration,
 		RuntimeID: current.RuntimeID, ConnectorGeneration: current.ConnectorGeneration,
 		ComputerGeneration: selected.ComputerGeneration,

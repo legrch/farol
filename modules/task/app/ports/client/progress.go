@@ -6,10 +6,12 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// Fingerprint returns the lowercase SHA-256 of the supplied canonical bytes.
-// Trusted composition injects one deterministic implementation for persisted
-// intentions and reconnect comparisons; it performs no IO and retains no input.
-type Fingerprint func([]byte) string
+// Fingerprint returns the lowercase SHA-256 identity of one intention with its
+// message. An empty expectedDispatchID requests no exact parent and keeps the
+// identity of operations published without one. Trusted composition injects one
+// deterministic implementation for persisted intentions and reconnect
+// comparisons; it performs no IO and retains no input.
+type Fingerprint func(intent task.Intent, message, expectedDispatchID string) string
 
 // ProgressFactory creates an independent gate for one Dispatch. The recorder
 // belongs to app policy and may persist lineage through the injected Journal.

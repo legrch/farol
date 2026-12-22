@@ -20,7 +20,7 @@ import (
 // exactly as boot does.
 func compose() map[string]desktop.Method {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return Methods(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, Policy(policy))))
+	return Methods(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, Policy(policy), settingsnative.JSONComparator{})))
 }
 
 func TestTaskCurrentSettingsComparisonWithoutTaskActivation(t *testing.T) {

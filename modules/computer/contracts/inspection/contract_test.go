@@ -22,6 +22,17 @@ func contractJSON(t *testing.T, v any) string {
 	return string(raw)
 }
 
+// received is how the store's record of a contract selection reads: the
+// contract's JSON decoded into the port record, which has no tags of its own.
+func received(t *testing.T, selection []PreservedRecord) []repo.ClosedPreservedRecord {
+	t.Helper()
+	var records []repo.ClosedPreservedRecord
+	if err := json.Unmarshal([]byte(contractJSON(t, selection)), &records); err != nil {
+		t.Fatal(err)
+	}
+	return records
+}
+
 var (
 	contractIdentity = mutation.Identity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
 	contractRoot     = repo.ClosedMutationRoot{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
@@ -210,8 +221,8 @@ func TestContractMapsEveryFieldBothWays(t *testing.T) {
 		`["/computer",{"ProfileID":"profile","OwnerID":"owner","ComputerID":"computer"},` + contractJSON(t, [32]byte{1, 2}) + `]`,
 		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, settled) + `]`,
 		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, settled) + `]`,
-		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, preserved) + `]`,
-		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, preserved) + `,"boot"]`,
+		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, received(t, preserved)) + `]`,
+		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, received(t, preserved)) + `,"boot"]`,
 		`[` + rootJSON + `]`,
 		`[` + rootJSON + `,` + selectionJSON + `,` + contractJSON(t, owner) + `]`,
 		`[` + rootJSON + `]`,
@@ -317,11 +328,11 @@ func TestContractCopiesDistinctListsAndSelections(t *testing.T) {
 		{func() error {
 			_, err := c.InspectPreserved(ctx, InspectPreservedRequest{Root: root, Selection: selection, Expected: preserved})
 			return err
-		}, preserved},
+		}, received(t, preserved)},
 		{func() error {
 			_, err := c.InspectPreserved(ctx, InspectPreservedRequest{Root: root, Selection: selection, Expected: []PreservedRecord{}})
 			return err
-		}, []PreservedRecord{}},
+		}, []repo.ClosedPreservedRecord{}},
 		{func() error {
 			_, err := c.InspectOwner(ctx, InspectOwnerRequest{Root: root, Selection: selection, Expected: owner})
 			return err

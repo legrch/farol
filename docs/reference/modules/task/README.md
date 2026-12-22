@@ -43,7 +43,11 @@ owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
 `infra/clients/provider` owns one
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
-intention fingerprint. Trusted composition must inject both. These adapters
+intention fingerprint. Trusted composition must inject both. `app` names no
+encoding (ADR-0004): `infra/repos/task` owns the journal records, `infra/intent`
+and `infra/policy` encode what they hash, `infra/settings` owns the canonical
+form that saved settings are compared by, and `infra/workflow` checks the JSON
+syntax of a child's output. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat
 model turns and browser slots remain outside this module. No nested Go module or private transport is
 introduced.

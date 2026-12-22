@@ -212,8 +212,10 @@ commands and Chat's recovery and inspection commands are built in
 `boot/container`, one area per file
 ([ADR-0005](decisions/0005-assembly-container.md), proposed): a typed getter per
 component, kept by `pkg/assembly`, which only `boot` may import. `serve` is
-still composed by the runtime in `boot.go`, `chat.go`, `computer.go` and
-`task.go`.
+composed as a whole by the runtime in `boot/container` (`serve.go`, `chat.go`,
+`computer.go` and `task.go`), not yet divided into areas; `boot.NewNativeRuntime`
+passes it the build identity. The runtime's white-box tests sit beside it until
+they leave for their own places.
 
 ## Shared infrastructure decision
 

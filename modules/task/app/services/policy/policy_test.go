@@ -2,10 +2,8 @@ package policy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -61,13 +59,13 @@ func (d *decoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error)
 type digester struct {
 	value string
 	err   error
-	input []byte
+	input client.TaskModelPolicy
 	calls int
 }
 
-func (d *digester) Digest(raw []byte) (string, error) {
+func (d *digester) Digest(p client.TaskModelPolicy) (string, error) {
 	d.calls++
-	d.input = append([]byte(nil), raw...)
+	d.input = p
 	return d.value, d.err
 }
 func goodDigest() *digester { return &digester{value: strings.Repeat("a", 64)} }
@@ -303,7 +301,9 @@ func (staticDecoder) DecodeSelection([]byte) (client.TaskModelPolicyRequest, err
 
 type staticDigest struct{}
 
-func (staticDigest) Digest([]byte) (string, error) { return strings.Repeat("a", 64), nil }
+func (staticDigest) Digest(client.TaskModelPolicy) (string, error) {
+	return strings.Repeat("a", 64), nil
+}
 
 func TestConcurrentResolve(t *testing.T) {
 	s := New(staticDecoder{}, staticDigest{}, []string{"codex"})
@@ -321,27 +321,4 @@ func TestConcurrentResolve(t *testing.T) {
 		})
 	}
 	wg.Wait()
-}
-
-// The answer of Resolve as it is sent: absent effort, selection and digest are
-// omitted.
-func TestResolveResultGoldenBytes(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		value ResolveResult
-		want  string
-	}{
-		{"ResolveFull", ResolveResult{Status: Ready, Selection: &Selection{Harness: "codex", ModelAlias: "small", Model: "fixture/<&>", Effort: ptr("medium")}, ConfigSHA256: "digest"}, `{"status":"ready","selection":{"harness":"codex","modelAlias":"small","model":"fixture/\u003c\u0026\u003e","effort":"medium"},"configSha256":"digest"}`},
-		{"ResolveNoEffort", ResolveResult{Status: Ready, Selection: &Selection{Harness: "codex", ModelAlias: "plain", Model: "fixture/plain"}}, `{"status":"ready","selection":{"harness":"codex","modelAlias":"plain","model":"fixture/plain"}}`},
-		{"ResolveRefused", ResolveResult{Status: ModelMissing}, `{"status":"model-missing"}`},
-	} {
-		got, err := json.Marshal(tc.value)
-		if err != nil || string(got) != tc.want {
-			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
-		}
-		var read ResolveResult
-		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
-			t.Error(tc.name, "no longer reads", err)
-		}
-	}
 }

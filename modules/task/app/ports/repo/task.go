@@ -13,10 +13,8 @@ type Snapshot struct {
 }
 
 type Operation struct {
-	// Missing in old records means no native reservation proof. Omit zero keeps
-	// their canonical bytes and intent fingerprints unchanged.
-	Reservation task.NativeReservation `json:",omitzero"`
-	Events      task.EventLog          `json:",omitzero"`
+	Reservation task.NativeReservation
+	Events      task.EventLog
 	Intent      task.Intent
 	Lineage     task.Reference
 	Receipt     task.Receipt

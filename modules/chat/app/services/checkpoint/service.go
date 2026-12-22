@@ -2,9 +2,9 @@ package checkpoint
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/budget"
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
@@ -20,6 +20,7 @@ type Dependencies struct {
 	Source    client.CheckpointSource
 	Digests   client.IntentDigester
 	Estimator budget.Estimator
+	Codec     capability.CheckpointCodec
 	Store     CheckpointStore // optional; nil permits portable selection only
 	Summary   Summarizer      // optional; never selected automatically
 }
@@ -40,7 +41,7 @@ type Prepared struct {
 }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Gate == nil || d.Source == nil || d.Digests == nil || d.Estimator == nil {
+	if d.Gate == nil || d.Source == nil || d.Digests == nil || d.Estimator == nil || d.Codec == nil {
 		return nil, domaincheckpoint.Invalid
 	}
 	return &Service{deps: d, operations: map[string]*Prepared{}, ids: map[string]bool{}}, nil
@@ -138,13 +139,13 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, budget.Stale
 	}
 	prepared := &Prepared{owner: s, id: id, operation: operation, policy: p, window: w}
-	encoded, _ := json.Marshal(w)
+	size := s.deps.Codec.WindowSize(w)
 	s.deps.Gate.Lock()
-	if len(encoded) > MaxCheckpointBytes || len(encoded) > MaxPreparedBytes-s.preparedBytes {
+	if size > MaxCheckpointBytes || size > MaxPreparedBytes-s.preparedBytes {
 		s.deps.Gate.Unlock()
 		return nil, domaincheckpoint.Capacity
 	}
-	s.preparedBytes += len(encoded)
+	s.preparedBytes += size
 	s.operations[operation] = prepared
 	s.deps.Gate.Unlock()
 	return &PrepareResult{Prepared: prepared}, nil
@@ -229,10 +230,9 @@ func (s *Service) AddSummary(ctx context.Context, cmd AddSummaryCommand) (*AddSu
 	if p.publishing || p.unknown || p.publication != nil || p.publishFailure != nil {
 		return nil, domaincheckpoint.Conflict
 	}
-	before, _ := json.Marshal(p.window)
-	after, _ := json.Marshal(next)
-	delta := len(after) - len(before)
-	if len(after) > MaxCheckpointBytes || delta > MaxPreparedBytes-s.preparedBytes {
+	after := s.deps.Codec.WindowSize(next)
+	delta := after - s.deps.Codec.WindowSize(p.window)
+	if after > MaxCheckpointBytes || delta > MaxPreparedBytes-s.preparedBytes {
 		return nil, domaincheckpoint.Capacity
 	}
 	s.preparedBytes += delta
@@ -285,7 +285,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 		return nil, budget.Stale
 	}
 	checkpoint := budget.Checkpoint{Version: 1, ID: p.id, OperationID: p.operation, Window: w}
-	raw, err := json.Marshal(checkpoint)
+	raw, err := s.deps.Codec.Encode(checkpoint)
 	if err != nil || len(raw) > MaxCheckpointBytes {
 		return nil, s.notPublished(p, domaincheckpoint.Invalid)
 	}
@@ -355,7 +355,7 @@ func (s *Service) Recover(ctx context.Context, query RecoverQuery) (*RecoverResu
 	if copy.Checkpoint.ID != id || copy.Checkpoint.OperationID != operation || copy.Expected != copy.Checkpoint.Window.Source || copy.Expected.Binding != b {
 		return nil, budget.Stale
 	}
-	raw, err := json.Marshal(copy.Checkpoint)
+	raw, err := s.deps.Codec.Encode(copy.Checkpoint)
 	if err != nil || len(raw) > MaxCheckpointBytes {
 		return nil, domaincheckpoint.Invalid
 	}

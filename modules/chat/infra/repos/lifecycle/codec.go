@@ -21,8 +21,66 @@ type record struct {
 	Retirement   *journal.RetirementWrite `json:"retirement"`
 	Version      int                      `json:"version"`
 	Scope        journal.Scope            `json:"scope"`
-	Writes       []repo.JournalWrite      `json:"writes"`
+	Writes       writeList                `json:"writes"`
 	Plans        []planRecord             `json:"plans,omitempty"`
+}
+
+// writeRecord and entryRecord are one journal write as stored. entryRecord has
+// the application entry's fields in its order, so the conversion between them
+// stops compiling when the two differ.
+type writeRecord struct {
+	Scope                      journal.Scope
+	PreviousRevision, Revision uint64
+	Entry                      entryRecord
+}
+
+type entryRecord struct {
+	Binding                      turn.TurnBinding
+	Kind                         string
+	Before, After                turn.Snapshot
+	IntentDigest, CallID, Effect string
+	Closed                       bool
+	Quiescence                   turn.QuiescenceEvidence
+	Disposal                     turn.DisposalEvidence
+	ResultPublication            journal.ResultPublication `json:",omitzero"`
+}
+
+// writeList is the stored list of writes. An absent list stays absent in both
+// directions, and an unknown field of a write is refused as elsewhere.
+type writeList []repo.JournalWrite
+
+func (l writeList) MarshalJSON() ([]byte, error) {
+	var stored []writeRecord
+	if l != nil {
+		stored = make([]writeRecord, len(l))
+	}
+	for n, w := range l {
+		stored[n] = writeRecord{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: entryRecord(w.Entry)}
+	}
+	return json.Marshal(stored)
+}
+
+// UnmarshalJSON converts each write as it is read, so a long list is never held
+// twice.
+func (l *writeList) UnmarshalJSON(raw []byte) error {
+	*l = nil
+	if bytes.Equal(raw, []byte("null")) {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if open, err := decoder.Token(); err != nil || open != json.Delim('[') {
+		return Invalid
+	}
+	*l = writeList{}
+	for decoder.More() {
+		var w writeRecord
+		if err := decoder.Decode(&w); err != nil {
+			return err
+		}
+		*l = append(*l, repo.JournalWrite{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: repo.JournalEntry(w.Entry)})
+	}
+	return nil
 }
 
 func encode(value record, limits Limits) ([]byte, error) {

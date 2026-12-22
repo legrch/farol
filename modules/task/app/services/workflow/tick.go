@@ -110,7 +110,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 				continue
 			}
 			v.records[id] = r
-			v.outcomes[id] = outcome(r, step.Output)
+			v.outcomes[id] = s.outcome(r, step.Output)
 		}
 	}
 	out := s.report(ctx, p, v)

@@ -23,17 +23,37 @@ type filesystemImage struct {
 	Version    uint8
 	Revision   uint64
 	Tasks      map[string]repo.Snapshot
-	Operations map[string]repo.Operation
+	Operations map[string]filesystemOperation
 	// Omitted for byte-identical old v1 images. Old binaries refuse enriched state.
 	Workflows *workflowImage `json:",omitempty"`
 }
+
+// filesystemOperation is repo.Operation as the image stores it.
+type filesystemOperation struct {
+	// Missing in old records means no native reservation proof. Omit zero keeps
+	// their canonical bytes and intent fingerprints unchanged.
+	Reservation task.NativeReservation `json:",omitzero"`
+	Events      task.EventLog          `json:",omitzero"`
+	Intent      task.Intent
+	Lineage     task.Reference
+	Receipt     task.Receipt
+	Settled     bool
+}
+
+func filesystemStored(op repo.Operation) filesystemOperation {
+	return filesystemOperation{Reservation: op.Reservation, Events: op.Events, Intent: op.Intent, Lineage: op.Lineage, Receipt: op.Receipt, Settled: op.Settled}
+}
+func (o filesystemOperation) operation() repo.Operation {
+	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt, Settled: o.Settled}
+}
+
 type filesystemEnvelope struct {
 	Image  filesystemImage
 	SHA256 string
 }
 
 func filesystemEmpty(profile string) *filesystemImage {
-	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]repo.Snapshot{}, Operations: map[string]repo.Operation{}}
+	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]repo.Snapshot{}, Operations: map[string]filesystemOperation{}}
 }
 func filesystemHash(bytes []byte) string {
 	digest := sha256.Sum256(bytes)
@@ -152,7 +172,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 		return false
 	}
 	creates := map[string]int{}
-	creation := map[string]repo.Operation{}
+	creation := map[string]filesystemOperation{}
 	deliveries := map[string]map[task.Reference]bool{}
 	for id, op := range image.Operations {
 		i := op.Intent
@@ -266,17 +286,17 @@ func filesystemImageValid(image *filesystemImage) bool {
 	}
 	return len(image.Tasks) != 0 || len(image.Operations) == 0
 }
-func filesystemPending(image *filesystemImage, id string) (repo.Operation, repo.Snapshot, error) {
+func filesystemPending(image *filesystemImage, id string) (filesystemOperation, repo.Snapshot, error) {
 	if !task.ID(id) {
-		return repo.Operation{}, repo.Snapshot{}, task.ErrInvalid
+		return filesystemOperation{}, repo.Snapshot{}, task.ErrInvalid
 	}
 	op, found := image.Operations[id]
 	if !found {
-		return repo.Operation{}, repo.Snapshot{}, task.ErrNotFound
+		return filesystemOperation{}, repo.Snapshot{}, task.ErrNotFound
 	}
 	snapshot := image.Tasks[op.Intent.TaskID]
 	if op.Settled || snapshot.Pending != id {
-		return repo.Operation{}, repo.Snapshot{}, task.ErrState
+		return filesystemOperation{}, repo.Snapshot{}, task.ErrState
 	}
 	return op, snapshot, nil
 }

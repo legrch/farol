@@ -18,7 +18,7 @@ type PreservedHandoffObservation struct {
 	Steps                int
 	// EmptyHead is copied canonical history for the empty recovery policy. It
 	// supplies no live origin and never crosses serialized diagnostics.
-	EmptyHead *HandoffHead `json:"-"`
+	EmptyHead *HandoffHead
 }
 
 // PreservedLifecycleObservation is the held lifecycle preservation claim's

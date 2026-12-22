@@ -11,7 +11,7 @@ import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/por
 // Compatibility reads of explicitly seeded historical v1 records only. The
 // retired Settings TS executor is not reconstructed by this fixture. Go raw
 // BOM/hash/root guards are owned by filesystem edit/mutation tests and the
-// normal runtime tests in boot/settingsmutationnative_test.go.
+// normal runtime tests in boot/container/settingsmutationnative_test.go.
 let root = "";
 const pending = {
   operationId: "historical-operation",

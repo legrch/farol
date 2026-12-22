@@ -3,8 +3,8 @@ package preservation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // ObserveQuery selects one observation of a known scope; its digests are zero
@@ -29,7 +29,7 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 
 func (s *Service) observe(ctx context.Context, in store.PreservedRecoveryInput, visit func(store.PreservedRecoveryInspection) error) error {
 	if visit == nil || in.Selection.HandoffDigest != ([32]byte{}) || in.Selection.LifecycleDigest != ([32]byte{}) || in.Selection.ResultsDigest != ([32]byte{}) {
-		return archive.Refused
+		return recovery.Refused
 	}
 	return s.retain(ctx, in, true, func(v store.PreservedRecoveryInspection, _ *claims) error { return visit(v) })
 }

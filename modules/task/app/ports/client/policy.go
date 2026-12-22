@@ -31,10 +31,12 @@ type TaskModelPolicyDecoder interface {
 	DecodeSelection([]byte) (TaskModelPolicyRequest, error)
 }
 
-// TaskModelPolicyDigester returns lowercase SHA-256 for exact canonical bytes.
-// Implementations are deterministic and concurrency safe, perform no IO and
-// retain no input. The application validates the returned digest shape.
-// Trusted composition supplies valid, non-panicking values, never typed nils.
+// TaskModelPolicyDigester returns the lowercase SHA-256 identity of one complete
+// validated policy. Equal policies have one identity, independent of map order.
+// Implementations are deterministic and concurrency safe, perform no IO, retain
+// no input and do not change it. The application validates the returned digest
+// shape. Trusted composition supplies valid, non-panicking values, never typed
+// nils.
 type TaskModelPolicyDigester interface {
-	Digest([]byte) (string, error)
+	Digest(TaskModelPolicy) (string, error)
 }

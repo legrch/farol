@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 type recordValidator struct{ err error }
@@ -20,7 +21,7 @@ type retiredInput struct {
 	selection store.PreservedRecoverySelection
 	observed  store.PreservedRecoveryObservation
 	head      *repo.HandoffHead
-	retired   *archive.RecordedEmptyRetirement
+	retired   *capability.RecordedEmptyRetirement
 	validator capability.EmptyRecoveryRecordValidator
 }
 
@@ -42,7 +43,7 @@ func retiredFixture() retiredInput {
 		ACK:      &handoff.ACK{Publication: publication},
 		Terminal: &handoff.Terminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &exit},
 	}
-	return retiredInput{s, o, &repo.HandoffHead{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &archive.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
+	return retiredInput{s, o, &repo.HandoffHead{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
 }
 
 func (in retiredInput) run() (*store.PreservedRecoveryPlan, error) {
@@ -90,7 +91,7 @@ func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			in := retiredFixture()
 			change(&in)
-			if p, err := in.run(); p != nil || err != archive.Refused {
+			if p, err := in.run(); p != nil || err != recovery.Refused {
 				t.Fatalf("unsafe retirement selected: %+v %v", p, err)
 			}
 		})

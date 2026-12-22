@@ -170,7 +170,8 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, er
 		}
 		return nil, nil
 	}
-	return &op, nil
+	out := op.operation()
+	return &out, nil
 }
 func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
@@ -202,7 +203,7 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		if op.Intent != i {
 			return nil, task.ErrConflict
 		}
-		return &repo.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}, nil
+		return &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}, nil
 	}
 	var admitted *repo.Admission
 	err = j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -213,7 +214,7 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			if op.Intent != i {
 				return false, task.ErrConflict
 			}
-			admitted = &repo.Admission{Operation: op, Snapshot: image.Tasks[i.TaskID]}
+			admitted = &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}
 			return false, nil
 		}
 		if len(image.Operations) >= filesystemMaxOperations {
@@ -250,7 +251,7 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 		before.Task, before.Pending = prepared, i.OperationID
 		before.Revision++
-		image.Tasks[i.TaskID], image.Operations[i.OperationID] = before, op
+		image.Tasks[i.TaskID], image.Operations[i.OperationID] = before, filesystemStored(op)
 		admitted = &repo.Admission{Operation: op, Snapshot: before, Claimed: true}
 		return true, nil
 	})

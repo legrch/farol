@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
 
@@ -344,7 +345,7 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: exactResults{}, ResultBytesLimit: 1024})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

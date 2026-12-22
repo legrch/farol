@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
@@ -60,7 +59,7 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 		"unbounded": {context.Background(), func(*store.PreservedRecoveryInput, *harness) {}},
 		"cancelled": {cancelled, func(*store.PreservedRecoveryInput, *harness) {}},
 		"invalid profile": {nil, func(_ *store.PreservedRecoveryInput, h *harness) {
-			h.fail = map[string]error{"invalid profile": archive.Refused}
+			h.fail = map[string]error{"invalid profile": recovery.Refused}
 		}},
 		"owner identifier":    {nil, func(in *store.PreservedRecoveryInput, _ *harness) { in.OwnerID = "" }},
 		"computer identifier": {nil, func(in *store.PreservedRecoveryInput, _ *harness) { in.ComputerID = "" }},
@@ -79,19 +78,19 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 			if ctx == nil {
 				ctx = bounded(t)
 			}
-			if result, err := h.service().Inspect(ctx, InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { t.Fatal("visited"); return nil }}); err != archive.Refused || result != nil {
+			if result, err := h.service().Inspect(ctx, InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { t.Fatal("visited"); return nil }}); err != recovery.Refused || result != nil {
 				t.Fatalf("Inspect = %v, %v", result, err)
 			}
 			requireEvents(t, h, nil)
 		})
 	}
 	h := &harness{}
-	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: input()}); err != archive.Refused || len(h.events) != 0 {
+	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: input()}); err != recovery.Refused || len(h.events) != 0 {
 		t.Fatalf("nil visitor = %v after %v", err, h.events)
 	}
 	in := input()
 	in.Mutations = make([]recovery.ComputerOwnerRecord, 128)
-	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err == archive.Refused || len(h.events) == 0 {
+	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); err == recovery.Refused || len(h.events) == 0 {
 		t.Fatalf("128 owner mutations = %v after %v", err, h.events)
 	}
 }
@@ -104,7 +103,7 @@ func TestInspectRefusesAnotherChatOrParentAfterQualification(t *testing.T) {
 		h := &harness{}
 		in := input()
 		edit(&in)
-		if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, archive.Refused) || err.Error() != string(archive.Refused) {
+		if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: in, Visit: func(store.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, recovery.Refused) || err.Error() != string(recovery.Refused) {
 			t.Fatal(name, err)
 		}
 		requireEvents(t, h, sequence("qualify", "profile close"))
@@ -113,7 +112,7 @@ func TestInspectRefusesAnotherChatOrParentAfterQualification(t *testing.T) {
 
 func TestInspectRefusesAMissingLifecycleOrAnotherScope(t *testing.T) {
 	h := &harness{fail: map[string]error{"no lifecycle": errors.New("set")}}
-	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: input(), Visit: func(store.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, archive.Refused) {
+	if _, err := h.service().Inspect(bounded(t), InspectQuery{Input: input(), Visit: func(store.PreservedRecoveryInspection) error { return nil }}); !errors.Is(err, recovery.Refused) {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, sequence("qualify", "task", "access", "handoff", "lifecycle", "results", "results close", "lifecycle close", "handoff close", "access close", "task close", "profile close"))

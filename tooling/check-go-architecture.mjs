@@ -266,13 +266,21 @@ const scopes = [
   "transport",
 ];
 const enforcementFile = "tooling/go-architecture-enforcement.json";
-// boot.go and one file per module that has not moved to the container yet;
-// Release has, so boot/release.go is refused.
-const bootFiles = new Set(["boot", "chat", "computer", "task"]);
+// Every composition lives in boot/container, so a file beside boot.go is refused.
+const bootFiles = new Set(["boot"]);
 // ADR-0005: the composition areas and the serve root. The boot limits apply.
 const containerFiles = new Set(
   "chat computer recovery release serve settings storage task".split(" "),
 );
+// ADR-0005 "Order": serve moved as a whole, so until it is divided by area its
+// four owners keep their exported names. Each is admitted as a struct in this one
+// file; every other open type is still refused.
+const serveOwners = new Map([
+  ["boot/container/serve.go", "NativeRuntime"],
+  ["boot/container/chat.go", "ChatIngress"],
+  ["boot/container/computer.go", "ComputerIngress"],
+  ["boot/container/task.go", "TaskProfile"],
+]);
 const bootLineBudget = 400;
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
@@ -1508,7 +1516,10 @@ function bootReports(file, source, tokens, report) {
   // ADR-0005: a container file declares its areas, any number of unexported
   // structs, and no other type, so no container type can be named outside.
   if (file.startsWith("boot/container/")) {
-    const open = openTypes(tokens).length;
+    const open = openTypes(tokens).filter(
+      ({ name, at }) =>
+        serveOwners.get(file) !== name || tokens[at + 1]?.value !== "struct",
+    ).length;
     if (open) counts.set("container types other than unexported structs", open);
   } else {
     const types = typeSpecs(tokens).length;

@@ -17,7 +17,7 @@ type IdentityResult struct {
 	ConfigSHA256 string
 }
 
-// Identity uses the same semantic validation and canonical bytes as Resolve,
+// Identity uses the same semantic validation and digest as Resolve,
 // without selecting a harness or consulting the supported harness list.
 func (s *Service) Identity(_ context.Context, query IdentityQuery) (*IdentityResult, error) {
 	configJSON := query.Config
@@ -40,11 +40,7 @@ func (s *Service) Identity(_ context.Context, query IdentityQuery) (*IdentityRes
 	if s.digester == nil {
 		return &IdentityResult{Status: Unavailable}, nil
 	}
-	canonical, err := canonicalPolicy(*p)
-	if err != nil {
-		return &IdentityResult{Status: Unavailable}, nil
-	}
-	digest, err := s.digester.Digest(canonical)
+	digest, err := s.digester.Digest(*p)
 	if err != nil || !kerneldigest.Valid(digest) {
 		return &IdentityResult{Status: Unavailable}, nil
 	}

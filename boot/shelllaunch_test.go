@@ -6,8 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
 )
+
+// NativeLaunch is the trusted launch the shell metadata is decoded against.
+type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
 
 func shellLaunchFixture(t *testing.T) (json.RawMessage, NativeLaunch) {
 	t.Helper()

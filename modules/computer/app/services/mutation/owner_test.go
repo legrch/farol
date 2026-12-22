@@ -41,6 +41,8 @@ func (p *ownerSource) WithCurrent(_ context.Context, inspect func(*authority.App
 
 type ownerDigest struct{}
 
+func (ownerDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
 func (ownerDigest) Digest(in client.MutationDigestInput) (string, error) {
 	if v, ok := in.Operation.(state.Write); ok && v.Content == "different" {
 		return strings.Repeat("b", 64), nil

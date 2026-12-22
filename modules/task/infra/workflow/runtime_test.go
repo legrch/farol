@@ -195,7 +195,7 @@ func runtimeNewFixture(t *testing.T, capacity int, taskIDs ...string) *runtimeFi
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, capacity)
+	f.runtime, err = New(store, f.tasks, f.composer, app.Engines(JSONOutputs{}), f.parent, capacity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestRuntimePersistedPlanReconnectCannotDispatchAfterRealStoreReopen(t *test
 	}
 	f.store = store
 	f.addTask(t, "child", store)
-	f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, 1)
+	f.runtime, err = New(store, f.tasks, f.composer, app.Engines(JSONOutputs{}), f.parent, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func TestRuntimeOriginalUnknownSurvivesConcreteJournalAndOwnerReopen(t *testing.
 			f.store = store
 			f.addTask(t, "child", store)
 			f.addTask(t, "other", store)
-			f.runtime, err = New(store, f.tasks, f.composer, app.NewEngine, f.parent, 1)
+			f.runtime, err = New(store, f.tasks, f.composer, app.Engines(JSONOutputs{}), f.parent, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -575,7 +575,7 @@ func TestRuntimeControlledCancellationACKKeepsOriginalCapacityOccupied(t *testin
 
 func TestRunnersBuildOnlyOverTheHeldFilesystem(t *testing.T) {
 	f := runtimeNewFixture(t, 1, "task")
-	build := Runners(app.NewEngine)
+	build := Runners(app.Engines(JSONOutputs{}))
 	held := Store{f.store}
 	routes := opaqueRoutes{}
 	composer := &runtimeComposer{}

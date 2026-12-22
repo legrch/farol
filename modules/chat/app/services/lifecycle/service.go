@@ -45,6 +45,9 @@ type Dependencies struct {
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
 	IntentDigests    client.IntentDigester
+	// Codec writes the frames and intents of conversations. Every browser
+	// assembly requires it.
+	Codec capability.LifecycleCodec
 }
 
 type Service struct {
@@ -117,7 +120,7 @@ func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service,
 	if ctx.Err() != nil {
 		return nil, Cancelled
 	}
-	if (deps.Browser != nil && deps.Results == nil) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
+	if (deps.Browser != nil && (deps.Results == nil || deps.Codec == nil)) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
 		return nil, Invalid
 	}
 	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)

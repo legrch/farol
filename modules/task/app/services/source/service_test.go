@@ -93,6 +93,16 @@ func resolve(t *testing.T, f map[string]any, clock int64) *app.ResolveResult {
 	}
 	return out
 }
+
+// published is the answer as Task's contract sends it on.
+func published(t *testing.T, f map[string]any) []byte {
+	t.Helper()
+	out, err := contract.New(service()).Resolve(context.Background(), contract.Request{Settings: raw(t, f), NowMillis: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw(t, out)
+}
 func absent(t *testing.T, o *app.ResolveResult) {
 	t.Helper()
 	if o.Status != app.Absent || o.Source != nil || o.Read != nil {
@@ -131,7 +141,10 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if !bytes.Equal(raw(t, c), raw(t, want)) {
+	// Its names match the answer's fields but for letter case, which decoding
+	// ignores, so every field has to arrive in its own place.
+	var arrived app.ResolveResult
+	if err := json.Unmarshal(raw(t, c), &arrived); err != nil || !reflect.DeepEqual(&arrived, want) {
 		t.Fatalf("contract mapping: %s", raw(t, c))
 	}
 }
@@ -248,7 +261,7 @@ func TestOptionalFieldsAndExactReadConditions(t *testing.T) {
 	delete(at(f, "tasks.harnesses.codex.models.preferred"), "defaultEffort")
 	o := resolve(t, f, now)
 	positive(t, o)
-	if o.Source.Effort != nil || bytes.Contains(raw(t, o), []byte(`"effort"`)) {
+	if o.Source.Effort != nil || bytes.Contains(published(t, f), []byte(`"effort"`)) {
 		t.Fatal("invented effort")
 	}
 	f = fixture(t)
@@ -258,7 +271,7 @@ func TestOptionalFieldsAndExactReadConditions(t *testing.T) {
 	w["code"] = "CODEX_HOST_FOLLOWUP_UNAVAILABLE"
 	o = resolve(t, f, now)
 	positive(t, o)
-	if o.Source.Followup != nil || bytes.Contains(raw(t, o), []byte(`"followup"`)) {
+	if o.Source.Followup != nil || bytes.Contains(published(t, f), []byte(`"followup"`)) {
 		t.Fatal("invented followup")
 	}
 	w = at(f, "nativeHosts.host.taskSource.evidence.handoff")

@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
 
@@ -198,7 +199,7 @@ func route(n string) turn.TurnBinding {
 func owner(t *testing.T) (*Service, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -835,7 +836,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
-	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: gate.New()}, {Gate: gate.New(), Journal: j, Results: &resultFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}}} {
+	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: gate.New()}, {Gate: gate.New(), Journal: j, Results: &resultFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}, Results: &resultFixture{}, ResultBytesLimit: 1024}} {
 		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, Invalid) {
 			t.Fatal(s, err)
 		}

@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/approval"
@@ -127,14 +126,11 @@ func (s *Service) conversationDigest(binding turn.TurnBinding, target conversati
 	if r == nil {
 		return s.intentDigest(binding, target, prompt)
 	}
-	bytes, err := json.Marshal(struct {
-		Version     int
-		Binding     turn.TurnBinding
-		Target      conversation.Target
-		Prompt      string
-		Predecessor capability.HistoryPredecessorView
-	}{2, binding, target, prompt, r.view})
-	if err != nil || s.deps.IntentDigests == nil {
+	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
+		return "", Invalid
+	}
+	bytes, err := s.deps.Codec.RetainedIntent(binding, target, prompt, r.view)
+	if err != nil {
 		return "", Invalid
 	}
 	return s.deps.IntentDigests.Digest(bytes)

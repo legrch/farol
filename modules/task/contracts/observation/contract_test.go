@@ -22,7 +22,7 @@ type noAuthority struct{ peer.Authority }
 
 func service(t *testing.T) *tasksvc.Service {
 	t.Helper()
-	s, err := tasksvc.New(emptyJournal{}, noAuthority{}, nil, nil, func([]byte) string { return "digest" }, func(func(context.Context, task.Reference) error) client.Progress { return nil })
+	s, err := tasksvc.New(emptyJournal{}, noAuthority{}, nil, nil, func(task.Intent, string, string) string { return "digest" }, func(func(context.Context, task.Reference) error) client.Progress { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

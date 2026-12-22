@@ -259,7 +259,7 @@ def main(expected_source=None, host_cancelled=None):
     if focused:
         report["limits"][1:3] = [
             "Whole selected ordinary portable JavaScript files; no mixed selectors or native admission",
-            "Four audited Go packages only, complete active-file and 72 top-level policy with original JSON case/subtest terminals",
+            "Four audited Go packages only, complete active-file and 75 top-level policy with original JSON case/subtest terminals",
             "Iteration subset; complete core and all final CI/native/package gates remain mandatory",
         ]
     start = time.monotonic()

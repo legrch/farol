@@ -2,13 +2,12 @@ package lifecycle
 
 import (
 	"context"
-	"encoding/json"
 	"math"
-	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/stream"
@@ -86,14 +85,13 @@ func (c *Conversation) BeginCallerTool(ctx context.Context, input peer.BeginCall
 	if !callerScopeValid(input.Scope) || !opaque.Valid(input.ProducerOperationID) || !opaque.Valid(input.Call.ItemID) || !opaque.Valid(input.Call.Name) || (input.Call.Namespace != nil && !opaque.Valid(*input.Call.Namespace)) || len(input.Call.Arguments) > CallerArgumentBytesLimit || !utf8.ValidString(input.Call.Arguments) {
 		return nil, Invalid
 	}
-	var arguments map[string]json.RawMessage
-	if json.Unmarshal([]byte(input.Call.Arguments), &arguments) != nil || arguments == nil {
+	s, h := c.owner, c.handle
+	if !s.deps.Codec.Object(input.Call.Arguments) {
 		return nil, Invalid
 	}
-	s, h := c.owner, c.handle
 	// Preserve the existing external call prefix/tag contract. IDs are supplied
 	// by the already selected producer; this pure service mints no random values.
-	identity := []byte(`{"rootTurnId":` + callerJSONString(input.Scope.RootTurnID) + `,"sessionId":` + callerJSONString(input.Scope.SessionID) + `,"threadId":` + callerJSONString(input.Scope.ThreadID) + `,"turnId":` + callerJSONString(input.Scope.TurnID) + `}`)
+	identity := s.deps.Codec.CallerIdentity(input.Scope)
 	if s.deps.IntentDigests == nil {
 		return nil, Unavailable
 	}
@@ -210,11 +208,11 @@ func (call *CallerToolCall) AcceptOutput(ctx context.Context, input peer.AcceptC
 	if input.Context != call.request.Context || input.Scope != call.request.Scope || len(input.Calls) != 1 || len(input.Outputs) != 1 || !callerFunctionEqual(input.Calls[0], call.request.Call) || input.Outputs[0].CallID != call.request.Call.CallID {
 		return nil, Mismatch
 	}
-	output, err := normalizeCallerOutput(append([]byte(nil), input.Outputs[0].Raw...))
+	s := call.original.conversation.owner
+	output, err := normalizeCallerOutput(s.deps.Codec, append([]byte(nil), input.Outputs[0].Raw...))
 	if err != nil {
 		return nil, err
 	}
-	s := call.original.conversation.owner
 	hash, err := s.deps.IntentDigests.Digest([]byte(output))
 	if err != nil || !callerHex(hash, 64) {
 		return nil, Invalid
@@ -230,8 +228,8 @@ func (call *CallerToolCall) AcceptOutput(ctx context.Context, input peer.AcceptC
 	}
 	frames := h.frames.Clone()
 	// The continuation opens another HTTP round, never another Chat turn or Send.
-	response := map[string]any{"id": "resp-" + h.fixed.OperationID + "-1", "object": "response", "model": call.request.Scope.Model, "status": "in_progress", "output": []any{}}
-	if err := appendModelFrame(frames, "response.created", stream.Phase, map[string]any{"response": response}); err != nil {
+	response := capability.ResponseSnapshot{ID: "resp-" + h.fixed.OperationID + "-1", Model: call.request.Scope.Model, Status: "in_progress"}
+	if err := appendModelFrame(h, frames, stream.Phase, capability.ResponseEvent{Type: "response.created", Response: &response}); err != nil {
 		call.phase, s.unknown = callerUnknown, true
 		return nil, err
 	}
@@ -277,106 +275,15 @@ func (call *CallerToolCall) AcknowledgeReturn(ctx context.Context, ack *peer.Cal
 	}
 	return err
 }
-func normalizeCallerOutput(raw []byte) (string, error) {
-	if len(raw) == 0 || len(raw) > callerInputBytesLimit || !utf8.Valid(raw) || !json.Valid(raw) || !callerUnicode(raw) {
+func normalizeCallerOutput(codec capability.LifecycleCodec, raw []byte) (string, error) {
+	if len(raw) == 0 || len(raw) > callerInputBytesLimit || !utf8.Valid(raw) {
 		return "", Invalid
 	}
-	var value any
-	if json.Unmarshal(raw, &value) != nil {
-		return "", Invalid
-	}
-	output, ok := value.(string)
-	if !ok {
-		parts, valid := value.([]any)
-		if !valid {
-			return "", Invalid
-		}
-		texts := make([]string, 0, len(parts))
-		for _, part := range parts {
-			p, valid := part.(map[string]any)
-			if !valid {
-				return "", Invalid
-			}
-			kind, _ := p["type"].(string)
-			text, valid := p["text"].(string)
-			if !valid || (kind != "input_text" && kind != "output_text" && kind != "text") {
-				return "", Invalid
-			}
-			texts = append(texts, text)
-		}
-		output = strings.Join(texts, "\n")
-	}
-	if len(output) > CallerOutputBytesLimit || !utf8.ValidString(output) {
+	output, ok := codec.CallerOutput(raw)
+	if !ok || len(output) > CallerOutputBytesLimit || !utf8.ValidString(output) {
 		return "", Invalid
 	}
 	return output, nil
-}
-
-// encoding/json replaces lone UTF-16 surrogates. Reject that lossy boundary
-// instead of claiming a receipt for output bytes that the caller did not send.
-func callerUnicode(raw []byte) bool {
-	for n := 0; n < len(raw); n++ {
-		if raw[n] != '\\' {
-			continue
-		}
-		n++
-		if n >= len(raw) {
-			return false
-		}
-		if raw[n] != 'u' {
-			continue
-		}
-		if n+4 >= len(raw) {
-			return false
-		}
-		v, err := strconv.ParseUint(string(raw[n+1:n+5]), 16, 16)
-		if err != nil {
-			return false
-		}
-		n += 4
-		if v >= 0xdc00 && v <= 0xdfff {
-			return false
-		}
-		if v >= 0xd800 && v <= 0xdbff {
-			if n+6 >= len(raw) || raw[n+1] != '\\' || raw[n+2] != 'u' {
-				return false
-			}
-			low, err := strconv.ParseUint(string(raw[n+3:n+7]), 16, 16)
-			if err != nil || low < 0xdc00 || low > 0xdfff {
-				return false
-			}
-			n += 6
-		}
-	}
-	return true
-}
-
-// Match the existing canonicalJson/JSON.stringify identity bytes. Go's HTML
-// and U+2028/U+2029 escapes differ; decode only those generated escapes, never
-// a caller's literal backslash-u sequence.
-func callerJSONString(value string) string {
-	raw, _ := json.Marshal(value)
-	var out strings.Builder
-	for n := 0; n < len(raw); n++ {
-		if raw[n] == '\\' && n+1 < len(raw) {
-			if raw[n+1] == 'u' && n+5 < len(raw) {
-				hex := string(raw[n+2 : n+6])
-				switch hex {
-				case "003c", "003e", "0026", "2028", "2029":
-					v, _ := strconv.ParseUint(hex, 16, 16)
-					out.WriteRune(rune(v))
-					n += 5
-					continue
-				}
-			}
-			out.WriteByte(raw[n])
-			n++
-			out.WriteByte(raw[n])
-			continue
-		}
-		out.WriteByte(raw[n])
-	}
-	return out.String()
 }
 
 // CheckDispatch observes only this already-claimed original call under its owner

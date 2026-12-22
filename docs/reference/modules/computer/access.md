@@ -156,7 +156,7 @@ contract := workspacect.New(service)
 
 Proposed shared changes remain with their owners:
 
-- Core/Lead `boot/boot.go`: inject the repository/native/live clock into
+- Core/Lead `boot/container/serve.go`: inject the repository/native/live clock into
   existing constructors and existing method registration; own drain/teardown.
   No read wire, handwritten socket protocol, or default approval is required.
 - Desktop/Lead: transfer current owner approval updates and participant admission

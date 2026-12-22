@@ -2,12 +2,11 @@ package connector_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/services/connector"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -17,7 +16,22 @@ const (
 	checkCall = "00000000-0000-4000-8000-000000000002"
 )
 
-var checkDigest = strings.Repeat("d", 64)
+var (
+	checkDigest = strings.Repeat("d", 64)
+	scopeDigest = strings.Repeat("c", 64)
+	scopes      = &digestDouble{}
+)
+
+// digestDouble answers one fixed scope digest and keeps what it was asked.
+type digestDouble struct {
+	input client.ConnectionCheckScopeInput
+	err   error
+}
+
+func (d *digestDouble) ScopeDigest(in client.ConnectionCheckScopeInput) (string, error) {
+	d.input = in
+	return scopeDigest, d.err
+}
 
 // checkStoreDouble keeps the domain's own journal in memory, so every
 // transition the Access Store refuses is refused here too. verify fails the
@@ -101,7 +115,7 @@ func claimedCheck(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDou
 	t.Helper()
 	store := &checkStoreDouble{journal: check.Journal{Entries: []check.Entry{}}}
 	native := &checkNativeDouble{binding: connector.ConnectionCheckBinding{BuildID: checkDigest, BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1", ComputerGeneration: "1", ChallengeDigest: checkDigest, ProofDigest: strings.Repeat("a", 64), ProofWorkspaceID: "work", ProofCurrent: true}}
-	owner := connector.NewConnectionCheckOwner(store, native, connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner := connector.NewConnectionCheckOwner(store, native, scopes, connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 	if _, first, err := owner.Claim(ctx, checkID, checkDigest); err != nil || !first || store.entry().Request.OwnerID != "owner" {
 		t.Fatal("claim", err)
 	}
@@ -209,18 +223,28 @@ func TestConnectionCheckUnrecordedReceiptKeepsTheSlot(t *testing.T) {
 	}
 }
 
-// The scope digest covers exactly these bytes: the claimed request, the
-// selection with the native proof filled in, and the native binding.
-func TestConnectionCheckScopeDigestInputBytes(t *testing.T) {
-	const want = `{"request":{"operationId":"00000000-0000-4000-8000-000000000001","fingerprint":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","profileId":"profile","ownerId":"owner","computerId":"computer"},"selected":{"mode":"status","appName":"a\u003cb\u003e\u0026c\u2028ж","model":"temporary-instant","tunnelId":"tunnel","workspaceId":"work","challenge":"","challengeDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","attachmentDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","computerGeneration":"1","documentDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},"native":{"BuildID":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","BackendGeneration":"backend","RuntimeID":"runtime","ConnectorGeneration":"1","ComputerGeneration":"1","ChallengeDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","ProofDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ProofWorkspaceID":"work","ProofCurrent":true}}`
-	owner, store, _ := claimedCheck(t)
-	selection := statusSelection()
-	selection.AppName = "a<b>&c\u2028ж"
-	if _, _, err := owner.Prepare(ctx, checkID, selection); err != nil {
+// The digester receives the claimed request, the selection with the native
+// proof filled in and the native binding; its answer is the stored digest, and
+// its failure refuses before the store prepares anything.
+func TestConnectionCheckPrepareDigestsTheOriginalScope(t *testing.T) {
+	owner, store, native := claimedCheck(t)
+	if _, _, err := owner.Prepare(ctx, checkID, statusSelection()); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte(want))
-	if got := store.entry().Scope.ScopeDigest; got != hex.EncodeToString(sum[:]) {
-		t.Fatalf("scope digest %s is not the digest of the pinned input", got)
+	want := statusSelection()
+	want.AttachmentDigest = native.binding.ProofDigest
+	if got := scopes.input; got.Request != store.entry().Request || got.Selected != want || got.Native != native.binding {
+		t.Fatalf("digested another scope %+v", got)
+	}
+	if got := store.entry().Scope.ScopeDigest; got != scopeDigest {
+		t.Fatal("stored another digest", got)
+	}
+	store = &checkStoreDouble{journal: check.Journal{Entries: []check.Entry{}}}
+	failing := connector.NewConnectionCheckOwner(store, native, &digestDouble{err: errors.New("digest")}, connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	if _, _, err := failing.Claim(ctx, checkID, checkDigest); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := failing.Prepare(ctx, checkID, statusSelection()); err != check.ErrRefused || store.entry().Scope != nil {
+		t.Fatal("prepared without a digest", err)
 	}
 }

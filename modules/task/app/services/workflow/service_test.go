@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
@@ -50,6 +51,9 @@ func (f *scripted) Followup(context.Context, capability.WorkflowFollowup) (capab
 	panic("unexpected followup")
 }
 
+// documents is the infrastructure's syntax check.
+type documents = workflowrt.JSONOutputs
+
 type inputs struct{}
 
 func (inputs) Compose(_ context.Context, s wf.Step, _ map[string]string) (capability.WorkflowSelection, string, error) {
@@ -78,7 +82,7 @@ func budget(slots int) wf.Budget {
 }
 func serviceFor(t *testing.T, f *scripted, g guard) *Service {
 	t.Helper()
-	s, err := New(f, inputs{}, g)
+	s, err := New(f, inputs{}, g, documents{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +209,7 @@ func TestCaptureCallerPlanAndBudgetBeforeFirstPortCall(t *testing.T) {
 		p.Steps[1].Dependencies = []string{"a"}
 		b.Available[wf.CapabilityCreate] = false
 	}}
-	s, err := New(ports, inputs{}, guard{})
+	s, err := New(ports, inputs{}, guard{}, documents{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +223,7 @@ func TestComposerCannotMutateCapturedRequiredCapabilities(t *testing.T) {
 	p := smallPlan()
 	p.Steps[0].Required = []wf.Capability{wf.CapabilityCreate}
 	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
-	s, err := New(f, mutateComposer{}, guard{})
+	s, err := New(f, mutateComposer{}, guard{}, documents{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,19 +235,22 @@ func TestComposerCannotMutateCapturedRequiredCapabilities(t *testing.T) {
 
 func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
 	f := &scripted{records: map[string]capability.WorkflowRecord{}, resolves: map[string]bool{"a": true, "b": true}}
-	if _, err := New(nil, inputs{}, guard{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
+	if _, err := New(nil, inputs{}, guard{}, documents{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil tasks: %v", err)
 	}
-	if _, err := New(f, nil, guard{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
+	if _, err := New(f, nil, guard{}, documents{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil composer: %v", err)
 	}
-	if _, err := New(f, inputs{}, nil); !errors.Is(err, wf.ErrWorkflowUnavailable) {
+	if _, err := New(f, inputs{}, nil, documents{}); !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("nil admission: %v", err)
 	}
-	if engine, err := NewEngine(nil, inputs{}, guard{}); engine != nil || !errors.Is(err, wf.ErrWorkflowUnavailable) {
+	if _, err := New(f, inputs{}, guard{}, nil); !errors.Is(err, wf.ErrWorkflowUnavailable) {
+		t.Fatal("accepted missing output syntax", err)
+	}
+	if engine, err := Engines(documents{})(nil, inputs{}, guard{}); engine != nil || !errors.Is(err, wf.ErrWorkflowUnavailable) {
 		t.Fatalf("engine without tasks: %v, %v", engine, err)
 	}
-	engine, err := NewEngine(f, inputs{}, guard{})
+	engine, err := Engines(documents{})(f, inputs{}, guard{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,5 +273,27 @@ func TestNewRefusesMissingPortsAndEngineKeepsTheOriginalRounds(t *testing.T) {
 	cancel()
 	if _, err = engine.Tick(c, smallPlan(), budget(1), capability.WorkflowAdmitNew); !errors.Is(err, context.Canceled) {
 		t.Fatalf("engine cancelled: %v", err)
+	}
+}
+
+// A JSON step accepts exactly one well-formed document of bounded UTF-8 text.
+// Its kind is read by nothing else, so a text step accepts the same bytes.
+func TestCompletedJSONOutputIsAcceptedOnlyAsOneDocument(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		want   wf.State
+	}{
+		{`{"a":1}`, wf.Completed}, {" [1,2] \n", wf.Completed}, {`"text"`, wf.Completed}, {`null`, wf.Completed},
+		{``, wf.InvalidOutput}, {`{`, wf.InvalidOutput}, {`{} {}`, wf.InvalidOutput}, {`plain`, wf.InvalidOutput},
+		{"\"\xff\"", wf.InvalidOutput},
+	} {
+		record := capability.WorkflowRecord{Found: true, TaskID: "task-a", OperationID: "create-a", Action: "create", State: capability.WorkflowKnown, Outcome: wf.Completed, Output: tc.output, Reference: capability.WorkflowReference{ThreadID: "thread", TurnID: "turn"}}
+		f := &scripted{records: map[string]capability.WorkflowRecord{"create-a": record}, resolves: map[string]bool{}}
+		p := smallPlan()
+		p.Steps[0].Output.Kind = wf.OutputJSON
+		out, err := tickOf(serviceFor(t, f, guard{}), context.Background(), p, budget(0), capability.WorkflowReconnect)
+		if err != nil || out.Steps[0].State != tc.want || out.Steps[0].Accepted != (tc.want == wf.Completed) {
+			t.Errorf("%q: %+v %v", tc.output, out.Steps[0], err)
+		}
 	}
 }

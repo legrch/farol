@@ -2,10 +2,12 @@ package workspace
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -60,25 +62,28 @@ func TestFilePolicyReadModeChangeDuringIOCannotDisclose(t *testing.T) {
 
 type capturedBinding struct {
 	*native
-	value *[]byte
+	value *store.ReadDiagnosticSnapshot
 }
 
-func (c capturedBinding) BindReadDiagnostic(r store.ReadRequest, value []byte) (string, error) {
-	*c.value = append([]byte(nil), value...)
+func (c capturedBinding) BindReadDiagnostic(r store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+	*c.value = value
 	return c.native.BindReadDiagnostic(r, value)
 }
 
-// The diagnostic binding is made over exactly these bytes of the admission.
-func TestReadDiagnosticBindingInputBytes(t *testing.T) {
-	const want = `{"WorkspaceID":"work","RelativePath":"a\u003cb\u003e\u0026c\u2028ж","AuthorityID":"grant","ComputerID":"computer","Identity":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":4},"ParticipantID":"critic","ComputerGeneration":3,"Mode":"subtree","Descriptor":{"FilePolicy":"","WorkspaceID":"work","Root":"/work","ApprovedRoot":{"Path":"/work","Device":"1","Inode":"2"},"DeniedPaths":null,"ExactFilePaths":null}}`
+// The diagnostic is bound to the caller, the grant and the descriptor of the
+// admission.
+func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
 	_, p, a, n, c, r := fixture(t)
-	var value []byte
-	r.RelativePath = "a<b>&c\u2028ж"
+	var value store.ReadDiagnosticSnapshot
+	r.RelativePath = "note.md"
 	s := New(access{p: p, a: a}, capturedBinding{n, &value}, c)
 	if _, err := diagnostic(s, r); err != nil {
 		t.Fatal(err)
 	}
-	if string(value) != want {
-		t.Fatalf("changed bytes: Binding %s", value)
+	want := store.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "note.md", AuthorityID: "grant", ComputerID: "computer",
+		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
+		Descriptor: store.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}}
+	if !reflect.DeepEqual(value, want) {
+		t.Fatalf("bound another admission %#v", value)
 	}
 }

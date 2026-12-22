@@ -87,7 +87,7 @@ Connector mutations have separate lower-layer evidence:
   use injected authority, journal and native ports to check one-effect execution,
   expiry, current read guards and retained uncertainty.
 - `TestConnectorContract*` checks explicit DTO mapping and original result copies.
-- `TestConnectorMutationRead*` in `boot/` joins the real connector/execution read
+- `TestConnectorMutationRead*` in `boot/container/` joins the real connector/execution read
   policy with injected storage and endpoint, including final withdrawal.
 - `TestConnectorMutationRoot*` joins the same mutation owner, Settings operation
   ledger and retirement gate. It checks concurrent duplicates, current-authorized
@@ -108,7 +108,7 @@ Connector mutations have separate lower-layer evidence:
 These selectors neither run native effects nor qualify the external mutation
 route, clean retirement, installed recovery or a live ChatGPT connector.
 
-`go test -race -p 1 -run '^TestNativeConnectorMutation' ./boot -ingress-native`
+`go test -race -p 1 -run '^TestNativeConnectorMutation' ./boot/... -ingress-native`
 uses the normal Go runtime with an actual private Darwin socket, mutation journal
 and disposable workspace. It covers create, collision, exact-hash edit, stale
 preimage refusal, reconnect observation, duplicate suppression and current
