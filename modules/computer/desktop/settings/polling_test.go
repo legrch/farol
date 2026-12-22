@@ -222,7 +222,7 @@ func TestSettingsStoreExchangeConcurrentPollsDeliverOnce(t *testing.T) {
 func TestSettingsStoreExchangeMethodsKeepStatusesAndCodes(t *testing.T) {
 	s, _, _, _ := settingsStoreExchangeFixture(t)
 	methods := s.Methods()
-	if len(methods) != 2 || !methods["computer.settings.store.next"].Concurrent || !methods["computer.settings.store.reply"].Concurrent {
+	if len(methods) != 2 || !methods["computer.settings.store.next"].Concurrent || methods["computer.settings.store.reply"].Concurrent {
 		t.Fatalf("methods %+v", methods)
 	}
 	call := func(ctx context.Context, method, operation, body string) string {

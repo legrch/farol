@@ -463,6 +463,11 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 						if out.err != nil || out.out == nil || out.out.Receipt.State != state {
 							t.Fatal(out)
 						}
+					} else if state != task.Rejected {
+						// The effect happened or may have: unknown, with no receipt.
+						if out.err != nil || out.out == nil || out.out.Receipt != (task.Receipt{State: task.Uncertain}) {
+							t.Fatal("withdrawn caller was not told unknown", out)
+						}
 					} else if !errors.Is(out.err, want) || out.out != nil {
 						t.Fatal("withdrawn caller received receipt", out)
 					}

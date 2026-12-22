@@ -87,6 +87,11 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 					if out.err != nil || out.response == nil || out.response.Receipt.State != state {
 						t.Fatalf("exact operation race: out=%+v err=%v", out.response, out.err)
 					}
+				} else if state != task.Rejected {
+					// The effect happened or may have: unknown, with no receipt.
+					if out.err != nil || out.response == nil || out.response.Receipt != (task.Receipt{State: task.Uncertain}) {
+						t.Errorf("withdrawn caller was not told unknown: out=%+v err=%v", out.response, out.err)
+					}
 				} else if !errors.Is(out.err, wantErr) || out.response != nil {
 					t.Errorf("withdrawn caller received competing delivery receipt: out=%+v err=%v", out.response, out.err)
 				}

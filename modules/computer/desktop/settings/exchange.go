@@ -81,6 +81,13 @@ func (s *Exchange) CompareAndSet(ctx context.Context, change delivery.Change) (d
 
 func (s *Exchange) fence() { s.queue.Fence() }
 
+// advertised is the deadline as the peer is told it, in whole milliseconds, and
+// the same instant for the call, which must not outlive it.
+func advertised(until time.Time) (time.Time, string) {
+	millis := until.UnixMilli()
+	return time.UnixMilli(millis), strconv.FormatInt(millis, 10)
+}
+
 func (s *Exchange) exchange(ctx context.Context, kind string, change *delivery.Change) (answer json.RawMessage, err error) {
 	if ctx == nil || ctx.Err() != nil || s.ctx.Err() != nil {
 		return nil, errExchange
@@ -89,7 +96,7 @@ func (s *Exchange) exchange(ctx context.Context, kind string, change *delivery.C
 	if d, ok := ctx.Deadline(); ok && d.Before(until) {
 		until = d
 	}
-	deadline := strconv.FormatInt(until.UnixMilli(), 10)
+	until, deadline := advertised(until)
 	var body any
 	shape := ""
 	switch kind {

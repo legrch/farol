@@ -181,11 +181,12 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		if !admitted.Operation.Settled {
 			receipt = task.Receipt{State: task.Uncertain}
 		}
-		if err := s.recheck(ctx, intent.Binding); err != nil {
-			return nil, err
+		err := s.recheck(ctx, intent.Binding)
+		if err == nil {
+			err = s.recheckParent(ctx, intent.Parent)
 		}
-		if err := s.recheckParent(ctx, intent.Parent); err != nil {
-			return nil, err
+		if err != nil {
+			return withheld(response(intent, task.Receipt{State: task.Uncertain}), receipt, err)
 		}
 		return response(intent, receipt), nil
 	}
@@ -280,14 +281,15 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	return response(intent, receipt), nil
 }
 
-// withheld answers a caller that lost authority after its receipt was stored. A
-// known receipt is a completed effect, so calling it refused would be false: the
-// caller gets the unknown answer. A provider refusal changed nothing.
+// withheld answers a caller that lost authority after its operation, or the same
+// one of a competing caller, was admitted. The effect happened or may have, so
+// calling it refused would be false: the caller gets the unknown answer. Only a
+// provider refusal is known to have changed nothing.
 func withheld[T any](unknown *T, receipt task.Receipt, err error) (*T, error) {
-	if receipt.State == task.Known {
-		return unknown, nil
+	if receipt.State == task.Rejected {
+		return nil, err
 	}
-	return nil, err
+	return unknown, nil
 }
 func apply(before task.Task, intent task.Intent, r task.Receipt) (task.Task, error) {
 	next := before
