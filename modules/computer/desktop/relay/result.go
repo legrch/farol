@@ -1,0 +1,76 @@
+package relay
+
+import (
+	"encoding/json"
+	"errors"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// mutationResult maps the response of one attempt to the wire and refuses one
+// that does not answer that attempt's own request.
+func mutationResult(attempted port.RelayOperation, outcome port.RelayOutcome) (*wire.ComputerMutationResponse, error) {
+	invalid := func() (*wire.ComputerMutationResponse, error) {
+		return nil, errors.New("chat_computer_mutation_result_crossed")
+	}
+	operation, _ := attempted.(*Operation)
+	answered, _ := outcome.(Outcome)
+	output := answered.Response
+	if operation == nil || output == nil {
+		return invalid()
+	}
+	in := operation.request
+	if output.OperationID != in.OperationID || output.WorkspaceID != in.WorkspaceID || output.CallID != in.CallID || output.TurnID != in.TurnID || output.Generation != in.Generation {
+		return invalid()
+	}
+	result := &wire.ComputerMutationResponse{OperationId: output.OperationID, WorkspaceId: output.WorkspaceID, CallId: output.CallID, TurnId: output.TurnID, Generation: desktop.Decimal(output.Generation), Phase: output.Phase, Publication: output.Publication}
+	switch output.Phase {
+	case "completed":
+		if output.Receipt == nil || output.Failure != nil {
+			return invalid()
+		}
+		receipt := output.Receipt
+		var kind, path string
+		var before *string
+		switch input := in.Operation.(type) {
+		case mutationct.Write:
+			kind, path, before = "write", input.RelativePath, input.ExpectedSHA256
+			if receipt.Replacements != 0 {
+				return invalid()
+			}
+		case mutationct.Edit:
+			kind, path, before = "edit", input.RelativePath, &input.ExpectedSHA256
+			if receipt.Replacements < 1 {
+				return invalid()
+			}
+		default:
+			return invalid()
+		}
+		if receipt.Operation != kind || receipt.RelativePath != path || receipt.Bytes > 8*1024*1024 || receipt.Replacements > 256 || (before == nil) != (receipt.BeforeSHA256 == nil) || before != nil && *before != *receipt.BeforeSHA256 {
+			return invalid()
+		}
+		result.Receipt = &wire.ComputerMutationReceipt{Operation: receipt.Operation, RelativePath: receipt.RelativePath, Bytes: desktop.Decimal(receipt.Bytes), Replacements: receipt.Replacements, AfterSHA256: receipt.AfterSHA256}
+		if receipt.BeforeSHA256 != nil {
+			value := *receipt.BeforeSHA256
+			result.Receipt.BeforeSHA256 = &value
+		}
+	case "failed", "outcome_unknown":
+		if output.Receipt != nil || output.Failure == nil || output.Failure.Retry != "never" {
+			return invalid()
+		}
+		if (output.Phase == "outcome_unknown") != (output.Failure.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
+			return invalid()
+		}
+		result.Failure = &wire.ComputerMutationFailure{Code: output.Failure.Code, Source: output.Failure.Source, Retry: output.Failure.Retry}
+	default:
+		return invalid()
+	}
+	raw, err := json.Marshal(result)
+	if err != nil || wire.Validate("ComputerMutationResponse", raw) != nil || len(raw) > 64*1024 {
+		return invalid()
+	}
+	return result, nil
+}

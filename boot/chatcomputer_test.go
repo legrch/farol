@@ -23,8 +23,12 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/results"
-	port "github.com/legrch/farol/modules/computer/app/port"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
+	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -624,13 +628,55 @@ type quotedWorkspaceFixture struct {
 	size int
 }
 
-func (w *quotedWorkspaceFixture) Read(ctx context.Context, in port.ReadRequest) (*port.ReadResponse, error) {
+func (w *quotedWorkspaceFixture) Read(ctx context.Context, in computerport.ReadRequest) (*computerport.ReadResponse, error) {
 	out, err := w.computerWorkspaceFixture.Read(ctx, in)
 	if err != nil {
 		return nil, err
 	}
 	out.Text, out.Bytes = strings.Repeat(`"`, w.size), uint64(w.size)
 	return out, nil
+}
+
+// The relay joins moved to the computer module. These keep the composition
+// tests' calls over the same root.
+func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
+	return intentsvc.Policy(a, ids, desktop.ValidID, workspacect.StoreUnavailable)
+}
+
+// relayFixture is the owner behind one relay ingress.
+func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
+	return relaysvc.FixtureOf(relay.Owner().(*relaysvc.Service))
+}
+
+// joins builds a relay owner of this root for its joins alone, without a call
+// table of its own.
+func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
+	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computerport.RelayMutations{Repository: d.repository, Native: d.native, Digester: d.digester})
+	if err != nil {
+		panic(err)
+	}
+	return relaysvc.FixtureOf(owner)
+}
+
+// relayBinding is the port identity of one Chat binding.
+func relayBinding(binding conversation.Binding) computerport.IntentBinding {
+	return relaypeer.NewTurn(binding, nil, nil).Binding()
+}
+
+func (s *ComputerIngress) bindConversation(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string) (computerport.RelayRoute, error) {
+	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, false)
+}
+
+func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string) (*computerport.RelayContent, *conversation.ComputerCall, error) {
+	response, call, _, err := s.readConversationOnRoute(ctx, h, correlation, operation, callID, workspaceID, relativePath, nil)
+	return response, call, err
+}
+
+func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computerport.RelayRoute) (*computerport.RelayContent, *conversation.ComputerCall, computerport.RelayRoute, error) {
+	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
+	request := computerport.RelayRequest{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	response, call, route, err := s.joins(computerMutationDependencies{}).Consult(ctx, turn, relaypeer.NewCorrelation(correlation), request, relativePath, route)
+	return response, relaypeer.CallOf(call), route, err
 }
 
 func TestChatIngressMethodSetAndConcurrency(t *testing.T) {

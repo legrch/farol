@@ -38,6 +38,7 @@ var (
 	_ transitions           = (*Store)(nil)
 	_ port.PublicationStore = Publication{}
 	_ port.IntentStore      = Publication{}
+	_ port.RelayStore       = Publication{}
 )
 
 // Publication is the held access Store as the publication service uses it.

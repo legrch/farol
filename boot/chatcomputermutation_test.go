@@ -13,14 +13,17 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutation "github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 )
 
 type chatMutationJournal struct {
@@ -154,6 +157,53 @@ func chatMutationContext(t *testing.T, h turndesktop.Handle) conversation.Comput
 	}
 	return *value
 }
+
+// computerWriteIntent selects the write grant of a first attachment.
+const computerWriteIntent = true
+
+// joinedMutation is the composition tests' view of one mutation join.
+type joinedMutation struct {
+	operation *retainedMutation
+	call      *conversation.ComputerCall
+	route     computerport.RelayRoute
+	response  *mutationct.ExecuteResponse
+}
+
+// retainedMutation reads the contract responses of one retained attempt.
+type retainedMutation struct{ actual computerport.RelayOperation }
+
+func (o *retainedMutation) execute(ctx context.Context) (*mutationct.ExecuteResponse, error) {
+	return mutationResponse(o.actual.Execute(ctx))
+}
+
+func (o *retainedMutation) read(ctx context.Context) (*mutationct.ExecuteResponse, error) {
+	return mutationResponse(o.actual.Read(ctx))
+}
+
+func mutationResponse(outcome computerport.RelayOutcome, err error) (*mutationct.ExecuteResponse, error) {
+	answered, _ := outcome.(relaydesktop.Outcome)
+	return answered.Response, err
+}
+
+func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string, write bool) (computerport.RelayRoute, error) {
+	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, write)
+}
+
+func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route computerport.RelayRoute) (*joinedMutation, error) {
+	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
+	request := computerport.RelayRequest{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	attempt, recorded, err := s.joins(dependencies).Perform(ctx, turn, relaypeer.NewCorrelation(correlation), request, relaydesktop.NewMutation(input), route)
+	if !recorded {
+		return nil, err
+	}
+	joined := &joinedMutation{call: relaypeer.CallOf(attempt.Call), route: attempt.Route}
+	if attempt.Operation != nil {
+		joined.operation = &retainedMutation{attempt.Operation}
+	}
+	joined.response, _ = mutationResponse(attempt.Outcome, nil)
+	return joined, err
+}
+
 func TestChatComputerMutationWriteAndEditRetainTurnAndSeparateReturn(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "mutable-chat", chatComputerInput(true))

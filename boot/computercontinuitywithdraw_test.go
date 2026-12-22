@@ -11,7 +11,7 @@ import (
 
 // Test-only synthetic Go access owner. No live native process or Mac setup.
 type continuityReadFixture struct {
-	computerIngressStore
+	accessrepo.Held
 	original string
 	planned  journal.Receipt
 	checks   int

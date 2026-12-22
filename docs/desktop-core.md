@@ -796,8 +796,9 @@ host result-return acknowledgement. It uses the existing lifecycle journal and
 queue. The call context includes logical owner/turn identity, physical browser
 lease/document identity, observed user/reply IDs and the source watermark.
 
-Root composition in `boot/chatcomputer.go` attaches that same admitted owner to
-current Computer publication without creating a second Chat admission. It narrows
+The Computer relay service in `modules/computer/app/services/relay` attaches that
+same admitted owner to current Computer publication without creating a second Chat
+admission; `boot` only composes its owners. It narrows
 the first attachment to a read-only workspace, commits Computer membership once,
 and selects one bounded execution lease for the actual read. Independent new
 conversations receive distinct participants at their original admission; a
@@ -813,9 +814,10 @@ produce a duplicate read or Send. The participant collision regression is retain
 as a failing baseline and a passing corrected source witness.
 
 The inherited desktop registry now includes `chat.computer.read` and
-`chat.computer.return`. `boot/chatcomputerrelay.go` selects the existing Chat handle,
-retains its opaque call, and binds an original relay operation to the exact output
-UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
+`chat.computer.return`. The relay service selects the existing Chat handle through
+`modules/computer/infra/peer/relay` and retains its opaque call;
+`modules/computer/desktop/relay` binds an original relay operation to the exact
+output UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
 matching private receipt can resolve that original call, once. Unknown admission,
 lost Resolve acknowledgement or another transport operation cannot repeat the read
 or owner callback. Generated Go and TypeScript definitions share the same schema.
@@ -847,7 +849,7 @@ parsed-result producer supplies the return edge, and provider consumption requir
 its separate observation.
 
 After an exact known return, the same running Chat handle can issue another
-distinct whole-file read within its original workspace ceiling. Root retains the
+distinct whole-file read within its original workspace ceiling. The relay retains the
 original immutable route selected by that opaque handle and binding, then asks the
 existing Computer issuer for a fresh operation lease. It does not repeat membership
 admission, widen policy or reuse/extend the prior operation's deadline. The current
@@ -867,7 +869,7 @@ acceptance is claimed.
 
 The canonical desktop schema includes `chat.computer.write`,
 `chat.computer.edit` and the read-only `chat.computer.mutation.read` observer.
-Root selects the actual running Chat handle before attaching Computer membership.
+The relay selects the actual running Chat handle before attaching Computer membership.
 The initial write attachment requires explicit existing write approval for the
 selected workspace and captures task mutation ownership in its original ceiling.
 A route first attached for reading cannot acquire write permission on a later call.
