@@ -49,7 +49,7 @@ type ClosedSettledRecord struct {
 
 type ClosedPreservedRecord struct {
 	Key, SHA256  string
-	OutputParent string `json:",omitempty"`
+	OutputParent string
 	Identity     mutation.Identity
 }
 

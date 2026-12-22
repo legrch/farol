@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"syscall"
@@ -51,7 +52,8 @@ func TestInspectorMappingCopiesEveryField(t *testing.T) {
 		t.Fatal("settled selection mapping changed")
 	}
 	preserved := []repo.ClosedPreservedRecord{{Key: "a", SHA256: "b", OutputParent: "parent", Identity: portTestIdentity()}, {Key: "c", SHA256: "d", Identity: portTestIdentity()}}
-	if portTestJSON(t, preservedRecords(preserved)) != portTestJSON(t, preserved) || preservedRecords(nil) != nil || preservedRecords([]repo.ClosedPreservedRecord{}) == nil {
+	want := []ExpectedPreservedRecord{{Key: "a", SHA256: "b", OutputParent: "parent", Identity: portTestIdentity()}, {Key: "c", SHA256: "d", Identity: portTestIdentity()}}
+	if !reflect.DeepEqual(preservedRecords(preserved), want) || preservedRecords(nil) != nil || preservedRecords([]repo.ClosedPreservedRecord{}) == nil {
 		t.Fatal("preserved selection mapping changed")
 	}
 	record := SettledRetainedRecord{Key: "a", SHA256: "b", Identity: portTestIdentity()}
