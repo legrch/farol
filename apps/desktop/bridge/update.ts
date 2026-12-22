@@ -43,9 +43,11 @@ const REPLY_MS = 20_000;
 const WATCH_MS = 500;
 // Between two asks of a command that is joined by asking again.
 const JOIN_MS = 50;
-// A backpressure refusal ran nothing, so the same request may go again.
+// A backpressure refusal ran nothing, so the same request may go again. A
+// command gives up; effects and answers are asked for until the channel ends.
 const ATTEMPTS = 5;
 const RETRY_MS = 50;
+const MAX_RETRY_MS = 1_000;
 const MAX_TIMER_MS = 2_147_483_647;
 const MAX_PACKAGE_BYTES = 2_147_483_648;
 const CODE = /^[A-Z][A-Z0-9_]{0,100}$/u;
@@ -118,7 +120,7 @@ type Reply =
   | Readonly<{ kind: "ok"; data: unknown }>
   // The command still runs: this is not its outcome.
   | Readonly<{ kind: "pending" }>
-  // Refused for backpressure every time: nothing ran.
+  // Refused for backpressure every time it was sent: nothing ran.
   | Readonly<{ kind: "busy" }>
   | Readonly<{ kind: "refused" | "unavailable" | "unknown"; code: string }>
   // Nothing will answer on this channel again.
@@ -330,6 +332,8 @@ export class UpdateDriver {
   private started = false;
   private initialized = false;
   private closed = false;
+  // The close has ended, however it ended.
+  private ended = false;
   private lost = false;
   private cancelled = false;
   private noticeTimedOut = false;
@@ -552,7 +556,9 @@ export class UpdateDriver {
     if (this.closing) return this.closing;
     this.closed = true;
     this.moved();
-    return (this.closing = this.drain());
+    return (this.closing = this.drain().finally(() => {
+      this.ended = true;
+    }));
   }
 
   // --- commands ---
@@ -863,6 +869,9 @@ export class UpdateDriver {
     body: Json,
     operationId?: string,
   ): Promise<Reply> {
+    // Giving up on these would leave an update unknown for a busy moment.
+    const persistent =
+      method === "release.update.next" || method === "release.update.answer";
     for (let attempt = 1; ; attempt++) {
       if (this.lost) return GONE;
       let outcome: Outcome | "gone" | "busy";
@@ -886,8 +895,9 @@ export class UpdateDriver {
       )
         outcome = "busy";
       if (outcome === "busy") {
-        if (attempt >= ATTEMPTS) return { kind: "busy" };
-        await pause(RETRY_MS * attempt);
+        if (persistent ? this.ended : attempt >= ATTEMPTS)
+          return { kind: "busy" };
+        await pause(Math.min(RETRY_MS * attempt, MAX_RETRY_MS));
         continue;
       }
       if (
@@ -1010,7 +1020,8 @@ export class UpdateDriver {
         deadlineMillis: deadline(),
       });
       // A reply already resolved is not taken back by a loss in the same turn.
-      if (this.lost) return;
+      // Busy is given only once the driver has closed.
+      if (this.lost || reply.kind === "busy") return;
       if (
         reply.kind === "ok" &&
         validate("ReleaseUpdateNextResult", reply.data)
@@ -1126,7 +1137,7 @@ export class UpdateDriver {
       },
       randomUUID(),
     );
-    if (this.lost) return;
+    if (this.lost || reply.kind === "busy") return;
     // An effect Go no longer awaits was abandoned there; any other refusal
     // leaves it waiting for an answer that is never sent twice.
     if (

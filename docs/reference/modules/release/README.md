@@ -264,10 +264,12 @@ hand-off is unknown.
 
 **Commands** that outlive their request are never sent again: `status` is watched
 until nothing is held and Go rests, or the owner is closing. `close` and `quit`
-are joined by asking again. A backpressure refusal is sent again, five times at
-most. Downloads, the Skip and Later choices, restart, restore and the preference
-writes go out one after another's reply. No wait of a Quit passes its deadline,
-and no answer by then is unknown. `close` resolves only on a confirmed one.
+are joined by asking again. A command refused for backpressure is sent again,
+five times at most; `next` and `answer` are sent until the channel is lost or the
+driver has closed. Downloads, the Skip and Later choices, restart, restore and
+the preference writes go out one after another's reply. No wait of a Quit passes
+its deadline, and no answer by then is unknown. `close` resolves only on a
+confirmed one.
 
 Where it differs from `InstalledUpdater`, besides the rules' own differences:
 

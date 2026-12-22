@@ -1012,6 +1012,51 @@ describe("release update driver over a pipe", () => {
     },
   );
 
+  const refusedForBackpressure = outcome({
+    status: "unavailable",
+    code: "handler_backpressure",
+  });
+
+  it("keeps asking for effects through backpressure", async () => {
+    const skip = vi.fn(async () => ({ ok: true }));
+    const wire = pipe({ skip });
+    await wire.ready(choices);
+    for (let refusal = 0; refusal < 10; refusal++) {
+      (await wire.take("next")).reply(refusedForBackpressure);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await wire.effect({ effect: "1", kind: "skip", buildId: hex("a") });
+    expect(skip).toHaveBeenCalledTimes(1);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
+  it("keeps sending an answer through backpressure", async () => {
+    const wire = pipe({ skip: vi.fn(async () => ({ ok: true })) });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "skip", buildId: hex("a") });
+    for (let refusal = 0; refusal < 10; refusal++) {
+      (await wire.take("answer")).reply(refusedForBackpressure);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await wire.answered("1");
+    expect(wire.sent("answer")).toHaveLength(11);
+    expect(wire.ports.skip).toHaveBeenCalledTimes(1);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
+  it("stops asking through backpressure once it has closed", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const next = await wire.take("next");
+    const closing = wire.driver.close();
+    (await wire.take("close")).reply(ok());
+    await closing;
+    next.reply(refusedForBackpressure);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(wire.sent("next")).toHaveLength(1);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
   it("leaves what was published when the publication's answer is lost", async () => {
     const wire = pipe();
     await wire.ready(choices);
