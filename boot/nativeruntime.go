@@ -223,7 +223,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 			// established file Computer keeps its own independently valid route.
 			factory, shellErr := shellinfra.New(lifetime, *launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
 			if shellErr == nil {
-				runtime.connector.processes = factory.Select
+				runtime.ingress.processes = factory.Select
 			}
 		}
 	}

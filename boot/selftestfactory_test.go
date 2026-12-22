@@ -69,6 +69,11 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 	return selftestsvc.DeriveIDs(run, 4, desktop.ValidID)
 }
 
+// selfTest is the self-test over one slot of this connector.
+func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
+	return s.root.selfTest(s.Connector).Over(slot)
+}
+
 func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Open(ctx, workspace, operation, publication)
 }

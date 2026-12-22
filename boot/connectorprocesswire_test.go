@@ -77,7 +77,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	s.root.known().Approval = access.approval.Clone()
 	connectorClose(t, s)
 	n := &processWireNative{connectorProcessNativeDouble: native}
-	s.processes = n.selectShell
+	s.root.processes = n.selectShell
 	connectorOpen(t, s, "wire-open", launch)
 	return s, journal, n, launch
 }
@@ -106,7 +106,7 @@ func processWireCancel(t *testing.T, s *computerConnector) wire.ComputerConnecto
 func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *testing.T) {
 	s, _, _, _, launch := connectorProcessFixture(t)
 	connectorClose(t, s)
-	s.processes = nil // the normal composition has no process owner
+	s.root.processes = nil // the normal composition has no process owner
 	connectorOpen(t, s, "normal-open", launch)
 	for _, name := range []string{"computer.process.start", "computer.process.read", "computer.process.cancel"} {
 		if connectorEndpointOf(t, s).methods[name].Handle != nil {

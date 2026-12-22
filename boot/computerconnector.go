@@ -10,16 +10,11 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	"github.com/legrch/farol/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	processinfra "github.com/legrch/farol/modules/computer/infra/process"
-	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/transport/desktop"
@@ -44,14 +39,12 @@ func selectionOf(known *publication.Known) taskSelection {
 	return *cmp.Or(selection, &taskSelection{})
 }
 
-// computerConnector is the module connector beside the root parts it reads
-// late: trusted composition assigns the shell producer and the Codex read after
-// the connector exists.
+// computerConnector is the module connector beside the Codex read it reads
+// late: trusted composition assigns it after the connector exists.
 type computerConnector struct {
 	*connectordesktop.Connector
 	root      *ComputerIngress
 	lifetime  context.Context
-	processes port.ShellSelection
 	codexRead *connectorCodexRead
 }
 
@@ -93,7 +86,7 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 		Authority: func(ctx context.Context, publication connectordomain.Publication) (port.CurrentOwnerApproval, error) {
 			return root.settingsAuthority(ctx, connectordesktop.PublicationToWire(publication))
 		},
-		Writer: s.writer, Shell: func() port.ShellSelection { return s.processes }, Reads: s.codexMethods,
+		Writer: s.writer, Shell: func() port.ShellSelection { return root.processes }, Reads: s.codexMethods,
 		Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: nativeProcessObservation, ValidRoot: validProfilePath,
 	})
@@ -151,64 +144,8 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 		return nil
 	}
 	methods := s.Connector.Methods()
-	maps.Copy(methods, s.selfTestMethods())
+	maps.Copy(methods, s.root.selfTest(s.Connector).Methods())
 	return methods
-}
-
-// selfTestMethods wires the self-test desktop adapter to the session's current
-// slot and this root's self-test owners.
-func (s *computerConnector) selfTestMethods() map[string]desktop.Method {
-	return selftestdesktop.SelfTest{Slot: func(ctx context.Context) (*selftestdesktop.Slot, error) {
-		out, err := s.Service.SelfTestSlot(ctx, session.SelfTestSlotQuery{})
-		if err != nil {
-			return nil, err
-		}
-		// The session service only ever hands out its own slots.
-		return s.selfTest(out.Slot.(*connectordesktop.Slot)).Operations(), nil
-	}}.Methods()
-}
-
-// selfTest is the self-test over slot of this connector. Everything is read
-// from the root when called; a connector without its root has only the slot,
-// which refuses.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) (c selftestdesktop.Connector) {
-	if s == nil || s.root == nil {
-		c.Slot = (*connectordesktop.Connector)(nil).SlotPort(slot)
-		return c
-	}
-	c.Slot = s.SlotPort(slot)
-	c.Owner = func() selftestdesktop.Owner { return selftestdesktop.Owner(s.root.mutations.Scratch()) }
-	c.Joined = func() bool { return s.root.mutations.Joined(s.root) }
-	c.Identity = func() selftestsvc.Owner {
-		return selftestsvc.Owner{OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}
-	}
-	c.Confirm = func(ctx context.Context, current connectordomain.Execution) error {
-		return s.CheckMutationSlot(ctx, slot, current)
-	}
-	c.Authority = func(ctx context.Context, publication connectordomain.Publication) error {
-		return s.SettingsCurrent(ctx, publication)
-	}
-	c.Mutations, c.Processes = s.MutationConnector, s.ProcessConnector
-	c.Launch = func() port.ShellSelection { return connectordesktop.SelectShell(s.processes) }
-	c.Route = func() selftestdesktop.Route { return selfTestRoute(slot) }
-	c.Bridge = selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
-		Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
-		Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
-			return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
-		}}
-	return c
-}
-
-// selfTestRoute is the slot's route as it is now. Each selection copies the
-// route again with the check's own workspace.
-func selfTestRoute(slot *connectordesktop.Slot) selftestdesktop.Route {
-	return selftestdesktop.Route{Native: slot.Attachment().Route.Workspace,
-		Contract: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
-			return slot.Attachment().Route.Over(workspace).Contract(ctx, binding, kind)
-		},
-		Catalogue: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding) (*workspacect.Contract, error) {
-			return slot.Attachment().Route.Over(workspace).Catalogue(ctx, binding)
-		}}
 }
 
 // decodeShellLaunch decodes the inherited Shell metadata against what the host

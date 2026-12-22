@@ -22,6 +22,7 @@ import (
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
@@ -29,6 +30,7 @@ import (
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -38,6 +40,7 @@ import (
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
@@ -81,6 +84,7 @@ type ComputerIngress struct {
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *settingsdesktop.Owner
+	processes computerport.ShellSelection
 }
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -333,6 +337,29 @@ func settingsMutations(computer *ComputerIngress, writes computerport.RelayMutat
 		},
 		Clock: func() computerport.Clock { return computer.clock }, Fallback: accessrepo.Clock{},
 		Claim: computer.claim, Claims: computer.operations, Writes: writes})
+}
+
+// selfTest is the self-test over the slots of connector. Everything is read
+// from the root when called.
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
+		Owner:  func() selftestdesktop.Owner { return selftestdesktop.Owner(s.mutations.Scratch()) },
+		Joined: func() bool { return s.mutations.Joined(s) },
+		Identity: func() selftestsvc.Owner {
+			return selftestsvc.Owner{OwnerID: s.ownerID, ProfileID: s.peer.ProfileId, ComputerID: s.computerID}
+		},
+		Launch: func() computerport.ShellSelection { return connectordesktop.SelectShell(s.processes) },
+		Route:  selfTestRoute,
+		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
+			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
+			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
+				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
+			}}}}
+}
+
+// selfTestRoute is the slot's route as it is now.
+func selfTestRoute(slot *connectordesktop.Slot) selftestdesktop.Route {
+	return selftestdesktop.RouteOver(slot.Attachment().Route.Workspace, func() *connectordesktop.Route { return slot.Attachment().Route })
 }
 
 // ownerMethods is the closed owner-publication and Settings-read surface.

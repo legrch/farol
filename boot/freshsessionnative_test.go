@@ -223,7 +223,7 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.retirement != nil || r.fresh == nil || r.mutations != nil || r.connector.processes != nil {
+		if r.retirement != nil || r.fresh == nil || r.mutations != nil || r.ingress.processes != nil {
 			t.Fatal("fresh run gained previous retirement or unqualified mutation/process authority")
 		}
 		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")

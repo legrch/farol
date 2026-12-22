@@ -301,10 +301,10 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if e.live {
 		connectorClose(t, s)
 	}
-	if s.processes == nil {
+	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -456,7 +456,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
 	s, _, journal, native, input := connectorProcessFixture(t)
 	connectorClose(t, s)
-	s.processes = nil // the normal composition has no process owner
+	s.root.processes = nil // the normal composition has no process owner
 	if _, err := s.Open(context.Background(), "normal-open", input); err != nil {
 		t.Fatal(err)
 	}

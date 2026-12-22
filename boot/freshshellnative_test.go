@@ -206,7 +206,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if r.connector.processes == nil || r.mutations == nil {
+	if r.ingress.processes == nil || r.mutations == nil {
 		t.Fatal("full fresh native Shell/mutation composition absent")
 	}
 	if viewMutations(r.mutations).staging().Baseline() != (f.Generation == 1) {
