@@ -10,33 +10,65 @@ import (
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-// One retained attempt; every advance records the requested phase. No journal,
-// browser or native qualification.
+const (
+	checkID   = "00000000-0000-4000-8000-000000000001"
+	checkCall = "00000000-0000-4000-8000-000000000002"
+)
+
+var checkDigest = strings.Repeat("d", 64)
+
+// checkStoreDouble keeps the domain's own journal in memory, so every
+// transition the Access Store refuses is refused here too. verify fails the
+// write of a receipt. It qualifies no file, lock or fuse.
 type checkStoreDouble struct {
-	entry    check.Entry
-	replayed bool
-	verify   error
+	journal check.Journal
+	verify  error
 }
 
+func (d *checkStoreDouble) entry() check.Entry {
+	entry, _ := d.journal.Find(checkID)
+	return entry
+}
 func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check.Request) (check.Entry, bool, error) {
-	d.entry = check.Entry{Request: request, Phase: check.Claimed}
-	return d.entry, true, nil
-}
-func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, _ string, scope check.Scope) (check.Entry, string, error) {
-	d.entry.Phase, d.entry.Scope = check.Prepared, &scope
-	return d.entry, "prompt", nil
-}
-func (d *checkStoreDouble) AdvanceConnectionCheck(_ context.Context, _ string, phase check.Phase, receipt *check.Receipt) (check.Entry, bool, error) {
-	if phase == check.Verified && d.verify != nil {
-		return check.Entry{}, false, d.verify
+	next, first, err := d.journal.Begin(request)
+	if err != nil {
+		return check.Entry{}, false, err
 	}
-	d.entry.Phase, d.entry.Receipt = phase, receipt
-	return d.entry, !d.replayed, nil
+	d.journal = next
+	return d.entry(), first, nil
 }
-func (d *checkStoreDouble) CheckStatus(context.Context, string) (check.Entry, bool, error) {
-	return d.entry, d.entry.Phase != "", nil
+func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope check.Scope) (check.Entry, string, error) {
+	prompt := check.Prompt(scope)
+	scope.CheckID, scope.PromptDigest = checkCall, checkDigest
+	next := d.entry()
+	next.Phase, next.Scope = check.Prepared, &scope
+	updated, err := d.journal.Advance(id, next)
+	if err != nil {
+		return check.Entry{}, "", err
+	}
+	d.journal = updated
+	return next, prompt, nil
 }
-func (d *checkStoreDouble) CheckPending(context.Context) (bool, error) { return false, nil }
+func (d *checkStoreDouble) AdvanceConnectionCheck(_ context.Context, id string, phase check.Phase, receipt *check.Receipt) (check.Entry, bool, error) {
+	next := d.entry()
+	next.Phase, next.Receipt = phase, receipt
+	updated, err := d.journal.Advance(id, next)
+	if err == nil && phase == check.Verified {
+		err = d.verify
+	}
+	if err != nil {
+		return check.Entry{}, false, err
+	}
+	d.journal = updated
+	return next, phase == check.DispatchIntent, nil
+}
+func (d *checkStoreDouble) CheckStatus(_ context.Context, id string) (check.Entry, bool, error) {
+	entry, ok := d.journal.Find(id)
+	return entry, ok, nil
+}
+func (d *checkStoreDouble) CheckPending(context.Context) (bool, error) {
+	return d.journal.Pending(), nil
+}
 
 type checkNativeDouble struct {
 	binding         connector.ConnectionCheckBinding
@@ -63,92 +95,114 @@ func (d *checkNativeDouble) RetireOriginalConnectionCheck(context.Context, strin
 	return nil
 }
 
-func preparedCheck(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble) {
+func claimedCheck(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble) {
 	t.Helper()
-	store := &checkStoreDouble{}
-	native := &checkNativeDouble{binding: connector.ConnectionCheckBinding{ComputerGeneration: "1", ChallengeDigest: "c", ProofDigest: "proof", ProofWorkspaceID: "work", ProofCurrent: true}}
+	store := &checkStoreDouble{journal: check.Journal{Entries: []check.Entry{}}}
+	native := &checkNativeDouble{binding: connector.ConnectionCheckBinding{BuildID: checkDigest, BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1", ComputerGeneration: "1", ChallengeDigest: checkDigest, ProofDigest: strings.Repeat("a", 64), ProofWorkspaceID: "work", ProofCurrent: true}}
 	owner := connector.NewConnectionCheckOwner(store, native, connector.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	if _, first, err := owner.Claim(ctx, "parent", "fingerprint"); err != nil || !first || store.entry.Request.OwnerID != "owner" {
+	if _, first, err := owner.Claim(ctx, checkID, checkDigest); err != nil || !first || store.entry().Request.OwnerID != "owner" {
 		t.Fatal("claim", err)
 	}
 	return owner, store, native
 }
 
+func preparedCheck(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble) {
+	t.Helper()
+	owner, store, native := claimedCheck(t)
+	if _, _, err := owner.Prepare(ctx, checkID, statusSelection()); err != nil {
+		t.Fatal("prepare", err)
+	}
+	return owner, store, native
+}
+
+func armedCheck(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble) {
+	t.Helper()
+	owner, store, native := preparedCheck(t)
+	if entry, err := owner.Arm(ctx, checkID); err != nil || entry.Phase != check.DispatchIntent || native.armed != 1 {
+		t.Fatal("arm", entry.Phase, err)
+	}
+	return owner, store, native
+}
+
 func statusSelection() connector.ConnectionCheckSelection {
-	return connector.ConnectionCheckSelection{Mode: check.Status, AppName: "app", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: "c", ComputerGeneration: "1", DocumentDigest: strings.Repeat("d", 64)}
+	return connector.ConnectionCheckSelection{Mode: check.Status, AppName: "app", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: checkDigest, ComputerGeneration: "1", DocumentDigest: checkDigest}
 }
 
 func TestConnectionCheckPrepareTakesTheProofFromTheNativeOwner(t *testing.T) {
-	owner, store, _ := preparedCheck(t)
-	if _, _, err := owner.Prepare(ctx, "parent", statusSelection()); err != nil || store.entry.Scope.AttachmentDigest != "proof" {
-		t.Fatal("prepare", err)
+	if _, store, native := preparedCheck(t); store.entry().Scope.AttachmentDigest != native.binding.ProofDigest {
+		t.Fatal("prepared without the native proof")
 	}
 	for name, change := range map[string]func(*connector.ConnectionCheckSelection){
-		"foreign proof": func(s *connector.ConnectionCheckSelection) { s.AttachmentDigest = "other" },
+		"foreign proof": func(s *connector.ConnectionCheckSelection) { s.AttachmentDigest = strings.Repeat("b", 64) },
 		"nonce":         func(s *connector.ConnectionCheckSelection) { s.Challenge = "chosen" },
 		"model":         func(s *connector.ConnectionCheckSelection) { s.Model = "other" },
 		"generation":    func(s *connector.ConnectionCheckSelection) { s.ComputerGeneration = "2" },
 	} {
-		owner, store, _ := preparedCheck(t)
+		owner, store, _ := claimedCheck(t)
 		selected := statusSelection()
 		change(&selected)
-		if _, _, err := owner.Prepare(ctx, "parent", selected); !errors.Is(err, check.ErrRefused) || store.entry.Scope != nil {
+		if _, _, err := owner.Prepare(ctx, checkID, selected); !errors.Is(err, check.ErrRefused) || store.entry().Phase != check.Claimed {
 			t.Fatal(name, err)
 		}
 	}
 }
 
 func TestConnectionCheckArmDispatchesOnlyTheFirstIntent(t *testing.T) {
+	owner, store, native := armedCheck(t)
+	if _, err := owner.Arm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.armed != 1 || store.entry().Phase != check.DispatchIntent {
+		t.Fatal("repeated intent armed again", native.armed, err)
+	}
+}
+
+func TestConnectionCheckFailedArmIsUnknown(t *testing.T) {
 	owner, store, native := preparedCheck(t)
-	if _, _, err := owner.Prepare(ctx, "parent", statusSelection()); err != nil {
-		t.Fatal(err)
-	}
-	store.replayed = true
-	if _, err := owner.Arm(ctx, "parent"); !errors.Is(err, check.ErrUnknown) || native.armed != 0 {
-		t.Fatal("replayed intent armed again", err)
-	}
-	store.replayed, native.armErr = false, errors.New("slot lost")
-	if _, err := owner.Arm(ctx, "parent"); !errors.Is(err, check.ErrUnknown) || native.armed != 1 {
+	native.armErr = errors.New("slot lost")
+	if _, err := owner.Arm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.armed != 1 || store.entry().Phase != check.DispatchIntent {
 		t.Fatal("failed arm was not unknown", err)
+	}
+	if _, err := owner.Arm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.armed != 1 {
+		t.Fatal("failed arm was dispatched again", native.armed, err)
 	}
 }
 
 func TestConnectionCheckUnrecordedSendEndsUnknown(t *testing.T) {
-	owner, store, native := preparedCheck(t)
-	if _, _, err := owner.Prepare(ctx, "parent", statusSelection()); err != nil {
-		t.Fatal(err)
-	}
+	owner, store, native := armedCheck(t)
 	native.sendErr = errors.New("slot closed")
-	_, err := owner.RetainSend(ctx, "parent", true)
-	if !errors.Is(err, check.ErrUnknown) || !errors.Is(err, check.ErrSendUnrecorded) || store.entry.Phase != check.OutcomeUnknown {
-		t.Fatal(store.entry.Phase, err)
+	_, err := owner.RetainSend(ctx, checkID, true)
+	if !errors.Is(err, check.ErrUnknown) || !errors.Is(err, check.ErrSendUnrecorded) || store.entry().Phase != check.OutcomeUnknown {
+		t.Fatal(store.entry().Phase, err)
 	}
 }
 
 func TestConnectionCheckConfirmRetiresOnlyAVerifiedReceipt(t *testing.T) {
-	owner, store, native := preparedCheck(t)
-	if _, _, err := owner.Prepare(ctx, "parent", statusSelection()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := owner.Confirm(ctx, "parent"); !errors.Is(err, check.ErrRefused) {
+	owner, _, native := preparedCheck(t)
+	if _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || native.retired != 0 {
 		t.Fatal("unsent check confirmed", err)
 	}
-	if _, err := owner.RetainSend(ctx, "parent", true); err != nil {
+	owner, store, native := armedCheck(t)
+	if _, err := owner.RetainSend(ctx, checkID, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Confirm(ctx, "parent"); !errors.Is(err, check.ErrUnknown) || native.retired != 0 {
+	if _, err := owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || native.retired != 0 {
 		t.Fatal("missing proof", err)
 	}
-	native.digest, store.verify = "receipt", errors.New("receipt ACK lost")
-	if _, err := owner.Confirm(ctx, "parent"); err == nil || native.retired != 0 {
-		t.Fatal("unrecorded receipt released the slot", err)
-	}
-	store.verify = nil
-	if !owner.ReceiptAvailable(ctx, "parent") || store.entry.Phase != check.SendAcknowledged {
+	native.digest = strings.Repeat("e", 64)
+	if !owner.ReceiptAvailable(ctx, checkID) || store.entry().Phase != check.SendAcknowledged {
 		t.Fatal("observation changed the attempt")
 	}
-	entry, err := owner.Confirm(ctx, "parent")
-	if err != nil || entry.Phase != check.Verified || entry.Receipt.Digest != "receipt" || native.retired != 1 {
+	entry, err := owner.Confirm(ctx, checkID)
+	if err != nil || entry.Phase != check.Verified || entry.Receipt.Digest != native.digest || native.retired != 1 {
 		t.Fatal(entry.Phase, err)
+	}
+}
+
+func TestConnectionCheckUnrecordedReceiptKeepsTheSlot(t *testing.T) {
+	owner, store, native := armedCheck(t)
+	if _, err := owner.RetainSend(ctx, checkID, true); err != nil {
+		t.Fatal(err)
+	}
+	native.digest, store.verify = strings.Repeat("e", 64), errors.New("receipt ACK lost")
+	if _, err := owner.Confirm(ctx, checkID); err == nil || native.retired != 0 || store.entry().Phase != check.SendAcknowledged {
+		t.Fatal("unrecorded receipt released the slot", err)
 	}
 }
