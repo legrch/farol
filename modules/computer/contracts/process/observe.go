@@ -47,7 +47,10 @@ func (c *Contract) Observer(current reading, workspace physical) (*Observer, err
 	if err != nil {
 		return nil, failure(err)
 	}
-	return bound(out != nil, func() *processsvc.Observer { return out.Observer })
+	if out == nil || out.Observer == nil {
+		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+	}
+	return &Observer{observer: out.Observer}, nil
 }
 
 // ConnectorObserver is a trusted constructor selection on the SAME retained
@@ -61,15 +64,10 @@ func (c *Contract) ConnectorObserver(current connected, workspace physical) (*Ob
 	if err != nil {
 		return nil, failure(err)
 	}
-	return bound(out != nil, func() *processsvc.Observer { return out.Observer })
-}
-
-// bound refuses an engine answer that names no observer.
-func bound(answered bool, selected func() *processsvc.Observer) (*Observer, error) {
-	if !answered || selected() == nil {
+	if out == nil || out.Observer == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	return &Observer{observer: selected()}, nil
+	return &Observer{observer: out.Observer}, nil
 }
 
 func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
