@@ -540,6 +540,26 @@ func TestChatComputerKnownStoreRefusalDoesNotPoisonTheRoot(t *testing.T) {
 	}
 }
 
+// The claim precedes the Store admission, so a consumed operation reaches
+// neither the Store nor the workspace and leaves the root known.
+func TestChatComputerConsumedOperationNeverReachesTheStore(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "chat-consumed", chatComputerInput(true))
+	ingress, store, native, _ := f.computer(t)
+	ctx := context.Background()
+	correlation, err := h.Conversation.ComputerContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = ingress.claim("consumed"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "consumed", "call", "work", "note.md")
+	if err == nil || store.admits != 0 || native.calls != 0 || ingress.rootState().Unknown() || ingress.rootState().Active() {
+		t.Fatal("a consumed operation reached the Store", err, store.admits, native.calls)
+	}
+}
+
 // The current turn and the inactive fence are checked again after the Store
 // status read, so a change during it claims nothing and reaches no admission.
 func TestChatComputerChangeDuringStatusReadStopsBeforeTheClaim(t *testing.T) {
