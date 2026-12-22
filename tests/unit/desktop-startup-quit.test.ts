@@ -211,6 +211,8 @@ function fixture(
     drift?: Promise<boolean>;
     /** The local runtime start, which fails by state and still resolves. */
     runtime?: Promise<"ready" | "failed">;
+    /** The splash is the only window, so closing it quits the app. */
+    splashQuits?: boolean;
   }> = {},
 ) {
   const { log } = host.state;
@@ -373,7 +375,9 @@ function fixture(
         begin: (readiness) => void readiness.catch(() => {}),
       },
       publishInstallProof: () => void log.push("install-proof"),
-      closeStartupSplash: () => {},
+      closeStartupSplash: () => {
+        if (options.splashQuits) host.app.quit();
+      },
       quitting: () => desktopAdmission.quitInProgress,
       desktopGoCore: cells.desk.goCore.get,
     });
@@ -563,6 +567,28 @@ describe("Quit during startup", () => {
       /"stage":"startup-failed","code":"GO_CORE_FAILURE"/u,
     );
     expect(f.stderr).toEqual([]);
+  });
+
+  it("reports a core failure once when closing the splash quits the app", async () => {
+    const core = deferred<unknown>();
+    const f = fixture({ core: core.promise, splashQuits: true });
+    f.run();
+    await until(logged("core-starting"));
+    core.reject(new Error("GO_CORE_FAILURE"));
+    await until(exited);
+    // The failure's exit comes first, ahead of the Quit the splash began.
+    const exits = () =>
+      host.state.log.filter((entry) => entry.startsWith("exit:"));
+    expect(exits()[0]).toBe("exit:1");
+    expect(await f.marked()).toBe(true);
+    await until(() => exits().length === 2);
+    expect(f.stderr).toHaveLength(1);
+    expect(f.stderr[0]).toContain("FAROL_STARTUP_FAILURE:GO_CORE_FAILURE");
+    expect(await f.receipt()).toMatchObject({
+      drained: false,
+      unconfirmed: ["startup"],
+    });
+    expect(await f.marked()).toBe(true);
   });
 
   it("keeps the marker when the local runtime start fails during Quit", async () => {
