@@ -17,6 +17,8 @@ func (p *Profile) Owner(taskID string) (port.ProfileOwner, error) {
 	return profileOwner{owner}, nil
 }
 
+func (p *Profile) Unreadable() bool { return p.Journal.Unreadable() }
+
 func (p *Profile) Close() error {
 	if p.Retire == nil {
 		return nil

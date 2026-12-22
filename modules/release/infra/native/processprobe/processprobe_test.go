@@ -127,16 +127,16 @@ func TestCompositionPreservesNativeFailureClassification(t *testing.T) {
 					}
 				case "confirm":
 					s := composedService(t, p, clock)
-					err = s.ConfirmIdentity(context.Background(), until)
-					requireAppFailure(t, s.WaitExit(context.Background(), until), "process_identity", false)
-					requireAppFailure(t, s.ConfirmIdentity(context.Background(), until), "process_consumed", false)
+					err = confirmIdentity(s, context.Background(), until)
+					requireAppFailure(t, waitExit(s, context.Background(), until), "process_identity", false)
+					requireAppFailure(t, confirmIdentity(s, context.Background(), until), "process_consumed", false)
 				case "wait":
 					s := composedService(t, p, clock)
-					if e := s.ConfirmIdentity(context.Background(), until); e != nil {
+					if e := confirmIdentity(s, context.Background(), until); e != nil {
 						t.Fatal(e)
 					}
-					err = s.WaitExit(context.Background(), until)
-					requireAppFailure(t, s.WaitExit(context.Background(), until), "process_consumed", false)
+					err = waitExit(s, context.Background(), until)
+					requireAppFailure(t, waitExit(s, context.Background(), until), "process_consumed", false)
 				}
 				requireAppFailure(t, err, "process_unknown", tc.uncertain)
 				// A fresh app operation still cannot relaunch a tainted native probe.
@@ -171,16 +171,16 @@ func TestCompositionIdentityWitnessAndOnceState(t *testing.T) {
 		t.Fatalf("capture did not preserve native trimmed token: %q %v", token, err)
 	}
 	s := composedService(t, p, clock)
-	requireAppFailure(t, s.WaitExit(context.Background(), until), "process_identity", false)
-	if err = s.ConfirmIdentity(context.Background(), until); err != nil {
+	requireAppFailure(t, waitExit(s, context.Background(), until), "process_identity", false)
+	if err = confirmIdentity(s, context.Background(), until); err != nil {
 		t.Fatal(err)
 	}
 	copy := *s
-	requireAppFailure(t, copy.ConfirmIdentity(context.Background(), until), "process_consumed", false)
-	if err = copy.WaitExit(context.Background(), until); err != nil {
+	requireAppFailure(t, confirmIdentity(&copy, context.Background(), until), "process_consumed", false)
+	if err = waitExit(&copy, context.Background(), until); err != nil {
 		t.Fatal(err)
 	}
-	requireAppFailure(t, s.WaitExit(context.Background(), until), "process_consumed", false)
+	requireAppFailure(t, waitExit(s, context.Background(), until), "process_consumed", false)
 	if b.prepares.Load() != 3 || b.exists.Load() != 1 {
 		t.Fatal("witness/copy duplicated an observation or absence lacked native proof")
 	}
@@ -211,12 +211,12 @@ func TestCompositionReuseAndLateAbsenceRefuse(t *testing.T) {
 			}
 			p, b, children := composedProbe(t, steps)
 			s := composedService(t, p, clock)
-			err := s.ConfirmIdentity(context.Background(), until)
+			err := confirmIdentity(s, context.Background(), until)
 			if scenario != "initial-reuse" {
 				if err != nil {
 					t.Fatal(err)
 				}
-				err = s.WaitExit(context.Background(), until)
+				err = waitExit(s, context.Background(), until)
 			}
 			requireAppFailure(t, err, code, uncertain)
 			if b.prepares.Load() != int32(len(steps)) {
@@ -250,7 +250,7 @@ func TestCompositionActualFixedPSCaptureAndConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.ConfirmIdentity(context.Background(), time.Now().Add(2*time.Second)); err != nil {
+	if err = confirmIdentity(s, context.Background(), time.Now().Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if runtime.GOOS == "linux" {
@@ -259,4 +259,20 @@ func TestCompositionActualFixedPSCaptureAndConfirm(t *testing.T) {
 		}
 	}
 	t.Logf("actual %s fixed ps through app Capture/Confirm only; Darwin parity and updater selection unqualified", runtime.GOOS)
+}
+
+func confirmIdentity(s *processwait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.ConfirmIdentity(ctx, processwait.ConfirmIdentityCommand{Until: until})
+	if (result == nil) == (err == nil) {
+		panic("confirmation result and error disagree")
+	}
+	return err
+}
+
+func waitExit(s *processwait.Service, ctx context.Context, until time.Time) error {
+	result, err := s.WaitExit(ctx, processwait.WaitExitCommand{Until: until})
+	if (result == nil) == (err == nil) {
+		panic("wait result and error disagree")
+	}
+	return err
 }

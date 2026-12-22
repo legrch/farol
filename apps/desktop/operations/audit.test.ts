@@ -113,6 +113,7 @@ function fixture(
     operationsStore: () => store,
     archivedShell: options.archived ?? (() => false),
     warn: (message) => void log.push(`warn:${message}`),
+    proceed: () => {},
     setCollector: (collector) => {
       state.collector = collector;
       log.push("owner:collector");
@@ -133,6 +134,26 @@ describe("process audit start", () => {
     expect(f.log).toEqual(["owner:collector", "owner:observer", "snapshot"]);
     expect(f.state.collector).toBeDefined();
     expect(f.state.observer).toBeDefined();
+  });
+
+  it("writes no owner when startup stops during the notice", async () => {
+    let quitting = false;
+    const f = fixture({
+      interrupted: async () => {
+        quitting = true;
+        return false;
+      },
+    });
+    await expect(
+      startProcessAudit({
+        ...f.ports,
+        proceed: () => {
+          if (quitting) throw new Error("stopped");
+        },
+      }),
+    ).rejects.toThrow("stopped");
+    expect(f.state.collector).toBeUndefined();
+    expect(f.state.observer).toBeUndefined();
   });
 
   it("starts no audit and writes no owner without a history context", async () => {

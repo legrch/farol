@@ -7,22 +7,22 @@ import (
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
-type LaterRequest struct{}
-type LaterResponse struct{}
+type LaterCommand struct{}
+type LaterResult struct{}
 
-func (s *Service) Later(LaterRequest) (*LaterResponse, error) {
+func (s *Service) Later(context.Context, LaterCommand) (*LaterResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Later()
-	return &LaterResponse{}, nil
+	return &LaterResult{}, nil
 }
 
-type ApplyRequest struct{}
-type ApplyResponse struct{}
+type ApplyCommand struct{}
+type ApplyResult struct{}
 
-func (s *Service) Apply(ctx context.Context, _ ApplyRequest) (*ApplyResponse, error) {
+func (s *Service) Apply(ctx context.Context, _ ApplyCommand) (*ApplyResult, error) {
 	s.handoff(ctx, release.Apply)
-	return &ApplyResponse{}, nil
+	return &ApplyResult{}, nil
 }
 
 type RestoreAction uint8
@@ -32,12 +32,12 @@ const (
 	Rollback
 )
 
-type RestoreRequest struct{ Action RestoreAction }
-type RestoreResponse struct{}
+type RestoreCommand struct{ Action RestoreAction }
+type RestoreResult struct{}
 
-func (s *Service) Restore(ctx context.Context, req RestoreRequest) (*RestoreResponse, error) {
+func (s *Service) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
 	var action release.Action
-	switch req.Action {
+	switch cmd.Action {
 	case Recover:
 		action = release.Recover
 	case Rollback:
@@ -46,7 +46,7 @@ func (s *Service) Restore(ctx context.Context, req RestoreRequest) (*RestoreResp
 		return nil, ErrInvalidAction
 	}
 	s.handoff(ctx, action)
-	return &RestoreResponse{}, nil
+	return &RestoreResult{}, nil
 }
 
 func (s *Service) handoff(ctx context.Context, action release.Action) {

@@ -64,6 +64,19 @@ func (s *Service) fence() {
 		s.owned.Fence()
 	}
 }
+
+// sendable asks the owned route once more after the last wait before an effect.
+func (s *Service) sendable(action task.Action) error {
+	if s.owned == nil {
+		return nil
+	}
+	err := s.owned.Sendable(action)
+	if err != nil {
+		s.fence()
+	}
+	return err
+}
+
 func closeAdmission(next *task.Task) {
 	if next.Admission.Binding == (task.AdmissionBinding{}) {
 		return

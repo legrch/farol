@@ -35,11 +35,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/nativeretirement.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativeruntime.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -93,15 +88,9 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeretirement.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeruntime.go",
       "detail": "conditions other than err != nil",
-      "amount": 32
+      "amount": 16
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -938,11 +927,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/nativeretirement.go",
-      "detail": "File name outside the admitted vocabulary: nativeretirement"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativeruntime.go",
       "detail": "File name outside the admitted vocabulary: nativeruntime"
     },
@@ -1494,11 +1478,6 @@
     {
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/chat/app/services/lifecycle/intent.go",
-      "detail": "Service.PromoteConversationAuthorized must take (context.Context, PromoteConversationAuthorizedCommand or PromoteConversationAuthorizedQuery) and return (*PromoteConversationAuthorizedResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/chat/app/services/lifecycle/intent.go",
       "detail": "Service.WithdrawReadIntent must take (context.Context, WithdrawReadIntentCommand or WithdrawReadIntentQuery) and return (*WithdrawReadIntentResult, error)"
     },
     {
@@ -1550,181 +1529,6 @@
       "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/terminal.go",
       "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperinput/service.go",
-      "detail": "Service.Parse must take (context.Context, ParseCommand or ParseQuery) and return (*ParseResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperprotocol/relaunch.go",
-      "detail": "Service.BuildRelaunchArguments must take (context.Context, BuildRelaunchArgumentsCommand or BuildRelaunchArgumentsQuery) and return (*BuildRelaunchArgumentsResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperprotocol/service.go",
-      "detail": "Service.BuildHandoff must take (context.Context, BuildHandoffCommand or BuildHandoffQuery) and return (*BuildHandoffResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperprotocol/service.go",
-      "detail": "Service.Request must take (context.Context, RequestCommand or RequestQuery) and return (*RequestResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperprotocol/service.go",
-      "detail": "Service.ValidateContinuation must take (context.Context, ValidateContinuationCommand or ValidateContinuationQuery) and return (*ValidateContinuationResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperprotocol/slotbinding.go",
-      "detail": "Service.BuildSlotBinding must take (context.Context, BuildSlotBindingCommand or BuildSlotBindingQuery) and return (*BuildSlotBindingResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperrecovery/service.go",
-      "detail": "Service.Inspect must take (context.Context, InspectCommand or InspectQuery) and return (*InspectResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperrecovery/service.go",
-      "detail": "Service.Reconcile must take (context.Context, ReconcileCommand or ReconcileQuery) and return (*ReconcileResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/helperrecovery/service.go",
-      "detail": "Service.Request must take (context.Context, RequestCommand or RequestQuery) and return (*RequestResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/processwait/service.go",
-      "detail": "Service.ConfirmIdentity must take (context.Context, ConfirmIdentityCommand or ConfirmIdentityQuery) and return (*ConfirmIdentityResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/processwait/service.go",
-      "detail": "Service.WaitExit must take (context.Context, WaitExitCommand or WaitExitQuery) and return (*WaitExitResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/slotbinding/service.go",
-      "detail": "Application type Request uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/slotbinding/service.go",
-      "detail": "Application type Response uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/slotbinding/service.go",
-      "detail": "Service.Publish must take (context.Context, PublishCommand or PublishQuery) and return (*PublishResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type ApplyRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type ApplyResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type LaterRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type LaterResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type RestoreRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Application type RestoreResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Service.Apply must take (context.Context, ApplyCommand or ApplyQuery) and return (*ApplyResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Service.Later must take (context.Context, LaterCommand or LaterQuery) and return (*LaterResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/apply.go",
-      "detail": "Service.Restore must take (context.Context, RestoreCommand or RestoreQuery) and return (*RestoreResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Application type CheckRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Application type CheckResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Application type InitializeRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Application type InitializeResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Service.Check must take (context.Context, CheckCommand or CheckQuery) and return (*CheckResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/check.go",
-      "detail": "Service.Initialize must take (context.Context, InitializeCommand or InitializeQuery) and return (*InitializeResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/close.go",
-      "detail": "Application type CloseRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/close.go",
-      "detail": "Application type CloseResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/close.go",
-      "detail": "Service.Close must take (context.Context, CloseCommand or CloseQuery) and return (*CloseResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/service.go",
-      "detail": "Application type StatusRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/service.go",
-      "detail": "Application type StatusResponse uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/release/app/services/update/service.go",
-      "detail": "Service.Status must take (context.Context, StatusCommand or StatusQuery) and return (*StatusResult, error)"
     },
     {
       "code": "GO_OPERATION_SHAPE",

@@ -1,3 +1,4 @@
+import { createCleanups } from "../../apps/desktop/host/cleanups";
 import { quitCollect } from "../../apps/desktop/host/collect";
 import type { OwnedCloser } from "../../src/apps/desktop/quit-drain";
 
@@ -18,9 +19,11 @@ export function collectFromContext(
 ): (value: { deadlineAt: number }) => readonly OwnedCloser[] {
   return (value) =>
     quitCollect({
+      startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
       statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
+      stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
       takeProductAgent: () => take(context, "activeProductAgentSession"),
       takePersistedProductAgentExpiry: () =>

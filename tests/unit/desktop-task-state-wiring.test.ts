@@ -33,7 +33,7 @@ describe("task state in the composition", () => {
 
   it("marks attachment staging unready when its startup cleanup fails", async () => {
     expect(composition("startup").replace(/\s+/g, " ")).toContain(
-      "await settleAttachmentStaging( () => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging), () => cells.chatTask.stagingReady.set(false), );",
+      "await settleAttachmentStaging( () => cells.chatTask.stagingCleanups.track(() => cleanupChatGptAttachmentStaging(statePaths().attachmentStaging), ), () => cells.chatTask.stagingReady.set(false), );",
     );
     expect(await flatSource(owned("chat/staging.ts"))).toContain(
       "if (!(await cleanupAttachmentStaging(cleanup))) markUnready();",

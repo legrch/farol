@@ -71,13 +71,15 @@ func (f *Facade) CreateAuthorized(ctx context.Context, input Input, authorizatio
 	return &Handle{facade: f, current: c}, failure(err)
 }
 
-func (f *Facade) PromoteReadIntentAuthorized(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
+// StageReadIntent promotes a preview for a consumer that has checks of its own
+// left: the returned turn is not queued and cannot Send until Confirm.
+func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	c, err := f.service.PromoteConversationAuthorized(ctx, r.actual, toInput(input), mapSendAuthorization(authorization))
+	staged, err := f.service.StageConversation(ctx, lifecycle.StageConversationCommand{Admission: r.actual, Input: toInput(input), Authorization: mapSendAuthorization(authorization)})
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: c}, nil
+	return &Handle{facade: f, current: staged.Conversation}, nil
 }

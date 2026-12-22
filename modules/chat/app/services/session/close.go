@@ -17,19 +17,26 @@ const (
 	Unconfirmed Code = "FRESH_SESSION_DRAIN_UNCONFIRMED"
 )
 
-// Dependencies are the parts of one session's lifetime, which owns the gate and
-// the claim of the one attempt.
+// Dependencies are the parts of one session's lifetime.
 type Dependencies struct {
-	Gate      port.Gate
-	Attempted *bool
-	Claim     port.SessionClaim
+	Gate  port.Gate
+	Claim port.SessionClaim
 	// Drain joins and freezes every owner of the lifetime in its order.
 	Drain func(context.Context) error
 }
 
-type Service struct{ deps Dependencies }
+// Service is the one close of one session.
+type Service struct {
+	deps Dependencies
+	*attempt
+}
 
-func New(deps Dependencies) *Service { return &Service{deps: deps} }
+// attempt is the one claim, read and written under the gate only. Every copy of
+// a Service shares it, so a copy is never a second attempt; composition builds
+// the original once.
+type attempt struct{ attempted bool }
+
+func New(deps Dependencies) *Service { return &Service{deps: deps, attempt: &attempt{}} }
 
 // CloseCommand reports a request the adapter could not admit: it is refused
 // under the same gate and claims nothing.
@@ -43,10 +50,10 @@ func (s *Service) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, er
 	d := s.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
-	if *d.Attempted || cmd.Malformed {
+	if s.attempted || cmd.Malformed {
 		return nil, Refused
 	}
-	*d.Attempted = true
+	s.attempted = true
 	if d.Claim.Verify() != nil || d.Drain(ctx) != nil || d.Claim.Verify() != nil {
 		return nil, Unconfirmed
 	}

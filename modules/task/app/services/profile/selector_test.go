@@ -293,6 +293,9 @@ func TestContinueRefusals(t *testing.T) {
 		"open": {func(_ *selectorFixture, r *fixtureRoute, _ *ContinueCommand) {
 			r.state.Task.Admission.State = task.AdmissionActive
 		}, task.ErrState, "", nil},
+		"known-unreadable": {func(f *selectorFixture, r *fixtureRoute, _ *ContinueCommand) {
+			f.unreadable, r.errs["read"] = true, broken
+		}, nil, "TASK_RUNTIME_UNAVAILABLE", nil},
 		"identity": {func(f *selectorFixture, _ *fixtureRoute, _ *ContinueCommand) { f.idErr = broken }, nil, "TASK_RUNTIME_UNAVAILABLE", nil},
 		"surface":  {func(f *selectorFixture, _ *fixtureRoute, _ *ContinueCommand) { f.refused = broken }, nil, "", broken},
 		"moved": {func(f *selectorFixture, r *fixtureRoute, _ *ContinueCommand) {

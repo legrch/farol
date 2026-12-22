@@ -6,6 +6,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"fmt"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"runtime"
 	"strings"
@@ -564,6 +565,90 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 				if !withdrawn || f.task.pipe.count("thread/start") != 0 {
 					t.Fatal("withdrawn lifetime dispatched", result)
 				}
+			}
+		})
+	}
+}
+
+// The parent read is the last wait before a provider write. Whatever withdraws
+// the route during it stops that write, and the durable intention stays unknown.
+func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		writes, sends int
+		cut           func(*testing.T, *taskProfileTestFixture)
+	}{
+		{"unreadable", 0, 0, func(_ *testing.T, f *taskProfileTestFixture) { f.task.store.unreadable.Store(true) }},
+		{"fenced", 0, 0, func(t *testing.T, f *taskProfileTestFixture) { f.route(t, f.input.Scope).Fence() }},
+		{"revoked", 0, 0, func(t *testing.T, f *taskProfileTestFixture) {
+			if err := f.route(t, f.input.Scope).Revoke(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"between-thread-and-turn", 1, 0, func(t *testing.T, f *taskProfileTestFixture) { f.route(t, f.input.Scope).Fence() }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool { return true }}
+			f.input.Authority = order
+			rechecks := 0
+			factory := f.profile.clients.New
+			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+					rechecks++
+					order.armed = rechecks == c.writes+1
+					defer func() { order.armed = false }()
+					return dispatch(ctx, original)
+				})
+			}
+			g := f.selectTurn(t, 1)
+			order.onRead = func() { c.cut(t, f) }
+			out, err := g.Create(context.Background(), "create", TaskIngressCreateRequest{Message: "withheld"})
+			if f.task.pipe.count("thread/start") != c.writes || f.task.pipe.count("turn/start") != c.sends {
+				t.Fatal("write over a broken route", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+			}
+			if err != nil || out.Receipt.State != controlct.Uncertain {
+				t.Fatal("outcome", out, err)
+			}
+			f.task.store.unreadable.Store(false)
+			op, err := f.task.store.Lookup(context.Background(), "create")
+			if err != nil || op == nil || op.Settled {
+				t.Fatal("pending intention settled", op, err)
+			}
+		})
+	}
+}
+
+// A journal that could not be read cannot record another turn, so selecting one
+// is refused before anything is opened or registered.
+func TestTaskProfileRefusesSelectionOverAnUnreadableJournal(t *testing.T) {
+	for _, used := range []bool{false, true} {
+		t.Run(fmt.Sprint("retained=", used), func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			ctx := context.Background()
+			routes := 0
+			if used {
+				g := f.selectTurn(t, 1)
+				f.task.store.unreadable.Store(true)
+				if _, err := g.Observe(ctx); err == nil {
+					t.Fatal("unreadable journal not observed")
+				}
+				routes = 1
+			} else {
+				f.task.store.unreadable.Store(true)
+			}
+			in := f.input
+			in.Scope.TaskEpoch, in.Scope.TurnID = 2, "after-the-damage"
+			g, err := f.profile.SelectCodex(ctx, in.turn())
+			if g != nil {
+				t.Fatal("handle that can never work", err)
+			}
+			runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+			if got := f.profile.retained(); got.Routes != routes || got.Tasks != routes || len(f.profile.ownedClients()) != routes || f.task.pipe.launches.Load() != 0 {
+				t.Fatal("refused selection registered something", got)
+			}
+			if f.closed.Load() != 0 {
+				t.Fatal("refusal released the journal")
 			}
 		})
 	}

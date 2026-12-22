@@ -12,6 +12,7 @@ import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/read-conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
+import type { Cleanups } from "../host/cleanups";
 import { ConnectorSetupReplies } from "../connector-setup-host";
 import { createDevProof } from "../dev/proof";
 import type { authorityCells, connectorCells } from "../host/state";
@@ -270,6 +271,8 @@ export type ConfigurationAssemblyPorts = Readonly<
       transitionRefusal: () => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
       chatGptTaskAdmissionReady: () => boolean;
+      /** Where Quit learns of every attachment discard; see host/cleanups. */
+      stagingCleanups: Cleanups;
       embeddedBrowserEnabled: () => boolean;
       chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
     }
@@ -642,7 +645,11 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       captureChatStartupProfile,
       stageChatGptAttachments,
       verifyStagedChatGptAttachments,
-      discardChatGptAttachments,
+      // Tracked: the handlers clear their slot before they discard.
+      discardChatGptAttachments: (root, operationId) =>
+        ports.stagingCleanups.track(() =>
+          discardChatGptAttachments(root, operationId),
+        ),
       ReadConversationClient,
       AccountObservationConfirmation,
       ReadAccountConfirmation,

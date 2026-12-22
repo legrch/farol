@@ -139,6 +139,8 @@ type ownerFake struct {
 	promotion port.IntentPromotion
 	authorize func(context.Context, port.IntentSend) error
 	before    func(context.Context) error
+	// refusedFirst is whether the root was poisoned when live answered false.
+	refusedFirst bool
 }
 
 func (o *ownerFake) Current() (port.CurrentTaskAdmission, error) {
@@ -172,6 +174,19 @@ func (o *ownerFake) Retain(id string, before func(context.Context) error) port.I
 	_ = o.w.at("retain")
 	o.before = before
 	return port.IntentHandle{ID: id, Binding: o.binding}
+}
+
+// Confirm stands for Chat's held writer: chat-confirm is its queueing write,
+// then the answer of live publishes the turn or cancels it.
+func (o *ownerFake) Confirm(_ context.Context, live func() bool) error {
+	if err := o.w.at("chat-confirm"); err != nil {
+		return err
+	}
+	if live() {
+		return o.w.at("chat-publish")
+	}
+	o.refusedFirst = o.w.unknown
+	return o.w.at("chat-cancel")
 }
 func (o *ownerFake) Withdraw(context.Context) error { return o.w.at("chat-withdraw") }
 

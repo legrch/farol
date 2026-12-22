@@ -998,21 +998,19 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
-		state, err := newNativeRetirement(context.Background(), launch, generation, chat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		journal, err := state.openJournal(context.Background(), mode, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
-		opened := journal != nil
+		state := &NativeRuntime{}
+		launch.StoreMode = mode
+		err = state.composeHandoff(context.Background(), launch, generation, chat, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
+		opened := state.journal != nil
 		if opened {
-			if err := journal.Close(); err != nil {
+			if err := state.journal.Close(); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := state.repo.Close(); err != nil {
+		if err := state.handoffRepo.Close(); err != nil {
 			t.Fatal(err)
 		}
-		return opened, state.history != nil, err
+		return opened, state.historyOrigin != nil, err
 	}
 	before := recoverySnapshot(t, launch.Profile.Root)
 	for name, c := range map[string]struct {
@@ -1107,7 +1105,79 @@ func TestNativeRetirementSuccessorCarriesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer next.Close()
-	if next.retirement.history == nil || next.history == nil {
+	if next.historyOrigin == nil || next.history == nil {
 		t.Fatal("successor lost its predecessor")
+	}
+}
+
+// openDescriptors counts this process's descriptors by number.
+func openDescriptors() (open int) {
+	var st unix.Stat_t
+	for fd := 0; fd < 1024; fd++ {
+		if unix.Fstat(fd, &st) == nil {
+			open++
+		}
+	}
+	return open
+}
+
+// A composition that fails part way releases every descriptor it had opened and
+// reports the constructor's own failure.
+func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
+	for name, row := range map[string]struct {
+		want  string
+		fault func(*testing.T, *NativeLaunch)
+	}{
+		"access-store": {"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)", func(_ *testing.T, launch *NativeLaunch) { launch.StoreMode = "open" }},
+		"journal": {"CHAT_LIFECYCLE_UNSETTLED", func(t *testing.T, launch *NativeLaunch) {
+			if err := os.WriteFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"), []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// The mutations directory is never provisioned: everything up to the
+		// connector is built before this constructor refuses.
+		"mutation-store": {"COMPUTER_MUTATION_STORE_UNAVAILABLE", func(_ *testing.T, launch *NativeLaunch) { launch.SettingsMutations = true }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			seed, runtime := retirementFixture(t)
+			if err := runtime.Close(); err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.MkdirTemp(filepath.Dir(seed.Profile.Root), "retirement-partial-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(root) })
+			if err := os.Chmod(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			for _, child := range []string{"computer", "chat", "task"} {
+				if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var st unix.Stat_t
+			if err := unix.Lstat(root, &st); err != nil {
+				t.Fatal(err)
+			}
+			launch := seed
+			launch.Profile.ProfileID, launch.ComputerID = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+			launch.Profile.Root, launch.Home, launch.Profile.Device, launch.Profile.Inode = root, root, uint64(st.Dev), st.Ino
+			row.fault(t, &launch)
+			before := openDescriptors()
+			failed, err := NewNativeRuntime(context.Background(), launch, "generation-1")
+			if failed != nil {
+				_ = failed.Close()
+				t.Fatal("faulted composition admitted")
+			}
+			// The exact text names the constructor that failed and shows that
+			// releasing the others added no failure of its own.
+			if err == nil || err.Error() != row.want {
+				t.Fatal("constructor failure", err)
+			}
+			if after := openDescriptors(); after != before {
+				t.Fatalf("descriptors %d -> %d after %v", before, after, err)
+			}
+		})
 	}
 }

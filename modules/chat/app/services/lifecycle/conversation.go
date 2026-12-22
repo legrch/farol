@@ -283,6 +283,10 @@ func (c *Conversation) Events(ctx context.Context, after uint64) ([]stream.Frame
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
+	// A staged conversation has no delivery buffer yet.
+	if h.staged != nil {
+		return nil, turn.Transition
+	}
 	return h.frames.After(streamScope(h.fixed), after)
 }
 func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (stream.AckStatus, error) {
@@ -297,6 +301,9 @@ func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (s
 	}
 	if h.observing {
 		return "", Busy
+	}
+	if h.staged != nil {
+		return "", turn.Transition
 	}
 	return h.frames.Acknowledge(streamScope(h.fixed), sequence)
 }

@@ -35,6 +35,8 @@ type ProfileOwner interface {
 // ProfileJournal is the already qualified Task journal of one lifetime.
 type ProfileJournal interface {
 	Owner(taskID string) (ProfileOwner, error)
+	// Unreadable is AdmissionJournal's: no new turn can ever work over it.
+	Unreadable() bool
 	Close() error
 }
 

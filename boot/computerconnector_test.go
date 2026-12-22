@@ -704,7 +704,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &NativeRuntime{ingress: s.root, connector: s, cancel: s.Cancel}
+	runtime := &NativeRuntime{ingress: s.root, connector: s}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
@@ -1976,7 +1976,7 @@ host computer.selftest.reserve true | refused invalid_ingress_request | refused 
 host computer.selftest.start true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.readintent.account.approve false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.readintent.account.revoke false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.promote false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.promote true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.readintent.resolve false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.readintent.withdraw false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress chat.turn false | refused invalid_ingress_request | refused invalid_ingress_request

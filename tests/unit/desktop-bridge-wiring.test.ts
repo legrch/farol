@@ -128,7 +128,7 @@ describe("relay and saved-chat bridge wiring in main", () => {
   it("starts the relay, then the bridge, between context recovery and Route B", async () => {
     const source = composition("recover");
     expect(source.replace(/\s+/g, " ")).toContain(
-      "await done.contextHost.initializeCodexContextController(); await done.contextHost.reconcileContextAfterRestart(); await done.bridge.initializeCallerRelay(); await done.bridge.initializeSavedChatBridge(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.bridge.initializeSavedChatBridge(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
     );
     expect(source.match(/bridge\.initializeCallerRelay\(/g)).toHaveLength(1);
     expect(source.match(/bridge\.initializeSavedChatBridge\(/g)).toHaveLength(

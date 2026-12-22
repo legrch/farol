@@ -42,16 +42,26 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 func failure(code string) error { return &Failure{Code: code} }
 func internal() error           { return &Failure{Code: "internal", Internal: true} }
 
+// Codecs are the native encoders of one bound request. Protocol is required;
+// an absent slot or relaunch encoder refuses only the operation that needs it.
+type Codecs struct {
+	Protocol port.HelperProtocolCodec
+	Slot     port.HelperSlotBindingCodec
+	Relaunch port.HelperRelaunchCodec
+}
+
 type Service struct {
-	request port.HelperRequest
-	codec   port.HelperProtocolCodec
+	request  port.HelperRequest
+	codec    port.HelperProtocolCodec
+	slot     port.HelperSlotBindingCodec
+	relaunch port.HelperRelaunchCodec
 }
 
 // Bind parses one captured request through the existing input owner. It retains
 // independent optional values and no parser/input aliases. Trusted composition
 // supplies non-panicking codec/parser ports without typed-nil implementations.
-func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, codec port.HelperProtocolCodec) (*Service, error) {
-	if ctx == nil || parser == nil || codec == nil {
+func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, codecs Codecs) (*Service, error) {
+	if ctx == nil || parser == nil || codecs.Protocol == nil {
 		return nil, internal()
 	}
 	if ctx.Err() != nil {
@@ -74,7 +84,7 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, co
 			return nil, internal()
 		}
 	}
-	bound := &Service{request: copyRequest(request), codec: codec}
+	bound := &Service{request: copyRequest(request), codec: codecs.Protocol, slot: codecs.Slot, relaunch: codecs.Relaunch}
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
@@ -111,12 +121,16 @@ func (s *Service) ready(ctx context.Context) error {
 	return nil
 }
 
+type RequestQuery struct{}
+
+type RequestResult struct{ Request port.HelperRequest }
+
 // Request returns a value copy, not native custody or an effect capability.
-func (s *Service) Request(ctx context.Context) (port.HelperRequest, error) {
+func (s *Service) Request(ctx context.Context, _ RequestQuery) (*RequestResult, error) {
 	if err := s.ready(ctx); err != nil {
-		return port.HelperRequest{}, err
+		return nil, err
 	}
-	return copyRequest(s.request), nil
+	return &RequestResult{Request: copyRequest(s.request)}, nil
 }
 
 func correlation(request port.HelperRequest) port.HelperCorrelation {
@@ -124,13 +138,22 @@ func correlation(request port.HelperRequest) port.HelperCorrelation {
 	return port.HelperCorrelation{OperationID: r.OperationID, Action: r.Action, Source: r.Source, Target: r.Target, PID: r.PID, ProcessStart: r.ProcessStart, Predecessor: r.Predecessor, LeaseIdentity: r.LeaseIdentity, RelaunchPresentation: r.RelaunchPresentation}
 }
 
+// BuildHandoffQuery names the frame's phase; only a refusal carries a code.
+type BuildHandoffQuery struct {
+	Phase string
+	Code  *string
+}
+
+type BuildHandoffResult struct{ Frame []byte }
+
 // BuildHandoff prepares values only. The caller must obtain all actual custody,
 // process, journal and readiness evidence before one channel Emit. Building a
 // frame or receiving nil here never claims ACK delivery or grants normal Quit.
-func (s *Service) BuildHandoff(ctx context.Context, phase string, code *string) ([]byte, error) {
+func (s *Service) BuildHandoff(ctx context.Context, query BuildHandoffQuery) (*BuildHandoffResult, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
+	phase, code := query.Phase, query.Code
 	closed := s.request.Predecessor != nil
 	switch phase {
 	case WaitingForExit:
@@ -173,45 +196,52 @@ func (s *Service) BuildHandoff(ctx context.Context, phase string, code *string) 
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
-	return frameBytes, nil
+	return &BuildHandoffResult{Frame: frameBytes}, nil
 }
+
+// ValidateContinuationQuery carries one complete channel frame.
+type ValidateContinuationQuery struct{ Frame []byte }
+
+// ValidateContinuationResult carries nothing: success is the whole validation.
+type ValidateContinuationResult struct{}
 
 // ValidateContinuation compares a complete EOF-sealed channel frame to this
 // immutable request. It is repeatable value validation, not an effect admission
 // or replay permit; the channel and existing journal owner consume the effect.
-func (s *Service) ValidateContinuation(ctx context.Context, input []byte) error {
+func (s *Service) ValidateContinuation(ctx context.Context, query ValidateContinuationQuery) (*ValidateContinuationResult, error) {
 	if err := s.ready(ctx); err != nil {
-		return err
+		return nil, err
 	}
+	input := query.Frame
 	if s.request.Predecessor == nil || s.request.LeaseIdentity == nil {
-		return failure("continue_identity")
+		return nil, failure("continue_identity")
 	}
 	if len(input) > 4096 {
-		return failure("continue_size")
+		return nil, failure("continue_size")
 	}
 	if len(input) < 1 {
-		return failure("continue_invalid")
+		return nil, failure("continue_invalid")
 	}
 	frame, err := s.codec.Continue(append([]byte(nil), input...))
 	if ctx.Err() != nil {
-		return failure("canceled")
+		return nil, failure("canceled")
 	}
 	if err != nil {
 		if err.Error() == "helper_protocol_size" {
-			return failure("continue_size")
+			return nil, failure("continue_size")
 		}
 		if err.Error() == "helper_protocol_input" {
-			return failure("continue_invalid")
+			return nil, failure("continue_invalid")
 		}
-		return internal()
+		return nil, internal()
 	}
 	if frame.Schema != ContinueSchema || !sameCorrelation(correlation(s.request), frame.Correlation) {
-		return failure("continue_identity")
+		return nil, failure("continue_identity")
 	}
 	if ctx.Err() != nil {
-		return failure("canceled")
+		return nil, failure("canceled")
 	}
-	return nil
+	return &ValidateContinuationResult{}, nil
 }
 
 func sameCorrelation(a, b port.HelperCorrelation) bool {
@@ -254,34 +284,49 @@ var _ port.UpdaterProtocols = Binder{}
 // Bind returns the bound request's protocol owner; a typed-nil service is
 // never returned as an owner.
 func (b Binder) Bind(ctx context.Context, input []byte) (port.UpdaterProtocol, error) {
-	s, err := Bind(ctx, input, b.Parser, b.Codec)
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec, Slot: b.Codec, Relaunch: b.Codec})
 	if s == nil {
 		return nil, err
 	}
-	return bound{service: s, codec: b.Codec}, err
+	return bound{service: s}, err
 }
 
-type bound struct {
-	service *Service
-	codec   port.UpdaterCodec
-}
+// bound is port.UpdaterProtocol over one original service.
+type bound struct{ service *Service }
 
 func (b bound) Request(ctx context.Context) (port.HelperRequest, error) {
-	return b.service.Request(ctx)
+	result, err := b.service.Request(ctx, RequestQuery{})
+	if err != nil {
+		return port.HelperRequest{}, err
+	}
+	return result.Request, nil
 }
 
 func (b bound) BuildSlotBinding(ctx context.Context) ([]byte, error) {
-	return b.service.BuildSlotBinding(ctx, b.codec)
+	result, err := b.service.BuildSlotBinding(ctx, BuildSlotBindingQuery{})
+	if err != nil {
+		return nil, err
+	}
+	return result.Bytes, nil
 }
 
 func (b bound) BuildHandoff(ctx context.Context, phase string, code *string) ([]byte, error) {
-	return b.service.BuildHandoff(ctx, phase, code)
+	result, err := b.service.BuildHandoff(ctx, BuildHandoffQuery{Phase: phase, Code: code})
+	if err != nil {
+		return nil, err
+	}
+	return result.Frame, nil
 }
 
 func (b bound) ValidateContinuation(ctx context.Context, input []byte) error {
-	return b.service.ValidateContinuation(ctx, input)
+	_, err := b.service.ValidateContinuation(ctx, ValidateContinuationQuery{Frame: input})
+	return err
 }
 
 func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, self port.HelperSelfIdentity) ([]string, error) {
-	return b.service.BuildRelaunchArguments(ctx, completion, self, b.codec)
+	result, err := b.service.BuildRelaunchArguments(ctx, BuildRelaunchArgumentsQuery{Completion: completion, Helper: self})
+	if err != nil {
+		return nil, err
+	}
+	return result.Arguments, nil
 }

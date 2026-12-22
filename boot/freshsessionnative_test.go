@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -539,5 +541,55 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	}
 	if err := r.Close(); err == nil {
 		t.Fatal("lost claim close reported clean")
+	}
+}
+
+// The guarded routes of a fresh session refuse as soon as Close starts, while
+// the session still holds its claim.
+func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
+	launch, _, _ := recoveryNativeFixture(t)
+	launch.StartupMode = "fresh"
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-closing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := make(chan struct{})
+	release := sync.OnceFunc(func() { close(active) })
+	defer release()
+	owner := stageinfra.Fixture{Active: active}.Owner()
+	r.stageOwner = owner
+	methods, err := r.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() *desktop.Outcome {
+		t.Helper()
+		out, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+		if err != nil || out == nil {
+			t.Fatal(out, err)
+		}
+		return out
+	}
+	if out := status(); out.Status != "ok" {
+		t.Fatal("open session refused its status", out)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- r.Close() }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !stageinfra.FixtureClosing(owner) {
+		if time.Now().After(deadline) {
+			t.Fatal("close did not reach the stage owner")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := r.fresh.Verify(); err != nil {
+		t.Fatal("claim released before the stage owner", err)
+	}
+	if out := status(); out.Status != "unknown" || out.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+		t.Fatal("closing session still served", out)
+	}
+	release()
+	if err := <-closed; err != nil {
+		t.Fatal(err)
 	}
 }

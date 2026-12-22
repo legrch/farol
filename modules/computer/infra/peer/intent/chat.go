@@ -14,7 +14,7 @@ import (
 // Production construction accepts only the concrete published Facade.
 type facade interface {
 	AdmitReadIntent(context.Context, conversation.Binding, string) (*conversation.ReadIntent, error)
-	PromoteReadIntentAuthorized(context.Context, *conversation.ReadIntent, conversation.Input, conversation.SendAuthorization) (*conversation.Handle, error)
+	StageReadIntent(context.Context, *conversation.ReadIntent, conversation.Input, conversation.SendAuthorization) (*conversation.Handle, error)
 	WithdrawReadIntent(context.Context, *conversation.ReadIntent) error
 }
 
