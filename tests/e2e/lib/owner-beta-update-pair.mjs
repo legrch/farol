@@ -269,7 +269,15 @@ const BOOT_ENTRY = "boot/boot.go";
 const LEGACY_BOOT_ENTRY = "boot/application.go";
 const PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
 const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
-// Active code only: a commented-out declaration or registration does not count.
+// activeGo blanks the comments and raw strings of Go source, so what only
+// looks like a declaration or a registration does not count. Quoted literals
+// stay, and a comment marker inside one opens no comment.
+const GO_INERT_OR_QUOTED =
+  /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|`[^`]*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+const activeGo = (source) =>
+  source.replace(GO_INERT_OR_QUOTED, (token) =>
+    token[0] === '"' || token[0] === "'" ? token : " ",
+  );
 const PUBLICATION_DECLARATION =
   /^\s*(?:const )?Name\s*=\s*"publish-installed-slot-binding"/m;
 const PUBLICATION_REGISTRATION = /^\s*slotcommand\.New\(/m;
@@ -363,19 +371,21 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
   ])
     check(binary.includes(Buffer.from(command)), "HELPER_PROTOCOL_UNSUPPORTED");
   const bootEntry = path.join(expected.root, BOOT_ENTRY);
-  const entry = (
-    await readBounded(
-      (await present(bootEntry))
-        ? bootEntry
-        : path.join(expected.root, LEGACY_BOOT_ENTRY),
-      128 * 1024,
-    )
-  ).toString("utf8");
+  const entry = activeGo(
+    (
+      await readBounded(
+        (await present(bootEntry))
+          ? bootEntry
+          : path.join(expected.root, LEGACY_BOOT_ENTRY),
+        128 * 1024,
+      )
+    ).toString("utf8"),
+  );
   const adapter = path.join(expected.root, PUBLICATION_ADAPTER);
   if (await present(adapter)) {
     const source = (await readBounded(adapter, 128 * 1024)).toString("utf8");
     check(
-      PUBLICATION_DECLARATION.test(source) &&
+      PUBLICATION_DECLARATION.test(activeGo(source)) &&
         PUBLICATION_REGISTRATION.test(entry),
       "HELPER_PROTOCOL_UNSUPPORTED",
     );
