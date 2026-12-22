@@ -1904,9 +1904,14 @@ func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
 		_, _ = runtime.settingsStore.Load(ctx)
 	}()
 	defer func() { cancel(); <-done }()
+	started := time.Now()
 	out, err := settingsStoreNext(context.Background(), runtime)
 	if err != nil || out.Status != "ok" {
 		t.Fatal("poll", out, err)
+	}
+	// A poll that expires after its five seconds answers the same as a quiesced one.
+	if waited := time.Since(started); waited > 4*time.Second {
+		t.Fatal("poll expired instead of answering", waited)
 	}
 	return string(out.Data) == "{}"
 }
@@ -2107,6 +2112,18 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	}
 }
 
+// preparedOutcome is the answer of a released prepare, which must not hang.
+func preparedOutcome(t *testing.T, prepared <-chan *desktop.Outcome) *desktop.Outcome {
+	t.Helper()
+	select {
+	case out := <-prepared:
+		return out
+	case <-time.After(10 * time.Second):
+		t.Fatal("the released prepare did not answer")
+		return nil
+	}
+}
+
 // Close takes no part in the retirement gate: it finishes while a prepare is
 // blocked in Settings delivery. Releasing that freeze afterwards, even with a
 // successful read, publishes nothing and starts no second attempt.
@@ -2142,7 +2159,7 @@ func TestNativeRuntimeCloseDuringABlockedSettingsFreezePublishesNothing(t *testi
 		t.Fatal("close waited for the pending prepare")
 	}
 	release()
-	if out := <-prepared; out == nil || out.Status != "unknown" || out.Data != nil {
+	if out := preparedOutcome(t, prepared); out == nil || out.Status != "unknown" || out.Data != nil {
 		t.Fatal("freeze released after close", out)
 	}
 	if !bytes.Equal(journal, chatJournalBytes(t, launch)) {
@@ -2182,12 +2199,9 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 	}
 	closed := make(chan error, 1)
 	go func() { closed <- runtime.Close() }()
-	// The result store closes in the step before the journal.
+	// The result store gives up its claim in the step before the journal.
 	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := runtime.results.Read(context.Background(), store.ResultRead{}); errors.Is(err, result.Unavailable) {
-			break
-		}
+	for !claimUnlocked(t, filepath.Join(launch.Profile.Root, "chat", "chat-results", "chat-results.claim")) {
 		if time.Now().After(deadline) {
 			t.Fatal("close did not reach the journal")
 		}
@@ -2213,7 +2227,7 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("close did not finish")
 	}
-	if out := <-prepared; out == nil || out.Status != "unknown" || out.Data != nil {
+	if out := preparedOutcome(t, prepared); out == nil || out.Status != "unknown" || out.Data != nil {
 		t.Fatal("prepare across close", out)
 	}
 	if bytes.Equal(journal, chatJournalBytes(t, launch)) {
