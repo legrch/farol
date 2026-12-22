@@ -29,10 +29,23 @@ existing full runner; other scopes and their deadlines are unchanged.
 Some deferred integration files mix portable policy with physical host
 requirements. Their portable cases are also NOT RUN in this profile unless a
 mixed-file selector explicitly includes them. The selected build-provenance,
-Computer drain, saved bridge, Task lifecycle and response-schema cases remain
-in Cloud. Do not describe this partial selection as full native coverage or as
-proof that every deferred failure is native. Existing full CI still runs those
-files without these selectors.
+promotion flow and CLI, installed update runtime and response-schema cases
+remain in Cloud. Do not describe this partial selection as full native coverage
+or as proof that every deferred failure is native. Existing full CI still runs
+those files without these selectors.
+
+## Kernel locks on Linux
+
+The product takes its locks with the BSD flags of macOS `open(2)`, through
+`src/pkg/lock/open.ts`. Tests on Linux resolve that one file to
+`src/pkg/lock/linux.ts`, which opens and then locks with `/usr/bin/flock`:
+`vitest.config.ts` does it for tests and `tests/support/linuxlock.mjs` for the
+plain Node processes they start. No option or environment variable selects it,
+and the build refuses an application bundle that contains it. A green Linux run
+is evidence about the logic above the lock, not about the lock macOS ships, so
+the native scope still runs every suite in `nativeLockFiles`, including those
+Cloud also runs. A change to `src/pkg/lock`, the promotion lease, the execution
+fence or the MCP lifetime lock needs that native run.
 
 Required resources differ: Darwin APIs, strict physical ancestor ownership,
 the fixed `/private/tmp` connector route, the release producer's fixed trusted

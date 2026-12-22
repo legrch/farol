@@ -70,6 +70,9 @@ const FORBIDDEN_INTEGRATION_TOKENS = Object.freeze([
   "registerSchemesAsPrivileged",
   "codex-chatgpt-web",
   "synthetic://workspace/status",
+  // The Linux stand-in for the macOS lock (src/pkg/lock/linux.ts) is for
+  // tests and development builds, never for the application.
+  "FAROL_LINUX_LOCK",
 ]);
 
 async function digestFile(file) {

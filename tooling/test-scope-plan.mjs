@@ -6,6 +6,7 @@ import {
   cloudPattern,
   cloudDeferredFiles,
   cloudMixedFiles,
+  nativeLockFiles,
 } from "./cloud-test-prerequisites.mjs";
 import { isColocatedRendererTest, isColocatedTest } from "./test-placement.mjs";
 
@@ -94,6 +95,8 @@ export const integrationUnitFiles = Object.freeze([
   "src/modules/computer/infra/native/verification.test.ts",
   "src/modules/computer/infra/native/snapshot.test.ts",
   "src/modules/computer/infra/repo/consent.test.ts",
+  "src/pkg/lock/linux.test.ts",
+  "src/pkg/lock/open.test.ts",
   "src/modules/release/infra/native/helper.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
@@ -258,10 +261,21 @@ export function planTests(scope, files) {
   if (scope === "native") {
     // Reuse the Cloud inventory, including entire mixed files: their portable
     // cases intentionally overlap so no native case depends on a name filter.
-    cloudSelection([...classified.nodeUnit, ...classified.integration]);
-    const files = [...cloudDeferredFiles, ...cloudMixedFiles].map(
-      (entry) => entry.file,
-    );
+    // The lock suites overlap too: Cloud runs them over a stand-in.
+    const known = [...classified.nodeUnit, ...classified.integration];
+    cloudSelection(known);
+    for (const file of nativeLockFiles) {
+      if (!known.includes(file))
+        throw Error("NATIVE_LOCK_DECLARATION_INVALID:" + file);
+    }
+    const files = [
+      ...new Set([
+        ...[...cloudDeferredFiles, ...cloudMixedFiles].map(
+          (entry) => entry.file,
+        ),
+        ...nativeLockFiles,
+      ]),
+    ];
     for (let start = 0; start < files.length; start += 8) {
       vitest(
         "node-native-" + String(start / 8 + 1),
