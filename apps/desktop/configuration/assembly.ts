@@ -196,7 +196,7 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Deep,
-      "section" | "shellOverlay" | "liveTaskRegistry" | "currentSurfaceLayout"
+      "section" | "shellOverlay" | "promotionFence" | "currentSurfaceLayout"
     > &
     Pick<
       DevProof,
@@ -558,7 +558,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
-      liveTaskRegistry: ports.liveTaskRegistry,
+      promotionFence: ports.promotionFence,
       buildIdentity: ports.buildIdentity,
       statePaths,
       configurationFailure,
@@ -614,7 +614,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
-      liveTaskRegistry: ports.liveTaskRegistry,
+      promotionFence: ports.promotionFence,
       readonlyAccountConfirmations: ports.readonlyAccountConfirmations,
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,

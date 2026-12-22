@@ -6,10 +6,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import {
-  LiveTaskRegistry,
+  createPromotionFence,
   type PromotionLeaseGuard,
-} from "../../src/apps/desktop/live-task-registry";
+} from "../../apps/desktop/host/fence";
 import {
   acquirePromotionLease,
   promotionLeasePath,
@@ -206,7 +207,7 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const root = await userData();
     const persisted: string[] = [];
     const guard = racingLeaseGuard(root, () => stealLease(root));
-    const registry = new LiveTaskRegistry(5, guard);
+    const registry = new LiveTaskRegistry(5, createPromotionFence(guard));
 
     await expect(
       registry.admitDurable(fixtureTask(), async () => {
@@ -228,7 +229,7 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const root = await userData();
     const persisted: string[] = [];
     const guard = racingLeaseGuard(root, null);
-    const registry = new LiveTaskRegistry(5, guard);
+    const registry = new LiveTaskRegistry(5, createPromotionFence(guard));
 
     await expect(
       registry.admitDurable(fixtureTask(), async () => {
@@ -257,7 +258,7 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const persisted: number[] = [];
     const rollbacks: number[] = [];
     const guard = racingLeaseGuard(root, () => stealLease(root));
-    const registry = new LiveTaskRegistry(5, guard);
+    const registry = new LiveTaskRegistry(5, createPromotionFence(guard));
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const outcome = await registry.startAgentDurable(
@@ -281,7 +282,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const root = await userData();
     const persisted: number[] = [];
     const rollbacks: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const outcome = await registry.startAgentDurable(
@@ -304,7 +308,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 a native Agent start while a live promotion already holds the lease refuses before anything is mutated", async () => {
     const root = await userData();
     const persisted: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
     await holdLeaseInAnotherProcess(root);
 
@@ -326,7 +333,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const root = await userData();
     const persisted: number[] = [];
     const rollbacks: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
 
     const outcome = await registry.startAgentDurable(
       "task-missing",
@@ -347,7 +357,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 a native Agent start whose durable write fails for an ordinary reason refuses with TASK_STATE_UNAVAILABLE, rolls back and compensates once", async () => {
     const root = await userData();
     const rollbacks: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const outcome = await registry.startAgentDurable(
@@ -376,7 +389,7 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const publishes: string[] = [];
     const failures: number[] = [];
     const guard = racingLeaseGuard(root, () => stealLease(root));
-    const registry = new LiveTaskRegistry(5, guard);
+    const registry = new LiveTaskRegistry(5, createPromotionFence(guard));
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const proceed = await registry.markRunningDurable(
@@ -403,7 +416,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 control: the same running mark persists and lets the turn proceed when nobody steals the lease", async () => {
     const root = await userData();
     const persisted: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const proceed = await registry.markRunningDurable(
@@ -422,7 +438,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 a later turn's running mark while a live promotion already holds the lease refuses before anything is mutated", async () => {
     const root = await userData();
     const persisted: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
     await holdLeaseInAnotherProcess(root);
 
@@ -442,7 +461,7 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 a task already running takes no lease at all and proceeds", async () => {
     const root = await userData();
     const guard = racingLeaseGuard(root, null);
-    const registry = new LiveTaskRegistry(5, guard);
+    const registry = new LiveTaskRegistry(5, createPromotionFence(guard));
     expect(registry.admit(fixtureTask({ lifecycle: "running" })).status).toBe(
       "admitted",
     );
@@ -462,7 +481,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
   it("S35-TA-1 a running mark whose durable write fails for an ordinary reason surfaces the failure and still lets the turn proceed", async () => {
     const root = await userData();
     const failures: number[] = [];
-    const registry = new LiveTaskRegistry(5, racingLeaseGuard(root, null));
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence(racingLeaseGuard(root, null)),
+    );
     expect(registry.admit(fixtureTask()).status).toBe("admitted");
 
     const proceed = await registry.markRunningDurable(
@@ -500,9 +522,9 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const journal = journalFor(root);
     const operationId = randomUUID();
     const guard = racingLeaseGuard(root, () => stealLease(root));
-    const registry = new LiveTaskRegistry(5, guard);
+    const fence = createPromotionFence(guard);
 
-    const refusal = await journalUnderPromotionLease(registry, () =>
+    const refusal = await journalUnderPromotionLease(fence, () =>
       journal.prepare({ operationId, kind: "readonly" }),
     ).then(
       () => null,
@@ -526,10 +548,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const journal = journalFor(root);
     const operationId = randomUUID();
     const guard = racingLeaseGuard(root, null);
-    const registry = new LiveTaskRegistry(5, guard);
+    const fence = createPromotionFence(guard);
 
     await expect(
-      journalUnderPromotionLease(registry, () =>
+      journalUnderPromotionLease(fence, () =>
         journal.prepare({ operationId, kind: "readonly" }),
       ),
     ).resolves.toBeUndefined();
@@ -556,9 +578,9 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     // one, which `main.ts` makes immediately before submission.
     await journal.prepare({ operationId, kind: "readonly" });
     const guard = racingLeaseGuard(root, () => stealLease(root));
-    const registry = new LiveTaskRegistry(5, guard);
+    const fence = createPromotionFence(guard);
 
-    const refusal = await journalUnderPromotionLease(registry, () =>
+    const refusal = await journalUnderPromotionLease(fence, () =>
       journal.markDispatchIntent(operationId),
     ).then(
       () => null,
@@ -582,10 +604,10 @@ describe("promotion lease: every durable write is fenced, not only the entry", (
     const operationId = randomUUID();
     await journal.prepare({ operationId, kind: "readonly" });
     const guard = racingLeaseGuard(root, null);
-    const registry = new LiveTaskRegistry(5, guard);
+    const fence = createPromotionFence(guard);
 
     await expect(
-      journalUnderPromotionLease(registry, () =>
+      journalUnderPromotionLease(fence, () =>
         journal.markDispatchIntent(operationId),
       ),
     ).resolves.toBeUndefined();

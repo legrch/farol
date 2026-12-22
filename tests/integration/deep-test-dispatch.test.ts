@@ -359,7 +359,7 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
         configuration: () => ({ snapshot: () => snapshot }) as never,
         verifyStagedChatGptAttachments: async () => {},
         chatGptTaskJournal: () => journal as never,
-        liveTaskRegistry: {
+        promotionFence: {
           withPromotionLease: async (
             work: (fence: () => Promise<void>) => Promise<unknown>,
           ) => ({

@@ -506,7 +506,7 @@ function scene(options: { legacy?: boolean } = {}) {
     ReadConversationClient:
       FakeClient as unknown as typeof ReadConversationClient,
     // <task-ports>
-    liveTaskRegistry: {
+    promotionFence: {
       withPromotionLease: (async (
         work: (fence: () => Promise<void>) => Promise<unknown>,
       ) => {

@@ -92,7 +92,7 @@ export function composeConfiguration(
     nativeWorkspace: done.nativeWorkspace,
     chatGptWorkspace: chatGptWorkspace(done.nativeWorkspace),
     verificationWorkspaceAction: done.verificationWorkspaceAction,
-    liveTaskRegistry: done.liveTaskRegistry,
+    promotionFence: done.promotionFence,
     liveTaskRoutes: done.liveTaskRoutes,
     streamControllers: cells.views.streamControllers,
     pendingComputer: cells.views.pendingComputer,

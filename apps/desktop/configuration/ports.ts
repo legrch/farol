@@ -5,7 +5,7 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type { PromotionLeaseRegistry } from "../../../src/apps/desktop/chatgpt-journal-lease";
+import type { PromotionFence } from "../host/fence";
 import type {
   PrivateChatGptConversationStore,
   ChatGptConversationRecord,
@@ -177,7 +177,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   >;
   chatGptSignInBlocked: Pick<ChatGptSignInBlockLedger, "beginAttempt">;
   liveTaskRoutes: ReadonlyMap<string, ChatGptRoute>;
-  liveTaskRegistry: PromotionLeaseRegistry;
+  promotionFence: PromotionFence;
   readonlyAccountConfirmations: WeakMap<
     PendingChatGptReadonlyTask,
     ReadAccountConfirmation

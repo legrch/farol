@@ -56,7 +56,7 @@ export type ReadonlyPorts = Pick<
   | "setRecoverableChatGptObservationPersisted"
   | "chatGptTaskJournal"
   | "desktopAdmission"
-  | "liveTaskRegistry"
+  | "promotionFence"
   | "readonlyAccountConfirmations"
   | "buildIdentity"
   | "activeDesktopIdentity"
@@ -94,7 +94,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     setRecoverableChatGptObservationPersisted,
     chatGptTaskJournal,
     desktopAdmission,
-    liveTaskRegistry,
+    promotionFence,
     readonlyAccountConfirmations,
     buildIdentity,
     activeDesktopIdentity,
@@ -264,7 +264,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             }
             try {
               const journal = chatGptTaskJournal()!;
-              await journalUnderPromotionLease(liveTaskRegistry, () =>
+              await journalUnderPromotionLease(promotionFence, () =>
                 journal.prepare({
                   operationId,
                   kind: "readonly",
@@ -507,7 +507,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           }
           try {
             const journal = chatGptTaskJournal()!;
-            await journalUnderPromotionLease(liveTaskRegistry, () =>
+            await journalUnderPromotionLease(promotionFence, () =>
               journal.markDispatchIntent(pending.operationId),
             );
           } catch (error) {

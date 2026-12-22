@@ -12,6 +12,7 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
+import { createPromotionFence } from "../host/fence";
 import { admissionLease } from "../host/lease";
 import type { agentCells, taskCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
@@ -108,14 +109,14 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
 
   // S35-03/2: takes the SAME cross-process lease a promotion holds from
   // before its drain check through placement, for the whole durable admission
-  // — not merely a synchronous check of it (see `live-task-registry.ts`'s
-  // `PromotionLeaseGuard`). An unsafe or unreadable lease state refuses
-  // admission rather than surfacing the lease error as an unrelated crash;
-  // `verify` fences the durable write against a lease file replaced by hand.
-  const liveTaskRegistry = new LiveTaskRegistry(
-    5,
+  // — not merely a synchronous check of it (see `host/fence.ts`). An unsafe or
+  // unreadable lease state refuses admission rather than surfacing the lease
+  // error as an unrelated crash; `verify` fences the durable write against a
+  // lease file replaced by hand. The ChatGPT journals write under the same one.
+  const promotionFence = createPromotionFence(
     admissionLease(ports.userData, buildIdentity.buildId),
   );
+  const liveTaskRegistry = new LiveTaskRegistry(5, promotionFence);
   // A rollback restores the tasks as a new state: publish it wherever it runs.
   liveTaskRegistry.onRollback(() => publishTasksState());
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
@@ -361,6 +362,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   });
 
   return {
+    promotionFence,
     liveTaskRegistry,
     liveTaskRoutes,
     managedChatGptRoutes,

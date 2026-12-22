@@ -1,4 +1,4 @@
-import type { LiveTaskRegistry } from "./live-task-registry";
+import type { PromotionFence } from "../../../apps/desktop/host/fence";
 
 // S35-03: a ChatGPT one-shot task's journal writes (`prepare`,
 // `markDispatchIntent`) are exactly the obligations a promotion's drain check
@@ -12,14 +12,6 @@ import type { LiveTaskRegistry } from "./live-task-registry";
 // proves only that the replica is fenced.
 
 /**
- * The one capability this wrapper needs from the live task registry: the
- * cross-process promotion lease, with the fence every durable write takes.
- */
-export type PromotionLeaseRegistry = Readonly<{
-  withPromotionLease: LiveTaskRegistry["withPromotionLease"];
-}>;
-
-/**
  * A lease held by a live promotion, refusing this journal write. `main.ts`
  * renders it as `CHATGPT_TASK_PROMOTION_PENDING`; every other failure from
  * the journal keeps its own `CHATGPT_TASK_JOURNAL_FAILED`.
@@ -31,10 +23,10 @@ export class PromotionPendingRefusal extends Error {
 }
 
 export async function journalUnderPromotionLease<T>(
-  registry: PromotionLeaseRegistry,
+  promotion: PromotionFence,
   work: () => Promise<T>,
 ): Promise<T> {
-  const outcome = await registry.withPromotionLease(async (fence) => {
+  const outcome = await promotion.withPromotionLease(async (fence) => {
     // S35-H1-1: `work` IS the journal write, so the fence immediately
     // before it is the fence immediately before the durable write.
     await fence();

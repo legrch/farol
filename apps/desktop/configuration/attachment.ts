@@ -39,7 +39,7 @@ export type AttachmentPorts = Pick<
   | "attachmentStagingReady"
   | "setAttachmentStagingReady"
   | "desktopAdmission"
-  | "liveTaskRegistry"
+  | "promotionFence"
   | "buildIdentity"
   | "activeDesktopIdentity"
   | "statePaths"
@@ -69,7 +69,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
     attachmentStagingReady,
     setAttachmentStagingReady,
     desktopAdmission,
-    liveTaskRegistry,
+    promotionFence,
     buildIdentity,
     activeDesktopIdentity,
     statePaths,
@@ -174,7 +174,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         }
         try {
           const journal = chatGptTaskJournal()!;
-          await journalUnderPromotionLease(liveTaskRegistry, () =>
+          await journalUnderPromotionLease(promotionFence, () =>
             journal.prepare({
               operationId,
               kind: "attachment",
@@ -278,7 +278,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           }
           try {
             const journal = chatGptTaskJournal()!;
-            await journalUnderPromotionLease(liveTaskRegistry, () =>
+            await journalUnderPromotionLease(promotionFence, () =>
               journal.markDispatchIntent(pending.operationId),
             );
           } catch (error) {

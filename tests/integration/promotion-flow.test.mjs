@@ -16,6 +16,7 @@ import {
 } from "../../tooling/promotion-obligations.mjs";
 import { assertPromotionDestination } from "../../tooling/promotion-destination.mjs";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry.ts";
+import { createPromotionFence } from "../../apps/desktop/host/fence.ts";
 
 const roleChildScript = fileURLToPath(
   new URL("./fixtures/promotion-role-child.mjs", import.meta.url),
@@ -201,17 +202,20 @@ describe("promotion flow: lease held from the drain check through placement", ()
   it("S35-03/2 the registry's own admission wiring refuses while a live promotion holds the lease, and admits again once it is released", async () => {
     const homeRoot = await home();
     const userData = userDataOf(homeRoot);
-    const registry = new LiveTaskRegistry(5, {
-      acquireForAdmission: async () => {
-        const handle = await acquirePromotionLease(
-          userData,
-          "app-gen",
-          "admission",
-        );
-        if (!handle) return null;
-        return { release: () => releasePromotionLease(handle) };
-      },
-    });
+    const registry = new LiveTaskRegistry(
+      5,
+      createPromotionFence({
+        acquireForAdmission: async () => {
+          const handle = await acquirePromotionLease(
+            userData,
+            "app-gen",
+            "admission",
+          );
+          if (!handle) return null;
+          return { release: () => releasePromotionLease(handle) };
+        },
+      }),
+    );
     await expect(
       registry.admitDurable(fixtureTask(), async () => {}),
     ).resolves.toMatchObject({ status: "admitted" });

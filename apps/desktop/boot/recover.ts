@@ -68,7 +68,7 @@ export async function recoverChat(
   proceed();
   const deepTests = await recoverDeepTests(() =>
     recoverDeepTestAttempts(statePaths().state, (work) =>
-      journalUnderPromotionLease(done.liveTaskRegistry, work),
+      journalUnderPromotionLease(done.promotionFence, work),
     ),
   );
   publishDeepTests(deepTests, {
