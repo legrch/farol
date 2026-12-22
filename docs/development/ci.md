@@ -173,6 +173,30 @@ job names differ from every pull request check, and a green run does not replace
 any check of the pull request, which tests the candidate again. It reads the
 repository only and uses no secrets.
 
+## Linux checks in cloud shards
+
+Full suites do not need a developer Mac. Check in this order:
+
+1. On the Mac, the changed package or test file only.
+2. In the cloud, the full Linux suites of a pushed commit: `task ci:cloud` split
+   over four machines.
+3. In GitHub, the pull request checks, whose `required` job is the merge gate.
+4. On a Mac, only what needs one: native, package, installed and live checks.
+
+The cloud run is development feedback, **not a merge check**. It replaces no job
+of the pull request checks.
+
+```
+node tooling/cloud-verdict.mjs payloads --sha <40-hex> --ref <branch>
+node tooling/cloud-verdict.mjs join --sha <40-hex> <verdict files>
+```
+
+The first command prints one fire text per shard for the stored task in
+[`.agents/environment/routines/ci-shard.md`](../../.agents/environment/routines/ci-shard.md);
+the second joins the four verdicts. How the container is prepared and which
+files come from `main` is in
+[`.agents/environment/README.md`](../../.agents/environment/README.md).
+
 ## Tagged release flow
 
 `.github/workflows/release.yml` accepts `v*` tag pushes and explicit
