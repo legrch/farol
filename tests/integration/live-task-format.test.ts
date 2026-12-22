@@ -23,6 +23,13 @@ type Verdict = Readonly<{
   obligations: Readonly<{ owes: string[] }> | Readonly<{ refused: string }>;
   restore?: "refused";
 }>;
+// What a run found. The canonical file stays in bytes: decoding it would turn
+// bytes that are not UTF-8 into U+FFFD and match them against the expectation.
+type Found = Readonly<{
+  store: Readonly<{ canonical: Buffer }> | Readonly<{ refused: string }>;
+  obligations: Verdict["obligations"];
+  restore?: "refused";
+}>;
 type Case = Verdict &
   Readonly<{
     name: string;
@@ -101,7 +108,7 @@ function input(value: Case): Buffer {
     : Buffer.concat([Buffer.alloc(value.padTo - bytes.length, " "), bytes]);
 }
 
-async function read(value: Case): Promise<Verdict> {
+async function read(value: Case): Promise<Found> {
   const { userData, root, file } = await profile();
   const bytes = input(value);
   await fs.writeFile(file, bytes, { mode: 0o600 });
@@ -122,7 +129,7 @@ async function read(value: Case): Promise<Verdict> {
   }
   const at = Date.parse(loaded.updatedAt);
   await new PrivateLiveTaskStore({ root }, { now: () => at }).save(loaded);
-  const store = { canonical: await fs.readFile(file, "utf8") };
+  const store = { canonical: await fs.readFile(file) };
 
   await fs.writeFile(file, bytes, { mode: 0o600 });
   const app = persistence(root);
@@ -146,7 +153,10 @@ describe("live-tasks.json corpus", () => {
     async (_name, value) => {
       const { store, obligations, restore } = value;
       expect(await read(value)).toEqual({
-        store,
+        store:
+          "canonical" in store
+            ? { canonical: Buffer.from(store.canonical, "utf8") }
+            : store,
         obligations,
         ...(restore === undefined ? {} : { restore }),
       });
@@ -223,18 +233,18 @@ async function written(revision: number, entries: Entry[]) {
   }
   for (const { task, url } of entries) app.urls.set(task.taskId, url);
   await app.subject.persist();
-  return fs.readFile(file, "utf8");
+  return fs.readFile(file);
 }
 
-function golden(name: string): string {
+function golden(name: string): Buffer {
   const value = corpus.cases.find((each) => each.name === `golden-${name}`)!;
   expect(value.store).toEqual({ canonical: value.text });
-  return value.text!;
+  return Buffer.from(value.text!, "utf8");
 }
 
 describe("the bytes the store writes", () => {
   it("writes the empty registry", async () => {
-    expect(await written(0, [])).toBe(golden("empty"));
+    expect(await written(0, [])).toEqual(golden("empty"));
   });
 
   it("writes every field, in schema order, without the runtime mark", async () => {
@@ -274,7 +284,7 @@ describe("the bytes the store writes", () => {
       }),
       context: context({ source: "canonical_history" }),
     });
-    expect(await written(42, [pinned, unknown])).toBe(golden("full"));
+    expect(await written(42, [pinned, unknown])).toEqual(golden("full"));
   });
 
   it("writes a null agent and context as null and omits absent ones", async () => {
@@ -282,9 +292,10 @@ describe("the bytes the store writes", () => {
       entry({ agent: null, context: null }),
       entry(second),
     ]);
-    expect(bytes).toBe(golden("optional"));
-    expect(bytes.match(/"agent": null/gu)).toHaveLength(1);
-    expect(bytes.match(/"context": null/gu)).toHaveLength(1);
+    expect(bytes).toEqual(golden("optional"));
+    const text = bytes.toString("utf8");
+    expect(text.match(/"agent": null/gu)).toHaveLength(1);
+    expect(text.match(/"context": null/gu)).toHaveLength(1);
   });
 
   it("escapes only what JSON.stringify escapes", async () => {
@@ -300,10 +311,12 @@ describe("the bytes the store writes", () => {
         "https://chatgpt.com/c/<a>&b=\u00e9\u2028\ud83d\ude00#'\"",
       ),
     ]);
-    expect(bytes).toBe(golden("escapes"));
+    expect(bytes).toEqual(golden("escapes"));
     // HTML characters and the line separators stay raw; only a lone
     // surrogate and the C0 controls are escaped.
-    expect(bytes).toContain('"taskId": "<&>\u2028\u2029\\ud800"');
+    expect(bytes.toString("utf8")).toContain(
+      '"taskId": "<&>\u2028\u2029\\ud800"',
+    );
   });
 
   it("writes the longest legal values, counted in code points", async () => {
@@ -331,7 +344,7 @@ describe("the bytes the store writes", () => {
         "https://chatgpt.com/c/" + emoji(2048 - 22),
       ),
     ]);
-    expect(bytes).toBe(golden("longest"));
+    expect(bytes).toEqual(golden("longest"));
   });
 
   it("keeps the largest legal record under the read bound it never checks on write", async () => {
@@ -368,7 +381,7 @@ describe("the bytes the store writes", () => {
       ),
     );
     const bytes = await written(Number.MAX_SAFE_INTEGER, entries);
-    expect(Buffer.byteLength(bytes)).toBeGreaterThan(90_000);
-    expect(Buffer.byteLength(bytes)).toBeLessThan(MAX_LIVE_TASK_BYTES);
+    expect(bytes.length).toBeGreaterThan(90_000);
+    expect(bytes.length).toBeLessThan(MAX_LIVE_TASK_BYTES);
   });
 });

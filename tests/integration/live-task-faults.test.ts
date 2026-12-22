@@ -5,20 +5,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
+import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
 import { createTaskPersist } from "../../apps/desktop/task/persist";
 import { PrivateLiveTaskStore } from "../../apps/desktop/task/store";
+import { productAgentAssignmentBinding } from "../../apps/desktop/task/summary";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { createTurnLifecycle } from "../../apps/desktop/task/turns";
 import { activationObligations } from "../../apps/desktop/update/obligations";
 import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
+import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
 // Every change of the live tasks against a failure of its one durable write,
 // at three points: before the rename, at it and after it. Each row states
 // what the process holds, what the disk holds and what an update would be told.
-// The registry, persistence, store, surface, commands, turn and close
-// lifecycles and the obligations reader are the production ones; only the
-// window, the route and the failing filesystem call are scripted.
+// The registry, persistence, both stores (live tasks and Agent inputs),
+// surface, commands, turn and close lifecycles and the obligations reader are
+// the production ones; only the window, the route, the owner's settings, the
+// Agent run itself and the failing filesystem call are scripted.
 //
 // KNOWN DEFECT, pinned and not to be kept: after the rename the new state is
 // on disk, yet the command is answered as not saved and memory is rolled back,
@@ -61,6 +65,107 @@ function task(
   };
 }
 
+const workspaceId = "00000000-0000-4000-8000-000000000001";
+const buildId = "5".repeat(64);
+
+// The owner's settings under which `task.start-agent` admits a native Agent:
+// host, live check and Agent check all of this build, over one verified
+// workspace.
+function agentSettings() {
+  const executableSha256 = "1".repeat(64);
+  const schemaSha256 = "3".repeat(64);
+  const host = { executableSha256, schemaSha256, verifiedAt: stamp };
+  const step = {
+    visited: false,
+    skipped: false,
+    configured: false,
+    reachable: "unknown",
+    verified: null,
+    needsAction: null,
+    unavailable: null,
+    outcomeUnknown: false,
+  };
+  return ProductSettingsSchema.parse({
+    schema: 1,
+    revision: 1,
+    general: {
+      openAtLaunch: "browser",
+      sidebarDefault: "full",
+      activityDetail: "summary",
+    },
+    computer: {
+      computerId: "00000000-0000-4000-8000-000000000010",
+      generation: 7,
+      name: "This Mac",
+      workspaces: [
+        {
+          workspaceId,
+          root: "/workspace/approved",
+          label: "Primary",
+          access: "read",
+          excludedPaths: [],
+        },
+      ],
+    },
+    nativeHosts: {
+      generation: 1,
+      codex: {
+        ...host,
+        executablePath: "/usr/local/bin/codex",
+        version: "1.0.0",
+        protocol: "codex-app-server/v2",
+        liveVerification: {
+          ...host,
+          model: "gpt-6-astra",
+          buildId,
+          dynamicTool: "farol_ping",
+        },
+        agentVerification: {
+          ...host,
+          model: "gpt-6-astra",
+          buildId,
+          workspaceId,
+          computerGeneration: 7,
+          transport: "codex-native-agent/spawn-prompt-sha256-v1",
+          authorityRole: "agent",
+          hostRole: null,
+          delegationDigest: "7".repeat(64),
+          parentThreadSha256: "8".repeat(64),
+          childThreadSha256: "9".repeat(64),
+          boundedRunning: true,
+          modelTurnsSubmitted: 1,
+          fallbackAllowed: false,
+          descendantCount: 0,
+          resultRefProtocol: "codex-app-server",
+          resultRetention: "durable",
+          parentDelivery: "acknowledged",
+          workspaceEnforcement: "verified",
+        },
+      },
+    },
+    setup: {
+      journey: { currentStep: "verify", dismissed: false },
+      chatgpt: step,
+      computer: {
+        ...step,
+        reachable: "reachable",
+        verified: {
+          profile: "farol",
+          configRevision: 7,
+          workspaceId,
+          runtimeGeneration: "next-1",
+          buildId,
+          protocol: "next-1",
+          verifiedAt: stamp,
+        },
+      },
+      connect: step,
+      hosts: step,
+      verify: step,
+    },
+  });
+}
+
 async function build(seed: ProductTask[]) {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), "farol-faults-"));
   roots.push(userData);
@@ -84,6 +189,10 @@ async function build(seed: ProductTask[]) {
     })),
   });
 
+  const inputs = new PrivateProductAgentStore({
+    root: path.join(userData, "farol-state", "agent-inputs"),
+  });
+  const executeProductAgent = vi.fn();
   const registry = new LiveTaskRegistry(5);
   const state = {
     store: null as PrivateLiveTaskStore | null,
@@ -178,6 +287,17 @@ async function build(seed: ProductTask[]) {
       state.store = value;
     },
     persistedProductAgentExpiry: () => null,
+    productAgentEnabled: true,
+    activeProductAgentSession: () => null,
+    pendingProductAgentTaskId: () => null,
+    configuration: () => ({
+      snapshot: () => ({ status: "ready", settings: agentSettings() }),
+    }),
+    productAgentStore: () => inputs,
+    productAgentAssignmentBinding,
+    executeProductAgent,
+    buildId,
+    now: () => Date.parse(stamp),
     chatGptRoute: () => ({}),
     routeBTaskLifecycle: close,
     turnLifecycle: turns,
@@ -199,12 +319,19 @@ async function build(seed: ProductTask[]) {
     surface,
     persist,
     commands,
-    // The next write fails at this point. `rename` and the `chmod` that
-    // follows it are the filesystem calls themselves.
+    inputs,
+    executeProductAgent,
+    // The next write of the live tasks fails at this point. `rename` and the
+    // `chmod` that follows it are the filesystem calls themselves, failing
+    // for that one file only: the Agent input store writes through them too.
     fail(point: Point) {
       fault = point;
       if (point === "at the rename") {
-        vi.spyOn(fs, "rename").mockRejectedValueOnce(new Error("EIO"));
+        const rename = fs.rename;
+        vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+          if (to === file) throw new Error("EIO");
+          return rename(from, to);
+        });
       }
       if (point === "after the rename") {
         const chmod = fs.chmod;
@@ -223,6 +350,15 @@ async function build(seed: ProductTask[]) {
         tasks: ProductTask[];
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
+    },
+    async diskAgents() {
+      const record = JSON.parse(await fs.readFile(file, "utf8")) as {
+        tasks: ProductTask[];
+      };
+      return record.tasks.map((value) => [
+        value.taskId,
+        value.agent?.phase ?? null,
+      ]);
     },
     async owes() {
       const report = await activationObligations(userData);
@@ -275,6 +411,40 @@ describe.each(points)("a durable write that fails %s", (point) => {
       landed(point) ? [["thread", "running"]] : [],
     );
     expect(await h.owes()).toEqual(landed(point) ? ["TASK_RUNNING:1"] : []);
+  });
+
+  it("native Agent start: refused, its mark and input taken back", async () => {
+    const h = await started([task("a")]);
+    const save = vi.spyOn(h.inputs, "save");
+    const remove = vi.spyOn(h.inputs, "remove");
+    h.fail(point);
+
+    const result = await h.commands.run({
+      kind: "task.start-agent",
+      taskId: "a",
+      workspaceId,
+      objective: "Find the marker.",
+      scope: { mode: "workspace", excludedPaths: [] },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(h.executeProductAgent).not.toHaveBeenCalled();
+    expect(h.memory()).toEqual([["a", "idle"]]);
+    expect(h.registry.get("a")?.agent).toBeUndefined();
+    // The input was saved before the mark's write and is removed after it.
+    expect(save).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledExactlyOnceWith("a");
+    await expect(h.inputs.load("a")).resolves.toBeNull();
+    // Defect: the refused Agent stays running on disk, its input gone, and
+    // blocks an update; memory shows no Agent until the next start.
+    expect(await h.diskAgents()).toEqual([
+      ["a", landed(point) ? "running" : null],
+    ]);
+    expect(await h.disk()).toEqual([["a", "idle"]]);
+    expect(await h.owes()).toEqual(landed(point) ? ["AGENT_RUNNING:1"] : []);
   });
 
   it("begin: the turn proceeds and the task shows an unknown outcome", async () => {

@@ -147,8 +147,8 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner}
-	runtime.composeRetirement(nil, handoff.Binding{})
+	runtime := &nativeRuntime{owners: owners{ingress: p.ingress, settingsDelivery: owner}}
+	runtime.retirement = (&chatArea{freeze: runtime.freezeForRetirement, release: runtime.closeCodexRead}).retirement()
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)
@@ -236,10 +236,10 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 // malformed request or one without an operation identity claims nothing.
 func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
 	freezes := 0
-	runtime := &NativeRuntime{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (repo.CleanRetirement, error) {
+	runtime := &nativeRuntime{owners: owners{retirement: chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Freeze: func(context.Context) (repo.CleanRetirement, error) {
 		freezes++
 		return nil, errors.New("controlled unfrozen owner")
-	}})}
+	}})}}
 	methods := runtime.retirementMethods()
 	if len(methods) != 2 {
 		t.Fatal("retirement routes", len(methods))
@@ -277,8 +277,8 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
-	runtime := &NativeRuntime{fresh: &fresh.Session{}, historicalProcessUnknown: true}
-	runtime.composeSession()
+	runtime := &nativeRuntime{owners: owners{fresh: &fresh.Session{}, historicalProcessUnknown: true}}
+	runtime.session = (&chatArea{owned: &runtime.owners, drain: runtime.drainSession}).session()
 	methods := runtime.freshSessionMethods()
 	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]
 	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
@@ -351,7 +351,7 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.composeRetirement(service, nativeReadBinding(f))
+	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
 	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("lost publication", out)
@@ -447,8 +447,8 @@ func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &NativeRuntime{ingress: p.ingress, settingsDelivery: owner, handoffRepo: &handoffrepo.Repository{}}
-	runtime.composeRetirement(nil, handoff.Binding{})
+	runtime := &nativeRuntime{owners: owners{ingress: p.ingress, settingsDelivery: owner, handoffRepo: &handoffrepo.Repository{}}}
+	runtime.retirement = (&chatArea{freeze: runtime.freezeForRetirement, release: runtime.closeCodexRead}).retirement()
 	body, err := json.Marshal(wire.CoreRetirementPrepare{HandoffId: "original-handoff"})
 	if err != nil {
 		t.Fatal(err)

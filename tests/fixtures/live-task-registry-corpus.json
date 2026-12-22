@@ -1,5 +1,5 @@
 {
-  "comment": "live-tasks.json as the TypeScript readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (apps/desktop/task/store.ts): `canonical` is the exact file the store writes back with the same revision, tasks and updatedAt, or `refused` with its error. `obligations` (legacy-activation-obligations.ts): `owes` or `refused` with the reason. `restore: refused` marks a record both read but the running app cannot restore.",
+  "comment": "live-tasks.json as the TypeScript readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (apps/desktop/task/store.ts): `canonical` is the exact file the store writes back with the same revision, tasks and updatedAt, or `refused` with its error. `obligations` (apps/desktop/update/obligations.ts, activationObligations): `owes` or `refused` with the reason. `restore: refused` marks a record both read but the running app cannot restore.",
   "cases": [
     {
       "name": "golden-empty",

@@ -14,7 +14,7 @@ import (
 
 // This shares the native fixture's exact connector and disposable workspace.
 // It exercises the real process owner, Seatbelt and watchdog without a provider.
-func checkNativeSelfTestShell(t *testing.T, r *NativeRuntime, generation int) {
+func checkNativeSelfTestShell(t *testing.T, r *nativeRuntime, generation int) {
 	t.Helper()
 	const workspace = "00000000-0000-4000-8000-000000000004"
 	ctx := context.Background()

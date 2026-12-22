@@ -42,7 +42,7 @@ func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer
 		cancel()
 		t.Fatal(err)
 	}
-	runtime := &NativeRuntime{conversations: f.ingress, ingress: computer, browser: browser, chatComputer: relay}
+	runtime := &nativeRuntime{owners: owners{conversations: f.ingress, ingress: computer, browser: browser, chatComputer: relay}}
 	methods, err := runtime.Methods()
 	if err != nil {
 		cancel()

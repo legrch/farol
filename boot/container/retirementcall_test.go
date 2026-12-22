@@ -24,7 +24,7 @@ func handoffRoots(launch NativeLaunch, chat profile.Root) handoffrepo.Roots {
 
 // Shared wire invocation for CPU and native retirement tests. Native fixtures
 // retain their Darwin build constraints and explicit native-lane admission.
-func retirementCall(t *testing.T, runtime *NativeRuntime, name string, body any) *desktop.Outcome {
+func retirementCall(t *testing.T, runtime *nativeRuntime, name string, body any) *desktop.Outcome {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {

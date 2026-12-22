@@ -52,7 +52,7 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 }
 
 // viewConnector is that view of the connector a runtime composed.
-func viewConnector(r *NativeRuntime) *computerConnector {
+func viewConnector(r *nativeRuntime) *computerConnector {
 	return &computerConnector{Connector: r.connector, root: r.ingress}
 }
 
@@ -746,7 +746,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.guard.mu.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &NativeRuntime{ingress: s.root, connector: s.Connector}
+	runtime := &nativeRuntime{owners: owners{ingress: s.root, connector: s.Connector}}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing

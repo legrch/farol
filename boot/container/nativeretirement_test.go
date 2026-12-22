@@ -5,6 +5,7 @@ package container
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,6 +40,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
@@ -49,6 +51,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -76,17 +81,17 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.
-func retirementFixture(t *testing.T) (NativeLaunch, *NativeRuntime) {
+func retirementFixture(t *testing.T) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixture(t, false)
 }
-func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixtureAt(t, mutations, false)
 }
-func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, desktopName ...string) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixtureOwnerAt(t, mutations, desktopLayout, "owner", false, desktopName...)
 }
 
-func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
@@ -163,7 +168,7 @@ func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool
 	})
 	return launch, runtime
 }
-func preparedTerminal(t *testing.T, runtime *NativeRuntime) wire.CoreTerminalObservation {
+func preparedTerminal(t *testing.T, runtime *nativeRuntime) wire.CoreTerminalObservation {
 	t.Helper()
 	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "ok" {
@@ -1009,7 +1014,6 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	if err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
 	open := func(t *testing.T, launch NativeLaunch, mode, generation string, drained bool) (bool, bool, error) {
 		t.Helper()
 		qualified, err := profile.Qualify(launch.Profile)
@@ -1022,9 +1026,10 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
-		state := &NativeRuntime{buildID: BuildID}
+		state := &nativeRuntime{}
 		launch.StoreMode = mode
-		err = state.composeHandoff(context.Background(), launch, generation, chat, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
+		stores := &storageArea{buildID: BuildID, generation: generation, launch: launch, chat: chat, owned: &state.owners}
+		err = stores.openHandoff(context.Background(), &chatArea{freeze: state.freezeForRetirement, release: state.closeCodexRead})
 		opened := state.journal != nil
 		if opened {
 			if err := state.journal.Close(); err != nil {
@@ -1246,7 +1251,7 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				launch.StartupMode, launch.StoreMode = "fresh", "open"
 			}
 			before := openDescriptors()
-			var runtime *NativeRuntime
+			var runtime *nativeRuntime
 			if route.fresh {
 				composed, err := NewNativeRuntime(context.Background(), launch, "generation-fresh", BuildID)
 				if err != nil {
@@ -1559,7 +1564,7 @@ func startTraceSeed(t *testing.T) NativeLaunch {
 // requireOwnedRoutes requires the two routes with no other sign of their
 // wiring to reach the owner the start composed: without one, each refuses
 // every request as an unavailable store.
-func requireOwnedRoutes(t *testing.T, runtime *NativeRuntime) {
+func requireOwnedRoutes(t *testing.T, runtime *nativeRuntime) {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -1749,6 +1754,168 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 	}
 }
 
+// The last steps of a start open no file, so a failed start is read from the
+// owners it had recorded. The Settings step rechecks the profile roots before
+// it connects the ingress, history runs before the Codex read, and both run
+// before a fresh session rechecks its claim.
+func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
+	seed := startTraceSeed(t)
+	damageRoots := func(t *testing.T, launch NativeLaunch) {
+		if err := os.Chmod(filepath.Join(launch.Profile.Root, "task"), 0750); err != nil {
+			t.Error(err)
+		}
+	}
+	loseClaim := func(t *testing.T, launch NativeLaunch) {
+		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+		if err := os.Rename(claim, claim+".retained"); err != nil {
+			t.Error(err)
+		}
+	}
+	type recorded struct{ delivery, connected, history, read bool }
+	for name, row := range map[string]struct {
+		settings, fresh bool
+		at, want        string
+		damage          func(*testing.T, NativeLaunch)
+		recorded        recorded
+	}{
+		"settings-recheck":            {settings: true, at: "staging baseline", damage: damageRoots, want: "PROFILE_ROOT_REFUSED", recorded: recorded{delivery: true}},
+		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
+		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			launch.SettingsMutations = row.settings
+			launch.CodexRead = &NativeCodexReadSelection{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
+			if row.fresh {
+				launch.StartupMode = "fresh"
+			}
+			probe := newStartProbe(launch.Profile.Root)
+			probe.on, probe.act = row.at, func() { row.damage(t, launch) }
+			probe.ignore(t)
+			before := heldDescriptors()
+			qualified, err := profile.Qualify(launch.Profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(probe)}
+			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
+				t.Errorf("failure %v", err)
+			}
+			got := recorded{delivery: state.settingsDelivery != nil, connected: state.ingress.mutations != nil, history: state.history != nil, read: state.codexRead != nil}
+			if got != row.recorded || (state.ingress.codexRead != nil) != got.read || (state.historyAuthority != nil) != got.history || (state.retiredArchive != nil) != got.history {
+				t.Errorf("recorded %+v", got)
+			}
+			// The lost claim or the damaged root may also fail Close.
+			_ = state.Close()
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Errorf("descriptors left open %v", leaked)
+			}
+		})
+	}
+}
+
+// A launch with trusted Shell support connects its selection to the ingress;
+// one with unusable support starts without a Shell. The support names the test
+// binary as backend and watchdog: a start only verifies it and runs no Shell.
+func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
+	seed := startTraceSeed(t)
+	if goruntime.GOARCH != "arm64" {
+		t.Skip("the Shell factory admits arm64 only")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err = filepath.EvalSymlinks(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("FAROL_TEST_START_SHELL") == "" {
+		runShellStartChild(t, filepath.Dir(seed.Profile.Root), self)
+		return
+	}
+	pin := func(path string) nativeprocess.ExecutablePin {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
+	}
+	build, err := unix.Sysctl("kern.osversion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Dir(self)
+	var st unix.Stat_t
+	if err := unix.Lstat(bundle, &st); err != nil {
+		t.Fatal(err)
+	}
+	source := []byte("fixture watchdog source; never run")
+	sum := sha256.Sum256(source)
+	sourceSHA := hex.EncodeToString(sum[:])
+	binary := pin(self)
+	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: sourceSHA, CompilerSHA256: sourceSHA,
+		OS: "darwin", OSBuild: build, Architecture: goruntime.GOARCH, Compiler: "approved-roots-seatbelt-v1", FilesystemClass: "system-apfs-kernel-mount-boundaries-v1", HostTrust: "protected-host-pathnames-v1",
+		Backend: binary, Watchdog: binary, Mechanism: pin("/usr/bin/sandbox-exec"), WatchdogSourceSHA256: sourceSHA,
+		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash")},
+		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
+	for name, usable := range map[string]bool{"usable": true, "unusable": false} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			launch.Shell = &shellinfra.Config{}
+			if usable {
+				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support,
+					Watchdog: nativeprocess.WatchdogSelection{Executable: binary, Source: source, SourceSHA256: sourceSHA}}
+			}
+			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := runtime.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			if (runtime.ingress.processes != nil) != usable {
+				t.Error("Shell selection", usable)
+			}
+		})
+	}
+}
+
+// runShellStartChild runs the Shell start from a copy of this binary beside the
+// profiles: the Shell support refuses a backend under a world-writable
+// directory, which is where go test may have built it.
+func runShellStartChild(t *testing.T, parent, self string) {
+	t.Helper()
+	bundle, err := os.MkdirTemp(parent, "retirement-shell-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(bundle); err != nil {
+			t.Error(err)
+		}
+	})
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := filepath.Join(bundle, "farol-backend")
+	if err := os.WriteFile(backend, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	child := exec.CommandContext(ctx, backend, "-test.run=^TestNativeRuntimeStartConnectsTheLaunchShell$", "-test.v", "-ingress-native")
+	child.Env = append(os.Environ(), "FAROL_TEST_START_SHELL=1")
+	output, err := child.CombinedOutput()
+	if err != nil || !bytes.Contains(output, []byte("--- PASS: TestNativeRuntimeStartConnectsTheLaunchShell/usable")) {
+		t.Fatalf("the Shell start did not pass in its own process: %v\n%s", err, output)
+	}
+}
+
 // ownDescriptor is the one descriptor of this process that refers to path.
 func ownDescriptor(t *testing.T, path string) int {
 	t.Helper()
@@ -1881,7 +2048,7 @@ func requireNoSuccessor(t *testing.T, launch NativeLaunch) {
 
 // requireSpentRetirement requires the one attempt to stay claimed with nothing
 // to acknowledge and no handoff step on disk.
-func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) {
+func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *nativeRuntime) {
 	t.Helper()
 	if again := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"}); again.Status != "refused" || again.Code != "CHAT_HANDOFF_REFUSED" {
 		t.Fatal("second prepare", again)
@@ -1895,7 +2062,7 @@ func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRu
 
 // settingsPollingQuiesced offers the exchange one command and one poll: only a
 // quiesced exchange answers the poll without it.
-func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
+func settingsPollingQuiesced(t *testing.T, runtime *nativeRuntime) bool {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -1920,13 +2087,14 @@ func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
 // before it ran, none after it did, the Chat journal is retired only by a
 // failure after its retirement, nothing is published and no successor is
 // admitted. Step 7, the freeze of Chat admissions, fails only where step 8
-// would fail too, so it leaves no trace of its own.
+// would fail too, so it leaves no trace of its own here:
+// TestRetirementFreezesChatAdmissionsBeforeItsRetirement observes it.
 func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	seed := startTraceSeed(t)
 	const none = 11
 	type owners struct {
 		launch  NativeLaunch
-		runtime *NativeRuntime
+		runtime *nativeRuntime
 		reader  *nativeCodexReadFixture
 		store   *deliveryStoreFixture
 	}
@@ -1978,7 +2146,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{lost}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+			unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{lost}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 			if err != nil {
 				t.Fatal(err)
 			}
