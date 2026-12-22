@@ -50,7 +50,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 		reader := f.selectReader(t)
 		if len(afterRead) != 0 {
 			original := reader
-			reader = selectedCodexReadFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+			reader = selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
 				out, err := original.Read(ctx, in)
 				if err == nil {
 					err = afterRead[0](s, f, out)
@@ -185,7 +185,7 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 	for _, withdraw := range []bool{false, true} {
 		t.Run(map[bool]string{false: "original-reader", true: "withdrawn"}[withdraw], func(t *testing.T) {
 			s, f, endpoint, _ := selectedReadConnectorFixture(t, true)
-			s.codexRead.reader = selectedCodexReadFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+			s.codexRead.reader = selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
 				t.Fatal("registered route replaced original reader")
 				return nil, task.ErrUnknown
 			})
@@ -267,7 +267,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 			asked := 0
 			s, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 				original := f.selectReader(t)
-				s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedCodexReadFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+				s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedthread.ReaderFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
 					asked++
 					if _, bounded := ctx.Deadline(); !bounded {
 						t.Error("read outlives its lease")
@@ -308,7 +308,7 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 func TestSelectedCodexReadWireAbsentAnswerStaysUnknown(t *testing.T) {
 	_, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		f.selectReader(t)
-		s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedCodexReadFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+		s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedthread.ReaderFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
 			return nil, nil
 		})}
 	})

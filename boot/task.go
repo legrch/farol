@@ -1,18 +1,38 @@
 package boot
 
 import (
+	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/port"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
+	sourceapp "github.com/legrch/farol/modules/task/app/services/currentsource"
 	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
+	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
+	"github.com/legrch/farol/modules/task/app/services/selection"
+	"github.com/legrch/farol/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	settingsct "github.com/legrch/farol/modules/task/contracts/currentsettings"
+	sourcect "github.com/legrch/farol/modules/task/contracts/currentsource"
 	modelct "github.com/legrch/farol/modules/task/contracts/modelpolicy"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/desktop/model"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/desktop/settings"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	settingsnative "github.com/legrch/farol/modules/task/infra/currentsettings"
+	"github.com/legrch/farol/modules/task/infra/intent"
 	modelnative "github.com/legrch/farol/modules/task/infra/modelpolicy"
+	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
+	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/modules/task/infra/scratch"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -30,26 +50,20 @@ func taskMethods() (map[string]desktop.Method, error) {
 	return methods, nil
 }
 
-// TaskSurface pairs the delegation surface with the profile the selector reads
-// and the address map the surface retains its selections in.
-type TaskSurface struct {
-	*delegation.Surface[CodexTaskTurn]
-	profile *TaskProfile
-	handles map[string]*delegation.Ingress
+func newTaskCurrentSource() *sourcect.Contract {
+	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, taskpublication.Models(policy)))
 }
 
-func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
-	handles := make(map[string]*delegation.Ingress)
-	surface, err := delegation.NewSurface[CodexTaskTurn](profile, handles)
-	if err != nil {
-		return nil, err
-	}
-	return &TaskSurface{surface, profile, handles}, nil
+// NewTaskRuntime composes one turn's runtime over the provider its binding
+// names. Existing Service/Owner behavior owns every later effect and reconnect.
+func NewTaskRuntime(in delegation.Inputs) (*delegation.Runtime, error) {
+	return delegation.Open(in, intent.Fingerprint, progress.NewProgress)
 }
 
 // NewTaskIngress builds the selected runtime and hands its contracts and values
 // to the delegation adapter.
-func NewTaskIngress(in TaskRuntimeInputs, parent controlct.Parent) (*delegation.Ingress, error) {
+func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.Ingress, error) {
 	if err := delegation.CheckParent(parent); err != nil {
 		return nil, err
 	}
@@ -58,4 +72,149 @@ func NewTaskIngress(in TaskRuntimeInputs, parent controlct.Parent) (*delegation.
 		return nil, err
 	}
 	return delegation.New(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
+}
+
+// TaskProfile joins one backend's trusted values to Task's profile lifetime,
+// which owns the journal owners, the original clients, the dispatch recheck and
+// close. NativeRuntime must not expose it until trusted selection is connected.
+type TaskProfile struct {
+	lifetime *profilesvc.Service
+	gate     sync.Mutex
+	closed   atomic.Bool
+	peer     wire.Context
+	owner    string
+	chat     *ChatIngress
+	journal  *taskrepo.Profile
+	clients  *codexclient.ProfileClients
+}
+
+// OpenTaskProfile uses only the selected profile's already qualified fixed Task
+// child. It never creates a missing profile child or restores active admissions.
+// Physical storage qualification/exclusive old-writer handoff are separate gates.
+func OpenTaskProfile(qualified *QualifiedProfile, peer wire.Context, owner string, chat *ChatIngress) (*TaskProfile, error) {
+	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
+	if err != nil {
+		return nil, err
+	}
+	return newTaskProfile(peer, owner, chat, journal, journal.Close), nil
+}
+
+// Private seam only for labelled CPU journal boundaries. The public constructor
+// always opens the qualified native repository above, once for the profile.
+func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal port.AdmissionJournal, closeJournal func() error) *TaskProfile {
+	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: codexclient.NativeProfileClients()}
+	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
+		h, err := p.chat.Get(handle)
+		if err != nil {
+			return parentpeer.Turn{}, err
+		}
+		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
+	})
+	p.lifetime = profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId,
+		Bound:   func() bool { return delegation.Bound(p.peer, p.owner, p.chat) },
+		Journal: p.journal, Clients: p.clients, Chats: chats, Gate: &p.gate, Closed: &p.closed,
+		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
+	return p
+}
+
+// SelectCodex composes the selected turn's facade inside Task's selection. A
+// turn is trusted Root selection, never a renderer or wire body.
+func (p *TaskProfile) SelectCodex(ctx context.Context, turn port.ProfileTurn) (*delegation.Ingress, error) {
+	return delegation.Select(ctx, p != nil, p.service(), turn, func(route port.SelectedJournal, client port.ProfileClient, authority port.Authority) (*delegation.Ingress, error) {
+		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ProfileClient(client)}, controlct.Parent(turn.Parent))
+	})
+}
+
+func (p *TaskProfile) service() *profilesvc.Service {
+	return delegation.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
+}
+
+// Available lets the delegation surface refuse a closed profile.
+func (p *TaskProfile) Available(ctx context.Context) error {
+	_, err := p.service().Available(ctx, profilesvc.AvailableQuery{})
+	return err
+}
+
+// Close retires the Task lifetime; the outer profile owner stays open.
+func (p *TaskProfile) Close(ctx context.Context) error {
+	return delegation.Retire(ctx, p != nil, p.service())
+}
+
+// NewWorkflow captures a workflow over turns this profile already selected. No
+// production code calls it, and NativeRuntime neither exposes nor activates it.
+func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
+	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
+		Chats: parentpeer.Entries(func(handle string) (parentpeer.Entry, error) {
+			h, err := p.chat.Get(handle)
+			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
+		}),
+		Stores:   func() (port.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
+		Controls: workflowrt.Controls{},
+		Runners:  workflowrt.Runners(workflow.NewEngine),
+	}, in)
+}
+
+// NewTaskSelector joins Task's selector to a surface composed over the same
+// profile. No production code calls it yet.
+func NewTaskSelector(surface *delegation.Surface[port.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
+	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
+}
+
+// publishes reports that a publication belongs to this backend and owner.
+func (p *TaskProfile) publishes(s *ComputerIngress) bool {
+	return p != nil && s != nil && s.peer == p.peer && s.ownerID == p.owner
+}
+
+// PublishedCodexTurn names the publication a Task turn is selected over. Whether
+// it belongs to this backend and owner is derived here, never supplied. No
+// production code selects a turn yet.
+func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
+	turn.Current = func(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+		snapshot, _, err := current.currentCodexPublication(ctx, hostID, scratch)
+		return snapshot, err
+	}
+	return profilesvc.PublishedCommand{Published: p.publishes(current), Source: turn}
+}
+
+// claimRead names the publication the lifetime's one read is claimed over. The
+// publication is a prerequisite, not native qualification.
+func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
+	read.Source, read.Current = current, current.currentCodexReadAuthority
+	return profilesvc.ClaimCommand{Published: p.publishes(current), Source: read}
+}
+
+// newTaskReads joins the selected read to the lifetime open returns and to this
+// publication, over the scratch of each selection.
+func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
+	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
+		Open: func() (*profilesvc.Service, func(port.SelectedScratch) profilesvc.ClaimCommand, error) {
+			p, err := open()
+			return p.service(), func(root port.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
+		}}
+}
+
+// selectNativeCodexRead composes the launcher's selected read. Native startup
+// must separately qualify this source and the profile before exposing reads.
+func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input delegation.ReadLaunch) {
+	read := codexclient.ProfileRead{HostID: input.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now}
+	r.codexRead = newCodexRead(ctx, scratch.Selected{Resource: scratch.New(input.TrustedTemp)}, newTaskReads(r.ingress, read, func() (*TaskProfile, error) {
+		return OpenTaskProfile(r.profile, r.conversations.Peer(), r.conversations.Owner(), r.conversations)
+	}))
+}
+
+func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profiles port.SelectedProfiles) *selection.Service {
+	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
+}
+
+// ReadSelectedCodex exposes only IncludeResult. Selection remains sealed by the
+// original TaskProfile reader, which rechecks exact current authority around IO.
+// Only the explicitly selected, admitted connector registers the read method.
+// The ordinary host-pipe registry and real launcher do not activate this source.
+func (r *NativeRuntime) ReadSelectedCodex(ctx context.Context, request selectedthread.Request) (*selectedthread.Response, error) {
+	return delegation.Current(r, func(r *NativeRuntime) (bool, *selection.Service) { return r.closed.Load(), r.codexRead }).Read(ctx, request)
+}
+
+func (r *NativeRuntime) closeCodexRead() error {
+	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
+	return err
 }

@@ -234,3 +234,67 @@ func TestProviderRetainsOneHost(t *testing.T) {
 		t.Fatal("unstarted host observed")
 	}
 }
+
+type providerTestHost struct {
+	selection Selection
+	operation string
+	route     port.SelectedJournal
+	err       error
+}
+
+func (h *providerTestHost) Provider(s Selection, operation string, route port.SelectedJournal) (port.Provider, error) {
+	h.selection, h.operation, h.route = s, operation, route
+	return nil, h.err
+}
+
+func TestDeferredNamesAndChecksItsSelection(t *testing.T) {
+	selection := fixtureSelection()
+	d := &Deferred{Selection: selection, OperationID: "operation"}
+	binding, scope := d.Selected()
+	if binding != selection.Binding || scope != selection.Scope {
+		t.Fatal(binding, scope)
+	}
+	if err := d.Check(); err != nil {
+		t.Fatal(err)
+	}
+	d.Selection.SessionID = "other"
+	if err := d.Check(); err != task.ErrInvalid {
+		t.Fatal(err)
+	}
+}
+
+func TestDeferredHoldsWhatCompositionGaveAndComposesOnItsRoute(t *testing.T) {
+	selection := fixtureSelection()
+	contract := new(computerprocess.Contract)
+	broken := errors.New("broken")
+	host := &providerTestHost{err: broken}
+	d := &Deferred{Selection: selection, OperationID: "operation", Computer: contract, Process: host}
+	native, held := d.Held()
+	if native != any(host) || held != any(contract) {
+		t.Fatal("held values replaced", native, held)
+	}
+	var absent Deferred
+	if native, held = absent.Held(); native != nil || held.(*computerprocess.Contract) != nil {
+		t.Fatal("absent host invented", native, held)
+	}
+	route := port.SelectedJournal(nil)
+	if _, err := d.Native(route); err != broken || host.operation != "operation" || host.selection.SessionID != selection.SessionID || host.route != route {
+		t.Fatal(err, host)
+	}
+}
+
+// A preselected contract is validated against this operation and never called.
+func TestDeferredPreselectValidatesTheContract(t *testing.T) {
+	d := &Deferred{Selection: fixtureSelection(), OperationID: "operation", Computer: new(computerprocess.Contract)}
+	if err := d.Preselect(); err != nil {
+		t.Fatal(err)
+	}
+	d.OperationID = ""
+	if err := d.Preselect(); err != task.ErrInvalid {
+		t.Fatal(err)
+	}
+	d.OperationID, d.Computer = "operation", nil
+	if err := d.Preselect(); err != task.ErrUnavailable {
+		t.Fatal(err)
+	}
+}
