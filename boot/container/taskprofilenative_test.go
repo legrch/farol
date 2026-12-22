@@ -3,9 +3,10 @@
 package container
 
 // Authoring target (Lead-owned exclusive native lane):
-// First compile ./boot with go test -c into a fresh private output (no test runs).
+// First compile ./boot/container with go test -c into a fresh private output (no test runs).
 // Then run that frozen binary from boot/container with -test.run '^TestNativeTaskProfileStorageQualification$'
-// -test.count=1 -test.v -test.timeout=45s -ingress-native.
+// -test.count=1 -test.v -test.timeout=45s -ingress-native, and require its PASS
+// line: a filter that matches no test also succeeds.
 // Compilation is a separate bounded phase; native execution plus its original
 // child-exit observation has an outer <=60s budget. No app build output is used.
 // A hard timeout cannot promise cleanup: retain the
@@ -66,7 +67,7 @@ func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Go runs this package from boot. Keep the repository path, never adopt
+	// Go runs this package from boot/container. Keep the repository path, never adopt
 	// a resolved _output/tmp redirect, and create only individual checked children.
 	repository := filepath.Dir(filepath.Dir(parent))
 	ancestors := make(map[string]os.FileInfo)

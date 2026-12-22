@@ -305,7 +305,14 @@ func chatNativeFixture(t *testing.T) *chatNativePeer {
 	if e := os.MkdirAll(parent, 0700); e != nil {
 		t.Fatal(e)
 	}
-	root, e := os.MkdirTemp(parent, "chat-normal-")
+	return serveChatNative(t, ownedServeRoot(t, parent, "chat-normal-"))
+}
+
+// ownedServeRoot makes a fixture root that only serveChatNative removes, after a
+// confirmed shutdown; t.TempDir would delete the evidence of an unconfirmed one.
+func ownedServeRoot(t *testing.T, parent, pattern string) string {
+	t.Helper()
+	root, e := os.MkdirTemp(parent, pattern)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -318,7 +325,7 @@ func chatNativeFixture(t *testing.T) *chatNativePeer {
 		t.Fatal(e)
 	}
 	t.Logf("Owned disposable fixture: %s", root)
-	return serveChatNative(t, root)
+	return root
 }
 
 // serveChatNative runs the CLI serve journey over a new profile under root, with
@@ -572,10 +579,7 @@ func TestCLIServeRecordsTheRunningBuildInItsRetirement(t *testing.T) {
 	BuildID = strings.Repeat("d", 64)
 	// Registered first, so it restores after the serving goroutine has ended.
 	t.Cleanup(func() { BuildID = previous })
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := ownedServeRoot(t, "", "chat-build-")
 	p := serveChatNative(t, root, "--host-lifetime", "host", "--child-launch", "child")
 	// The Task half of the registry is serve's to add.
 	p.ok("task.models.describe", wire.TaskModelCatalogueRequest{Revision: "7", Harness: "codex",
