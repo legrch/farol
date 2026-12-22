@@ -32,6 +32,11 @@ export class ResponseRound {
     private readonly model: string,
   ) {}
 
+  // The host dropped the connection; no write has had to find that out.
+  get gone(): boolean {
+    return !this.ended && this.response.destroyed;
+  }
+
   async open(): Promise<void> {
     startStream(this.response);
     await writeEvent(this.response, "response.created", {

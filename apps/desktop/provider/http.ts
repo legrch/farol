@@ -35,6 +35,8 @@ export function refusal(
   status: number,
   code: string,
 ): void {
+  // A closing provider may have answered this request already.
+  if (response.writableEnded) return;
   json(response, status, { error: { code } });
 }
 

@@ -13,6 +13,7 @@ import {
 } from "./chatgpt";
 import { CodexContextContinuity } from "./continuity";
 import { PrivateProviderTurnJournal } from "./journal";
+import { localOwner } from "./local";
 
 export type CodexContextControllerOptions = Readonly<{
   ownerId: string;
@@ -87,7 +88,11 @@ export async function startCodexContextRuntime(
     token: options.token,
     conversation: options.conversation,
     compaction: controller.continuity,
-    turns: new PrivateProviderTurnJournal({ root: options.providerTurnsRoot }),
+    owner: localOwner({
+      journal: new PrivateProviderTurnJournal({
+        root: options.providerTurnsRoot,
+      }),
+    }),
   });
   let closed = false;
 
