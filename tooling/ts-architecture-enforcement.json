@@ -536,11 +536,6 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/chat/infra/client/host-compaction-codec.ts"
     },
     {
