@@ -382,3 +382,28 @@ func TestEntryUTF8ByteBound(t *testing.T) {
 	out, err := f.service.List(context.Background(), request())
 	assertFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 }
+
+// Inspect discloses the checked directory without enumerating it, and a refused
+// inspection answers no result at all.
+func TestInspectChecksWithoutListing(t *testing.T) {
+	f := newFixture()
+	f.service.native = inspected{f.native}
+	out, err := f.service.Inspect(context.Background(), ListQuery(request()))
+	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 2 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	f = newFixture()
+	f.service.native = inspected{f.native}
+	f.approval.Capabilities = nil
+	out, err = f.service.Inspect(context.Background(), ListQuery(request()))
+	if out != nil {
+		t.Fatalf("refusal disclosed %+v", out)
+	}
+	assertFailure(t, nil, err, "AUTHORITY_CAPABILITY_DENIED")
+}
+
+type inspected struct{ port.Workspace }
+
+func (inspected) Inspect(_ context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+	return &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, nil
+}
