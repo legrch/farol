@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest";
 // port reads or writes, so a swapped getter or setter would pass every other
 // test. This asserts the wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -178,8 +182,16 @@ describe("ChatGPT session wiring in main", () => {
       "attachmentStagingFailure,",
       "discardPreparedChatGptTask,",
       "selectedChatGptAttachmentPaths,",
-    ])
-      expect(source).toContain(`\n    ${port}\n`);
+    ]) {
+      expect(source).toContain(`\n  ${port}\n`);
+      const lent = port.slice(0, -1);
+      expect(
+        (await readFile(configurationAssemblySource, "utf8")).replace(
+          /\s+/g,
+          " ",
+        ),
+      ).toContain(` ${lent}: ports.${lent},`);
+    }
   });
 
   it("leaves none of the moved bodies behind", async () => {

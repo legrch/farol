@@ -1,4 +1,8 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { PrivateConnectorKeyStore } from "../../../src/apps/desktop/connector-key-store";
+import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import type {
   ChatGptConversationRecord,
   PrivateChatGptConversationStore,
@@ -85,5 +89,41 @@ export function recoveryCells() {
     deepTestsReady: createCell(false),
     conversation: createCell<ChatGptConversationRecord | null>(null),
     conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
+  };
+}
+
+/**
+ * The one Secure MCP connector: its owners, the start in flight and the launch
+ * resume's presentation. Startup assigns the two owners once.
+ */
+export function connectorCells() {
+  return {
+    credentialStore: createCell<PrivateConnectorKeyStore | null>(null),
+    runtime: createCell<SecureMcpConnectorRuntime | null>(null),
+    startInFlight: createCell<Promise<void> | null>(null),
+    startCancellation: createCell<AbortController | null>(null),
+    /**
+     * Presentation spans workspace admission, tunnel startup and the app check.
+     * It conveys no authority and is never restored from Activity or saved
+     * settings.
+     */
+    startupChecking: createCell(true),
+    /** Set by an owner command or Quit; the launch resume then stands down. */
+    startupResumeCancelled: createCell(false),
+  };
+}
+
+/** Which authority change runs now, and the one reservation it holds. */
+export function authorityCells() {
+  return {
+    /**
+     * F3-1b: one authority transition at a time. A command that changes
+     * Computer authority holds it through its commit; a connector start and an
+     * Agent admission hold it from reading the settings until they run, so
+     * neither can start with authority that a concurrent change is about to
+     * replace.
+     */
+    transitions: new AuthorityTransitionReservation(),
+    activeKind: createCell<ProductConfigurationCommand["kind"] | null>(null),
   };
 }

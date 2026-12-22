@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 // port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from main.ts.
 
+const connectorAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/connector/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -24,14 +28,23 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
+async function lentTo(assembly: string): Promise<string> {
+  const source = await readFile(mainSource, "utf8");
+  const begin = source.indexOf(` = ${assembly}({`);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  return source
+    .slice(begin, source.indexOf("\n});\n", begin) + 1)
+    .replace(/\s+/g, " ");
+}
+
 describe("executable host wiring in main", () => {
   it("lends each main let as a late getter and keeps every let declared", async () => {
     const { source, body } = await read();
-    for (const name of [
-      "configuration",
-      "window",
-      "secureMcpConnectorRuntime",
-    ]) {
+    expect(body).toContain(
+      "secureMcpConnectorRuntime: connectorState.runtime.get,",
+    );
+    expect(source).toContain("\nconst connectorState = connectorCells();\n");
+    for (const name of ["configuration", "window"]) {
       expect(body).toContain(`${name}: () => ${name},`);
       // A lent variable stays a `let` main owns, not a copy taken at creation.
       expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
@@ -112,8 +125,13 @@ describe("executable host wiring in main", () => {
   it("still lends the wrappers to every consumer by their old names", async () => {
     const { flat } = await read();
     // The connector start takes the fixture check and the verification.
-    expect(flat).toContain(
-      " e2eTunnelClientExecutable, verifyTunnelClientExecutable, verifySelectedTunnelClient,",
+    expect(await lentTo("assembleConnector")).toContain(
+      " e2eTunnelClientExecutable, verifyTunnelClientExecutable,",
+    );
+    expect(
+      (await readFile(connectorAssemblySource, "utf8")).replace(/\s+/g, " "),
+    ).toContain(
+      " e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable, verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable, verifySelectedTunnelClient,",
     );
     // The tunnel-client step takes the selection, the fixture check and the
     // verification.

@@ -9,41 +9,65 @@ import { describe, expect, it } from "vitest";
 // or a port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from main.ts.
 
+const connectorAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/connector/assembly.ts",
+);
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
 );
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = await readFile(connectorAssemblySource, "utf8");
   const begin = source.indexOf("function connectorStop() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
-    .slice(begin, source.indexOf("\n}\n", begin) + 2)
+    .slice(begin, source.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
+async function lentTo(assembly: string): Promise<string> {
+  const source = await readFile(mainSource, "utf8");
+  const begin = source.indexOf(` = ${assembly}({`);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  return source
+    .slice(begin, source.indexOf("\n});\n", begin) + 1)
+    .replace(/\s+/g, " ");
+}
+
 describe("connector stop wiring in main", () => {
   it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await read();
-    for (const name of ["secureMcpConnectorRuntime", "desktopGoCore"]) {
-      expect(body).toContain(`${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+    const { body } = await read();
+    const main = await readFile(mainSource, "utf8");
+    const lent = await lentTo("assembleConnector");
+    expect(body).toContain("secureMcpConnectorRuntime: state.runtime.get,");
+    expect(body).toContain("desktopGoCore: ports.desktopGoCore,");
+    expect(lent).toContain(" state: connectorState,");
+    expect(main).toContain("\nconst connectorState = connectorCells();\n");
+    expect(lent).toContain(" desktopGoCore: () => desktopGoCore,");
+    // A lent variable stays a `let` main owns, not a copy taken at creation.
+    expect(main).toMatch(/\nlet desktopGoCore\b/);
   });
 
   it("shares the bridge's saved-chat cell by reference, not a copy of its value", async () => {
     const { body } = await read();
-    expect(body).toContain(" saved: bridge.saved,");
-    expect(body).not.toContain("bridge.saved.get()");
+    expect(body).toContain(" saved: ports.savedChatBridge(),");
+    const lent = await lentTo("assembleConnector");
+    expect(lent).toContain(" savedChatBridge: () => bridge.saved,");
+    expect(lent).not.toContain("bridge.saved.get()");
   });
 
   it("lends the function ports and builds the concrete lifecycle in main", async () => {
     const { body } = await read();
     expect(body).toContain(" operationsStore, statePaths,");
-    expect(body).toContain(
+    expect(body).toContain("createLifecycle: ports.createLifecycle,");
+    expect(await lentTo("assembleConnector")).toContain(
       "createLifecycle: (secureMcpLaunch) => new PrivateMcpLifecycle(secureMcpLaunch),",
     );
   });
@@ -57,7 +81,7 @@ describe("connector stop wiring in main", () => {
   it("keeps thin wrappers that delegate with every argument and no default of their own", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "function computerMcpLifecycle(): PrivateMcpLifecycle { return connectorStop().computerMcpLifecycle(); }",
+      "function computerMcpLifecycle(): L { return connectorStop().computerMcpLifecycle(); }",
     );
     expect(flat).toContain(
       'async function stopAndConfirmComputerMcp( ...args: Parameters< ReturnType<typeof connectorStop>["stopAndConfirmComputerMcp"] > ): Promise<void> { return connectorStop().stopAndConfirmComputerMcp(...args); }',
@@ -65,18 +89,31 @@ describe("connector stop wiring in main", () => {
   });
 
   it("no longer owns the lifecycle singleton or drains the connector itself", async () => {
-    const { source } = await read();
+    const source = (await read()).source + (await readFile(mainSource, "utf8"));
     expect(source).not.toContain("desktopComputerMcpLifecycle");
     expect(source).not.toContain("drainComputerConnector");
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    const { source } = await read();
+    const main = await readFile(mainSource, "utf8");
     // The installed-update host takes the stop as its connector stopper.
-    expect(source).toContain("  stopConnector: stopAndConfirmComputerMcp,\n");
-    // The supervisor, the connector check and the configuration drain take both.
-    const flat = source.replace(/\s+/g, " ");
+    expect(main).toContain("  stopConnector: stopAndConfirmComputerMcp,\n");
+    expect(main).toContain(
+      "\nconst { computerMcpLifecycle, stopAndConfirmComputerMcp } = connectorHost;\n",
+    );
+    // The supervisor and the connector start take both, and so does the
+    // configuration drain.
+    const { flat } = await read();
     expect(flat).toContain(" computerMcpLifecycle, stopAndConfirmComputerMcp,");
     expect(flat).toContain(" stopAndConfirmComputerMcp, computerMcpLifecycle,");
+    const configuration = (
+      await readFile(configurationAssemblySource, "utf8")
+    ).replace(/\s+/g, " ");
+    expect(configuration).toContain(
+      "const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;",
+    );
+    expect(configuration).toContain(
+      " computerMcpLifecycle, stopAndConfirmComputerMcp, savedChatBridgeRuntime:",
+    );
   });
 });

@@ -17,6 +17,14 @@ const quitSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/quit.ts",
 );
+const connectorAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/connector/assembly.ts",
+);
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -190,9 +198,20 @@ describe("Route B and context host wiring in main", () => {
       source.match(
         /summaryFenceRecovery: \(\) => contextHost\.recovery\.get\(\),/g,
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(
       source.match(/routeBRuntime: \(\) => contextHost\.routeB\.get\(\),/g),
+    ).toHaveLength(1);
+    // Each assembly hands main's getter on to every owner that reads it.
+    const connector = await readFile(connectorAssemblySource, "utf8");
+    const configuration = await readFile(configurationAssemblySource, "utf8");
+    expect(
+      (connector + configuration).match(
+        /summaryFenceRecovery: ports\.summaryFenceRecovery,/g,
+      ),
+    ).toHaveLength(3);
+    expect(
+      configuration.match(/routeBRuntime: ports\.routeBRuntime,/g),
     ).toHaveLength(2);
     expect(source).toContain(
       "  summaryExecutionFence: () => contextHost.fence.get(),",

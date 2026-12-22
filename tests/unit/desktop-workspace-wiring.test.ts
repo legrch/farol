@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 // getter or a port left on a stale copy would pass every other test. This
 // asserts the wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -27,11 +31,11 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
 describe("workspace host wiring in main", () => {
   it("lends each main let as a late getter and keeps every let declared", async () => {
     const { source, body } = await read();
-    for (const name of [
-      "configuration",
-      "window",
-      "secureMcpConnectorRuntime",
-    ]) {
+    expect(body).toContain(
+      "secureMcpConnectorRuntime: () => connectorState.runtime.get(),",
+    );
+    expect(source).toContain("\nconst connectorState = connectorCells();\n");
+    for (const name of ["configuration", "window"]) {
       expect(body).toContain(`${name}: () => ${name},`);
       // A lent variable stays a `let` main owns, not a copy taken at creation.
       expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
@@ -86,9 +90,15 @@ describe("workspace host wiring in main", () => {
     // The Computer step takes the selection and the measurement.
     expect(flat).toContain(" selectedWorkspace, measuredRootIdentity,");
     // The Codex and tunnel-client verification takes the reverification.
-    expect(flat).toContain(
-      " reverifyDiscoveredCandidate, discoverExecutables,",
+    const configuration = (
+      await readFile(configurationAssemblySource, "utf8")
+    ).replace(/\s+/g, " ");
+    expect(flat).toContain(" reverifyDiscoveredCandidate,");
+    expect(configuration).toContain(
+      " reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate, discoverExecutables,",
     );
+    for (const name of ["selectedWorkspace", "measuredRootIdentity"])
+      expect(configuration).toContain(` ${name}: ports.${name},`);
     // The launch scan is awaited once before the app resumes.
     expect(flat).toContain(
       "const driftSettled = await withdrawDriftedWorkspaceChecksAtLaunch();",

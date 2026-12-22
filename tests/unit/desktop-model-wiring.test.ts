@@ -10,6 +10,14 @@ import { describe, expect, it } from "vitest";
 // names, so a swapped getter or a port left on a stale copy would pass every
 // other test. This asserts the wiring as text; it executes nothing from main.ts.
 
+const connectorAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/connector/assembly.ts",
+);
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -141,12 +149,12 @@ describe("model route host wiring in main", () => {
     );
   });
 
-  it("leaves the Computer MCP lifecycle and its stop in main", async () => {
+  it("keeps the Computer MCP lifecycle and its stop with the connector host", async () => {
     const { source } = await read();
-    expect(source).toContain(
-      "function computerMcpLifecycle(): PrivateMcpLifecycle {",
-    );
-    expect(source).toContain("async function stopAndConfirmComputerMcp(");
+    const connector = await readFile(connectorAssemblySource, "utf8");
+    expect(connector).toContain("function computerMcpLifecycle(): L {");
+    expect(connector).toContain("async function stopAndConfirmComputerMcp(");
+    // Main still builds the concrete lifecycle.
     expect(source).toContain("new PrivateMcpLifecycle(");
   });
 
@@ -159,11 +167,19 @@ describe("model route host wiring in main", () => {
         /\n\s+codexHostRuntimeRoot,\n\s+codexHostProcessHomePath,\n\s+codexHostHomeOption,/g,
       ),
     ).toHaveLength(2);
+    const configuration = (
+      await readFile(configurationAssemblySource, "utf8")
+    ).replace(/\s+/g, " ");
     expect(flat).toContain(
-      " farolModelProviderSpec, farolModelCodexConfigPath, farolModelCodexHostPresence, previewFarolModelConfigBlock,",
+      " farolModelProviderSpec, farolModelCodexConfigPath, farolModelCodexHostPresence,",
     );
-    expect(flat).toContain(
-      " configurationFailure, openExternal: (url) => shell.openExternal(url), selectedSupportExportTarget,",
+    expect(configuration).toContain(
+      " farolModelProviderSpec: ports.farolModelProviderSpec, farolModelCodexConfigPath: ports.farolModelCodexConfigPath, farolModelCodexHostPresence: ports.farolModelCodexHostPresence, previewFarolModelConfigBlock,",
+    );
+    expect(flat).toContain(" openExternal: (url) => shell.openExternal(url),");
+    expect(flat).toContain(" selectedSupportExportTarget,");
+    expect(configuration).toContain(
+      " configurationFailure, openExternal: ports.openExternal, selectedSupportExportTarget: ports.selectedSupportExportTarget,",
     );
     expect(flat).toContain(" homePath: await codexHostProcessHomePath(),");
   });
