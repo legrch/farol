@@ -31,8 +31,6 @@ describe("ChatGPT session wiring in main", () => {
   it("lends each main-process let as a late getter", async () => {
     const { source, body } = await factoryBody();
     for (const name of [
-      "chatGptConversationStore",
-      "chatGptConversation",
       "chatGptRoute",
       "goReadonlyConversation",
       "directChatStart",
@@ -42,8 +40,6 @@ describe("ChatGPT session wiring in main", () => {
       expect(body).toContain(`${name}: () => ${name},`);
     // The lets stay declared in main: their other readers are untouched.
     for (const declaration of [
-      "let chatGptConversationStore: PrivateChatGptConversationStore | null = null;",
-      "let chatGptConversation: ChatGptConversationRecord | null = null;",
       "let chatGptRoute: ChatGptRoute | null = null;",
       "let goReadonlyConversation: GoReadonlyConversation | null = null;",
       "let directChatStart: DirectChatStart | null = null;",
@@ -52,17 +48,22 @@ describe("ChatGPT session wiring in main", () => {
     ])
       expect(source).toContain(declaration);
     expect(source).toContain("let chatGptSessionCache");
+    // The retained conversation lives in the recovery cells.
+    expect(source).toContain("\nconst recovery = recoveryCells();\n");
   });
 
-  it("gives each setter an assignment to the let it names", async () => {
+  it("gives each port the cell it names", async () => {
     const { body } = await factoryBody();
-    for (const [setter, name] of Object.entries({
-      setChatGptConversationStore: "chatGptConversationStore",
-      setChatGptConversation: "chatGptConversation",
+    for (const [port, member] of Object.entries({
+      chatGptConversationStore: "conversationStore.get",
+      setChatGptConversationStore: "conversationStore.set",
+      chatGptConversation: "conversation.get",
+      setChatGptConversation: "conversation.set",
     }))
-      expect(body).toContain(`${setter}: (value) => { ${name} = value; },`);
-    // Only these two lets are assigned by the session, and no other.
-    expect(body.match(/\(value\) => \{/g)).toHaveLength(2);
+      expect(body).toContain(` ${port}: recovery.${member},`);
+    // The session writes these two cells and nothing else in main.
+    expect(body.match(/\.set,/g)).toHaveLength(2);
+    expect(body).not.toContain("(value) => {");
   });
 
   it("shares each const owner and main helper by reference", async () => {
@@ -146,22 +147,24 @@ describe("ChatGPT session wiring in main", () => {
     expect(source.replace(/\s+/g, " ")).toContain(
       "recordObservation: (result) => startupConfiguration.recordChatGptObservation( chatGptJournalObservation(result), ),",
     );
-    // Startup recovery writes each main-owned let through its own setter:
-    // a swapped or dropped mapping would publish state to the wrong owner.
+    // Startup recovery writes each owner through its own setter: a swapped or
+    // dropped mapping would publish state to the wrong owner.
     const flat = source.replace(/\s+/g, " ");
-    for (const [setter, owner] of [
-      ["setJournal", "chatGptTaskJournal"],
-      ["setRecoverableTask", "recoverableChatGptTask"],
-      ["setObservationPersisted", "recoverableChatGptObservationPersisted"],
-      ["setStore", "chatGptConversationStore"],
-      ["setConversation", "chatGptConversation"],
+    expect(flat).toContain(
+      "setJournal: (value) => { chatGptTaskJournal = value; },",
+    );
+    for (const [setter, cell] of [
+      ["setRecoverableTask", "task"],
+      ["setObservationPersisted", "observationPersisted"],
+      ["setStore", "conversationStore"],
+      ["setConversation", "conversation"],
     ])
-      expect(flat).toContain(`${setter}: (value) => { ${owner} = value; },`);
+      expect(flat).toContain(` ${setter}: recovery.${cell}.set,`);
     expect(flat).toContain(
       "freshStartup, create: () => new PrivateChatGptTaskJournal(",
     );
     expect(flat).toContain(
-      "if (deepTests.ready) recoverableDeepTests = deepTests.tests; deepTestRecoveryReady = deepTests.ready;",
+      "if (deepTests.ready) recovery.deepTests.set(deepTests.tests); recovery.deepTestsReady.set(deepTests.ready);",
     );
     expect(flat).toContain(
       "const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;",

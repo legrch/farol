@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSlot, quitCells, signInCells } from "./state";
+import { createSlot, quitCells, recoveryCells, signInCells } from "./state";
 
 describe("quit cells", () => {
   it("starts untraced, in startup and not drained", () => {
@@ -52,5 +52,17 @@ describe("sign-in cells", () => {
     expect(signIn.check.get()).toBeNull();
     expect(signIn.generation.get()).toBe(0);
     expect(signIn.openGeneration.get()).toBeNull();
+  });
+});
+
+describe("recovery cells", () => {
+  it("starts with nothing recovered and deep tests not ready", () => {
+    const recovery = recoveryCells();
+    expect(recovery.task.get()).toBeNull();
+    expect(recovery.observationPersisted.get()).toBe(false);
+    expect(recovery.deepTests.get()).toEqual([]);
+    expect(recovery.deepTestsReady.get()).toBe(false);
+    expect(recovery.conversation.get()).toBeNull();
+    expect(recovery.conversationStore.get()).toBeNull();
   });
 });

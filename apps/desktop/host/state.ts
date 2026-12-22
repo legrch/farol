@@ -1,4 +1,9 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type {
+  ChatGptConversationRecord,
+  PrivateChatGptConversationStore,
+} from "../../../src/apps/desktop/chatgpt-conversation-store";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt-task-journal";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt-route";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import { createCell, type Cell } from "./cell";
@@ -63,5 +68,22 @@ export function signInCells() {
     generation: createCell(0),
     /** The attempt whose surface is open; its close takes the number. */
     openGeneration: createSlot<number>(),
+  };
+}
+
+/**
+ * What startup recovery read back and later commands settle: the unfinished
+ * task, the deep tests and the retained conversation.
+ */
+export function recoveryCells() {
+  return {
+    task: createCell<ChatGptTaskJournalRecord | null>(null),
+    /** Whether that task's observation reached the saved settings. */
+    observationPersisted: createCell(false),
+    deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
+    /** False until the recorded deep tests were read back successfully. */
+    deepTestsReady: createCell(false),
+    conversation: createCell<ChatGptConversationRecord | null>(null),
+    conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
   };
 }

@@ -74,7 +74,11 @@ import { createProductTasksState } from "../../../apps/desktop/shell/demo";
 import { createShellChrome } from "../../../apps/desktop/shell/chrome";
 import { menuBarAttached } from "../../../apps/desktop/shell/attached";
 import { quitCollect } from "../../../apps/desktop/host/collect";
-import { quitCells, signInCells } from "../../../apps/desktop/host/state";
+import {
+  quitCells,
+  recoveryCells,
+  signInCells,
+} from "../../../apps/desktop/host/state";
 import type { ChatComputerAdmissionResponse } from "../../../apps/desktop/bridge/wire";
 import {
   connectorAppBindingCurrent,
@@ -864,9 +868,7 @@ const readonlyDiscardAttempts = new WeakMap<
 let pendingChatGptAttachmentTask: PendingChatGptAttachmentTask | null = null;
 let attachmentStagingReady = true;
 let chatGptTaskJournal: PrivateChatGptTaskJournal | null = null;
-let recoverableChatGptTask: ChatGptTaskJournalRecord | null = null;
-let recoverableDeepTests: readonly ChatGptTaskJournalRecord[] = [];
-let deepTestRecoveryReady = false;
+const recovery = recoveryCells();
 const deepTestRequests = new Map<
   string,
   {
@@ -879,9 +881,6 @@ const deepTestAcknowledgements = new Map<
   string,
   Promise<ProductConfigurationResult>
 >();
-let recoverableChatGptObservationPersisted = false;
-let chatGptConversationStore: PrivateChatGptConversationStore | null = null;
-let chatGptConversation: ChatGptConversationRecord | null = null;
 let pendingWorkspaceEdit: PendingWorkspaceEdit | null = null;
 let windowPresentationReady = false;
 let activeCodexAgentCheck: ActiveCodexAgentCheck | null = null;
@@ -1064,7 +1063,7 @@ function runtimeStatus() {
     selectedTaskId: () => selectedTaskId,
     chatGptRoute: () => chatGptRoute,
     liveTaskRoutes,
-    recoverableChatGptTask: () => recoverableChatGptTask,
+    recoverableChatGptTask: recovery.task.get,
     chatGptSignInOutcome: signIn.outcome.get,
     chatGptSignInBlocked,
     nativeImage,
@@ -1710,14 +1709,10 @@ let taskSurfaceCache: ReturnType<
 function chatGptSession() {
   return (chatGptSessionCache ??=
     createChatGptSession<ProductConfigurationResult>({
-      chatGptConversationStore: () => chatGptConversationStore,
-      setChatGptConversationStore: (value) => {
-        chatGptConversationStore = value;
-      },
-      chatGptConversation: () => chatGptConversation,
-      setChatGptConversation: (value) => {
-        chatGptConversation = value;
-      },
+      chatGptConversationStore: recovery.conversationStore.get,
+      setChatGptConversationStore: recovery.conversationStore.set,
+      chatGptConversation: recovery.conversation.get,
+      setChatGptConversation: recovery.conversation.set,
       chatGptRoute: () => chatGptRoute,
       goReadonlyConversation: () => goReadonlyConversation,
       directChatStart: () => directChatStart,
@@ -2254,17 +2249,13 @@ function configurationDeep() {
     setBrowserHomeSurfaceOpen: (value) => {
       browserHomeSurfaceOpen = value;
     },
-    deepTestRecoveryReady: () => deepTestRecoveryReady,
-    setDeepTestRecoveryReady: (value) => {
-      deepTestRecoveryReady = value;
-    },
-    recoverableDeepTests: () => recoverableDeepTests,
-    setRecoverableDeepTests: (value) => {
-      recoverableDeepTests = value;
-    },
+    deepTestRecoveryReady: recovery.deepTestsReady.get,
+    setDeepTestRecoveryReady: recovery.deepTestsReady.set,
+    recoverableDeepTests: recovery.deepTests.get,
+    setRecoverableDeepTests: recovery.deepTests.set,
     pendingChatGptReadonlyTask: () => pendingChatGptReadonlyTask,
     pendingChatGptAttachmentTask: () => pendingChatGptAttachmentTask,
-    recoverableChatGptTask: () => recoverableChatGptTask,
+    recoverableChatGptTask: recovery.task.get,
     connectorStartInFlight: () => connectorStartInFlight,
     summaryFenceRecovery: () => contextHost.recovery.get(),
     desktopAdmission,
@@ -2308,19 +2299,13 @@ function configurationChatgpt() {
     setPendingChatGptAttachmentTask: (value) => {
       pendingChatGptAttachmentTask = value;
     },
-    recoverableChatGptTask: () => recoverableChatGptTask,
-    setRecoverableChatGptTask: (value) => {
-      recoverableChatGptTask = value;
-    },
-    recoverableChatGptObservationPersisted: () =>
-      recoverableChatGptObservationPersisted,
-    setRecoverableChatGptObservationPersisted: (value) => {
-      recoverableChatGptObservationPersisted = value;
-    },
-    chatGptConversationStore: () => chatGptConversationStore,
-    setChatGptConversation: (value) => {
-      chatGptConversation = value;
-    },
+    recoverableChatGptTask: recovery.task.get,
+    setRecoverableChatGptTask: recovery.task.set,
+    recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
+    setRecoverableChatGptObservationPersisted:
+      recovery.observationPersisted.set,
+    chatGptConversationStore: recovery.conversationStore.get,
+    setChatGptConversation: recovery.conversation.set,
     chatGptTaskJournal: () => chatGptTaskJournal,
     chatGptSignInGeneration: signIn.generation.get,
     setChatGptSignInGeneration: signIn.generation.set,
@@ -2855,20 +2840,16 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     setJournal: (value) => {
       chatGptTaskJournal = value;
     },
-    setRecoverableTask: (value) => {
-      recoverableChatGptTask = value;
-    },
-    setObservationPersisted: (value) => {
-      recoverableChatGptObservationPersisted = value;
-    },
+    setRecoverableTask: recovery.task.set,
+    setObservationPersisted: recovery.observationPersisted.set,
   });
   const deepTests = await recoverDeepTests(() =>
     recoverDeepTestAttempts(statePaths().state, (work) =>
       journalUnderPromotionLease(liveTaskRegistry, work),
     ),
   );
-  if (deepTests.ready) recoverableDeepTests = deepTests.tests;
-  deepTestRecoveryReady = deepTests.ready;
+  if (deepTests.ready) recovery.deepTests.set(deepTests.tests);
+  recovery.deepTestsReady.set(deepTests.ready);
   const retainedConversation = await recoverChatGptConversation<
     PrivateChatGptConversationStore,
     ChatGptConversationRecord
@@ -2879,12 +2860,8 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       }),
     canonicalUrl: (url) =>
       canonicalChatGptConversationUrl(url, e2eChatGptOrigin),
-    setStore: (value) => {
-      chatGptConversationStore = value;
-    },
-    setConversation: (value) => {
-      chatGptConversation = value;
-    },
+    setStore: recovery.conversationStore.set,
+    setConversation: recovery.conversation.set,
   });
   const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;
   chatGptRoute = createManagedChatGptRoute({
