@@ -103,6 +103,24 @@ func TestDeliveryAdmissionRaceRechecksAuthorityBeforeReceiptDisclosure(t *testin
 	}
 }
 
+// The parent already holds the result, so a binding lost after the receipt was
+// stored withholds it without claiming the delivery was refused.
+func TestBindingWithdrawalAfterDeliveryWithholdsTheReceiptAsUnknown(t *testing.T) {
+	_, base, a, p, d := setup(task.Codex)
+	j := &parentWindowJournal{fakeJournal: base}
+	s := newService(j, a, map[task.Provider]port.Provider{task.Codex: p}, d)
+	create(t, s, task.Codex)
+	complete(t, s)
+	j.afterFinish = func() { a.denied = true }
+	out, err := s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
+	if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) || d.calls != 1 {
+		t.Fatal(out, err, d.calls)
+	}
+	if op, err := j.Lookup(ctx, "delivery"); err != nil || !op.Settled || op.Receipt.State != task.Known {
+		t.Fatal("lost the delivery receipt", op, err)
+	}
+}
+
 func TestDeliverRefusesMalformedCommandsBeforeAnyEffect(t *testing.T) {
 	s, j, _, _, d := setup(task.Codex)
 	if out, err := s.Deliver(ctx, DeliverCommand{OperationID: "", TaskID: "task-1"}); out != nil || !errors.Is(err, task.ErrInvalid) {
