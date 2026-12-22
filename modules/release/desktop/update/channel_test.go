@@ -156,6 +156,11 @@ func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 				received <- response
 			}
 		}()
+		// A failed assertion still ends the server.
+		defer func() {
+			_ = requests.Close()
+			_ = responses.Close()
+		}()
 		sequence := 0
 		send := func(method string, body any) string {
 			t.Helper()
@@ -179,22 +184,31 @@ func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 			}
 			return id
 		}
+		// Replies of handlers beside the reader come in no promised order, so
+		// each is kept under its request until asked for.
+		arrived := map[string]wire.Response{}
 		reply := func(id string) string {
 			t.Helper()
 			synctest.Wait()
-			select {
-			case response := <-received:
-				if response.Id == nil || *response.Id != id || response.Result == nil || response.Result.Status != "ok" {
-					t.Fatalf("%+v %+v %+v", response, response.Result, response.Error)
+			for len(received) != 0 {
+				response := <-received
+				if response.Id == nil {
+					t.Fatalf("%+v", response.Error)
 				}
-				return string(response.Result.Data)
-			default:
-				t.Fatal("no reply: the reader is held")
-				return ""
+				arrived[*response.Id] = response
+				synctest.Wait()
 			}
+			response, ok := arrived[id]
+			if !ok {
+				t.Fatal("no reply: the reader is held")
+			}
+			if response.Result == nil || response.Result.Status != "ok" {
+				t.Fatalf("%+v %+v", response.Result, response.Error)
+			}
+			return string(response.Result.Data)
 		}
 		reply(send("core.handshake", map[string]any{"protocolMajor": wire.ProtocolMajor, "protocolMinor": wire.ProtocolMinor, "buildId": "build", "profileId": "test"}))
-		send("release.update.open", deadlined(map[string]any{"ports": ported()}))
+		opening := send("release.update.open", deadlined(map[string]any{"ports": ported()}))
 		var next wire.ReleaseUpdateNextResult
 		taken := reply(send("release.update.next", map[string]any{"deadlineMillis": within(time.Second)}))
 		if json.Unmarshal([]byte(taken), &next) != nil || next.Effect == nil || next.Effect.Kind != string(rules.RecoverRetained) {
@@ -212,11 +226,14 @@ func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 			reply(send("release.update.answer", map[string]any{"effect": value(effect.Effect), "kind": effect.Kind, "body": body}))
 		}
 		answered(*next.Effect, nothing)
-		opened := <-received
-		if opened.Result == nil || opened.Result.Status != "ok" {
-			t.Fatalf("open: %+v", opened.Result)
-		}
+		reply(opening)
 		send("release.update.check", deadlined(map[string]any{"manual": true}))
+		// The check runs beside the reader: its first publication says it began.
+		taken = reply(send("release.update.next", map[string]any{"deadlineMillis": within(time.Second)}))
+		var published wire.ReleaseUpdateNextResult
+		if json.Unmarshal([]byte(taken), &published) != nil || published.Effect == nil || published.Effect.Kind != string(rules.Publish) {
+			t.Fatal(taken)
+		}
 		status = reply(send("release.update.status", map[string]any{}))
 		if json.Unmarshal([]byte(status), &state) != nil || state.View.Phase != "checking" {
 			t.Fatal(status)
