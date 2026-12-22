@@ -110,15 +110,18 @@ func (s *Service) Parse(ctx context.Context, query ParseQuery) (*ParseResult, er
 	return &ParseResult{Request: r}, nil
 }
 
-// Requests is port.HelperRequestParser over one original service.
-type Requests struct{ service *Service }
+// requests is port.HelperRequestParser over one original service.
+type requests struct{ service *Service }
 
-var _ port.HelperRequestParser = Requests{}
+var _ port.HelperRequestParser = requests{}
 
-func NewRequests(decoder port.HelperInputDecoder) Requests { return Requests{service: New(decoder)} }
+// NewRequests returns the port over a new service.
+func NewRequests(decoder port.HelperInputDecoder) port.HelperRequestParser {
+	return requests{service: New(decoder)}
+}
 
 // Parse returns the zero request beside every refusal.
-func (r Requests) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
+func (r requests) Parse(ctx context.Context, input []byte) (port.HelperRequest, error) {
 	result, err := r.service.Parse(ctx, ParseQuery{Input: input})
 	if err != nil {
 		return port.HelperRequest{}, err
