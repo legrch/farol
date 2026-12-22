@@ -283,7 +283,7 @@ func TestComputerRenewalSettingsFixedLeaseAllowsOnlyAcknowledgedTimeChange(t *te
 					clock.now = clock.now.Add(16 * time.Second)
 				}
 			}
-			out, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."})
+			out, err := s.root.settingsReads().List(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."})
 			if change == "renew" {
 				if err != nil || out == nil || store.updates != 1 {
 					t.Fatalf("known expiry-only commit refused: %+v %v", out, err)
@@ -307,7 +307,7 @@ func TestComputerRenewalSettingsSnapshotAcrossKnownCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := s.root.settingsSnapshot(context.Background(), wire.ComputerSettingsSnapshotRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "note.md"})
+	out, err := s.root.settingsReads().Snapshot(context.Background(), wire.ComputerSettingsSnapshotRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Bytes != 10 || store.updates != 1 || native.calls != 1 {
 		t.Fatalf("snapshot across known commit: %+v %v", out, err)
 	}
@@ -537,7 +537,7 @@ func TestComputerRenewalClosedConnectorDoesNotBlockSettings(t *testing.T) {
 	start := store.clock.Now()
 	for _, hours := range []int{12, 24, 72} {
 		store.clock.now = start.Add(time.Duration(hours) * time.Hour)
-		if got, err := s.root.settingsList(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
+		if got, err := s.root.settingsReads().List(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
 			t.Fatal("closed scope poisoned independent Settings", hours, err)
 		}
 		if s.root.attachedRenewal() != nil || connectorSlotUsable(s) {
@@ -564,7 +564,7 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 			case "policy-changed":
 				fixture.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			}
-			got, err := root.settingsList(context.Background(), request)
+			got, err := root.settingsReads().List(context.Background(), request)
 			if mode == "current" {
 				if err != nil || got == nil || store.updates != 1 || native.calls != 1 || root.attachedRenewal() != nil {
 					t.Fatal("owner-only renewal failed", err)

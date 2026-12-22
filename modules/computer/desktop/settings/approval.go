@@ -1,4 +1,4 @@
-package boot
+package settings
 
 import (
 	"bytes"
@@ -18,19 +18,20 @@ import (
 // This independent boundary projection maps the existing owner-settings approval
 // losslessly. It establishes no consent, grant, filesystem identity or live owner;
 // only trusted host publication may supply it, and Store revalidates it again.
-type desktopApproval struct {
-	OwnerID       string                     `json:"ownerId"`
-	ComputerID    string                     `json:"computerId"`
-	Generation    json.Number                `json:"generation"`
-	Workspaces    []desktopApprovedWorkspace `json:"workspaces"`
-	ExcludedPaths []desktopApprovalExclusion `json:"excludedPaths"`
-	Capabilities  []authority.Capability     `json:"capabilities"`
-	Network       authority.Network          `json:"network"`
-	Commands      authority.Commands         `json:"commands"`
-	FilePolicy    authority.FilePolicy       `json:"filePolicy,omitempty"`
-	ExpiresAt     json.Number                `json:"expiresAt"`
+type approvalInput struct {
+	OwnerID       string                 `json:"ownerId"`
+	ComputerID    string                 `json:"computerId"`
+	Generation    json.Number            `json:"generation"`
+	Workspaces    []approvedWorkspace    `json:"workspaces"`
+	ExcludedPaths []approvalExclusion    `json:"excludedPaths"`
+	Capabilities  []authority.Capability `json:"capabilities"`
+	Network       authority.Network      `json:"network"`
+	Commands      authority.Commands     `json:"commands"`
+	FilePolicy    authority.FilePolicy   `json:"filePolicy,omitempty"`
+	ExpiresAt     json.Number            `json:"expiresAt"`
 }
-type desktopApprovedWorkspace struct {
+
+type approvedWorkspace struct {
 	WorkspaceID  string           `json:"workspaceId"`
 	Root         string           `json:"root"`
 	Access       authority.Access `json:"access"`
@@ -38,20 +39,23 @@ type desktopApprovedWorkspace struct {
 		Device string `json:"device"`
 		Inode  string `json:"inode"`
 	} `json:"rootIdentity"`
-	GitMetadata        *desktopApprovedGit `json:"gitMetadata,omitempty"`
-	GitHistoryApproved bool                `json:"gitHistoryApproved,omitempty"`
-	ShellVerified      bool                `json:"shellVerified,omitempty"`
+	GitMetadata        *approvedGit `json:"gitMetadata,omitempty"`
+	GitHistoryApproved bool         `json:"gitHistoryApproved,omitempty"`
+	ShellVerified      bool         `json:"shellVerified,omitempty"`
 }
-type desktopApprovedGit struct {
+
+type approvedGit struct {
 	GitDirectory    string `json:"gitDirectory"`
 	CommonDirectory string `json:"commonDirectory"`
 }
-type desktopApprovalExclusion struct {
+
+type approvalExclusion struct {
 	WorkspaceID string `json:"workspaceId"`
 	Path        string `json:"path"`
 }
 
-func invalidDesktopApproval() error { return fmt.Errorf("COMPUTER_APPROVAL_INPUT_INVALID") }
+func invalidApproval() error { return fmt.Errorf("COMPUTER_APPROVAL_INPUT_INVALID") }
+
 func jsonHasNull(value any) bool {
 	switch v := value.(type) {
 	case nil:
@@ -71,19 +75,22 @@ func jsonHasNull(value any) bool {
 	}
 	return false
 }
+
 func safePositiveInteger(number json.Number) (uint64, error) {
 	value, ok := new(big.Rat).SetString(string(number))
 	if !ok || !value.IsInt() || value.Sign() <= 0 || value.Num().BitLen() > 53 {
-		return 0, invalidDesktopApproval()
+		return 0, invalidApproval()
 	}
 	n := value.Num().Uint64()
 	if n > 9007199254740991 {
-		return 0, invalidDesktopApproval()
+		return 0, invalidApproval()
 	}
 	return n, nil
 }
-func parseDesktopApproval(raw json.RawMessage, ownerID, computerID string) (authority.Approval, error) {
-	invalid := func() (authority.Approval, error) { return authority.Approval{}, invalidDesktopApproval() }
+
+// ParseApproval reads one owner-settings approval of ownerID and computerID.
+func ParseApproval(raw json.RawMessage, ownerID, computerID string) (authority.Approval, error) {
+	invalid := func() (authority.Approval, error) { return authority.Approval{}, invalidApproval() }
 	if len(raw) > 1048576 || ipc.ValidateJSON(raw) != nil || wire.Validate("json", raw) != nil {
 		return invalid()
 	}
@@ -96,7 +103,7 @@ func parseDesktopApproval(raw json.RawMessage, ownerID, computerID string) (auth
 	decoder = json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
-	var input desktopApproval
+	var input approvalInput
 	if decoder.Decode(&input) != nil {
 		return invalid()
 	}

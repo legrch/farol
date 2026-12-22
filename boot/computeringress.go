@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -181,7 +182,7 @@ func (s *ComputerIngress) preparePublication(ctx context.Context, in wire.Comput
 	if desktop.ValidateValue("ComputerAuthorityPublishRequest", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	approval, e := parseDesktopApproval(in.Approval, s.ownerID, s.computerID)
+	approval, e := settingsdesktop.ParseApproval(in.Approval, s.ownerID, s.computerID)
 	if e != nil {
 		return nil, e
 	}
