@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { createGoChatResponses } from "../../apps/desktop/go-chat-responses.ts";
+import { createGoChatResponses } from "../../apps/desktop/chat/responses.ts";
 import { startRouteBRuntime } from "../../src/apps/desktop/route-b-runtime.ts";
 import { startGoChatResponsesFixture } from "./fixtures/go-chat-responses-process.ts";
 

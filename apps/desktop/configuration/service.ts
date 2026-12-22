@@ -1,9 +1,6 @@
 import { BridgeError } from "../bridge/client";
-import type { DesktopGoCore } from "../go-core-host";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../../src/apps/desktop/product-configuration";
+import type { DesktopGoCore } from "../core/host";
+import { ProductConfigurationService, ProductSettingsStore } from "./product";
 import type { admissionLease } from "../host/lease";
 
 // The Settings service: the saved document under the profile's state root,

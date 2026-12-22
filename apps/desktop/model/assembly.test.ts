@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   desktopCodexChildHomes,
   desktopCodexConfigPath,
-} from "../../../src/apps/desktop/desktop-environment";
-import { FAROL_MODEL_ENABLED } from "../../../src/apps/desktop/foundation-feature-gates";
+} from "../host/settings";
+import { FAROL_MODEL_ENABLED } from "../host/features";
 import { assembleModelHost, type ModelAssemblyPorts } from "./assembly";
 
 // The assembly over fake owners: the route gate and pure readers it binds

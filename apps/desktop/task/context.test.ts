@@ -9,7 +9,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   LiveTaskRegistry,
   type PromotionLeaseGuard,

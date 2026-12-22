@@ -1,14 +1,14 @@
 import type {
   ChatGptAccountObservation,
   readChatGptAccount,
-} from "../chatgpt-account-probe";
+} from "../chat/account";
 import type {
   PhysicalBinding,
   PhysicalCorrelation,
   PhysicalFailure,
   PhysicalFrame,
   PhysicalPrevious,
-} from "../chatgpt-physical-api";
+} from "./api";
 import type { physicalComposerDraft } from "./draft";
 import type {
   PageSubmission,
@@ -25,8 +25,8 @@ import type {
 import type {
   publicContentVisible,
   readPublicAssistantMessages,
-} from "../../../src/apps/desktop/chatgpt-public-turn";
-import type { publicMarkdownBlock } from "../../../src/apps/desktop/chatgpt-public-markdown";
+} from "../../../src/apps/desktop/chatgpt/turn";
+import type { publicMarkdownBlock } from "../../../src/apps/desktop/chatgpt/markdown";
 
 /** Self-contained serialization: no module closures or hidden provider state. */
 export async function physicalPage(

@@ -123,6 +123,29 @@ describe("the executable root Go architecture boundary", () => {
     expect(result.status, result.stdout).toBe(0);
     expect((JSON.parse(result.stdout) as Report).violations).toEqual([]);
   });
+  it("lets only boot assemble components and use its containers", () => {
+    for (const from of ["boot", "boot/container"])
+      expect(edge(from, "pkg/assembly").status, from).toBe(0);
+    for (const from of [
+      "modules/chat/infra/client",
+      "modules/chat/desktop/turn",
+      "modules/chat/command/recovery",
+      "pkg/limit",
+      "transport/desktop",
+      "transport/cli",
+    ])
+      denied(edge(from, "pkg/assembly"), "GO_ASSEMBLY_IMPORT");
+    expect(edge("boot", "boot/container").status).toBe(0);
+    denied(edge("cmd/farol", "boot/container"), "GO_CONTAINER_IMPORT");
+    denied(
+      edge("modules/chat/command/recovery", "boot/container"),
+      "GO_MODULE_TO_BOOT",
+    );
+    denied(
+      edge("transport/desktop", "boot/container"),
+      "GO_TRANSPORT_DEPENDENCY",
+    );
+  });
   it("checks a representative K0 root without needing Go installed", () => {
     const result = check({
       "cmd/farol/main.go": source(prefix + "boot"),
@@ -2010,41 +2033,136 @@ describe("ADR-0002 migration rules", () => {
     ]);
   });
 
-  it("GO_BOOT_FILE admits boot.go plus one file per module", () => {
-    const valid = Object.fromEntries(
-      ["boot", "computer", "task", "chat", "release"].map((stem) => [
+  const containerStems = [
+    "chat",
+    "computer",
+    "recovery",
+    "release",
+    "serve",
+    "settings",
+    "storage",
+    "task",
+  ];
+
+  it("GO_BOOT_FILE admits the boot files and the ADR-0005 containers", () => {
+    const valid = Object.fromEntries([
+      ...["boot", "computer", "task", "chat"].map((stem) => [
         `boot/${stem}.go`,
         "package boot\n",
       ]),
-    );
+      ...containerStems.map((stem) => [
+        `boot/container/${stem}.go`,
+        "package container\n",
+      ]),
+    ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
-    const set = "boot.go, chat.go, computer.go, release.go, task.go";
+    const set = "boot.go, chat.go, computer.go, task.go";
+    const containers = containerStems.map((stem) => `${stem}.go`).join(", ");
     expect(
       reportsOf(
         {
           "boot/wiring.go": "package boot\n",
           "boot/chat_darwin.go": "package boot\n",
+          // Release moved to the container: its boot file is refused.
+          "boot/release.go": "package boot\n",
           "boot/container/container.go": "package container\n",
+          "boot/container/serve_darwin.go": "package container\n",
+          "boot/container/area/release.go": "package area\n",
+          "boot/wiring/release.go": "package wiring\n",
         },
         "GO_BOOT_FILE",
       ),
-    ).toEqual([
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/chat_darwin.go",
-        detail: `Boot holds only ${set}`,
-      },
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/container/container.go",
-        detail: "Boot has no subpackages",
-      },
-      {
-        code: "GO_BOOT_FILE",
-        file: "boot/wiring.go",
-        detail: `Boot holds only ${set}`,
-      },
+    ).toEqual(
+      [
+        ["boot/chat_darwin.go", `Boot holds only ${set}`],
+        [
+          "boot/container/area/release.go",
+          "Boot has no subpackage but boot/container",
+        ],
+        ["boot/container/container.go", `A container holds only ${containers}`],
+        [
+          "boot/container/serve_darwin.go",
+          `A container holds only ${containers}`,
+        ],
+        ["boot/release.go", `Boot holds only ${set}`],
+        ["boot/wiring.go", `Boot holds only ${set}`],
+        ["boot/wiring/release.go", "Boot has no subpackage but boot/container"],
+      ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
+    );
+  });
+
+  it("GO_BOOT_TEST rejects tests and test data beside the containers", () => {
+    expect(
+      reportsOf(
+        {
+          "boot/container/release.go": "package container\n",
+          "boot/container/release_test.go": "package container\n",
+          "boot/container/testdata/source.json": "{}\n",
+        },
+        "GO_BOOT_TEST",
+      ).map(({ file }) => file),
+    ).toEqual(["boot/container/release_test.go", "boot/container/testdata"]);
+  });
+
+  it("GO_BOOT_LOGIC gives a container the boot limits with unexported areas", () => {
+    const found = (files: Record<string, string>) =>
+      reportsOf(files, "GO_BOOT_LOGIC").map(
+        ({ detail, amount }) => `${detail}: ${amount}`,
+      );
+    const areas = `package container
+type releaseArea struct{ buildID string }
+type recoveryArea struct{}
+type (
+\tchatArea struct{}
+\ttaskArea[T any] struct{ value T }
+\tpairArea[K, V any] struct{ key K }
+\tlistArea[S ~[]E, E any] struct{ list S }
+)
+func (a *releaseArea) service() *Service { return NewService(a.buildID) }
+`;
+    expect(found({ "boot/container/release.go": areas })).toEqual([]);
+    const open = `package container
+type Container struct{}
+type (
+\tarea struct{}
+\tstems [2]string
+\tbuild func()
+\talias = struct{}
+\tKept[T any] struct{ value T }
+\towners []struct{}
+\tpair [2]struct{}
+\tsized [size]struct{}
+\tdoubled [size * 2]struct{}
+)
+`;
+    expect(found({ "boot/container/release.go": open })).toEqual([
+      "container types other than unexported structs: 9",
     ]);
+    const logic = `package container
+func run(modes []string) {
+\tfor _, mode := range modes {
+\t\tswitch mode {
+\t\t}
+\t}
+\tif len(modes) == 0 {
+\t\tgo serve()
+\t}
+\tselect {}
+}
+`;
+    expect(found({ "boot/container/serve.go": logic })).toEqual([
+      "conditions other than err != nil: 1",
+      "for statements: 1",
+      "go statements: 1",
+      "select statements: 1",
+      "switch statements: 1",
+    ]);
+    expect(
+      found({
+        "boot/container/task.go":
+          "package container\n" + "// line\n".repeat(400),
+      }),
+    ).toEqual(["lines beyond the 400-line budget: 1"]);
   });
 
   it("GO_BOOT_LOGIC allows composition and error returns only", () => {

@@ -4,7 +4,7 @@ import {
   chatGptUpdateIdleProbe,
   type BrowserUpdateAdmission,
   type BrowserUpdateCheck,
-} from "../../../src/apps/desktop/chatgpt-update-idle";
+} from "../../../src/apps/desktop/chatgpt/idle";
 import { ACTIVITY_PROBE_DEADLINE_MS } from "./activity";
 import { isChatGptPage } from "./policy";
 

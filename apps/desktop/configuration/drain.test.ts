@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { DesktopAdmission } from "../host/admission";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { createConfigurationDrain } from "./drain";
 import type { ConfigurationDrainPorts } from "./drain";
-import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
+import type { WorkspaceConfigurationCommand } from "./quiesce";
 
 function pending() {
   return {

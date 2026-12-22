@@ -3,7 +3,7 @@ import {
   waitForConnectorCheckReadiness,
   prepareConnectorCheckDocument,
 } from "./readiness";
-import type { ChatGptSignInStatusObservation } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptSignInStatusObservation } from "../../../src/apps/desktop/chatgpt/route";
 
 it("waits through initial page hydration without sending or reopening", async () => {
   let now = 0;

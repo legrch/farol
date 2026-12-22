@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { codexTaskRouteFailureCode } from "../../../src/apps/desktop/codex-task-route-error";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
 import {

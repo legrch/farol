@@ -205,6 +205,16 @@ adapter, which may also use its own application services; the common transport
 remains the shared server. `boot` owns concrete composition and lifetimes and
 holds no logic.
 
+`boot/boot.go` holds the build identity, the command table and the exit code.
+The table holds each command's name, taken from its module, and a root; the
+root builds the command's dependencies only when that command runs. The Release
+commands and Chat's recovery and inspection commands are built in
+`boot/container`, one area per file
+([ADR-0005](decisions/0005-assembly-container.md), proposed): a typed getter per
+component, kept by `pkg/assembly`, which only `boot` may import. `serve` is
+still composed by the runtime in `boot.go`, `chat.go`, `computer.go` and
+`task.go`.
+
 ## Shared infrastructure decision
 
 Go shared code follows

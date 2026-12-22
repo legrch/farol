@@ -8,9 +8,9 @@ import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
 } from "../../../src/apps/desktop/chatgpt-journal-lease";
-import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt-attachment-staging";
-import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt-readonly-task";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
+import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,

@@ -4,7 +4,7 @@ import type {
   PhysicalBinding,
   PhysicalDeclaration,
   PhysicalWitness,
-} from "../chatgpt-physical-api";
+} from "./api";
 import {
   physicalCancelScript,
   physicalObserveScript,
@@ -13,7 +13,7 @@ import {
   physicalVerifySendScript,
   type PhysicalPageObservation,
   type PhysicalPageSelection,
-} from "../../../src/apps/desktop/chatgpt-physical-page-scripts";
+} from "../../../src/apps/desktop/chatgpt/page";
 import { physicalPage } from "./page";
 
 // The generated page scripts are evaluated inside the provider page, so moving

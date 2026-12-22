@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PhysicalBinding } from "../chatgpt-physical-api.ts";
+import type { PhysicalBinding } from "../physical/api.ts";
 import { correlate } from "./correlation.ts";
 
 const base = {

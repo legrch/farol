@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_PREPARED_COMPOSER_CHARACTERS } from "../../../src/apps/desktop/chatgpt/scripts";
-import { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt-public-turn";
+import { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt/turn";
 
 // What each in-page ChatGPT script may answer, as the closed shape the route
 // parses before it trusts a word of it. Every schema is strict about unknown

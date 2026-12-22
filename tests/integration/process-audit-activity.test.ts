@@ -6,7 +6,7 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import {
   ProcessAuditCollector,
   ProcessAuditObserver,
-} from "../../apps/desktop/operations/process-audit-collector";
+} from "../../apps/desktop/operations/collector";
 import { ProcessAuditBridge } from "../../apps/desktop/bridge/audit";
 
 it("collects a terminal without a renderer and retains UNKNOWN after reopen", async () => {

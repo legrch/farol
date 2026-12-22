@@ -7,7 +7,7 @@ import {
   ProductSettingsStore,
   type WorkspaceEditLeaseGuard,
   type SettingsDeliveryStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import {
   acquirePromotionLease,
   releasePromotionLease,

@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { drainComputerConnector } from "../../src/apps/desktop/computer-connector-drain";
+import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import {
   createQuitDrain,
   type QuitDrainReceipt,
 } from "../../src/apps/desktop/quit-drain";
 import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/private-mcp-lifecycle";
-import { SecureMcpConnectorRuntime } from "../../src/apps/desktop/secure-mcp-connector-runtime";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/runtime";
 
 // Record only the actual native handle; the production spawn still executes.
 vi.mock("node:child_process", async (importOriginal) => {

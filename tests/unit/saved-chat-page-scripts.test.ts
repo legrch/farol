@@ -13,7 +13,7 @@ import {
   savedChatSubmitScript,
 } from "../../src/apps/desktop/saved-chat-page-scripts";
 
-import { ChatGptPublicTurn } from "../../src/apps/desktop/chatgpt-public-turn";
+import { ChatGptPublicTurn } from "../../src/apps/desktop/chatgpt/turn";
 
 const home = "https://chatgpt.com/";
 const conversation =

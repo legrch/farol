@@ -23,7 +23,7 @@ import type {
   ProviderTurnAdmission,
   ProviderTurnJournal,
 } from "./provider-turn-journal";
-import type { VisibleOutputItem } from "./chatgpt-visible-output";
+import type { VisibleOutputItem } from "./chatgpt/output";
 import {
   CHATGPT_MODEL_ID,
   FAROL_PROVIDER_ID,
@@ -95,7 +95,7 @@ import {
   type GoChatRequestSelection,
   type GoChatResponses,
   type GoChatPreparedInput,
-} from "../../../apps/desktop/go-chat-responses.ts";
+} from "../../../apps/desktop/chat/responses.ts";
 
 // The longest prompt a Route B turn sends into one ChatGPT message.
 export function streamedCompactionRequest(

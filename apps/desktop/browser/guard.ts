@@ -4,7 +4,7 @@ import type {
   PhysicalBinding,
   PhysicalGuard,
   PhysicalPartition,
-} from "../chatgpt-physical-api.ts";
+} from "../physical/api.ts";
 import { sameOwnedView, sameView, validBinding } from "./check.ts";
 
 /** Live session facts a guard reads on every call; it owns none of them. */

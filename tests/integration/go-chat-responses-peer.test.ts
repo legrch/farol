@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { GoChatBrowserDriver } from "../../apps/desktop/go-chat-browser.ts";
+import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
 import type {
   ChatGptPhysicalApi,
   PhysicalBinding,
-} from "../../apps/desktop/chatgpt-physical-api.ts";
+} from "../../apps/desktop/physical/api.ts";
 import { startGoChatResponsesFixture } from "./fixtures/go-chat-responses-process.ts";
 import {
   validate,

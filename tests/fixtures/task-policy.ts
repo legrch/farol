@@ -3,7 +3,7 @@ import {
   taskPolicyIdentity,
   type TaskExecutionSettings,
 } from "../../src/pkg/owner-config/contract";
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 
 // Synthetic policy port for existing settings tests. Real Go/TS parity and

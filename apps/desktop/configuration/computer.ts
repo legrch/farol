@@ -3,12 +3,9 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { DesktopAdmission } from "../host/admission";
-import { DesktopGoCore } from "../go-core-host";
-import { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
-import {
-  ProductConfigurationService,
-  workspaceCheckEvidence,
-} from "../../../src/apps/desktop/product-configuration";
+import { DesktopGoCore } from "../core/host";
+import { SecureMcpConnectorRuntime } from "../connector/runtime";
+import { ProductConfigurationService, workspaceCheckEvidence } from "./product";
 import { BridgeError } from "../bridge/client";
 import type { SettingsDeliveryResult } from "../bridge/wire";
 import {
@@ -16,7 +13,7 @@ import {
   observeWorkspaceEdit,
 } from "../../../src/apps/desktop/workspace-edit";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
-import { readGoWorkspaceSnapshot } from "../go-workspace-snapshot";
+import { readGoWorkspaceSnapshot } from "../core/workspace";
 import { withSettingsEditLease } from "../with-settings-edit-lease";
 
 import {
@@ -28,7 +25,7 @@ import {
   type ApprovedProductWorkspace,
   type WorkspaceGitMetadata,
 } from "../../../src/pkg/product-settings/contract";
-import { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
+import { configurationAdmission } from "./admission";
 import type { VerifiedProductWorkspaceResult } from "../../../src/apps/desktop/workspace-descriptor";
 import { classifyWorkspaceRootDrift } from "./drift";
 

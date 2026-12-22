@@ -1,7 +1,7 @@
 import { DesktopAdmission } from "../host/admission";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
-import { DesktopGoCore } from "../go-core-host";
-import { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import { AuthorityTransitionReservation } from "../host/transition";
+import { DesktopGoCore } from "../core/host";
+import { ProductConfigurationService } from "./product";
 
 import {
   ProductConfigurationCommandSchema,
@@ -13,9 +13,9 @@ import {
   configurationAdmission,
   isDrainedWorkspaceChange,
   workspaceConfigurationRoute,
-} from "../../../src/apps/desktop/configuration-admission";
-import { type WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
-import { reportComputerCheckDiagnostic } from "../../../src/apps/desktop/computer-check-diagnostic";
+} from "./admission";
+import { type WorkspaceConfigurationCommand } from "./quiesce";
+import { reportComputerCheckDiagnostic } from "../connector/diagnostic";
 
 export type ConfigurationPipelinePorts = Readonly<{
   configuration: () => ProductConfigurationService | null;

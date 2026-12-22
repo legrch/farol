@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
-import { ConnectorRuntimeEffectUnknown } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import { AuthorityTransitionReservation } from "../host/transition";
+import { ConnectorRuntimeEffectUnknown } from "./runtime";
 import { ConnectorHostError } from "../bridge/connector-host";
 import { DesktopAdmission } from "../host/admission";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";

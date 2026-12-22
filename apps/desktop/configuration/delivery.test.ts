@@ -3,10 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import type { SettingsStoreChange } from "../bridge/wire";
-import {
-  settingsStoreSnapshot,
-  type SettingsStoreScope,
-} from "../settings-store-document";
+import { settingsStoreSnapshot, type SettingsStoreScope } from "./document";
 import {
   WorkspaceEditLeaseLost,
   createSettingsDelivery,

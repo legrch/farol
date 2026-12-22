@@ -1,11 +1,11 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { ConnectionStatusTracker } from "../../apps/desktop/connection-status.ts";
+import { ConnectionStatusTracker } from "../../apps/desktop/connector/status.ts";
 import {
   connectorHealth,
   connectorWatch,
 } from "../../apps/desktop/connector/supervisor.ts";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
 import { channels } from "../../src/pkg/ipc/channels.ts";
 import { connectorHost } from "../support/connector-host.ts";
 
