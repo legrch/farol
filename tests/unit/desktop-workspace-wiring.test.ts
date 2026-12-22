@@ -95,6 +95,11 @@ describe("workspace host wiring in main", () => {
     );
   });
 
+  it("lets Quit look at the operations log without opening one", async () => {
+    const { flat } = await read();
+    expect(flat).toContain("operationsLog: openedOperationsStore,");
+  });
+
   it("keeps the pending pick in main, beside the wrappers' consumer", async () => {
     const { source } = await read();
     expect(source).toMatch(/\nlet pendingWorkspacePick\b/);
