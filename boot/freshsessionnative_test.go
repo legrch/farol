@@ -220,6 +220,13 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if r.retirement != nil || r.fresh == nil || r.mutations != nil || r.connector.processes != nil {
 			t.Fatal("fresh run gained previous retirement or unqualified mutation/process authority")
 		}
+		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+		if claimUnlocked(t, claim) {
+			t.Fatal("running session holds no claim")
+		}
+		if entries, err := os.ReadDir(r.fresh.Root().Path); err != nil || len(entries) == 0 {
+			t.Fatal("Chat state was not opened under the new session root", err)
+		}
 		methods, err := r.Methods()
 		if err != nil {
 			t.Fatal(err)
@@ -239,6 +246,9 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if err = r.Close(); err != nil {
 			t.Fatal(err)
 		}
+		if !claimUnlocked(t, claim) {
+			t.Fatal("closed runtime retained the claim")
+		}
 		after := recoverySnapshot(t, launch.Profile.Root)
 		for key, value := range before {
 			if after[key] != value {
@@ -254,6 +264,17 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		}
 		t.Fatal("previous retirement guard weakened")
 	}
+}
+
+// claimUnlocked reports whether an independent open file can take the flock.
+func claimUnlocked(t *testing.T, path string) bool {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
 }
 
 func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
@@ -343,13 +364,22 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err = os.Rename(original, original+".retained"); err != nil {
 		t.Fatal(err)
 	}
-	if err = r.fresh.verify(); err == nil {
+	if err = r.fresh.Verify(); err == nil {
 		t.Fatal("lost current claim accepted")
 	}
 	methods, _ := r.Methods()
 	out, err := methods["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "close-lost", Body: []byte(`{}`)})
 	if err != nil || out.Status != "unknown" {
 		t.Fatal(out, err)
+	}
+	// The method guard and the drain each verify the claim on their own.
+	status, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	if err != nil || status.Status != "unknown" || status.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+		t.Fatal("lost claim still served", status, err)
+	}
+	drain, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
+	if err != nil || drain.Status != "unknown" || drain.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
+		t.Fatal("lost claim drained", drain, err)
 	}
 	if err = r.Close(); err == nil {
 		t.Fatal("lost claim close reported clean")
@@ -411,6 +441,25 @@ func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 				t.Fatal("unsafe claims allowed new Chat state", matches, err)
 			}
 		})
+	}
+}
+
+// The runtime holds the generation to the wire "id" rule before it reaches the
+// claim, which is stricter than the opaque identifier rule of the kernel.
+func TestFreshAdmissionRejectsNonWireGenerationBeforeClaim(t *testing.T) {
+	for _, generation := range []string{"", "a b", `a"b`, "-a", "é", strings.Repeat("a", 121)} {
+		launch, _, _ := recoveryNativeFixture(t)
+		launch.StartupMode = "fresh"
+		r, err := NewNativeRuntime(context.Background(), launch, generation)
+		if r != nil || err == nil || err.Error() != profileFailure(ProfileInvalid).Error() {
+			if r != nil {
+				_ = r.Close()
+			}
+			t.Fatal("non-wire generation admitted", generation, err)
+		}
+		if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
+			t.Fatal("non-wire generation reached the claim", err)
+		}
 	}
 }
 
