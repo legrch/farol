@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -53,9 +54,44 @@ type question struct {
 	answer     func(*walk)
 }
 
+// snapshot copies everything a transition could change in place: both maps and
+// every call list. Comparing with it is what a printed Route would show, at a
+// small part of the cost under the race detector.
+func snapshot(r Route) Route {
+	r.turns, r.threads = maps.Clone(r.turns), maps.Clone(r.threads)
+	for id, e := range r.turns {
+		e.calls = slices.Clone(e.calls)
+		r.turns[id] = e
+	}
+	return r
+}
+
+// unchanged compares every field by name, not by reflection, which the race
+// detector makes slow. TestTheComparisonOfRoutesNamesEveryField keeps it whole.
+func unchanged(a, b Route) bool {
+	return a.last == b.last && a.asked == b.asked && a.drained == b.drained &&
+		maps.Equal(a.threads, b.threads) && maps.EqualFunc(a.turns, b.turns, sameEntry)
+}
+
+func sameEntry(a, b entry) bool {
+	return a.thread == b.thread && a.key == b.key && a.binding == b.binding && a.stage == b.stage &&
+		a.open == b.open && a.deadline == b.deadline && a.epoch == b.epoch && a.round == b.round &&
+		a.grant == b.grant && a.send == b.send && a.delivered == b.delivered && a.answered == b.answered &&
+		a.broken == b.broken && a.pending == b.pending && a.verdict == b.verdict && a.code == b.code &&
+		slices.Equal(a.calls, b.calls)
+}
+
+func TestTheComparisonOfRoutesNamesEveryField(t *testing.T) {
+	for value, want := range map[any]int{new(Route): 5, new(entry): 17} {
+		if got := reflect.TypeOf(value).Elem().NumField(); got != want {
+			t.Errorf("%T has %d fields, unchanged compares %d", value, got, want)
+		}
+	}
+}
+
 // walk drives a Route with random events and late and repeated answers, and
 // keeps its own account of what must stay true. Every transition is checked
-// against a print of its input.
+// against a snapshot of its input.
 type walk struct {
 	t        *testing.T
 	random   *rand.Rand
@@ -116,15 +152,16 @@ func (w *walk) deliver() {
 		n = w.random.IntN(len(w.asked))
 	}
 	q := w.asked[n]
-	before, again := fmt.Sprint(w.route), w.answered[q.name]
-	q.answer(w)
-	w.answered[q.name] = true
-	if !again || q.kind == "deliver" {
+	// A repeated delivery may still break the stream; redelivered checks it.
+	if !w.answered[q.name] || q.kind == "deliver" {
+		q.answer(w)
+		w.answered[q.name] = true
 		return
 	}
+	before := snapshot(w.route)
+	q.answer(w)
 	w.reached["again "+q.kind]++
-	after := w.route
-	if fmt.Sprint(after) != before {
+	if !unchanged(w.route, before) {
 		w.t.Fatal("a repeated answer had an effect", q.name)
 	}
 }
@@ -237,13 +274,13 @@ func (w *walk) cancel(thread string, epoch uint64) {
 	w.take(next)
 	w.reached[string(answer.Stop)]++
 	current := epoch != 0 && epoch == before.Epoch(thread)
-	if !current && (answer != (Cancellation{Stop: StopChanged}) || fmt.Sprint(before) != fmt.Sprint(next)) {
+	if !current && (answer != (Cancellation{Stop: StopChanged}) || !unchanged(before, next)) {
 		w.t.Fatal("a stale epoch had an effect", thread, epoch)
 	}
 	out := w.stops[thread]
 	switch {
 	case current && out != 0:
-		if answer != (Cancellation{Stop: StopJoin, Request: out}) || fmt.Sprint(before) != fmt.Sprint(next) {
+		if answer != (Cancellation{Stop: StopJoin, Request: out}) || !unchanged(before, next) {
 			w.t.Fatal("a second Stop beside an outstanding one", thread, answer)
 		}
 	case answer.Stop == StopJoin:
@@ -282,6 +319,53 @@ func (w *walk) grant(id ID, epoch uint64) {
 	w.report(id, epoch, grant)
 }
 
+func (w *walk) receive(thread, name string) (Receipt, bool) {
+	next, receipt := w.route.Receive(requestOf(thread, name))
+	w.take(next)
+	if receipt.Turn == 0 || receipt.Continuation {
+		return receipt, false
+	}
+	w.ids = append(w.ids, receipt.Turn)
+	w.rounds[receipt.Turn] = receipt.Round
+	return receipt, true
+}
+
+// advance numbers a claimed turn and leaves the admission's answer to come.
+func (w *walk) advance(id ID, thread string) bool {
+	next, step := w.route.Advance(id)
+	w.take(next)
+	if step.Code != "" {
+		return false
+	}
+	if step.Epoch <= w.epochs[thread] {
+		w.t.Fatal("epoch did not increase", step.Epoch)
+	}
+	w.epochs[thread] = step.Epoch
+	delete(w.stops, thread)
+	delete(w.unknown, thread)
+	return true
+}
+
+// begin starts a walk with pages already running, so that short walks still
+// reach what only a running turn has: grants, calls, Stops and settlements.
+func (w *walk) begin() {
+	for n := range 2 + w.random.IntN(4) {
+		thread := fmt.Sprint("t", n)
+		receipt, fresh := w.receive(thread, fmt.Sprint("first", n))
+		if !fresh {
+			w.t.Fatal("no turn to begin with", receipt.Code)
+		}
+		id := receipt.Turn
+		next, _ := w.route.Admit(id, RecordAdmitted, w.now)
+		w.take(next)
+		next, _ = w.route.Claim(id)
+		w.take(next)
+		w.advance(id, thread)
+		next, _ = w.route.Start(id)
+		w.take(next)
+	}
+}
+
 func (w *walk) step() {
 	thread := fmt.Sprint("t", w.random.IntN(12))
 	var id ID
@@ -300,11 +384,8 @@ func (w *walk) step() {
 	r := w.route
 	switch w.random.IntN(24) {
 	case 0, 1:
-		next, receipt := r.Receive(requestOf(thread, fmt.Sprint(w.random.IntN(40))))
-		w.take(next)
-		if receipt.Turn != 0 && !receipt.Continuation {
-			w.ids = append(w.ids, receipt.Turn)
-			w.rounds[receipt.Turn] = receipt.Round
+		receipt, fresh := w.receive(thread, fmt.Sprint(w.random.IntN(40)))
+		if fresh {
 			w.admit(receipt.Turn, []Record{RecordAdmitted, RecordAdmitted, RecordAdmitted, RecordReplayed, RecordUnknown}[w.random.IntN(5)])
 		}
 		w.reached[string(receipt.Code)]++
@@ -321,15 +402,7 @@ func (w *walk) step() {
 				w.refuse(id)
 			}
 		case on.stage == claimed && on.epoch == 0:
-			next, step := r.Advance(id)
-			w.take(next)
-			if step.Code == "" {
-				if step.Epoch <= w.epochs[on.thread] {
-					w.t.Fatal("epoch did not increase", step.Epoch)
-				}
-				w.epochs[on.thread] = step.Epoch
-				delete(w.stops, on.thread)
-				delete(w.unknown, on.thread)
+			if w.advance(id, on.thread) {
 				if w.random.IntN(8) == 0 {
 					w.refuse(id)
 				}
@@ -474,24 +547,32 @@ func (w *walk) invariants() {
 	}
 }
 
+const walks, steps = 40, 600
+
 func TestRandomEventsKeepTheRules(t *testing.T) {
 	reached := map[string]int{}
-	for seed := range uint64(40) {
+	for seed := range uint64(walks) {
 		w := &walk{t: t, random: rand.New(rand.NewPCG(20261222, seed)), now: now, answered: map[string]bool{},
 			sent: map[ID]bool{}, left: map[ID]bool{}, reported: map[GrantID]bool{}, stops: map[string]StopID{},
 			unknown: map[string]bool{}, calls: map[ID][]Echo{}, rounds: map[ID]RoundID{},
 			epochs: map[string]uint64{}, reached: reached}
-		for n := range 2000 {
+		w.begin()
+		// The snapshot is taken again only after a step that changed something.
+		before := snapshot(w.route)
+		for n := range steps {
 			input := w.route
-			before := fmt.Sprint(input)
 			w.step()
-			if fmt.Sprint(input) != before {
+			if !unchanged(input, before) {
 				t.Fatalf("seed %d step %d changed its input", seed, n)
+			}
+			if !unchanged(w.route, before) {
+				before = snapshot(w.route)
 			}
 			w.invariants()
 			// Late in some walks, so that most of each runs undrained.
-			if n == 1900 && seed%5 == 0 {
+			if n == steps-steps/10 && seed%5 == 0 {
 				w.take(w.route.Drain())
+				before = snapshot(w.route)
 			}
 		}
 	}
