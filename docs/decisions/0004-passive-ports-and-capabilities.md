@@ -1,6 +1,6 @@
 # ADR-0004: Passive ports, capabilities and formats at the edge
 
-Status: Proposed.
+Status: Proposed, reviewed.
 Date: 2026-12-22
 Amends: [ADR-0001](0001-application-operations.md) (capabilities) and
 [ADR-0002](0002-uniform-names-tests-composition.md) (the admitted shape of
@@ -100,6 +100,11 @@ when the consumers need different rights or methods.
   account grant still binds the selection, its scope, the consent revision and
   the right to ask again before Send. It is never reduced to a flag or a copied
   approval.
+- The final check keeps its place. For consent it runs inside the live Chat
+  callback, under the account guard and then the Chat guard, on the original
+  observation and the current clock, so time spent waiting for the Chat gate
+  counts against freshness. A captured consent belongs to one conversation and
+  is never a memoized component.
 
 Services that today serve only as an injected mechanism for other services move
 to `capabilities` under this rule. Whether each one qualifies is decided in its
@@ -147,15 +152,16 @@ condition. No pin is updated without the qualification run.
 
 ## What can go wrong
 
-| Failure                                                      | Result without protection                 | Protection                                                                   |
-| ------------------------------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| A codec move changes key order, escaping or an omitted field | Old records or hashes stop matching       | Golden bytes on unchanged code; decode of records written before the move    |
-| An error becomes a new value with the same text              | `errors.Is` stops matching, retry changes | Tests of each classification; the outcome inventory of the desktop           |
-| Replacing a text comparison misses a text                    | A helper refusal is classified as unknown | A table test over every text, written before the change                      |
-| A capability port drops a field of a grant                   | Send with authority that was not checked  | Tests for withdrawn consent, replaced selection, missing and repeated checks |
-| A contract copy is shallow                                   | A caller mutates the owner's state        | Tests that change the input after the call and the output after the return   |
-| A pinned file changes                                        | Native qualification no longer applies    | The pin check fails the gate                                                 |
-| Modules follow different shapes during the move              | A reader finds two conventions            | The checker blocks a module's rule as soon as that module is clean           |
+| Failure                                                      | Result without protection                         | Protection                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A codec move changes key order, escaping or an omitted field | Old records or hashes stop matching               | Golden bytes on unchanged code; decode of records written before the move    |
+| An error becomes a new value with the same text              | `errors.Is` stops matching, retry changes         | Tests of each classification; the outcome inventory of the desktop           |
+| Replacing a text comparison misses a text                    | A helper refusal is classified as unknown         | A table test over every text, written before the change                      |
+| A capability port drops a field of a grant                   | Send with authority that was not checked          | Tests for withdrawn consent, replaced selection, missing and repeated checks |
+| The final consent check moves out of the Chat gate           | Send on an observation that expired while waiting | A test where the wait for the gate uses up the freshness                     |
+| A contract copy is shallow                                   | A caller mutates the owner's state                | Tests that change the input after the call and the output after the return   |
+| A pinned file changes                                        | Native qualification no longer applies            | The pin check fails the gate                                                 |
+| Modules follow different shapes during the move              | A reader finds two conventions                    | The checker blocks a module's rule as soon as that module is clean           |
 
 No step migrates stored data, so an upgrade or a restore of an older profile
 reads the same bytes as before.
