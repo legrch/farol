@@ -184,3 +184,20 @@ or forwarding package remains, and its rules start to block there.
 
 Two packets never touch the same module. One integrator owns `boot`, the checker
 and its baseline.
+
+### Checker codes
+
+Each code reports everywhere and blocks in a module once that module is clean.
+
+| Code                   | Reports                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GO_PORT_SHAPE`        | A function, method, function literal, test file, or a package variable other than `errors.New("text")` in a port package. |
+| `GO_PORT_IMPORT`       | One `ports/<kind>` package imports another.                                                                               |
+| `GO_CAPABILITY_IMPORT` | A service or infrastructure imports a capability.                                                                         |
+| `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                            |
+| `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |
+| `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                           |
+| `GO_CONTRACT_SERVICE`  | A contract imports a service, capability or port of its module.                                                           |
+
+`GO_ERROR_TEXT` reads tokens, not types: it does not see a parenthesized or
+concatenated text, or a text stored by an earlier statement.
