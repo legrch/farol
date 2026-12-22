@@ -1411,6 +1411,21 @@ describe("cancelling a live session", () => {
     },
   );
 
+  // The stop is of the task as it was admitted when it was asked for: one
+  // closed and admitted again while the stop ran is another task.
+  it("writes nothing on a task admitted again while the stop was out", async () => {
+    const { h, source, input, session } = await live();
+    h.state.cancel = () => {
+      h.registry.remove(source.taskId);
+      h.registry.admit({ ...source, turnId: randomUUID() });
+      return durable(input, "cancelled");
+    };
+    h.events.length = 0;
+    await h.host.cancelProductAgentSession(session);
+    expect(h.events).not.toContain("persist");
+    expect(h.live(source).agent).toBeUndefined();
+  });
+
   it("keeps an unconfirmed stop unknown when the task is gone or the save failed", async () => {
     for (const lose of ["gone", "save"] as const) {
       const { h, source, input, session } = await live();
