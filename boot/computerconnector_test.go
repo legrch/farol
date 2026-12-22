@@ -1878,3 +1878,101 @@ func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
 		t.Fatal("the current slot did not detach its scope")
 	}
 }
+
+// routeRefusals lists each method with its Concurrent flag and what it answers
+// a request that is not JSON and an empty object without an operation.
+func routeRefusals(set string, methods map[string]desktop.Method) []string {
+	answer := func(method desktop.Method, body string) string {
+		out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(body)})
+		if err != nil {
+			return "error " + err.Error()
+		}
+		return strings.TrimSpace(out.Status + " " + out.Code)
+	}
+	var lines []string
+	for name, method := range methods {
+		lines = append(lines, fmt.Sprintf("%s %s %t | %s | %s", set, name, method.Concurrent, answer(method, "{"), answer(method, "{}")))
+	}
+	slices.Sort(lines)
+	return lines
+}
+
+// Every route of the connector's host pipe, of its socket and of the root
+// ingress keeps its refusal and its Concurrent flag.
+func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
+	s, _, _, endpoint, in := newConnectorFixture(t)
+	deps, _, _ := chatMutationDependencies()
+	var err error
+	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
+	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
+		return nil, nil, errors.New("fixture has no shell producer")
+	}
+	got := routeRefusals("host", s.Methods())
+	got = append(got, routeRefusals("ingress", s.root.Methods())...)
+	connectorOpen(t, s, "open", in)
+	t.Cleanup(func() { _ = s.Shutdown() })
+	got = append(got, routeRefusals("socket", endpoint.methods)...)
+	if strings.Join(got, "\n") != strings.TrimSpace(connectorRouteRefusals) {
+		t.Fatalf("route refusals changed:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+const connectorRouteRefusals = `
+host computer.connector.close false | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.connector.health false | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.connector.open false | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.process.audit true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.history true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.marker.begin true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.marker.history true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.observe true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.reserve true | refused invalid_ingress_request | refused invalid_ingress_request
+host computer.selftest.start true | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.account.approve false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.account.revoke false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.promote false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.resolve false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.readintent.withdraw false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress chat.turn false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.authority.deactivate false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.authority.publish false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.check.advance false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.check.claim false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.check.prepare false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.continuity.status false | refused invalid_ingress_request | error COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)
+ingress computer.settings.inspect true | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.settings.search true | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.settings.snapshot true | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.stop.admit false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.stop.advance false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.stop.refuse false | refused invalid_ingress_request | refused invalid_ingress_request
+ingress computer.stop.status false | refused invalid_ingress_request | error COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)
+ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.readdiagnosticauthorize false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+socket computer.connector.catalogueverify false | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.connector.verify false | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.process.cancel true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.process.read true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.process.start true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.workspace.bootstrap false | refused invalid_bootstrap_request | refused invalid_bootstrap_request
+socket computer.workspace.catalogue false | refused invalid_catalogue_request | refused invalid_catalogue_request
+socket computer.workspace.edit true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.workspace.list false | refused invalid_list_request | refused invalid_list_request
+socket computer.workspace.mutation.read true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.workspace.read false | refused invalid_read_request | refused invalid_read_request
+socket computer.workspace.readdiagnosticauthorize false | refused invalid_read_request | refused invalid_read_request
+socket computer.workspace.remove true | refused invalid_ingress_request | refused invalid_ingress_request
+socket computer.workspace.search false | refused invalid_search_request | refused invalid_search_request
+socket computer.workspace.write true | refused invalid_ingress_request | refused invalid_ingress_request
+`

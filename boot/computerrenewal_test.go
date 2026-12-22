@@ -13,8 +13,10 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -728,6 +730,45 @@ func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 			}
 			if !slices.Equal(store.reads, []time.Duration{tc.poll, 5 * time.Second}) || !slices.Equal(store.writes, []time.Duration{tc.poll}) {
 				t.Fatal(store.reads, store.writes)
+			}
+		})
+	}
+}
+
+func renewalRefused(err error) bool {
+	var failure *workspacect.Failure
+	return errors.As(err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+}
+
+// A slot's renewal and the owner's are not interchangeable. A slot refresh and
+// an admission on its route name the slot's own scope, which a different
+// attached one refuses; the owner refresh follows whatever scope is attached.
+func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
+	for _, attached := range []string{"equal-copy", "foreign-publication"} {
+		t.Run(attached, func(t *testing.T) {
+			s, store, _, _ := renewalFixture(t, true)
+			parts := connectorSlotHandle(t, s).Attachment()
+			other := *parts.renewal
+			if attached == "foreign-publication" {
+				other.Publication = connectordomain.Publication{}
+			}
+			if _, err := s.root.root.AttachRenewal(context.Background(), publication.AttachRenewalCommand{Renewal: &other}); err != nil {
+				t.Fatal(err)
+			}
+			store.clock.now = store.approval.ExpiresAt
+			ctx := context.Background()
+			if err := s.RefreshSlotApproval(ctx, parts); !renewalRefused(err) || store.updates != 0 {
+				t.Fatal("slot refresh left its own scope", err, store.updates)
+			}
+			if lease, err := parts.route.admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
+				t.Fatal("admission refreshed another scope", err, store.updates)
+			}
+			err := s.RefreshApproval(ctx)
+			if attached == "equal-copy" && (err != nil || store.updates != 1) {
+				t.Fatal("owner refresh ignored the attached scope", err, store.updates)
+			}
+			if attached == "foreign-publication" && (!renewalRefused(err) || store.updates != 0) {
+				t.Fatal("owner refresh fell back from the attached scope", err, store.updates)
 			}
 		})
 	}
