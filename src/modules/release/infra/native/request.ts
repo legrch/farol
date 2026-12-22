@@ -1,4 +1,4 @@
-import { legacyPredecessorRequiresStateRecovery } from "../../domain/predecessor-state";
+import { legacyPredecessorRequiresStateRecovery } from "../../domain/predecessor";
 
 export const sha = /^[0-9a-f]{64}$/u;
 

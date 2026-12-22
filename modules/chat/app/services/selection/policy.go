@@ -3,8 +3,6 @@
 package selection
 
 import (
-	"encoding/json"
-	"sort"
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
@@ -109,7 +107,7 @@ func Resolve(digests client.IntentDigester, policy client.ModelPolicy, requested
 	if digests == nil {
 		return nil, DigestUnavailable
 	}
-	identity, err := canonicalPolicy(policy)
+	identity, err := domainselection.CanonicalTaskPolicy(taskPolicy(policy))
 	if err != nil {
 		return nil, ConfigInvalid
 	}
@@ -164,31 +162,17 @@ func validProfile(p client.BrowserModelProfile) bool {
 	return defaultSupported
 }
 
-// All policy strings are restricted ASCII, so json.Marshal has the same string
-// bytes as JSON.stringify (no HTML escaping or Unicode sorting differences).
-// Empty arrays must be [] and absent defaultEffort must be null, never omitted.
-func canonicalPolicy(p client.ModelPolicy) ([]byte, error) {
-	names := make([]string, 0, len(p.Harnesses))
-	for name := range p.Harnesses {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	harnesses := make([]any, 0, len(names))
-	for _, name := range names {
-		h := p.Harnesses[name]
-		aliases := make([]string, 0, len(h.Models))
-		for alias := range h.Models {
-			aliases = append(aliases, alias)
+// taskPolicy is the configured policy as its canonical identity binds it.
+func taskPolicy(p client.ModelPolicy) domainselection.TaskPolicy {
+	harnesses := make(map[string]domainselection.TaskHarness, len(p.Harnesses))
+	for name, h := range p.Harnesses {
+		models := make(map[string]domainselection.TaskModel, len(h.Models))
+		for alias, m := range h.Models {
+			models[alias] = domainselection.TaskModel(m)
 		}
-		sort.Strings(aliases)
-		models := make([]any, 0, len(aliases))
-		for _, alias := range aliases {
-			m := h.Models[alias]
-			models = append(models, []any{alias, m.Model, m.DefaultEffort})
-		}
-		harnesses = append(harnesses, []any{name, h.DefaultModel, models})
+		harnesses[name] = domainselection.TaskHarness{DefaultModel: h.DefaultModel, Models: models}
 	}
-	return json.Marshal([]any{"farol-task-policy/1", p.DefaultHarness, harnesses})
+	return domainselection.TaskPolicy{DefaultHarness: p.DefaultHarness, Harnesses: harnesses}
 }
 
 func optional(value *string, valid func(string) bool) bool { return value == nil || valid(*value) }

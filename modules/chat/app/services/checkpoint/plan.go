@@ -2,7 +2,6 @@ package checkpoint
 
 import (
 	"context"
-	"encoding/json"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -86,7 +85,6 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 		return nil, domaincheckpoint.Invalid
 	}
 	items := make([]capability.PlanItem, 0, len(m.Body.Input))
-	wireItems := make([]any, 0, len(m.Body.Input))
 	for _, item := range m.Body.Input {
 		v := capability.PlanItem{Kind: item.Type, Role: item.Role, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}
 		switch item.Type {
@@ -98,51 +96,25 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 			if v.Role == "system" {
 				v.Role = "developer"
 			}
-			wireItems = append(wireItems, struct {
-				Type    string `json:"type"`
-				Role    string `json:"role"`
-				Content string `json:"content"`
-			}{v.Kind, v.Role, v.Content})
 		case "function_call":
 			if !planIdentifier(v.CallID) || !planIdentifier(v.Name) {
 				return nil, domaincheckpoint.Invalid
 			}
-			wireItems = append(wireItems, struct {
-				Type      string `json:"type"`
-				CallID    string `json:"call_id"`
-				Name      string `json:"name"`
-				Arguments string `json:"arguments"`
-			}{v.Kind, v.CallID, v.Name, v.Arguments})
 		case "function_call_output":
 			if item.Output == nil || !planIdentifier(v.CallID) {
 				return nil, domaincheckpoint.Invalid
 			}
 			v.Content = *item.Output
-			wireItems = append(wireItems, struct {
-				Type   string `json:"type"`
-				CallID string `json:"call_id"`
-				Output string `json:"output"`
-			}{v.Kind, v.CallID, v.Content})
 		default:
 			return nil, domaincheckpoint.Invalid
 		}
 		items = append(items, v)
 	}
-	input, err := json.Marshal(items)
+	input, err := s.deps.Codec.PlanItems(items)
 	if err != nil || len(input) > PlanMaxBytes {
 		return nil, budget.RequiredTooLarge
 	}
-	provider, err := json.Marshal(struct {
-		Model     string `json:"model"`
-		Input     []any  `json:"input"`
-		Store     bool   `json:"store"`
-		Stream    bool   `json:"stream"`
-		Reasoning *struct {
-			Effort string `json:"effort"`
-		} `json:"reasoning,omitempty"`
-	}{b.ModelID, wireItems, false, true, &struct {
-		Effort string `json:"effort"`
-	}{b.Effort}})
+	provider, err := s.deps.Codec.PlanRequest(b.ModelID, b.Effort, items)
 	if err != nil || len(provider) > PlanMaxBytes {
 		return nil, budget.RequiredTooLarge
 	}
@@ -167,8 +139,7 @@ func (s *Service) MaterializePlan(ctx context.Context, query MaterializePlanQuer
 	}
 	tokens := max(usage.EstimatedTokens, inputUsage.EstimatedTokens)
 	r := capability.PlanReceipt{CheckpointID: p.id, OperationID: p.operation, Source: m.Window.Source, Policy: p.policy, InputHash: inputHash, ProviderHash: providerHash, Usage: usage, InputUsage: inputUsage, EstimatedTokens: uint64(tokens), TokenLimit: uint64(p.policy.Limit.EstimatedTokens - p.policy.Reserve.EstimatedTokens)}
-	identity, _ := json.Marshal(r)
-	r.IdentityHash, err = s.deps.Digests.Digest(identity)
+	r.IdentityHash, err = s.deps.Digests.Digest(s.deps.Codec.PlanIdentity(r))
 	if err != nil || !budget.Digest(r.IdentityHash) {
 		return nil, domaincheckpoint.Invalid
 	}

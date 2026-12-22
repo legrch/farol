@@ -190,3 +190,30 @@ func TestMaterializedRequestGoldenBytes(t *testing.T) {
 		t.Fatalf("changed bytes: Materialized %s", m.JSON)
 	}
 }
+
+// A retained call is replayed only with arguments that are one JSON value.
+func TestMaterializationRefusesArgumentsThatAreNotJSON(t *testing.T) {
+	for _, arguments := range []string{``, `{`, `{}{}`, `{"a":}`, `text`} {
+		f := compose(t, 1)
+		for i, e := range f.original.snapshot.Source.Events {
+			if e.Kind == cb.Call {
+				f.original.snapshot.Source.Events[i].Text = arguments
+			}
+		}
+		p := prepare(t, f)
+		if _, err := materialized(f.service, context.Background(), p, binding()); err != cb.Invalid {
+			t.Errorf("%q: %v", arguments, err)
+		}
+	}
+	for _, arguments := range []string{`null`, `[]`, `"x"`, `1`, ` {"a":1} `} {
+		f := compose(t, 1)
+		for i, e := range f.original.snapshot.Source.Events {
+			if e.Kind == cb.Call {
+				f.original.snapshot.Source.Events[i].Text = arguments
+			}
+		}
+		if _, err := materialized(f.service, context.Background(), prepare(t, f), binding()); err != nil {
+			t.Errorf("%q: %v", arguments, err)
+		}
+	}
+}

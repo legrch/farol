@@ -21,6 +21,7 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
@@ -602,7 +603,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.rt.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: admissions, Journal: &chatComputerJournal{}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+		f.rt.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: admissions, Journal: &chatComputerJournal{}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -673,7 +674,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{journal}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{journal}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

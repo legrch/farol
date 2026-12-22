@@ -7,8 +7,8 @@ import {
 } from "./builders";
 import { DEFAULT_DENIED_PATHS } from "./denied";
 import { WorkspaceRefusal } from "./errors";
-import type { WorkspaceMutationRequest } from "../../app/port/mutable-workspace";
-import type { ReadonlyWorkspaceRequest } from "../../app/port/readonly-workspace";
+import type { WorkspaceMutationRequest } from "../../app/port/mutable";
+import type { ReadonlyWorkspaceRequest } from "../../app/port/readonly";
 
 const approvedRoot = { path: "/work", device: "1", inode: "2" };
 

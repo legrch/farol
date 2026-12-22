@@ -1,4 +1,4 @@
-import type { AgentSpawnRequest } from "../../app/port/agent-host";
+import type { AgentSpawnRequest } from "../../app/port/host";
 
 export function authorityDynamicTool() {
   return {

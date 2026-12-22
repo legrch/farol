@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentHost } from "../../src/modules/agent/app/port/agent-host";
-import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignment-repository";
+import type { AgentHost } from "../../src/modules/agent/app/port/host";
+import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignments";
 import { CancelAgentAssignment } from "../../src/modules/agent/app/service/cancel-agent-assignment";
 import {
   createAssignment,

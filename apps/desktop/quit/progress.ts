@@ -1,4 +1,4 @@
-import type { QuitStage } from "../../../src/apps/desktop/quit-drain";
+import type { QuitStage } from "./drain";
 
 // What the "Farol is quitting" window shows, derived only from the drain's
 // own stage events and the one that says the updater preparation began. Each closer is tracked by its index, so two closers with

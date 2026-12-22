@@ -1,8 +1,5 @@
 import type { HandoffReadContext } from "../port/handoff";
-import type {
-  TaskHistoryRequest,
-  TaskHistoryResult,
-} from "../port/codex-task-history";
+import type { TaskHistoryRequest, TaskHistoryResult } from "../port/history";
 import { mutationAdmitted } from "./admission";
 import { exactProject } from "./exactproject";
 import {

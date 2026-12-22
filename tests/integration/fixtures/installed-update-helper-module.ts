@@ -11,11 +11,7 @@ export async function installedUpdateHelperModule(
 ): Promise<string> {
   const outfile = path.join(root, "installed-update-helper.mjs");
   await build({
-    entryPoints: [
-      path.resolve(
-        "src/modules/release/infra/native/installed-update-helper.ts",
-      ),
-    ],
+    entryPoints: [path.resolve("src/modules/release/infra/native/helper.ts")],
     outfile,
     bundle: true,
     platform: "node",

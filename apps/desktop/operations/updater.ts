@@ -1,4 +1,4 @@
-import type { InstalledUpdaterPorts } from "../../../src/modules/release/app/installed-updater";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/app/installed";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { observeOperation } from "./observe";
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // budget is one original absolute budget. Its direct time comparison also
@@ -34,21 +34,21 @@ func (c budget) Err() error {
 // nil clock, is refused.
 func Bind(ctx context.Context, now func() time.Time) (context.Context, error) {
 	if ctx == nil || now == nil {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	if original, ok := ctx.(budget); ok {
 		if original.Err() != nil {
-			return nil, archive.Refused
+			return nil, recovery.Refused
 		}
 		return original, nil
 	}
 	until, ok := ctx.Deadline()
 	if !ok || until.IsZero() {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	bounded := budget{Context: ctx, until: until, now: now}
 	if bounded.Err() != nil {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	return bounded, nil
 }

@@ -1,6 +1,6 @@
 import type { Session } from "electron";
-import { createQuitDrain } from "../../../src/apps/desktop/quit-drain";
-import { writeQuitReceipt } from "../../../src/apps/desktop/quit-receipt-store";
+import { createQuitDrain } from "../quit/drain";
+import { writeQuitReceipt } from "../quit/store";
 import { removeRunMarker } from "../../../src/apps/desktop/run-marker";
 import { createBeforeQuit } from "../quit/before";
 import { createQuitExit, type QuitExitPorts } from "../quit/exit";
@@ -110,16 +110,16 @@ export function assembleQuit(ports: QuitPorts): void {
   const quitRecordGate = createRecordGate();
 
   // The outcome of the last quit's drain: F3-3's reader (the tooling-side
-  // `promotion-obligations.mjs` and its `promotion-lease.ts` counterpart) both
+  // `promotion-obligations.mjs` and its `update/lease.ts` counterpart) both
   // insist on a private regular file with no symlink standing in for it.
   //
-  // S35-TA-8: that discipline now lives in `quit-receipt-store.ts`, where it
-  // can be tested. The version here claimed parity with `live-task-store.ts`
+  // S35-TA-8: that discipline now lives in `quit/store.ts`, where it
+  // can be tested. The version here claimed parity with `task/store.ts`
   // in a comment while skipping three of the things the store does — the
   // private-root check, the replaceable-target check and the directory sync
   // after the rename — and nothing could catch that, because `main.ts` exports
   // nothing and no test loads it. The bytes still come from the shared
-  // `quit-receipt.ts` contract, so writer and reader cannot disagree about a
+  // `quit/receipt.ts` contract, so writer and reader cannot disagree about a
   // field the way they once did about `at`.
   const recordQuitReceipt: RecordPorts["recordQuitReceipt"] = async (
     receipt,

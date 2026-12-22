@@ -10,7 +10,7 @@ import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
   type ProductAgentInput,
-} from "../../src/apps/desktop/product-agent-store";
+} from "../../apps/desktop/task/inputs";
 import type { ProductTaskAgent } from "../../src/modules/chat/contract/product-task";
 import { admitProductAgentRejoin } from "../../src/apps/desktop/product-agent-rejoin";
 

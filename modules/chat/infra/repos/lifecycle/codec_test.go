@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -16,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 )
@@ -79,7 +81,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 		t.Fatal(err)
 	}
 	browser := &providerCodecBrowser{}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +316,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,7 +513,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,5 +529,39 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	}
 	if again, err := encode(read, r.owner.limits); err != nil || string(again) != want {
 		t.Fatal("journal bytes changed on rewrite", err)
+	}
+}
+
+// The list keeps an absent value absent and an empty one empty, omits a zero
+// publication only, and refuses a field the stored write does not have.
+func TestStoredWriteListShape(t *testing.T) {
+	publication := journal.ResultPublication{Version: 1, Root: journal.Root{Device: 2, Inode: 3, OwnerUID: 4}, StorageRoot: journal.Root{Device: 5, Inode: 6, OwnerUID: 7}, Digest: [32]byte{8}, EncodedBytes: 9}
+	full := repo.JournalWrite{Scope: scope, PreviousRevision: 10, Revision: 11, Entry: repo.JournalEntry{
+		Binding: binding(), Kind: "kind", Before: turn.Snapshot{LastSequence: 12}, After: turn.Snapshot{LastSequence: 13},
+		IntentDigest: "digest", CallID: "call", Effect: "effect", Closed: true,
+		Quiescence: turn.QuiescenceEvidence{ResultID: "quiet"}, Disposal: turn.DisposalEvidence{ResultID: "disposed"}, ResultPublication: publication,
+	}}
+	for name, list := range map[string]writeList{"absent": nil, "empty": {}, "full": {full}, "unpublished": {{Scope: scope}}} {
+		raw, err := json.Marshal(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "absent" && string(raw) != "null" || name == "empty" && string(raw) != "[]" || bytes.Contains(raw, []byte(`"ResultPublication"`)) != (name == "full") {
+			t.Fatalf("%s: changed bytes %s", name, raw)
+		}
+		var read writeList
+		if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, list) {
+			t.Fatalf("%s: read %+v %v", name, read, err)
+		}
+	}
+	raw, _ := json.Marshal(writeList{full})
+	for name, changed := range map[string][]byte{
+		"write": bytes.Replace(raw, []byte(`{"Scope"`), []byte(`{"Other":1,"Scope"`), 1),
+		"entry": bytes.Replace(raw, []byte(`"Kind":"kind"`), []byte(`"Kind":"kind","Other":1`), 1),
+	} {
+		var read writeList
+		if bytes.Equal(changed, raw) || json.Unmarshal(changed, &read) == nil {
+			t.Errorf("%s: unknown field accepted", name)
+		}
 	}
 }

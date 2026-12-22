@@ -19,7 +19,7 @@ import {
   type RetainedReleaseRecord,
   type UpdateCandidate,
   type VerifiedGithubUpdate,
-} from "../domain/github-release-contract.ts";
+} from "../domain/github.ts";
 import {
   compareReleaseVersions,
   parseReleaseVersion,

@@ -1263,6 +1263,7 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_CAPABILITY_IMPORT: [
     "boot",
+    "chat",
     "cmd",
     "command",
     "computer",
@@ -1274,6 +1275,7 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_APP_FORMAT: [
     "boot",
+    "chat",
     "cmd",
     "command",
     "gen",

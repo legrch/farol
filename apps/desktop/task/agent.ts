@@ -4,16 +4,16 @@ import {
   productAgentInputMatchesContext,
   type ProductAgentContext,
   type ProductAgentHostContext,
-} from "../../../src/apps/desktop/product-agent-context";
+} from "./background";
 import {
   persistedProductAgentExpiryVerdict,
   productAgentExpiryRecoveryVerdict,
   productAgentSessionExpiryVerdict,
-} from "../../../src/apps/desktop/product-agent-expiry";
+} from "./expiry";
 import { productAgentOpenRefusal } from "../../../src/apps/desktop/product-agent-open-refusal";
-import { ProductAgentSessionReservation } from "../../../src/apps/desktop/product-agent-session-reservation";
-import { productAgentSessionKey } from "../../../src/apps/desktop/product-agent-session-key";
-import type { ProductAgentInput } from "../../../src/apps/desktop/product-agent-store";
+import { ProductAgentSessionReservation } from "./reservation";
+import { productAgentSessionKey } from "./key";
+import type { ProductAgentInput } from "./inputs";
 import {
   acknowledgementCommand,
   cancelReceiptFailure,

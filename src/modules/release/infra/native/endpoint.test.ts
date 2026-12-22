@@ -9,7 +9,7 @@ import {
 import {
   GITHUB_RELEASES_API,
   GITHUB_RELEASE_REPOSITORY,
-} from "../../domain/github-release-contract";
+} from "../../domain/github";
 
 const asset = `https://github.com/${GITHUB_RELEASE_REPOSITORY}/releases/download/v1.2.3/app.zip`;
 

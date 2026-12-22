@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/modules/release/app/ports/capability"
 	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 // Failure exposes a closed code and preserves observation uncertainty. Neither
@@ -258,20 +259,42 @@ func (op *operation) observe(probe client.ProcessProbe, running bool) (client.Pr
 	return observation, nil
 }
 
+// observationError reads the whole cause graph. A cancellation in any branch
+// keeps its own code. The failure is certain only when every branch ends in a
+// probe failure that is certain; a cause that reports an unknown outcome, a
+// missing or foreign cause, or a graph too large to read, is not.
 func observationError(err error) error {
-	if errors.Is(err, context.Canceled) {
+	canceled, certain := false, true
+	complete := updaterdomain.Walk(err, func(e error) bool {
+		probe, _ := e.(*release.ProcessProbeFailure)
+		if matches(e, context.Canceled) || probe != nil && probe.Kind == release.ProcessProbeCanceled {
+			canceled = true
+			return false
+		}
+		unknown, answered := updaterdomain.Verdict(e)
+		certain = certain && !unknown
+		switch e.(type) {
+		case interface{ Unwrap() []error }, interface{ Unwrap() error }:
+		default:
+			// A leaf: only a probe failure can end a certain branch.
+			certain = certain && answered && probe != nil
+		}
+		return true
+	})
+	if canceled {
 		return failure("context_cancelled", true)
 	}
-	var probeFailure *release.ProcessProbeFailure
-	if errors.As(err, &probeFailure) && probeFailure != nil {
-		switch probeFailure.Kind {
-		case release.ProcessProbeUnknown, release.ProcessProbeInput:
-			return failure("process_unknown", false)
-		case release.ProcessProbeCanceled:
-			return failure("context_cancelled", true)
-		}
+	return failure("process_unknown", !complete || !certain)
+}
+
+// matches is errors.Is for one node of a walk; errors.Is itself never returns
+// from a cyclic graph.
+func matches(err, target error) bool {
+	if err == target {
+		return true
 	}
-	return failure("process_unknown", true)
+	m, ok := err.(interface{ Is(error) bool })
+	return ok && m.Is(target)
 }
 
 func contextFailure(err error, started bool) error {

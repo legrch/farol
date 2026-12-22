@@ -179,6 +179,7 @@
     ],
     "GO_CAPABILITY_IMPORT": [
       "boot",
+      "chat",
       "cmd",
       "command",
       "computer",
@@ -190,6 +191,7 @@
     ],
     "GO_APP_FORMAT": [
       "boot",
+      "chat",
       "cmd",
       "command",
       "gen",
@@ -234,91 +236,6 @@
   },
   "exceptions": [],
   "baseline": [
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/ports/repo/journal.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/ports/repo/preserved.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/ports/store/recovery.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/codec.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/materialize.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/materialize.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/plan.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/plan.go",
-      "detail": "Struct tag with a json: key"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/checkpoint/service.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/handoff/policy.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/inference/service.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/lifecycle/caller.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/lifecycle/conversation.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/lifecycle/model.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/lifecycle/retained.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/recovery/prepared.go",
-      "detail": "Imports encoding/json"
-    },
-    {
-      "code": "GO_APP_FORMAT",
-      "file": "modules/chat/app/services/selection/policy.go",
-      "detail": "Imports encoding/json"
-    },
     {
       "code": "GO_APP_FORMAT",
       "file": "modules/computer/app/services/process/filter.go",
@@ -1048,41 +965,6 @@
       "code": "GO_BOOT_TEST",
       "file": "boot/workflowtaskexact_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/budget.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/discover.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/inspect.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/observe.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/select.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/app/services/preservation/service.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
-    },
-    {
-      "code": "GO_CAPABILITY_IMPORT",
-      "file": "modules/chat/infra/native/recovery/preserved.go",
-      "detail": "github.com/legrch/farol/modules/chat/app/capabilities/archive"
     },
     {
       "code": "GO_CONTRACT_SERVICE",

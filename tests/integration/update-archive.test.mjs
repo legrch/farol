@@ -11,7 +11,7 @@ import {
   createUpdatePackageVerifier,
   PackageVerificationError,
   UPDATE_ARCHIVE_HELPER_SHA256,
-} from "../../src/modules/release/infra/native/update-package-verifier";
+} from "../../src/modules/release/infra/native/verifier";
 
 const pythonOracle = path.resolve(
   import.meta.dirname,

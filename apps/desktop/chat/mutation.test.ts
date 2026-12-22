@@ -15,7 +15,7 @@ import type {
 import {
   canonicalJson,
   type ResolvedCodexNativeToolCall,
-} from "../../../src/apps/desktop/codex-native-tool-registry";
+} from "../provider/registry";
 import type { CodexCallerRelayReceipt } from "../../../src/pkg/caller-relay/protocol";
 
 // Selected TS adapter, real typed bridges and controlled transport. No native

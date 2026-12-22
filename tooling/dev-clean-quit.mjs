@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { RunMarkerSchema } from "../src/apps/desktop/run-marker.ts";
-import { parseQuitReceipt } from "../src/apps/desktop/quit-receipt.ts";
+import { parseQuitReceipt } from "../apps/desktop/quit/receipt.ts";
 
 function identity(directory) {
   const stat = fs.lstatSync(directory);

@@ -45,6 +45,7 @@ type Options struct {
 	Clock       client.InferenceClock
 	Deadline    client.InferenceDeadline
 	Digester    client.IntentDigester
+	Intents     client.InferenceIntents
 	Ledger      Ledger
 	Credentials Credentials
 	Publication Publication
@@ -56,7 +57,7 @@ type Options struct {
 type Runtime struct{ options Options }
 
 func New(o Options) (*Runtime, error) {
-	if o.Source == nil || o.Account == nil || o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Ledger == nil || o.Credentials == nil || o.Publication == nil || o.HTTP == nil || o.HTTP.Transport == nil || o.Inference == nil {
+	if o.Source == nil || o.Account == nil || o.Clock == nil || o.Deadline == nil || o.Digester == nil || o.Intents == nil || o.Ledger == nil || o.Credentials == nil || o.Publication == nil || o.HTTP == nil || o.HTTP.Transport == nil || o.Inference == nil {
 		return nil, inference.Invalid
 	}
 	// Retain the original physical writer configuration, not a caller's mutable
@@ -227,7 +228,7 @@ func (r *Runtime) Infer(ctx context.Context, p *Prepared) inference.Outcome {
 	if op.check(ctx) != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Withdrawn}
 	}
-	service, err := r.options.Inference.Open(capability.InferenceOptions{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
+	service, err := r.options.Inference.Open(capability.InferenceOptions{Clock: estimateClock{op, p.reference.Estimate.Observation.ExpiresAtMillis, p.reference.Binding.DeadlineMillis}, Deadline: r.options.Deadline, Digester: r.options.Digester, Intents: r.options.Intents, Authority: op, Ledger: ledger{op}, Credentials: credentials{op}, Publication: publication{op}, Transport: transport{op, openai.New(r.options.HTTP)}})
 	if err != nil {
 		return inference.Outcome{State: inference.NotSent, Code: inference.Invalid}
 	}

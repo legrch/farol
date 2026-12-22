@@ -8,7 +8,7 @@ import {
   captureInstalledProcessStart,
   installedSlotBindingBytes,
   startInstalledUpdateHelper,
-} from "../../src/modules/release/infra/native/installed-update-helper.ts";
+} from "../../src/modules/release/infra/native/helper.ts";
 import { nativeGoExecutable } from "./fixtures/installed-update-go-helper.ts";
 
 // Native lane, off by default: FAROL_DESKTOP_GO_HELPER_NATIVE=1 compiles

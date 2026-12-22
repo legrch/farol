@@ -1,8 +1,5 @@
 import type { Result } from "../../../../pkg/kernel/domain/result";
-import type {
-  ChatComputerOperation,
-  ChatComputerOutput,
-} from "./computer-capability";
+import type { ChatComputerOperation, ChatComputerOutput } from "./computer";
 
 export type ProviderRequest = Readonly<{
   ownerId: string;

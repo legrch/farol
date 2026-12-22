@@ -9,7 +9,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/peer"
@@ -32,6 +31,8 @@ type Dependencies struct {
 	Handoffs   capability.RecoveryHandoffs
 	Empty      capability.EmptyRecoveryPlanner
 	Records    capability.EmptyRecoveryRecordValidator
+	// Policy selects the archive metadata of nonempty and retired history.
+	Policy capability.ArchivePolicy
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
@@ -71,7 +72,7 @@ func (c *claims) verifyInventory(preserved *store.RecoveryPreservation) error {
 
 func (c *claims) verifyOriginal() error {
 	if c == nil || c.h == nil || c.l == nil || c.r == nil {
-		return archive.Refused
+		return recovery.Refused
 	}
 	return errors.Join(c.h.Verify(), c.l.Verify(), c.r.Verify(), c.verifyInventory(nil))
 }
@@ -88,7 +89,7 @@ func (c *claims) verifyOriginal() error {
 // separately.
 func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, discover bool, visit func(store.PreservedRecoveryInspection, *claims) error) (resultErr error) {
 	if ctx == nil || visit == nil {
-		return archive.Refused
+		return recovery.Refused
 	}
 	var err error
 	ctx, err = Bind(ctx, s.deps.Now)
@@ -97,7 +98,7 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 	}
 	in.Mutations = append([]recovery.ComputerOwnerRecord(nil), in.Mutations...)
 	if ctx.Err() != nil || !s.deps.Profiles.Valid(in.Profile) || !recovery.DevRoot(in.Profile.Root) || !s.deps.ValidID(in.OwnerID) || !s.deps.ValidID(in.ComputerID) || in.Selection.BuildID != s.deps.BuildID || in.Selection.Current.Scope.ProfileID != in.Profile.ProfileID || !s.deps.ValidID(in.Selection.Current.Scope.BackendGeneration) || len(in.Mutations) > recovery.PreservedMutations {
-		return archive.Refused
+		return recovery.Refused
 	}
 	qualified, err := s.deps.Profiles.Qualify(in.Profile)
 	if err != nil {
@@ -106,7 +107,7 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 	defer func() {
 		resultErr = errors.Join(resultErr, qualified.Close())
 		if ctx.Err() != nil {
-			resultErr = errors.Join(resultErr, archive.Refused)
+			resultErr = errors.Join(resultErr, recovery.Refused)
 		}
 	}()
 	computer, chat, err := qualified.Roots()
@@ -120,7 +121,7 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 	identity := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	parent := domainjournal.Root{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
 	if identity != in.Selection.Current.ChatRoot || parent != in.Selection.Current.ParentRoot {
-		return archive.Refused
+		return recovery.Refused
 	}
 	scope := in.Selection.Current.Scope
 	computers := s.deps.Computers
@@ -148,14 +149,14 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 			}
 			lv, err := l.Observation()
 			if err != nil || lv == nil {
-				return errors.Join(err, archive.Refused)
+				return errors.Join(err, recovery.Refused)
 			}
 			rv, err := r.Observation()
 			if err != nil {
 				return err
 			}
 			if hv.Scope != scope || lv.Scope != scope || rv.Scope != scope || lv.Root != identity {
-				return archive.Refused
+				return recovery.Refused
 			}
 			held.inventory, err = s.deps.Inventory.Capture(ctx, in.Profile, in.Selection.OperationID, chat)
 			if err != nil {
@@ -168,29 +169,29 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 				in.Selection.LifecycleDigest = lv.SnapshotDigest
 				in.Selection.ResultsDigest = rv.SnapshotDigest
 			}
-			var retired *archive.RecordedEmptyRetirement
+			var retired *capability.RecordedEmptyRetirement
 			if lv.Retirement != nil {
-				retired = &archive.RecordedEmptyRetirement{PreviousRevision: lv.Retirement.PreviousRevision, Revision: lv.Retirement.Revision, TurnCount: lv.Retirement.TurnCount}
+				retired = &capability.RecordedEmptyRetirement{PreviousRevision: lv.Retirement.PreviousRevision, Revision: lv.Retirement.Revision, TurnCount: lv.Retirement.TurnCount}
 			}
-			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Records, s.deps.Empty)
+			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Records, s.deps.Empty, s.deps.Policy)
 			if err != nil {
 				return err
 			}
 			verify := func() error {
 				if ctx.Err() != nil {
-					return archive.Refused
+					return recovery.Refused
 				}
 				if held.preserved != nil {
 					err := errors.Join(s.deps.Archive.Verify(ctx, in.Profile, computer, task, held.preserved), held.verifyInventory(held.preserved))
 					if err != nil || ctx.Err() != nil {
-						return errors.Join(err, archive.Refused)
+						return errors.Join(err, recovery.Refused)
 					}
 					return nil
 				}
 				currentComputer, currentChat, err := qualified.Roots()
 				currentTask, taskErr := qualified.TaskRoot()
 				if err != nil || taskErr != nil || currentComputer != computer || currentChat != chat || currentTask != task {
-					return archive.Refused
+					return recovery.Refused
 				}
 				if err := held.verifyOriginal(); err != nil {
 					return err
@@ -199,7 +200,7 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 					return err
 				}
 				if ctx.Err() != nil {
-					return archive.Refused
+					return recovery.Refused
 				}
 				return nil
 			}

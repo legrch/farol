@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { _electron as electron } from "playwright-core";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
 import { qualifyGoBuild } from "./qualified-go-build.mjs";
-import { QuitReceiptSchema } from "../../src/apps/desktop/quit-receipt.ts";
+import { QuitReceiptSchema } from "../../apps/desktop/quit/receipt.ts";
 import {
   ELECTRON_RUNTIME,
   observeElectronRuntime,

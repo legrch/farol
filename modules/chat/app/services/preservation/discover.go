@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -33,7 +32,7 @@ func (s *Service) Discover(ctx context.Context, q DiscoverQuery) (*DiscoverResul
 
 func (s *Service) discover(ctx context.Context, in store.PreservedRecoveryInput, visit func(store.PreservedRecoveryInspection) error) error {
 	if visit == nil || !s.discoverable(in) {
-		return archive.Refused
+		return recovery.Refused
 	}
 	ctx, err := Bind(ctx, s.deps.Now)
 	if err != nil {
@@ -72,7 +71,7 @@ func (s *Service) scope(ctx context.Context, in store.PreservedRecoveryInput) (s
 	defer func() {
 		result = errors.Join(result, qualified.Close())
 		if ctx.Err() != nil {
-			result = errors.Join(result, archive.Refused)
+			result = errors.Join(result, recovery.Refused)
 		}
 	}()
 	computer, chat, err := qualified.Roots()
@@ -82,18 +81,18 @@ func (s *Service) scope(ctx context.Context, in store.PreservedRecoveryInput) (s
 	parent := domainjournal.Root{Device: in.Profile.Device, Inode: in.Profile.Inode, OwnerUID: chat.OwnerUID}
 	identity := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	if in.Selection.Current.ParentRoot != parent || in.Selection.Current.ChatRoot != identity {
-		return scope, archive.Refused
+		return scope, recovery.Refused
 	}
 	observed, err := s.deps.Journals.Inspect(ctx, chat)
 	if err != nil {
 		return scope, err
 	}
 	if observed == nil || observed.Scope.ProfileID != in.Profile.ProfileID || !s.deps.ValidID(observed.Scope.BackendGeneration) || observed.Root != identity {
-		return scope, archive.Refused
+		return scope, recovery.Refused
 	}
 	currentComputer, currentChat, err := qualified.Roots()
 	if err != nil || currentComputer != computer || currentChat != chat || ctx.Err() != nil {
-		return scope, errors.Join(err, archive.Refused)
+		return scope, errors.Join(err, recovery.Refused)
 	}
 	return observed.Scope, nil
 }

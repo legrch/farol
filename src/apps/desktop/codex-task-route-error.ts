@@ -2,7 +2,7 @@ import {
   CodexProxyFailure,
   CodexProxyNotSubmittedFailure,
   CodexSocketAdmissionError,
-} from "../../modules/chat/infra/native/shared-codex-proxy-host";
+} from "../../modules/chat/infra/native/proxy";
 import type { ProductConfigurationResult } from "../../pkg/product-settings/contract";
 
 /** Fixed admission predicates only; no owner identifiers or response payload. */

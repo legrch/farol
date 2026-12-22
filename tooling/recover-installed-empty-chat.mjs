@@ -170,7 +170,7 @@ export async function runInstalledRecovery(preserved = false) {
     await build({
       stdin: {
         contents:
-          'export { recoverInstalledEmptyChat, recoverInstalledPreservedChat } from "./src/apps/desktop/closed-empty-chat-recovery.ts"; export { assertClosedConnectorProcesses } from "./src/apps/desktop/closed-computer-recovery.ts"; export { parseJSON } from "./apps/desktop/bridge/frame.ts"; export { qualifyColdMachineRecoveryPlan } from "./src/apps/desktop/cold-machine-recovery-plan.ts";',
+          'export { recoverInstalledEmptyChat, recoverInstalledPreservedChat } from "./src/apps/desktop/closed-empty-chat-recovery.ts"; export { assertClosedConnectorProcesses } from "./apps/desktop/recovery/computer.ts"; export { parseJSON } from "./apps/desktop/bridge/frame.ts"; export { qualifyColdMachineRecoveryPlan } from "./apps/desktop/recovery/cold.ts";',
         resolveDir: root,
         sourcefile: "empty-chat-host-entry.ts",
         loader: "ts",

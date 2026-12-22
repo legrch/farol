@@ -21,7 +21,7 @@ import {
   CodexNativeToolRegistry,
   type CodexNativeToolInventoryEntry,
   type ResolvedCodexNativeToolCall,
-} from "./codex-native-tool-registry";
+} from "../../../apps/desktop/provider/registry";
 
 const SOCKET_BASENAME = "caller-relay.sock";
 const MAX_ACTIVE_TURNS = 8;

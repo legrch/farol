@@ -4,7 +4,6 @@ package recovery
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 
@@ -56,7 +55,7 @@ func RunInspectPrepared(d Dependencies, args []string, in io.Reader, out, diagno
 		fmt.Fprintln(diagnostics, "PREPARED_EMPTY_INSPECTION_REFUSED")
 		return 1
 	}
-	encoded, err := json.Marshal(observed)
+	encoded, err := EncodeInspection(observed)
 	if err != nil || len(encoded) > 8191 {
 		return 1
 	}

@@ -45,7 +45,10 @@ type File struct {
 // Archive lends the preservation, its recheck and the prepared evidence reads
 // to the recovery service as its port. Rules are the handoff store's canonical
 // record rules, which the archived chain is judged by.
-type Archive struct{ rules capability.HandoffRules }
+type Archive struct {
+	Digests
+	rules capability.HandoffRules
+}
 
 // NewArchive binds the record rules, so no composition can omit them.
 func NewArchive(rules capability.HandoffRules) Archive { return Archive{rules: rules} }

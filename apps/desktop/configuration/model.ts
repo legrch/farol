@@ -11,7 +11,7 @@ import type {
   previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-} from "../../../src/apps/desktop/farol-model-config-block";
+} from "../model/block";
 import type {
   FarolModelLifecycle,
   FarolModelLifecycleStatus,

@@ -1,7 +1,6 @@
 package preservation
 
 import (
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
@@ -13,22 +12,22 @@ import (
 // selector; nonempty history goes to the archive policy. It selects only
 // archive metadata under the same retained native claims; process exclusion,
 // durable intent and a new real ACK and terminal remain separate.
-func Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *archive.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner) (*store.PreservedRecoveryPlan, error) {
+func Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner, policy capability.ArchivePolicy) (*store.PreservedRecoveryPlan, error) {
 	switch (recovery.PreservedHistory{WriteCount: o.WriteCount, TurnCount: o.TurnCount, PlanCount: o.PlanCount, ResultCount: o.ResultCount, ResultsUnresolved: o.ResultsUnresolved, RetirementPresent: o.RetirementPresent}).Route() {
 	case recovery.PreservedNonempty:
-		return (archive.Policy{}).Select(s, o)
+		return policy.Select(s, o)
 	case recovery.PreservedRetiredEmpty:
-		return (archive.Policy{}).SelectRetiredEmpty(s, o, head, retired, records)
+		return policy.SelectRetiredEmpty(s, o, head, retired, records)
 	}
 	// The empty policy validates consumed history and lifetime uniqueness. Keep
 	// the enclosing selection's additional complete-results/stage comparisons.
 	if empty == nil || head == nil || head.Record == nil || head.Record.Consumption == nil || o.HandoffSteps < 1 || o.HandoffSteps > 1024 || s.HandoffDigest != o.HandoffDigest || s.LifecycleDigest != o.LifecycleDigest || s.ResultsDigest == ([32]byte{}) || s.ResultsDigest != o.ResultsDigest || s.Current.Scope != o.Scope || s.Current.ParentRoot != o.ParentRoot || s.Current.ChatRoot != o.ChatRoot {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	e := store.EmptyRecoverySelection{OperationID: s.OperationID, Current: head.Record.Consumption.NextBinding, HeadDigest: s.HandoffDigest, LifecycleDigest: s.LifecycleDigest, Next: s.Next, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID}
 	v := capability.EmptyRecoveryObservation{Head: *head, Scope: o.Scope, Root: o.ChatRoot, LifecycleDigest: o.LifecycleDigest, Incarnations: o.Incarnations, WriteCount: o.WriteCount, TurnCount: o.TurnCount, RetirementPresent: o.RetirementPresent, ResultsRoot: o.ResultsRoot, ResultsStorageRoot: o.ResultsStorageRoot, ResultCount: o.ResultCount}
 	if e.Current.ParentRoot != s.Current.ParentRoot || e.Current.ChatRoot != s.Current.ChatRoot {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	plan, err := empty.Select(e, v, records)
 	if err != nil {

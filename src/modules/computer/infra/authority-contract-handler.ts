@@ -2,7 +2,7 @@ import type { DelegateExecutionAuthority } from "../app/service/delegate-executi
 import type {
   ExclusionRestrictionSource,
   WorkspaceRestrictionSource,
-} from "../domain/execution-authority";
+} from "../domain/authority";
 import {
   ExecutionAuthorityDelegationRequestSchema,
   type ExecutionAuthorityContract,
@@ -13,7 +13,7 @@ import {
 // `deriveTaskGrant` / `narrowTaskGrant` (via `DelegateExecutionAuthority`),
 // and both always stamp a concrete source. "unknown" only exists for a
 // record reconstructed from outside this module (see
-// `codex-agent-workspace-probe.ts`'s `participant()`) and can never reach
+// `task/probe.ts`'s `participant()`) and can never reach
 // here — a loud failure beats silently mislabeling it as "task-grant".
 function grantedWorkspaceSource(
   source: WorkspaceRestrictionSource,

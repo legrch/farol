@@ -4,8 +4,8 @@ import {
 } from "../fixtures/proxy-websocket";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/proxy";
+import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 
 // Owned Node protocol fixture only: no daemon, model, socket, profile or grants.
 const SCRIPT =

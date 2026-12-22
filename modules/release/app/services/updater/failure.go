@@ -2,7 +2,6 @@ package updater
 
 import (
 	"context"
-	"errors"
 
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
@@ -43,7 +42,13 @@ func join(uncertain bool, causes ...error) error {
 type panicked struct{ value any }
 
 func (p *panicked) Error() string { return "release_closed_helper_callback_panicked" }
-func (p *panicked) Unwrap() error { e, _ := p.value.(error); return e }
+func (p *panicked) Unwrap() error {
+	if p == nil {
+		return nil
+	}
+	e, _ := p.value.(error)
+	return e
+}
 
 func panicOf(p any) error { return &panicked{value: p} }
 
@@ -63,16 +68,26 @@ type logged interface {
 
 // logCode is the code a helper log record carries for err: the first
 // execution failure's code, else the first recovery failure's code, else
-// helper_failed. It never logs native errors, request data or paths.
+// helper_failed. It never logs native errors, request data or paths. An answer
+// that lies beyond the walk's budget is helper_failed.
 func logCode(err error) string {
-	var execution logged
-	if errors.As(err, &execution) {
-		if code, ok := execution.UpdaterLogCode(); ok {
-			return code
-		}
-	}
 	var native *release.HelperRecoveryFailure
-	if errors.As(err, &native) && native != nil {
+	var code string
+	asked, answered, found := false, false, false
+	complete := updaterdomain.Walk(err, func(e error) bool {
+		if f, ok := e.(logged); ok && !asked {
+			asked = true
+			code, answered = f.UpdaterLogCode()
+		}
+		if f, ok := e.(*release.HelperRecoveryFailure); ok && !found {
+			found, native = true, f
+		}
+		return !answered
+	})
+	switch {
+	case answered:
+		return code
+	case complete && native != nil:
 		return native.Code
 	}
 	return "helper_failed"

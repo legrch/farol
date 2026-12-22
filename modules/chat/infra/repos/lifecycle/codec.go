@@ -21,8 +21,60 @@ type record struct {
 	Retirement   *journal.RetirementWrite `json:"retirement"`
 	Version      int                      `json:"version"`
 	Scope        journal.Scope            `json:"scope"`
-	Writes       []repo.JournalWrite      `json:"writes"`
+	Writes       writeList                `json:"writes"`
 	Plans        []planRecord             `json:"plans,omitempty"`
+}
+
+// writeRecord and entryRecord are one journal write as stored. entryRecord has
+// the application entry's fields in its order, so the conversion between them
+// stops compiling when the two differ.
+type writeRecord struct {
+	Scope                      journal.Scope
+	PreviousRevision, Revision uint64
+	Entry                      entryRecord
+}
+
+type entryRecord struct {
+	Binding                      turn.TurnBinding
+	Kind                         string
+	Before, After                turn.Snapshot
+	IntentDigest, CallID, Effect string
+	Closed                       bool
+	Quiescence                   turn.QuiescenceEvidence
+	Disposal                     turn.DisposalEvidence
+	ResultPublication            journal.ResultPublication `json:",omitzero"`
+}
+
+// writeList is the stored list of writes. An absent list stays absent in both
+// directions, and an unknown field of a write is refused as elsewhere.
+type writeList []repo.JournalWrite
+
+func (l writeList) MarshalJSON() ([]byte, error) {
+	var stored []writeRecord
+	if l != nil {
+		stored = make([]writeRecord, len(l))
+	}
+	for n, w := range l {
+		stored[n] = writeRecord{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: entryRecord(w.Entry)}
+	}
+	return json.Marshal(stored)
+}
+
+func (l *writeList) UnmarshalJSON(raw []byte) error {
+	var stored []writeRecord
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&stored); err != nil {
+		return err
+	}
+	*l = nil
+	if stored != nil {
+		*l = make(writeList, len(stored))
+	}
+	for n, w := range stored {
+		(*l)[n] = repo.JournalWrite{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: repo.JournalEntry(w.Entry)}
+	}
+	return nil
 }
 
 func encode(value record, limits Limits) ([]byte, error) {

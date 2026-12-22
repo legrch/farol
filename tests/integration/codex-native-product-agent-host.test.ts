@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentComputer } from "../../src/modules/agent/app/port/computer";
-import type { AgentSpawnRequest } from "../../src/modules/agent/app/port/agent-host";
-import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/execution-authority";
+import type { AgentSpawnRequest } from "../../src/modules/agent/app/port/host";
+import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
 import {
   CodexNativeAgentHost,
   type CodexNativeAgentPeer,

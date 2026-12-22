@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { QuitReceiptSchema } from "../../../src/apps/desktop/quit-receipt";
+import { QuitReceiptSchema } from "../quit/receipt";
 import { RunMarkerSchema } from "../../../src/apps/desktop/run-marker";
 
 export function installedPreservedQuitScope(run: unknown, quit: unknown): void {

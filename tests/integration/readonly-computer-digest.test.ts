@@ -7,7 +7,7 @@ import { ReadonlyComputerCallResponseSchema } from "../../src/modules/computer/c
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../src/modules/computer/infra/native/native-readonly-workspace";
+} from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
 
 const digest = (raw: Buffer) => createHash("sha256").update(raw).digest("hex");

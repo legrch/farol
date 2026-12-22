@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AgentSpawnRequest } from "../../app/port/agent-host";
+import type { AgentSpawnRequest } from "../../app/port/host";
 import { dynamicTools } from "./tools";
 
 function requestOf(kind: "compatibility" | "product"): AgentSpawnRequest {

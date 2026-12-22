@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
+import type { LocalRuntimeLifetime } from "./lifetime";
 import {
   createPreviewRuntime,
   type PreviewRuntimePorts,

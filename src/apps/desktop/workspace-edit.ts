@@ -1,4 +1,4 @@
-import type { WorkspaceMutationReceipt } from "../../modules/computer/app/port/mutable-workspace";
+import type { WorkspaceMutationReceipt } from "../../modules/computer/app/port/mutable";
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
 
 const DESKTOP_OWNER_ID = "owner-desktop";

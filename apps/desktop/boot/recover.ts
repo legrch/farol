@@ -9,7 +9,7 @@ import {
   type ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateConnectorKeyStore } from "../connector/key";
-import { recoverDeepTestAttempts } from "../../../src/apps/desktop/deep-test-recovery";
+import { recoverDeepTestAttempts } from "../recovery/deep";
 import { runDesktopStartupBoundary } from "../host/reason";
 import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt-journal-lease";
 import type { ProductConfigurationService } from "../configuration/product";

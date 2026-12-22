@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
@@ -65,7 +64,7 @@ func TestPreservedProfileDiscoveryRefusesSelectedMetadataBeforeQualification(t *
 			defer cancel()
 			calls := 0
 			err := discoverPreservedProfile(ctx, in, func(preservedProfileInspection) error { calls++; return nil })
-			if !errors.Is(err, archivepolicy.Refused) || calls != 0 {
+			if !errors.Is(err, recovery.Refused) || calls != 0 {
 				t.Fatal("invalid discovery selection reached qualification or visitor", selected, err, calls)
 			}
 		})
@@ -88,7 +87,7 @@ func TestPreservedProfileDiscoveryRefusesMissingOrExpiredOriginalBudgetBeforeQua
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			err := discoverPreservedProfile(tc.ctx, preservedProfileDiscoveryUnopenedInput(), func(preservedProfileInspection) error { calls++; return nil })
-			if !errors.Is(err, archivepolicy.Refused) || calls != 0 {
+			if !errors.Is(err, recovery.Refused) || calls != 0 {
 				t.Fatal("invalid original budget reached qualification or visitor", err, calls)
 			}
 		})
@@ -98,7 +97,7 @@ func TestPreservedProfileDiscoveryRefusesMissingOrExpiredOriginalBudgetBeforeQua
 func TestPreservedProfileDiscoveryRefusesMissingVisitorBeforeQualification(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := discoverPreservedProfile(ctx, preservedProfileDiscoveryUnopenedInput(), nil); !errors.Is(err, archivepolicy.Refused) {
+	if err := discoverPreservedProfile(ctx, preservedProfileDiscoveryUnopenedInput(), nil); !errors.Is(err, recovery.Refused) {
 		t.Fatal("missing discovery visitor reached qualification", err)
 	}
 }
@@ -111,7 +110,7 @@ func TestPreservedProfileDiscoveryValidSelectionReachesQualification(t *testing.
 	defer cancel()
 	calls := 0
 	err := discoverPreservedProfile(ctx, preservedProfileDiscoveryRequest(preservedProfileDiscoveryUnopenedInput()), func(preservedProfileInspection) error { calls++; return nil })
-	if err == nil || errors.Is(err, archivepolicy.Refused) || calls != 0 {
+	if err == nil || errors.Is(err, recovery.Refused) || calls != 0 {
 		t.Fatal("a valid discovery selection did not reach qualification", err, calls)
 	}
 }

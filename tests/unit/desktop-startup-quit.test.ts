@@ -117,7 +117,7 @@ vi.mock("../../apps/desktop/configuration/product", async (original) => ({
     loadExisting = async () => ({});
   },
 }));
-vi.mock("../../apps/desktop/recovery/fresh-admission", async (original) => ({
+vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
   ...(await original<object>()),
   preserveFreshStartHistory: async () => {},
 }));

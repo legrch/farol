@@ -10,7 +10,7 @@ import {
 import {
   computerConnectorAdmission,
   type SummaryFenceRecovery,
-} from "../../../src/apps/desktop/summary-fence-recovery";
+} from "../recovery/fence";
 import type { verifySelectedTunnelClient } from "./executable";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import {

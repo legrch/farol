@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PrivateConnectorVerificationRecorder } from "../../src/modules/computer/infra/mcp/connector-verification-receipt";
+import { PrivateConnectorVerificationRecorder } from "../../src/modules/computer/infra/mcp/receipt";
 import {
   ReadonlyComputerCallRequestSchema,
   type ReadonlyComputerContract,

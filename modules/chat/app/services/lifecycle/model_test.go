@@ -110,3 +110,47 @@ func TestCallerFrameGoldenBytes(t *testing.T) {
 		t.Fatalf("changed bytes: FramesCaller %s", got)
 	}
 }
+
+// The frames that follow a returned tool call: the second round's ids, the
+// message that holds only the text after the call, and its two endings.
+func TestCallerSecondRoundFrameGoldenBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind browser.ObservationKind
+		text string
+		want string
+	}{
+		{"SecondRoundCompleted", browser.Completed, "continued", `{"item":{"content":[],"id":"fixture-reply-round-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":14,"type":"response.output_item.added"}~{"content_index":0,"item_id":"fixture-reply-round-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":15,"type":"response.content_part.added"}~{"content_index":0,"delta":"continued","item_id":"fixture-reply-round-1","output_index":0,"sequence_number":16,"type":"response.output_text.delta"}~{"content_index":0,"item_id":"fixture-reply-round-1","output_index":0,"sequence_number":17,"text":"continued","type":"response.output_text.done"}~{"content_index":0,"item_id":"fixture-reply-round-1","output_index":0,"part":{"annotations":[],"text":"continued","type":"output_text"},"sequence_number":18,"type":"response.content_part.done"}~{"item":{"content":[{"annotations":[],"text":"continued","type":"output_text"}],"id":"fixture-reply-round-1","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":19,"type":"response.output_item.done"}~{"response":{"id":"resp-operation-1-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"continued","type":"output_text"}],"id":"fixture-reply-round-1","role":"assistant","status":"completed","type":"message"}],"status":"completed"},"sequence_number":20,"type":"response.completed"}`},
+		{"SecondRoundRefused", browser.Refused, "", `{"response":{"error":{"code":"PROVIDER_REFUSED","message":"PROVIDER_REFUSED"},"id":"resp-operation-1-1","model":"chatgpt","object":"response","output":[],"status":"failed"},"sequence_number":14,"type":"response.failed"}`},
+	} {
+		s, c, b, _, _, scope := relayRunning(t)
+		r := callerRequest(t, s, scope)
+		call := callerBegin(t, c, r)
+		out := callerAccept(t, call, r)
+		if err := call.AcknowledgeReturn(context.Background(), callerAck(r, out)); err != nil {
+			t.Fatal(err)
+		}
+		seen, err := c.Events(context.Background(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.events = b.events[:2]
+		if tc.text != "" {
+			b.events = append(b.events, browser.Observation{Kind: browser.AnswerDelta, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID, SegmentID: "after-tool", Text: tc.text})
+		}
+		b.events = append(b.events, browser.Observation{Kind: tc.kind, UserTurnID: scope.UserTurnID, ReplyID: scope.ReplyID})
+		observeOK(t, c)
+		observeOK(t, c)
+		frames, err := c.Events(context.Background(), uint64(len(seen)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := make([]string, len(frames))
+		for i, f := range frames {
+			lines[i] = string(f.Data)
+		}
+		if got := strings.Join(lines, "~"); got != tc.want {
+			t.Errorf("changed bytes: %s %s", tc.name, got)
+		}
+	}
+}

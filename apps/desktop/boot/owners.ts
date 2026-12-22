@@ -8,9 +8,9 @@ import {
   routeBModelTurnHandler,
 } from "../../../src/apps/desktop/farol-model-endpoint";
 import { FAROL_MODEL_ENABLED } from "../host/features";
-import { PrivateProductAgentStore } from "../../../src/apps/desktop/product-agent-store";
+import { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductConfigurationService } from "../configuration/product";
-import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
+import { ROUTE_B_MODEL } from "../runtime/route";
 import { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";

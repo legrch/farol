@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HandoffRecord } from "../../app/service/persistent-codex-handoff";
+import type { HandoffRecord } from "../../app/service/codex";
 import {
   continuationBindingMatches,
   continuationBroken,

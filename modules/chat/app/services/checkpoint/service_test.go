@@ -16,6 +16,7 @@ import (
 	domaincheckpoint "github.com/legrch/farol/modules/chat/domain/checkpoint"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -166,7 +167,7 @@ func compose(t *testing.T, rounds int) *fixture {
 		o.snapshot.Replies = append(o.snapshot.Replies, cp.RetainedReply{EventID: e.ID, Read: storeport.ResultRead{Binding: b, Result: q.Result, Publication: receipt.Publication}})
 	}
 	st, su := &store{}, &summary{}
-	d := cp.Dependencies{Gate: gate.New(), Source: cp.ResultsSource{Originals: o, Results: r}, Digests: intent.SHA256{}, Estimator: estimator{}, Store: st, Summary: su}
+	d := cp.Dependencies{Gate: gate.New(), Source: cp.ResultsSource{Originals: o, Results: r}, Digests: intent.SHA256{}, Estimator: estimator{}, Codec: codec.Checkpoint{}, Store: st, Summary: su}
 	svc, err := cp.New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -573,5 +574,55 @@ func TestPublicationDigestInputBytes(t *testing.T) {
 		if d.inputs[n] != tc.want {
 			t.Errorf("changed bytes: %s %s", tc.name, d.inputs[n])
 		}
+	}
+}
+
+func TestNewRequiresItsOwners(t *testing.T) {
+	f := compose(t, 1)
+	for name, drop := range map[string]func(*cp.Dependencies){
+		"gate":      func(d *cp.Dependencies) { d.Gate = nil },
+		"source":    func(d *cp.Dependencies) { d.Source = nil },
+		"digests":   func(d *cp.Dependencies) { d.Digests = nil },
+		"estimator": func(d *cp.Dependencies) { d.Estimator = nil },
+		"codec":     func(d *cp.Dependencies) { d.Codec = nil },
+	} {
+		d := f.deps
+		drop(&d)
+		if s, err := cp.New(d); s != nil || err != domaincheckpoint.Invalid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A summary that grows a retained window counts against the same byte budget.
+func TestSummaryGrowthIsAccountedAgainstPreparedCapacity(t *testing.T) {
+	large := cb.Policy{Limit: cb.Metrics{Bytes: cb.MaxWindowBytes, CodePoints: cb.MaxWindowBytes, EstimatedTokens: cb.MaxWindowBytes}}
+	admitted := func(summarized bool) (windows int) {
+		f := compose(t, 1)
+		for i, e := range f.original.snapshot.Source.Events {
+			if e.Kind == cb.User || e.Kind == cb.Result {
+				f.original.snapshot.Source.Events[i].Text = strings.Repeat("x", 60000)
+			}
+		}
+		f.summary.value = func(q cp.SummaryInput) *cb.Summary {
+			return &cb.Summary{Source: q.Source, PromptVersion: q.PromptVersion, Trust: cb.Untrusted, Text: strings.Repeat("y", 60000)}
+		}
+		for ; windows < cp.MaxOperations; windows++ {
+			p, err := prepareOn(f.service, context.Background(), binding(), fmt.Sprintf("c-%d", windows), fmt.Sprintf("o-%d", windows), large)
+			if err == nil && summarized {
+				err = addSummary(f.service, context.Background(), p, "prompt")
+			}
+			if err == domaincheckpoint.Capacity {
+				return windows
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Fatal("prepared context byte capacity never enforced")
+		return 0
+	}
+	if plain, grown := admitted(false), admitted(true); grown >= plain*4/5 {
+		t.Fatalf("summaries escaped the byte budget: %d windows with them, %d without", grown, plain)
 	}
 }

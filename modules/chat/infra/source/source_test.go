@@ -19,6 +19,7 @@ import (
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/selection"
 	"github.com/legrch/farol/modules/chat/domain/turn"
+	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
@@ -125,7 +126,7 @@ func owner(t *testing.T) (*lifecycle.Service, *browser, capability.ConversationI
 		t.Fatal(err)
 	}
 	browser := &browser{}
-	s, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: browser, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	s, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: gate.New(), Journal: &journal{}, Browser: browser, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +189,7 @@ func TestActualLifecycleOriginalContextMaterializesPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, _ := adapter(t, latest, binding)
-	selector, err := checkpoint.New(checkpoint.Dependencies{Gate: gate.New(), Source: source, Digests: intent.SHA256{}, Estimator: estimate{}})
+	selector, err := checkpoint.New(checkpoint.Dependencies{Gate: gate.New(), Source: source, Digests: intent.SHA256{}, Estimator: estimate{}, Codec: codec.Checkpoint{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +346,7 @@ func TestActualSourceGateHoldsOriginalOwnerAndPreservesCallbackFailure(t *testin
 		t.Fatal(err)
 	}
 	source, _ := adapter(t, c, binding)
-	selector, err := checkpoint.New(checkpoint.Dependencies{Gate: gate.New(), Source: source, Digests: intent.SHA256{}, Estimator: estimate{}})
+	selector, err := checkpoint.New(checkpoint.Dependencies{Gate: gate.New(), Source: source, Digests: intent.SHA256{}, Estimator: estimate{}, Codec: codec.Checkpoint{}})
 	if err != nil {
 		t.Fatal(err)
 	}

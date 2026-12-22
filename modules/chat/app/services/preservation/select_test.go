@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // planner records each selection the empty policy port receives.
@@ -38,7 +39,7 @@ func consumed() (store.PreservedRecoverySelection, store.PreservedRecoveryObserv
 func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 	s, o, head := consumed()
 	p := &planner{}
-	plan, err := Select(s, o, head, nil, nil, p)
+	plan, err := Select(s, o, head, nil, nil, p, archive.Policy{})
 	if err != nil || plan == nil || plan.Selection != s || plan.ArchiveName != "chat-retired-"+s.OperationID || plan.RetainsUnresolvedResults {
 		t.Fatalf("Select = %+v, %v", plan, err)
 	}
@@ -47,7 +48,7 @@ func TestSelectRoutesConsumedEmptyHistoryThroughTheEmptyPolicy(t *testing.T) {
 		t.Fatalf("empty policy calls = %+v", p.calls)
 	}
 	failure := errors.New("empty policy")
-	if plan, err := Select(s, o, head, nil, nil, &planner{err: failure}); err != failure || plan != nil {
+	if plan, err := Select(s, o, head, nil, nil, &planner{err: failure}, archive.Policy{}); err != failure || plan != nil {
 		t.Fatalf("empty policy error = %+v, %v", plan, err)
 	}
 }
@@ -100,12 +101,12 @@ func TestSelectRefusesConsumedEmptyHistoryBeforeTheEmptyPolicy(t *testing.T) {
 		s, o, head := consumed()
 		edit(&s, &o, &head)
 		p := &planner{}
-		if plan, err := Select(s, o, head, nil, nil, p); err != archive.Refused || plan != nil || len(p.calls) != 0 {
+		if plan, err := Select(s, o, head, nil, nil, p, archive.Policy{}); err != recovery.Refused || plan != nil || len(p.calls) != 0 {
 			t.Errorf("%s: Select = %+v, %v after %d empty policy calls", name, plan, err, len(p.calls))
 		}
 	}
 	s, o, head := consumed()
-	if plan, err := Select(s, o, head, nil, nil, nil); err != archive.Refused || plan != nil {
+	if plan, err := Select(s, o, head, nil, nil, nil, archive.Policy{}); err != recovery.Refused || plan != nil {
 		t.Errorf("no empty policy: Select = %+v, %v", plan, err)
 	}
 }
@@ -128,9 +129,52 @@ func TestSelectRoutesNonemptyAndRetiredHistoryAwayFromTheEmptyPolicy(t *testing.
 		if name == "retired" {
 			wantPlan, wantErr = (archive.Policy{}).SelectRetiredEmpty(s, o, head, nil, nil)
 		}
-		plan, err := Select(s, o, head, nil, nil, p)
+		plan, err := Select(s, o, head, nil, nil, p, archive.Policy{})
 		if err != wantErr || plan != wantPlan || len(p.calls) != 0 || err == nil {
 			t.Errorf("%s: Select = %+v, %v, want %+v, %v after %d empty policy calls", name, plan, err, wantPlan, wantErr, len(p.calls))
+		}
+	}
+}
+
+// archives records which selector a history reached and what it was given.
+type archives struct {
+	calls []string
+	plan  *store.PreservedRecoveryPlan
+	head  *repo.HandoffHead
+	at    *capability.RecordedEmptyRetirement
+	rules capability.EmptyRecoveryRecordValidator
+}
+
+func (a *archives) Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error) {
+	a.calls = append(a.calls, "nonempty")
+	return a.plan, nil
+}
+
+func (a *archives) SelectRetiredEmpty(_ store.PreservedRecoverySelection, _ store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *capability.RecordedEmptyRetirement, rules capability.EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error) {
+	a.calls = append(a.calls, "retired")
+	a.head, a.at, a.rules = head, retired, rules
+	return a.plan, nil
+}
+
+func TestSelectGivesEachArchiveRouteItsOwnEvidence(t *testing.T) {
+	retired := &capability.RecordedEmptyRetirement{Revision: 2}
+	rules := &harness{}
+	for name, tc := range map[string]struct {
+		edit func(*store.PreservedRecoveryObservation)
+		want string
+	}{
+		"nonempty": {func(o *store.PreservedRecoveryObservation) { o.WriteCount = 1 }, "nonempty"},
+		"retired":  {func(o *store.PreservedRecoveryObservation) { o.RetirementPresent = true }, "retired"},
+	} {
+		s, o, head := consumed()
+		tc.edit(&o)
+		a := &archives{plan: &store.PreservedRecoveryPlan{ArchiveName: "chosen"}}
+		plan, err := Select(s, o, head, retired, rules, &planner{}, a)
+		if err != nil || plan != a.plan || len(a.calls) != 1 || a.calls[0] != tc.want {
+			t.Fatalf("%s: Select = %+v, %v after %v", name, plan, err, a.calls)
+		}
+		if tc.want == "retired" && (a.head != head || a.at != retired || a.rules != rules) {
+			t.Fatal("retired evidence lost")
 		}
 	}
 }

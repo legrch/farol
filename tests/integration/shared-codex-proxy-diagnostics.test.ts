@@ -8,13 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CodexProxyFailure,
   SharedCodexProxyHost,
-} from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
+} from "../../src/modules/chat/infra/native/proxy";
 import {
   codexTaskRouteFailureCode,
   codexTaskRouteFailureRecord,
   codexTaskRouteRefusalRecord,
 } from "../../src/apps/desktop/codex-task-route-error";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 
 // Disposable Node child only. No Codex binary, socket, account, or owner app.

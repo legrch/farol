@@ -2,9 +2,7 @@ package recovery
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
@@ -48,7 +46,7 @@ func ValidPrepared(in store.PreparedEmptyInput, validID func(string) bool, profi
 
 // PreparedObservation checks the new Chat against the prepared selection and
 // projects the private diagnostic. observer is the inspecting build.
-func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot, head *repo.HandoffHead, life *repo.RecoveryLifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, observer string) (store.PreparedEmptyInspection, error) {
+func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot, head *repo.HandoffHead, life *repo.RecoveryLifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (store.PreparedEmptyInspection, error) {
 	s := in.Original.Selection
 	root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	expected := handoff.Binding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
@@ -59,15 +57,14 @@ func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot
 	if life.Scope != s.Next || life.Root != root || life.WriteCount != 0 || life.TurnCount != 0 || len(life.Incarnations) != 1 || life.Incarnations[0] != s.Next.BackendGeneration || life.Retirement == nil || life.Retirement.TurnCount != 0 || life.Retirement.PreviousRevision != w.PreviousRevision || life.Retirement.Revision != w.Revision || life.SnapshotDigest != head.Record.Receipt.PublicationDigest || result.Scope != s.Next || result.Root != root || result.ResultCount != 0 || result.ClaimDigest == ([32]byte{}) || result.StorageRoot.Device != root.Device || result.StorageRoot.Inode == 0 || result.StorageRoot.OwnerUID != root.OwnerUID || result.StorageRoot == root {
 		return store.PreparedEmptyInspection{}, handoff.Refused
 	}
-	canonical, err := json.Marshal(*head.Record)
-	if err != nil || sha256.Sum256(canonical) != head.Digest {
+	canonical, err := digests.RecordDigest(*head.Record)
+	if err != nil || canonical != head.Digest {
 		return store.PreparedEmptyInspection{}, handoff.Refused
 	}
-	raw, err := json.Marshal(files)
+	digest, err := digests.FilesDigest(files)
 	if err != nil {
 		return store.PreparedEmptyInspection{}, handoff.Refused
 	}
-	digest := sha256.Sum256(raw)
 	p := head.Record.Publication
 	return store.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: observer, ProfileID: expected.ProfileID, Publication: p, Acknowledgement: store.RecoveryAcknowledgement{HandoffID: p.HandoffID, ReceiptDigest: hex.EncodeToString(p.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head.Digest[:])}, LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(digest[:]), NewChatRoot: root}, nil
 }
@@ -172,7 +169,7 @@ func (s *Service) inspectPrepared(ctx context.Context, in store.PreparedEmptyInp
 				if e != nil {
 					return e
 				}
-				v, e := PreparedObservation(in, chat, h.Observation(), life, rv, files, s.deps.Records, s.deps.BuildID)
+				v, e := PreparedObservation(in, chat, h.Observation(), life, rv, files, s.deps.Records, s.deps.Archive, s.deps.BuildID)
 				if e != nil {
 					return e
 				}

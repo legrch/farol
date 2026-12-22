@@ -1,78 +1,64 @@
 package lifecycle
 
 import (
-	"encoding/json"
-
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/domain/output"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 )
 
 // Incremental text and one explicitly selected external caller-tool round use
 // the existing Responses route. No provider usage or tool execution is inferred.
-func appendModelFrame(buffer *stream.Buffer, name string, kind stream.Kind, fields map[string]any) error {
-	fields["type"], fields["sequence_number"] = name, buffer.Snapshot().LastSequence+1
-	bytes, err := json.Marshal(fields)
+func appendModelFrame(h *Handle, buffer *stream.Buffer, kind stream.Kind, event capability.ResponseEvent) error {
+	event.Sequence = buffer.Snapshot().LastSequence + 1
+	bytes, err := h.owner.deps.Codec.Frame(event)
 	if err != nil {
 		return Invalid
 	}
 	_, err = buffer.Append(kind, bytes)
 	return err
 }
-func responseValue(h *Handle, state output.State, status string) map[string]any {
-	items := []any{}
+func responseValue(h *Handle, state output.State, status string) capability.ResponseSnapshot {
+	response := capability.ResponseSnapshot{ID: "resp-" + h.fixed.OperationID, Model: h.target.Selection.Alias, Status: status}
 	if state.ReplyID != "" {
 		itemStatus := status
 		if status == "failed" {
 			itemStatus = "incomplete"
 		}
 		if h.caller == nil || !h.caller.roundOpened || len(state.Text()) > h.caller.textOffset {
-			items = append(items, modelMessageValue(h, state, itemStatus))
+			message := modelMessageValue(h, state, itemStatus)
+			response.Message = &message
 		}
 	}
-	id, model := "resp-"+h.fixed.OperationID, h.target.Selection.Alias
 	if h.caller != nil {
-		model = h.caller.request.Scope.Model
+		response.Model = h.caller.request.Scope.Model
 		if h.caller.roundOpened {
-			id += "-1"
+			response.ID += "-1"
 		}
 	}
-	return map[string]any{"id": id, "object": "response", "model": model, "status": status, "output": items}
+	return response
 }
-func textPart(text string) map[string]any {
-	return map[string]any{"type": "output_text", "text": text, "annotations": []any{}}
-}
-func messageValue(state output.State, status string) map[string]any {
-	content := []any{}
-	if state.Text() != "" {
-		content = append(content, textPart(state.Text()))
-	}
-	return map[string]any{"id": state.ReplyID, "type": "message", "role": "assistant", "status": status, "content": content}
+func messageValue(state output.State, status string) capability.ResponseMessage {
+	return capability.ResponseMessage{ID: state.ReplyID, Status: status, Text: state.Text()}
 }
 func createdFrames(h *Handle, candidate *stream.Buffer) error {
-	return appendModelFrame(candidate, "response.created", stream.Phase, map[string]any{"response": responseValue(h, h.output, "in_progress")})
+	response := responseValue(h, h.output, "in_progress")
+	return appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.created", Response: &response})
 }
 func deltaFrames(h *Handle, state output.State, delta string, candidate *stream.Buffer) error {
 	if h.caller != nil && h.caller.phase != callerReturned {
 		return Unsettled
 	}
-	fields := func() map[string]any {
-		return map[string]any{"item_id": modelMessageID(h, state), "output_index": 0, "content_index": 0}
-	}
 	if h.output.ReplyID == "" || (h.caller != nil && h.caller.roundOpened && len(h.output.Text()) == h.caller.textOffset) {
 		item := modelMessageValue(h, state, "in_progress")
-		item["content"] = []any{}
-		if err := appendModelFrame(candidate, "response.output_item.added", stream.Phase, map[string]any{"output_index": 0, "item": item}); err != nil {
+		item.Text = ""
+		if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.output_item.added", Message: &item}); err != nil {
 			return err
 		}
-		f := fields()
-		f["part"] = textPart("")
-		if err := appendModelFrame(candidate, "response.content_part.added", stream.Phase, f); err != nil {
+		if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.content_part.added", ItemID: item.ID}); err != nil {
 			return err
 		}
 	}
-	f := fields()
-	f["delta"] = delta
-	return appendModelFrame(candidate, "response.output_text.delta", stream.Delta, f)
+	return appendModelFrame(h, candidate, stream.Delta, capability.ResponseEvent{Type: "response.output_text.delta", ItemID: modelMessageID(h, state), Text: delta})
 }
 func completeFrames(h *Handle, state output.State, candidate *stream.Buffer) error {
 	if h.caller != nil && (h.caller.phase != callerReturned || len(state.Text()) <= h.caller.textOffset) {
@@ -81,31 +67,24 @@ func completeFrames(h *Handle, state output.State, candidate *stream.Buffer) err
 	if err := completeTextFrames(h, state, candidate); err != nil {
 		return err
 	}
-	return appendModelFrame(candidate, "response.completed", stream.Terminal, map[string]any{"response": responseValue(h, state, "completed")})
+	response := responseValue(h, state, "completed")
+	return appendModelFrame(h, candidate, stream.Terminal, capability.ResponseEvent{Type: "response.completed", Response: &response})
 }
 func completeTextFrames(h *Handle, state output.State, candidate *stream.Buffer) error {
-	fields := func() map[string]any {
-		return map[string]any{"item_id": modelMessageID(h, state), "output_index": 0, "content_index": 0}
-	}
-	f := fields()
-	f["text"] = modelText(h, state)
-	if err := appendModelFrame(candidate, "response.output_text.done", stream.Phase, f); err != nil {
+	id, text := modelMessageID(h, state), modelText(h, state)
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.output_text.done", ItemID: id, Text: text}); err != nil {
 		return err
 	}
-	f = fields()
-	f["part"] = textPart(modelText(h, state))
-	if err := appendModelFrame(candidate, "response.content_part.done", stream.Phase, f); err != nil {
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.content_part.done", ItemID: id, Text: text}); err != nil {
 		return err
 	}
-	if err := appendModelFrame(candidate, "response.output_item.done", stream.Phase, map[string]any{"output_index": 0, "item": modelMessageValue(h, state, "completed")}); err != nil {
-		return err
-	}
-	return nil
+	item := modelMessageValue(h, state, "completed")
+	return appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.output_item.done", Message: &item})
 }
 func failureFrames(h *Handle, code string, candidate *stream.Buffer) error {
 	response := responseValue(h, h.output, "failed")
-	response["error"] = map[string]any{"code": code, "message": code}
-	return appendModelFrame(candidate, "response.failed", stream.Terminal, map[string]any{"response": response})
+	response.ErrorCode = code
+	return appendModelFrame(h, candidate, stream.Terminal, capability.ResponseEvent{Type: "response.failed", Response: &response})
 }
 
 func modelMessageID(h *Handle, state output.State) string {
@@ -120,41 +99,32 @@ func modelText(h *Handle, state output.State) string {
 	}
 	return state.Text()
 }
-func modelMessageValue(h *Handle, state output.State, status string) map[string]any {
-	item := messageValue(state, status)
-	item["id"] = modelMessageID(h, state)
-	content := []any{}
-	if text := modelText(h, state); text != "" {
-		content = append(content, textPart(text))
-	}
-	item["content"] = content
-	return item
+func modelMessageValue(h *Handle, state output.State, status string) capability.ResponseMessage {
+	return capability.ResponseMessage{ID: modelMessageID(h, state), Status: status, Text: modelText(h, state)}
 }
 func callerToolFrames(h *Handle, call *CallerToolCall, candidate *stream.Buffer) error {
 	if err := completeTextFrames(h, h.output, candidate); err != nil {
 		return err
 	}
 	c := call.request.Call
-	opening := map[string]any{"id": c.ItemID, "type": "function_call", "call_id": c.CallID, "name": c.Name, "arguments": ""}
-	if c.Namespace != nil {
-		opening["namespace"] = *c.Namespace
-	}
-	if err := appendModelFrame(candidate, "response.output_item.added", stream.Phase, map[string]any{"output_index": 1, "item": opening}); err != nil {
+	opening := capability.ResponseCall{ItemID: c.ItemID, CallID: c.CallID, Name: c.Name, Namespace: c.Namespace}
+	added := opening
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.output_item.added", Call: &added}); err != nil {
 		return err
 	}
-	if err := appendModelFrame(candidate, "response.function_call_arguments.delta", stream.Phase, map[string]any{"output_index": 1, "item_id": c.ItemID, "delta": c.Arguments}); err != nil {
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.function_call_arguments.delta", ItemID: c.ItemID, Text: c.Arguments}); err != nil {
 		return err
 	}
-	if err := appendModelFrame(candidate, "response.function_call_arguments.done", stream.Phase, map[string]any{"output_index": 1, "item_id": c.ItemID, "arguments": c.Arguments}); err != nil {
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.function_call_arguments.done", ItemID: c.ItemID, Text: c.Arguments}); err != nil {
 		return err
 	}
-	opening["arguments"], opening["status"] = c.Arguments, "completed"
-	if err := appendModelFrame(candidate, "response.output_item.done", stream.Phase, map[string]any{"output_index": 1, "item": opening}); err != nil {
+	opening.Arguments, opening.Completed = c.Arguments, true
+	if err := appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.output_item.done", Call: &opening}); err != nil {
 		return err
 	}
 	response := responseValue(h, h.output, "completed")
-	response["model"] = call.request.Scope.Model
-	response["output"] = []any{messageValue(h.output, "completed"), opening}
+	message := messageValue(h.output, "completed")
+	response.Model, response.Message, response.Call = call.request.Scope.Model, &message, &opening
 	// HTTP round completion deliberately does not close the Chat stream/turn.
-	return appendModelFrame(candidate, "response.completed", stream.Phase, map[string]any{"response": response})
+	return appendModelFrame(h, candidate, stream.Phase, capability.ResponseEvent{Type: "response.completed", Response: &response})
 }

@@ -9,8 +9,8 @@ import { z } from "zod";
 import { DeferredGate } from "../../../../pkg/async/deferred-gate";
 import type { Clock } from "../../../../pkg/kernel/app/clock";
 import { EventStream } from "../../../../pkg/sse/event-stream";
-import type { ComputerCapability } from "../../app/port/computer-capability";
-import type { ClientEvent } from "../../app/port/event-publisher";
+import type { ComputerCapability } from "../../app/port/computer";
+import type { ClientEvent } from "../../app/port/events";
 import { RunTurn } from "../../app/service/run-turn";
 import {
   ScriptedProvider,

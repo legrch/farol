@@ -5,9 +5,9 @@ package recovery
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -31,5 +31,5 @@ func preservedNamespaces(context.Context, profile.Root, profile.Root, profile.Ro
 
 // preserveNonempty is refused: preservation is supported only on Darwin.
 func preserveNonempty(context.Context, store.PreservedRecoveryInput, store.PreservedRecoveryInspection, store.PreservedRechecks) (*Preservation, error) {
-	return nil, archive.Refused
+	return nil, recovery.Refused
 }

@@ -1,12 +1,12 @@
-import type { HandoffStatusResult } from "../../modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffStatusResult } from "../../modules/chat/app/service/codex";
 import path from "node:path";
-import { PersistentCodexHandoff } from "../../modules/chat/app/service/persistent-codex-handoff";
-import { PrivateCodexHandoffJournal } from "../../modules/chat/infra/repo/private-codex-handoff-journal";
-import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/physical-codex-handoff-authority";
-import { SharedCodexProxyHost } from "../../modules/chat/infra/native/shared-codex-proxy-host";
+import { PersistentCodexHandoff } from "../../modules/chat/app/service/codex";
+import { PrivateCodexHandoffJournal } from "../../modules/chat/infra/repo/journal";
+import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
+import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
-import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
+import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
 import { selectedCodexTaskRouteLaunch } from "../../../apps/desktop/connector/contract";
 

@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { reconcileTaskContexts } from "../../src/apps/desktop/context-task-state";
+import { reconcileTaskContexts } from "../../apps/desktop/task/state";
 import {
   beginCompaction,
   createContextSession,
   type ContextBinding,
 } from "../../src/modules/chat/domain/context-continuity";
-import { PrivateContextStore } from "../../src/modules/chat/infra/repo/private-context-store";
+import { PrivateContextStore } from "../../src/modules/chat/infra/repo/context";
 
 function binding(taskId: string): ContextBinding {
   return {

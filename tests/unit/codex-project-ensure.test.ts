@@ -5,7 +5,7 @@ import type {
   ProjectEnsureIntent,
   ProjectEnsureRequest,
 } from "../../src/modules/chat/app/port/codex-project-ensure";
-import type { HandoffWorkspace } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffWorkspace } from "../../src/modules/chat/app/service/codex";
 
 const key = "019b0000-0000-4000-8000-000000000030";
 const nextKey = "019b0000-0000-4000-8000-000000000031";

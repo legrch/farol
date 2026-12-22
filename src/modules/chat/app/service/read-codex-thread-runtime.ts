@@ -1,4 +1,4 @@
-import type { CodexThreadRuntime } from "../port/codex-thread-runtime";
+import type { CodexThreadRuntime } from "../port/thread";
 
 /** Decode only the supported Thread.status union; never pass provider payloads. */
 export function readCodexThreadRuntime(

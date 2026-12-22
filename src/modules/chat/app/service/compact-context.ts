@@ -4,21 +4,15 @@ import {
   type Result,
 } from "../../../../pkg/kernel/domain/result";
 import type { Clock } from "../../../../pkg/kernel/app/clock";
-import type { CheckpointStore } from "../port/checkpoint-store";
-import type {
-  ContextAdmissionLease,
-  ContextRepository,
-} from "../port/context-repository";
+import type { CheckpointStore } from "../port/checkpoints";
+import type { ContextAdmissionLease, ContextRepository } from "../port/context";
 import type {
   ContextSummarizer,
   ContextSummaryReceipt,
   ContextSummaryRequest,
-} from "../port/context-summarizer";
-import type {
-  HostContextBridge,
-  HostContextReceipt,
-} from "../port/host-context-bridge";
-import type { ContextSourceControl } from "../port/context-source-control";
+} from "../port/summarizer";
+import type { HostContextBridge, HostContextReceipt } from "../port/bridge";
+import type { ContextSourceControl } from "../port/source";
 import {
   activateNextEpoch,
   beginCompaction,
