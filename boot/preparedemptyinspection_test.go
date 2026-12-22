@@ -70,7 +70,7 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root
 	for name, file := range files {
 		converted[name] = store.RecoveryFile(file)
 	}
-	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, BuildID)
+	return recovery.PreparedObservation(in, recoverydomain.RecoveryRoot(chat), head, inspected, repo.RecoveryResultsObservation{Scope: result.Scope, Root: result.Root, StorageRoot: result.StorageRoot, ClaimDigest: result.ClaimDigest, ResultCount: result.ResultCount}, converted, policy.RecordValidator{}, recoverynative.Digests{}, BuildID)
 }
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,

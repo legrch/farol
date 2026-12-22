@@ -96,8 +96,18 @@ type RecoveryRechecks struct {
 	Handoff, Lifecycle, Results func() error
 }
 
+// PreparedDigests computes the digests a prepared inspection compares and
+// reports.
+type PreparedDigests interface {
+	// RecordDigest is the canonical digest of one handoff head record.
+	RecordDigest(handoff.Record) ([32]byte, error)
+	// FilesDigest binds a complete archive inventory, independent of order.
+	FilesDigest(map[string]RecoveryFile) ([32]byte, error)
+}
+
 // RecoveryArchive preserves an empty Chat and reads the preserved evidence.
 type RecoveryArchive interface {
+	PreparedDigests
 	Preserve(ctx context.Context, in EmptyRecoveryInput, v EmptyRecoveryInspection, rechecks RecoveryRechecks) (*RecoveryPreservation, error)
 	Verify(ctx context.Context, profile recovery.RecoveryProfile, computer, task recovery.RecoveryRoot, p *RecoveryPreservation) error
 	Pending(in PreparedEmptyInput) (RecoveryFile, error)
