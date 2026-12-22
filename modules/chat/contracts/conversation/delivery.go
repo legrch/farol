@@ -10,7 +10,7 @@ import (
 // Independent consumer DTO for the one original consumptive issuance. It has
 // no constructor accepting frame bytes/ranges as authority. All fields and
 // payloads are detached copies; changing them cannot change the Go owner.
-// Root binds/encodes it for one write. It is neither receipt nor consumption ACK.
+// The Chat turn adapter binds it to one issuance; boot supplies the encoder. It is neither receipt nor consumption ACK.
 type CallerDelivery struct {
 	Context                     ComputerContext
 	Scope                       CallerScope
