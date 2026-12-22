@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { captureChatStartupProfile } from "../chat/startup";
 import { AccountObservationConfirmation } from "../chat/confirmation";
-import { ReadAccountConfirmation } from "../read-account-confirmation";
+import { ReadAccountConfirmation } from "../chat/verification";
 import type { BrowserWindow } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "./product";
@@ -9,7 +9,7 @@ import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
-import { ReadConversationClient } from "../bridge/read-conversation";
+import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import type { Cleanups } from "../host/cleanups";

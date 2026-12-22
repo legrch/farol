@@ -6,7 +6,7 @@ import {
 } from "../../src/pkg/product-settings/chat-conversation.ts";
 import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract.ts";
 import { configurationEffectOutcome } from "../../src/ui/outcome.ts";
-import type { ReadConversationProjection } from "../../apps/desktop/bridge/read-conversation.ts";
+import type { ReadConversationProjection } from "../../apps/desktop/bridge/conversation.ts";
 
 const handle = {
   handleId: "handle",

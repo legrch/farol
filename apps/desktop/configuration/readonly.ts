@@ -8,7 +8,7 @@ import {
 import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+} from "../../../src/apps/desktop/chatgpt/lease";
 import {
   MAX_CHATGPT_CONTEXT_CHARACTERS,
   buildChatGptReadonlyTaskPrompt,

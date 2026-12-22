@@ -1,59 +1,16 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
-import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ChatCallerBridge } from "../../apps/desktop/bridge/chat-caller.ts";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
-import { writeGoCallerDelivery } from "../../apps/desktop/go-chat-caller-delivery.ts";
-import type {
-  ChatCallerDelivery,
-  ChatCallerHandle,
-  Json,
-  Outcome,
-} from "../../apps/desktop/bridge/wire.ts";
+import { BridgeError } from "../bridge/client.ts";
+import { writeGoCallerDelivery } from "./delivery.ts";
+import type { ChatCallerDelivery } from "../bridge/wire.ts";
+import {
+  bridgeFixture,
+  delivery,
+  handle,
+} from "../../../tests/support/delivery.ts";
 
 // Controlled HTTP writable and common-wire replies. No sockets/native/provider.
-const handle: ChatCallerHandle = {
-  ticketId: "ticket",
-  handleId: "handle",
-  producerOperationId: "operation",
-  callId: "call",
-  relayBinding: "a".repeat(64),
-  requestSHA256: "b".repeat(64),
-};
-function delivery() {
-  const data =
-    'event: response.completed\ndata: {"type":"response.completed","sequence_number":9,"text":"🍐"}\n\n';
-  return {
-    issuanceId: "issue",
-    handle: structuredClone(handle),
-    firstSequence: "4",
-    lastSequence: "9",
-    data,
-    dataBytes: String(Buffer.byteLength(data)),
-    dataSHA256: createHash("sha256").update(data).digest("hex"),
-  };
-}
-function bridgeFixture(mutate: (out: Outcome) => Outcome = (o) => o) {
-  const context = { profileId: "profile", backendGeneration: "backend" };
-  const request = vi.fn<Client["request"]>(
-    async (_method, _body, options = {}) =>
-      mutate({
-        status: "ok",
-        requestId: options.id!,
-        operationId: options.operationId!,
-        context,
-        data: delivery() as unknown as Json,
-      }),
-  );
-  return {
-    bridge: new ChatCallerBridge({
-      request,
-      verifiedContext: context,
-    } as unknown as Client),
-    request,
-  };
-}
 class Sink extends EventEmitter {
   destroyed = false;
   writableEnded = false;
@@ -69,82 +26,6 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-describe("Go caller delivery bridge", () => {
-  it("binds one effect to exact original handle and UTF-8 bytes", async () => {
-    const f = bridgeFixture();
-    expect(await f.bridge.issue(handle)).toEqual(delivery());
-    expect(f.request).toHaveBeenCalledTimes(1);
-    expect(f.request.mock.calls[0]![0]).toBe("chat.caller.issue");
-    expect(f.request.mock.calls[0]![2]?.operationId).toBeTruthy();
-  });
-  it.each([
-    "handle",
-    "hash",
-    "bytes",
-    "zero",
-    "backwards",
-    "too-many",
-    "unknown-field",
-  ])("rejects %s without fallback", async (fault) => {
-    const f = bridgeFixture((o) => {
-      const d = delivery();
-      switch (fault) {
-        case "handle":
-          d.handle = { ...d.handle, ticketId: "other" };
-          break;
-        case "hash":
-          d.dataSHA256 = "c".repeat(64);
-          break;
-        case "bytes":
-          d.dataBytes = String(d.data.length);
-          break;
-        case "zero":
-          d.firstSequence = "0";
-          break;
-        case "backwards":
-          d.firstSequence = "10";
-          break;
-        case "too-many":
-          d.lastSequence = "132";
-          break;
-        case "unknown-field":
-          return { ...o, data: { ...d, grant: true } as unknown as Json };
-      }
-      return { ...o, data: d as unknown as Json };
-    });
-    await expect(f.bridge.issue(handle)).rejects.toMatchObject({
-      state: "unknown",
-    });
-    expect(f.request).toHaveBeenCalledTimes(1);
-  });
-  it.each(["requestId", "operationId", "backendGeneration"])(
-    "refuses crossed common %s",
-    async (field) => {
-      const f = bridgeFixture((o) =>
-        field === "backendGeneration"
-          ? { ...o, context: { ...o.context, backendGeneration: "other" } }
-          : { ...o, [field]: "other" },
-      );
-      await expect(f.bridge.issue(handle)).rejects.toMatchObject({
-        code: "chat_caller_response_context",
-      });
-      expect(f.request).toHaveBeenCalledTimes(1);
-    },
-  );
-  it("retains decimal sequence precision beyond Number safe range", async () => {
-    const f = bridgeFixture((o) => ({
-      ...o,
-      data: {
-        ...delivery(),
-        firstSequence: "9007199254740993",
-        lastSequence: "9007199254740998",
-      } as unknown as Json,
-    }));
-    expect((await f.bridge.issue(handle)).firstSequence).toBe(
-      "9007199254740993",
-    );
-  });
-});
 describe("original Go caller group physical write fence", () => {
   it("refuses an invalid cursor before requesting issuance", async () => {
     const f = bridgeFixture(),

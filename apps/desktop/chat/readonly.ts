@@ -1,4 +1,4 @@
-import type { ReadAccountConfirmation } from "../read-account-confirmation";
+import type { ReadAccountConfirmation } from "./verification";
 import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {

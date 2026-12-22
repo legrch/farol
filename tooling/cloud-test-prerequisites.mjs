@@ -21,6 +21,12 @@ export const cloudDeferredFiles = Object.freeze(
       mixed: false,
     })),
     {
+      file: "src/apps/desktop/chatgpt/lease.test.ts",
+      prerequisite:
+        "Darwin native owner, Apple tools or reviewed native compiler",
+      mixed: false,
+    },
+    {
       file: "apps/desktop/update/lease.test.ts",
       prerequisite:
         "Darwin native owner, Apple tools or reviewed native compiler",

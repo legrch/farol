@@ -7,7 +7,7 @@ import {
 import {
   journalUnderPromotionLease,
   type PromotionLeaseRegistry,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+} from "../../../src/apps/desktop/chatgpt/lease";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   PrivateChatGptTaskJournal,

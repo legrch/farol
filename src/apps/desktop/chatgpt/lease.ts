@@ -1,4 +1,4 @@
-import type { LiveTaskRegistry } from "./live-task-registry";
+import type { LiveTaskRegistry } from "../live-task-registry";
 
 // S35-03: a ChatGPT one-shot task's journal writes (`prepare`,
 // `markDispatchIntent`) are exactly the obligations a promotion's drain check

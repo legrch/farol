@@ -7,7 +7,7 @@ import {
 import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+} from "../../../src/apps/desktop/chatgpt/lease";
 import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";

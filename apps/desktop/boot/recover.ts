@@ -11,7 +11,7 @@ import {
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import { recoverDeepTestAttempts } from "../recovery/deep";
 import { runDesktopStartupBoundary } from "../host/reason";
-import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt-journal-lease";
+import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt/lease";
 import type { ProductConfigurationService } from "../configuration/product";
 import {
   publishDeepTests,

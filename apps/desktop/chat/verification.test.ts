@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadAccountConfirmation } from "../../apps/desktop/read-account-confirmation.ts";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
-import type { ChatReadIntentAccountApprove } from "../../apps/desktop/bridge/wire.ts";
-import type { BoundChatGptAccountObservation } from "../../apps/desktop/chat/observation.ts";
+import { ReadAccountConfirmation } from "./verification.ts";
+import { BridgeError } from "../bridge/client.ts";
+import type { ChatReadIntentAccountApprove } from "../bridge/wire.ts";
+import type { BoundChatGptAccountObservation } from "./observation.ts";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
-} from "../../src/pkg/product-settings/contract.ts";
+} from "../../../src/pkg/product-settings/contract.ts";
 
 // UI-to-host correlation with injected physical-read/Go transport ports. This
 // fixture does not prove a Go grant, real WebContentsView or provider identity.

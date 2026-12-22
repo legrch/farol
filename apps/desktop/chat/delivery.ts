@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
-import { BridgeError } from "./bridge/client.ts";
-import type { ChatCallerBridge } from "./bridge/chat-caller.ts";
-import { validate, type ChatCallerHandle } from "./bridge/wire.ts";
+import { BridgeError } from "../bridge/client.ts";
+import type { ChatCallerBridge } from "../bridge/caller.ts";
+import { validate, type ChatCallerHandle } from "../bridge/wire.ts";
 
 type ResponseSink = Pick<
   ServerResponse,

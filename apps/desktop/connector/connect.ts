@@ -6,7 +6,7 @@ import {
   type ConnectorSetupStep,
   type ConnectorSetupStage,
   type ConnectorSetupStepResult,
-} from "../../src/pkg/product-settings/connector-setup-receipt";
+} from "../../../src/pkg/product-settings/connector-setup-receipt";
 
 /**
  * Two fixed host-owned steps, not an authority service or a recovery journal.

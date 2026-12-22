@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatHistoryBridge } from "../../apps/desktop/bridge/chat-history.ts";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatHistoryBridge } from "./history.ts";
+import { BridgeError, type Client } from "./client.ts";
 import {
   requiresOperationID,
   validate,
@@ -11,7 +11,7 @@ import {
   type ChatTurnBinding,
   type Json,
   type Outcome,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // CPU-only fake Client. These tests prove no Go authority, retained disk bytes,
 // application lifecycle, native process, network or live-provider behavior.

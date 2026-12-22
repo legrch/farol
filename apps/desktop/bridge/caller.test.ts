@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { ChatCallerBridge } from "../../apps/desktop/bridge/chat-caller.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatCallerBridge } from "./caller.ts";
+import type { Client } from "./client.ts";
 import {
   requiresOperationID,
   validate,
@@ -11,7 +11,12 @@ import {
   type ChatCallerOutput,
   type Outcome,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
+import {
+  bridgeFixture,
+  delivery,
+  handle as issued,
+} from "../../../tests/support/delivery.ts";
 
 // Real typed bridge, controlled transport. No native process or provider.
 const begin: ChatCallerBegin = {
@@ -270,6 +275,83 @@ describe("Go caller-tool bridge", () => {
     ).toBe(false);
     expect(validate("ChatCallerScope", { ...begin.scope, root: "/" })).toBe(
       false,
+    );
+  });
+});
+describe("Go caller delivery bridge", () => {
+  const handle = issued;
+  it("binds one effect to exact original handle and UTF-8 bytes", async () => {
+    const f = bridgeFixture();
+    expect(await f.bridge.issue(handle)).toEqual(delivery());
+    expect(f.request).toHaveBeenCalledTimes(1);
+    expect(f.request.mock.calls[0]![0]).toBe("chat.caller.issue");
+    expect(f.request.mock.calls[0]![2]?.operationId).toBeTruthy();
+  });
+  it.each([
+    "handle",
+    "hash",
+    "bytes",
+    "zero",
+    "backwards",
+    "too-many",
+    "unknown-field",
+  ])("rejects %s without fallback", async (fault) => {
+    const f = bridgeFixture((o) => {
+      const d = delivery();
+      switch (fault) {
+        case "handle":
+          d.handle = { ...d.handle, ticketId: "other" };
+          break;
+        case "hash":
+          d.dataSHA256 = "c".repeat(64);
+          break;
+        case "bytes":
+          d.dataBytes = String(d.data.length);
+          break;
+        case "zero":
+          d.firstSequence = "0";
+          break;
+        case "backwards":
+          d.firstSequence = "10";
+          break;
+        case "too-many":
+          d.lastSequence = "132";
+          break;
+        case "unknown-field":
+          return { ...o, data: { ...d, grant: true } as unknown as Json };
+      }
+      return { ...o, data: d as unknown as Json };
+    });
+    await expect(f.bridge.issue(handle)).rejects.toMatchObject({
+      state: "unknown",
+    });
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it.each(["requestId", "operationId", "backendGeneration"])(
+    "refuses crossed common %s",
+    async (field) => {
+      const f = bridgeFixture((o) =>
+        field === "backendGeneration"
+          ? { ...o, context: { ...o.context, backendGeneration: "other" } }
+          : { ...o, [field]: "other" },
+      );
+      await expect(f.bridge.issue(handle)).rejects.toMatchObject({
+        code: "chat_caller_response_context",
+      });
+      expect(f.request).toHaveBeenCalledTimes(1);
+    },
+  );
+  it("retains decimal sequence precision beyond Number safe range", async () => {
+    const f = bridgeFixture((o) => ({
+      ...o,
+      data: {
+        ...delivery(),
+        firstSequence: "9007199254740993",
+        lastSequence: "9007199254740998",
+      } as unknown as Json,
+    }));
+    expect((await f.bridge.issue(handle)).firstSequence).toBe(
+      "9007199254740993",
     );
   });
 });

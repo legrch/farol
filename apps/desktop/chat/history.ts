@@ -4,7 +4,7 @@ import {
   sameHistoryContext,
   type ChatHistoryContext,
 } from "../../../src/pkg/ipc/chat-history";
-import type { ChatHistoryBridge } from "../bridge/chat-history.ts";
+import type { ChatHistoryBridge } from "../bridge/history.ts";
 import type { ChatHistorySummary } from "../bridge/wire.ts";
 
 export type ChatHistoryHost = Readonly<{

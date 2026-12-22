@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
-import { AccountObservationConfirmation } from "./chat/confirmation.ts";
-import { BridgeError } from "./bridge/client.ts";
+import { AccountObservationConfirmation } from "./confirmation.ts";
+import { BridgeError } from "../bridge/client.ts";
 import type {
   ChatComputerAdmissionResponse,
   ChatReadIntentAccountApprove,
   ChatReadIntentAccountApproved,
-} from "./bridge/wire.ts";
-import type { BoundChatGptAccountObservation } from "./chat/observation.ts";
+} from "../bridge/wire.ts";
+import type { BoundChatGptAccountObservation } from "./observation.ts";
 
 export type ReadAccountConfirmationView = Readonly<{
   confirmationId: string;

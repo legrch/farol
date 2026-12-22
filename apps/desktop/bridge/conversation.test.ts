@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadConversationClient } from "../../apps/desktop/bridge/read-conversation.ts";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
+import { ReadConversationClient } from "./conversation.ts";
+import { BridgeError } from "./client.ts";
 import {
   validate,
   type ChatHandle,
@@ -12,7 +12,7 @@ import {
   type ChatCreate,
   type ChatStart,
   type ChatStarted,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "./wire.ts";
 
 // Mechanical client fixture. Go owns all status decisions in production; these
 // explicit states do not establish actual queue, browser, retention or ACK proof.

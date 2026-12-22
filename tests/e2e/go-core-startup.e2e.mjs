@@ -583,7 +583,7 @@ async function attest(selected) {
       "src/ui/renderer/readonly.tsx",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
-      "apps/desktop/read-account-confirmation.ts",
+      "apps/desktop/chat/verification.ts",
       "apps/desktop/bridge/intent.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -671,7 +671,7 @@ async function attest(selected) {
       "apps/desktop/physical/chatgpt.ts",
       "src/apps/desktop/chatgpt/page.ts",
       "apps/desktop/read-conversation-projection.ts",
-      "apps/desktop/bridge/read-conversation.ts",
+      "apps/desktop/bridge/conversation.ts",
       ...(selected.chatTyped
         ? [
             // Type-only renderer/contract.ts is erased, not a runtime input.
@@ -691,7 +691,7 @@ async function attest(selected) {
             "src/ui/renderer/history.tsx",
             "src/pkg/ipc/chat-history.ts",
             "apps/desktop/chat/history.ts",
-            "apps/desktop/bridge/chat-history.ts",
+            "apps/desktop/bridge/history.ts",
             "apps/desktop/core/host.ts",
             "src/apps/desktop/preload.ts",
           ]
