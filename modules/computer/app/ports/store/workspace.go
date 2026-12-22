@@ -86,10 +86,21 @@ type Workspace interface {
 // ReadDiagnosticPolicy checks descriptor/path policy only. It must not open or
 // inspect the target and never establishes Computer authority by itself.
 // BindReadDiagnostic hashes the application-owned authority snapshot without
-// accessing the target; it must not retain the supplied bytes.
+// accessing the target; it must not retain it.
 type ReadDiagnosticPolicy interface {
 	AuthorizeReadDiagnostic(context.Context, ReadRequest) error
-	BindReadDiagnostic(ReadRequest, []byte) (string, error)
+	BindReadDiagnostic(ReadRequest, ReadDiagnosticSnapshot) (string, error)
+}
+
+// ReadDiagnosticSnapshot is the authority a read diagnostic is bound to: the
+// caller, the grant and the workspace descriptor it was admitted with.
+type ReadDiagnosticSnapshot struct {
+	WorkspaceID, RelativePath, AuthorityID, ComputerID string
+	Identity                                           authority.Identity
+	ParticipantID                                      string
+	ComputerGeneration                                 uint64
+	Mode                                               authority.Mode
+	Descriptor                                         Descriptor
 }
 
 // ScratchReadBinding is supplied only by the private diagnostic owner holding

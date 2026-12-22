@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"math"
 	"strconv"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -18,10 +20,55 @@ func (w *Workspace) Read(ctx context.Context, request store.ReadRequest) (*store
 	return w.read(ctx, request, nil)
 }
 
+// The authority snapshot as a diagnostic binding covers it, an unset path list
+// apart from an empty one.
+type diagnosticRecord struct {
+	WorkspaceID        string           `json:"WorkspaceID"`
+	RelativePath       string           `json:"RelativePath"`
+	AuthorityID        string           `json:"AuthorityID"`
+	ComputerID         string           `json:"ComputerID"`
+	Identity           identityRecord   `json:"Identity"`
+	ParticipantID      string           `json:"ParticipantID"`
+	ComputerGeneration uint64           `json:"ComputerGeneration"`
+	Mode               authority.Mode   `json:"Mode"`
+	Descriptor         descriptorRecord `json:"Descriptor"`
+}
+type identityRecord struct {
+	OwnerID   string `json:"OwnerID"`
+	SessionID string `json:"SessionID"`
+	TaskID    string `json:"TaskID"`
+	TaskEpoch uint64 `json:"TaskEpoch"`
+}
+type descriptorRecord struct {
+	FilePolicy     authority.FilePolicy `json:"FilePolicy"`
+	WorkspaceID    string               `json:"WorkspaceID"`
+	Root           string               `json:"Root"`
+	ApprovedRoot   approvedRootRecord   `json:"ApprovedRoot"`
+	DeniedPaths    []string             `json:"DeniedPaths"`
+	ExactFilePaths []string             `json:"ExactFilePaths"`
+}
+type approvedRootRecord struct {
+	Path   string `json:"Path"`
+	Device string `json:"Device"`
+	Inode  string `json:"Inode"`
+}
+
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, value []byte) (string, error) {
-	return payloadHash(value), nil
+func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, v store.ReadDiagnosticSnapshot) (string, error) {
+	i, d := v.Identity, v.Descriptor
+	raw, err := json.Marshal(diagnosticRecord{
+		WorkspaceID: v.WorkspaceID, RelativePath: v.RelativePath, AuthorityID: v.AuthorityID, ComputerID: v.ComputerID,
+		Identity:      identityRecord{OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch},
+		ParticipantID: v.ParticipantID, ComputerGeneration: v.ComputerGeneration, Mode: v.Mode,
+		Descriptor: descriptorRecord{FilePolicy: d.FilePolicy, WorkspaceID: d.WorkspaceID, Root: d.Root,
+			ApprovedRoot: approvedRootRecord{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
+			DeniedPaths:  d.DeniedPaths, ExactFilePaths: d.ExactFilePaths},
+	})
+	if err != nil {
+		return "", err
+	}
+	return payloadHash(raw), nil
 }
 
 func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {

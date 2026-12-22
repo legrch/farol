@@ -74,11 +74,11 @@ func (n *native) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.
 	return n.read, n.err
 }
 func (n *native) AuthorizeReadDiagnostic(context.Context, storeport.ReadRequest) error { return nil }
-func (n *native) BindReadDiagnostic(_ storeport.ReadRequest, value []byte) (string, error) {
+func (n *native) BindReadDiagnostic(_ storeport.ReadRequest, value storeport.ReadDiagnosticSnapshot) (string, error) {
 	if n.bindErr != nil {
 		return "", n.bindErr
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(value)), nil
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%#v", value))), nil
 }
 func (n *native) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
 	n.lists++
@@ -209,7 +209,7 @@ func TestAuthorizeReadDiagnosticRefusesWhenBindingFails(t *testing.T) {
 
 type unbound struct{ *native }
 
-func (unbound) BindReadDiagnostic(storeport.ReadRequest, []byte) (string, error) {
+func (unbound) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
 	return "not-a-digest", nil
 }
 

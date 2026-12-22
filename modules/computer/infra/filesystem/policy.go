@@ -95,7 +95,7 @@ func (o *Policies) MutateScratch(ctx context.Context, request store.MutationRequ
 	return bound.MutateScratch(ctx, request, binding)
 }
 
-func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value []byte) (string, error) {
+func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return "", err
