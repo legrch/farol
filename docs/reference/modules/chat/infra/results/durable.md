@@ -14,6 +14,10 @@ repairs, replaces, removes or discovers a root. The permanent claim has an
 exclusive nonblocking flock for the live owner. Close releases only this owner's
 descriptors; it preserves every file and is not clean-retirement evidence.
 
+Before `create` makes anything it takes the shared
+[Chat root lock](../../../../../startup-recovery.md#chat-root-lock), so it refuses beside a
+fresh session and in a root that only fresh sessions used.
+
 Each result has an immutable `.attempt` canonical record and `.commit` SHA-256
 marker. Names hash the version namespace, profile, backend and operation identity;
 they contain no raw IDs, provider metadata or payload. The closed canonical

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	nativefresh "github.com/legrch/farol/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -67,6 +68,14 @@ func openClaim(ctx context.Context, root Root, retired bool) (*disk, error) {
 	}
 	flags := unix.O_RDWR | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
 	if !retired {
+		// Before the first create: a fresh session owns the whole root. The lock
+		// goes with d.dir, which close releases after the claim.
+		if nativefresh.Share(ctx, fd) != nil {
+			if ctx.Err() != nil {
+				return fail(Cancelled, false)
+			}
+			return fail(Refused, false)
+		}
 		flags |= unix.O_CREAT | unix.O_EXCL
 	}
 	d.claim, err = unix.Openat(fd, claimName, flags, 0600)

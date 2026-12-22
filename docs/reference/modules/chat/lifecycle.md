@@ -42,6 +42,10 @@ live conversation handles, current admission or Send authority. See the
 [durable result contract](infra/results/durable.md) for its storage and failure
 boundaries; arbitrary crash or cross-build recovery is not implied.
 
+The native journal and handoff writers take the shared
+[Chat root lock](../../../startup-recovery.md#chat-root-lock) before they create a
+claim, so neither shares a Chat root with a fresh session.
+
 The ordinary request owner calls `Admit` using its trusted admitted owner/session/
 task/TaskEpoch/participant/turn/operation identity and intent digest. These fields
 must come from the real ordinary Chat request lifecycle, not be copied from an

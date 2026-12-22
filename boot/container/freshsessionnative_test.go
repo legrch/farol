@@ -16,6 +16,12 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chatjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
@@ -593,5 +599,51 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	release()
 	if err := <-closed; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The three ordinary Chat owners of one process share the root, and a fresh
+// session starts beside none of them and creates nothing.
+func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := filepath.Join(parent, "chat")
+	if err = os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(chat, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var up, st unix.Stat_t
+	if err = unix.Lstat(parent, &up); err != nil {
+		t.Fatal(err)
+	}
+	if err = unix.Lstat(chat, &st); err != nil {
+		t.Fatal(err)
+	}
+	root := profile.Root{Path: chat, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	ctx := context.Background()
+	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root, chathandoff.RecordValidator{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handoffs.Close()
+	journal, err := chatrepo.New(ctx, chatrepo.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.Close()
+	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: chatjournal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, chatjournal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer results.Close()
+	if s, err := fresh.Acquire(ctx, root, "generation"); s != nil || err == nil {
+		t.Fatal("fresh session admitted beside ordinary owners", err)
+	}
+	if _, err = os.Lstat(filepath.Join(chat, "fresh-session.claim")); !os.IsNotExist(err) {
+		t.Fatal("refused session created its claim", err)
 	}
 }
