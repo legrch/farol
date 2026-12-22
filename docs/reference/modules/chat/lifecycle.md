@@ -455,11 +455,58 @@ controlled fixtures. Normal UI access to
 retired history, automatic startup selection and actual Electron writable
 recovery remain separate acceptance work.
 
+## Terminal record and host confirmation
+
+A successful write of the acknowledgement into a pipe does not show that the
+host read it. The Terminated handoff step is therefore completed only after the
+host confirms the reply. `record-native-terminal` runs one exchange under one
+2 s deadline:
+
+1. `--receipt-fd=3` is mandatory. A missing or other value exits 2 before the
+   profile is opened, and so does a descriptor 3 that was not inherited as a
+   pipe or socket. The command claims it before it opens anything else.
+2. `infra/repos/handoff.Prepare` durably writes and verifies only the step's
+   `.attempt` and keeps its original descriptor open under the claim.
+3. The command writes the canonical acknowledgement line, closes standard
+   output and reads descriptor 3 to its end. Only exactly the same bytes, ended
+   before the deadline, confirm.
+4. `Finalize` re-verifies the name, identity, metadata and bytes of the attempt
+   against the held descriptor, scans the prefix with the publication checks and
+   writes the `.commit`. Any other answer abandons the step, which writes the
+   `chat-handoff.unknown` fence.
+
+The host (`apps/desktop/bridge/terminal-recorder.ts`) adds a fourth stdio pipe.
+When the child's standard output ends, it requires exactly one LF-terminated
+strict UTF-8 line carrying the expected acknowledgement. Only for such a line
+from a child that has neither failed nor been killed does it write the received
+bytes back, once; otherwise it ends the stream empty. It resolves only after a
+clean close with exit 0.
+
+An attempt without its commit is `CHAT_HANDOFF_STORE_UNKNOWN` to every reader,
+including builds that predate this exchange, so a killed recorder, a failed
+reply and a failed fence marker all leave the step unconsumable and never
+retryable. Every other stage is still written as one attempt and commit pair,
+and `Publish` refuses the Terminated stage. Openers and inspection leases report
+UNKNOWN, not REFUSED, when the fence or a step with only one of its files exists
+and the claim is missing, unusable or held. A claim that is only held, with no
+such evidence, is REFUSED.
+
+Limits of the proof:
+
+- A commit can stay visible after a failed final directory sync. The caller is
+  told UNKNOWN and never retries. A complete matching pair proves only that the
+  host had confirmed the reply.
+- A Terminated pair written by a build that predates the exchange stays
+  consumable: during the update that installs it, the retiring old build records
+  its own terminal.
+- The host and the Go binary ship together. A mixed pair refuses before any
+  effect: an old binary rejects the unknown flag, and a new binary requires it.
+
 ## Checks and integration handoff
 
 `infra/repos/lifecycle.AcquirePreservationInspection` retains the original existing read-only claim over a complete canonical snapshot, including nonempty writes, plans, recorded retirement and UNKNOWN history. Its copied `Inspection` contains metadata only. The original caller's absolute deadline is captured once before IO and remains effective even if context timer delivery lags. Every final `Verify` re-decodes the snapshot and checks the original named physical file, claim, scope and digest; failure poisons that lease, while `Close` releases only its descriptors. This separate observation path neither relaxes empty-only inspection nor constructs a lifecycle writer, clean retirement, successor, live handle or replay authority. Whole-profile preservation, original process/Computer settlement and fresh-owner admission remain separate enclosing work. The explicit `-chat-preservation-native` fixture lane checks actual disposable files, flock, byte/metadata preservation, substitution, relocation, cancellation and deadline expiry with synthetic canonical records; it does not prove an assembled writable restart.
 
-`infra/repos/handoff.AcquirePreservationInspection` separately retains the existing handoff claim over an initial empty namespace or a full canonical chain containing nonempty recorded retirements. The same canonical transition, replay and cross-build rules run through the existing no-write/no-poison scanner facade. Original empty-only callers retain their original scanner and predicates. Observation copies scalar/stage metadata without retirement receipts or live origin/terminal capabilities; a chain with no records carries no persisted scope binding, so composition must independently bind lifecycle and roots. Each canonical head must otherwise name the selected current scope through its original publication or consumed successor. The original fixed deadline and physical identity/digest rechecks govern the whole retained lease. Corrupt/incomplete/staged or UNKNOWN-fenced handoff namespaces remain refused without repair. This observation is not original host/child closure, whole-profile preservation or admission. Pure chain tests and the explicit disposable native lane cover all stored stages, complete ancestor validation, cross-build/replay refusal, lock retention, substitution, relocation and expiry; recorded synthetic ACK/terminal values are not actual process receipts.
+`infra/repos/handoff.AcquirePreservationInspection` separately retains the existing handoff claim over an initial empty namespace or a full canonical chain containing nonempty recorded retirements. The same canonical transition, replay and cross-build rules run through the existing no-write/no-poison scanner facade. Original empty-only callers retain their original scanner and predicates. Observation copies scalar/stage metadata without retirement receipts or live origin/terminal capabilities; a chain with no records carries no persisted scope binding, so composition must independently bind lifecycle and roots. Each canonical head must otherwise name the selected current scope through its original publication or consumed successor. The original fixed deadline and physical identity/digest rechecks govern the whole retained lease. Corrupt or staged handoff namespaces remain refused and incomplete or UNKNOWN-fenced ones are UNKNOWN, all without repair. This observation is not original host/child closure, whole-profile preservation or admission. Pure chain tests and the explicit disposable native lane cover all stored stages, complete ancestor validation, cross-build/replay refusal, lock retention, substitution, relocation and expiry; recorded synthetic ACK/terminal values are not actual process receipts.
 
 Targeted race tests cover the actual owner and real Mutex gate: journal publication
 before lost reply, current withdrawal before IO, whole-callback serialization,
