@@ -285,11 +285,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskcurrentsource.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -510,7 +505,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/computeringress.go",
       "detail": "conditions other than err != nil",
-      "amount": 39
+      "amount": 38
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -826,30 +821,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "conditions other than err != nil",
-      "amount": 13
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskcurrentsource.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/taskprofile.go",
       "detail": "conditions other than err != nil",
       "amount": 30
@@ -876,25 +847,13 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "conditions other than err != nil",
-      "amount": 19
+      "amount": 6
     },
     {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/taskpublication.go",
       "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadpublication.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadpublication.go",
-      "detail": "for statements",
-      "amount": 1
+      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1618,11 +1577,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/taskcurrentsettings_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/taskcurrentsource_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2050,11 +2004,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskclaude.go",
       "detail": "File name outside the admitted vocabulary: taskclaude"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskcurrentsettings.go",
-      "detail": "File name outside the admitted vocabulary: taskcurrentsettings"
     },
     {
       "code": "GO_FILE_WORD",
