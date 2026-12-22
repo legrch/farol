@@ -109,3 +109,36 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Promotion is complete only when its handle may be shown. A caller that left or
+// an authority withdrawn while Chat committed, or while the turn was registered,
+// leaves it unconfirmed: the exact promotion is kept and nothing replaces it.
+func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
+	for wait, retained := range map[string]map[string]bool{
+		// A caller that left during the commit never reaches the registry.
+		"chat-promote": {"cancel": false, "deactivate": true},
+		"retain":       {"cancel": true, "deactivate": true},
+	} {
+		for interrupt, registered := range retained {
+			w, receipt, _ := resolvedWorld(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			w.hooks[wait] = func() {
+				if interrupt == "cancel" {
+					cancel()
+				} else {
+					w.active = false
+				}
+			}
+			out, err := w.service.Promote(ctx, promoteCommand(receipt))
+			cancel()
+			p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
+			if out != nil || outcome(err) != "read_intent_promotion_unconfirmed" || w.poisoned != 1 || w.logged("retain") > 1 || (p.Promoted() != nil) != registered {
+				t.Fatal(wait, interrupt, out, outcome(err), w.log)
+			}
+			w.log = nil
+			if again, err := w.service.Promote(context.Background(), promoteCommand(receipt)); again != nil || outcome(err) != "read_intent_unavailable" || len(w.log) != 0 {
+				t.Fatal(wait, interrupt, "replayed", again, err, w.log)
+			}
+		}
+	}
+}

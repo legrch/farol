@@ -31,6 +31,8 @@ type chatComputerJournal struct {
 	revision uint64
 	entries  []chatport.JournalEntry
 	fail     string
+	// hook runs once, inside the next commit.
+	hook func()
 }
 
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s chatport.JournalScope) (*chatport.JournalHead, error) {
@@ -42,6 +44,10 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite)
 	}
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
+	if hook := j.hook; hook != nil {
+		j.hook = nil
+		hook()
+	}
 	if w.Entry.Kind == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}

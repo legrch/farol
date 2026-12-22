@@ -64,6 +64,13 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return nil, errors.New("read_intent_promotion_unconfirmed")
 	}
 	handle := turn.Retain(id, c.checkDisclosure)
+	// Registering may have waited past the caller or past the authority. The
+	// exact promotion is kept first, so that nothing is admitted in its place,
+	// and its handle is shown only while both still hold.
 	c.promoteInput, c.promoted = &in, &handle
+	if ctx.Err() != nil || !s.deps.Root.Active(c.fence) {
+		s.deps.Root.Poison()
+		return nil, errors.New("read_intent_promotion_unconfirmed")
+	}
 	return &PromoteResult{Handle: handle}, nil
 }

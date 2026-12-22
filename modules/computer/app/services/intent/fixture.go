@@ -64,5 +64,8 @@ func (p Preview) Approved() *Approved { return p.c.accountReceipt }
 // Revoked reports a known revocation.
 func (p Preview) Revoked() bool { return p.c.accountRevoked }
 
+// Promoted is the retained turn, nil before a promotion.
+func (p Preview) Promoted() *port.IntentHandle { return p.c.promoted }
+
 // Capture is the resolved selection, nil without one.
 func (p Preview) Capture() *port.IntentCapture { return p.c.modelCapture }

@@ -833,6 +833,85 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	})
 }
 
+// A caller that left, or an authority withdrawn, while the journal committed the
+// promotion or while the turn was being registered gets no handle, and the turn
+// that may already be registered can never send.
+func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
+	for _, wait := range []string{"journal", "registry"} {
+		for _, interrupt := range []string{"cancel", "deactivate"} {
+			t.Run(wait+" "+interrupt, func(t *testing.T) {
+				f := newChatComputerFixture(t)
+				computer, _, _, _ := f.computer(t)
+				computer.known().Publication.SettingsRevision = "1"
+				computer.known().Publication.PublishOperationID = "publication"
+				computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
+				registered, during := "", func() {}
+				// The same composition as shareChat, with a wait in the registry.
+				shared := intentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+					h := f.ingress.Retain(id, binding, live, beforeSend)
+					registered = h.ID
+					if wait == "registry" {
+						during()
+					}
+					return h.ID, h.Binding
+				})
+				if _, err := computer.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: shared}); err != nil {
+					t.Fatal(err)
+				}
+				a, err := computer.Admit(context.Background(), "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				approveReadAccountFixture(t, computer, *a)
+				resolveReadSelectionFixture(t, computer, *a)
+				f.physical.account = accountSendSnapshot()
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				during = func() {
+					if interrupt == "cancel" {
+						cancel()
+					} else if _, err := computer.Deactivate(context.Background(), "interrupt"); err != nil {
+						t.Error(err)
+					}
+				}
+				if wait == "journal" {
+					f.journal.hook = during
+				}
+				in := readIntentPromotion(*a)
+				h, err := computer.promoteRead(ctx, "promote", in)
+				if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
+					t.Fatal("interrupted promotion", h, err)
+				}
+				admits := f.count("admit")
+				if again, err := computer.promoteRead(context.Background(), "replay", in); again != nil || readIntentClass(again, err) != "unknown read_intent_unavailable" || f.count("admit") != admits {
+					t.Fatal("unconfirmed promotion replayed or replaced", again, err)
+				}
+				// A caller that left during the commit never reaches the registry.
+				if (registered == "") != (wait == "journal" && interrupt == "cancel") {
+					t.Fatal("registration", registered)
+				}
+				if registered == "" {
+					return
+				}
+				if _, err := f.ingress.Facade().PrepareNext(context.Background(), 10000); err != nil {
+					t.Fatal(err)
+				}
+				actual, err := f.ingress.Get(registered)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = actual.Conversation.Send(context.Background(), 10000); err != nil || f.physical.sends != 0 {
+					t.Fatal("unconfirmed promotion sent", err, f.physical.sends)
+				}
+				result, err := actual.Conversation.Result(context.Background())
+				if err != nil || result.Code != "SEND_NOT_SENT" {
+					t.Fatal("refusal lost", result, err)
+				}
+			})
+		}
+	}
+}
+
 // The read intents moved to the computer module. These keep the composition
 // tests' calls, and their view of the captured previews, over the same root.
 func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
