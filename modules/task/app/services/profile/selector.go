@@ -32,6 +32,10 @@ type selection struct {
 	route     port.SelectedJournal
 	selecting bool
 	advanced  bool
+	// provisional marks a follow-up's address that was not returned to anyone,
+	// for good when the follow-up failed. The entry itself stays, so a later
+	// Continue or cleanup meets it as before; only observation leaves it out.
+	provisional bool
 }
 
 // NewSelector refuses a lifetime that is absent or already closed.
@@ -87,10 +91,10 @@ func (s *Selector) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 		}
 		ids[n] = id
 	}
-	id, err := s.publish(ctx, port.ProfileTurn{
+	id, _, err := s.publish(ctx, port.ProfileTurn{
 		Scope:     port.CurrentBinding{OwnerID: d.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1, ParticipantID: ids[2], TurnID: ids[3]},
 		Selection: c.Selection, Authority: c.Authority, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent,
-	})
+	}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -125,34 +129,28 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 	return s.Begin(ctx, BeginCommand{Selection: c.Selection, Authority: source, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent})
 }
 
-func (s *Selector) publish(ctx context.Context, in port.ProfileTurn) (string, error) {
+func (s *Selector) publish(ctx context.Context, in port.ProfileTurn, provisional bool) (string, *selection, error) {
 	d := s.profile.d
 	chat, err := d.Chats(in.ChatHandle)
 	if err != nil {
-		return "", d.Classify(task.ErrIdentity)
+		return "", nil, d.Classify(task.ErrIdentity)
 	}
 	id, err := s.d.Surface(ctx, in)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	retained, err := s.profile.Retained(ctx, RetainedQuery{TaskIDs: []string{in.Scope.TaskID}})
-	if err != nil {
-		return "", err
-	}
-	var route port.SelectedJournal
-	if record := retained.Selected[in.Scope.TaskID]; record != nil {
-		route = record.Turns[in.Scope].Route
-	}
+	route := s.profile.route(in.Scope)
 	if route == nil || s.profile.available(ctx) != nil {
-		return "", d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
+		return "", nil, d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	if len(s.turns) >= maxSelections || s.turns[id] != nil || s.profile.available(ctx) != nil {
-		return "", d.Refuse("TASK_RUNTIME_UNAVAILABLE")
+		return "", nil, d.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
-	s.turns[id] = &selection{turn: in, chat: chat.Binding, route: route}
-	return id, nil
+	record := &selection{turn: in, chat: chat.Binding, route: route, provisional: provisional}
+	s.turns[id] = record
+	return id, record, nil
 }
 
 type ContinueCommand struct{ HandleID, DispatchID, ChatHandle string }
@@ -212,18 +210,19 @@ func (s *Selector) Continue(ctx context.Context, c ContinueCommand) (*ContinueRe
 			return nil, d.Classify(err)
 		}
 	}
-	next, err := s.publish(ctx, input)
+	next, followed, err := s.publish(ctx, input, true)
 	if err != nil {
 		return nil, err
 	}
 	// Parent selection can wait. Do not expose the new scope after a concurrent
-	// journal change; an unreturned address is retained only for bounded cleanup.
+	// journal change; an unreturned address stays provisional and is retained
+	// only for bounded cleanup.
 	after, err := record.completed(ctx, c.DispatchID)
 	if err != nil || *after != *before || s.Ready(ctx) != nil {
 		return nil, d.Classify(task.ErrUnknown)
 	}
 	s.d.Gate.Lock()
-	record.advanced = true
+	record.advanced, followed.provisional = true, false
 	s.d.Gate.Unlock()
 	return &ContinueResult{HandleID: next}, nil
 }
@@ -251,6 +250,8 @@ func (r *selection) completed(ctx context.Context, dispatchID string) (*port.Sna
 	return state, nil
 }
 
+// TurnsQuery, TurnsResult and RetainedSelection serve Turns, which no
+// production code calls; tests, composition's included, are the only readers.
 type TurnsQuery struct{}
 
 type TurnsResult struct{ Turns map[string]RetainedSelection }
@@ -261,12 +262,17 @@ type RetainedSelection struct {
 	Route port.SelectedJournal
 }
 
-// Turns is observation only; it neither selects nor advances.
+// Turns is observation only; it neither selects nor advances, and it leaves out
+// provisional addresses. No production code calls it; tests, composition's
+// included, are the only readers.
 func (s *Selector) Turns(_ context.Context, _ TurnsQuery) (*TurnsResult, error) {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	out := make(map[string]RetainedSelection, len(s.turns))
 	for id, record := range s.turns {
+		if record.provisional {
+			continue
+		}
 		out[id] = RetainedSelection{Turn: record.turn, Route: record.route}
 	}
 	return &TurnsResult{Turns: out}, nil

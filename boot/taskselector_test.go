@@ -69,7 +69,7 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 		t.Fatal(err)
 	}
 	second := taskSelectorTurns(t, s)[next.HandleId].Turn.Scope
-	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.retained().Clients) != 1 {
+	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("follow-up changed original identity/lifetime", second)
 	}
 	after, err := f.task.store.Read(ctx, first.TaskID)

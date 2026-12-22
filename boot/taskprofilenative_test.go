@@ -263,7 +263,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		p := owned.profile
 		journal, ok := p.journal.Journal.(*taskrepo.Filesystem)
-		if retained := p.retained(); !ok || p.journal.Retire == nil || retained.Tasks != 0 || len(retained.Clients) != 0 || retained.Routes != 0 {
+		if retained := p.retained(); !ok || p.journal.Retire == nil || retained.Tasks != 0 || len(p.ownedClients()) != 0 || retained.Routes != 0 {
 			t.Fatal("original native journal/no-turn composition missing")
 		}
 		ctx := context.Background()

@@ -113,7 +113,7 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 	// A read needs neither an accessible Chat owner nor a Task journal port.
 	p.f.profile.chat, p.f.profile.journal.Journal = nil, nil
 	r := f.selectReader(t)
-	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.retained().Clients) != 1 {
+	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.ownedClients()) != 1 {
 		t.Fatal("construction performed clock, qualification, provider or extra-client work")
 	}
 	if !errors.Is(f.dispatch(context.Background(), task.Intent{}), task.ErrUnsupported) {
@@ -185,7 +185,7 @@ func TestTaskReadSourceMissingPrerequisitesHaveNoClient(t *testing.T) {
 			if r, err := p.SelectPublishedCodexRead(ctx, input); err == nil || r != nil {
 				t.Fatal("missing prerequisite selected a client", mode, err)
 			}
-			if f.factories.Load() != 0 || len(f.publication.f.profile.retained().Clients) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
+			if f.factories.Load() != 0 || len(f.publication.f.profile.ownedClients()) != 0 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 || f.publication.f.task.pipe.launches.Load() != 0 {
 				t.Fatal("rejected selection performed construction or IO")
 			}
 			f.noAdmission(t)
@@ -224,7 +224,7 @@ func TestTaskReadSourceConcurrentSelectionAndReadsShareOriginal(t *testing.T) {
 		}
 		original = r
 	}
-	if original == nil || f.factories.Load() != 1 || len(f.publication.f.profile.retained().Clients) != 1 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 {
+	if original == nil || f.factories.Load() != 1 || len(f.publication.f.profile.ownedClients()) != 1 || f.verifier.calls.Load() != 0 || f.clocks.Load() != 0 {
 		t.Fatal("concurrent inert claim did not preserve one original")
 	}
 	readErrors := make(chan error, count)
@@ -485,7 +485,7 @@ func TestTaskReadSourceCloseOwnsClaimAndFencesReader(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	if len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" || f.publication.f.closed.Load() != 1 {
+	if len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" || f.publication.f.closed.Load() != 1 {
 		t.Fatal("Close lost an original client or journal lifetime")
 	}
 	requireTaskReadRefusal(t, result.reader)
@@ -514,7 +514,7 @@ func TestTaskReadSourceFailedFactoryRetainsAndClosesOriginal(t *testing.T) {
 			t.Fatal("failed original factory was adopted", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" {
+	if f.factories.Load() != 1 || len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" {
 		t.Fatal("failed claim lost ownership or reconstructed original")
 	}
 	if err := p.Close(context.Background()); err != nil {
@@ -542,7 +542,7 @@ func TestTaskReadSourceReaderCompositionFailureKeepsClaimOwned(t *testing.T) {
 			t.Fatal("crossed original client escaped failed reader composition", r, err)
 		}
 	}
-	if f.factories.Load() != 1 || len(p.retained().Clients) != 1 || p.retained().Clients[f.client] == "" || p.retained().Read.Reader != nil {
+	if f.factories.Load() != 1 || len(p.ownedClients()) != 1 || p.ownedClients()[f.client] == "" || p.retained().Read.Reader != nil {
 		t.Fatal("reader composition failure lost ownership or reconstructed client")
 	}
 	if err := p.Close(context.Background()); err != nil {

@@ -46,7 +46,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	scope := record.Turn.Scope
 	owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
 	client := owned.Client
-	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.retained().Clients) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
+	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
@@ -79,7 +79,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	expectedScope := scope
 	expectedScope.TaskEpoch = 2
 	expectedScope.TurnID = nextScope.TurnID
-	if next.HandleId == h.HandleId || nextScope != expectedScope || nextScope.TurnID == scope.TurnID || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.retained().Clients) != 1 {
+	if next.HandleId == h.HandleId || nextScope != expectedScope || nextScope.TurnID == scope.TurnID || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.ownedClients()) != 1 {
 		t.Fatal("follow-up replaced the selected owner/client or epoch")
 	}
 	follow := taskWireTestData[wire.TaskMutation](t, peer.call("task.continue", "published-follow", taskSurfaceBody(t, next, wire.TaskContinue{DispatchId: "published-create", Message: "same published task"})), "TaskMutation")
@@ -251,7 +251,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				}
 			}
 			after, err := p.f.task.store.Lookup(context.Background(), operation)
-			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.retained().Clients) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
+			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("operation read changed original scope/client/journal or replayed effect", err)
 			}
 		})

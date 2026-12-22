@@ -36,6 +36,7 @@ type WorkflowProfile struct {
 	handle  turndesktop.Handle
 	turns   map[string]workflowProfileTask
 	order   []string
+	scopes  []port.CurrentBinding
 }
 
 type workflowProfileTask struct {
@@ -63,7 +64,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 	}
 	w := &WorkflowProfile{profile: p, parent: in.Parent, handle: handle, turns: make(map[string]workflowProfileTask, len(in.Scope))}
 	// One copy, so every captured association belongs to the same instant.
-	retained, err := p.lifetime.Retained(ctx, profile.RetainedQuery{Scopes: in.Scope})
+	retained, err := p.lifetime.Retained(ctx, profile.RetainedQuery{Scopes: in.Scope, Siblings: true})
 	if err != nil {
 		return nil, port.ErrWorkflowUnavailable
 	}
@@ -92,6 +93,7 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in WorkflowProfileInput) 
 		}
 		w.turns[scope.TaskID] = workflowProfileTask{record.Owner, scope, selected, control, original, record.Binding}
 		w.order = append(w.order, scope.TaskID)
+		w.scopes = append(w.scopes, scope)
 	}
 	// No profile mutex is held across actual parent, journal or provider IO.
 	parent := workflowProfileParent{workflow: w}
@@ -124,7 +126,8 @@ func (w *WorkflowProfile) ready(ctx context.Context) error {
 		return port.ErrWorkflowIdentity
 	}
 	p := w.profile
-	retained := p.retained(w.order...)
+	// The captured turns only: ready runs around every workflow step.
+	retained, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Scopes: w.scopes})
 	actual, ok := p.journal.Journal.(*taskrepo.Filesystem)
 	valid := ok && actual == w.store && !retained.Closed
 	for id, captured := range w.turns {

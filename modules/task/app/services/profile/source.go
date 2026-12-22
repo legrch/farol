@@ -46,7 +46,8 @@ func (a *Source) selectParent(ctx context.Context, handle string) (*Source, erro
 	return &next, nil
 }
 
-// Joined names what this turn's authority is made of.
+// Joined names what this turn's authority is made of. No production code calls
+// it; tests, composition's included, are the only readers.
 func (a *Source) Joined() (port.ProfileAuthority, port.ProfileParent) { return a.selection, a.parent }
 
 func (a *Source) Resolve(ctx context.Context, s port.Selection) (task.Binding, error) {

@@ -110,7 +110,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 	if err != nil || selected != original {
 		t.Fatal("selected facade replaced", selected, err)
 	}
-	if f.workflow.store != f.profile.journal.Journal || f.profile.retained().Tasks != 1 || len(f.profile.retained().Clients) != 1 || f.task.pipe.launches.Load() != 0 {
+	if f.workflow.store != f.profile.journal.Journal || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("constructed a new runtime owner or launched on selection")
 	}
 	if _, err = f.store.ReadWorkflow(ctx, "workflow"); !errors.Is(err, task.ErrNotFound) {
@@ -323,7 +323,7 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	if err != nil || report.Steps[0].State != wf.Completed || !report.Steps[0].Accepted || len(report.Started) != 0 {
 		t.Fatal(report, err)
 	}
-	if f.task.pipe.count("turn/start") != 1 || f.profile.retained().Tasks != 1 || len(f.profile.retained().Clients) != 1 {
+	if f.task.pipe.count("turn/start") != 1 || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("reconnect fabricated a new selection or provider effect")
 	}
 }
