@@ -320,11 +320,15 @@ export async function startCodexCallerRelay(
   };
   // A lost receipt sends no further request, so the lazy expiry check alone
   // would never reach its owner.
-  const watchExpiry = (record: OperationRecord, expiresAt: number) => {
+  const watchExpiry = (record: OperationRecord, expiresAt: number): boolean => {
     const left = expiresAt - now();
-    if (left < 0) return abandon(record, "CALLER_RELAY_TICKET_EXPIRED");
+    if (left < 0) {
+      abandon(record, "CALLER_RELAY_TICKET_EXPIRED");
+      return false;
+    }
     record.expiry = setTimeout(() => watchExpiry(record, expiresAt), left + 1);
     record.expiry.unref();
+    return true;
   };
 
   const dispatch = async (
@@ -521,7 +525,10 @@ export async function startCodexCallerRelay(
         if (receipt && owned) {
           record.receipt = receipt;
           record.onReceived = owned.onReceived;
-          watchExpiry(record, turn.expiresAt);
+          // The ticket may expire while the response is built: its receipt
+          // could not be returned any more, so it is not published.
+          if (!watchExpiry(record, turn.expiresAt))
+            return refuse("CALLER_RELAY_TICKET_EXPIRED");
         }
         return response;
       })
