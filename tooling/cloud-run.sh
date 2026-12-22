@@ -15,6 +15,10 @@ set -f
 
 out=/tmp/farol-cloud
 cap=60m
+# Seconds for each Git check and for the judge after the run, and how long after that each is killed.
+verify_limit=120
+judge_limit=120
+grace=10
 # A cloud container is a Linux kernel (by absolute path, never through PATH) with the proxy CA that the cloud
 # installs. Anything else, a developer checkout first of all, stops before a file is written or checked out.
 cloud_kernel=$(/bin/uname -s 2>/dev/null || /usr/bin/uname -s 2>/dev/null)
@@ -26,22 +30,31 @@ worker() {
   local tools=$out/tools evidence=$4/_output/cloud-shard
   started=$(date +%s)
   fallback="SHARD $shard FAIL 0 sha=${sha:0:12} run=$run"
+  give_up() { printf '%s step=%s\n' "$fallback" "$1" > "$out/verdict.tmp" && mv -f "$out/verdict.tmp" "$out/verdict"; }
   trap '[ -s "$out/verdict" ] || printf "%s step=launcher-stopped\n" "$fallback" > "$out/verdict"' EXIT
   cd "$root" || exit 1
   rm -rf "$evidence"
   timeout --kill-after=60 "$cap" bash "$tools/cloud-prepare.sh" --root "$root" -- \
     node tooling/cloud-shard.mjs --shard "$shard" --evidence "$evidence" > "$out/run.log" 2>&1
   status=$?
-  # CI requires the tree it tested to stay as it was checked out.
-  if [ "$(git rev-parse HEAD 2>/dev/null)" = "$sha" ] && git diff --check >/dev/null 2>&1 &&
-    tree=$(git status --porcelain=v1 --untracked-files=all 2>/dev/null) && [ -z "$tree" ]; then
-    changed=0
-  fi
-  node "$tools/cloud-verdict.mjs" judge --sha "$sha" --shard "$shard" --run "$run" \
-    --evidence "$evidence/result.json" --log "$out/run.log" --exit "$status" \
-    --seconds $(($(date +%s) - started)) --changed "$changed" > "$out/verdict.tmp" 2> "$out/judge.log" ||
-    : > "$out/verdict.tmp"
-  [ -s "$out/verdict.tmp" ] || printf '%s step=judge\n' "$fallback" > "$out/verdict.tmp"
+  # CI requires the tree it tested to stay as it was checked out. A stalled check or judge leaves its own verdict.
+  check() { timeout -k "$grace" "$verify_limit" git "$@" 2>/dev/null; }
+  local head='' code
+  head=$(check rev-parse HEAD) && check diff --check > /dev/null &&
+    tree=$(check status --porcelain=v1 --untracked-files=all)
+  code=$?
+  case $code in
+    124 | 137) give_up verify-timeout; return ;;
+  esac
+  [ "$code" -eq 0 ] && [ "$head" = "$sha" ] && [ -z "$tree" ] && changed=0
+  timeout -k "$grace" "$judge_limit" node "$tools/cloud-verdict.mjs" judge --sha "$sha" --shard "$shard" \
+    --run "$run" --evidence "$evidence/result.json" --log "$out/run.log" --exit "$status" \
+    --seconds $(($(date +%s) - started)) --changed "$changed" > "$out/verdict.tmp" 2> "$out/judge.log"
+  code=$?
+  case $code in
+    124 | 137) give_up judge-timeout; return ;;
+  esac
+  { [ "$code" -eq 0 ] && [ -s "$out/verdict.tmp" ]; } || { give_up judge; return; }
   mv -f "$out/verdict.tmp" "$out/verdict"
 }
 

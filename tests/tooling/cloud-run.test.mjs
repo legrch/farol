@@ -55,6 +55,9 @@ const launcher = (name, { kernel = "Linux", marker = at("marker") } = {}) => {
     [/^out=.*$/mu, `out=${at("out")}`],
     [/^cloud_kernel=.*$/mu, `cloud_kernel=${kernel}`],
     [/^cloud_marker=.*$/mu, `cloud_marker=${marker}`],
+    [/^verify_limit=.*$/mu, "verify_limit=10"],
+    [/^judge_limit=.*$/mu, "judge_limit=10"],
+    [/^grace=.*$/mu, "grace=1"],
   ]);
   return at(name);
 };
@@ -92,16 +95,41 @@ let script;
 beforeAll(() => {
   write(at("marker"), "");
   fs.mkdirSync(at("home"));
-  // macOS has no timeout(1); the limit itself is not under test.
+  // macOS has no timeout(1). This one takes whole seconds (or `m`), ends the
+  // command's process group at the limit and exits 124, as GNU timeout does.
   write(
     at("bin", "timeout"),
-    `#!/bin/sh
-while :; do case "$1" in -k) shift 2 ;; --kill-after=*) shift ;; *) break ;; esac; done
-shift
-exec "$@"
+    `#!${process.execPath}
+const { spawn } = require("node:child_process");
+const args = process.argv.slice(2);
+while (/^(?:-k$|--kill-after=)/u.test(args[0])) args.splice(0, args[0] === "-k" ? 2 : 1);
+const limit = args.shift();
+const child = spawn(args[0], args.slice(1), { stdio: "inherit", detached: true });
+let late = false;
+const timer = setTimeout(() => {
+  late = true;
+  process.kill(-child.pid, "SIGKILL");
+}, parseInt(limit, 10) * (limit.endsWith("m") ? 60000 : 1000));
+child.on("exit", (code) => {
+  clearTimeout(timer);
+  process.exitCode = late ? 124 : (code ?? 1);
+});
 `,
     0o755,
   );
+  // Each stalls only while its marker file exists.
+  for (const [name, real, when] of [
+    ["git", "/usr/bin/git", '[ "$1" = diff ]'],
+    ["node", process.execPath, '[ "$2" = judge ]'],
+  ])
+    write(
+      at("bin", name),
+      `#!/bin/sh
+if ${when} && [ -e '${at("stall-" + name)}' ]; then sleep 60; fi
+exec '${real}' "$@"
+`,
+      0o755,
+    );
   git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
   git(root, "clone", "-q", "origin.git", "work");
   commit(
@@ -190,6 +218,27 @@ describe("a launched shard", () => {
       expect(lines[0]).toMatch(/^SHARD 1\/2 FAIL /u);
       expect(lines[1]).toBe(failed);
       if (mode === "red") expect(lines[2]).toBe("- ~/x.test.ts: a case");
+    },
+    TIMEOUT,
+  );
+});
+
+describe("a stalled command after the run", () => {
+  it.each([
+    ["git", "verify-timeout"],
+    ["node", "judge-timeout"],
+  ])(
+    "%s leaves %s",
+    async (name, step) => {
+      write(at("stall-" + name), "");
+      try {
+        const { short, lines } = await tested("pass");
+        expect(lines).toEqual([
+          `SHARD 1/2 FAIL 0 sha=${short} run=r1 step=${step}`,
+        ]);
+      } finally {
+        fs.rmSync(at("stall-" + name));
+      }
     },
     TIMEOUT,
   );
