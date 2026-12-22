@@ -507,3 +507,35 @@ func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T)
 		t.Fatal("foreign lease prepared an invocation", r)
 	}
 }
+
+// An absent native prerequisite keeps its public code, and a typed-nil
+// reservation is an invalid choice, never replaced by the route's journal.
+func TestTaskClaudeAbsentHostPrerequisiteKeepsItsCode(t *testing.T) {
+	for _, mode := range []string{"issuer", "preparer", "reservation", "clock", "qualifier"} {
+		t.Run(mode, func(t *testing.T) {
+			f := taskClaudeSetup(t)
+			in := f.inputs
+			selected := *in.Claude
+			process := *selected.Process
+			selected.Process, in.Claude = &process, &selected
+			switch mode {
+			case "issuer":
+				process.Issuer = nil
+			case "preparer":
+				process.Preparer = nil
+			case "reservation":
+				var missing *taskClaudeNative
+				process.Reservations = missing
+			case "clock":
+				process.Clock = nil
+			case "qualifier":
+				process.Recheck = nil
+			}
+			r, err := NewTaskRuntime(in)
+			if r != nil {
+				t.Fatal("missing prerequisite composed a runtime")
+			}
+			runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+		})
+	}
+}

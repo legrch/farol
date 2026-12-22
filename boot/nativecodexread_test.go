@@ -831,3 +831,18 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 		t.Fatal("refusal over an owned client claimed nothing was attempted")
 	}
 }
+
+// A withdrawn runtime refuses before its retained read is asked, so nothing is
+// opened for it even while the read service itself is still open.
+func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.run.closed.Store(true)
+	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+	var absent *NativeRuntime
+	out, err = absent.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
+	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
+		t.Fatal("withdrawn runtime reached its read")
+	}
+}

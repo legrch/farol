@@ -639,3 +639,54 @@ func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
 		t.Fatal("a cleanup failure was dropped", err)
 	}
 }
+
+// An absent lifetime refuses every entry without a panic, and closing one is
+// a no-op; a zero value was never composed and stays unavailable.
+func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
+	ctx := context.Background()
+	var absent *TaskProfile
+	if err := absent.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := absent.Available(ctx); err != task.ErrUnavailable {
+		t.Fatal(err)
+	}
+	var failure *TaskRuntimeFailure
+	if g, err := absent.SelectCodex(ctx, CodexTaskTurn{}); g != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_INPUT_INVALID" {
+		t.Fatal(g, err)
+	}
+	if g, err := (&TaskProfile{}).SelectCodex(ctx, CodexTaskTurn{}); g != nil || err != task.ErrUnavailable {
+		t.Fatal(g, err)
+	}
+	if err := (&TaskProfile{}).Available(ctx); err != task.ErrUnavailable {
+		t.Fatal(err)
+	}
+	if w, err := absent.NewWorkflow(ctx, profile.CaptureCommand{}); w != nil || err != task.ErrUnavailable {
+		t.Fatal(w, err)
+	}
+	if reader, err := absent.SelectPublishedCodexRead(ctx, PublishedCodexReadSource{}); reader != nil || err != task.ErrUnavailable {
+		t.Fatal(reader, err)
+	}
+	// Opening refuses an absent input before it asks for the Task child.
+	chat := newChatComputerFixture(t)
+	for name, open := range map[string]func() (*TaskProfile, error){
+		"profile": func() (*TaskProfile, error) {
+			return OpenTaskProfile(nil, chat.ingress.Peer(), "owner", chat.ingress)
+		},
+		"chat": func() (*TaskProfile, error) {
+			return OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "owner", nil)
+		},
+		"owner": func() (*TaskProfile, error) {
+			return OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "other", chat.ingress)
+		},
+	} {
+		p, err := open()
+		if p != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_INPUT_INVALID" {
+			t.Fatal(name, p, err)
+		}
+	}
+	p, err := OpenTaskProfile(&QualifiedProfile{}, chat.ingress.Peer(), "owner", chat.ingress)
+	if p != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
+		t.Fatal(p, err)
+	}
+}

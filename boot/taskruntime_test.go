@@ -656,3 +656,15 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 	_, err = f.facade.DeliverExact(taskRuntimeTestCtx, control.DeliverExactRequest{OperationID: "deliver-1", TaskID: "task", ExpectedDispatchID: "create-1", ExpectedReference: created.Receipt.Reference})
 	taskRuntimeTestRequireFailure(t, err, "TASK_UNAVAILABLE")
 }
+
+// The provider switch never picks an executor for a binding it does not know.
+func TestTaskRuntimeUnknownProviderNeverSelectsAnExecutor(t *testing.T) {
+	f := taskRuntimeTestNewFixture(t, task.Codex)
+	binding := f.taskRuntimeTestAuthority.binding
+	binding.Provider = "other"
+	r, err := NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority, Claude: &ClaudeTaskInputs{}})
+	if r != nil {
+		t.Fatal("unknown provider composed a runtime")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+}
