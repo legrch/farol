@@ -8,10 +8,11 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
 
-const MaximumOutput = 4 * 1024 * 1024
+const MaximumOutput = processdomain.MaximumOutput
 const WindowBytes = 64 * 1024
 
 type Failure struct {
@@ -23,15 +24,13 @@ type Failure struct {
 func (e *Failure) Error() string           { return e.Code }
 func fail(code string, unknown bool) error { return &Failure{Code: code, Unknown: unknown} }
 
-type State string
+type State = processdomain.State
 
 const (
-	Running  State = "running"
-	Terminal State = "terminal"
-	// Exited preserves a known supervised command result without claiming that
-	// all descendants have stopped. Unknown native operations remain Unknown.
-	Exited  State = "exited"
-	Unknown State = "unknown"
+	Running  = processdomain.Running
+	Terminal = processdomain.Terminal
+	Exited   = processdomain.Exited
+	Unknown  = processdomain.Unknown
 )
 
 type Service struct {
@@ -71,17 +70,7 @@ func New(operationID string, lease Execution, prepared Prepared, reservations Re
 	return &Service{lease: lease, prepared: prepared, reservations: reservations, gate: gate, clock: clock,
 		intent: Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
 }
-func identifier(v string) bool {
-	if len(v) < 1 || len(v) > 160 {
-		return false
-	}
-	for _, c := range v {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._:-", c)) {
-			return false
-		}
-	}
-	return true
-}
+func identifier(v string) bool { return processdomain.Identifier(v) }
 func plainPath(v string) bool {
 	return len(v) > 0 && len(v) <= 4096 && strings.HasPrefix(v, "/") && !strings.ContainsRune(v, 0) && utf8.ValidString(v)
 }

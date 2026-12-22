@@ -1,4 +1,4 @@
-import { createCoreArtifactVerifier } from "../../../src/pkg/kernel/infra/core-artifact.ts";
+import { createCoreArtifactVerifier } from "../../../src/pkg/kernel/infra/artifact.ts";
 import { BridgeError } from "../bridge/client.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { InstalledGoUpdateHelper } from "../../../src/modules/release/infra/native/helper";

@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/process"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	reservationct "github.com/legrch/farol/modules/task/contracts/reservation"
 	"github.com/legrch/farol/modules/task/domain/task"
@@ -55,9 +57,11 @@ func selected(owner repo.SelectedReservation) (*Reservation, error) {
 	return New(contract, err, refuse)
 }
 
-func reservationRequest(deadline time.Time) processct.ReservationRequest {
-	return processct.ReservationRequest{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
-		Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer/deeper", Device: "1", Inode: "2", Write: true, Deadline: deadline}
+func reservationIntent(deadline time.Time) process.Intent {
+	return process.Intent{OperationID: "operation",
+		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
+		Seal:     process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "writer", Root: "/writer", Cwd: "/writer/deeper", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Write: true},
+		Deadline: deadline}
 }
 
 func refusedAs(err error, code string) bool {
@@ -71,9 +75,11 @@ func TestReservationMapsEveryValueOfTheIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Unix(1900000000, 7)
-	if _, err := r.Reserve(context.Background(), reservationRequest(deadline)); err != nil {
-		t.Fatal(err)
+	// A monotonic reading must survive into the receipt's own intent.
+	deadline := time.Now().Add(time.Hour)
+	in := reservationIntent(deadline)
+	if out, err := r.Reserve(context.Background(), in); err != nil || out == nil || out.Intent != in {
+		t.Fatal(out, err)
 	}
 	want := task.NativeReservation{OperationID: "operation",
 		Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
@@ -85,13 +91,13 @@ func TestReservationMapsEveryValueOfTheIntent(t *testing.T) {
 
 func TestReservationKeepsReservedExistingAndUnknownDistinct(t *testing.T) {
 	deadline := time.Unix(1900000000, 7)
-	for status, want := range map[repo.ReservationStatus]processct.ReservationStatus{repo.Reserved: processct.Reserved, repo.Existing: processct.Existing} {
+	for status, want := range map[repo.ReservationStatus]computerrepo.ReservationStatus{repo.Reserved: computerrepo.Reserved, repo.Existing: computerrepo.Existing} {
 		route := &reservationRoute{status: status}
 		r, err := selected(route)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := r.Reserve(context.Background(), reservationRequest(deadline))
+		got, err := r.Reserve(context.Background(), reservationIntent(deadline))
 		if err != nil || got == nil || got.Status != want || route.last.DeadlineUnixNano != deadline.UnixNano() {
 			t.Fatal(got, err, route.last)
 		}
@@ -106,7 +112,7 @@ func TestReservationKeepsReservedExistingAndUnknownDistinct(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := r.Reserve(context.Background(), reservationRequest(deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") || route.calls != 1 {
+		if got, err := r.Reserve(context.Background(), reservationIntent(deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") || route.calls != 1 {
 			t.Fatal(name, got, err)
 		}
 	}
@@ -135,14 +141,14 @@ func TestReservationRefusesBeforeTheJournal(t *testing.T) {
 		// round trip refuses it.
 		"wrapped positive": {context.Background(), time.Date(2600, 1, 1, 0, 0, 0, 0, time.UTC)},
 	} {
-		if got, err := r.Reserve(c.ctx, reservationRequest(c.deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") {
+		if got, err := r.Reserve(c.ctx, reservationIntent(c.deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") {
 			t.Fatal(name, got, err)
 		}
 	}
 	// An absent adapter is unknown too, under the reservation's own failure.
 	var absent *Reservation
 	for _, a := range []*Reservation{absent, {}} {
-		got, err := a.Reserve(context.Background(), reservationRequest(deadline))
+		got, err := a.Reserve(context.Background(), reservationIntent(deadline))
 		var failed *reservationct.Failure
 		if got != nil || !errors.As(err, &failed) || failed.Code != "TASK_RUNTIME_RESERVATION_UNKNOWN" {
 			t.Fatal("absent adapter published", got, err)
@@ -153,7 +159,7 @@ func TestReservationRefusesBeforeTheJournal(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	route.after = stop
-	if got, err := r.Reserve(ctx, reservationRequest(deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") || route.calls != 1 {
+	if got, err := r.Reserve(ctx, reservationIntent(deadline)); got != nil || !refusedAs(err, "TASK_RUNTIME_RESERVATION_UNKNOWN") || route.calls != 1 {
 		t.Fatal("cancellation during publication became known", got, err)
 	}
 }

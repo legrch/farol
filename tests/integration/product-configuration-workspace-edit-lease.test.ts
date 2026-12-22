@@ -16,7 +16,7 @@ import {
   releasePromotionLease,
   verifyPromotionLease,
 } from "../../apps/desktop/update/lease";
-import { withSettingsEditLease } from "../../apps/desktop/with-settings-edit-lease";
+import { withSettingsEditLease } from "../../apps/desktop/configuration/lease";
 import type { PendingWorkspaceEditDelivery } from "../../src/pkg/product-settings/contract";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 

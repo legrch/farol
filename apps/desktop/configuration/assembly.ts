@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { captureChatStartupProfile } from "../chat/startup";
 import { AccountObservationConfirmation } from "../chat/confirmation";
-import { ReadAccountConfirmation } from "../read-account-confirmation";
+import { ReadAccountConfirmation } from "../chat/verification";
 import type { BrowserWindow } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "./product";
@@ -9,7 +9,7 @@ import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
-import { ReadConversationClient } from "../bridge/read-conversation";
+import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import type { Cleanups } from "../host/cleanups";
@@ -53,7 +53,7 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";
@@ -196,7 +196,7 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Deep,
-      "section" | "shellOverlay" | "liveTaskRegistry" | "currentSurfaceLayout"
+      "section" | "shellOverlay" | "promotionFence" | "currentSurfaceLayout"
     > &
     Pick<
       DevProof,
@@ -558,7 +558,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
-      liveTaskRegistry: ports.liveTaskRegistry,
+      promotionFence: ports.promotionFence,
       buildIdentity: ports.buildIdentity,
       statePaths,
       configurationFailure,
@@ -614,7 +614,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
-      liveTaskRegistry: ports.liveTaskRegistry,
+      promotionFence: ports.promotionFence,
       readonlyAccountConfirmations: ports.readonlyAccountConfirmations,
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,

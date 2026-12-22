@@ -26,11 +26,11 @@ import (
 // retirement, and successor boot are real. No app, child process or provider runs.
 type retainedNativePeer struct {
 	t       *testing.T
-	runtime *NativeRuntime
+	runtime *nativeRuntime
 	sends   int
 }
 
-func retainedNativeHistoryRead(t *testing.T, runtime *NativeRuntime, method string, body any) *desktop.Outcome {
+func retainedNativeHistoryRead(t *testing.T, runtime *nativeRuntime, method string, body any) *desktop.Outcome {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -142,7 +142,7 @@ func (p *retainedNativePeer) run(action func(uint64) error, kinds ...string) {
 	}
 }
 
-func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) []store.ResultRead {
+func retainedNativeRetire(t *testing.T, launch NativeLaunch, runtime *nativeRuntime) []store.ResultRead {
 	t.Helper()
 	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-" + runtime.conversations.Peer().BackendGeneration})
 	if prepared.Status != "ok" {

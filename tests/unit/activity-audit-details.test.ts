@@ -3,7 +3,7 @@ import {
   AuditDetailsSchema,
   OperationEntrySchema,
 } from "../../apps/desktop/renderer/operations-contract";
-import { supportOperationMetadata } from "../../apps/desktop/operations/support-projection";
+import { supportOperationMetadata } from "../../apps/desktop/operations/support";
 
 const empty = { state: "filtered" };
 const details = (command: unknown) => ({

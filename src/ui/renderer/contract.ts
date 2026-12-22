@@ -5,7 +5,7 @@ import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";
-import type { CredentialRecovery } from "../../pkg/product-settings/connector-uncertainty";
+import type { CredentialRecovery } from "../../pkg/product-settings/uncertainty";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
@@ -18,13 +18,13 @@ import type {
 import type {
   InstalledUpdateCommand,
   InstalledUpdateView,
-} from "../../modules/release/contract/installed-update";
+} from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
 import type {
   ChatHistoryContext,
   ChatHistoryQuery,
   ChatHistoryReply,
-} from "../../pkg/ipc/chat-history";
+} from "../../pkg/ipc/history";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */
 export type PreloadApi = Readonly<{

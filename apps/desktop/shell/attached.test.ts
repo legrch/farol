@@ -3,7 +3,7 @@ import type { ConnectionStatusCapture } from "../connector/capture";
 import { menuBarAttached, type MenuBarAttachedPorts } from "./attached";
 
 const gates = vi.hoisted(() => ({ uncertain: false, attachment: true }));
-vi.mock("../../../src/pkg/product-settings/connector-uncertainty", () => ({
+vi.mock("../../../src/pkg/product-settings/uncertainty", () => ({
   connectorRuntimeUncertain: () => gates.uncertain,
 }));
 vi.mock("../connector/wait", () => ({

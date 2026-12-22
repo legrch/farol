@@ -59,6 +59,14 @@ type ReadQuery struct {
 // ReadResult is one output window.
 type ReadResult struct{ Response *OutputResult }
 
+// Window is the read output window; an absent result has none.
+func (r *ReadResult) Window() *OutputResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
+
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
 func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
@@ -265,4 +273,43 @@ func (g *guard) check(ctx context.Context) error {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
 	return nil
+}
+
+// ObserverQuery selects the later READ lifetime one observer reads the
+// original operation under.
+type ObserverQuery struct {
+	Current   ObservationAuthority
+	Workspace ObservationWorkspace
+}
+
+// ObserverResult is the bound observer.
+type ObserverResult struct{ Observer *Observer }
+
+// Observer binds that lifetime to this service's original operation, as
+// NewObserver does.
+func (s *Service) Observer(_ context.Context, q ObserverQuery) (*ObserverResult, error) {
+	observer, err := NewObserver(s, q.Current, q.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	return &ObserverResult{Observer: observer}, nil
+}
+
+// ConnectorObserverQuery selects the later connector READ lifetime.
+type ConnectorObserverQuery struct {
+	Current   ConnectorObservationAuthority
+	Workspace ObservationWorkspace
+}
+
+// ConnectorObserverResult is the bound observer.
+type ConnectorObserverResult struct{ Observer *Observer }
+
+// ConnectorObserver binds that lifetime to this service's retained connector
+// child, as NewConnectorObserver does.
+func (s *Service) ConnectorObserver(_ context.Context, q ConnectorObserverQuery) (*ConnectorObserverResult, error) {
+	observer, err := NewConnectorObserver(s, q.Current, q.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	return &ConnectorObserverResult{Observer: observer}, nil
 }

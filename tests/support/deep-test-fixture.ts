@@ -152,7 +152,7 @@ export async function deepFixture() {
     hostCheck: () => false,
     connectorStart: () => false,
   });
-  const registry = {
+  const fence = {
     withPromotionLease: async (
       work: (fence: () => Promise<void>) => Promise<unknown>,
     ) => {
@@ -192,7 +192,7 @@ export async function deepFixture() {
     connectorStartInFlight: () => state.connectorStart,
     summaryFenceRecovery: () => null,
     desktopAdmission: admission,
-    liveTaskRegistry: registry as never,
+    promotionFence: fence as never,
     buildIdentity: { buildId: fixtureBuildId },
     statePaths: () => ({ state: stateRoot }),
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,

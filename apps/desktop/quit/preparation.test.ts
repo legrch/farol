@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuitDrain, type QuitDrainReceipt } from "./drain";
 import { createQuitUpdatePreparation } from "./preparation";
-import type { NormalQuitUpdateReceipt } from "../../../src/modules/release/contract/installed-update";
+import type { NormalQuitUpdateReceipt } from "../../../src/modules/release/contract/installed";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

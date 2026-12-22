@@ -10,23 +10,23 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
 type connectorProcessReservation struct {
 	repository *Repository
-	scope      processsvc.ConnectorReservationScope
+	scope      processdomain.ConnectorScope
 }
 
-var _ processsvc.Reservation = (*connectorProcessReservation)(nil)
+var _ repo.ProcessReservation = (*connectorProcessReservation)(nil)
 
 // ConnectorProcessReservation retains scalar correlation only, with no IO.
 // Reserve shares this repository's lock, storage, fence and Close lifetime.
-func (r *Repository) ConnectorProcessReservation(scope processsvc.ConnectorReservationScope) (processsvc.Reservation, error) {
+func (r *Repository) ConnectorProcessReservation(scope processdomain.ConnectorScope) (repo.ProcessReservation, error) {
 	if !validProcessScope(scope) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -36,11 +36,11 @@ func (r *Repository) ConnectorProcessReservation(scope processsvc.ConnectorReser
 	return &connectorProcessReservation{repository: r, scope: scope}, nil
 }
 
-func processIdentity(scope processsvc.ConnectorReservationScope, operationID string) domain.Identity {
+func processIdentity(scope processdomain.ConnectorScope, operationID string) domain.Identity {
 	return domain.Identity{Scope: domain.ScopeConnector, OperationID: operationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
 }
 
-func (a *connectorProcessReservation) Reserve(ctx context.Context, intent processsvc.Intent) (*processsvc.ReservationReceipt, error) {
+func (a *connectorProcessReservation) Reserve(ctx context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
 	if a == nil {
 		return nil, unavailable()
 	}
@@ -85,7 +85,7 @@ func (a *connectorProcessReservation) Reserve(ctx context.Context, intent proces
 		if !bytes.Equal(raw, observed) {
 			return nil, failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 		}
-		return &processsvc.ReservationReceipt{Status: processsvc.Existing, Intent: original}, nil
+		return &repo.ProcessReceipt{Status: repo.Existing, Intent: original}, nil
 	}
 	if err != nil || ctx.Err() != nil || r.disk.check() != nil {
 		r.fenced = true
@@ -97,10 +97,10 @@ func (a *connectorProcessReservation) Reserve(ctx context.Context, intent proces
 		return nil, unknown()
 	}
 	// Exact readback of validated canonical bytes; preserve the original time value.
-	return &processsvc.ReservationReceipt{Status: processsvc.Reserved, Intent: intent}, nil
+	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: intent}, nil
 }
 
-func (a *connectorProcessReservation) existing(ctx context.Context, expected, observed []byte) (*processsvc.ReservationReceipt, error) {
+func (a *connectorProcessReservation) existing(ctx context.Context, expected, observed []byte) (*repo.ProcessReceipt, error) {
 	_, intent, err := decodeProcess(observed)
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ func (a *connectorProcessReservation) existing(ctx context.Context, expected, ob
 	if err = a.repository.ready(ctx); err != nil {
 		return nil, err
 	}
-	return &processsvc.ReservationReceipt{Status: processsvc.Existing, Intent: intent}, nil
+	return &repo.ProcessReceipt{Status: repo.Existing, Intent: intent}, nil
 }
 
 // v4 is a reservation only. It adds no terminal result or persisted liveness.
@@ -177,7 +177,7 @@ func processIdentifier(v string, max int) bool {
 	}
 	return true
 }
-func validProcessScope(s processsvc.ConnectorReservationScope) bool {
+func validProcessScope(s processdomain.ConnectorScope) bool {
 	h := s.Host
 	return processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
 		processIdentifier(h.ProfileID, 160) && processIdentifier(h.BackendGeneration, 120) && processIdentifier(h.BuildID, 120) &&
@@ -207,7 +207,7 @@ func processCounter(v string) bool {
 	n, err := strconv.ParseUint(v, 10, 64)
 	return err == nil && strconv.FormatUint(n, 10) == v
 }
-func validProcessIntent(s processsvc.ConnectorReservationScope, i processsvc.Intent) bool {
+func validProcessIntent(s processdomain.ConnectorScope, i processdomain.Intent) bool {
 	b, seal := i.Binding, i.Seal
 	n := i.Deadline.UnixNano()
 	return validProcessScope(s) && processIdentifier(i.OperationID, 160) && b.OwnerID == s.OwnerID &&
@@ -219,7 +219,7 @@ func validProcessIntent(s processsvc.ConnectorReservationScope, i processsvc.Int
 		n > 0 && time.Unix(0, n).Equal(i.Deadline)
 }
 
-func encodeProcess(s processsvc.ConnectorReservationScope, i processsvc.Intent) ([]byte, error) {
+func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]byte, error) {
 	if !validProcessIntent(s, i) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -247,9 +247,9 @@ func encodeProcess(s processsvc.ConnectorReservationScope, i processsvc.Intent) 
 	return raw, nil
 }
 
-func decodeProcess(raw []byte) (processsvc.ConnectorReservationScope, processsvc.Intent, error) {
-	corrupt := func() (processsvc.ConnectorReservationScope, processsvc.Intent, error) {
-		return processsvc.ConnectorReservationScope{}, processsvc.Intent{}, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+func decodeProcess(raw []byte) (processdomain.ConnectorScope, processdomain.Intent, error) {
+	corrupt := func() (processdomain.ConnectorScope, processdomain.Intent, error) {
+		return processdomain.ConnectorScope{}, processdomain.Intent{}, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
@@ -279,13 +279,13 @@ func decodeProcess(raw []byte) (processsvc.ConnectorReservationScope, processsvc
 	if err != nil || nanos <= 0 {
 		return corrupt()
 	}
-	scope := processsvc.ConnectorReservationScope{Host: repo.ConnectorHost{
+	scope := processdomain.ConnectorScope{Host: connector.Host{
 		ProfileID: s.Host.ProfileID, BackendGeneration: s.Host.BackendGeneration, BuildID: s.Host.BuildID, RuntimeID: s.Host.RuntimeID,
 		LaunchDigest: s.Host.LaunchDigest, ConnectorGeneration: generation},
 		OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: computerGeneration, Generation: operationGeneration}
-	intent := processsvc.Intent{OperationID: i.OperationID,
-		Binding: peer.TaskBinding{Identity: authority.Identity{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: taskEpoch}, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID},
-		Seal: processsvc.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,
+	intent := processdomain.Intent{OperationID: i.OperationID,
+		Binding: authority.Binding{Identity: authority.Identity{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: taskEpoch}, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID},
+		Seal: processdomain.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,
 			RootIdentity: authority.RootIdentity{Device: i.Seal.Device, Inode: i.Seal.Inode}, Write: i.Seal.Write}, Deadline: time.Unix(0, nanos)}
 	canonical, err := encodeProcess(scope, intent)
 	if err != nil || !bytes.Equal(raw, canonical) {

@@ -78,6 +78,13 @@ type Identity struct {
 	OwnerID, SessionID, TaskID string
 	TaskEpoch                  uint64
 }
+
+// Binding correlates one execution of a participant: the identity it acts
+// under, the participant and the turn. It is correlation, never proof.
+type Binding struct {
+	Identity
+	ParticipantID, TurnID string
+}
 type RootIdentity struct{ Device, Inode string }
 type GitMetadata struct{ GitDirectory, CommonDirectory string }
 type ApprovedWorkspace struct {

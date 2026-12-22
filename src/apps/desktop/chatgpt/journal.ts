@@ -12,13 +12,13 @@ import {
   MAX_CHATGPT_TASK_JOURNAL_BYTES,
   type ChatGptTaskJournalRecord,
   type ChatGptTaskJournalResult,
-} from "../chatgpt-task-journal-record";
+} from "./record";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =
   (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
 
-// The record shapes live in `chatgpt-task-journal-record.ts` so the
+// The record shapes live in `chatgpt/record.ts` so the
 // promotion reader validates this file against the very objects this
 // journal writes.
 const operationIdSchema = ChatGptTaskJournalOperationIdSchema;

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -56,4 +57,30 @@ func AuditMethod(lifetime context.Context, connector func() *processsvc.Connecto
 		}
 		return desktop.Result(result, nil)
 	}}
+}
+
+// AuditCodec owns the encoded form of the audit details this adapter sends;
+// the application bounds one audit entry by its length.
+type AuditCodec struct{}
+
+type auditExcerpt struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+type auditDetails struct {
+	Command auditExcerpt `json:"command"`
+	Stdout  auditExcerpt `json:"stdout"`
+	Stderr  auditExcerpt `json:"stderr"`
+}
+
+func auditRecord(details client.AuditDetails) auditDetails {
+	return auditDetails{Command: auditExcerpt(details.Command), Stdout: auditExcerpt(details.Stdout), Stderr: auditExcerpt(details.Stderr)}
+}
+
+// Size is the encoded length of details.
+func (AuditCodec) Size(details client.AuditDetails) (int, error) {
+	encoded, err := json.Marshal(auditRecord(details))
+	return len(encoded), err
 }

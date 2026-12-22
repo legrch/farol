@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowController } from "../../src/ui/renderer/controller";
-import type { ReadConversationView } from "../../src/pkg/product-settings/chat-conversation";
+import type { ReadConversationView } from "../../src/pkg/product-settings/conversation";
 import { fixture, bootstrap, deferred } from "./fixture";
 const operationId = "44444444-4444-4444-8444-444444444444",
   attemptId = "99999999-9999-4999-8999-999999999999",

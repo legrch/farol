@@ -53,6 +53,7 @@ import (
 	"github.com/legrch/farol/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
+	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -138,12 +139,12 @@ func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 	if err != nil {
 		return nil, err
 	}
-	return processct.NewReservation(published), nil
+	return published, nil
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,
 // which owns the journal owners, the original clients, the dispatch recheck and
-// close. NativeRuntime must not expose it until trusted selection is connected.
+// close. nativeRuntime must not expose it until trusted selection is connected.
 type TaskProfile struct {
 	lifetime *profilesvc.Service
 	gate     sync.Mutex
@@ -208,7 +209,7 @@ func (p *TaskProfile) Close(ctx context.Context) error {
 }
 
 // NewWorkflow captures a workflow over turns this profile already selected. No
-// production code calls it, and NativeRuntime neither exposes nor activates it.
+// production code calls it, and nativeRuntime neither exposes nor activates it.
 func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
 	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
 		Chats: parentpeer.Entries(func(handle string) (parentpeer.Entry, error) {
@@ -264,22 +265,26 @@ func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open f
 		}}
 }
 
-// composeCodexRead composes the selected read and offers it to the root's
-// connector, when the launch selected one.
-func (r *NativeRuntime) composeCodexRead(lifetime context.Context, selected *delegation.ReadLaunch) {
-	selected.Compose(func(read delegation.ReadLaunch) {
-		r.selectNativeCodexRead(lifetime, read)
-		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
-	})
+// taskArea wires the selected Codex read of this backend.
+type taskArea struct {
+	lifetime context.Context
+	owned    *owners
+	// read is the launch's selection; only a launch that made one asks for it.
+	read delegation.ReadLaunch
+
+	reads assembly.Once[*selection.Service]
 }
 
-// selectNativeCodexRead composes the launcher's selected read. Native startup
-// must separately qualify this source and the profile before exposing reads.
-func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input delegation.ReadLaunch) {
-	read := codexclient.ProfileRead{HostID: input.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now}
-	r.codexRead = newCodexRead(ctx, scratch.Selected{Resource: scratch.New(input.TrustedTemp)}, newTaskReads(r.ingress, read, func() (*TaskProfile, error) {
-		return OpenTaskProfile(r.profile, r.conversations.Peer(), r.conversations.Owner(), r.conversations)
-	}))
+// codexRead is the launcher's selected read. Native startup must separately
+// qualify this source and the profile before exposing reads.
+func (a *taskArea) codexRead() *selection.Service {
+	return a.reads.Get(func() *selection.Service {
+		qualified, chats := a.owned.profile, a.owned.conversations
+		read := codexclient.ProfileRead{HostID: a.read.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now}
+		return newCodexRead(a.lifetime, scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, newTaskReads(a.owned.ingress, read, func() (*TaskProfile, error) {
+			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats)
+		}))
+	})
 }
 
 func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
@@ -290,11 +295,11 @@ func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profil
 // original TaskProfile reader, which rechecks exact current authority around IO.
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
-func (r *NativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return delegation.Current(r, func(r *NativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
+func (r *nativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
+	return delegation.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
 }
 
-func (r *NativeRuntime) closeCodexRead() error {
+func (r *nativeRuntime) closeCodexRead() error {
 	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
 	return err
 }

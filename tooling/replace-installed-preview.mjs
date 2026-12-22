@@ -29,7 +29,7 @@ import {
 } from "./promotion-lease.mjs";
 import { runPromotionApply } from "./promotion-apply.mjs";
 import { preparePromotionParent } from "./promotion-destination.mjs";
-import { compareReleaseVersions } from "../src/modules/release/domain/github-version.ts";
+import { compareReleaseVersions } from "../src/modules/release/domain/version.ts";
 import { parseGithubReleaseManifest } from "../src/modules/release/app/github-release.ts";
 import {
   AdoptedBaseline,

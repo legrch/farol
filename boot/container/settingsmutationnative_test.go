@@ -24,7 +24,7 @@ import (
 // The settings document, workspace consent and host terminal/drain facts are
 // explicit fixtures. Real host storage/pipe are qualified separately. This is not
 // an Electron/package/installed or real host retirement observation.
-func nativeSettingsCall(t *testing.T, runtime *NativeRuntime, method, operation string, body any) *desktop.Outcome {
+func nativeSettingsCall(t *testing.T, runtime *nativeRuntime, method, operation string, body any) *desktop.Outcome {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -44,7 +44,7 @@ func nativeSettingsCall(t *testing.T, runtime *NativeRuntime, method, operation 
 	}
 	return out
 }
-func nativeSettingsPublication(t *testing.T, runtime *NativeRuntime, workspace string, generation int) wire.ComputerAuthorityPublication {
+func nativeSettingsPublication(t *testing.T, runtime *nativeRuntime, workspace string, generation int) wire.ComputerAuthorityPublication {
 	t.Helper()
 	var stat unix.Stat_t
 	if err := unix.Lstat(workspace, &stat); err != nil {

@@ -8,7 +8,7 @@ func TestSupervisorObservationValidation(t *testing.T) {
 	code := 0
 	base := Observation{Handle: "child", Supervisor: SupervisorExited, Root: RootExited, Waited: true,
 		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
-	if !validObservation(&base, "child", Window{}) || completedState(base) != Exited {
+	if !validObservation(&base, "child", Window{}) || base.Completed() != Exited {
 		t.Fatal("valid supervised result rejected")
 	}
 	for _, change := range []func(*Observation){

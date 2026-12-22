@@ -20,6 +20,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -267,7 +268,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 				if !ledger.beginSelfTestParent(run, cancel) {
 					t.Fatal("parent refused")
 				}
-				rt := &NativeRuntime{mutations: ledger.Owner}
+				rt := &nativeRuntime{owners: owners{mutations: ledger.Owner}}
 				closed := make(chan error, 1)
 				go func() { closed <- rt.Close() }()
 				synctest.Wait()
@@ -349,7 +350,7 @@ func (g *closeLogGate) Unlock() { g.mu.Unlock() }
 // held stage, a run keeping custody that logs its close, and the original
 // parent's quick shell check with its collector still running.
 type closeFixture struct {
-	rt                                *NativeRuntime
+	rt                                *nativeRuntime
 	log                               *closeLog
 	owner                             *stageinfra.Owner
 	ownerActive, stageDone, collector chan struct{}
@@ -383,7 +384,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
 	})
-	f.rt = &NativeRuntime{mutations: ledger.Owner, stageOwner: f.owner, connector: connector.Connector}
+	f.rt = &nativeRuntime{owners: owners{mutations: ledger.Owner, stageOwner: f.owner, connector: connector.Connector}}
 	return f
 }
 
@@ -543,7 +544,7 @@ func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
 // Historical read authority is revoked first, the lifetime is cancelled next
 // and only then is stage admission closed.
 func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
-	rt := &NativeRuntime{lifetime: desktop.NewLifetime(context.Background())}
+	rt := &nativeRuntime{lifetime: desktop.NewLifetime(context.Background())}
 	lifetime := rt.lifetime.Context()
 	var seen []string
 	note := func(step string) {
@@ -635,6 +636,27 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 	})
 }
 
+// The freeze closes Chat admissions before it asks for Chat's retirement. A
+// journal that cannot retire answers that retirement without freezing anything,
+// so only the step before it leaves admissions closed.
+func TestRetirementFreezesChatAdmissionsBeforeItsRetirement(t *testing.T) {
+	connector, _, _, _, _ := connectorMutationFixture(t)
+	ctx := context.Background()
+	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	chat, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: struct{ repo.Journal }{&chatComputerJournal{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &nativeRuntime{owners: owners{ingress: connector.root, connector: connector.Connector, chat: chat}}
+	if _, err := rt.freezeForRetirement(ctx); err != chatlifecycle.Unavailable {
+		t.Fatal("retirement of a journal that cannot retire", err)
+	}
+	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
+	if _, err := chat.Admit(ctx, chatlifecycle.AdmitCommand{Binding: binding, Digest: strings.Repeat("a", 64)}); err != chatlifecycle.Frozen {
+		t.Fatal("admissions stayed open", err)
+	}
+}
+
 type closeFailingCustody struct{ closeLogCustody }
 
 func (closeFailingCustody) Close() error { return errors.New("custody close unconfirmed") }
@@ -682,8 +704,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &NativeRuntime{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled,
-		journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}
+	rt := &nativeRuntime{owners: owners{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled, journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}}
 	closed := rt.Close()
 	want := strings.Join([]string{
 		"custody close unconfirmed",
@@ -711,19 +732,19 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, rt := range map[string]*NativeRuntime{
+	for name, rt := range map[string]*nativeRuntime{
 		"absent":          nil,
 		"zero":            {},
-		"no ingress":      {conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}},
-		"no browser":      {conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}},
-		"no conversation": {ingress: computer, browser: exchange, chatComputer: &ChatComputerIngress{}},
-		"no relay":        {conversations: chat.ingress, ingress: computer, browser: exchange},
+		"no ingress":      {owners: owners{conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}}},
+		"no browser":      {owners: owners{conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}}},
+		"no conversation": {owners: owners{ingress: computer, browser: exchange, chatComputer: &ChatComputerIngress{}}},
+		"no relay":        {owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange}},
 	} {
 		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
 			t.Fatal(name, len(methods), err)
 		}
 	}
-	var absent *NativeRuntime
+	var absent *nativeRuntime
 	if err := absent.Close(); err != nil {
 		t.Fatal("an absent runtime has nothing to release", err)
 	}
@@ -746,7 +767,7 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	release := sync.OnceFunc(func() { close(active) })
 	defer release()
 	owner := stageinfra.Fixture{Active: active}.Owner()
-	rt := &NativeRuntime{conversations: chat.ingress, ingress: computer, browser: exchange, chatComputer: relay, stageOwner: owner, journal: &chatrepo.Repository{}}
+	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, chatComputer: relay, stageOwner: owner, journal: &chatrepo.Repository{}}}
 	if methods, err := rt.Methods(); err != nil || len(methods) == 0 {
 		t.Fatal("open runtime refused its methods", err)
 	}

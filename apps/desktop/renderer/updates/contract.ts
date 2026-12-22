@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { InstalledUpdateViewSchema } from "../../../../src/modules/release/contract/installed-update";
+import { InstalledUpdateViewSchema } from "../../../../src/modules/release/contract/installed";
 
 export const updatesChannels = Object.freeze({
   open: "farol:updates:open",

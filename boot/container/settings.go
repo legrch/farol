@@ -1,0 +1,132 @@
+package container
+
+import (
+	"context"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// settingsArea wires the Settings mutation route of a profile qualified for
+// mutation storage.
+type settingsArea struct {
+	lifetime  context.Context
+	launch    launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+	peer      wire.Context
+	stores    *storageArea
+	computers *computerArea
+	owned     *owners
+
+	owners     assembly.Lazy[*settingsdesktop.Owner]
+	exchanges  assembly.Lazy[*settingsdesktop.Exchange]
+	deliveries assembly.Lazy[*delivery.Delivery]
+}
+
+// selection is whose settled mutations the journal is read for.
+func (a *settingsArea) selection() mutationrepo.SettledSelection {
+	return mutationrepo.SettledSelection{OwnerID: a.launch.OwnerID, ProfileID: a.launch.Profile.ProfileID, ComputerID: a.launch.ComputerID}
+}
+
+// readHistory reads the retained process history a fresh session starts over.
+func (a *settingsArea) readHistory(ctx context.Context) (bool, error) {
+	return a.owned.mutationStore.FreshHistory(ctx, a.owned.fresh != nil, a.selection())
+}
+
+// readBaseline reads whether the journal admits staging.
+func (a *settingsArea) readBaseline(ctx context.Context) bool {
+	return a.owned.mutationStore.StagingBaseline(ctx, a.selection())
+}
+
+// mutations is the mutation owner over the journal and the native writer.
+func (a *settingsArea) mutations() (*settingsdesktop.Owner, error) {
+	return a.owners.Get(func() (*settingsdesktop.Owner, error) {
+		return settingsMutations(a.owned.ingress, computercapability.RelayMutations{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
+	})
+}
+
+// configureSelfTest gives the self-test its baseline, stage owner and lifetime.
+func (a *settingsArea) configureSelfTest(baseline bool) {
+	_, _ = a.owned.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: a.owned.stageOwner, Lifetime: a.lifetime})
+}
+
+// exchange is the host's half of the Settings store.
+func (a *settingsArea) exchange() (*settingsdesktop.Exchange, error) {
+	return a.exchanges.Get(func() (*settingsdesktop.Exchange, error) { return settingsdesktop.NewExchange(a.lifetime, a.peer) })
+}
+
+// delivery is pending edit delivery from the mutation owner to that store.
+func (a *settingsArea) delivery() (*delivery.Delivery, error) {
+	return a.deliveries.Get(func() (*delivery.Delivery, error) {
+		store, err := a.exchange()
+		if err != nil {
+			return nil, err
+		}
+		return a.owned.mutations.Delivery(store)
+	})
+}
+
+// readShell verifies the launch's trusted Shell support and selects it; a
+// launch without usable support selects no Shell.
+func (a *settingsArea) readShell() computercapability.ShellSelection {
+	computer := a.stores.computer
+	return shellinfra.Selection(a.lifetime, a.launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+}
+
+// settingsMutations composes the Settings mutation owner of this root over a
+// qualified exclusive journal/native owner.
+func settingsMutations(computer *ComputerIngress, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+	if err := connectordesktop.Owned(computer != nil); err != nil {
+		return nil, err
+	}
+	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: computer, Identity: computer.publicationIdentity, Renew: computer.refreshCurrentApproval,
+		Authority: settingsdesktop.Approval(computer.settingsAuthority),
+		Clock:     func() computerport.Clock { return computer.clock }, Fallback: accessrepo.Clock{},
+		Claim: computer.claim, Claims: computer.operations, Writes: writes})
+}
+
+// settings is the Settings authority over the parts the root holds now.
+func (s *ComputerIngress) settings() settingsdesktop.Source {
+	_, approvals := s.store.(accessrepo.OwnerApprovals)
+	return settingsdesktop.Source{Root: s.root, Approvals: approvals, Native: s.native, Clock: s.publicationClock}
+}
+
+func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+	return s.settings().Authority(ctx, requested)
+}
+
+// settingsReads is the desktop route of the four owner Settings reads.
+func (s *ComputerIngress) settingsReads() settingsdesktop.Browse {
+	return settingsdesktop.Browse{Ready: s.native != nil, Refresh: s.refreshCurrentApproval,
+		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
+			return s.settings().Contract(ctx, requested)
+		}}
+}
+
+func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
+	return settingsdesktop.Publisher{OwnerID: s.ownerID, ComputerID: s.computerID, Root: s.root, Select: s.publishedSelection}
+}
+
+// Publish publishes the owner's approval at this root.
+func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+	return s.publisher().Publish(ctx, operation, in)
+}
+
+// Deactivate withdraws the owner's authority at this root.
+func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
+	return s.publisher().Deactivate(ctx, operation)
+}

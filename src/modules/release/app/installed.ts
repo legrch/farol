@@ -8,8 +8,8 @@ import type {
   NormalQuitUpdateRequest,
   NormalQuitUpdateState,
   UpdateNotice,
-} from "../domain/installed-update";
-import { parseInstallOnQuitPreference } from "../domain/installed-update";
+} from "../domain/installed";
+import { parseInstallOnQuitPreference } from "../domain/installed";
 import type { RetainedReleaseManifest } from "../domain/github";
 import {
   admissionRecheckable,
@@ -67,11 +67,11 @@ export type ReadyUpdate = Readonly<{
   manifest: RetainedReleaseManifest;
   notes?: string;
 }>;
-export type { InstalledUpdateView as UpdateView } from "../domain/installed-update";
+export type { InstalledUpdateView as UpdateView } from "../domain/installed";
 import type {
   InstalledUpdateView as UpdateView,
   UpdateDownloadProgress,
-} from "../domain/installed-update";
+} from "../domain/installed";
 
 type KnownFailure = Readonly<{
   ok: false;

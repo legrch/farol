@@ -1119,7 +1119,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	}
 	approveReadAccountFixture(t, computer, *a)
 	resolveReadSelectionFixture(t, computer, *a)
-	methods, err := (&NativeRuntime{conversations: f.ingress, ingress: computer, browser: exchange, chatComputer: relay}).Methods()
+	methods, err := (&nativeRuntime{owners: owners{conversations: f.ingress, ingress: computer, browser: exchange, chatComputer: relay}}).Methods()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -59,3 +59,47 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 		t.Fatal("read failure")
 	}
 }
+
+// An absent result without an error, and a result that carries no response,
+// both stay an absent response without an error.
+func TestConnectorResultsKeepAbsentAnswersAbsent(t *testing.T) {
+	for _, result := range []*processsvc.StartResult{nil, {}} {
+		if out, err := ConnectorStart(result, nil); out != nil || err != nil {
+			t.Fatal("start", out, err)
+		}
+	}
+	for _, result := range []*processsvc.ShellResult{nil, {}} {
+		if out, err := ConnectorShell(result, nil); out != nil || err != nil {
+			t.Fatal("shell", out, err)
+		}
+	}
+	for _, result := range []*processsvc.ReadResult{nil, {}} {
+		if out, err := ConnectorRead(result, nil); out != nil || err != nil {
+			t.Fatal("read", out, err)
+		}
+	}
+	for _, result := range []*processsvc.CancelResult{nil, {}} {
+		if out, err := ConnectorCancel(result, nil); out != nil || err != nil {
+			t.Fatal("cancel", out, err)
+		}
+	}
+}
+
+func TestConnectorResultsCarryTheOperationsAnswer(t *testing.T) {
+	start := &processsvc.DispatchResult{OperationID: "operation", Handle: "child"}
+	want := StartResponse{OperationID: "operation", Handle: "child"}
+	if out, err := ConnectorStart(&processsvc.StartResult{Response: start}, nil); err != nil || out == nil || *out != want {
+		t.Fatal("start", out, err)
+	}
+	if out, err := ConnectorShell(&processsvc.ShellResult{Response: start}, nil); err != nil || out == nil || *out != want {
+		t.Fatal("shell", out, err)
+	}
+	read := &processsvc.ReadResult{Response: &processsvc.OutputResult{State: processsvc.Running, Observation: processsvc.Observation{Handle: "child", StdoutNext: 5}}}
+	if out, err := ConnectorRead(read, nil); err != nil || out == nil || out.Handle != "child" || out.State != Running || out.StdoutNext != 5 {
+		t.Fatal("read", out, err)
+	}
+	cancel := &processsvc.CancelResult{Response: &processsvc.StopResult{Status: processsvc.CancelRequested}}
+	if out, err := ConnectorCancel(cancel, nil); err != nil || out == nil || out.Status != CancelRequested {
+		t.Fatal("cancel", out, err)
+	}
+}

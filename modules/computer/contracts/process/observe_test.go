@@ -184,3 +184,39 @@ func TestRetainedObservationRefusesTypedNil(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+type unboundEngine struct {
+	engine
+	plain     *processsvc.ObserverResult
+	connector *processsvc.ConnectorObserverResult
+}
+
+func (e unboundEngine) Observer(context.Context, processsvc.ObserverQuery) (*processsvc.ObserverResult, error) {
+	return e.plain, nil
+}
+
+func (e unboundEngine) ConnectorObserver(context.Context, processsvc.ConnectorObserverQuery) (*processsvc.ConnectorObserverResult, error) {
+	return e.connector, nil
+}
+
+func TestObserverContractRefusesAnAnswerWithoutAnObserver(t *testing.T) {
+	for name, service := range map[string]unboundEngine{
+		"absent": {},
+		"empty":  {plain: &processsvc.ObserverResult{}, connector: &processsvc.ConnectorObserverResult{}},
+	} {
+		c, err := New(service)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for method, construct := range map[string]func() (*Observer, error){
+			"Observer":          func() (*Observer, error) { return c.Observer(nil, nil) },
+			"ConnectorObserver": func() (*Observer, error) { return c.ConnectorObserver(nil, nil) },
+		} {
+			out, err := construct()
+			var f *Failure
+			if out != nil || !errors.As(err, &f) || f.Code != "PROCESS_UNAVAILABLE" {
+				t.Fatal(name, method, out, err)
+			}
+		}
+	}
+}

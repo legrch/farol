@@ -1,5 +1,5 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { connectorRuntimeUncertain } from "../../pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import type { Intent, WindowSnapshot } from "./contract";

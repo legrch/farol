@@ -1,5 +1,5 @@
-import type { InstalledUpdateView } from "../domain/installed-update";
-import { updateOutcomeUnresolved } from "../domain/installed-update";
+import type { InstalledUpdateView } from "../domain/installed";
+import { updateOutcomeUnresolved } from "../domain/installed";
 
 type Failure = Readonly<{
   code: string;

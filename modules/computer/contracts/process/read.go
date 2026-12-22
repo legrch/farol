@@ -39,11 +39,11 @@ func readResponse(out *processsvc.OutputResult, err error) (*ReadResponse, error
 	if out == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true})
 	}
-	return Observed(out), nil
+	return observed(out), nil
 }
 
-// Observed maps one retained read result; nil stays nil.
-func Observed(out *processsvc.OutputResult) *ReadResponse {
+// observed maps one retained read result; nil stays nil.
+func observed(out *processsvc.OutputResult) *ReadResponse {
 	if out == nil {
 		return nil
 	}

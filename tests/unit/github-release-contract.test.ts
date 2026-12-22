@@ -16,7 +16,7 @@ import {
   type RetainedReleaseManifest,
   type RetainedReleaseRecord,
 } from "../../src/modules/release/domain/github";
-import { compareReleaseVersions } from "../../src/modules/release/domain/github-version";
+import { compareReleaseVersions } from "../../src/modules/release/domain/version";
 
 // GitHub-shaped fixtures exercise source policy only; they do not prove live GitHub or installed updates.
 const digest = (character: string) => character.repeat(64);

@@ -80,11 +80,10 @@ export type SettingsDeliveryStore = Readonly<{
   fence(): Promise<void>;
 }>;
 
-// The same cross-process exclusion `LiveTaskRegistry.admitDurable` and
-// `withPromotionLease` use (see `live-task-registry.ts`), structurally
-// duplicated here rather than imported: both shapes are simple ports, and a
-// guarded edit has no other reason to depend on the chat task registry
-// module. Whichever side actually holds the lease wins; the loser gets its
+// The same cross-process exclusion `LiveTaskRegistry.admitDurable` and the
+// ChatGPT journals use (see `host/fence.ts`), structurally duplicated here
+// rather than imported: both shapes are simple ports, and a guarded edit has
+// its own fence and its own refusal. Whichever side actually holds the lease wins; the loser gets its
 // own refusal.
 export type WorkspaceEditLeaseHold = Readonly<{
   release(): Promise<void>;

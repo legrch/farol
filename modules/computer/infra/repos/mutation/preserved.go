@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/legrch/farol/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
 const maxPreservedRecords = 128
@@ -148,8 +148,8 @@ func qualifyPreservedRecordPolicy(entry settledBytes, expected ExpectedPreserved
 		reserved = true
 	case header.Version == 6 && header.Kind == "workspace_connector_process_terminal":
 		result, _, err := decodeProcessTerminal(entry.raw)
-		if err != nil || result == nil || result.Observation.Supervisor != client.SupervisorExited ||
-			result.Intent.Seal.Write && !machineRestartObserved && (result.Observation.GroupCleanup != client.CleanupConfirmed || result.Observation.DescendantCleanup != client.CleanupConfirmed) {
+		if err != nil || result == nil || result.Observation.Supervisor != processdomain.SupervisorExited ||
+			result.Intent.Seal.Write && !machineRestartObserved && (result.Observation.GroupCleanup != processdomain.CleanupConfirmed || result.Observation.DescendantCleanup != processdomain.CleanupConfirmed) {
 			return refuse()
 		}
 		// Read-only root results retain cleanup uncertainty. Write-capable

@@ -7,7 +7,7 @@ import {
 import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
-} from "../../../src/apps/desktop/chatgpt-journal-lease";
+} from "../../../src/apps/desktop/chatgpt/lease";
 import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
@@ -39,7 +39,7 @@ export type AttachmentPorts = Pick<
   | "attachmentStagingReady"
   | "setAttachmentStagingReady"
   | "desktopAdmission"
-  | "liveTaskRegistry"
+  | "promotionFence"
   | "buildIdentity"
   | "activeDesktopIdentity"
   | "statePaths"
@@ -69,7 +69,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
     attachmentStagingReady,
     setAttachmentStagingReady,
     desktopAdmission,
-    liveTaskRegistry,
+    promotionFence,
     buildIdentity,
     activeDesktopIdentity,
     statePaths,
@@ -174,7 +174,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         }
         try {
           const journal = chatGptTaskJournal()!;
-          await journalUnderPromotionLease(liveTaskRegistry, () =>
+          await journalUnderPromotionLease(promotionFence, () =>
             journal.prepare({
               operationId,
               kind: "attachment",
@@ -278,7 +278,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           }
           try {
             const journal = chatGptTaskJournal()!;
-            await journalUnderPromotionLease(liveTaskRegistry, () =>
+            await journalUnderPromotionLease(promotionFence, () =>
               journal.markDispatchIntent(pending.operationId),
             );
           } catch (error) {

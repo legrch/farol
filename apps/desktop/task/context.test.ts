@@ -10,10 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import {
-  LiveTaskRegistry,
-  type PromotionLeaseGuard,
-} from "../../../src/apps/desktop/live-task-registry";
+import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import { createPromotionFence, type PromotionLeaseGuard } from "../host/fence";
 import { TaskMutationGate } from "./gate";
 import {
   createContextHost,
@@ -374,7 +372,7 @@ describe("Route B task admission", () => {
     };
     const h = build({
       root: await privateTemp(),
-      registry: new LiveTaskRegistry(5, guard),
+      registry: new LiveTaskRegistry(5, createPromotionFence(guard)),
     });
     await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
       ok: false,

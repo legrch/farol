@@ -15,6 +15,20 @@ type processReader interface {
 
 type Observer struct{ observer processReader }
 
+// What a bound observer is selected with: the process service's own ports,
+// which this contract hands to it unchanged.
+type (
+	reading interface {
+		processsvc.ObservationAuthority
+	}
+	connected interface {
+		processsvc.ConnectorObservationAuthority
+	}
+	physical interface {
+		processsvc.ObservationWorkspace
+	}
+)
+
 // NewRetainedObservation maps the existing read DTO onto a read-only retained
 // value. Root must already select qualified cold storage and exclude an existing
 // unresolved owner; this adapter cannot prove publication or restore a Child.
@@ -25,29 +39,35 @@ func NewRetainedObservation(observer processReader) (*Observer, error) {
 	return &Observer{observer: observer}, nil
 }
 
-func (c *Contract) Observer(current processsvc.ObservationAuthority, workspace processsvc.ObservationWorkspace) (*Observer, error) {
+func (c *Contract) Observer(current reading, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := processsvc.NewObserver(c.service, current, workspace)
+	out, err := c.service.Observer(context.Background(), processsvc.ObserverQuery{Current: current, Workspace: workspace})
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Observer{observer: observer}, nil
+	if out == nil || out.Observer == nil {
+		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+	}
+	return &Observer{observer: out.Observer}, nil
 }
 
 // ConnectorObserver is a trusted constructor selection on the SAME retained
 // Contract. Current correlation is separate from the unchanged handle/offset
 // request DTO; it cannot retrofit original provenance or renew execution.
-func (c *Contract) ConnectorObserver(current processsvc.ConnectorObservationAuthority, workspace processsvc.ObservationWorkspace) (*Observer, error) {
+func (c *Contract) ConnectorObserver(current connected, workspace physical) (*Observer, error) {
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	observer, err := processsvc.NewConnectorObserver(c.service, current, workspace)
+	out, err := c.service.ConnectorObserver(context.Background(), processsvc.ConnectorObserverQuery{Current: current, Workspace: workspace})
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Observer{observer: observer}, nil
+	if out == nil || out.Observer == nil {
+		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
+	}
+	return &Observer{observer: out.Observer}, nil
 }
 
 func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {

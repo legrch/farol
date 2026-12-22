@@ -27,7 +27,7 @@ type nativeMutationPeer struct {
 	next   int
 }
 
-func openNativeMutationPeer(t *testing.T, runtime *NativeRuntime, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
+func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
 	t.Helper()
 	out := nativeSettingsCall(t, runtime, "computer.connector.open", "open-"+suffix, wire.ComputerConnectorOpen{Publication: publication, RuntimeId: "runtime-" + suffix, ConnectorGeneration: suffix, LaunchDigest: strings.Repeat("b", 64)})
 	var opened wire.ComputerConnectorOpened

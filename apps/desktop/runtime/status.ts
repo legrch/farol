@@ -13,7 +13,7 @@ import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-regis
 import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
-import type { CredentialRecovery } from "../../../src/pkg/product-settings/connector-uncertainty";
+import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
 

@@ -1,5 +1,5 @@
 import type { ProductSettings } from "../pkg/product-settings/contract";
-import { connectorRuntimeUncertain } from "../pkg/product-settings/connector-uncertainty";
+import { connectorRuntimeUncertain } from "../pkg/product-settings/uncertainty";
 import { selectedConnectorApp } from "../pkg/product-settings/connector-app-selection";
 import { allFoldersChecked } from "./access";
 import { onboardingFacts } from "./onboarding";

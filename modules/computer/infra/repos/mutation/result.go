@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
 const processOutputChunkBytes = 32 * 1024
@@ -18,25 +18,25 @@ const processOutputChunkBytes = 32 * 1024
 // v6 adds explicit supervisor evidence without changing v5 cleanup semantics.
 // Original scope/intent retain their exact v4 representation, including uint64 strings.
 type processTerminalObservation struct {
-	Supervisor         processsvc.SupervisorState `json:"supervisorState,omitempty"`
-	Handle             string                     `json:"handle"`
-	Root               processsvc.RootState       `json:"root"`
-	Waited             bool                       `json:"waited"`
-	ExitCode           *int                       `json:"exitCode"`
-	ExitSignal         int                        `json:"exitSignal"`
-	GroupCleanup       processsvc.Cleanup         `json:"groupCleanup"`
-	DescendantCleanup  processsvc.Cleanup         `json:"descendantCleanup"`
-	StdoutOffset       uint64                     `json:"stdoutOffset"`
-	StderrOffset       uint64                     `json:"stderrOffset"`
-	StdoutNext         uint64                     `json:"stdoutNext"`
-	StderrNext         uint64                     `json:"stderrNext"`
-	StdoutBytes        uint64                     `json:"stdoutBytes"`
-	StderrBytes        uint64                     `json:"stderrBytes"`
-	OutputLimitReached bool                       `json:"outputLimitReached"`
-	OutputDrained      bool                       `json:"outputDrained"`
-	CancelRequested    bool                       `json:"cancelRequested"`
-	TimedOut           bool                       `json:"timedOut"`
-	AuthorityLost      bool                       `json:"authorityLost"`
+	Supervisor         processdomain.SupervisorState `json:"supervisorState,omitempty"`
+	Handle             string                        `json:"handle"`
+	Root               processdomain.RootState       `json:"root"`
+	Waited             bool                          `json:"waited"`
+	ExitCode           *int                          `json:"exitCode"`
+	ExitSignal         int                           `json:"exitSignal"`
+	GroupCleanup       processdomain.Cleanup         `json:"groupCleanup"`
+	DescendantCleanup  processdomain.Cleanup         `json:"descendantCleanup"`
+	StdoutOffset       uint64                        `json:"stdoutOffset"`
+	StderrOffset       uint64                        `json:"stderrOffset"`
+	StdoutNext         uint64                        `json:"stdoutNext"`
+	StderrNext         uint64                        `json:"stderrNext"`
+	StdoutBytes        uint64                        `json:"stdoutBytes"`
+	StderrBytes        uint64                        `json:"stderrBytes"`
+	OutputLimitReached bool                          `json:"outputLimitReached"`
+	OutputDrained      bool                          `json:"outputDrained"`
+	CancelRequested    bool                          `json:"cancelRequested"`
+	TimedOut           bool                          `json:"timedOut"`
+	AuthorityLost      bool                          `json:"authorityLost"`
 }
 type processOutputDigest struct {
 	Offset uint64 `json:"offset"`
@@ -103,20 +103,20 @@ func processOutputKey(parent, stream string, d processOutputDigest) string {
 func validProcessParent(parent string) bool {
 	return len(parent) == 69 && parent[64:] == ".json" && domain.SHA256(parent[:64])
 }
-func terminalMetadata(o processsvc.Observation) processTerminalObservation {
+func terminalMetadata(o processdomain.Observation) processTerminalObservation {
 	return processTerminalObservation{o.Supervisor, o.Handle, o.Root, o.Waited, o.ExitCode, o.ExitSignal, o.GroupCleanup, o.DescendantCleanup,
 		o.StdoutOffset, o.StderrOffset, o.StdoutNext, o.StderrNext, o.StdoutBytes, o.StderrBytes,
 		o.OutputLimitReached, o.OutputDrained, o.CancelRequested, o.TimedOut, o.AuthorityLost}
 }
-func (o processTerminalObservation) observation() processsvc.Observation {
-	return processsvc.Observation{Supervisor: o.Supervisor, Handle: o.Handle, Root: o.Root, Waited: o.Waited, ExitCode: o.ExitCode, ExitSignal: o.ExitSignal,
+func (o processTerminalObservation) observation() processdomain.Observation {
+	return processdomain.Observation{Supervisor: o.Supervisor, Handle: o.Handle, Root: o.Root, Waited: o.Waited, ExitCode: o.ExitCode, ExitSignal: o.ExitSignal,
 		GroupCleanup: o.GroupCleanup, DescendantCleanup: o.DescendantCleanup,
 		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
 		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained,
 		CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
 }
-func encodeProcessTerminal(v processsvc.TerminalResult) ([]byte, []processOutputPublication, error) {
-	if !processsvc.ValidTerminalResult(v) {
+func encodeProcessTerminal(v processdomain.Completion) ([]byte, []processOutputPublication, error) {
+	if !v.Valid() {
 		return nil, nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	reserved, err := encodeProcess(v.Scope, v.Intent)
@@ -135,7 +135,7 @@ func encodeProcessTerminal(v processsvc.TerminalResult) ([]byte, []processOutput
 		Scope: original.Record.Scope, Intent: original.Record.Intent, Phase: "terminal", Observation: terminalMetadata(v.Observation)}}
 	if v.Observation.Supervisor != "" {
 		e.Version = 6
-		e.Record.Phase = string(processsvc.ResultState(v))
+		e.Record.Phase = string(v.State())
 	}
 	var chunks []processOutputPublication
 	for _, stream := range []struct {
@@ -159,7 +159,7 @@ func encodeProcessTerminal(v processsvc.TerminalResult) ([]byte, []processOutput
 	return raw, chunks, err
 }
 func validProcessDigests(list []processOutputDigest, size uint64) bool {
-	if size > processsvc.MaximumOutput || list == nil || len(list) != int((size+processOutputChunkBytes-1)/processOutputChunkBytes) {
+	if size > processdomain.MaximumOutput || list == nil || len(list) != int((size+processOutputChunkBytes-1)/processOutputChunkBytes) {
 		return false
 	}
 	var next uint64
@@ -174,8 +174,8 @@ func validProcessDigests(list []processOutputDigest, size uint64) bool {
 
 // Decode validates the bounded layout before output allocation and the complete
 // value before chunk IO. Canonical comparison refuses missing, extra and duplicate fields.
-func decodeProcessTerminal(raw []byte) (*processsvc.TerminalResult, *processTerminalEnvelope, error) {
-	corrupt := func() (*processsvc.TerminalResult, *processTerminalEnvelope, error) {
+func decodeProcessTerminal(raw []byte) (*processdomain.Completion, *processTerminalEnvelope, error) {
+	corrupt := func() (*processdomain.Completion, *processTerminalEnvelope, error) {
 		return nil, nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
@@ -188,7 +188,7 @@ func decodeProcessTerminal(raw []byte) (*processsvc.TerminalResult, *processTerm
 	// v5 keeps its exact old meaning/bytes. Only v6 can carry the explicit
 	// supervisor witness; neither version may silently upgrade an old unknown.
 	if e.Version == 5 && (e.Record.Observation.Supervisor != "" || e.Record.Phase != "terminal") ||
-		e.Version == 6 && e.Record.Observation.Supervisor != processsvc.SupervisorExited {
+		e.Version == 6 && e.Record.Observation.Supervisor != processdomain.SupervisorExited {
 		return corrupt()
 	}
 	original, err := processCanonical(processEnvelope{4, "workspace_connector_process", processRecord{e.Record.Scope, e.Record.Intent, "reserved"}})
@@ -200,7 +200,7 @@ func decodeProcessTerminal(raw []byte) (*processsvc.TerminalResult, *processTerm
 		return corrupt()
 	}
 	o := e.Record.Observation.observation()
-	if o.StdoutBytes > processsvc.MaximumOutput || o.StderrBytes > processsvc.MaximumOutput || o.StdoutBytes+o.StderrBytes > processsvc.MaximumOutput ||
+	if o.StdoutBytes > processdomain.MaximumOutput || o.StderrBytes > processdomain.MaximumOutput || o.StdoutBytes+o.StderrBytes > processdomain.MaximumOutput ||
 		!validProcessDigests(e.Record.Stdout, o.StdoutBytes) || !validProcessDigests(e.Record.Stderr, o.StderrBytes) {
 		return corrupt()
 	}
@@ -209,8 +209,8 @@ func decodeProcessTerminal(raw []byte) (*processsvc.TerminalResult, *processTerm
 		return corrupt()
 	}
 	o.Stdout, o.Stderr = make([]byte, int(o.StdoutBytes)), make([]byte, int(o.StderrBytes))
-	v := &processsvc.TerminalResult{Scope: scope, Intent: intent, Observation: o}
-	if !processsvc.ValidTerminalResult(*v) || e.Record.Phase != string(processsvc.ResultState(*v)) {
+	v := &processdomain.Completion{Scope: scope, Intent: intent, Observation: o}
+	if !v.Valid() || e.Record.Phase != string(v.State()) {
 		return corrupt()
 	}
 	return v, &e, nil
@@ -240,19 +240,19 @@ func decodeProcessOutput(raw []byte, parent, stream string, d processOutputDiges
 // A valid stored exit remains separate from the positive owned-group witness.
 // Only explicit descendant evidence can qualify staging custody; group-only
 // evidence remains sufficient solely for the existing process settlement path.
-func processTerminalAllCleanupConfirmed(result *processsvc.TerminalResult) bool {
-	return result != nil && result.Observation.GroupCleanup == processsvc.CleanupConfirmed && result.Observation.DescendantCleanup == processsvc.CleanupConfirmed
+func processTerminalAllCleanupConfirmed(result *processdomain.Completion) bool {
+	return result != nil && result.Observation.GroupCleanup == processdomain.CleanupConfirmed && result.Observation.DescendantCleanup == processdomain.CleanupConfirmed
 }
 
-func processTerminalGroupConfirmed(result *processsvc.TerminalResult) bool {
-	return result != nil && result.Observation.GroupCleanup == processsvc.CleanupConfirmed
+func processTerminalGroupConfirmed(result *processdomain.Completion) bool {
+	return result != nil && result.Observation.GroupCleanup == processdomain.CleanupConfirmed
 }
 
 // PublishProcessTerminal shares the existing repository's storage, lock, fence
 // and Close lifetime. It never admits, spawns, renews or repairs an operation.
 // The returned digest acknowledges only a known durable complete final readback.
-func (r *Repository) PublishProcessTerminal(ctx context.Context, result processsvc.TerminalResult) (string, error) {
-	if !processsvc.ValidTerminalResult(result) {
+func (r *Repository) PublishProcessTerminal(ctx context.Context, result processdomain.Completion) (string, error) {
+	if !result.Valid() {
 		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	result = result.Clone()
@@ -349,7 +349,7 @@ func (r *Repository) processPublicationUnknown() (string, error) {
 // LoadProcessTerminal is read-only. Nil means qualified missing or a valid v4
 // reservation. Root must apply current READ owner/profile/computer/workspace
 // authority before disclosure. A saved result is never authority to restart.
-func (r *Repository) LoadProcessTerminal(ctx context.Context, id domain.Identity) (*processsvc.TerminalResult, error) {
+func (r *Repository) LoadProcessTerminal(ctx context.Context, id domain.Identity) (*processdomain.Completion, error) {
 	if id.Scope != domain.ScopeConnector {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -391,7 +391,7 @@ func (r *Repository) LoadProcessTerminal(ctx context.Context, id domain.Identity
 
 // Caller holds r.mu. Every read is bounded and guarded; corruption never means
 // absence. This helper neither writes nor clears the writer's sticky fence.
-func (r *Repository) readProcessTerminal(ctx context.Context, key string, id domain.Identity, raw []byte) (*processsvc.TerminalResult, error) {
+func (r *Repository) readProcessTerminal(ctx context.Context, key string, id domain.Identity, raw []byte) (*processdomain.Completion, error) {
 	v, e, err := decodeProcessTerminal(raw)
 	if err != nil {
 		return nil, err

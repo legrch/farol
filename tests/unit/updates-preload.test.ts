@@ -1,4 +1,4 @@
-import { InstalledUpdateCommandSchema } from "../../src/modules/release/contract/installed-update";
+import { InstalledUpdateCommandSchema } from "../../src/modules/release/contract/installed";
 import { admissionFixture } from "../support/desktop-admission";
 import { build } from "esbuild";
 import vm from "node:vm";

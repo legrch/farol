@@ -1,6 +1,6 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { InstalledUpdateViewSchema } from "../../src/modules/release/contract/installed-update";
+import { InstalledUpdateViewSchema } from "../../src/modules/release/contract/installed";
 import {
   BrowserWindow,
   screen,

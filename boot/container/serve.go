@@ -22,29 +22,35 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	nativeboot "github.com/legrch/farol/modules/computer/infra/boot"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/app/services/selection"
+	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-type NativeRuntime struct {
-	buildID                  string
-	lifetime                 desktop.Lifetime
+// nativeRuntime is the composed serve of one launch: the build that runs it, its
+// lifetime and the record of what it owns.
+type nativeRuntime struct {
+	buildID  string
+	lifetime desktop.Lifetime
+	owners
+}
+
+// owners is what Close, the retirement freeze, Methods or a request reads. The
+// start records an owner here as soon as it exists, so a later failure releases
+// it.
+type owners struct {
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
 	chatComputer             *relaydesktop.Adapter
@@ -75,7 +81,7 @@ type NativeRuntime struct {
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it. A failed composition
 // closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation, buildID string) (*NativeRuntime, error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation, buildID string) (*nativeRuntime, error) {
 	if err := launch.Check(ctx, generation, desktop.ValidID); err != nil {
 		return nil, err
 	}
@@ -86,100 +92,166 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 	if err != nil {
 		return nil, err
 	}
-	runtime := &NativeRuntime{buildID: buildID, profile: qualified, lifetime: desktop.NewLifetime(ctx)}
-	if err := runtime.compose(ctx, launch, generation); err != nil {
+	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(ctx)}
+	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
 	return runtime, nil
 }
 
-// compose builds the owners in the order their custody requires. What a step
-// built stays in the runtime, so a later failure closes it.
-func (r *NativeRuntime) compose(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
+// start runs the serve start in the order custody requires. A step opens a
+// resource, verifies, wires, starts work or connects two parts; what a step
+// opened is in owners before the next step that can fail. The areas exist only
+// while this runs.
+func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
 	lifetime := r.lifetime.Context()
-	computer, chat, err := r.profile.Roots()
+	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
+	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
+	stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: &r.owners}
+	chats := &chatArea{lifetime: lifetime, launch: launch, scope: scope, peer: peer, stores: stores, owned: &r.owners,
+		drain: r.drainSession, freeze: r.freezeForRetirement, release: r.closeCodexRead}
+	computers := &computerArea{lifetime: lifetime, buildID: r.buildID, launch: launch, peer: peer, stores: stores, owned: &r.owners}
+	settings := &settingsArea{lifetime: lifetime, launch: launch, peer: peer, stores: stores, computers: computers, owned: &r.owners}
+	tasks := &taskArea{lifetime: lifetime, owned: &r.owners}
+
+	// verify: the profile roots.
+	var err error
+	stores.computer, stores.chat, err = r.profile.Roots()
 	if err != nil {
 		return err
 	}
-	r.store, err = accessrepo.OpenMode(launch.StoreMode, computer.Path, accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
+	// open: the Access Store.
+	r.store, err = accessrepo.OpenMode(launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
 	if err != nil {
 		return err
 	}
-	r.fresh, chat, err = fresh.Start(ctx, launch.StartupMode, chat, generation)
+	// open: the claim of a fresh session, which selects Chat's root.
+	r.fresh, stores.chat, err = fresh.Start(ctx, launch.StartupMode, stores.chat, generation)
 	if err != nil {
 		return err
 	}
-	r.composeSession()
-	err = r.composeJournal(ctx, launch, generation, chat)
+	// wire: the close of a fresh session.
+	r.session = chats.session()
+	// open: the Chat journal, over its handoff when this launch has one.
+	err = stores.openJournal(ctx, chats)
 	if err != nil {
 		return err
 	}
+	// verify: the profile roots, again.
 	if _, _, err := r.profile.Roots(); err != nil {
 		return err
 	}
-	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
-	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
-	err = r.composeChat(ctx, lifetime, launch, chat, scope, peer, r.fresh.StoreMode(launch.StoreMode))
+	// wire: the browser exchange and Chat's browser over it.
+	r.browser, err = chats.exchange()
 	if err != nil {
 		return err
 	}
-	files, err := r.composeComputer(lifetime, launch, computer, peer)
+	physical, err := chats.physical()
 	if err != nil {
 		return err
 	}
-	err = launch.Settings(func() error { return r.composeSettings(ctx, lifetime, launch, computer, peer, files) })
+	// open: the result store.
+	r.results, err = chats.openResults(ctx)
 	if err != nil {
 		return err
 	}
-	err = r.composeHistory(lifetime, launch, scope, chat)
+	// start: the Chat lifecycle, which opens its journal.
+	r.chat, err = chats.startLifecycle(ctx, physical)
 	if err != nil {
 		return err
 	}
-	r.composeCodexRead(lifetime, launch.CodexRead)
+	// wire: the conversation ingress.
+	r.conversations, err = chats.conversations()
+	if err != nil {
+		return err
+	}
+	// verify: the file policies.
+	computers.files, err = computers.readPolicies()
+	if err != nil {
+		return err
+	}
+	// wire: Computer's ingress and connector.
+	r.ingress, err = computers.ingress()
+	if err != nil {
+		return err
+	}
+	r.connector, err = computers.connector()
+	if err != nil {
+		return err
+	}
+	// connect: the Stop and connection check owners and the one Chat/Computer
+	// join, which shares Chat with the read intents.
+	r.ingress.stopOwner = computers.stopOwner()
+	r.ingress.checkOwner = computers.checkOwner()
+	r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
+	if err != nil {
+		return err
+	}
+	// open: the Settings mutation route, when the launch qualified one.
+	err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
+	if err != nil {
+		return err
+	}
+	// wire: Chat's history, when this start serves one.
+	err = chats.openHistory()
+	if err != nil {
+		return err
+	}
+	// wire and connect: the selected Codex read and its offer to the connector,
+	// when the launch selected one.
+	launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
+		tasks.read = read
+		r.codexRead = tasks.codexRead()
+		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+	})
+	// verify: a fresh session still holds its claim.
 	return r.fresh.Reverify()
 }
 
-// composeComputer builds the root's file owners, ingress, connector, the Stop
-// and connection check owners and the one Chat/Computer join.
-func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], computer profile.Root, peer wire.Context) (*filesystem.Policies, error) {
-	files, err := filesystem.NewPolicies(launch.Home, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
+// startSettings is the Settings step of the start: the mutation journal, the
+// stage owner, the mutation owner, pending edit delivery and the Shell
+// selection. External MCP and Settings share that journal, native owner,
+// retained attempt map and retirement fence; no second executor opens.
+func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+	// open: the mutation journal.
+	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
 	if err != nil {
-		return nil, err
+		return err
 	}
-	r.ingress, err = newComputerIngress(r.store, r.chat, files, peer, launch.OwnerID, launch.ComputerID)
+	// verify: what the journal retains, for a fresh session and for staging.
+	r.historicalProcessUnknown, err = settings.readHistory(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	journal, err := accessrepo.NewConnectorJournal(r.store)
+	baseline := settings.readBaseline(ctx)
+	// wire: the stage owner and the mutation owner.
+	r.stageOwner, err = settings.stores.stage()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	r.connector, err = newComputerConnector(lifetime, r.ingress, r.buildID, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
-		listener, err := desktop.StartConnector(ctx, binding, methods)
-		return connectordesktop.NewListener(listener), err
-	}, r.store, r.store)
+	r.mutations, err = settings.mutations()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	// Root-selected Go owner and native boot reader. No renderer can construct
-	// a Stop admission; an unqualified empty host lifetime fails closed.
-	r.ingress.stopOwner = connectorsvc.NewOriginalStopOwner(
-		r.store, nativeboot.New(), r.connector,
-		connectorsvc.StopScope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID,
-			ComputerID: launch.ComputerID, BackendGeneration: peer.BackendGeneration,
-			HostLifetimeID: launch.HostLifetimeID},
-	)
-	// One Go owner for the explicitly clicked connection check. It shares
-	// the existing Access Store lifetime lock and native connector instance;
-	// no startup/browser Send is performed by composition.
-	r.ingress.checkOwner = connectorsvc.NewConnectionCheckOwner(
-		r.store, r.connector, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
-			ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID,
-			ComputerID: launch.ComputerID,
-		},
-	)
-	r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
-	return files, err
+	// start: the custody of the self-test.
+	settings.configureSelfTest(baseline)
+	// wire: the Settings exchange and pending edit delivery.
+	r.settingsStore, err = settings.exchange()
+	if err != nil {
+		return err
+	}
+	r.settingsDelivery, err = settings.delivery()
+	if err != nil {
+		return err
+	}
+	// verify: the profile roots, again.
+	if _, _, err := r.profile.Roots(); err != nil {
+		return err
+	}
+	// connect: the connector reads both when it is called, never during start.
+	r.ingress.mutations = r.mutations
+	r.ingress.processes = settings.readShell()
+	return nil
 }
 
 // Close releases only this lifetime's descriptors once. It neither unlinks a
@@ -188,9 +260,9 @@ func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchc
 // Previous-session successors retain their receipt/ACK/terminal requirements.
 // Fresh admission qualifies new owners separately and never reopens this session.
 // The order spans Task, Computer and Chat, so it stays with the runtime.
-func (r *NativeRuntime) Close() error { return desktop.Owned(r, (*NativeRuntime).release)() }
+func (r *nativeRuntime) Close() error { return desktop.Owned(r, (*nativeRuntime).release)() }
 
-func (r *NativeRuntime) release() error {
+func (r *nativeRuntime) release() error {
 	return r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
@@ -223,7 +295,7 @@ func (r *NativeRuntime) release() error {
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
 // runtime lifetime. The first failed step ends it.
-func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
+func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
 	if err := r.closeCodexRead(); err != nil {
@@ -266,15 +338,15 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 
 // Methods is the runtime's whole method set, offered only while it is open and
 // holds every owner the set needs.
-func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
-	return launchcommand.Offer(r, (*NativeRuntime).ready, (*NativeRuntime).methods)
+func (r *nativeRuntime) Methods() (map[string]desktop.Method, error) {
+	return launchcommand.Offer(r, (*nativeRuntime).ready, (*nativeRuntime).methods)
 }
 
-func (r *NativeRuntime) ready() bool {
+func (r *nativeRuntime) ready() bool {
 	return !r.lifetime.Closed() && r.ingress != nil && r.browser != nil && r.conversations != nil && r.chatComputer != nil
 }
 
-func (r *NativeRuntime) methods() (map[string]desktop.Method, error) {
+func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	// Every set is conflict-checked against every other, history and the retired
 	// archive included. The owner engine is reachable only through Go delivery
 	// policy: there is no second public edit/ACK path around durable pending

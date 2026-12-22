@@ -20,3 +20,15 @@ type ConnectorCodec interface {
 type PublicationCodec interface {
 	ApprovalDigest(authority.Approval) (string, error)
 }
+
+// AuditExcerpt is one filtered field of a process audit.
+type AuditExcerpt struct{ State, Reason, Text string }
+
+// AuditDetails are the filtered command and streams of one finished process.
+type AuditDetails struct{ Command, Stdout, Stderr AuditExcerpt }
+
+// AuditCodec owns the bytes of audit details. Size is their encoded length,
+// which bounds one audit entry.
+type AuditCodec interface {
+	Size(AuditDetails) (int, error)
+}

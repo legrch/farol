@@ -29,14 +29,14 @@ import type {
   VerifiedGithubUpdate,
   ReleaseManifest,
 } from "../../../src/modules/release/domain/github";
-import { compareReleaseVersions } from "../../../src/modules/release/domain/github-version";
+import { compareReleaseVersions } from "../../../src/modules/release/domain/version";
 import { legacyPredecessorRequiresStateRecovery } from "../../../src/modules/release/domain/predecessor";
 import {
   AutomaticUpdatePreferenceResultSchema,
   InstallOnQuitPreferenceResultSchema,
   type NormalQuitApplyContext,
   type InstalledUpdateView,
-} from "../../../src/modules/release/contract/installed-update";
+} from "../../../src/modules/release/contract/installed";
 import { createGithubUpdateTransport } from "../../../src/modules/release/infra/native/transport";
 import { createUpdatePackageVerifier } from "../../../src/modules/release/infra/native/verifier";
 import {

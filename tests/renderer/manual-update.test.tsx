@@ -2,12 +2,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { AutomaticUpdateChoice } from "../../src/ui/renderer/automatic-update-choice";
+import { AutomaticUpdateChoice } from "../../src/ui/renderer/choice";
 import {
   confirmedRestartAllowed,
   updateVersionLabel,
 } from "../../src/ui/renderer/update-eligibility";
-import type { InstalledUpdateView } from "../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
 import { fixture } from "./fixture";
 

@@ -1,8 +1,8 @@
 // Package container composes what boot runs (ADR-0005). A one-shot command is a
 // role of an area: every call assembles a fresh area and asks it for what that
 // role uses, so a role builds nothing another one needs, and building opens
-// nothing and starts nothing. serve is still composed as a whole, by
-// NewNativeRuntime, which does open and start.
+// nothing and starts nothing. serve is the one role that opens and starts: the
+// start in serve.go runs its steps over the areas, whose getters only wire.
 package container
 
 import (

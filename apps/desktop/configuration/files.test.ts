@@ -16,7 +16,7 @@ import {
   type ApprovedProductWorkspace,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { GoSettingsListWorkspace } from "../../../src/apps/desktop/go-settings-workspace";
+import { GoSettingsListWorkspace } from "./directory";
 import { createWorkspaceCommands, type WorkspaceCommandPorts } from "./files";
 
 // The owner-workspace commands over real temporary directories and a fixture

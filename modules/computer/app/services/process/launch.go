@@ -28,6 +28,14 @@ type StartCommand struct {
 // StartResult is the started original child.
 type StartResult struct{ Response *DispatchResult }
 
+// Dispatched is the start's acknowledgement; an absent result has none.
+func (r *StartResult) Dispatched() *DispatchResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
+
 // Start joins the current connector, its execution route, the shared
 // operation ledger and the durable reservation before ONE selected Dispatch.
 // The ledger admits the attempt and the root's claim set claims its ID; any
@@ -159,6 +167,14 @@ type ShellCommand struct {
 
 // ShellResult is the started original shell command.
 type ShellResult struct{ Response *DispatchResult }
+
+// Dispatched is the shell start's acknowledgement; an absent result has none.
+func (r *ShellResult) Dispatched() *DispatchResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
 
 // Shell checks the shell input, confirms the slot, projects the audit
 // command and starts the selected launch whose seal matches the input.

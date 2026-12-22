@@ -12,7 +12,7 @@ import {
   initial,
   installOnQuitPreferenceEligible,
 } from "./snapshot";
-import { defaultSidebarPreference } from "./sidebar-presentation";
+import { defaultSidebarPreference } from "./sidebar";
 
 const confirmedPreference = {
   status: "confirmed" as const,

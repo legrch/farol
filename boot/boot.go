@@ -104,7 +104,11 @@ func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadL
 }
 
 // NewNativeRuntime composes the native application of one checked launch under
-// this build.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (*container.NativeRuntime, error) {
-	return container.NewNativeRuntime(ctx, launch, generation, BuildID)
+// this build. A failed composition offers no application at all.
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]desktop.Method], error) {
+	runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
+	if err != nil {
+		return nil, err
+	}
+	return runtime, nil
 }

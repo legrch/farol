@@ -97,7 +97,7 @@ Connector mutations have separate lower-layer evidence:
   those owners. It covers strict request identity and bounds, write/edit receipt
   mapping, duplicates, closed slots, current read authority and original retained
   provenance after reconnect.
-- `desktop-connector-client.test.ts` uses injected streams to check required
+- `apps/desktop/bridge/connector.test.ts` uses injected streams to check required
   effect IDs, same-stream duplicate suppression, exact outcome correlation and
   unknown transport outcomes. It does not execute a native socket or mutation.
 - `apps/desktop/bridge/change.test.ts`, `connector-mutation-wire.test.ts` and the

@@ -12,7 +12,7 @@ import {
   writeInstanceAcknowledgement,
 } from "../host/peer";
 import { probeTunnelClient } from "../connector/executable";
-import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed-update";
+import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";

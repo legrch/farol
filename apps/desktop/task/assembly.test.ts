@@ -9,6 +9,18 @@ vi.mock("electron", () => ({
   WebContentsView: class {},
 }));
 
+// A promotion that holds the lease: every acquisition is refused.
+const admission = vi.hoisted(() => ({
+  acquire: vi.fn(async () => null),
+  build: vi.fn(),
+}));
+vi.mock("../host/lease", () => ({
+  admissionLease: (...args: unknown[]) => {
+    admission.build(...args);
+    return { acquireForAdmission: admission.acquire };
+  },
+}));
+
 import { agentCells, taskCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 
@@ -73,5 +85,40 @@ describe("task assembly", () => {
     );
     expect(later.filter((name) => name === "desktopAdmission")).toHaveLength(1);
     expect(sent).toHaveLength(2);
+  });
+
+  it("puts the registry and the journals under one admission lease", async () => {
+    const { ports } = fixture();
+    admission.build.mockClear();
+    admission.acquire.mockClear();
+    const tasks = assembleTasks(ports);
+    expect(admission.build.mock.calls).toEqual([[ports.userData, "build"]]);
+    expect(admission.acquire).not.toHaveBeenCalled();
+
+    const work = vi.fn(async () => undefined);
+    await expect(
+      tasks.promotionFence.withPromotionLease(work),
+    ).resolves.toEqual({ ok: false });
+    await expect(
+      tasks.liveTaskRegistry.admitDurable(
+        {
+          taskId: "task",
+          sessionId: "task",
+          turnId: "turn",
+          label: "Task",
+          provider: "chatgpt",
+          requestedModel: null,
+          observedModel: null,
+          requestedMode: null,
+          observedMode: null,
+          hasComputer: false,
+          pinned: false,
+          lifecycle: "idle",
+        },
+        work,
+      ),
+    ).resolves.toEqual({ status: "promotion_pending" });
+    expect(admission.acquire).toHaveBeenCalledTimes(2);
+    expect(work).not.toHaveBeenCalled();
   });
 });

@@ -46,7 +46,7 @@ import {
   retainEmptyChatForArchival,
 } from "../../../apps/desktop/recovery/retained";
 import type { PreservedRecoveryBinding } from "../../../apps/desktop/bridge/preserved";
-import { LEGACY_PREPARATION_ARCHIVE_NAME } from "./chatgpt-task-journal-record";
+import { LEGACY_PREPARATION_ARCHIVE_NAME } from "./chatgpt/record";
 
 const FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");

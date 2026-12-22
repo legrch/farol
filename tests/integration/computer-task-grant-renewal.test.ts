@@ -25,7 +25,7 @@ import { RunReadonlyComputerAction } from "../../src/modules/computer/app/servic
 import { RunMutableComputerAction } from "../../src/modules/computer/app/service/run-mutable-computer-action";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
-import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
+import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import { Sha256WorkspaceMutationDigester } from "../../src/modules/computer/infra/native/sha256-workspace-mutation-digester";
 import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";

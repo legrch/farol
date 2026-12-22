@@ -1,4 +1,4 @@
-import type { ReadConversationView } from "../../pkg/product-settings/chat-conversation";
+import type { ReadConversationView } from "../../pkg/product-settings/conversation";
 
 export type ReadConversationTurn = Readonly<{
   view: ReadConversationView;

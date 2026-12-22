@@ -1,4 +1,4 @@
-import type { InstalledUpdateView } from "../../../src/modules/release/contract/installed-update";
+import type { InstalledUpdateView } from "../../../src/modules/release/contract/installed";
 
 export type DockAttentionPorts = Readonly<{
   /** False in hidden, test and E2E runs: automation must not move the Dock. */

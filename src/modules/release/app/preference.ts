@@ -3,8 +3,8 @@ import type {
   AutomaticUpdatePreferenceResult,
   InstallOnQuitPreference,
   InstallOnQuitPreferenceResult,
-} from "../domain/installed-update";
-import { parseInstallOnQuitPreference } from "../domain/installed-update";
+} from "../domain/installed";
+import { parseInstallOnQuitPreference } from "../domain/installed";
 
 /** Classify an install-on-Quit write ACK against the value that was asked for. */
 export function quitWriteResult(

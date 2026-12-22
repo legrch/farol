@@ -99,7 +99,10 @@ that can fail. The handoff store, for example, belongs to the runtime before it
 is opened.
 
 Late connections between Chat, Computer and Task stay explicit assignments in
-the root. They are listed in one place and are not hidden in getters.
+the root and are not hidden in getters. Each is assigned at the step where both
+sides exist: the Stop and connection check owners and the Chat join after the
+connector, the Settings mutations and the Shell processes at the end of the
+Settings step, and the Codex read in its own step.
 
 ### 5. Shutdown
 
@@ -181,17 +184,29 @@ executed tests per platform is compared before and after.
 
 ### 8. Checks
 
-The checker refuses an opened resource without a recorded owner where it can see
-one, a getter called outside `boot/container`, a component constructed in two
-places of one role, a container type outside `boot`, and `pkg/assembly` imported
-by anything but the root. Start and stop traces are tests, not checker rules.
+The checker refuses:
+
+- `pkg/assembly` imported by anything but `boot`, and `boot/container` imported
+  by `cmd`;
+- in `boot/container`, a type that is not an unexported struct, except the three
+  wiring structs of `serve`;
+- in `boot/container`, a struct that declares a field of an area or of
+  `pkg/assembly` without being an area, which its name `...Area` says, and a
+  method of the runtime other than `start` that names an area;
+- the statement, condition and line limits of ADR-0002.
+
+A getter is a method of an unexported struct, so only the container can call it.
+No rule sees an opened resource without a recorded owner, or a component made
+twice. Tests protect against both: the start traces fail a start at its steps and
+compare the released owners with the opened ones, and a test asks every getter
+of `serve` twice. Start and stop traces are tests, not checker rules.
 
 ## What can go wrong
 
 | Failure                                        | Result without protection                                                      | Protection                                                                                                                                                                              |
 | ---------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Start fails after any opening step             | A claim or descriptor leaks                                                    | A test fails each step and compares the closed owners with the opened                                                                                                                   |
-| Cleanup calls a getter                         | A new resource opens while closing                                             | Cleanup reads recorded owners; the checker refuses getters there                                                                                                                        |
+| Cleanup calls a getter                         | A new resource opens while closing                                             | Cleanup reads recorded owners; the runtime keeps no area, and the checker refuses one there                                                                                             |
 | The order of start changes                     | A lock order reverses, or a check runs late                                    | A trace of the old start, recorded before the move and compared after                                                                                                                   |
 | A Close step fails                             | Later owners stay open                                                         | Every step runs once; a test fails each position                                                                                                                                        |
 | A retirement step fails, even the last         | A handoff claims a clean stop                                                  | A test fails each position and checks three things apart: the durable journal, the answer to the caller, the admission of a successor                                                   |
@@ -221,9 +236,6 @@ working for the areas that have not moved. The checker admits
 4. Storage, Chat, Computer, settings and Task areas, one after another: they
    share the start sequence.
 5. The serve root, then removal of the old struct and the last boot tests.
-
-The serve composition moves first as a whole, with its white-box tests, and is
-divided by area inside `boot/container`. The tests leave from there.
 
 Native retirement and recovery lanes run on an exact committed build before the
 last step is accepted.
