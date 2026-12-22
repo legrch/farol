@@ -1,12 +1,18 @@
 import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
 import { AutomaticUpdateChoice } from "./choice";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+const roots: Root[] = [];
+afterEach(() => {
+  act(() => roots.splice(0).forEach((root) => root.unmount()));
+  document.body.replaceChildren();
+});
 
 const confirmed = {
   status: "confirmed",
@@ -34,6 +40,7 @@ function render(intents: object, preference: object = confirmed) {
   const host = document.createElement("div");
   document.body.replaceChildren(host);
   const root = createRoot(host);
+  roots.push(root);
   act(() =>
     root.render(<AutomaticUpdateChoice snapshot={snapshot} facade={facade} />),
   );

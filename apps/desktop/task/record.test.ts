@@ -32,7 +32,7 @@ describe("live task record shape", () => {
 
   it.each([
     { turnInFlight: true },
-    { provider: "codex" },
+    { provider: "fixture" },
     { lifecycle: "event_driven" },
     { conversationUrl: "not a url" },
   ])("refuses a stored task with %o", (change) => {
