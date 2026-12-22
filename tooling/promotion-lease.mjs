@@ -3,6 +3,8 @@ import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { lockSupported, openLock } from "../src/pkg/lock/open.ts";
+
 // The tooling-side half of the promotion lease protocol. It behaves exactly
 // like `apps/desktop/update/lease.ts`, so the two sides interoperate
 // as one lock even though they run as separate processes in separate
@@ -14,7 +16,8 @@ import path from "node:path";
 // protocol (O_EXCL create, pid liveness, rename-claim recovery) could still
 // remove a live holder's record during a stale-lease recovery race and leave
 // two holders. The lease is now a kernel advisory lock: `open(2)` with
-// `O_EXLOCK | O_NONBLOCK` on ONE fixed inode that is never unlinked. A live
+// `O_EXLOCK | O_NONBLOCK` on ONE fixed inode that is never unlinked
+// (`src/pkg/lock/open.ts` makes that call). A live
 // holder keeps that descriptor open for the whole lease; a second opener --
 // in any process, this one included -- gets EAGAIN and is refused; a crash,
 // SIGKILL or power loss releases the lock in the kernel, so there is no pid
@@ -40,13 +43,6 @@ import path from "node:path";
 export const PROMOTION_LEASE_SCHEMA = "farol.promotion-lease/1";
 
 const FILE_NAME = "promotion.lease";
-const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
-const CLOSE_ON_EXEC = fsConstants.O_CLOEXEC ?? 0;
-const NON_BLOCKING = fsConstants.O_NONBLOCK ?? 0;
-// macOS/BSD `open(2)` lock flags. Node does not export them; libuv passes
-// the numeric flags to the kernel unchanged.
-const O_SHLOCK = 0x10;
-const O_EXLOCK = 0x20;
 // A shared-lock probe (`isPromotionLeaseHeld`) holds the inode for a few
 // microseconds and would make a genuine acquire arriving in that instant see
 // EAGAIN; a handful of short retries absorbs that without ever waiting on a
@@ -78,7 +74,7 @@ export function promotionLeasePath(userData) {
 }
 
 function assertPlatform() {
-  if (process.platform !== "darwin") {
+  if (!lockSupported()) {
     throw new Error("PROMOTION_LEASE_PLATFORM_UNSUPPORTED");
   }
 }
@@ -107,10 +103,15 @@ async function ensureStateDirectory(file) {
   }
 }
 
-async function openLocked(file, flags, mode) {
+async function openExclusive(file) {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await fs.open(file, flags, mode);
+      return await openLock(
+        file,
+        fsConstants.O_RDWR | fsConstants.O_CREAT,
+        "exclusive",
+        0o600,
+      );
     } catch (error) {
       const code = error?.code;
       if (code === "EAGAIN" || code === "EWOULDBLOCK") {
@@ -141,16 +142,7 @@ export async function acquirePromotionLease(userData, generation, role) {
   if (!ROLES.has(role)) throw new Error("PROMOTION_LEASE_ROLE_INVALID");
   const file = promotionLeasePath(userData);
   await ensureStateDirectory(file);
-  const handle = await openLocked(
-    file,
-    fsConstants.O_RDWR |
-      fsConstants.O_CREAT |
-      NO_FOLLOW |
-      CLOSE_ON_EXEC |
-      O_EXLOCK |
-      NON_BLOCKING,
-    0o600,
-  );
+  const handle = await openExclusive(file);
   if (!handle) return null;
   let info;
   try {
@@ -314,13 +306,10 @@ export async function isPromotionLeaseHeld(userData) {
   assertPlatform();
   let handle;
   try {
-    handle = await fs.open(
+    handle = await openLock(
       promotionLeasePath(userData),
-      fsConstants.O_RDONLY |
-        NO_FOLLOW |
-        CLOSE_ON_EXEC |
-        O_SHLOCK |
-        NON_BLOCKING,
+      fsConstants.O_RDONLY,
+      "shared",
     );
   } catch (error) {
     const code = error?.code;

@@ -200,9 +200,10 @@ describe("startup and updater use the same native exclusion", () => {
       import.meta.url,
     ).href;
     const program = `import { acquirePromotionLease } from ${JSON.stringify(leaseModule)}; const lease = await acquirePromotionLease(${JSON.stringify(userData)}, 'fixture-maintenance', 'promotion'); if (!lease) throw Error('FIXTURE_BUSY'); process.stdout.write('HELD\\n'); setInterval(() => {}, 1000);`;
+    const hook = new URL("../support/linuxlock.mjs", import.meta.url).href;
     const child = spawn(
       process.execPath,
-      ["--input-type=module", "-e", program],
+      ["--import", hook, "--input-type=module", "-e", program],
       {
         stdio: ["ignore", "pipe", "pipe"],
       },

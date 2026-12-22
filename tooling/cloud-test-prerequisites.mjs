@@ -3,11 +3,7 @@
 export const cloudDeferredFiles = Object.freeze(
   [
     ...[
-      "promotion-lease-fence.test.ts",
-      "promotion-flow.test.mjs",
       "promotion-apply.test.mjs",
-      "promotion-lease-descriptor.test.mjs",
-      "startup-promotion-lease-native.test.ts",
       "core-profile-storage.test.ts",
       "go-core-startup.test.ts",
       "update-archive.test.mjs",
@@ -20,29 +16,12 @@ export const cloudDeferredFiles = Object.freeze(
         "Darwin native owner, Apple tools or reviewed native compiler",
       mixed: false,
     })),
-    {
-      file: "src/apps/desktop/chatgpt/lease.test.ts",
-      prerequisite:
-        "Darwin native owner, Apple tools or reviewed native compiler",
-      mixed: false,
-    },
-    {
-      file: "apps/desktop/update/lease.test.ts",
-      prerequisite:
-        "Darwin native owner, Apple tools or reviewed native compiler",
-      mixed: false,
-    },
     ...[
       "replace-installed-preview.test.mjs",
-      "promote-preview-cli.test.mjs",
       "sandboxed-workspace-shell.test.ts",
-      "summary-execution-fence.test.ts",
-      "product-configuration-desktop-wiring.test.ts",
-      "product-configuration-workspace-edit-lease.test.ts",
       "installed-update-helper.test.mjs",
       "installed-update-helper-closed.test.mjs",
       "installed-update-helper-readiness.test.mjs",
-      "installed-update-runtime.test.ts",
       "package-platform.test.mjs",
       "runtime-contract.test.mjs",
       "native-mutable-workspace.test.ts",
@@ -57,18 +36,6 @@ export const cloudDeferredFiles = Object.freeze(
         "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
       mixed: true,
     })),
-    {
-      file: "src/modules/computer/infra/mcp/fence.test.ts",
-      prerequisite:
-        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
-      mixed: true,
-    },
-    {
-      file: "apps/desktop/recovery/fence.test.ts",
-      prerequisite:
-        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
-      mixed: true,
-    },
     {
       file: "src/modules/computer/infra/native/snapshot.test.ts",
       prerequisite:
@@ -140,27 +107,28 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite:
         "Exact independently reviewed platform-specific compiler install",
     },
+    // The other cases of these three run over the substituted Linux lock
+    // (to be proven hosted); these still reach a macOS program or call.
     {
-      file: "tests/integration/installed-computer-drain.test.ts",
+      file: "tests/integration/promotion-flow.test.mjs",
       excludedTests: [
-        "refuses active read/write leases without stopping them, then excludes new work during drain",
-        "preserves unknown shell markers, summary fences and dispatch locks",
+        "A -> B refused over A -> A removed, B placed -> B removed, A placed again, each ending with its own receipt",
       ],
-      prerequisite: "Darwin physical execution fence",
+      prerequisite: "Placement helper calls Darwin renameatx_np",
     },
     {
-      file: "tests/integration/saved-chat-bridge.test.ts",
+      file: "tests/integration/promote-preview-cli.test.mjs",
       excludedTests: [
-        "keeps the desktop execution lease until a disconnected Browser operation ends",
+        "(a) plans, then places a drained profile's candidate with a receipt, and refuses to place over it again",
+        "(c) refuses while a real separate process holds the lease, and leaves the destination untouched",
+        "(d) a run marker decides: a dead pid is an unconfirmed quit, a live pid on this boot is a running app, a live pid on another boot is a crash",
       ],
-      prerequisite: "Darwin physical execution fence",
+      prerequisite: "Placement helper calls Darwin renameatx_np",
     },
     {
-      file: "apps/desktop/runtime/lifecycle.test.ts",
-      excludedTests: [
-        "S35-H1-1 a later turn whose lease is stolen between the entry check and its durable running mark is refused before submission, and the task stays idle",
-      ],
-      prerequisite: "Darwin promotion lease and exact adversary child",
+      file: "tests/integration/installed-update-runtime.test.ts",
+      excludedTests: ["measures the installed plist before accepting a"],
+      prerequisite: "Slot observer reads the plist with Darwin PlistBuddy",
     },
     {
       file: "tests/integration/readonly-computer-digest.test.ts",
@@ -176,6 +144,32 @@ export const cloudMixedFiles = Object.freeze(
     }),
   ),
 );
+
+// Cloud runs these over the Linux stand-in for the macOS lock
+// (src/pkg/lock), which is no evidence about the lock the application ships.
+// The native scope therefore keeps running them: a file is in both.
+export const nativeLockFiles = Object.freeze([
+  "apps/desktop/recovery/fence.test.ts",
+  "apps/desktop/runtime/lifecycle.test.ts",
+  "apps/desktop/update/lease.test.ts",
+  "src/apps/desktop/chatgpt/lease.test.ts",
+  "src/modules/computer/infra/mcp/fence.test.ts",
+  "src/modules/computer/infra/mcp/lifecycle.test.ts",
+  "src/pkg/lock/darwin.test.ts",
+  "src/pkg/lock/linux.test.ts",
+  "src/pkg/lock/open.test.ts",
+  "tests/integration/installed-computer-drain.test.ts",
+  "tests/integration/private-mcp-crash-reconciliation.test.ts",
+  "tests/integration/product-configuration-desktop-wiring.test.ts",
+  "tests/integration/product-configuration-workspace-edit-lease.test.ts",
+  "tests/integration/promotion-lease-descriptor.test.mjs",
+  "tests/integration/promotion-lease-fence.test.ts",
+  "tests/integration/saved-chat-bridge.test.ts",
+  "tests/integration/startup-promotion-lease-native.test.ts",
+  "tests/integration/summary-execution-fence.test.ts",
+  "tests/unit/lock-flags.test.ts",
+  "tests/unit/promotion-lease-transfer.test.ts",
+]);
 
 export function cloudSelection(files) {
   const deferred = new Set();

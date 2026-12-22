@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
+  assertLinuxPolicy,
   assertUnstablePolicy,
   graphCommands,
   readWorkflow,
@@ -18,6 +19,7 @@ const pr = readWorkflow(".github/workflows/pr.yml");
 const release = readWorkflow(".github/workflows/release.yml");
 const setup = readWorkflow(".github/actions/setup-ci/action.yml");
 const unstable = readWorkflow(".github/workflows/unstable.yml");
+const linux = readWorkflow(".github/workflows/linux.yml");
 const taskfile = readWorkflow("Taskfile.yml");
 
 describe("repository delivery policy", () => {
@@ -33,12 +35,14 @@ describe("repository delivery policy", () => {
 
   it("parses the complete workflows and matches the checked-in delivery contract", () => {
     expect(fs.readdirSync(".github/workflows").sort()).toEqual([
+      "linux.yml",
       "pr.yml",
       "release.yml",
       "unstable.yml",
     ]);
     assertDeliveryPolicy(policy, pr, release, setup, taskfile);
     assertUnstablePolicy(unstable);
+    assertLinuxPolicy(linux);
     for (const name of ["ci", "ci:cloud:portable"])
       expect(taskfile.tasks[name].cmds).toContainEqual({
         task: "scan:secrets",
@@ -166,6 +170,127 @@ it.each([true, false])(
   },
 );
 
+describe("on-demand Linux workflow", () => {
+  it("cannot be taken for a pull request check", () => {
+    const names = Object.entries(linux.jobs).flatMap(([id, job]) => [
+      id,
+      job.name,
+    ]);
+    for (const check of policy.requiredChecks)
+      expect(names).not.toContain(check);
+    for (const id of Object.keys(pr.jobs)) expect(names).not.toContain(id);
+  });
+
+  it.each([
+    [
+      "push trigger",
+      (l) => {
+        l.on.push = { branches: ["main"] };
+      },
+    ],
+    [
+      "pull request trigger",
+      (l) => {
+        l.on.pull_request = { types: ["opened"] };
+      },
+    ],
+    [
+      "schedule trigger",
+      (l) => {
+        l.on.schedule = [{ cron: "0 1 * * *" }];
+      },
+    ],
+    [
+      "open text input",
+      (l) => {
+        l.on.workflow_dispatch.inputs.command = { type: "string" };
+      },
+    ],
+    [
+      "free choice",
+      (l) => {
+        l.on.workflow_dispatch.inputs.scope.type = "string";
+      },
+    ],
+    [
+      "write permission",
+      (l) => {
+        l.permissions.contents = "write";
+      },
+    ],
+    [
+      "write-capable job",
+      (l) => {
+        l.jobs.linux_dev_core.permissions = { contents: "write" };
+      },
+    ],
+    [
+      "Mac runner",
+      (l) => {
+        l.jobs.linux_dev_core["runs-on"] = "macos-26";
+      },
+    ],
+    [
+      "interpolated input",
+      (l) => {
+        l.jobs.linux_dev_core.steps.at(-2).run = "task ${{ inputs.scope }}";
+      },
+    ],
+    [
+      "own command list",
+      (l) => {
+        l.jobs.linux_dev_core.steps.at(-2).run = "go test ./...";
+      },
+    ],
+    [
+      "secret use",
+      (l) => {
+        l.jobs.linux_dev_portable.steps[3].env = { KEY: "${{ secrets.KEY }}" };
+      },
+    ],
+    [
+      "unpinned action",
+      (l) => {
+        l.jobs.linux_dev_checks.steps[0].uses = "actions/checkout@v4";
+      },
+    ],
+    [
+      "required job",
+      (l) => {
+        l.jobs.required = structuredClone(l.jobs.linux_dev_checks);
+      },
+    ],
+    [
+      "pull request check name",
+      (l) => {
+        l.jobs.linux_dev_core.name = "portable_core";
+      },
+    ],
+    [
+      "no timeout",
+      (l) => {
+        delete l.jobs.linux_dev_portable["timeout-minutes"];
+      },
+    ],
+    [
+      "no cancellation",
+      (l) => {
+        l.concurrency["cancel-in-progress"] = false;
+      },
+    ],
+    [
+      "workflow environment",
+      (l) => {
+        l.env = { GOFLAGS: "-run=NONE" };
+      },
+    ],
+  ])("rejects drift: %s", (_name, mutate) => {
+    const l = structuredClone(linux);
+    mutate(l);
+    expect(() => assertLinuxPolicy(l)).toThrow();
+  });
+});
+
 describe("dry unstable build workflow", () => {
   it.each([
     [
@@ -271,10 +396,119 @@ describe("dry unstable build workflow", () => {
   });
 });
 
+describe("full Mac core gate of the tagged and daily builds", () => {
+  const source = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
+  const reference = (tf) =>
+    tf.tasks.ci.cmds.findIndex((cmd) => cmd.task === "test:core");
+  const gateStep = (job) =>
+    job.steps.find((step) => /^task ci$/mu.test(step.run ?? ""));
+
+  it("is executed by `task ci` on macOS", () => {
+    expect(taskCommands(taskfile, "ci", "darwin")).toContain(
+      `${source} node tooling/check-core.mjs`,
+    );
+  });
+
+  it.each([
+    ["ci without macOS", (tf) => (tf.tasks.ci.platforms = ["linux"])],
+    [
+      "the core gate without macOS",
+      (tf) => (tf.tasks["test:core"].platforms = ["linux"]),
+    ],
+    [
+      "the core gate for another Mac only",
+      (tf) => (tf.tasks["test:core"].platforms = ["darwin/amd64"]),
+    ],
+    ["status on ci", (tf) => (tf.tasks.ci.status = ["true"])],
+    [
+      "status on the core gate",
+      (tf) => (tf.tasks["test:core"].status = ["true"]),
+    ],
+    ["preconditions on ci", (tf) => (tf.tasks.ci.preconditions = ["false"])],
+    ["if on the core gate", (tf) => (tf.tasks["test:core"].if = "false")],
+    [
+      "ignore_error on the core gate",
+      (tf) => (tf.tasks["test:core"].ignore_error = true),
+    ],
+    [
+      "ignore_error on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].ignore_error = true),
+    ],
+    [
+      "if on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].if = "false"),
+    ],
+    [
+      "platforms on the reference",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].platforms = ["linux"]),
+    ],
+    [
+      "the Darwin selection instead",
+      (tf) => (tf.tasks.ci.cmds[reference(tf)].task = "test:core:native"),
+    ],
+    ["no core gate", (tf) => tf.tasks.ci.cmds.splice(reference(tf), 1)],
+    [
+      "a command that hides failure",
+      (tf) => (tf.tasks["test:core"].cmds[0] += " || true"),
+    ],
+    ["a Taskfile environment", (tf) => (tf.env = { GOFLAGS: "-run=NONE" })],
+  ])("refuses %s", (_name, mutate) => {
+    const tf = structuredClone(taskfile);
+    mutate(tf);
+    expect(() => assertUnstablePolicy(unstable, tf)).toThrow(/Taskfile|ci /u);
+    expect(() =>
+      assertDeliveryPolicy(policy, pr, release, setup, tf),
+    ).toThrow();
+  });
+
+  it.each([
+    ["a condition on the step", (_w, job) => (gateStep(job).if = "false")],
+    [
+      "continue-on-error on the step",
+      (_w, job) => (gateStep(job)["continue-on-error"] = true),
+    ],
+    ["a shell on the step", (_w, job) => (gateStep(job).shell = "bash {0}")],
+    [
+      "an environment on the step",
+      (_w, job) => (gateStep(job).env = { PATH: "/tmp" }),
+    ],
+    [
+      "an ignored result",
+      (_w, job) => {
+        const step = gateStep(job);
+        step.run = step.run.replace("task ci", "task ci\ntrue || task ci");
+      },
+    ],
+    [
+      "continue-on-error on the job",
+      (_w, job) => (job["continue-on-error"] = true),
+    ],
+    [
+      "another environment on the job",
+      (_w, job) => (job.env = { ...job.env, PATH: "/tmp" }),
+    ],
+    [
+      "workflow defaults",
+      (workflow) => (workflow.defaults = { run: { shell: "bash {0}" } }),
+    ],
+  ])("refuses %s", (_name, mutate) => {
+    const u = structuredClone(unstable),
+      r = structuredClone(release);
+    mutate(u, u.jobs.build);
+    mutate(r, r.jobs.build);
+    expect(() => assertUnstablePolicy(u)).toThrow(/full gate/u);
+    expect(() => assertDeliveryPolicy(policy, pr, r, setup)).toThrow(
+      /full gate/u,
+    );
+  });
+});
+
 // The reviewed command list of the single-job graph that this split replaced:
 // `checks`, `portable` (= `task ci:cloud` expanded through Taskfile.yml) and
 // `native`, each with the platform it runs on. The split may move a command
-// to another job but must neither drop, add nor re-platform one.
+// to another job but must neither drop, add nor re-platform one. One reviewed
+// change since: `native` runs `task test:core:native` in place of
+// `task test:core`, so packages without platform code are tested on Linux only.
 const ownerGuard = "/usr/bin/python3 -I ./scripts/assert-owner-untouched.py --";
 const workflowGuard =
   "/usr/bin/python3 -I scripts/assert-owner-untouched.py --";
@@ -305,7 +539,7 @@ const reviewedBeforeSplit = [
   // native (macos-26)
   ...[
     `${workflowGuard} node tooling/ci-native.mjs`,
-    `${ownerGuard} node tooling/check-core.mjs`, // task test:core
+    `${ownerGuard} node tooling/check-core-native.mjs {{.CLI_ARGS}}`, // task test:core:native
     `${ownerGuard} node tooling/build.mjs --check-witness-inputs`, // task test:witness-inputs
     `${ownerGuard} npm run test:e2e:chatgpt-startup-readiness`, // task test:e2e:chatgpt-startup-readiness
     `${ownerGuard} node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture`,
@@ -433,6 +667,36 @@ describe("parallel pull request graph", () => {
       "drop test:core from ci:cloud",
       (_p, tf) => {
         tf.tasks["ci:cloud"].cmds.pop();
+      },
+    ],
+    [
+      "run the full core gate in native again",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace("test:core:native\n", "test:core\n");
+      },
+    ],
+    [
+      "drop the Darwin core gate",
+      (p) => {
+        const step = p.jobs.native.steps.find((s) =>
+          s.run?.includes("ci-native"),
+        );
+        step.run = step.run.replace("task test:core:native\n", "");
+      },
+    ],
+    [
+      "narrow the full core gate to the Darwin selection",
+      (_p, tf) => {
+        tf.tasks["test:core"].cmds = tf.tasks["test:core:native"].cmds;
+      },
+    ],
+    [
+      "Darwin core gate on every platform",
+      (_p, tf) => {
+        delete tf.tasks["test:core:native"].platforms;
       },
     ],
     [

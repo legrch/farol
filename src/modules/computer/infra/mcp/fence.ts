@@ -4,14 +4,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 
+import { lockSupported, openLock } from "../../../../pkg/lock/open.ts";
+
 export const EXECUTION_FENCE_DIRECTORY = "execution-fence";
 const ADMISSION_LOCK = "admission.lock";
 const SHELL_MARKER = /^shell-[a-f0-9]{64}\.json$/u;
 const SHELL_HISTORY = /^unresolved-shell-[a-f0-9]{64}\.json$/u;
-// BSD open(2) locks. The inode is never removed: unlinking a held lock would
+// The admission lock's inode is never removed: unlinking a held lock would
 // allow another process to acquire a different inode at the same path.
-const SHARED_LOCK = 0x10;
-const EXCLUSIVE_LOCK = 0x20;
 
 const MAXIMUM_RECORD_BYTES = 4 * 1_024;
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
@@ -205,7 +205,7 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
   }
 
   private async lock(exclusive: boolean): Promise<fs.FileHandle | null> {
-    if (process.platform !== "darwin") {
+    if (!lockSupported()) {
       throw new Error("EXECUTION_FENCE_LOCK_UNSUPPORTED");
     }
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -221,14 +221,10 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       let handle: fs.FileHandle;
       try {
-        handle = await fs.open(
+        handle = await openLock(
           path.join(this.directory, ADMISSION_LOCK),
-          fsConstants.O_RDWR |
-            fsConstants.O_CREAT |
-            NO_FOLLOW |
-            CLOSE_ON_EXEC |
-            fsConstants.O_NONBLOCK |
-            (exclusive ? EXCLUSIVE_LOCK : SHARED_LOCK),
+          fsConstants.O_RDWR | fsConstants.O_CREAT,
+          exclusive ? "exclusive" : "shared",
           0o600,
         );
       } catch (error) {

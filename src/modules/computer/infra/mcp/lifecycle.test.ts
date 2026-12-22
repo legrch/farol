@@ -26,7 +26,7 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 
-describe.skipIf(process.platform !== "darwin")(
+describe.skipIf(!["darwin", "linux"].includes(process.platform))(
   "private Computer MCP lifetime",
   () => {
     it("rechecks a clean prior host stop without clearing its protective marker", async () => {

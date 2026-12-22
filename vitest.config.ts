@@ -1,6 +1,34 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+const lockSeam = fileURLToPath(
+  new URL("./src/pkg/lock/open.ts", import.meta.url),
+);
+const linuxLock = fileURLToPath(
+  new URL("./src/pkg/lock/linux.ts", import.meta.url),
+);
+
 export default defineConfig({
+  // macOS takes a kernel lock inside `open(2)`; Linux cannot. Tests on Linux
+  // resolve the seam to its Linux twin. tests/support/linuxlock.mjs does the
+  // same for the plain Node children tests start.
+  plugins:
+    process.platform === "linux"
+      ? [
+          {
+            name: "farol-linux-lock",
+            enforce: "pre" as const,
+            async resolveId(source, importer, options) {
+              if (!source.endsWith("open.ts")) return null;
+              const resolved = await this.resolve(source, importer, {
+                ...options,
+                skipSelf: true,
+              });
+              return resolved?.id === lockSeam ? linuxLock : null;
+            },
+          },
+        ]
+      : [],
   test: {
     environment: "node",
     // Suites under tests/ plus co-located `name.test.ts(x)` beside source
