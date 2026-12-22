@@ -499,14 +499,15 @@ function main(root: string, { core = true } = {}) {
     operationsStore: () => ({ record: () => undefined }),
   } as unknown as TaskAssemblyPorts;
   const tasks = assembleTasks(ports);
-  // Until no command is queued and everything a failed one causes has run.
+  // Until no command is queued and everything a failed one causes has run. A
+  // result of no ticket passes through the queue and changes nothing.
   const idle = async () => {
-    let sent;
+    let before;
     do {
-      sent = go.sent.filter((name) => name !== "read").length;
-      await tasks.taskOwner.saved();
+      before = go.sent.length;
+      await tasks.taskOwner.cancelled("idle probe", 0, "cancelled");
       await new Promise((resolve) => setImmediate(resolve));
-    } while (sent !== go.sent.filter((name) => name !== "read").length);
+    } while (go.sent.length > before + 1);
   };
   const run = async (command: Record<string, unknown>) => {
     world.log(`> ${String(command.kind)} ${String(command.taskId ?? "")}`);
@@ -901,13 +902,14 @@ describe("the order of effects of the task state", () => {
       lease acquire
       file commit FAILED live-tasks
       lease release
-      publish r32 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
       route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
       route end-admission Codex task 1
       file commit FAILED live-tasks
+      publish r32 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
       > context thread validated
+      file commit FAILED live-tasks
       file commit FAILED live-tasks
       < context failed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
@@ -917,6 +919,7 @@ describe("the order of effects of the task state", () => {
       file commit FAILED live-tasks
       > task.start-agent id1
       file commit agent-inputs/task.json
+      file commit FAILED live-tasks
       lease acquire
       file commit FAILED live-tasks
       lease release
@@ -924,18 +927,19 @@ describe("the order of effects of the task state", () => {
       < TASK_STATE_UNAVAILABLE r33
       = save works
       > task.close thread
-      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url
-      publish r35 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url Codex1:idle:context=active
+      file commit live-tasks r33 Renamed:completed:pinned:agent=failed:context=active:url
+      publish r36 Renamed:outcome_unknown:pinned:agent=failed:context=active
       route dispose Codex task 1
       select id1
-      publish r35 Renamed:outcome_unknown:pinned:agent=failed:context=active
-      < ok r35
+      publish r36 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      < ok r36
       > task.close thread
-      < TASK_NOT_FOUND r35
+      < TASK_NOT_FOUND r36
       > task.rename gone
-      < TASK_NOT_FOUND r35
+      < TASK_NOT_FOUND r36
       > task.pin gone
-      < TASK_NOT_FOUND r35"
+      < TASK_NOT_FOUND r36"
     `);
   });
 
@@ -1037,6 +1041,7 @@ describe("the order of effects of the task state", () => {
       < quit sealed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/late
       publish r9 Codex1:idle ChatGPT1:outcome_unknown
+      publish r9 Codex1:idle ChatGPT1:outcome_unknown
       > context thread active
       < context failed
       > task.rename id1
@@ -1055,25 +1060,26 @@ describe("the order of effects of the task state", () => {
       publish r10 Codex1:idle ChatGPT1:outcome_unknown
       < ok r10
       > task.cancel id1
+      file commit FAILED live-tasks
+      publish r11 Codex1:idle ChatGPT1:running
       route click ChatGPT task 1 epoch 0
       file commit FAILED live-tasks
-      < ok r10
+      publish r12 Codex1:idle ChatGPT1:outcome_unknown
+      < ok r12
       > task.create-chatgpt 
       lease acquire
       file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r10
+      < TASK_STATE_UNAVAILABLE r12
       > turn thread
       route admit Codex task 1 epoch 1
       lease acquire
       file commit FAILED live-tasks
       lease release
-      publish r11 Codex1:outcome_unknown ChatGPT1:outcome_unknown
       route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
-      route end-admission Codex task 1
-      publish r12 Codex1:idle ChatGPT1:outcome_unknown"
+      route end-admission Codex task 1"
     `);
   });
 
@@ -1206,6 +1212,7 @@ describe("the order of effects of the task state", () => {
       route end-admission Codex task 1
       file commit FAILED live-tasks
       publish r3 Codex1:outcome_unknown:inflight
+      file commit FAILED live-tasks
       < quit LIVE_TASK_SAVE_FAILED
       = restart
       publish r0 

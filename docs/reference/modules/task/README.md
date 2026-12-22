@@ -88,14 +88,18 @@ remote owner keeps no rule of its own:
   is answered `unavailable` and never sent.
 - What it shows is what Go last answered, published after the answer, never
   before.
-- A turn's start or end, a Cancel's result, or an observed window, activity or
-  conversation that was not stored shows its task as `outcome_unknown`. A stored
-  turn start or end, Cancel result, window or activity report ends that, a
-  stored conversation address only the doubt about the address, and closing the
-  task forgets it; no other answer does. A window report of a task Go still
-  holds as `running` ends no doubt about its lifecycle. This is for display only: it is not sent
-  to Go and makes no command legal. The revision it publishes is Go's plus one
-  for every such change.
+- A turn's end, a Cancel's result, or an observed window, activity or
+  conversation that certainly was not stored (refused with
+  `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
+  order and in the same queue, before the next command of that task, before an
+  update's read and before Quit's drain, until Go stores it or refuses it as no
+  longer of the task. A later window, activity or conversation report replaces
+  the owed one of its kind, so a task owes five reports at most. While it owes
+  any, a new report joins behind them and no turn of it begins.
+- A task that owes a report, or whose report or turn start was answered
+  unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
+  is for display only and makes no command legal. The revision it publishes is
+  Go's plus one for every such change. Closing the task forgets both.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
   where open is refused, there are no tasks and every command is
   `unavailable` with `TASK_STATE_UNAVAILABLE`.
@@ -113,7 +117,7 @@ an update, so that a build which cannot open the tasks can be replaced;
 Quit admits no further Route B turn, then waits, within one deadline, for each
 admitted turn to report its end and for the queued commands, sends
 `task.registry.drain` as the last one, and only then closes the core. A save that
-did not end, a lost answer and a task in doubt are recorded as unconfirmed,
+did not end, a lost answer and a report still owed are recorded as unconfirmed,
 `live-task-saves`. A Cancel names the page-turn epoch its ticket was taken for,
 and the route clicks nothing at another one. While the ticket is out, the route
 holds that turn's Send if it has not left yet: a ticket stops the turn unsent,

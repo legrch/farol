@@ -386,7 +386,8 @@ describe.each(points)("a change whose save is %s", (point) => {
     expect((await h.inputs.load("a")) === null).toBe(!unconfirmed(point));
   });
 
-  it("begin: the turn is not launched and the task shows an unknown outcome", async () => {
+  // A begin that stored nothing stops the turn and leaves nothing to say.
+  it("begin: the turn is not launched", async () => {
     const h = await started([task("a")]);
     const ref = h.owner.ref("a")!;
     h.fail(point);
@@ -394,7 +395,9 @@ describe.each(points)("a change whose save is %s", (point) => {
       code: code(point),
     });
     expect((await h.owner.launch(ref, 1)).status).not.toBe("done");
-    expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
+    expect(h.shown()).toEqual([
+      ["a", unconfirmed(point) ? "outcome_unknown" : "idle"],
+    ]);
     expect(await h.disk()).toEqual([["a", "idle"]]);
   });
 

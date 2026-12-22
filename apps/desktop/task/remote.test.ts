@@ -63,6 +63,7 @@ const notSaved = { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
 async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
   const state = {
     fail: null as Error | null,
+    failOnce: false,
     hold: null as Promise<void> | null,
   };
   const saves: unknown[] = [];
@@ -72,6 +73,10 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
     save: async (stored) => {
       await state.hold;
       if (state.fail) throw state.fail;
+      if (state.failOnce) {
+        state.failOnce = false;
+        throw new Error("DISK");
+      }
       saves.push(stored);
     },
     ports: {
@@ -169,7 +174,8 @@ describe("order and publication", () => {
   });
 });
 
-type Command = (h: Awaited<ReturnType<typeof build>>) => Promise<unknown>;
+type Built = Awaited<ReturnType<typeof build>>;
+type Command = (h: Built) => Promise<unknown>;
 
 // Whether the answer's loss leaves the task shown as unknown (decision 4).
 const commands: [string, boolean, Command][] = [
@@ -294,101 +300,204 @@ describe("a change that was not saved", () => {
   });
 });
 
-describe("which later answer ends a doubt", () => {
-  const conversation = "https://chatgpt.com/c/one";
-  const facts = {
-    lifecycle: (h: Awaited<ReturnType<typeof build>>) =>
-      h.owner.observe(h.ref, { activity: "running" }),
-    conversation: (h: Awaited<ReturnType<typeof build>>) =>
-      h.owner.observe(h.ref, { conversation }),
-  };
-  // A turn is launched, and each of `lost` is then not saved.
-  async function doubted(...lost: (keyof typeof facts)[]) {
+// A report Go provably did not store is owed to it: it is sent again, in order,
+// before anything else about its task, and the task is shown unknown until then.
+describe("a report that was not stored", () => {
+  const address = "https://chatgpt.com/c/b";
+  const settle = (h: Built) => h.owner.settle(h.ref, 1, "completed");
+  const activity = (h: Built) =>
+    h.owner.observe(h.ref, { activity: "running" });
+  const selected = (h: Built) => h.owner.observe(h.ref, { window: "opened" });
+  const conversation = (h: Built) =>
+    h.owner.observe(h.ref, { conversation: address });
+  const stored = (h: Built) => h.registry.get(h.ref.taskId)!.lifecycle;
+  async function turning() {
     const h = await build();
     value(await h.owner.begin(h.ref, 1));
     value(await h.owner.launch(h.ref, 1));
-    h.state.fail = new Error("DISK");
-    if (lost.includes("lifecycle")) await h.owner.settle(h.ref, 1, "completed");
-    if (lost.includes("conversation")) await facts.conversation(h);
-    h.state.fail = null;
-    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    h.go.sent.length = 0;
     return h;
   }
+  const disk = (h: Built, works: boolean) => {
+    h.state.fail = works ? null : new Error("DISK");
+  };
+
+  it("is still owed after a later report, and then stored", async () => {
+    const h = await build();
+    disk(h, false);
+    await expect(conversation(h)).resolves.toEqual(notSaved);
+    // An address alone shows its task as unknown, as before the switch.
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    await expect(activity(h)).resolves.toEqual(notSaved);
+    expect(h.go.conversationUrl(h.ref.taskId)).toBeNull();
+    disk(h, true);
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.conversationUrl(h.ref.taskId)).toBe(address);
+    expect(h.held()?.lifecycle).toBe("running");
+  });
+
+  it("sends an unstored unknown Cancel before the turn's end", async () => {
+    const h = await turning();
+    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    disk(h, false);
+    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    await expect(settle(h)).resolves.toEqual(notSaved);
+    disk(h, true);
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(stored(h)).toBe("outcome_unknown");
+  });
+
+  it("is not hidden by a window report of an idle task", async () => {
+    const h = await build();
+    disk(h, false);
+    await activity(h);
+    await expect(selected(h)).resolves.toEqual(notSaved);
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    disk(h, true);
+    value(await selected(h));
+    expect(h.held()?.lifecycle).toBe("running");
+  });
+
+  it("is sent when its task is selected, once the disk allows", async () => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    await selected(h);
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+    disk(h, true);
+    value(await selected(h));
+    expect(h.held()?.lifecycle).toBe("idle");
+    // Once refused, once more for the first selection; then it is stored, then
+    // the selection that waited behind it and the new one.
+    expect(h.go.sent).toEqual([
+      "settle",
+      "settle",
+      "settle",
+      "observe",
+      "observe",
+    ]);
+  });
 
   it.each<[string, Command]>([
     ["a Cancel ticket", (h) => h.owner.cancel(h.ref, 1)],
-    ["a rename", (h) => h.owner.edit(h.ref, { label: "Renamed" })],
     ["an Agent summary", (h) => h.owner.observe(h.ref, { agent: null })],
     ["a context summary", (h) => h.owner.observe(h.ref, { context: null })],
     ["a launch", (h) => h.owner.launch(h.ref, 1)],
-  ])("is not %s", async (_name, command) => {
-    const h = await doubted("lifecycle");
+  ])("is not paid by %s", async (_name, command) => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
     await expect(command(h)).resolves.toMatchObject({ status: "done" });
     expect(h.held()?.lifecycle).toBe("outcome_unknown");
     await expect(h.owner.saved()).resolves.toBe(false);
   });
 
-  it.each<[string, Command]>([
-    ["a begin", (h) => h.owner.begin(h.ref, 1)],
-    ["a settle", (h) => h.owner.settle(h.ref, 1, "completed")],
-    [
-      "a Cancel's result",
-      async (h) => {
-        const { ticket } = value(await h.owner.cancel(h.ref, 1));
-        return h.owner.cancelled(ticket, 1, "cancelled");
-      },
-    ],
-    ["an activity report", (h) => facts.lifecycle(h)],
-  ])(
-    "is %s, for the lifecycle and the conversation",
-    async (_name, command) => {
-      const h = await doubted("lifecycle", "conversation");
-      await expect(command(h)).resolves.toMatchObject({ status: "done" });
-      await expect(h.owner.saved()).resolves.toBe(true);
-    },
-  );
-
-  // A window report changes nothing about a running task, so it says nothing
-  // of a turn's end that was not stored.
-  it.each(["opened", "failed"] as const)(
-    "is not a window report (%s) of a task Go holds as running",
-    async (window) => {
-      const h = await doubted("lifecycle");
-      value(await h.owner.observe(h.ref, { window }));
-      expect(h.registry.get(h.ref.taskId)?.lifecycle).toBe("running");
-      expect(h.held()?.lifecycle).toBe("outcome_unknown");
-      await expect(h.owner.saved()).resolves.toBe(false);
-    },
-  );
-
-  it("is a window report of a task Go does not hold as running", async () => {
-    const h = await build();
-    h.state.fail = new Error("DISK");
-    await facts.lifecycle(h);
-    h.state.fail = null;
-    value(await h.owner.observe(h.ref, { window: "opened" }));
-    expect(h.held()?.lifecycle).toBe("idle");
-    await expect(h.owner.saved()).resolves.toBe(true);
+  it("holds the next turn back", async () => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    await expect(h.owner.begin(h.ref, 2)).resolves.toEqual(unavailable);
+    expect(h.go.sent).not.toContain("begin");
   });
 
-  it("is a conversation report only for the conversation", async () => {
-    const address = await doubted("conversation");
-    value(await facts.conversation(address));
-    expect(address.held()?.lifecycle).toBe("running");
+  it("is dropped where Go says it is no longer of the task", async () => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    disk(h, true);
+    // Another turn has taken the task behind the owner's back.
+    value(await h.go.begin(h.ref, 2));
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(stored(h)).toBe("running");
+  });
 
-    const both = await doubted("lifecycle", "conversation");
-    value(await facts.conversation(both));
-    expect(both.held()?.lifecycle).toBe("outcome_unknown");
-    await expect(both.owner.saved()).resolves.toBe(false);
+  it("is one of five at most: a page's later report replaces it", async () => {
+    const h = await turning();
+    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    disk(h, false);
+    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    await settle(h);
+    for (let round = 0; round < 3; round += 1) {
+      await activity(h);
+      await selected(h);
+      await conversation(h);
+    }
+    disk(h, true);
+    h.go.sent.length = 0;
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.sent).toEqual([
+      "cancelled",
+      "settle",
+      "observe",
+      "observe",
+      "observe",
+      "read",
+    ]);
+  });
+
+  it("drops a Cancel's result once its task has a newer ticket", async () => {
+    const h = await turning();
+    const { ticket } = value(await h.owner.cancel(h.ref, 1));
+    disk(h, false);
+    await h.owner.cancelled(ticket, 1, "outcome_unknown");
+    value(await h.owner.cancel(h.ref, 1));
+    disk(h, true);
+    h.go.sent.length = 0;
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.sent).toEqual(["read"]);
+  });
+
+  it("is never one whose answer was unknown", async () => {
+    const h = await turning();
+    h.go.loseNext({ keepClient: true });
+    await settle(h);
+    await h.owner.saved();
+    await h.owner.edit(h.ref, { pinned: true });
+    expect(h.go.sent.filter((name) => name === "settle")).toHaveLength(1);
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
+  });
+
+  it("is one that was never sent, the client being lost", async () => {
+    const h = await turning();
+    h.go.loseNext();
+    await h.owner.edit(h.ref, { pinned: true });
+    await expect(settle(h)).resolves.toEqual(unavailable);
+    expect(h.held()?.lifecycle).toBe("outcome_unknown");
   });
 
   it("ends with the task", async () => {
-    const h = await doubted("lifecycle", "conversation");
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    disk(h, true);
+    // The settle fails once more, and the close behind it is stored.
+    h.state.failOnce = true;
     value(await h.owner.close(h.ref));
+    h.go.sent.length = 0;
     await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.sent).toEqual(["read"]);
+  });
+
+  it("is stored by Quit where the disk recovers", async () => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    disk(h, true);
     await expect(
       h.owner.seal(Date.now() + 5_000, Promise.resolve()),
     ).resolves.toBeUndefined();
+    expect(h.go.sent).toEqual(["settle", "settle", "drain"]);
+    expect(stored(h)).toBe("idle");
+  });
+
+  it("fails a Quit whose disk does not recover", async () => {
+    const h = await turning();
+    disk(h, false);
+    await settle(h);
+    await expect(
+      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+    ).rejects.toThrow("LIVE_TASK_SAVE_FAILED");
+    expect(h.go.sent).toEqual(["settle", "settle", "drain"]);
   });
 });
 

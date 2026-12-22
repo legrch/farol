@@ -305,8 +305,8 @@ it.each(
     const lifecycle =
       origin === "running-activity" ? "running" : "outcome_unknown";
     expect(h.shown()).toBe(lifecycle);
-    // A failed save stores nothing: the task is only shown unknown, until the
-    // next answer about it.
+    // A failed save stores nothing: the task is shown unknown, and the report
+    // is stored ahead of the next command about it.
     if (origin === "persistence-failure") {
       expect(h.registry.get(taskId)?.lifecycle).toBe("idle");
       h.clearObservations();
@@ -315,7 +315,8 @@ it.each(
       await h.answered();
       await expectOriginal(h, outcome);
       expect(h.shown()).toBe("failed");
-      expect(h.persisted).toHaveLength(1);
+      // The owed address, then the failed window.
+      expect(h.persisted).toHaveLength(2);
       expect(surfaceStatuses(h)).toEqual([failedSurface]);
       expectPreservedStream(h);
       return;

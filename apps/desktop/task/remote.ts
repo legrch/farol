@@ -10,10 +10,11 @@ import type {
 } from "./owner";
 
 // The task owner over the Go registry, which holds the tasks, their rules and
-// their file. This file only orders the commands, publishes what Go answered and
-// classifies what did not end as done. Go serves requests concurrently, so one
-// command is sent at a time, in call order. Nothing is changed here ahead of an
-// answer and nothing is sent twice.
+// their file. This file only orders the commands, publishes what Go answered,
+// classifies what did not end as done and keeps the reports Go did not store.
+// Go serves requests concurrently, so one command is sent at a time, in call
+// order. Nothing is changed here ahead of an answer, and nothing that may have
+// been stored is sent twice.
 
 type Route = Readonly<{ dispose: () => void }>;
 
@@ -41,11 +42,11 @@ export type RemoteTaskOwner = TaskOwner &
     /** The stored tasks were read, so a task that is not held is gone. */
     loaded(): boolean;
     /**
-     * Every command sent before this one ended, and no task is in doubt; always
-     * so where open gave this run no tasks and was not unknown.
+     * Every command sent before this one ended and nothing is owed or unknown;
+     * always so where open gave this run no tasks and was not unknown.
      */
     saved(): Promise<boolean>;
-    /** Quit: waits for `writers` and the queue, drains, takes no more. */
+    /** Quit: waits for `writers`, repays, drains, takes no more. */
     seal(deadlineAt: number, writers: Promise<void>): Promise<void>;
   }>;
 
@@ -54,17 +55,35 @@ const UNAVAILABLE = {
   code: "TASK_STATE_UNAVAILABLE",
 } as const;
 
-// What can be in doubt about a task, each ended by its own later reports.
-type Doubt = "lifecycle" | "conversation";
+// What a turn, a Cancel or a page reports. One Go provably did not store is
+// owed to it, and is sent again before anything else about its task.
+type Report = "settle" | "cancelled" | "activity" | "window" | "conversation";
+// Of these only the last one says anything; turns and Cancels keep their order.
+const latestOnly: readonly Report[] = ["activity", "window", "conversation"];
 
-// What a command reports about which task, and whether it takes the task away.
+type Owed = Readonly<{
+  report: Report;
+  // Reported after Quit had taken the last command.
+  late: boolean;
+  send: (go: TaskOwner) => Promise<RegistryAnswer<unknown>>;
+}>;
+
+// What a command reports about which task, or the turn it begins there.
 type About = Readonly<{
   taskId?: string | undefined;
-  reports?: Doubt;
-  // A window report: Go changes nothing by one while the task runs.
-  window?: boolean;
-  closes?: boolean;
+  report?: Report;
+  begins?: boolean;
 }>;
+
+type NotSent = Extract<
+  RegistryAnswer<never>,
+  { status: "refused" | "unavailable" }
+>;
+
+// The answers that certainly stored nothing and may be asked for again.
+const notStored = (answer: RegistryAnswer<unknown>): answer is NotSent =>
+  answer.status === "unavailable" ||
+  (answer.status === "refused" && answer.code === "TASK_STATE_UNAVAILABLE");
 
 const classified = <T>(answer: RegistryAnswer<T>): RegistryAnswer<T> =>
   answer.status === "unavailable"
@@ -86,14 +105,12 @@ export function createRemoteTaskOwner(
   let gaveUp = false;
   // An answer was unknown: what the file holds is not known to this run.
   let unconfirmed = false;
-  // Tasks whose last reported fact may not be stored; true for one reported
-  // after Quit had taken the last command.
-  const doubts: Readonly<Record<Doubt, Map<string, boolean>>> = {
-    lifecycle: new Map(),
-    conversation: new Map(),
-  };
+  // The reports each task owes, and the tasks of which one, or a turn's begin,
+  // was answered unknown: that is never sent again.
+  const owed = new Map<string, readonly Owed[]>();
+  const lost = new Set<string>();
   const doubted = (taskId: string): boolean =>
-    doubts.lifecycle.has(taskId) || doubts.conversation.has(taskId);
+    owed.has(taskId) || lost.has(taskId);
   // The renderer takes a changed state only under a higher revision, so every
   // change of what is shown as doubted adds one to Go's.
   let shownSteps = 0;
@@ -131,36 +148,35 @@ export function createRemoteTaskOwner(
     return result;
   }
 
-  // A lifecycle report that is stored ends both doubts of its task, a stored
-  // address only its own; no other answer about the task says either. A window
-  // report of a task Go still holds as running says nothing of its lifecycle.
-  function note<T>(
-    answer: RegistryAnswer<T>,
-    about: About,
-    late: boolean,
-  ): void {
-    if (answer.status === "unknown") unconfirmed = true;
-    const { taskId, reports, closes } = about;
-    if (taskId === undefined) return;
+  const shown = (taskId: string): boolean =>
+    held()?.tasks.some((task) => task.taskId === taskId) === true;
+
+  // A change of what is owed, counted where it changes what is shown.
+  function mark(taskId: string, change: () => void): void {
     const was = doubted(taskId);
-    if (answer.status === "done") {
-      const running =
-        about.window &&
-        held()?.tasks.find((task) => task.taskId === taskId)?.lifecycle ===
-          "running";
-      if (closes || (reports === "lifecycle" && !running)) {
-        doubts.lifecycle.delete(taskId);
-      }
-      if (closes || reports) doubts.conversation.delete(taskId);
-    } else if (
-      reports &&
-      (answer.status !== "refused" || answer.code === "TASK_STATE_UNAVAILABLE")
-    ) {
-      // Only a task that is shown can be in doubt.
-      if (!held()?.tasks.some((task) => task.taskId === taskId)) return;
-      if (!doubts[reports].has(taskId)) doubts[reports].set(taskId, late);
-    }
+    change();
     if (was !== doubted(taskId)) shownSteps += 1;
+  }
+
+  function keep(taskId: string, list: readonly Owed[]): void {
+    mark(taskId, () => {
+      if (list.length > 0) owed.set(taskId, list);
+      else owed.delete(taskId);
+    });
+  }
+
+  // Only a task that is shown can owe anything.
+  function owe(taskId: string, item: Owed): void {
+    if (!shown(taskId)) return;
+    const list = owed.get(taskId) ?? [];
+    const earlier = latestOnly.includes(item.report)
+      ? list.find((other) => other.report === item.report)
+      : undefined;
+    keep(taskId, [
+      ...list.filter((other) => other !== earlier),
+      // A late report takes nothing from what Quit still has to answer for.
+      { ...item, late: item.late && (earlier?.late ?? true) },
+    ]);
   }
 
   async function ask<T>(
@@ -185,6 +201,40 @@ export function createRemoteTaskOwner(
     return result;
   }
 
+  // One request, unless there is nowhere or no longer any leave to send it.
+  async function sendNow<T>(
+    send: (go: TaskOwner) => Promise<RegistryAnswer<T>>,
+    late = false,
+  ): Promise<RegistryAnswer<T>> {
+    const go = ports.registry();
+    return late || gaveUp || !go || held() === null
+      ? UNAVAILABLE
+      : ask(() => send(go));
+  }
+
+  // Sends what a task owes, in order; the answer that stopped it, if one did.
+  async function repay(taskId: string): Promise<NotSent | null> {
+    for (;;) {
+      const item = owed.get(taskId)?.[0];
+      if (!item) return null;
+      const answer = await sendNow(item.send);
+      if (notStored(answer)) return answer;
+      // Stored, or refused as no longer of the task, or unknown.
+      if (answer.status === "unknown") {
+        unconfirmed = true;
+        mark(taskId, () => lost.add(taskId));
+      }
+      keep(taskId, owed.get(taskId)?.filter((other) => other !== item) ?? []);
+    }
+  }
+
+  const repayAll = () =>
+    enqueue(() =>
+      published(async () => {
+        for (const taskId of [...owed.keys()]) await repay(taskId);
+      }),
+    );
+
   function command<T>(
     send: (go: TaskOwner) => Promise<RegistryAnswer<T>>,
     about: About = {},
@@ -193,12 +243,24 @@ export function createRemoteTaskOwner(
     const late = sealed;
     const run = () =>
       published(async () => {
-        const go = ports.registry();
-        const answer =
-          late || gaveUp || !go || held() === null
-            ? UNAVAILABLE
-            : await ask(() => send(go));
-        note(answer, about, late);
+        const { taskId, report, begins } = about;
+        const behind =
+          taskId === undefined || late ? null : await repay(taskId);
+        // Behind what is owed a report waits its turn, and no turn begins.
+        const answer: RegistryAnswer<T> =
+          behind && report
+            ? behind
+            : behind && begins
+              ? UNAVAILABLE
+              : await sendNow(send, late);
+        if (answer.status === "unknown") unconfirmed = true;
+        if (taskId !== undefined) {
+          if (answer.status === "unknown" && (report || begins)) {
+            mark(taskId, () => lost.add(taskId));
+          } else if (report && notStored(answer)) {
+            owe(taskId, { report, late, send });
+          }
+        }
         await after?.(answer);
         return answer;
       });
@@ -251,7 +313,7 @@ export function createRemoteTaskOwner(
           if (!go || sealed) return UNAVAILABLE;
           const answer = await ask(() => go.open());
           reached ||= answer.status === "unknown";
-          note(answer, {}, false);
+          if (answer.status === "unknown") unconfirmed = true;
           if (answer.status !== "done") return answer;
           try {
             restore(go, answer.value);
@@ -273,22 +335,28 @@ export function createRemoteTaskOwner(
     begin: (task: TaskRef, epoch) =>
       command((go) => go.begin(task, epoch), {
         taskId: task.taskId,
-        reports: "lifecycle",
+        begins: true,
       }),
-    launch: (task, epoch) => command((go) => go.launch(task, epoch)),
+    launch: (task, epoch) =>
+      command((go) => go.launch(task, epoch), { taskId: task.taskId }),
     settle: (task, epoch, result) =>
       command((go) => go.settle(task, epoch, result), {
         taskId: task.taskId,
-        reports: "lifecycle",
+        report: "settle",
       }),
     cancel: (task, epoch) =>
       command(
         (go) => go.cancel(task, epoch),
-        {},
+        { taskId: task.taskId },
         async (answer) => {
-          if (answer.status === "done") {
-            tickets.set(task.taskId, answer.value.ticket);
-          }
+          if (answer.status !== "done") return;
+          tickets.set(task.taskId, answer.value.ticket);
+          // Go takes an older ticket's result no longer.
+          const list = owed.get(task.taskId) ?? [];
+          keep(
+            task.taskId,
+            list.filter((item) => item.report !== "cancelled"),
+          );
         },
       ),
     cancelled: (ticket, epoch, result) => {
@@ -296,7 +364,7 @@ export function createRemoteTaskOwner(
       const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
       return command(
         (go) => go.cancelled(ticket, epoch, result),
-        { taskId, reports: "lifecycle" },
+        { taskId, report: "cancelled" },
         async () => {
           if (taskId !== undefined && tickets.get(taskId) === ticket) {
             tickets.delete(taskId);
@@ -307,15 +375,16 @@ export function createRemoteTaskOwner(
     observe: (task, fact: TaskFact) =>
       command(
         (go) => go.observe(task, fact),
-        "window" in fact || "activity" in fact
-          ? {
-              taskId: task.taskId,
-              reports: "lifecycle",
-              window: "window" in fact,
-            }
-          : "conversation" in fact
-            ? { taskId: task.taskId, reports: "conversation" }
-            : {},
+        {
+          taskId: task.taskId,
+          ...("activity" in fact
+            ? { report: "activity" }
+            : "window" in fact
+              ? { report: "window" }
+              : "conversation" in fact
+                ? { report: "conversation" }
+                : {}),
+        },
         // Only a proven refusal: an unknown or unsent start keeps what was
         // saved for it.
         async (answer) => {
@@ -326,13 +395,19 @@ export function createRemoteTaskOwner(
           }
         },
       ),
-    edit: (task, change: TaskEdit) => command((go) => go.edit(task, change)),
+    edit: (task, change: TaskEdit) =>
+      command((go) => go.edit(task, change), { taskId: task.taskId }),
     close: (task) =>
       command(
         (go) => go.close(task),
-        { taskId: task.taskId, closes: true },
+        { taskId: task.taskId },
         async (answer) => {
-          if (answer.status === "done") tickets.delete(task.taskId);
+          if (answer.status !== "done") return;
+          tickets.delete(task.taskId);
+          mark(task.taskId, () => {
+            owed.delete(task.taskId);
+            lost.delete(task.taskId);
+          });
         },
       ),
     drain: () => command((go) => go.drain()),
@@ -345,18 +420,21 @@ export function createRemoteTaskOwner(
       // was answered has ended its write, so nothing of it is being saved. Holding an update here would keep a build that
       // cannot open them from being replaced.
       if (!reached) return true;
+      await repayAll();
       // Go answers a read after the change it was running.
       return (
         (await command((go) => go.read())).status === "done" &&
-        doubts.lifecycle.size + doubts.conversation.size === 0
+        owed.size + lost.size === 0
       );
     },
     seal: async (deadlineAt, writers) => {
       const ended = async (): Promise<void> => {
         await writers;
         let last: Promise<unknown>;
-        do await (last = tail);
-        while (last !== tail);
+        do {
+          void repayAll();
+          await (last = tail);
+        } while (last !== tail);
         // In the tick the queue was seen idle: the drain is the last command.
         sealed = true;
         const go = ports.registry();
@@ -380,8 +458,7 @@ export function createRemoteTaskOwner(
         gaveUp = true;
       }
       if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
-      const { lifecycle, conversation } = doubts;
-      if ([...lifecycle.values(), ...conversation.values()].includes(false)) {
+      if ([...owed.values()].flat().some((item) => !item.late)) {
         throw new Error("LIVE_TASK_SAVE_FAILED");
       }
     },
