@@ -393,17 +393,17 @@ export function createRemoteTaskOwner(
       }),
     cancel: (task, epoch) =>
       command(
-        (go) => go.cancel(task, epoch),
+        // A new ticket would make Go refuse the result still owed for the
+        // older one, so none is asked for while one is owed.
+        async (go) =>
+          owed.get(task.taskId)?.some((item) => item.report === "cancelled")
+            ? UNAVAILABLE
+            : go.cancel(task, epoch),
         { taskId: task.taskId },
         async (answer) => {
-          if (answer.status !== "done") return;
-          tickets.set(task.taskId, answer.value.ticket);
-          // Go takes an older ticket's result no longer.
-          const list = owed.get(task.taskId) ?? [];
-          keep(
-            task.taskId,
-            list.filter((item) => item.report !== "cancelled"),
-          );
+          if (answer.status === "done") {
+            tickets.set(task.taskId, answer.value.ticket);
+          }
         },
       ),
     cancelled: (ticket, epoch, result) => {

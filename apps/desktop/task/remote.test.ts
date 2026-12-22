@@ -556,16 +556,21 @@ describe("a report that was not stored", () => {
     ]);
   });
 
-  it("drops a Cancel's result once its task has a newer ticket", async () => {
+  // A newer ticket would make Go refuse the owed result, and the turn's end
+  // behind it would then end the task as idle.
+  it("lets no Cancel pass an owed Cancel's result", async () => {
     const h = await turning();
     const { ticket } = value(await h.owner.cancel(h.ref, 1));
     disk(h, false);
     await h.owner.cancelled(ticket, 1, "outcome_unknown");
-    value(await h.owner.cancel(h.ref, 1));
-    disk(h, true);
+    await settle(h);
     h.go.sent.length = 0;
-    await expect(h.owner.saved()).resolves.toBe(true);
-    expect(h.go.sent).toEqual(["read"]);
+    await expect(h.owner.cancel(h.ref, 1)).resolves.toEqual(unavailable);
+    expect(h.go.sent).toEqual(["cancelled"]);
+    await expect(recovered(h)).resolves.toEqual(["cancelled", "settle"]);
+    expect(stored(h)).toBe("outcome_unknown");
+    value(await activity(h));
+    value(await h.owner.cancel(h.ref, 1));
   });
 
   it("is never one whose answer was unknown", async () => {

@@ -98,7 +98,8 @@ remote owner keeps no rule of its own:
   turn end or Cancel result: `running`, `outcome_unknown` and a failed window
   every one of its kind, an idle or opened one only one like it. So a task owes
   few reports. While it owes any, a new report joins behind them and no turn of
-  it begins.
+  it begins. While a Cancel's result is owed, no other Cancel of the task is
+  asked for: it is answered `TASK_STATE_UNAVAILABLE` and nothing is clicked.
 - A task that owes a report, or whose report or turn start was answered
   unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
   is for display only and makes no command legal. The revision it publishes is
