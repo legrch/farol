@@ -1,0 +1,337 @@
+import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
+import { withinQuitDeadline } from "../quit/drain";
+import type {
+  RegistryAnswer,
+  TaskAdmission,
+  TaskEdit,
+  TaskFact,
+  TaskOwner,
+  TaskRef,
+} from "./owner";
+
+// The task owner over the Go registry, which holds the tasks, their rules and
+// their file. This file only orders the commands, publishes what Go answered and
+// classifies what did not end as done. Go serves requests concurrently, so one
+// command is sent at a time, in call order. Nothing is changed here ahead of an
+// answer and nothing is sent twice.
+
+type Route = Readonly<{ dispose: () => void }>;
+
+export type RemoteTaskOwnerPorts = Readonly<{
+  // The Go registry's client; null while there is no Go core.
+  registry: () => TaskOwner | null;
+  // The routes of the tasks found at open, and the first of them as selected.
+  createLiveChatGptRoute: (
+    taskId: string,
+    label: string,
+    initialUrl?: string,
+  ) => Route;
+  liveTaskRoutes: Map<string, Route>;
+  chatGptHomeUrl: () => string;
+  setSelectedTaskId: (value: string) => void;
+  publishTasksState: () => void;
+  // Go refused a native Agent's start: what the caller saved for it goes.
+  agentStartRolledBack: (taskId: string) => Promise<void>;
+}>;
+
+export type RemoteTaskOwner = TaskOwner &
+  Readonly<{
+    /** The tasks were opened: a change can be asked for. */
+    writable(): boolean;
+    /** The stored tasks were read, so a task that is not held is gone. */
+    loaded(): boolean;
+    /** Every command sent before this one ended, and no task is in doubt. */
+    saved(): Promise<boolean>;
+    /** Quit: waits for `writers` and the queue, drains, takes no more. */
+    seal(deadlineAt: number, writers: Promise<void>): Promise<void>;
+  }>;
+
+const UNAVAILABLE = {
+  status: "unavailable",
+  code: "TASK_STATE_UNAVAILABLE",
+} as const;
+
+// What a command is about, and whether an answer that is not done leaves its
+// task in doubt.
+type About = Readonly<{ taskId?: string | undefined; doubtful?: boolean }>;
+
+const classified = <T>(answer: RegistryAnswer<T>): RegistryAnswer<T> =>
+  answer.status === "unavailable"
+    ? UNAVAILABLE
+    : answer.status === "unknown"
+      ? { ...answer, code: "TASK_STATE_UNCONFIRMED" }
+      : answer;
+
+export function createRemoteTaskOwner(
+  ports: RemoteTaskOwnerPorts,
+): RemoteTaskOwner {
+  // Open did not give this run the tasks.
+  let closedOff = false;
+  let restored = false;
+  // Quit: no command is taken, and then none that still waits is sent.
+  let sealed = false;
+  let gaveUp = false;
+  // An answer was unknown: what the file holds is not known to this run.
+  let unconfirmed = false;
+  // Tasks whose last reported fact may not be stored; true for one reported
+  // after Quit had taken the last command.
+  const doubted = new Map<string, boolean>();
+  // The renderer takes a changed state only under a higher revision, so every
+  // change of what is shown as doubted adds one to Go's.
+  let shownSteps = 0;
+  // The task of each Cancel ticket, to know what its result is about.
+  const tickets = new Map<string, string>();
+  let tail: Promise<unknown> = Promise.resolve();
+
+  const held = (): ProductTasksState | null =>
+    closedOff ? null : (ports.registry()?.state ?? null);
+
+  // What Go last answered, with the doubted tasks shown as unknown. It is for
+  // display only: nothing of it is sent back.
+  function view(): ProductTasksState | null {
+    const state = held();
+    if (!state) return null;
+    return {
+      revision: state.revision + shownSteps,
+      tasks: state.tasks.map((task) =>
+        doubted.has(task.taskId)
+          ? { ...task, lifecycle: "outcome_unknown" }
+          : task,
+      ),
+    };
+  }
+
+  async function published<T>(work: () => Promise<T>): Promise<T> {
+    const before = JSON.stringify(view());
+    const result = await work();
+    if (before !== JSON.stringify(view())) {
+      try {
+        ports.publishTasksState();
+      } catch {
+        // A window that cannot be told does not change the answer.
+      }
+    }
+    return result;
+  }
+
+  function note<T>(
+    answer: RegistryAnswer<T>,
+    about: About,
+    late: boolean,
+  ): void {
+    if (answer.status === "unknown") unconfirmed = true;
+    const { taskId, doubtful } = about;
+    if (taskId === undefined) return;
+    if (answer.status === "done") {
+      if (doubted.delete(taskId)) shownSteps += 1;
+    } else if (
+      doubtful &&
+      (answer.status !== "refused" || answer.code === "TASK_STATE_UNAVAILABLE")
+    ) {
+      // Only a task that is shown can be in doubt.
+      if (!held()?.tasks.some((task) => task.taskId === taskId)) return;
+      if (doubted.has(taskId)) return;
+      doubted.set(taskId, late);
+      shownSteps += 1;
+    }
+  }
+
+  async function ask<T>(
+    send: () => Promise<RegistryAnswer<T>>,
+  ): Promise<RegistryAnswer<T>> {
+    try {
+      return classified(await send());
+    } catch {
+      // The client classifies its own failures; anything else may have been
+      // sent.
+      return {
+        status: "unknown",
+        code: "TASK_STATE_UNCONFIRMED",
+        seen: null,
+      };
+    }
+  }
+
+  function enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const result = tail.then(work);
+    tail = result.catch(() => undefined);
+    return result;
+  }
+
+  function command<T>(
+    send: (go: TaskOwner) => Promise<RegistryAnswer<T>>,
+    about: About = {},
+    after?: (answer: RegistryAnswer<T>) => Promise<void>,
+  ): Promise<RegistryAnswer<T>> {
+    const late = sealed;
+    const run = () =>
+      published(async () => {
+        const go = ports.registry();
+        const answer =
+          late || gaveUp || !go || held() === null
+            ? UNAVAILABLE
+            : await ask(() => send(go));
+        note(answer, about, late);
+        await after?.(answer);
+        return answer;
+      });
+    // A late command waits for nothing: it is never sent.
+    return late ? run() : enqueue(run);
+  }
+
+  // The routes of every task, or none.
+  function restore(go: TaskOwner, state: ProductTasksState): void {
+    const staged = new Map<string, Route>();
+    try {
+      for (const { taskId, label } of state.tasks) {
+        staged.set(
+          taskId,
+          ports.createLiveChatGptRoute(
+            taskId,
+            label,
+            go.conversationUrl(taskId) ?? ports.chatGptHomeUrl(),
+          ),
+        );
+      }
+    } catch (error) {
+      for (const route of staged.values()) route.dispose();
+      throw error;
+    }
+    for (const [taskId, route] of staged) {
+      ports.liveTaskRoutes.set(taskId, route);
+    }
+    // A file that was never written has revision 0 and no task.
+    restored = state.revision > 0 || state.tasks.length > 0;
+    if (restored) ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
+  }
+
+  return {
+    get state() {
+      return view();
+    },
+    ref: (taskId) =>
+      held() === null ? null : (ports.registry()?.ref(taskId) ?? null),
+    conversationUrl: (taskId) =>
+      held() === null
+        ? null
+        : (ports.registry()?.conversationUrl(taskId) ?? null),
+    open: () =>
+      enqueue(() =>
+        published<RegistryAnswer<ProductTasksState>>(async () => {
+          const go = ports.registry();
+          // Nothing of the tasks is shown before their routes exist.
+          closedOff = true;
+          if (!go || sealed) return UNAVAILABLE;
+          const answer = await ask(() => go.open());
+          note(answer, {}, false);
+          if (answer.status !== "done") return answer;
+          try {
+            restore(go, answer.value);
+          } catch {
+            return UNAVAILABLE;
+          }
+          closedOff = false;
+          return answer;
+        }),
+      ),
+    // For display: it does not wait for the commands.
+    read: () =>
+      published(async () => {
+        const go = ports.registry();
+        return !go || held() === null ? UNAVAILABLE : ask(() => go.read());
+      }),
+    admit: (request: TaskAdmission) =>
+      command((go) => go.admit(request), {
+        taskId: request.origin === "thread" ? request.threadId : undefined,
+      }),
+    begin: (task: TaskRef, epoch) =>
+      command((go) => go.begin(task, epoch), {
+        taskId: task.taskId,
+        doubtful: true,
+      }),
+    launch: (task, epoch) =>
+      command((go) => go.launch(task, epoch), { taskId: task.taskId }),
+    settle: (task, epoch, result) =>
+      command((go) => go.settle(task, epoch, result), {
+        taskId: task.taskId,
+        doubtful: true,
+      }),
+    cancel: (task, epoch) =>
+      command(
+        (go) => go.cancel(task, epoch),
+        { taskId: task.taskId },
+        async (answer) => {
+          if (answer.status === "done") {
+            tickets.set(answer.value.ticket, task.taskId);
+          }
+        },
+      ),
+    cancelled: (ticket, epoch, result) =>
+      command((go) => go.cancelled(ticket, epoch, result), {
+        // Known once the ticket was answered, which the caller waited for.
+        taskId: tickets.get(ticket),
+        doubtful: true,
+      }),
+    observe: (task, fact: TaskFact) =>
+      command(
+        (go) => go.observe(task, fact),
+        {
+          taskId: task.taskId,
+          doubtful:
+            "window" in fact || "activity" in fact || "conversation" in fact,
+        },
+        // Only a proven refusal: an unknown or unsent start keeps what was
+        // saved for it.
+        async (answer) => {
+          if ("agentStart" in fact && answer.status === "refused") {
+            await ports
+              .agentStartRolledBack(task.taskId)
+              .catch(() => undefined);
+          }
+        },
+      ),
+    edit: (task, change: TaskEdit) =>
+      command((go) => go.edit(task, change), { taskId: task.taskId }),
+    close: (task) => command((go) => go.close(task), { taskId: task.taskId }),
+    drain: () => command((go) => go.drain()),
+    writable: () => held() !== null,
+    loaded: () => held() !== null && restored,
+    // Go answers a read after the change it was running.
+    saved: async () =>
+      (await command((go) => go.read())).status === "done" &&
+      doubted.size === 0,
+    seal: async (deadlineAt, writers) => {
+      const ended = async (): Promise<void> => {
+        await writers;
+        let last: Promise<unknown>;
+        do await (last = tail);
+        while (last !== tail);
+        // In the tick the queue was seen idle: the drain is the last command.
+        sealed = true;
+        const go = ports.registry();
+        if (gaveUp || !go || held() === null) return;
+        const drained = await ask(() => go.drain());
+        if (drained.status === "done") return;
+        throw new Error(
+          drained.status === "refused"
+            ? "LIVE_TASK_SAVE_FAILED"
+            : "LIVE_TASK_SAVE_UNCONFIRMED",
+        );
+      };
+      try {
+        await withinQuitDeadline(
+          ended(),
+          deadlineAt,
+          "LIVE_TASK_SAVE_UNCONFIRMED",
+        );
+      } finally {
+        sealed = true;
+        gaveUp = true;
+      }
+      if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
+      if ([...doubted.values()].includes(false)) {
+        throw new Error("LIVE_TASK_SAVE_FAILED");
+      }
+    },
+  };
+}
