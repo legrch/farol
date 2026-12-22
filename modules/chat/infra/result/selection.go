@@ -80,7 +80,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 				return false, Refused
 			}
 			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
-			page, err := NewArchive(selected).observeArchive(ctx, store.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary store.ArchiveSummary) error {
+			page, err := NewArchive(selected, ArchiveOptions{}).observeArchive(ctx, store.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary store.ArchiveSummary) error {
 				original := summary.Key
 				summary.Key = retiredKey(name, original)
 				return visit(retiredSelection{name: name, original: original, root: selected, summary: summary})
@@ -111,7 +111,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 }
 
 func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selection retiredSelection) (*store.ArchivedReply, error) {
-	reply, err := NewArchive(selection.root).ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
+	reply, err := NewArchive(selection.root, ArchiveOptions{}).ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
 	if err != nil {
 		return nil, err
 	}

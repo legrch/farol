@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -32,7 +34,7 @@ func archiveFixture(t *testing.T) (Root, *Archive, store.RetainRequest, *store.R
 	if err := n.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return root, NewArchive(root), q, receipt
+	return root, NewArchive(root, ArchiveOptions{}), q, receipt
 }
 func archiveSyntheticRecord(t *testing.T, root Root, q store.RetainRequest) string {
 	t.Helper()
@@ -155,7 +157,9 @@ func TestArchiveNativeConstructorAndBusyReadsNeverOpenAnotherOwner(t *testing.T)
 	}
 }
 func TestArchiveNativePagesBeyondMutableStorageCapacityWithBoundedMemory(t *testing.T) {
-	root, a, q, _ := archiveFixture(t)
+	root, _, q, _ := archiveFixture(t)
+	// This pins the paging, not the time one page takes on a loaded host.
+	a := NewArchive(root, ArchiveOptions{Limit: 5 * time.Minute})
 	keys := []string{resultKey(q)}
 	for i := 0; i < MaxResults+9; i++ {
 		row := q
@@ -282,7 +286,7 @@ func TestArchiveNativeRefusesCrossedChangedAndUnsafeRecordsWithoutWrites(t *test
 }
 func TestArchiveNativeMissingNamespaceAndRelocationAreNotEmptyRecovery(t *testing.T) {
 	root := nativeResultRoot(t)
-	a := NewArchive(root)
+	a := NewArchive(root, ArchiveOptions{})
 	before := archiveSnapshot(t, root)
 	if page, err := a.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}); page != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("missing namespace must be unavailable, never empty", err)
@@ -305,6 +309,31 @@ func TestArchiveNativeMissingNamespaceAndRelocationAreNotEmptyRecovery(t *testin
 	})
 	if err := disk.verify(context.Background()); err == nil {
 		t.Fatal("relocated root qualified")
+	}
+}
+
+// The bubble's clock makes the five seconds exact: a list that is still working
+// when they pass answers unavailable, never a partial page.
+func TestArchiveListEndsAtTheProductLimit(t *testing.T) {
+	root, _, _, _ := archiveFixture(t)
+	for name, c := range map[string]struct {
+		spent time.Duration
+		want  error
+	}{
+		"within": {5*time.Second - time.Nanosecond, nil},
+		"past":   {5*time.Second + time.Nanosecond, Unavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				page, err := NewArchive(root, ArchiveOptions{}).observeArchive(context.Background(), store.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}, func(store.ArchiveSummary) error {
+					time.Sleep(c.spent)
+					return nil
+				})
+				if !errors.Is(err, c.want) || (page == nil) != (c.want != nil) {
+					t.Fatal("limit", page, err)
+				}
+			})
+		})
 	}
 }
 
