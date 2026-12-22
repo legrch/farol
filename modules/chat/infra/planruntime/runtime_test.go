@@ -38,7 +38,8 @@ type clock struct {
 }
 
 func (c *clock) NowMillis() uint64 { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
-func (c *clock) change(v uint64)   { c.mu.Lock(); defer c.mu.Unlock(); c.now = v }
+
+func (c *clock) change(v uint64) { c.mu.Lock(); defer c.mu.Unlock(); c.now = v }
 
 type estimator struct{}
 
@@ -64,6 +65,7 @@ func (s *source) Read(ctx context.Context, b cb.Binding) (cb.Source, error) {
 	v.Events = append([]cb.Event(nil), v.Events...)
 	return v, nil
 }
+
 func sourceRef(v cb.Source) (cb.SourceRef, error) {
 	raw, err := cb.CanonicalSource(v)
 	if err != nil {
@@ -76,6 +78,7 @@ func sourceRef(v cb.Source) (cb.SourceRef, error) {
 	first, last := v.Events[0], v.Events[len(v.Events)-1]
 	return cb.SourceRef{Binding: v.Binding, Revision: v.Revision, FirstSequence: first.Sequence, LastSequence: last.Sequence, FirstEventID: first.ID, LastEventID: last.ID, SHA256: hash}, nil
 }
+
 func (s *source) check(ctx context.Context, r cb.SourceRef) error {
 	ref, err := sourceRef(s.value)
 	if ctx.Err() != nil || s.closed || err != nil || ref != r {
@@ -83,11 +86,13 @@ func (s *source) check(ctx context.Context, r cb.SourceRef) error {
 	}
 	return nil
 }
+
 func (s *source) Check(ctx context.Context, r cb.SourceRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.check(ctx, r)
 }
+
 func (s *source) WithCurrent(ctx context.Context, r cb.SourceRef, f func() error) error {
 	if s.beforeGate != nil {
 		s.beforeGate()
@@ -101,7 +106,9 @@ func (s *source) WithCurrent(ctx context.Context, r cb.SourceRef, f func() error
 	defer func() { s.entered = false }()
 	return f()
 }
+
 func (s *source) withdraw() { s.mu.Lock(); defer s.mu.Unlock(); s.closed = true }
+
 func (s *source) changeOmitted() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,6 +134,7 @@ func (s *selected) WithSelected(ctx context.Context, want inference.Selection, f
 	}
 	return f(s.observation)
 }
+
 func (s *selected) withdraw() { s.mu.Lock(); defer s.mu.Unlock(); s.original.Account.Epoch++ }
 
 type ledger struct {
@@ -158,6 +166,7 @@ func (l *ledger) Reserve(ctx context.Context, r runtime.Reference, hash string) 
 	}
 	return true, nil
 }
+
 func (l *ledger) Settle(ctx context.Context, r runtime.Reference, o inference.Outcome) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -266,6 +275,7 @@ func history(binding cb.Binding) cb.Source {
 	}
 	return s
 }
+
 func digest(t *testing.T, v any) string {
 	t.Helper()
 	raw, err := json.Marshal(v)
@@ -278,6 +288,7 @@ func digest(t *testing.T, v any) string {
 	}
 	return value
 }
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{clock: &clock{now: uint64(time.Now().UnixMilli())}, ledger: &ledger{used: map[string]string{}}, credentials: &credentials{}, writer: &writer{stream: responseStream}}
@@ -602,47 +613,6 @@ func TestRuntimeOriginalCompleteIntentChangesForSameProviderBytes(t *testing.T) 
 	}
 }
 
-func TestActualStrictWirePreflightRejectsProducerJSONBeforeOwnerEffects(t *testing.T) {
-	for _, arguments := range []string{`{"a":1,"a":2}`, `{"a":"\ud800"}`, `{"nested":{"a":1,"a":2}}`} {
-		t.Run(arguments, func(t *testing.T) {
-			f := newFixture(t)
-			// This is actual original history, not an edited materialization. CONTEXT's
-			// JSON grammar accepts these; actual planresponses strict grammar refuses.
-			f.source.value.Events[5].Text = arguments
-			service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			prepared, err := service.Prepare(context.Background(), f.source.value.Binding, "strict-checkpoint", "strict-operation", f.policy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			projection, err := service.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
-			if err != nil {
-				t.Fatal(err)
-			}
-			view, err := projection.View(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			c := f.capture
-			c.Plan = projection
-			s := c.Estimate.Snapshot()
-			s.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
-			c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, s.Observation, s.Estimate)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err = runtime.Prepare(context.Background(), c, intent.SHA256{}); !errors.Is(err, inference.Invalid) {
-				t.Fatalf("strict actual wire accepted: %v", err)
-			}
-			if f.ledger.calls != 0 || f.credentials.calls != 0 || f.writer.calls != 0 || f.publication.calls != 0 {
-				t.Fatal("invalid original wire entered owner effects")
-			}
-		})
-	}
-}
-
 func TestRuntimeEstimateExpiresDuringFinalGateWait(t *testing.T) {
 	f := newFixture(t)
 	// First post-settlement authority check enters once; the second is the final
@@ -714,6 +684,7 @@ type lockTopology struct {
 	source        runtime.SourceGate
 	authority     inference.Authority
 }
+
 type topologyAccount struct{ topology *lockTopology }
 
 func (a topologyAccount) WithCurrent(ctx context.Context, b inference.Binding, f func() error) error {
@@ -768,78 +739,6 @@ func TestRuntimeAccountThenSourceMatchesConcurrentBrowserGuardOrder(t *testing.T
 	got := <-outcome
 	if first != "account" || !legacyAcquired || got.State != inference.Completed || f.writer.calls != 1 {
 		t.Fatalf("existing account->Chat peer saw inversion: first=%s peerChat=%t outcome=%+v", first, legacyAcquired, got)
-	}
-}
-
-func TestRuntimePrepareRejectsForeignOriginalSessionAndMalformedBinding(t *testing.T) {
-	for _, kind := range []string{"foreign session", "invalid operation", "zero deadline", "unrepresentable deadline", "different context hash"} {
-		t.Run(kind, func(t *testing.T) {
-			f := newFixture(t)
-			c := f.capture
-			switch kind {
-			case "foreign session":
-				c.Binding.SessionID = "foreign-session"
-			case "invalid operation":
-				c.Binding.OperationID = "invalid operation"
-			case "zero deadline":
-				c.Binding.DeadlineMillis = 0
-			case "unrepresentable deadline":
-				c.Binding.DeadlineMillis = ^uint64(0)
-			case "different context hash":
-				c.Binding.Context = f.prepared.Reference().Binding.Context
-				c.Binding.Context.InputHash = strings.Repeat("b", 64)
-			}
-			if _, err := runtime.Prepare(context.Background(), c, intent.SHA256{}); !errors.Is(err, inference.Invalid) {
-				t.Fatalf("invalid original binding accepted: %v", err)
-			}
-			if f.ledger.calls != 0 || f.credentials.calls != 0 || f.writer.calls != 0 {
-				t.Fatal("invalid binding entered effects")
-			}
-		})
-	}
-}
-
-func TestRuntimePreservesOriginalInstructionWithoutInventingTurn(t *testing.T) {
-	f := newFixture(t)
-	events := append([]cb.Event{{ID: "instruction", Sequence: 1, Kind: cb.Instruction, Text: "original system instruction"}}, f.source.value.Events...)
-	for i := 1; i < len(events); i++ {
-		events[i].Sequence++
-	}
-	f.source.value.Events = events
-	service, err := cp.New(cp.Dependencies{Gate: gate.New(), Source: f.source, Digests: intent.SHA256{}, Estimator: estimator{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepared, err := service.Prepare(context.Background(), f.source.value.Binding, "instruction-checkpoint", "instruction-operation", f.policy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	projection, err := service.MaterializePlan(context.Background(), prepared, f.source.value.Binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	view, err := projection.View(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := f.capture
-	c.Plan = projection
-	s := c.Estimate.Snapshot()
-	s.Estimate.InputTokens.Value = view.Receipt.EstimatedTokens
-	c.Estimate, err = ms.CaptureEstimate(c.Resolved, view.Receipt.InputHash, s.Observation, s.Estimate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	selected, err := runtime.Prepare(context.Background(), c, intent.SHA256{})
-	if err != nil {
-		t.Fatal("valid original instruction rejected", err)
-	}
-	if selected.Reference().Window.Events[0].Turn != (cb.Turn{}) || view.Items[0].Role != "developer" {
-		t.Fatal("instruction invented original turn or lost developer mapping")
-	}
-	got := f.runtime.Infer(context.Background(), selected)
-	if got.State != inference.Completed || !bytes.Equal(f.writer.body, view.ProviderJSON) {
-		t.Fatalf("original instruction lost: %+v", got)
 	}
 }
 

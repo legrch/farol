@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/port"
 	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
 	"github.com/legrch/farol/modules/chat/infra/catalogue"
 	taskport "github.com/legrch/farol/modules/task/app/port"
@@ -37,6 +39,7 @@ func (b *inferenceBuilder) Prepare(_ context.Context, input catalogue.InferenceI
 	}{input.Pin.Model, input.Pin.Effort, input.Text})
 	return catalogue.InferencePrepared{Pin: input.Pin, Body: body}, err
 }
+
 func loaded(t *testing.T, backend selection.Backend) (*catalogue.Cache, selection.Scope) {
 	t.Helper()
 	raw := planJSON
@@ -116,6 +119,7 @@ func TestInferencePreparationHonorsCancellation(t *testing.T) {
 // The ports deliberately prove no workspace authority, journal admission,
 // provider activation, live entitlement or mutation; only Resolve is invoked.
 type unusedJournal struct{ taskport.Journal }
+
 type taskAuthority struct {
 	cache    *catalogue.Cache
 	scope    selection.Scope
@@ -133,6 +137,7 @@ func (a *taskAuthority) Resolve(_ context.Context, s taskport.Selection) (task.B
 	}
 	return a.binding, nil
 }
+
 func (a *taskAuthority) Recheck(_ context.Context, b task.Binding) error {
 	if b != a.binding || b.Model != a.mapping.Pin.Model {
 		return task.ErrIdentity
@@ -146,6 +151,7 @@ func (a *taskAuthority) Recheck(_ context.Context, b task.Binding) error {
 	}
 	return nil
 }
+
 func (*taskAuthority) RecheckParent(context.Context, task.Parent) error { return task.ErrIdentity }
 
 type taskProvider struct {
@@ -161,9 +167,11 @@ func (p *taskProvider) Supports(_ context.Context, b task.Binding) (task.Capabil
 	}
 	return task.Capabilities{Create: true}, p.err
 }
+
 func (*taskProvider) Dispatch(context.Context, taskport.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 	panic("no fixture provider effects authorized")
 }
+
 func (*taskProvider) Observe(context.Context, task.Binding, task.Reference) (taskport.Observation, error) {
 	panic("no fixture observation authorized")
 }
@@ -207,5 +215,132 @@ func TestTaskFacingMappingComposesExistingTaskResolveContract(t *testing.T) {
 	}
 	if r.Pin().AccountID != s.AccountID || r.Pin().Model != "fixture-model" {
 		t.Fatal("original immutable operation pin changed")
+	}
+}
+
+type callbackBuilder struct {
+	change    func()
+	pinChange func(*selection.Pin)
+	body      []byte
+	calls     int
+}
+
+func (b *callbackBuilder) Prepare(_ context.Context, input catalogue.InferenceInput) (catalogue.InferencePrepared, error) {
+	b.calls++
+	if b.change != nil {
+		b.change()
+	}
+	if b.pinChange != nil {
+		b.pinChange(&input.Pin)
+	}
+	return catalogue.InferencePrepared{Pin: input.Pin, Body: b.body}, nil
+}
+
+func TestInferenceCaptureAndBodyAreDetachedFromCallbacks(t *testing.T) {
+	c, s := loaded(t, selection.PlanInference)
+	prefs := []selection.Preference{{Slug: "fixture-model", Effort: "deliberate"}}
+	request := selection.Request{Preferences: prefs}
+	b := &callbackBuilder{body: []byte("controlled-request"), change: func() { prefs[0] = selection.Preference{Slug: "replacement"}; request.Requirements.Tools = true }}
+	out, err := catalogue.PrepareInference(context.Background(), c, s, 11, request, "fixture", b)
+	if err != nil || out.Pin.Model != "fixture-model" || out.Pin.Effort != "deliberate" || out.Pin.AccountID != s.AccountID || b.calls != 1 {
+		t.Fatalf("callback changed request pin: %+v %v", out, err)
+	}
+	b.body[0] = 'X'
+	if string(out.Body) != "controlled-request" {
+		t.Fatal("builder retained returned body")
+	}
+	out.Body[1] = 'X'
+	if string(b.body) != "Xontrolled-request" {
+		t.Fatal("consumer changed builder body")
+	}
+	for _, change := range []func(*selection.Pin){func(p *selection.Pin) { p.Model = "other" }, func(p *selection.Pin) { p.AccountID = "other" }, func(p *selection.Pin) { p.Effort = "other" }, func(p *selection.Pin) { p.Route.Billing = selection.API }, func(p *selection.Pin) { p.Epoch++ }} {
+		b := &callbackBuilder{pinChange: change}
+		if out, err := catalogue.PrepareInference(context.Background(), c, s, 11, selection.Request{Slug: "fixture-model"}, "fixture", b); err != catalogue.ScopeMismatch || out.Pin.Epoch != 0 || b.calls != 1 {
+			t.Fatalf("builder retarget accepted/retried: %+v %v", out, err)
+		}
+	}
+}
+
+func TestBrowserCaptureDetachedFromCallbackMutations(t *testing.T) {
+	c := &catalogue.Cache{}
+	s := scope(selection.BrowserChat)
+	c.Activate(s)
+	ticket := c.Begin()
+	if err := c.Complete(ticket, browserSnapshot(ticket), nil); err != nil {
+		t.Fatal(err)
+	}
+	alias, effort := "friendly", "deliberate"
+	p := port.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]port.ModelHarnessPolicy{"browser": {DefaultModel: alias, Models: map[string]port.ConfiguredModel{alias: {Model: "fixture-runtime", DefaultEffort: &effort}}}}}
+	request := port.ModelRequest{Model: &alias, Effort: &effort}
+	profiles := []port.BrowserModelProfile{{ID: "fixture-profile", Executor: "browser", RuntimeModel: "fixture-runtime", ModelID: "fixture-control", DefaultEffort: effort, Efforts: []port.BrowserModelEffort{{Requested: effort, Resolved: effort}}, Required: port.RequiredControls{Model: true}}}
+	d := changingDigester{change: func() {
+		alias = "changed"
+		effort = "changed"
+		delete(p.Harnesses, "browser")
+		profiles[0].ModelID = "changed"
+		profiles[0].Efforts[0].Resolved = "changed"
+	}}
+	out, err := catalogue.PrepareBrowser(c, s, 11, d, p, request, profiles)
+	if err != nil || out.Capture.Resolution.RequestedAlias != "friendly" || out.Capture.Selection.Effort != "deliberate" || out.Resolved.Pin().Model != "fixture-control" || out.Resolved.Pin().AccountID != s.AccountID {
+		t.Fatalf("callback retargeted capture: %+v %v", out, err)
+	}
+}
+
+// The existing real Browser app resolves a detached selection, then the owned
+// M5 boundary correlates advisory estimates. No Send or provider effect occurs.
+func TestQualifiedEstimateConsumesExistingBrowserApplicationSelection(t *testing.T) {
+	c := &catalogue.Cache{}
+	scopeA := scope(selection.BrowserChat)
+	c.Activate(scopeA)
+	ticket := c.Begin()
+	if err := c.Complete(ticket, browserSnapshot(ticket), nil); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := browserPrepare(c, scopeA, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := selection.Estimate{Source: "fixture-estimator", Version: "v1", InputTokens: selection.Quantity{Known: true, Value: 1}}
+	digest := strings.Repeat("a", 64)
+	captured, err := selection.CaptureEstimate(prepared.Resolved, digest, selection.EstimateObservation{Qualified: true, ObservedAtMillis: 10, ExpiresAtMillis: 20}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := selection.EstimateContext{Selection: prepared.Resolved, InputDigest: digest, Source: e.Source, Version: e.Version, NowMillis: 11}
+	budget := selection.Budget{MaxInputTokens: selection.Quantity{Known: true, Value: 1}}
+	if err := selection.CheckCurrentBudget(captured, ctx, budget); err != nil {
+		t.Fatal(err)
+	}
+	pin := captured.Snapshot().Selection
+	if pin.AccountID != prepared.Capture.Selection.AccountID || pin.Model != prepared.Capture.Selection.ModelID || pin.Effort != prepared.Capture.Selection.Effort || pin.Route != scopeA.Route || pin.Epoch != ticket.Epoch() {
+		t.Fatal("estimate did not retain exact app account/model/effort/catalogue binding")
+	}
+	ctx.InputDigest = strings.Repeat("b", 64)
+	if selection.CheckCurrentBudget(captured, ctx, budget) == nil {
+		t.Fatal("foreign input accepted")
+	}
+	ctx.InputDigest = digest
+	ctx.NowMillis = 20
+	if selection.CheckCurrentBudget(captured, ctx, budget) == nil {
+		t.Fatal("expired estimate accepted")
+	}
+	other := scopeA
+	other.AccountID = "fixture-account-B"
+	c.Activate(other)
+	next := c.Begin()
+	if err := c.Complete(next, browserSnapshot(next), nil); err != nil {
+		t.Fatal(err)
+	}
+	newSelection, err := browserPrepare(c, other, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.NowMillis = 11
+	ctx.Selection = newSelection.Resolved
+	if selection.AssessEstimate(captured, ctx) != selection.EstimateMismatched || selection.CheckCurrentBudget(captured, ctx, budget) == nil {
+		t.Fatal("new app account reused original estimate")
+	}
+	if captured.Snapshot().Selection != pin {
+		t.Fatal("new app selection retargeted captured provenance")
 	}
 }

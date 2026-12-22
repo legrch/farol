@@ -17,7 +17,7 @@ For current source ownership, follow [Go authority](../../../../modules/computer
 [durable authority owner](../../../../modules/computer/infra/repos/access/), and
 [trusted operation composition](../../../../boot/computer.go).
 
-Current [file-policy meanings](../../../../modules/computer/domain/authority/filepolicy.go) distinguish
+Current [file-policy meanings](../../../../modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.
 [Native policy](../../../../modules/computer/infra/filesystem/workspace.go) and
 [policy selection](../../../../modules/computer/infra/filesystem/policy.go) must match the approved mode.

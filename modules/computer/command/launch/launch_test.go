@@ -2,6 +2,7 @@ package launch
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -86,5 +87,12 @@ func TestCheckRefusesWithTheProfileBindingRefusal(t *testing.T) {
 		if err := l.Check(c.ctx, c.generation, identifier); !errors.As(err, &failure) || *failure != (profile.Failure{Code: profile.Invalid}) {
 			t.Error(name, err)
 		}
+	}
+}
+
+func TestEncodedLaunchNeverCarriesShell(t *testing.T) {
+	var l testLaunch
+	if err := json.Unmarshal([]byte(`{"OwnerID":"owner","Shell":{}}`), &l); err != nil || l.OwnerID != "owner" || l.Shell != nil {
+		t.Fatal(l, err)
 	}
 }
