@@ -19,7 +19,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 )
 
 func TestSettingsDeliveryCallDeadline(t *testing.T) {

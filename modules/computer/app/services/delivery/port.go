@@ -1,6 +1,6 @@
-// Package settingsdelivery owns pending Settings edit delivery policy only.
+// Package delivery owns pending Settings edit delivery policy only.
 // It neither owns a settings database nor admits native effects.
-package settingsdelivery
+package delivery
 
 import (
 	"context"

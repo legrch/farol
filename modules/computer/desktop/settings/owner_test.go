@@ -10,8 +10,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"

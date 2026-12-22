@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
