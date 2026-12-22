@@ -32,6 +32,7 @@ import (
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	updatedesktop "github.com/legrch/farol/modules/release/desktop/update"
 	"github.com/legrch/farol/modules/task/app/services/registry"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/contracts/thread"
@@ -79,6 +80,7 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
+	updates                  *updatedesktop.Adapter
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -212,6 +214,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	if err != nil {
 		return err
 	}
+	// wire: the installed updater. Nothing runs until the host opens it.
+	r.updates = new(releaseArea).updates()
 	// verify: a fresh session still holds its claim.
 	return r.fresh.Reverify()
 }
@@ -274,6 +278,9 @@ func (r *nativeRuntime) release() error {
 	return r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
+		// The updater ends its channel to the desktop and drains, so no effect
+		// of it leaves a closing core. An abandoned write makes this close fail.
+		desktop.Owned(r.updates, (*updatedesktop.Adapter).Shutdown),
 		// Close admission under the ledger lock before joining native and terminal work.
 		desktop.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktop.Owned(r.stageOwner, (*stageinfra.Owner).Close),
@@ -309,7 +316,10 @@ func (r *nativeRuntime) release() error {
 // freezeForRetirement joins and freezes every owner of this runtime, in the one
 // order retirement and a fresh-session close share, and returns Chat's clean
 // retirement. The order spans Task, Computer and Chat, so it stays with the
-// runtime lifetime. The first failed step ends it.
+// runtime lifetime. The first failed step ends it. The installed updater takes
+// no step: the desktop may still be answering the restart or the Quit that
+// freezes this runtime, closing it would issue an effect, and it holds nothing a
+// successor reads.
 func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
@@ -374,6 +384,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
+		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
 	)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
