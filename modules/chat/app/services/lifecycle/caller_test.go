@@ -930,3 +930,52 @@ func TestCallerDeliveryIssueBeforeCancelCannotClaimNotWritten(t *testing.T) {
 		t.Fatal("cancel fabricated non-delivery or reuse")
 	}
 }
+
+type recordedDigests struct {
+	client.IntentDigester
+	inputs []string
+}
+
+func (d *recordedDigests) Digest(raw []byte) (string, error) {
+	d.inputs = append(d.inputs, string(raw))
+	return d.IntentDigester.Digest(raw)
+}
+
+// The call tag is the digest of exactly these bytes: sorted keys, escaped as
+// JavaScript escapes them.
+func TestCallerIdentityDigestInputBytes(t *testing.T) {
+	s, c, _, _, _, scope := relayRunning(t)
+	r := callerRequest(t, s, scope)
+	r.Scope = peer.CallerScope{SessionID: "<>&\u2028\u2029\\u2028😀\"\n", ThreadID: "thread", TurnID: "turn", RootTurnID: "root", Model: "chatgpt"}
+	d := &recordedDigests{IntentDigester: s.deps.IntentDigests}
+	s.deps.IntentDigests = d
+	_, _ = c.BeginCallerTool(context.Background(), r)
+	const want = "{\"rootTurnId\":\"root\",\"sessionId\":\"<>&\u2028\u2029\\\\u2028😀\\\"\\n\",\"threadId\":\"thread\",\"turnId\":\"turn\"}"
+	if len(d.inputs) != 1 || d.inputs[0] != want {
+		t.Fatalf("changed bytes: CallerIdentity %q", d.inputs)
+	}
+}
+
+// Arguments are one JSON object; anything else is refused before the call is
+// hashed or journaled.
+func TestCallerArgumentsAreOneJSONObject(t *testing.T) {
+	for _, arguments := range []string{``, `null`, `[]`, `"x"`, `1`, `true`, `{`, `{}{}`, `{"a":}`, `{} x`} {
+		s, c, _, j, _, scope := relayRunning(t)
+		r := callerRequest(t, s, scope)
+		r.Call.Arguments = arguments
+		d := &recordedDigests{IntentDigester: s.deps.IntentDigests}
+		s.deps.IntentDigests = d
+		before := j.count()
+		if call, err := c.BeginCallerTool(context.Background(), r); call != nil || !errors.Is(err, Invalid) || len(d.inputs) != 0 || j.count() != before {
+			t.Errorf("%q: %v", arguments, err)
+		}
+	}
+	for _, arguments := range []string{`{}`, " {\"a\":null,\"a\":1} "} {
+		s, c, _, _, _, scope := relayRunning(t)
+		r := callerRequest(t, s, scope)
+		r.Call.Arguments = arguments
+		if _, err := c.BeginCallerTool(context.Background(), r); err != nil {
+			t.Errorf("%q: %v", arguments, err)
+		}
+	}
+}
