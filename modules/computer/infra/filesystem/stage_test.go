@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -42,15 +42,10 @@ func (m scratchSyncMutation) sync(fd int) error {
 func TestNativeStagedScratchPublicationAndRefusal(t *testing.T) {
 	for _, name := range []string{"publish", "publish_held", "collision", "guard_refused", "wrong_stage", "wrong_root", "source_replaced", "published_replaced", "cancel_after_publish", "replaced_after_sync", "cancel_after_sync", "cancel_before_mkdir", "cancel_after_mkdir", "destination_appeared", "destination_sync_failed"} {
 		t.Run(name, func(t *testing.T) {
-			base, err := os.MkdirTemp("/private/tmp", "farol-scratch-")
+			base, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				if err := os.RemoveAll(base); err != nil {
-					t.Error(err)
-				}
-			})
 			stagePath, workspace := filepath.Join(base, "stage"), filepath.Join(base, "workspace")
 			for _, path := range []string{stagePath, workspace} {
 				if err := os.Mkdir(path, 0700); err != nil {
@@ -279,7 +274,7 @@ func TestScratchExclusivePublicationNative(t *testing.T) {
 	if err := unix.Fstat(candidateFD, &candidate); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.RenameatxNp(stageFD, "candidate", destFD, "leaf", unix.RENAME_EXCL|unix.RENAME_NOFOLLOW_ANY); err != nil {
+	if err := renameExclusive(stageFD, "candidate", destFD, "leaf"); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Fstatat(destFD, "leaf", &published, unix.AT_SYMLINK_NOFOLLOW); err != nil {
@@ -291,7 +286,7 @@ func TestScratchExclusivePublicationNative(t *testing.T) {
 	if err := unix.Mkdirat(stageFD, "second", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.RenameatxNp(stageFD, "second", destFD, "leaf", unix.RENAME_EXCL|unix.RENAME_NOFOLLOW_ANY); !errors.Is(err, unix.EEXIST) {
+	if err := renameExclusive(stageFD, "second", destFD, "leaf"); !errors.Is(err, unix.EEXIST) {
 		t.Fatalf("collision did not refuse: %v", err)
 	}
 	var after unix.Stat_t

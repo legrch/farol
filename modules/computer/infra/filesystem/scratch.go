@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -16,7 +16,7 @@ import (
 
 // RemoveScratchFile performs one file unlink followed by one empty-directory
 // removal. The caller owns durable admission, custody, and process exclusion.
-// A same-UID process outside those owners can race pathname checks on macOS.
+// A same-UID process outside those owners can race pathname checks.
 func (m *Mutable) RemoveScratchFile(ctx context.Context, in store.ScratchFileCleanupRequest) (err error) {
 	attempted := false
 	defer func() {

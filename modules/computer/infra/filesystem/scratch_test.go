@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -22,15 +22,10 @@ import (
 func TestNativeScratchFileCleanupOneShot(t *testing.T) {
 	for _, mode := range []string{"success", "foreign", "changed", "replaced", "directory_replaced", "custody_lost", "lost_first_ack", "duplicate_guard", "refused_second_guard", "foreign_after_unlink", "sync_failed", "close_failed"} {
 		t.Run(mode, func(t *testing.T) {
-			base, err := os.MkdirTemp("/private/tmp", "farol-file-cleanup-")
+			base, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				if err := os.RemoveAll(base); err != nil {
-					t.Error(err)
-				}
-			})
 			workspace := filepath.Join(base, "work")
 			if err := os.Mkdir(workspace, 0700); err != nil {
 				t.Fatal(err)
@@ -196,7 +191,7 @@ func (f nativeMoveRace) moveExclusive(from int, name string, to int, target stri
 	return f.mutationFS.moveExclusive(from, name, to, target)
 }
 
-// The external replacement is injected immediately before the real Darwin
+// The external replacement is injected immediately before the real
 // rename. This is a disposable race witness, not adversarial same-UID isolation.
 func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 	d := fixture(t)

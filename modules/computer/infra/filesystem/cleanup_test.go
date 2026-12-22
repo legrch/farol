@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -34,15 +34,10 @@ func (cleanupCloseFailure) closeChecked(fd int) error {
 func TestNativeEmptyScratchCleanupOneShot(t *testing.T) {
 	for _, name := range []string{"success", "nonempty", "wrong_inode", "wrong_workspace", "wrong_root", "symlink", "authority_refused", "guard_refused", "replaced_before_guard", "lost_ack", "duplicate_guard", "cancel_after", "sync_failed", "close_failed"} {
 		t.Run(name, func(t *testing.T) {
-			base, err := os.MkdirTemp("/private/tmp", "farol-cleanup-")
+			base, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				if err := os.RemoveAll(base); err != nil {
-					t.Error(err)
-				}
-			})
 			workspace := filepath.Join(base, "workspace")
 			if err := os.Mkdir(workspace, 0700); err != nil {
 				t.Fatal(err)
