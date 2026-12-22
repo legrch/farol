@@ -19,6 +19,8 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(import.meta.url);
 const repository = path.resolve(path.dirname(script), "..");
 const LOGS = "_output/evidence/linux-electron";
+// Where a fixture keeps its scratch inside the checkout.
+const FIXTURES = "_output/tmp";
 
 export const LANES = Object.freeze([
   {
@@ -264,6 +266,12 @@ async function inside(id, directory) {
   process.exit(failed ? 1 : 0);
 }
 
+const entries = (directory) =>
+  fs.readdir(directory).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+
 export async function runLanes({
   signals = process,
   launch = spawn,
@@ -280,6 +288,7 @@ export async function runLanes({
   signals.on("SIGINT", cancel).on("SIGTERM", cancel);
   const logs = path.join(root, LOGS);
   await fs.mkdir(logs, { recursive: true });
+  const fixtures = path.join(root, FIXTURES);
   // Profiles and temporary files of every lane, removed however this ends.
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "farol-lanes-"));
   let failed = 0;
@@ -292,7 +301,8 @@ export async function runLanes({
       const output = await fs.open(log, "w");
       let code;
       try {
-        // A signal is handled between the awaits above, so ask only now.
+        const before = await entries(fixtures);
+        // The listing was awaited, so a signal may have come during it.
         if (cancelled) {
           await fs.rm(log);
           break;
@@ -306,6 +316,14 @@ export async function runLanes({
         // One that came before the child was assigned found nobody to tell.
         if (cancelled) child.stdin.end();
         code = await closed(child);
+        // A lane that was ended by force cannot remove its own fixture. The
+        // namespace has ended, so nothing still writes what the lane added.
+        for (const name of await entries(fixtures))
+          if (!before.includes(name))
+            await fs.rm(path.join(fixtures, name), {
+              recursive: true,
+              force: true,
+            });
       } finally {
         await output.close();
       }

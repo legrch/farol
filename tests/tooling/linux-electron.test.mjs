@@ -321,3 +321,32 @@ describe("cancelling the Linux Electron lanes", () => {
     expect(stand.lanes[0].stdin.end).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("what a Linux lane leaves in the checkout", () => {
+  const fixtures = (root) => path.join(root, "_output/tmp");
+
+  it("removes what a lane added, after it ended, and nothing older", async () => {
+    let present;
+    const stand = runner({
+      code: 1,
+      during: ({ root, child, id }) => {
+        const added = path.join(fixtures(root), `${id}-fixture`);
+        fs.mkdirSync(added, { recursive: true });
+        // Runs ahead of the runner's own listener.
+        child.prependOnceListener("close", () => {
+          present = fs.existsSync(added);
+        });
+      },
+    });
+    fs.mkdirSync(path.join(fixtures(stand.root), "older"), { recursive: true });
+    await stand.run();
+    expect(present).toBe(true);
+    expect(fs.readdirSync(fixtures(stand.root))).toEqual(["older"]);
+  });
+
+  it("needs no scratch directory in the checkout", async () => {
+    const stand = runner();
+    expect(await stand.run()).toEqual({ failed: 0, cancelled: false });
+    expect(fs.existsSync(fixtures(stand.root))).toBe(false);
+  });
+});
