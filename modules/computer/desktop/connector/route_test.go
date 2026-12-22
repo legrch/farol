@@ -110,7 +110,7 @@ func TestOwnedNeedsEveryOwner(t *testing.T) {
 
 // An unknown root serves no route even while one is installed. The route and the
 // uncertainty are read under the root's state gate, so a poison and a selection
-// are one serialized decision; Install and Installed run with it already held.
+// are one serialized decision; Install runs with it already held.
 func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	var gate sync.Mutex
 	unknown, held := false, false
@@ -129,7 +129,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	for _, installed := range []*Route{first, second} {
 		gate.Lock()
 		holder.Install(installed)
-		kept := holder.Installed()
+		kept := holder.route
 		gate.Unlock()
 		if out, err := holder.Selected(); out != installed || kept != installed || err != nil || !held {
 			t.Fatal(out, err, held)
@@ -137,7 +137,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	}
 	unknown = true
 	refused("unknown")
-	if holder.Installed() != second {
+	if holder.route != second {
 		t.Fatal("a refusal dropped the route")
 	}
 	// A selection waits while the gate is held, as during a commit.

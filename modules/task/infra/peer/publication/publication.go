@@ -34,7 +34,7 @@ type Publication struct {
 }
 
 // New views published. Computer's contract of a missing root is nil and refuses
-// every call. valid is the identifier rule of a read's host.
+// every call, and so does no contract at all. valid is the identifier rule of a read's host.
 func New(published contract, valid func(string) bool) Publication {
 	return Publication{published: published, valid: valid}
 }
@@ -42,6 +42,9 @@ func New(published contract, valid func(string) bool) Publication {
 // Belongs reports that the publication is of this backend and owner, comparing
 // both identities as they are now.
 func (p Publication) Belongs(backend *Backend) bool {
+	if p.published == nil {
+		return false
+	}
 	served, ok := p.published.Identity(context.Background())
 	return ok && backend != nil && served == publicationct.Identity{ProfileID: backend.ProfileID, BackendGeneration: backend.BackendGeneration, OwnerID: backend.OwnerID}
 }
@@ -56,7 +59,7 @@ func (p Publication) Current(ctx context.Context, hostID, scratch string) (codex
 	var snapshot, none codexclient.AuthoritySnapshot
 	var read *peer.TaskPublicationRead
 	// An ended caller or a route that names no read visits nothing.
-	if ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
+	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
 		return none, nil, task.ErrUnavailable
 	}
 	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {

@@ -803,6 +803,16 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 	})
 }
 
+// heldRoute is the route a root holds even while the root is unknown, when
+// Selected refuses it. The root is as unknown afterwards as before.
+func heldRoute(s *ComputerIngress) *connectordesktop.Route {
+	unknown := s.rootState().Unknown()
+	s.rootState().SetUnknown(false)
+	defer s.rootState().SetUnknown(unknown)
+	route, _ := s.route.Selected()
+	return route
+}
+
 // A withdrawal that lands after the Store inserted the participant crosses
 // the admission's commit boundary. The admission is unknown: no receipt, no
 // installed route and no usable captured admission. The root stays unknown,
@@ -816,7 +826,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := p.ingress.route.Installed()
+	route := heldRoute(p.ingress)
 	withdrawals := 0
 	p.store.afterAdmit = func() {
 		withdrawals++
@@ -831,9 +841,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
-	p.ingress.mu.Lock()
-	installed := p.ingress.route.Installed()
-	p.ingress.mu.Unlock()
+	installed := heldRoute(p.ingress)
 	captured, found := p.ingress.reads().Lookup("admit-crossed")
 	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
 		t.Fatal("crossed admission installed a route or a usable capture")

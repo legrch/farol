@@ -199,3 +199,16 @@ func TestReadNamesTheRootItIsOver(t *testing.T) {
 		t.Fatal(ref, err)
 	}
 }
+
+// No contract at all refuses like the contract of a missing root.
+func TestAnAbsentPublicationRefuses(t *testing.T) {
+	valid := func(string) bool { return true }
+	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publicationct.Contract)(nil), valid), "no rule": New(&publicationct.Contract{}, nil)} {
+		if p.Belongs(&Backend{}) {
+			t.Fatal(name, "belongs to a backend")
+		}
+		if _, read, err := p.Current(context.Background(), "host", "/scratch"); read != nil || err != task.ErrUnavailable {
+			t.Fatal(name, read, err)
+		}
+	}
+}

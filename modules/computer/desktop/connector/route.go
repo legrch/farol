@@ -72,10 +72,6 @@ func NewHolder(state sync.Locker, unknown func() bool) *Holder {
 // gate, inside the commit of the admission that selected the route.
 func (h *Holder) Install(route *Route) { h.route = route }
 
-// Installed is the route as held, of a known root or not; the caller holds the
-// state gate.
-func (h *Holder) Installed() *Route { return h.route }
-
 // Selected is the installed route of a known root, read under the state gate. An
 // unknown root serves none.
 func (h *Holder) Selected() (*Route, error) {

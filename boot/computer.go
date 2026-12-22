@@ -62,7 +62,7 @@ import (
 // publication service, which owns the fence, the uncertainty, the retirement,
 // the publication record and the attached renewal they guard (see its lock
 // order). The read intent service takes the same instances for the previews and
-// consumed Task and Turn IDs; boot borrows them for the route it still keeps.
+// consumed Task and Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings

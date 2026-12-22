@@ -109,10 +109,9 @@ type Dependencies struct {
 }
 
 // Known is one acknowledged publication: its receipt identity, the published
-// approval, the opaque Task selection the composition root derived for it,
-// the standing renewal consent and the renewal state. Task is owned by the
-// composition root (until the Task peer replaces it, P10e); the Service only
-// stores it and hands it back. The Service keeps the record; every reader
+// approval, the opaque selection Task's publication peer derived for it, the
+// standing renewal consent and the renewal state. The Service only stores the
+// selection and hands it back. The Service keeps the record; every reader
 // gets a shallow copy.
 type Known struct {
 	Publication  connector.Publication
