@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/port"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"strings"
@@ -225,7 +224,7 @@ func TestChatCallerWireFreezeBlocksDispatchButAllowsOriginalReturn(t *testing.T)
 			if claimed {
 				taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
 			}
-			if err := freezeOn(f.service, context.Background()); err != nil {
+			if _, err := f.service.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 				t.Fatal(err)
 			}
 			if !claimed {
@@ -246,41 +245,4 @@ func TestChatCallerWireFreezeBlocksDispatchButAllowsOriginalReturn(t *testing.T)
 			}
 		})
 	}
-}
-
-func admitOn(s *chatlifecycle.Service, ctx context.Context, b port.TurnBinding, digest string) (*chatlifecycle.Handle, error) {
-	r, err := s.Admit(ctx, chatlifecycle.AdmitCommand{Binding: b, Digest: digest})
-	if r == nil {
-		return nil, err
-	}
-	return r.Admission, err
-}
-
-func prepareOn(s *chatlifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
-	r, err := s.PrepareNext(ctx, chatlifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Binding, err
-}
-
-func createOn(s *chatlifecycle.Service, ctx context.Context, input port.ConversationInput) (*chatlifecycle.Conversation, error) {
-	r, err := s.CreateConversation(ctx, chatlifecycle.CreateConversationCommand{Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
-}
-
-func followOn(s *chatlifecycle.Service, ctx context.Context, previous *chatlifecycle.Conversation, input port.ConversationInput) (*chatlifecycle.Conversation, error) {
-	r, err := s.FollowConversation(ctx, chatlifecycle.FollowConversationCommand{Previous: previous, Input: input})
-	if r == nil {
-		return nil, err
-	}
-	return r.Conversation, err
-}
-
-func freezeOn(s *chatlifecycle.Service, ctx context.Context) error {
-	_, err := s.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{})
-	return err
 }

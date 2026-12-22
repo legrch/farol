@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"testing"
 )
@@ -124,7 +125,7 @@ func TestChatCallerCheckWireWithdrawnOrCrossedSnapshotRefused(t *testing.T) {
 			taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
 			switch fault {
 			case "freeze":
-				if err := freezeOn(f.service, context.Background()); err != nil {
+				if _, err := f.service.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 					t.Fatal(err)
 				}
 			case "cancel":

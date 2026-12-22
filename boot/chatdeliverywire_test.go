@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"strings"
 	"testing"
 
@@ -58,7 +59,7 @@ func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T
 	}
 	// A later freeze cannot recall an issued group. Original receipt settlement
 	// remains available, but no issue or observation settles the tool itself.
-	if err = freezeOn(f.service, context.Background()); err != nil {
+	if _, err = f.service.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	chatComputerWireNotOK(t, p.call("chat.caller.issue", "after-freeze", body))
@@ -90,7 +91,7 @@ func TestChatDeliveryWireCheckThenWithdrawalDoesNotIssue(t *testing.T) {
 			operation := "issue"
 			switch fault {
 			case "freeze":
-				if err := freezeOn(f.service, context.Background()); err != nil {
+				if _, err := f.service.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 					t.Fatal(err)
 				}
 			case "cancel":
