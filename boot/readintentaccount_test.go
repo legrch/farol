@@ -124,7 +124,7 @@ func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.ingress.facade.PrepareNext(ctx, 10000); err != nil {
+	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	request := wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: receipt.ApprovalId}
@@ -146,11 +146,11 @@ func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing
 	if _, err = computer.approveReadAccount(ctx, "replace-revoked", readAccountInput(a)); err == nil {
 		t.Fatal("revoked intent approved again")
 	}
-	actual, _ := f.ingress.get(h.HandleId)
-	if err = actual.handle.Send(ctx, 10000); err != nil || f.physical.sends != 0 {
+	actual, _ := f.ingress.Get(h.HandleId)
+	if err = actual.Conversation.Send(ctx, 10000); err != nil || f.physical.sends != 0 {
 		t.Fatal("revoked grant sent", err)
 	}
-	terminal, err := actual.handle.Result(ctx)
+	terminal, err := actual.Conversation.Result(ctx)
 	if err != nil || terminal.Code != "SEND_NOT_SENT" {
 		t.Fatal("refusal lost", terminal, err)
 	}

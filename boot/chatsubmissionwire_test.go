@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"testing"
 )
 
@@ -12,15 +13,15 @@ func TestChatSubmissionWireObservationDoesNotWithdrawOrAuthorizeRetry(t *testing
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
 	p := chatComputerWireConnect(t, f, computer)
-	handle, err := f.ingress.create(context.Background(), "submission-create", chatComputerInput(false))
+	handle, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(context.Background(), "submission-create", chatComputerInput(false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := f.ingress.get(handle.HandleId)
+	h, err := f.ingress.Get(handle.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: h.id})
+	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: h.ID})
 	observe := func(want string) {
 		t.Helper()
 		out := taskWireTestData[wire.ChatSubmissionState](t, p.call("chat.conversation.submission", "", body), "ChatSubmissionState")
@@ -34,12 +35,12 @@ func TestChatSubmissionWireObservationDoesNotWithdrawOrAuthorizeRetry(t *testing
 	if len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("observation mutated owner")
 	}
-	if _, err = f.ingress.facade.PrepareNext(context.Background(), 10000); err != nil {
+	if _, err = f.ingress.Facade().PrepareNext(context.Background(), 10000); err != nil {
 		t.Fatal(err)
 	}
 	observe("not-dispatched")
 	// The same handle can still Send: not-dispatched was never withdrawal proof.
-	if err = h.handle.Send(context.Background(), 10000); err != nil {
+	if err = h.Conversation.Send(context.Background(), 10000); err != nil {
 		t.Fatal(err)
 	}
 	before = len(f.journal.entries)
@@ -59,19 +60,19 @@ func TestChatSubmissionWireLostIntentRemainsUnknownWithoutAnotherSend(t *testing
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
 	p := chatComputerWireConnect(t, f, computer)
-	h, err := f.ingress.create(context.Background(), "unknown-submission", chatComputerInput(false))
+	h, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(context.Background(), "unknown-submission", chatComputerInput(false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	actual, err := f.ingress.get(h.HandleId)
+	actual, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.ingress.facade.PrepareNext(context.Background(), 10000); err != nil {
+	if _, err = f.ingress.Facade().PrepareNext(context.Background(), 10000); err != nil {
 		t.Fatal(err)
 	}
 	f.journal.fail = "dispatch"
-	if err = actual.handle.Send(context.Background(), 10000); err == nil {
+	if err = actual.Conversation.Send(context.Background(), 10000); err == nil {
 		t.Fatal("lost intent became known")
 	}
 	before := len(f.journal.entries)
@@ -127,7 +128,7 @@ func TestChatCallerCheckWireWithdrawnOrCrossedSnapshotRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "cancel":
-				_ = h.handle.Cancel(context.Background())
+				_ = h.Conversation.Cancel(context.Background())
 			case "handle":
 				token.HandleId = "other"
 			case "ticket":

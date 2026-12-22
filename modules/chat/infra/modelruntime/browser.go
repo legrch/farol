@@ -35,6 +35,22 @@ type BrowserCapture struct {
 	valid    bool
 }
 
+// Browser is CaptureBrowser behind the application's browser model port.
+type Browser struct{}
+
+func (Browser) Correlate(capture port.ModelSelectionCapture, approval port.AccountApproval, observation port.AccountObservation, nowMillis uint64) (port.BrowserModel, error) {
+	original, err := CaptureBrowser(capture, BrowserSource{Approval: approval, Observation: observation}, nowMillis)
+	if err != nil {
+		return nil, err
+	}
+	return original, nil
+}
+
+// Recheck is RecheckBrowser of this capture against its own capture and source.
+func (c BrowserCapture) Recheck(nowMillis uint64) error {
+	return RecheckBrowser(c, c.capture, c.source, nowMillis)
+}
+
 func (c BrowserCapture) Capture() port.ModelSelectionCapture { return c.capture }
 func (c BrowserCapture) Source() BrowserSource               { return c.source }
 func (c BrowserCapture) Resolved() selection.Resolved        { return c.resolved }

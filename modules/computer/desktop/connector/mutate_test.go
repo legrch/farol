@@ -23,15 +23,15 @@ func TestMutationOutcomeTable(t *testing.T) {
 		"workspace":        {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"authority":        {fmt.Errorf("wrapped: %w", authority.Fail("AUTHORITY_EXPIRED", "task-grant")), "refused", "AUTHORITY_EXPIRED"},
 	} {
-		out, err := MutationOutcome(nil, tc.err)
+		out, err := classifiedOutcome(nil, tc.err)
 		if err != nil || out.Status != tc.status || out.Code != tc.code {
 			t.Fatal(name, out, err)
 		}
 	}
-	if out, err := MutationOutcome(nil, raw); out != nil || err != raw {
+	if out, err := classifiedOutcome(nil, raw); out != nil || err != raw {
 		t.Fatal("an unclassified error was mapped")
 	}
-	if out, err := MutationOutcome(map[string]string{"a": "b"}, nil); err != nil || out.Status != "ok" {
+	if out, err := classifiedOutcome(map[string]string{"a": "b"}, nil); err != nil || out.Status != "ok" {
 		t.Fatal("result", out, err)
 	}
 }

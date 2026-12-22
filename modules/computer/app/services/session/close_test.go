@@ -23,7 +23,7 @@ func TestCloseRunsItsStepsInOrder(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
-		"transport close", "owner release", "disposition first", "acknowledge settled")
+		"transport close", "owner release", "approval 1", "disposition first", "acknowledge settled")
 	if h.service.current != nil || h.service.closedDigest != "digest-close" {
 		t.Fatal("closed slot stayed current or lost its digest")
 	}
@@ -40,7 +40,7 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
-		"renewal joined", "transport close", "owner withdraw stop parent", "disposition first", "acknowledge settled")
+		"renewal joined", "transport close", "owner withdraw stop parent", "approval 1", "disposition first", "acknowledge settled")
 	if h.service.retained != nil || h.service.closedParentID != "parent" {
 		t.Fatal("original stop retained its participant or lost its parent")
 	}

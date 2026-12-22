@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -36,7 +37,8 @@ func (r *NativeRuntime) freshSessionMethods() map[string]desktop.Method {
 				return fail()
 			}
 			r.historyAuthority.Close()
-			if r.settingsDelivery.freezeForRetirement(ctx) != nil || r.connector.drainProcessesForRetirement(ctx) != nil || r.mutations.freezeForRetirement() != nil || r.chat.FreezeAdmissions(ctx) != nil {
+			_, unsettled := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{})
+			if unsettled != nil || r.connector.drainProcessesForRetirement(ctx) != nil || r.mutations.freezeForRetirement() != nil || r.chat.FreezeAdmissions(ctx) != nil {
 				return fail()
 			}
 			if _, err := r.chat.Retire(ctx); err != nil {
