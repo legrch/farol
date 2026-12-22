@@ -7,10 +7,6 @@ import (
 	"reflect"
 	"sync"
 
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/infra/admission"
-	processinfra "github.com/legrch/farol/modules/computer/infra/process"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -36,8 +32,11 @@ import (
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
+	processinfra "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	selftestinfra "github.com/legrch/farol/modules/computer/infra/selftest"
 	"github.com/legrch/farol/modules/task/desktop/delegation"

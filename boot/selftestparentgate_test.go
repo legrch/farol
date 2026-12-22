@@ -23,16 +23,14 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
-
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {

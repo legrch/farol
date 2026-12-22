@@ -12,13 +12,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )

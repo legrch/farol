@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"

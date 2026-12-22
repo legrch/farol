@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-
 	"github.com/legrch/farol/modules/computer/app/port"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"

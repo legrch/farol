@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
@@ -22,6 +20,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/transport/desktop"

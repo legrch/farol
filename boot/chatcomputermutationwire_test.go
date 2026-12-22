@@ -12,12 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/transport/desktop"

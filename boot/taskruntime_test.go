@@ -5,17 +5,16 @@ package boot
 import (
 	"context"
 	"errors"
+	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
+	observationct "github.com/legrch/farol/modules/task/contracts/observation"
+	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
-	observationct "github.com/legrch/farol/modules/task/contracts/observation"
-	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 
 	"github.com/legrch/farol/modules/task/app/port"
 	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
