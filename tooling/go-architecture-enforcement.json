@@ -1020,11 +1020,6 @@
     },
     {
       "code": "GO_INFRA_SERVICE",
-      "file": "modules/computer/infra/repos/mutation/preserved.go",
-      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
-    },
-    {
-      "code": "GO_INFRA_SERVICE",
       "file": "modules/computer/infra/repos/mutation/process.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
     },
@@ -1075,18 +1070,8 @@
     },
     {
       "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/connector/service.go",
-      "detail": "Service.WithCurrent must take (context.Context, WithCurrentCommand or WithCurrentQuery) and return (*WithCurrentResult, error)"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
       "file": "modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
-    },
-    {
-      "code": "GO_OPERATION_SHAPE",
-      "file": "modules/computer/app/services/process/terminal.go",
-      "detail": "Service.CaptureTerminal must take (context.Context, CaptureTerminalCommand or CaptureTerminalQuery) and return (*CaptureTerminalResult, error)"
     },
     {
       "code": "GO_PACKAGE_NAME",
