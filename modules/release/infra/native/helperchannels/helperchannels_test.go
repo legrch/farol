@@ -147,7 +147,7 @@ func TestProcessCompositionChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := protocolapp.Bind(ctx, request, inputapp.NewRequests(nativeinput.JSONDecoder{}), nativeprotocol.JSONCodec{})
+	s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: nativeprotocol.JSONCodec{}}.Bind(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}

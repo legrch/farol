@@ -272,7 +272,7 @@ func TestLiveHelperFrameIsWaitingForExitForThisRequest(t *testing.T) {
 	if _, exit := f.entry(); exit != 0 {
 		t.Fatal("exit", exit)
 	}
-	protocol, err := protocolapp.Bind(context.Background(), f.input, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), f.input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,7 +535,7 @@ func TestLiveHelperAcceptsRecoverWithRelaunch(t *testing.T) {
 	if f.captured.Action != "recover" || !f.captured.Relaunch || f.readyCalls != 1 || f.execCalls != 1 || len(f.frames) != 1 || f.framesAtReady != 0 {
 		t.Fatalf("recover request not carried: %+v ready %d exec %d frames %d", f.captured, f.readyCalls, f.execCalls, len(f.frames))
 	}
-	protocol, err := protocolapp.Bind(context.Background(), f.input, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), f.input)
 	if err != nil {
 		t.Fatal(err)
 	}

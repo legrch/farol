@@ -216,11 +216,11 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 	request["target"] = map[string]any{"digest": artifact.Digest, "version": artifact.Version, "buildId": artifact.BuildID}
 	request["drain"] = map[string]any{"status": "reconciled", "acceptedSource": identity.BuildID, "acceptedTarget": artifact.BuildID}
 	input := closedHelperJSON(t, request)
-	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot, err := protocol.BuildSlotBinding(context.Background(), protocolnative.JSONCodec{})
+	slot, err := protocol.BuildSlotBinding(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

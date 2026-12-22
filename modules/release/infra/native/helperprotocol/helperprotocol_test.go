@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/helperinput"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/helperprotocol"
 	"github.com/legrch/farol/modules/release/infra/native/helperchannels"
@@ -60,9 +61,9 @@ func compositionJSON(t *testing.T, value any) []byte {
 	return b
 }
 
-func compositionBind(t *testing.T, ctx context.Context) *protocolapp.Service {
+func compositionBind(t *testing.T, ctx context.Context) port.UpdaterProtocol {
 	t.Helper()
-	s, err := protocolapp.Bind(ctx, compositionJSON(t, compositionInput()), inputapp.NewRequests(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+	s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: helperprotocol.JSONCodec{}}.Bind(ctx, compositionJSON(t, compositionInput()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestCompositionOrdinaryProcessHandoffStillRequiresLiveMode(t *testing.T) {
 				delete(input, "predecessor")
 				delete(input, "leaseIdentity")
 				input["action"], input["relaunch"] = action, relaunch
-				s, err := protocolapp.Bind(ctx, compositionJSON(t, input), inputapp.NewRequests(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+				s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: helperprotocol.JSONCodec{}}.Bind(ctx, compositionJSON(t, input))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -346,7 +347,7 @@ func TestCompositionRealInputRefusalsCannotBind(t *testing.T) {
 		{"acceptance", "acceptance", compositionJSON(t, acceptance)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := protocolapp.Bind(context.Background(), tc.wire, inputapp.NewRequests(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+			s, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: helperprotocol.JSONCodec{}}.Bind(context.Background(), tc.wire)
 			if s != nil {
 				t.Fatal("refused real input bound a service")
 			}
@@ -387,7 +388,7 @@ func TestCompositionContextRemainsOriginalAcrossReadAndValidation(t *testing.T) 
 			if _, err := s.Request(callCtx); err == nil {
 				t.Fatal("invalid context returned request")
 			}
-			bound, err := protocolapp.Bind(callCtx, compositionJSON(t, compositionInput()), inputapp.NewRequests(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+			bound, err := protocolapp.Binder{Parser: inputapp.NewRequests(nativeinput.JSONDecoder{}), Codec: helperprotocol.JSONCodec{}}.Bind(callCtx, compositionJSON(t, compositionInput()))
 			if bound != nil {
 				t.Fatal("invalid context bound service")
 			}

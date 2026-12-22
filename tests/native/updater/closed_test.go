@@ -253,7 +253,7 @@ func closedHelperShouldContinue(requestBytes, ack []byte) bool {
 	if len(ack) == 0 {
 		return false
 	}
-	protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), requestBytes)
 	if err != nil {
 		return false
 	}
@@ -269,11 +269,11 @@ func (f *execNativeFixture) run(t *testing.T, name string, request map[string]an
 	t.Helper()
 	requestBytes := closedHelperJSON(t, request)
 	if request["relaunch"] == false {
-		protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+		protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), requestBytes)
 		if err != nil {
 			t.Fatal(err)
 		}
-		slot, err := protocol.BuildSlotBinding(context.Background(), protocolnative.JSONCodec{})
+		slot, err := protocol.BuildSlotBinding(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -344,7 +344,7 @@ func (f *execNativeFixture) run(t *testing.T, name string, request map[string]an
 
 func (f *execNativeFixture) wantACK(t *testing.T, request map[string]any, got []byte) {
 	t.Helper()
-	protocol, err := protocolapp.Bind(context.Background(), closedHelperJSON(t, request), inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), closedHelperJSON(t, request))
 	if err != nil {
 		t.Fatal(err)
 	}
