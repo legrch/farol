@@ -4,13 +4,13 @@
   "migrated": {
     "GO_PACKAGE_NAME": ["command"],
     "GO_PACKAGE_DIR": ["command"],
-    "GO_FILE_WORD": ["command"],
+    "GO_FILE_WORD": ["boot", "command"],
     "GO_CATCH_ALL_NAME": ["command"],
     "GO_TEST_ORPHAN": ["command"],
     "GO_TEST_MISSING": ["command"],
     "GO_BOOT_TEST": [],
-    "GO_BOOT_FILE": [],
-    "GO_BOOT_LOGIC": [],
+    "GO_BOOT_FILE": ["boot"],
+    "GO_BOOT_LOGIC": ["boot"],
     "GO_OPERATION_SHAPE": ["task"],
     "GO_CAPABILITY_DIRECTION": [],
     "GO_INFRA_SERVICE": [],
@@ -18,61 +18,6 @@
   },
   "exceptions": [],
   "baseline": [
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/application.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/chatingress.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/nativeruntime.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/profile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/selectedcodexread.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/application.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeruntime.go",
-      "detail": "conditions other than err != nil",
-      "amount": 16
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/nativeruntime.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/profile.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 3
-    },
     {
       "code": "GO_BOOT_TEST",
       "file": "boot/archivenative_test.go",
@@ -842,26 +787,6 @@
       "code": "GO_DTO_ALIAS",
       "file": "modules/computer/contracts/mutation/read.go",
       "detail": "DTO alias ReadResponse = ExecuteResponse"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/application.go",
-      "detail": "File name outside the admitted vocabulary: application"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/chatingress.go",
-      "detail": "File name outside the admitted vocabulary: chatingress"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/nativeruntime.go",
-      "detail": "File name outside the admitted vocabulary: nativeruntime"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/selectedcodexread.go",
-      "detail": "File name outside the admitted vocabulary: selectedcodexread"
     },
     {
       "code": "GO_FILE_WORD",
