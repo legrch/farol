@@ -66,6 +66,10 @@ export type ConfigurationObservedPorts = Readonly<{
   ) => Promise<ProductConfigurationResult>;
   directChatStart: () => DirectChatStart | null;
   goReadonlyConversation: () => GoReadonlyConversation | null;
+  pendingChatGptReadonlyTask: () => Readonly<{
+    operationId: string;
+    goAdmission?: unknown;
+  }> | null;
   readonlyAccountCommands: Pick<ReadAccountCommands, "run">;
 }>;
 
@@ -89,8 +93,43 @@ export function createConfigurationObserved(
     connectorSetupRefusal,
     directChatStart,
     goReadonlyConversation,
+    pendingChatGptReadonlyTask,
     readonlyAccountCommands,
   } = ports;
+
+  // What each click on a preview was answered with, kept as long as the preview
+  // itself. A busy Chat allows a new click, so the operation alone no longer
+  // says whether a submit is that click or a late copy of an earlier one.
+  const submissions = new WeakMap<
+    object,
+    Map<string, Promise<ProductConfigurationResult>>
+  >();
+  function submitReadonly(
+    command: Extract<
+      ProductConfigurationCommand,
+      { kind: "chatgpt.submit-readonly-task" }
+    >,
+  ): Promise<ProductConfigurationResult> {
+    const pending = pendingChatGptReadonlyTask();
+    // The legacy path drops its preview at dispatch and keeps no replay.
+    const preview =
+      pending?.operationId === command.operationId && pending.goAdmission
+        ? pending
+        : null;
+    const answered =
+      preview && submissions.get(preview)?.get(command.attemptId);
+    if (answered) return answered;
+    const conversation = goReadonlyConversation();
+    const result =
+      conversation?.pending?.operationId === command.operationId
+        ? conversation.start
+        : configureNewProductRequest(command);
+    if (preview) {
+      const attempts = submissions.get(preview) ?? new Map();
+      submissions.set(preview, attempts.set(command.attemptId, result));
+    }
+    return result;
+  }
 
   async function configureProductObserved(
     value: unknown,
@@ -181,12 +220,8 @@ export function createConfigurationObserved(
           ? start.start.promise
           : configurationFailure("CHATGPT_CONVERSATION_REFUSED");
     }
-    if (
-      parsed.success &&
-      parsed.data.kind === "chatgpt.submit-readonly-task" &&
-      goReadonlyConversation()?.pending?.operationId === parsed.data.operationId
-    )
-      return goReadonlyConversation()!.start;
+    if (parsed.success && parsed.data.kind === "chatgpt.submit-readonly-task")
+      return submitReadonly(parsed.data);
     if (
       parsed.success &&
       (parsed.data.kind === "chatgpt.inspect-readonly-account" ||

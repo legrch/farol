@@ -679,6 +679,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         configurationConnector().connectorSetupRefusal(command, code),
       directChatStart: ports.directChatStart,
       goReadonlyConversation: ports.goReadonlyConversation,
+      pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
       readonlyAccountCommands: ports.readonlyAccountCommands,
     }));
   }

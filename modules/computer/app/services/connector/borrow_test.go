@@ -3,6 +3,7 @@ package connector_test
 import (
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/connector"
 )
 
@@ -21,9 +22,11 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 				t.Fatal("refusal disclosed", ceiling, binding)
 			}
 			refused(t, b.Release(ctx))
+			refused(t, b.WithCurrent(ctx, nil))
 		})
 	}
 	absent := connector.Borrow(nil)
+	refused(t, absent.WithCurrent(ctx, func(*port.TaskBinding) error { t.Fatal("inspected"); return nil }))
 	refused(t, absent.Publish(ctx))
 	refused(t, absent.Resume(ctx))
 	refused(t, absent.Withdraw(ctx))
@@ -38,6 +41,10 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 func TestRefusedOwnerOperationsAnswerNoResult(t *testing.T) {
 	f := newFixture(t)
 	refusals := map[string]func() (bool, error){
+		"current": func() (bool, error) {
+			out, err := f.owner.WithCurrent(ctx, connector.WithCurrentCommand{})
+			return out == nil, err
+		},
 		"release": func() (bool, error) {
 			out, err := f.owner.Release(ctx, connector.ReleaseCommand{})
 			return out == nil, err

@@ -885,11 +885,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/recovery/legacy-preparation.ts",
-      "detail": "File name is not one lowercase word: legacy-preparation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/renderer/activity-presentation.ts",
       "detail": "File name is not one lowercase word: activity-presentation"
     },
@@ -1360,11 +1355,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/tunnel-client-adoption.ts",
-      "detail": "File name is not one lowercase word: tunnel-client-adoption"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/workspace-continuity-sequence.ts",
       "detail": "File name is not one lowercase word: workspace-continuity-sequence"
     },
@@ -1675,11 +1665,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/peer/computer-peer.ts",
-      "detail": "File name is not one lowercase word: computer-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
       "detail": "File name is not one lowercase word: readonly-computer-peer"
     },
@@ -1745,11 +1730,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/app/port/computer-executor.ts",
-      "detail": "File name is not one lowercase word: computer-executor"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/app/port/mutable-workspace.ts",
       "detail": "File name is not one lowercase word: mutable-workspace"
     },
@@ -1765,11 +1745,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/app/service/computer-service.ts",
-      "detail": "File name is not one lowercase word: computer-service"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/app/service/delegate-execution-authority.ts",
       "detail": "File name is not one lowercase word: delegate-execution-authority"
     },
@@ -1782,11 +1757,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/app/service/run-readonly-computer-action.ts",
       "detail": "File name is not one lowercase word: run-readonly-computer-action"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/contract/computer-contract.ts",
-      "detail": "File name is not one lowercase word: computer-contract"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1817,11 +1787,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File name is not one lowercase word: authority-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/contract-handler.ts",
-      "detail": "File name is not one lowercase word: contract-handler"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1957,11 +1922,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/current-owner-computer-approvals.ts",
       "detail": "File name is not one lowercase word: current-owner-computer-approvals"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/fixture-computer.ts",
-      "detail": "File name is not one lowercase word: fixture-computer"
     },
     {
       "code": "TS_FILE_WORD",
@@ -2115,11 +2075,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/connector-setup-presentation.ts",
-      "detail": "File name is not one lowercase word: connector-setup-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/automatic-update-choice.tsx",
       "detail": "File name is not one lowercase word: automatic-update-choice"
     },
@@ -2152,11 +2107,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/read-conversation-state.ts",
       "detail": "File name is not one lowercase word: read-conversation-state"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/self-test-panel.tsx",
-      "detail": "File name is not one lowercase word: self-test-panel"
     },
     {
       "code": "TS_FILE_WORD",
@@ -2532,11 +2482,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/recovery/fresh-admission.ts",
       "detail": "File with behavior has no co-located test: fresh-admission.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/recovery/legacy-preparation.ts",
-      "detail": "File with behavior has no co-located test: legacy-preparation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -3040,11 +2985,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/tunnel-client-adoption.ts",
-      "detail": "File with behavior has no co-located test: tunnel-client-adoption.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/workspace-continuity-sequence.ts",
       "detail": "File with behavior has no co-located test: workspace-continuity-sequence.test.ts"
     },
@@ -3255,11 +3195,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/peer/computer-peer.ts",
-      "detail": "File with behavior has no co-located test: computer-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
       "detail": "File with behavior has no co-located test: readonly-computer-peer.test.ts"
     },
@@ -3315,11 +3250,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/app/service/computer-service.ts",
-      "detail": "File with behavior has no co-located test: computer-service.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/app/service/delegate-execution-authority.ts",
       "detail": "File with behavior has no co-located test: delegate-execution-authority.test.ts"
     },
@@ -3345,11 +3275,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/domain/access.ts",
-      "detail": "File with behavior has no co-located test: access.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/domain/execution-authority.ts",
       "detail": "File with behavior has no co-located test: execution-authority.test.ts"
     },
@@ -3362,11 +3287,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/contract-handler.ts",
-      "detail": "File with behavior has no co-located test: contract-handler.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -3492,11 +3412,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/current-owner-computer-approvals.ts",
       "detail": "File with behavior has no co-located test: current-owner-computer-approvals.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/fixture-computer.ts",
-      "detail": "File with behavior has no co-located test: fixture-computer.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -3675,11 +3590,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/connector-setup-presentation.ts",
-      "detail": "File with behavior has no co-located test: connector-setup-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/automatic-update-choice.tsx",
       "detail": "File with behavior has no co-located test: automatic-update-choice.test.tsx"
     },
@@ -3727,11 +3637,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/read-conversation-state.ts",
       "detail": "File with behavior has no co-located test: read-conversation-state.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/self-test-panel.tsx",
-      "detail": "File with behavior has no co-located test: self-test-panel.test.tsx"
     },
     {
       "code": "TS_TEST_MISSING",

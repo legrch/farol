@@ -577,6 +577,7 @@ describe("read conversation adoption", () => {
   const submit = {
     kind: "chatgpt.submit-readonly-task",
     operationId: op,
+    attemptId: "00000000-0000-4000-8000-0000000000aa",
   } as const;
   const typed = {
     kind: "chatgpt.start-conversation",
