@@ -244,9 +244,13 @@ time, in no promised order; each needs the receipt or approval ID of an answered
 call. A withdrawn preview refuses approval and resolution, while an owned approval
 can still be revoked.
 
-`chat.turn` and `chat.readintent.withdraw` write Chat's journal and stay on the
-reader, so no browser reply is read during that write. One that needs the effects
-gate while a promotion waits still stops the reader until the wait ends.
+`chat.turn` and `chat.readintent.withdraw` write Chat's journal off the reader as
+well, so a browser reply is read during that write, or during their wait for the
+effects gate. No reply fences Chat by meeting it: an observation of the reply
+answers Busy and takes the event again, and a Prepare or Send holds the journal
+until its reply is settled, so neither write can begin in between. Other requests
+read then meet a held journal, as against any write off the reader: a
+`chat.conversation.cancel` overtakes it and fences Chat.
 
 ## Candidate publication and failure windows
 
