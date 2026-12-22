@@ -80,8 +80,8 @@ type AnswerCommand struct {
 // nothing and is no error of the update.
 type AnswerResult struct{ Rejection rules.Rejection }
 
-// Answer records a fact, so it does not depend on the caller's context. The
-// notice bound is this service's own: nobody else may expire an effect.
+// Answer records a fact, so it does not depend on the caller's context. Only
+// this service abandons an effect, at its bound or with the channel.
 func (s *Service) Answer(_ context.Context, command AnswerCommand) (*AnswerResult, error) {
 	now := s.read()
 	s.gate.Lock()

@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,45 @@ func (o *outcome) view() string {
 		return string(o.receipt.Status) + " " + o.receipt.Code + "; " + summary(o.f.status().View)
 	}
 	return summary(o.f.status().View)
+}
+
+// writes are the effects that may still land after they were abandoned.
+var writes = []rules.EffectKind{
+	rules.DescribeNotice, rules.MarkSeen, rules.ResolveFailure, rules.WriteAutomatic, rules.WriteQuitPreference,
+}
+
+// unconfirmed is a lifetime that can confirm neither a hand-off nor its Close,
+// however often it is asked.
+func (f *fixture) unconfirmed() {
+	f.t.Helper()
+	if f.status().HandoffSafe {
+		f.t.Fatal("safe to hand over an abandoned write")
+	}
+	for range 2 {
+		if err := f.call(f.close).result(); !errors.Is(err, ErrUnconfirmed) {
+			f.t.Fatalf("close %v", err)
+		}
+	}
+}
+
+// The view may have moved on since the write was handed out; the mark stays.
+func TestAWriteAbandonedAfterTheViewMovedOn(t *testing.T) {
+	f := setup(t, every())
+	f.offered()
+	acknowledged := f.acknowledge("noticed")
+	f.take(rules.MarkSeen)
+	check := f.call(f.check)
+	f.reply(rules.Publish, rules.Done{})
+	f.reply(rules.Discover, rules.Found{})
+	f.drain()
+	check.succeeds()
+	before := f.status().View
+	f.lose()
+	acknowledged.succeeds()
+	if after := f.status().View; after != before || after.Noticed {
+		t.Fatalf("view %+v", after)
+	}
+	f.unconfirmed()
 }
 
 // TestWhatLosingTheChannelAnswers is the table of kinds. For each, the effect is
@@ -191,6 +231,12 @@ func TestWhatLosingTheChannelAnswers(t *testing.T) {
 				}
 				if len(o.f.service.issued) != 0 || o.f.status().Pending != 0 {
 					t.Fatal("something is still outstanding")
+				}
+				// Only a write that was handed out may still land.
+				if abandoned := taken && slices.Contains(writes, tc.kind); abandoned {
+					o.f.unconfirmed()
+				} else if err := o.f.call(o.f.close).result(); err != nil {
+					t.Fatalf("close: %v", err)
 				}
 			})
 		}
@@ -463,11 +509,16 @@ func TestLosingTheChannelSettlesEveryLaneAtOnce(t *testing.T) {
 	})
 	closing := f.call(f.close)
 	f.lose()
-	for _, p := range []*pending{acknowledged, download, written, closing} {
+	for _, p := range []*pending{acknowledged, download, written} {
 		p.succeeds()
+	}
+	// The pending Close covers the notice write that was handed out.
+	if err := closing.result(); !errors.Is(err, ErrUnconfirmed) {
+		t.Fatalf("close %v", err)
 	}
 	if len(f.service.issued) != 0 || len(f.service.outbox) != 0 {
 		t.Fatal("something is still outstanding")
 	}
 	f.idle()
+	f.unconfirmed()
 }

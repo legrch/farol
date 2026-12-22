@@ -57,8 +57,8 @@ func (s *Service) await(ctx context.Context, call uint64, done <-chan rules.Comp
 	}
 }
 
-// failure is the error of a failed completion. Only Close gives a code, the
-// unconfirmed notice write.
+// failure is the error of a failed completion. Only Close gives a code, that of
+// an abandoned write.
 func failure(completion rules.Completion) error {
 	switch {
 	case !completion.Failed:

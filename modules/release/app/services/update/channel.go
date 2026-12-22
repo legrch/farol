@@ -10,9 +10,9 @@ type LoseCommand struct{}
 type LoseResult struct{}
 
 // Lose ends the desktop channel. Every outstanding effect is answered, oldest
-// first: a taken one may have happened and is lost; one still queued certainly
-// never left. Answers can issue further effects, which never leave either.
-// New work is refused from then on.
+// first: a taken one may have happened, and a write among them may still land;
+// one still queued certainly never left. Answers can issue further effects,
+// which never leave either. New work is refused from then on.
 func (s *Service) Lose(context.Context, LoseCommand) (*LoseResult, error) {
 	now := s.read()
 	s.gate.Lock()
@@ -24,11 +24,15 @@ func (s *Service) Lose(context.Context, LoseCommand) (*LoseResult, error) {
 	for len(s.issued) > 0 {
 		effect := s.oldest()
 		held := s.issued[effect]
-		if !held.taken && s.reduce(now, rules.Reply{Effect: effect, Answer: unsent(held.kind)}) == rules.Applied {
-			continue
+		// The rules accept an abandoned answer only for a write.
+		first := rules.Answer(rules.Expired{})
+		if !held.taken {
+			first = unsent(held.kind)
 		}
 		// Every effect can be lost, so the loop always moves on.
-		s.reduce(now, rules.Reply{Effect: effect, Answer: rules.Lost{}})
+		if s.reduce(now, rules.Reply{Effect: effect, Answer: first}) != rules.Applied {
+			s.reduce(now, rules.Reply{Effect: effect, Answer: rules.Lost{}})
+		}
 	}
 	s.outbox = nil
 	wake(s.ready)

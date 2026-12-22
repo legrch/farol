@@ -14,6 +14,6 @@ var (
 	ErrOccupied = errors.New("update_consumer_occupied")
 	// ErrFailed is a command the rules ended as failed.
 	ErrFailed = errors.New("update_command_failed")
-	// ErrUnconfirmed is a drained Close that cannot confirm a notice write.
+	// ErrUnconfirmed is a drained Close that cannot confirm an abandoned write.
 	ErrUnconfirmed = errors.New("update_close_unconfirmed")
 )
