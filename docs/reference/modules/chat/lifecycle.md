@@ -208,8 +208,8 @@ The lock order is Computer, then Chat, and `live` takes the publication fence
 while Chat's writer is held. That cannot deadlock. The Chat gate is free while
 `live` runs, so a holder of the fence or of the effects gate can still enter Chat.
 The writer is not a lock: nothing blocks on it. A caller that finds it taken gets
-`CHAT_LIFECYCLE_BUSY`, or, for `Cancel`, `Finish` and an observation reply,
-fences the owner. The only code that repeats on Busy is this promotion, which
+`CHAT_LIFECYCLE_BUSY`, an observation reply included, whose event the desktop
+takes again; `Cancel` and `Finish` fence the owner instead. The only Go code that repeats on Busy is this promotion, which
 holds the effects gate and runs its stage and confirm in sequence. So no holder
 of a Computer lock waits for the writer. The writer is held for as long as the
 fence check takes, and overtaking it fences Chat as with any pending write.

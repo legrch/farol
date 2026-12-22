@@ -47,8 +47,9 @@ type RetireResult struct{ Retirement repo.CleanRetirement }
 
 // Retire freezes admission, records the turns that were never queued, then
 // checks the actual live registry. Busy or incomplete cleanup performs no
-// retirement IO; the frozen owner can finish only its existing settlement. Once publication starts, every failed/late reply is
-// sticky uncertainty and cannot be retried or replaced by a new incarnation.
+// retirement IO; the frozen owner can finish only its existing settlement. Once
+// publication starts, every failed/late reply is sticky uncertainty and cannot
+// be retried or replaced by a new incarnation.
 func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, error) {
 	if s == nil || ctx == nil {
 		return nil, Invalid
