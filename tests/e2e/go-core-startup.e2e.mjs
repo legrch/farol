@@ -2369,6 +2369,8 @@ async function native(selected, inputs, report, save) {
                 "boot/boot.go",
                 "boot/container/serve.go",
                 "boot/container/chat.go",
+                "boot/container/storage.go",
+                "boot/container/settings.go",
                 "modules/chat/app/services/handoff/retirement.go",
                 "transport/desktop/lifetime.go",
                 "modules/computer/app/services/delivery/service.go",

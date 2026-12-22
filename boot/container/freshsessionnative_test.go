@@ -200,13 +200,13 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 	}
 }
 
-func settingsStoreNext(ctx context.Context, r *NativeRuntime) (*desktop.Outcome, error) {
+func settingsStoreNext(ctx context.Context, r *nativeRuntime) (*desktop.Outcome, error) {
 	body := json.RawMessage(fmt.Sprintf(`{"deadlineMillis":"%d"}`, time.Now().Add(5*time.Second).UnixMilli()))
 	return r.settingsStore.Methods()["computer.settings.store.next"].Handle(ctx, desktop.Request{Body: body})
 }
 
 // pollSettingsStore is one host poll that must end without a command.
-func pollSettingsStore(ctx context.Context, r *NativeRuntime) error {
+func pollSettingsStore(ctx context.Context, r *nativeRuntime) error {
 	out, err := settingsStoreNext(ctx, r)
 	if err != nil || out.Status != "ok" || string(out.Data) != "{}" {
 		return fmt.Errorf("unexpected Settings poll answer %+v %v", out, err)

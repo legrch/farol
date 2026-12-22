@@ -207,15 +207,14 @@ holds no logic.
 
 `boot/boot.go` holds the build identity, the command table and the exit code.
 The table holds each command's name, taken from its module, and a root; the
-root builds the command's dependencies only when that command runs. The Release
-commands and Chat's recovery and inspection commands are built in
-`boot/container`, one area per file
+root builds the command's dependencies only when that command runs. Every
+composition is in `boot/container`, one area per file
 ([ADR-0005](decisions/0005-assembly-container.md), proposed): a typed getter per
-component, kept by `pkg/assembly`, which only `boot` may import. `serve` is
-composed as a whole by the runtime in `boot/container` (`serve.go`, `chat.go`,
-`computer.go` and `task.go`), not yet divided into areas; `boot.NewNativeRuntime`
-passes it the build identity. The runtime's white-box tests sit beside it until
-they leave for their own places.
+wired component, kept by `pkg/assembly`, which only `boot` may import. The start
+of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
+Settings and Task areas; it records each owner in the runtime, which keeps no
+area. `boot.NewNativeRuntime` passes it the build identity. The runtime's
+white-box tests sit beside it until they leave for their own places.
 
 ## Shared infrastructure decision
 

@@ -27,7 +27,7 @@ import (
 
 // retiredCopyRuntime opens a normal owner whose profile holds one retired,
 // unconfirmed stored reply that an earlier, closed writer retained.
-func retiredCopyRuntime(t *testing.T) (NativeLaunch, *NativeRuntime, store.RetainRequest) {
+func retiredCopyRuntime(t *testing.T) (NativeLaunch, *nativeRuntime, store.RetainRequest) {
 	t.Helper()
 	launch, current := retirementStorageFixture(t, true)
 	oldLaunch, old := retirementStorageFixture(t, true)

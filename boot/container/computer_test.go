@@ -10,11 +10,15 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
+	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/computer/app/port"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -23,7 +27,11 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -417,4 +425,48 @@ func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
 	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 		t.Fatal(err)
 	}
+}
+
+// keptOnce requires a getter to build its component once and hand the same one
+// out again.
+func keptOnce[T comparable](t *testing.T, name string, get func() (T, error)) T {
+	t.Helper()
+	first, err := get()
+	second, again := get()
+	var absent T
+	if err != nil || again != nil || first == absent || first != second {
+		t.Errorf("%s: %v %v %v %v", name, first, second, err, again)
+	}
+	return first
+}
+
+// Every getter of serve's areas builds its component once. The owners under
+// them are empty ones: a getter only wires, so it opens none of them.
+func TestServeAreaGettersKeepOneComponent(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+	launch := NativeLaunch{OwnerID: "owner", ComputerID: "computer"}
+	owned := &owners{profile: &profile.Qualified{}, store: &accessrepo.Store{}, chat: &chatlifecycle.Service{}, mutationStore: &mutationrepo.Repository{}}
+	stores := &storageArea{launch: launch, owned: owned}
+	chats := &chatArea{lifetime: ctx, launch: launch, scope: journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}, peer: peer, stores: stores, owned: owned}
+	computers := &computerArea{lifetime: ctx, buildID: "build", launch: launch, peer: peer, stores: stores, owned: owned, files: &filesystem.Policies{}}
+	settings := &settingsArea{lifetime: ctx, launch: launch, peer: peer, stores: stores, computers: computers, owned: owned}
+	tasks := &taskArea{lifetime: ctx, owned: owned, read: delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir()}}
+
+	keptOnce(t, "session", func() (*chatsession.Service, error) { return chats.session(), nil })
+	keptOnce(t, "retirement", func() (*chathandoff.Retirement, error) { return chats.retirement(), nil })
+	keptOnce(t, "exchange", chats.exchange)
+	keptOnce(t, "browser", chats.physical)
+	owned.conversations = keptOnce(t, "conversations", chats.conversations)
+	owned.ingress = keptOnce(t, "ingress", computers.ingress)
+	keptOnce(t, "connector journal", computers.journal)
+	owned.connector = keptOnce(t, "connector", computers.connector)
+	keptOnce(t, "stop owner", func() (*connectorsvc.OriginalStopOwner, error) { return computers.stopOwner(), nil })
+	keptOnce(t, "check owner", func() (*connectorsvc.ConnectionCheckOwner, error) { return computers.checkOwner(), nil })
+	keptOnce(t, "stage owner", stores.stage)
+	owned.mutations = keptOnce(t, "mutations", settings.mutations)
+	keptOnce(t, "settings exchange", settings.exchange)
+	keptOnce(t, "delivery", settings.delivery)
+	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 }

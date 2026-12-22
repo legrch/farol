@@ -198,7 +198,7 @@ type nativeCodexReadFixture struct {
 	directory *nativeReadDirectory
 	profiles  *codexReadProfiles
 	opening   *nativeReadOpening
-	run       *NativeRuntime
+	run       *nativeRuntime
 	opens     atomic.Int32
 }
 
@@ -219,7 +219,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 		return f.source.publication.f.profile, nil
 	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
-	f.run = &NativeRuntime{codexRead: newCodexRead(context.Background(), f.directory, f.opening)}
+	f.run = &nativeRuntime{owners: owners{codexRead: newCodexRead(context.Background(), f.directory, f.opening)}}
 	t.Cleanup(func() { _ = f.close() })
 	return f
 }
@@ -276,7 +276,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	if !(NativeCodexReadSelection{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
 		t.Fatal("explicit codex slot rejected")
 	}
-	r := &NativeRuntime{}
+	r := &nativeRuntime{}
 	out, err := r.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
@@ -399,7 +399,7 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 	}
 	// Real retirement handlers with CPU retained state. All later Chat/repository
 	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	f.run.composeRetirement(nil, handoff.Binding{})
+	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead}).retirement()
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("unknown original cleanup reached Chat prepare", prepared)
@@ -700,7 +700,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 		t.Fatal(err)
 	}
 	f.run.ingress = f.source.publication.ingress
-	f.run.composeRetirement(service, nativeReadBinding(f))
+	f.run.retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	return journal, store
 }
 
@@ -904,7 +904,7 @@ func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	}
 	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-	var absent *NativeRuntime
+	var absent *nativeRuntime
 	out, err = absent.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {

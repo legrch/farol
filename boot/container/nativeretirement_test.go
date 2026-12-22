@@ -81,17 +81,17 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 
 // Real disposable native stores and boot composition; terminal facts are explicit
 // fixtures here. Actual child close/recorder is covered by the TS host integration.
-func retirementFixture(t *testing.T) (NativeLaunch, *NativeRuntime) {
+func retirementFixture(t *testing.T) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixture(t, false)
 }
-func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixture(t *testing.T, mutations bool) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixtureAt(t, mutations, false)
 }
-func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, desktopName ...string) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
 	return retirementStorageFixtureOwnerAt(t, mutations, desktopLayout, "owner", false, desktopName...)
 }
 
-func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *NativeRuntime) {
+func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
 	t.Helper()
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
@@ -168,7 +168,7 @@ func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool
 	})
 	return launch, runtime
 }
-func preparedTerminal(t *testing.T, runtime *NativeRuntime) wire.CoreTerminalObservation {
+func preparedTerminal(t *testing.T, runtime *nativeRuntime) wire.CoreTerminalObservation {
 	t.Helper()
 	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "ok" {
@@ -1014,7 +1014,6 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	if err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
 	open := func(t *testing.T, launch NativeLaunch, mode, generation string, drained bool) (bool, bool, error) {
 		t.Helper()
 		qualified, err := profile.Qualify(launch.Profile)
@@ -1027,9 +1026,10 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
-		state := &NativeRuntime{buildID: BuildID}
+		state := &nativeRuntime{}
 		launch.StoreMode = mode
-		err = state.composeHandoff(context.Background(), launch, generation, chat, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
+		stores := &storageArea{buildID: BuildID, generation: generation, launch: launch, chat: chat, owned: &state.owners}
+		err = stores.openHandoff(context.Background(), &chatArea{freeze: state.freezeForRetirement, release: state.closeCodexRead})
 		opened := state.journal != nil
 		if opened {
 			if err := state.journal.Close(); err != nil {
@@ -1251,7 +1251,7 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				launch.StartupMode, launch.StoreMode = "fresh", "open"
 			}
 			before := openDescriptors()
-			var runtime *NativeRuntime
+			var runtime *nativeRuntime
 			if route.fresh {
 				composed, err := NewNativeRuntime(context.Background(), launch, "generation-fresh", BuildID)
 				if err != nil {
@@ -1564,7 +1564,7 @@ func startTraceSeed(t *testing.T) NativeLaunch {
 // requireOwnedRoutes requires the two routes with no other sign of their
 // wiring to reach the owner the start composed: without one, each refuses
 // every request as an unavailable store.
-func requireOwnedRoutes(t *testing.T, runtime *NativeRuntime) {
+func requireOwnedRoutes(t *testing.T, runtime *nativeRuntime) {
 	t.Helper()
 	methods, err := runtime.Methods()
 	if err != nil {
@@ -1797,8 +1797,8 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := &NativeRuntime{buildID: BuildID, profile: qualified, lifetime: desktop.NewLifetime(probe)}
-			if err := state.compose(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
+			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(probe)}
+			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}
 			got := recorded{delivery: state.settingsDelivery != nil, connected: state.ingress.mutations != nil, history: state.history != nil, read: state.codexRead != nil}
@@ -2048,7 +2048,7 @@ func requireNoSuccessor(t *testing.T, launch NativeLaunch) {
 
 // requireSpentRetirement requires the one attempt to stay claimed with nothing
 // to acknowledge and no handoff step on disk.
-func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) {
+func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *nativeRuntime) {
 	t.Helper()
 	if again := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"}); again.Status != "refused" || again.Code != "CHAT_HANDOFF_REFUSED" {
 		t.Fatal("second prepare", again)
@@ -2062,7 +2062,7 @@ func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRu
 
 // settingsPollingQuiesced offers the exchange one command and one poll: only a
 // quiesced exchange answers the poll without it.
-func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
+func settingsPollingQuiesced(t *testing.T, runtime *nativeRuntime) bool {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -2094,7 +2094,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	const none = 11
 	type owners struct {
 		launch  NativeLaunch
-		runtime *NativeRuntime
+		runtime *nativeRuntime
 		reader  *nativeCodexReadFixture
 		store   *deliveryStoreFixture
 	}
