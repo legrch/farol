@@ -28,6 +28,7 @@ import (
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	updatedesktop "github.com/legrch/farol/modules/release/desktop/update"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -469,4 +470,6 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "settings exchange", settings.exchange)
 	keptOnce(t, "delivery", settings.delivery)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
+	releases := new(releaseArea)
+	keptOnce(t, "updates", func() (*updatedesktop.Adapter, error) { return releases.updates(), nil })
 }

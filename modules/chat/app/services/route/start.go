@@ -14,7 +14,8 @@ type StartResult struct{ Epoch uint64 }
 
 // Start records that the task admitted the turn and launches it in the registry.
 // No Send is granted until the registry proved the launch. One it did not prove
-// ends the turn here, as a page run that submitted nothing.
+// ends the turn here, as a page run that submitted nothing; the refusal is
+// unproven when the launch or what ended the turn may be stored.
 func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	s.parts.Gate.Lock()
 	kept := s.at(cmd.Turn, begun)
@@ -42,12 +43,12 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 		s.parts.Gate.Unlock()
 		return &StartResult{Epoch: task.Epoch}, nil
 	}
-	code, _ := refusal(answer)
+	code, unproven := refusal(answer)
 	ending := s.settle(cmd.Turn, turn.Page{State: turn.PageNotSubmitted, Code: code})
 	s.parts.Gate.Unlock()
 	s.parts.Log.Println("route task launch was not proven")
-	s.finish(ctx, ending)
-	return nil, code
+	proven := s.finish(ctx, ending)
+	return nil, declined(code, unproven || !proven)
 }
 
 type RefuseCommand struct {

@@ -5,6 +5,7 @@ import { classifyTests, planTests, scopes } from "../test-scope-plan.mjs";
 import {
   cloudDeferredFiles,
   cloudMixedFiles,
+  nativeHelperFiles,
   nativeLockFiles,
 } from "../cloud-test-prerequisites.mjs";
 
@@ -27,6 +28,7 @@ process.stdout.write(
       cloudDeferredFiles,
       cloudMixedFiles,
       nativeLockFiles,
+      nativeHelperFiles,
       standalone: standalone.map((p) => "tests/e2e/" + p),
     },
     null,

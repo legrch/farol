@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -47,7 +47,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Skip("Requires reserved native lane and -authority-renewal-native")
 	}
 	ctx := context.Background()
-	base, err := os.MkdirTemp("/private/tmp", "farol-renewal-native-")
+	base, err := os.MkdirTemp(temporaryParent(), "farol-renewal-native-")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -69,7 +69,8 @@ type AdmitResult struct{}
 
 // Admit writes the durable record of a held request. Success means the host's
 // turn exists and its lifetime runs. A record that was refused, unwritten or
-// unproven refuses the turn, and no such turn is ever granted a Send.
+// unproven refuses the turn, and no such turn is ever granted a Send. A record
+// that may be left of a refused turn makes the refusal unproven.
 func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
 	s.parts.Gate.Lock()
 	kept := s.at(cmd.Turn, reserved)
@@ -94,11 +95,13 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	}
 	s.parts.Gate.Unlock()
 
+	// A record that may exist, or that could not be removed again.
+	unproven := answer == turn.RecordUnknown
 	if step.Release {
-		s.release(ctx, key)
+		unproven = !s.release(ctx, key)
 	}
 	if step.Code != "" {
-		return nil, step.Code
+		return nil, declined(step.Code, unproven)
 	}
 	// The admission and its deadline are published before the alarm is armed,
 	// so that whatever the alarm finds is this turn.

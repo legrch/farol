@@ -2,9 +2,11 @@ name: Linux development checks
 
 # Development feedback for any pushed branch, so that full suites do not run on
 # a developer Mac. It is not acceptance and not a pull request check: it has no
-# `required` job, and its job names differ from every job of pr.yml. The jobs
-# run the same steps as `checks`, `portable` and `portable_core` there; the
-# delivery policy compares them.
+# `required` job, and its job names differ from every job of pr.yml. The
+# `checks`, `portable` and `core` jobs run the same steps as `checks`,
+# `portable` and `portable_core` there; the delivery policy compares them. The
+# `electron` job runs the hidden Electron lanes of the Mac job under a virtual
+# display.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +14,7 @@ on:
         description: Which Linux checks to run
         required: true
         type: choice
-        options: [all, portable, core, checks]
+        options: [all, portable, core, checks, electron]
         default: all
 
 permissions:
@@ -93,6 +95,46 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run the portable core gate
         run: task test:core
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  linux_dev_electron:
+    name: linux-dev electron
+    if: inputs.scope == 'all' || inputs.scope == 'electron'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+        with:
+          electron: "true"
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      # Ubuntu restricts unprivileged user namespaces, so Chromium needs its
+      # set-user-ID helper. No lane runs with --no-sandbox; the IPC-order
+      # fixture's own window has always had `sandbox: false` and Node
+      # integration.
+      - name: Give the Chromium sandbox helper its owner and mode
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      - name: Run the hidden Electron lanes on loopback only
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" node tooling/linux-electron.mjs
+      - name: Keep the logs of the failed lanes
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-electron-logs
+          path: _output/evidence/linux-electron
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Require unchanged source
         run: |
           git diff --check

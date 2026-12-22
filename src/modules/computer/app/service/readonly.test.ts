@@ -28,6 +28,7 @@ import {
   approvedRootOf,
   rootIdentityOf,
 } from "../../../../../tests/fixtures/root-identity";
+import { helperInterpreter } from "../../../../../tests/support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../../../../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
@@ -175,7 +176,7 @@ function contract(
   workspace: ReadonlyWorkspace = new NativeReadonlyWorkspace({
     helperPath: sourceHelper,
     helper: SAFE_OPEN_HELPER,
-    attestInterpreter: async () => "/usr/bin/python3",
+    attestInterpreter: async () => helperInterpreter,
   }),
 ) {
   return new ReadonlyComputerContractHandler(

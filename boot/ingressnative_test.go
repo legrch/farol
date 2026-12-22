@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package boot
 
@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -301,11 +302,16 @@ func chatNativeFixture(t *testing.T) *chatNativePeer {
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
 	}
+	return serveChatNative(t, ownedServeRoot(t, checkoutTemporary(t), "chat-normal-"))
+}
+
+func checkoutTemporary(t *testing.T) string {
+	t.Helper()
 	parent := filepath.Join("..", "_output", "tmp")
 	if e := os.MkdirAll(parent, 0700); e != nil {
 		t.Fatal(e)
 	}
-	return serveChatNative(t, ownedServeRoot(t, parent, "chat-normal-"))
+	return parent
 }
 
 // ownedServeRoot makes a fixture root that only serveChatNative removes, after a
@@ -579,7 +585,12 @@ func TestCLIServeRecordsTheRunningBuildInItsRetirement(t *testing.T) {
 	BuildID = strings.Repeat("d", 64)
 	// Registered first, so it restores after the serving goroutine has ended.
 	t.Cleanup(func() { BuildID = previous })
-	root := ownedServeRoot(t, "", "chat-build-")
+	parent := ""
+	if runtime.GOOS == "linux" {
+		// Everyone can write to /tmp there, and a profile below it is refused.
+		parent = checkoutTemporary(t)
+	}
+	root := ownedServeRoot(t, parent, "chat-build-")
 	p := serveChatNative(t, root, "--host-lifetime", "host", "--child-launch", "child")
 	// The Task half of the registry is serve's to add.
 	p.ok("task.models.describe", wire.TaskModelCatalogueRequest{Revision: "7", Harness: "codex",

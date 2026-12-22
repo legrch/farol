@@ -3,6 +3,8 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,4 +264,132 @@ func TestAChoiceChangedBeforeTheHandOutLeavesAnAskedEffect(t *testing.T) {
 	})
 	f.take(rules.Transfer)
 	f.take(rules.WriteAutomatic)
+}
+
+// A consumer that takes nothing holds one observation of the transfer, the
+// newest, however many arrive, and no other effect moves.
+func TestQueuedObservationsOfATransferStayOne(t *testing.T) {
+	f := setup(t, rules.Ports{WriteOnQuit: true})
+	f.offered()
+	f.call(f.download)
+	f.reply(rules.Publish, rules.Done{})
+	transfer := f.take(rules.Transfer)
+	report := func(received int64, stage rules.Stage) {
+		t.Helper()
+		f.clock.mu.Lock()
+		f.clock.now += 1_000
+		f.clock.mu.Unlock()
+		progress := rules.Progress{Stage: stage}
+		if stage == rules.Transferring {
+			progress.ReceivedBytes, progress.TotalBytes = received, 100
+		}
+		result, err := f.service.Progress(context.Background(), ProgressCommand{Effect: transfer.ID, Progress: progress})
+		if err != nil || result.Rejection != rules.Applied {
+			t.Fatal(result, err)
+		}
+	}
+	queued := func() []string {
+		f.service.gate.Lock()
+		defer f.service.gate.Unlock()
+		out := []string{}
+		for _, effect := range f.service.outbox {
+			entry := string(effect.Kind)
+			if effect.Kind == rules.Publish {
+				entry += fmt.Sprintf(" %s %d", effect.View.Progress.Stage, effect.View.Progress.ReceivedBytes)
+			}
+			out = append(out, entry)
+		}
+		return out
+	}
+	holds := func(want ...string) {
+		t.Helper()
+		if got := queued(); !slices.Equal(got, want) {
+			t.Fatalf("queued %q, want %q", got, want)
+		}
+	}
+	report(10, rules.Transferring)
+	write := f.call(func(ctx context.Context) error {
+		_, err := f.service.SetOnQuit(ctx, SetOnQuitCommand{Enabled: true})
+		return err
+	})
+	// The newer value takes the older one's place, before the write.
+	for received := int64(11); received <= 100; received++ {
+		report(received, rules.Transferring)
+	}
+	holds("publish transferring 100", "writeInstallOnQuitPreference")
+	for range 100 {
+		report(100, rules.Transferring)
+	}
+	holds("publish transferring 100", "writeInstallOnQuitPreference")
+	report(0, rules.Verifying)
+	holds("publish verifying 0", "writeInstallOnQuitPreference")
+	closed := f.call(f.close)
+	holds("publish verifying 0", "writeInstallOnQuitPreference", "cancelPending")
+	f.take(rules.Publish)
+	f.reply(rules.WriteQuitPreference, rules.Preference{Status: rules.Confirmed, Enabled: true, Scope: rules.OnNormalQuit})
+	write.succeeds()
+	if effect := f.take(rules.CancelPending); effect.ID != 0 {
+		t.Fatalf("%+v", effect)
+	}
+	f.answer(transfer.ID, rules.Lost{})
+	f.drain()
+	closed.succeeds()
+}
+
+// Another publication ends the run: a later observation follows it instead of
+// overtaking it, and one taken is not written again.
+func TestAnObservationNeverOvertakesAnotherPublication(t *testing.T) {
+	f := setup(t, rules.Ports{WriteOnQuit: true})
+	f.offered()
+	f.call(f.download)
+	f.reply(rules.Publish, rules.Done{})
+	transfer := f.take(rules.Transfer)
+	received := int64(0)
+	report := func() {
+		t.Helper()
+		f.clock.mu.Lock()
+		f.clock.now += 1_000
+		f.clock.mu.Unlock()
+		received += 10
+		if _, err := f.service.Progress(context.Background(), ProgressCommand{
+			Effect: transfer.ID, Progress: rules.Progress{Stage: rules.Transferring, ReceivedBytes: received, TotalBytes: 100},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report()
+	f.call(func(ctx context.Context) error {
+		_, err := f.service.SetOnQuit(ctx, SetOnQuitCommand{Enabled: true})
+		return err
+	})
+	// The write ends and publishes what it left, after the queued observation.
+	f.service.gate.Lock()
+	write := f.service.outbox[1]
+	f.service.gate.Unlock()
+	if write.Kind != rules.WriteQuitPreference {
+		t.Fatalf("%+v", write)
+	}
+	if got := f.take(rules.Publish); got.View.Progress.ReceivedBytes != 10 {
+		t.Fatalf("%+v", got)
+	}
+	f.take(rules.WriteQuitPreference)
+	report()
+	f.answer(write.ID, rules.Lost{})
+	report()
+	report()
+	var shown []int64
+	for {
+		effect, err := f.poll()
+		if errors.Is(err, context.Canceled) {
+			break
+		}
+		if err != nil || effect.Kind != rules.Publish {
+			t.Fatal(effect.Kind, err)
+		}
+		shown = append(shown, effect.View.Progress.ReceivedBytes)
+	}
+	// Before the write's publication, its own, and the one that followed it.
+	if !slices.Equal(shown, []int64{20, 20, 40}) {
+		t.Fatal(shown)
+	}
 }

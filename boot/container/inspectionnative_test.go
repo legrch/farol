@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -31,11 +31,7 @@ func TestNativeStateInspectionCommand(t *testing.T) {
 	if !*nativeStateInspectionEnabled {
 		t.Skip("requires explicit -native-state-inspection and the native lane")
 	}
-	parent, err := filepath.EvalSymlinks(os.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(parent, "farol-native-state-inspection-")
+	root, err := os.MkdirTemp(profileFixtureParent(t), "farol-native-state-inspection-")
 	if err != nil {
 		t.Fatal(err)
 	}

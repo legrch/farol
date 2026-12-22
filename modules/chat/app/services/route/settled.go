@@ -16,12 +16,15 @@ type SettleCommand struct {
 type SettleResult struct {
 	Host turn.Host
 	Code turn.Code
+	// Acknowledge: the context delivered with the turn reached its
+	// conversation.
+	Acknowledge bool
 }
 
 // Settle ends the page run of a turn. The record is released first, then the
-// delivered context is acknowledged, then the task registry is written; the
-// host's answer is returned after all three. A release, acknowledgement or
-// registry write that fails does not change that answer.
+// task registry is written; the host's answer, and whether the delivered context
+// is acknowledged, are returned after both. A release or registry write that
+// fails does not change that answer.
 //
 // A record that stays refuses a repeat of the turn. A registry write that was
 // not made leaves the task running, which a later start restores as unknown.
@@ -34,13 +37,12 @@ func (s *Service) Settle(ctx context.Context, cmd SettleCommand) (*SettleResult,
 	ending := s.settle(cmd.Turn, cmd.Page)
 	s.parts.Gate.Unlock()
 	s.finish(ctx, ending)
-	return &SettleResult{ending.settlement.Host, ending.settlement.Code}, nil
+	return &SettleResult{ending.settlement.Host, ending.settlement.Code, ending.settlement.Acknowledge}, nil
 }
 
 // settlement is what a settle transition left to do outside the gate.
 type settlement struct {
 	settlement turn.Settlement
-	id         turn.ID
 	key        string
 	task       peer.TaskTurn
 	write      *slot
@@ -54,7 +56,7 @@ func (s *Service) settle(id turn.ID, page turn.Page) settlement {
 	next, answer := s.route.Settle(id, page)
 	s.route = next
 	kept.stage = returned
-	ending := settlement{settlement: answer, id: id, key: kept.key, write: s.slot(kept.thread),
+	ending := settlement{settlement: answer, key: kept.key, write: s.slot(kept.thread),
 		task: peer.TaskTurn{Thread: kept.thread, Admission: kept.task, Epoch: kept.epoch}}
 	if answer.Host != turn.HostWaiting {
 		ending.alarm = s.drop(id)
@@ -62,14 +64,11 @@ func (s *Service) settle(id turn.ID, page turn.Page) settlement {
 	return ending
 }
 
-func (s *Service) finish(ctx context.Context, ending settlement) {
+// finish does what a settlement left to do, and says whether the record and the
+// registry are both proven: nothing written stays and nothing is in doubt.
+func (s *Service) finish(ctx context.Context, ending settlement) (proven bool) {
 	s.stop(ending.alarm)
-	if ending.settlement.Release {
-		s.release(ctx, ending.key)
-	}
-	if ending.settlement.Acknowledge {
-		s.parts.Host.Acknowledge(context.WithoutCancel(ctx), ending.id)
-	}
+	proven = !ending.settlement.Release || s.release(ctx, ending.key)
 	// The registry gets every settled turn. It is left untouched only where a
 	// proven Stop already decided the task, which the registry keeps; if it did
 	// not record that Stop, unknown is the safe word.
@@ -77,5 +76,11 @@ func (s *Service) finish(ctx context.Context, ending settlement) {
 	if ending.settlement.Task == turn.TaskIdle {
 		result = turn.TaskIdle
 	}
-	ending.write.run(func() { s.settleTask(ctx, ending.task, result) })
+	ending.write.run(func() {
+		// A settlement that may have been written is as unproven as the turn's
+		// other writes.
+		outcome := s.settleTask(ctx, ending.task, result)
+		proven = proven && (outcome == peer.TaskDone || outcome == peer.TaskRefused)
+	})
+	return proven
 }

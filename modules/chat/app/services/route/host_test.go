@@ -21,8 +21,8 @@ func TestAnExpiredTurnIsReleasedOnlyWhenNoPageCouldSend(t *testing.T) {
 	}
 	w.clock.advance(turn.Lifetime)
 	want := []turn.Ending{
-		{Turn: waiting.Turn, Code: turn.TurnExpired, Release: true},
-		{Turn: r.id, Code: turn.TurnExpired, Call: call.CallID},
+		{Turn: waiting.Turn, Round: waiting.Round, Code: turn.TurnExpired, Release: true},
+		{Turn: r.id, Round: r.round, Code: turn.TurnExpired, Call: call.CallID},
 	}
 	got := w.host.endings()
 	slices.SortFunc(got, func(a, b turn.Ending) int { return int(a.Turn) - int(b.Turn) })

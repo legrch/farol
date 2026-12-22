@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -961,32 +961,42 @@ func requireTerminalUnknown(t *testing.T, launch NativeLaunch, observation wire.
 	}
 }
 
+// creationRefusal makes every create directly in dir fail, as ENOSPC would,
+// until restore. macOS sets the owner's immutable flag; Linux lets only root set
+// one, so the write permission is withdrawn there.
+func creationRefusal(dir string) (refuse, restore func() error) {
+	if goruntime.GOOS == "darwin" {
+		flags := func(value string) func() error {
+			return func() error { return exec.Command("/usr/bin/chflags", value, dir).Run() }
+		}
+		return flags("uchg"), flags("nouchg")
+	}
+	mode := func(value os.FileMode) func() error {
+		return func() error { return os.Chmod(dir, value) }
+	}
+	return mode(0500), mode(0700)
+}
+
 // The reply or the completion fails and the unknown fence cannot be written
-// either (the Chat directory is made immutable during the reply, as ENOSPC
-// would refuse a create). Only the closed recorder's memory knew the outcome;
+// either (creation in the Chat directory is refused during the reply). Only the closed recorder's memory knew the outcome;
 // the attempt without its commit still makes a fresh owner refuse as UNKNOWN.
 func TestNativeTerminalFailureWithFailedFenceStaysUnknown(t *testing.T) {
 	for _, failed := range []string{"reply", "completion"} {
 		t.Run(failed, func(t *testing.T) {
 			launch, runtime := retirementFixture(t)
 			observation := preparedTerminal(t, runtime)
-			chat := filepath.Join(launch.Profile.Root, "chat")
-			var st unix.Stat_t
-			if err := unix.Lstat(chat, &st); err != nil {
-				t.Fatal(err)
-			}
-			original := int(st.Flags)
+			refuse, allow := creationRefusal(filepath.Join(launch.Profile.Root, "chat"))
 			restore := func() {
-				if err := unix.Chflags(chat, original); err != nil {
-					t.Error("restore Chat directory flags:", err)
+				if err := allow(); err != nil {
+					t.Error("restore the Chat directory:", err)
 				}
 			}
 			t.Cleanup(restore)
 			replied := false
 			err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error {
 				replied = true
-				if err := unix.Chflags(chat, original|unix.UF_IMMUTABLE); err != nil {
-					t.Error("make Chat directory immutable:", err)
+				if err := refuse(); err != nil {
+					t.Error("refuse creation in the Chat directory:", err)
 				}
 				if failed == "reply" {
 					return io.ErrClosedPipe
@@ -1818,6 +1828,9 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 // one with unusable support starts without a Shell. The support names the test
 // binary as backend and watchdog: a start only verifies it and runs no Shell.
 func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
+	if goruntime.GOOS != "darwin" {
+		t.Skip("macOS: the Shell support pins Seatbelt, its profiles and the macOS build")
+	}
 	seed := startTraceSeed(t)
 	if goruntime.GOARCH != "arm64" {
 		t.Skip("the Shell factory admits arm64 only")
@@ -1842,10 +1855,11 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 		sum := sha256.Sum256(data)
 		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
 	}
-	build, err := unix.Sysctl("kern.osversion")
+	version, err := exec.Command("/usr/sbin/sysctl", "-n", "kern.osversion").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
+	build := strings.TrimSpace(string(version))
 	bundle := filepath.Dir(self)
 	var st unix.Stat_t
 	if err := unix.Lstat(bundle, &st); err != nil {
@@ -2159,18 +2173,13 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			o.runtime.chat = unsettled
 		}},
 		"chat-retirement": {failed: 8, fault: func(t *testing.T, o *owners) {
-			chat := filepath.Join(o.launch.Profile.Root, "chat")
-			var st unix.Stat_t
-			if err := unix.Lstat(chat, &st); err != nil {
-				t.Fatal(err)
-			}
-			restore := func() {
-				if err := unix.Chflags(chat, int(st.Flags)); err != nil {
-					t.Error("restore Chat directory flags:", err)
+			refuse, allow := creationRefusal(filepath.Join(o.launch.Profile.Root, "chat"))
+			t.Cleanup(func() {
+				if err := allow(); err != nil {
+					t.Error("restore the Chat directory:", err)
 				}
-			}
-			t.Cleanup(restore)
-			if err := unix.Chflags(chat, int(st.Flags)|unix.UF_IMMUTABLE); err != nil {
+			})
+			if err := refuse(); err != nil {
 				t.Fatal(err)
 			}
 		}},

@@ -225,11 +225,15 @@ func newReplayed(t *testing.T) *replayed {
 		}
 	}
 	r.w.host.told = r.end
-	r.w.host.ack = func(id turn.ID) { r.acknowledged = append(r.acknowledged, r.byID(id).name) }
 	return r
 }
 
-func refused(code error) map[string]any {
+func refused(failed error) map[string]any {
+	// The host reads the turn code, also of a refusal that proves nothing.
+	var code turn.Code
+	if !errors.As(failed, &code) {
+		panic(failed)
+	}
 	http := 409
 	if code == turn.ProviderBusy || code == turn.JournalUnavailable {
 		http = 503
@@ -591,6 +595,9 @@ func (r *replayed) apply(step tableStep) any {
 		if err != nil {
 			r.t.Fatal(err)
 		}
+		if result.Acknowledge {
+			r.acknowledged = append(r.acknowledged, held.name)
+		}
 		r.hear(held, result.Host, result.Code)
 	case "hear":
 		heard := held.heard
@@ -934,11 +941,6 @@ entropy.draw lost -> ended | call:FAROL_TOOL_CALL_STATE_INVALID nothing | record
 entropy.draw drain -> drained | call:FAROL_TOOL_CALL_STATE_INVALID failed:FAROL_PROVIDER_RESULT_INVALID | record kept | task outcome_unknown
 entropy.draw expire -> ended | call:FAROL_TOOL_CALL_STATE_INVALID nothing | record kept | task outcome_unknown
 entropy.draw second -> ROUTE_B_THREAD_BUSY | completed | record kept | task idle
-host.ack cancel -> page_changed | completed | record kept | task idle
-host.ack lost -> nothing | completed | record kept | task idle
-host.ack drain -> drained | completed | record kept | task idle
-host.ack expire -> nothing | completed | record kept | task idle
-host.ack second -> begun | completed | record kept | task idle
 alarm.stop cancel -> page_changed | completed | record kept | task idle
 alarm.stop lost -> nothing | completed | record kept | task idle
 alarm.stop drain -> drained | completed | record kept | task idle
@@ -979,7 +981,7 @@ host.ended second -> begun | elapsed | record absent | task none
 func TestEveryEventAtEveryPortCall(t *testing.T) {
 	points := []struct{ flow, port string }{
 		{"answered", "records.admit"}, {"answered", "clock.after"}, {"answered", "tasks.begin"},
-		{"answered", "tasks.launch"}, {"answered", "entropy.draw"}, {"answered", "host.ack"},
+		{"answered", "tasks.launch"}, {"answered", "entropy.draw"},
 		{"answered", "alarm.stop"}, {"answered", "tasks.settle"}, {"unsent", "records.release"},
 		{"cancelled", "tasks.start"}, {"cancelled", "page.stop"}, {"cancelled", "tasks.finish"},
 		{"waiting", "host.ended"},

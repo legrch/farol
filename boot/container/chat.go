@@ -2,34 +2,43 @@ package container
 
 import (
 	"context"
+	"log"
 	"maps"
+	"path/filepath"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/modules/chat/app/ports/capability"
+	turnport "github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatroute "github.com/legrch/farol/modules/chat/app/services/route"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
+	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
+	turnid "github.com/legrch/farol/modules/chat/infra/id"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
+	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
+	"github.com/legrch/farol/modules/chat/infra/repos/admission"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -42,6 +51,8 @@ import (
 	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	"github.com/legrch/farol/modules/task/app/services/registry"
+	turncontract "github.com/legrch/farol/modules/task/contracts/turn"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -248,4 +259,49 @@ func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutati
 		return nil, err
 	}
 	return relaydesktop.New(owner, chat.Peer()), nil
+}
+
+// Turns is the Route B turn service of one launch over the live tasks it writes
+// to, as the desktop app reaches it. A launch without a state directory has no
+// records and no service, and every chat.route call is then refused as
+// unavailable.
+func Turns(state func(func(string) error) error, tasks *registry.Service, clock turnport.Clock) (*routedesktop.Turns, error) {
+	queue := routedesktop.NewQueue()
+	// wire: the task calls, which the close waits for also past their bound.
+	calls := turntasks.New(turncontract.New(tasks), queue.Changed)
+	var turns *chatroute.Service
+	err := state(func(directory string) error {
+		// The name the desktop app's provider has: either reads the other's records.
+		records, err := admission.New(filepath.Join(directory, "provider-turns"), clock)
+		if err != nil {
+			return err
+		}
+		turns, err = chatroute.New(chatroute.Dependencies{Gate: gate.New(), Records: records, Tasks: calls,
+			Page: queue, Host: queue, Clock: clock, Entropy: turnid.Random{}, Log: log.Default()})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return routedesktop.New(turns, queue, calls), nil
+}
+
+// liveTurns is the live tasks of a run and the Route B turns over them. The
+// tasks are answered also when the turns cannot be built, for the close.
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, error) {
+	live, err := tasks.liveTasks(state, buildID)
+	if err != nil {
+		return nil, nil, err
+	}
+	turns, err := Turns(state, live, turnclock.System{})
+	return live, turns, err
+}
+
+// CloseTasks closes the turns and then gives up the live tasks, in that order: a
+// turn still in flight writes its end first. Neither can hang the close.
+func CloseTasks(turns *routedesktop.Turns, tasks *registry.Service) desktop.Step {
+	return turns.Closing(desktop.Owned(tasks, func(s *registry.Service) error {
+		_, err := s.Close(context.Background(), registry.CloseCommand{})
+		return err
+	}))
 }

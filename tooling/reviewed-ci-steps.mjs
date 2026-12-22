@@ -168,6 +168,10 @@ export const SETUP_CI = {
         "Install the Darwin Electron runtime and select Apple developer tools",
       default: "false",
     },
+    electron: {
+      description: "Install the pinned Linux x64 Electron runtime",
+      default: "false",
+    },
   },
   using: "composite",
   steps: [
@@ -209,6 +213,12 @@ export const SETUP_CI = {
       run: 'npm install --global npm@11.19.0 --ignore-scripts --no-audit --no-fund\nnpm run check:toolchain\nnpm ci --ignore-scripts --no-audit --no-fund\nnode node_modules/esbuild/install.js\nif [ "$INSTALL_NATIVE" = true ]; then\n  node node_modules/electron/install.js\nfi\ngit diff --exit-code -- package-lock.json\n',
     },
     {
+      name: "Install the pinned Linux Electron runtime",
+      if: "inputs.electron == 'true'",
+      shell: "bash",
+      run: 'test "$(uname -s)-$(uname -m)" = Linux-x86_64\nversion=44.4.2\nsha256=ad71063e77da29a647f872b090478f9fa9ccffd67de7b2ae6315409cf1f13436\narchive=electron-v$version-linux-x64.zip\ntest "$(node -p \'require("./node_modules/electron/package.json").version\')" = "$version"\ncurl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/electron/electron/releases/download/v$version/$archive"\necho "$sha256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -\nunzip -q "$RUNNER_TEMP/$archive" -d node_modules/electron/dist\nrm "$RUNNER_TEMP/$archive"\nprintf electron > node_modules/electron/path.txt\n',
+    },
+    {
       name: "Prepare the pinned Tunnel Client build input",
       shell: "bash",
       run: "node tooling/prepare-tunnel-client.mjs --download",
@@ -224,5 +234,39 @@ export const SETUP_CI = {
       shell: "bash",
       run: 'test "$(uname -s)" = Darwin\ntest "$(uname -m)" = arm64\ntest -d /Library/Developer/CommandLineTools\nsudo /usr/bin/xcode-select --switch /Library/Developer/CommandLineTools\ntest "$(/usr/bin/xcode-select -p)" = /Library/Developer/CommandLineTools\ntest "$(/usr/bin/xcrun --find python3)" = /Library/Developer/CommandLineTools/usr/bin/python3\ntest "$(/usr/bin/xcrun --find git)" = /Library/Developer/CommandLineTools/usr/bin/git\n# Candidate tools scrub PATH. Expose the selected hosted tools there.\nsudo ln -sf "$(command -v node)" /opt/homebrew/bin/node\nsudo ln -sf "$(command -v go)" /opt/homebrew/bin/go\n',
     },
+  ],
+};
+
+// The on-demand Linux run of the hidden Electron lanes. No pull request job
+// repeats it yet: the Mac job keeps its own copy of the lanes.
+export const LINUX_ELECTRON_JOB = {
+  name: "linux-dev electron",
+  if: "inputs.scope == 'all' || inputs.scope == 'electron'",
+  "runs-on": "ubuntu-24.04",
+  "timeout-minutes": 15,
+  steps: [
+    REVIEWED_JOBS.portable.steps[0],
+    { uses: "./.github/actions/setup-ci", with: { electron: "true" } },
+    REVIEWED_JOBS.portable.steps[2],
+    {
+      name: "Give the Chromium sandbox helper its owner and mode",
+      run: "sudo chown root:root node_modules/electron/dist/chrome-sandbox\nsudo chmod 4755 node_modules/electron/dist/chrome-sandbox\n",
+    },
+    {
+      name: "Run the hidden Electron lanes on loopback only",
+      run: 'xvfb-run -a --server-args="-screen 0 1920x1080x24" node tooling/linux-electron.mjs',
+    },
+    {
+      name: "Keep the logs of the failed lanes",
+      if: "failure()",
+      uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      with: {
+        name: "linux-electron-logs",
+        path: "_output/evidence/linux-electron",
+        "retention-days": 3,
+        "if-no-files-found": "ignore",
+      },
+    },
+    REVIEWED_JOBS.portable.steps.at(-1),
   ],
 };

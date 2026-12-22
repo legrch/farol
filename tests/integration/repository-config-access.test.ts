@@ -8,6 +8,7 @@ import {
   SAFE_OPEN_HELPER,
 } from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 // Real native helper IO belongs to integration, outside unit/fast selectors.
 // All HOME/config contents below are disposable synthetic fixtures. These cases
@@ -35,7 +36,7 @@ describe("native repository config filesystem", () => {
             "../../resources/native/safe_open.py",
           ),
           helper: SAFE_OPEN_HELPER,
-          attestInterpreter: async () => "/usr/bin/python3",
+          attestInterpreter: async () => helperInterpreter,
           homeDirectory: home,
         }),
         base,

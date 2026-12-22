@@ -26,24 +26,24 @@ func (w *world) order(names ...string) *[]string {
 	return &seen
 }
 
-func TestSettleReleasesThenAcknowledgesThenWritesTheTask(t *testing.T) {
+func TestSettleReleasesThenWritesTheTaskAndAnswersTheAcknowledgement(t *testing.T) {
 	w := newWorld(t)
-	seen := w.order("records.release", "host.ack", "tasks.settle")
+	seen := w.order("records.release", "tasks.settle")
 	r := w.sent("t", "a")
-	if settled := w.answer(r); *settled != (SettleResult{Host: turn.HostCompleted}) {
+	if settled := w.answer(r); *settled != (SettleResult{Host: turn.HostCompleted, Acknowledge: true}) {
 		t.Fatal(settled)
 	}
-	if !slices.Equal(*seen, []string{"host.ack", "tasks.settle"}) || !w.records.has(keyOf("t", "a")) ||
-		!slices.Equal(w.host.acked, []turn.ID{r.id}) || w.tasks.wrote("t") != "idle" {
-		t.Fatal(*seen, w.host.acked, w.tasks.wrote("t"))
+	if !slices.Equal(*seen, []string{"tasks.settle"}) || !w.records.has(keyOf("t", "a")) || w.tasks.wrote("t") != "idle" {
+		t.Fatal(*seen, w.tasks.wrote("t"))
 	}
 	*seen = nil
 	unsent := w.started("t", "b")
-	if settled := w.settle(unsent, turn.PageNotSubmitted); settled.Host != turn.HostFailed || settled.Code != turn.ResultInvalid {
+	if settled := w.settle(unsent, turn.PageNotSubmitted); settled.Host != turn.HostFailed || settled.Code != turn.ResultInvalid ||
+		settled.Acknowledge {
 		t.Fatal(settled)
 	}
 	if !slices.Equal(*seen, []string{"records.release", "tasks.settle"}) || w.records.has(keyOf("t", "b")) ||
-		len(w.host.acked) != 1 || w.tasks.wrote("t") != "idle,idle" {
+		w.tasks.wrote("t") != "idle,idle" {
 		t.Fatal(*seen, w.tasks.wrote("t"))
 	}
 	if w.clock.armed() != 0 || len(w.service.turns) != 0 || w.service.running != 0 || len(w.service.writes) != 0 {
@@ -58,7 +58,7 @@ func TestSettleKeepsTheAnswerWhenAWriteFails(t *testing.T) {
 			w := newWorld(t)
 			w.records.release, w.tasks.answers["settle"] = release, peer.TaskAnswer{Outcome: outcome}
 			r := w.started("t", "a")
-			if settled := w.settle(r, turn.PageNotSubmitted); settled.Code != turn.ResultInvalid {
+			if settled := w.settle(r, turn.PageNotSubmitted); settled.Code != turn.ResultInvalid || settled.Acknowledge {
 				t.Fatal(release, outcome, settled)
 			}
 			if w.log.all() != "route turn record was not released;route task settlement was not written" {

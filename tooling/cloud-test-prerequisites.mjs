@@ -9,7 +9,6 @@ export const cloudDeferredFiles = Object.freeze(
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
       "native-verification-command.test.ts",
-      "readonly-computer-mcp.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
@@ -24,12 +23,7 @@ export const cloudDeferredFiles = Object.freeze(
       "installed-update-helper-readiness.test.mjs",
       "package-platform.test.mjs",
       "runtime-contract.test.mjs",
-      "native-mutable-workspace.test.ts",
-      "mutable-computer-action.test.ts",
-      "mutable-computer-mcp.test.ts",
-      "repository-config-access.test.ts",
       "workspace-snapshot.test.ts",
-      "workspace-bootstrap-mcp.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
@@ -42,39 +36,6 @@ export const cloudDeferredFiles = Object.freeze(
         "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
       mixed: true,
     },
-    ...[
-      "supervised-update-backup.test.mjs",
-      "supervised-update-resources.test.mjs",
-    ].map((name) => ({
-      file: "tests/integration/" + name,
-      prerequisite:
-        "Physical ancestor owner chain (UID0/effective UID) and installed resource custody",
-      mixed: true,
-    })),
-    {
-      file: "apps/desktop/update/execution.test.ts",
-      prerequisite:
-        "Physical ancestor owner chain (UID0/effective UID) and installed resource custody",
-      mixed: true,
-    },
-    ...["dev-mcp-proof.test.ts"].map((name) => ({
-      file: "tests/integration/" + name,
-      prerequisite:
-        "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
-      mixed: true,
-    })),
-    {
-      file: "src/modules/computer/infra/native/readonly.test.ts",
-      prerequisite:
-        "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
-      mixed: true,
-    },
-    {
-      file: "src/modules/computer/app/service/readonly.test.ts",
-      prerequisite:
-        "Legacy helper fixtures require supported Python3.9; Apple interpreter attestation remains separate",
-      mixed: true,
-    },
     {
       file: "tests/integration/release-archive.test.mjs",
       prerequisite: "Trusted Node at the producer's fixed clean search paths",
@@ -85,11 +46,6 @@ export const cloudDeferredFiles = Object.freeze(
       prerequisite:
         "macOS /bin/cp -c (APFS clonefile) to copy an app bundle under a non-package name",
       mixed: false,
-    },
-    {
-      file: "tests/integration/go-connector-launch.test.ts",
-      prerequisite: "Connector's fixed physical /private/tmp socket parent",
-      mixed: true,
     },
   ].map((entry) => Object.freeze(entry)),
 );
@@ -131,9 +87,31 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite: "Slot observer reads the plist with Darwin PlistBuddy",
     },
     {
-      file: "tests/integration/readonly-computer-digest.test.ts",
-      includedSuite: "closed full/window public read response",
-      prerequisite: "Other suite needs legacy Python3.9 and Darwin atomic edit",
+      file: "tests/integration/go-connector-launch.test.ts",
+      includedSuite: "Go connector launch TS loader on disposable native files",
+      prerequisite:
+        "Cloud stands in Linux's /tmp for the connector's fixed macOS /private/tmp",
+    },
+    {
+      file: "src/modules/computer/infra/native/readonly.test.ts",
+      excludedTests: [
+        "attests the signed Apple Python chain before native execution",
+      ],
+      prerequisite: "Proves Apple's xcrun selection and code signatures",
+    },
+    {
+      file: "tests/integration/readonly-computer-mcp.test.ts",
+      excludedTests: [
+        "runs Git status and head for the delegated participant under the macOS sandbox",
+      ],
+      prerequisite: "Runs the signed Apple Git under sandbox-exec",
+    },
+    {
+      file: "tests/integration/supervised-update-backup.test.mjs",
+      excludedTests: [
+        "preserves a non-default symlink mode without following a dangling link",
+      ],
+      prerequisite: "Only macOS can set a symlink's own mode (fs.lchmod)",
     },
   ].map((entry) =>
     Object.freeze({
@@ -169,6 +147,22 @@ export const nativeLockFiles = Object.freeze([
   "tests/integration/summary-execution-fence.test.ts",
   "tests/unit/lock-flags.test.ts",
   "tests/unit/promotion-lease-transfer.test.ts",
+]);
+
+// Cloud runs these over a Linux stand-in for Apple's interpreter and its
+// renameatx_np (tests/support/linuxhelper.py), which is no evidence about the
+// helper on macOS. The native scope therefore keeps running them too.
+export const nativeHelperFiles = Object.freeze([
+  "src/modules/computer/app/service/readonly.test.ts",
+  "src/modules/computer/infra/native/readonly.test.ts",
+  "tests/integration/dev-mcp-proof.test.ts",
+  "tests/integration/mutable-computer-action.test.ts",
+  "tests/integration/mutable-computer-mcp.test.ts",
+  "tests/integration/native-mutable-workspace.test.ts",
+  "tests/integration/readonly-computer-digest.test.ts",
+  "tests/integration/readonly-computer-mcp.test.ts",
+  "tests/integration/repository-config-access.test.ts",
+  "tests/integration/workspace-bootstrap-mcp.test.ts",
 ]);
 
 export function cloudSelection(files) {

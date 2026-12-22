@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -47,18 +47,15 @@ func preservedProfileFixture(t *testing.T, unresolved bool, withFile ...bool) (p
 }
 
 // A native host producer may supply its own newly created retained private
-// fixture parent. Ordinary test callers retain the original user-temp route.
+// fixture parent. Ordinary test callers take profileFixtureParent.
 func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withFile ...bool) (preservedProfileInspectionInput, string) {
 	t.Helper()
 	if !*preservedProfileNative {
 		t.Skip("requires -preserved-profile-native")
 	}
-	parent, err := filepath.EvalSymlinks(os.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	if base == "" {
-		base, err = os.MkdirTemp(parent, "farol-preserved-profile-")
+		var err error
+		base, err = os.MkdirTemp(profileFixtureParent(t), "farol-preserved-profile-")
 		if err != nil {
 			t.Fatal(err)
 		}

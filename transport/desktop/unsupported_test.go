@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package desktop
 
@@ -10,7 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// The connector needs Darwin peer credentials, so every portable entry point
+// The connector needs kernel peer credentials, so every portable entry point
 // refuses and none hands out an endpoint or a published path.
 func TestUnsupportedConnectorRefuses(t *testing.T) {
 	ctx := context.Background()

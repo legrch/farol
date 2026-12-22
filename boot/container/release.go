@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	updatedesktop "github.com/legrch/farol/modules/release/desktop/update"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/modules/release/infra/native/install"
@@ -29,9 +30,11 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 )
 
-// releaseArea is what Release's commands are built from.
+// releaseArea is what Release's commands and serve's update methods are built
+// from.
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
+	updateAdapter  assembly.Once[*updatedesktop.Adapter]
 }
 
 // ReleaseLauncher is the role of the desktop launcher command.
@@ -59,6 +62,14 @@ func (a *releaseArea) launcher() launcher.Dependencies {
 func (a *releaseArea) updater() *updaterapp.Service {
 	return a.updaterService.Get(func() *updaterapp.Service {
 		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
+	})
+}
+
+// updates is the installed updater's methods on serve. Its service is built when
+// the desktop opens it, so this opens and starts nothing.
+func (a *releaseArea) updates() *updatedesktop.Adapter {
+	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
+		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
 	})
 }
 

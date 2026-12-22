@@ -19,7 +19,7 @@ func TestDeliverWithoutAnOpenResponseBreaksTheStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	if settled := w.settle(r, turn.PageCompleted); settled.Host != turn.HostFailed || settled.Code != turn.StreamInvalid ||
-		!w.records.has(keyOf("t", "a")) || len(w.host.acked) != 0 {
+		!w.records.has(keyOf("t", "a")) || settled.Acknowledge {
 		t.Fatal(settled)
 	}
 	if _, err := w.service.Deliver(ctx, DeliverCommand{r.id, true}); !errors.Is(err, turn.StreamInvalid) {

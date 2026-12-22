@@ -6,6 +6,7 @@ import {
   cloudPattern,
   cloudDeferredFiles,
   cloudMixedFiles,
+  nativeHelperFiles,
   nativeLockFiles,
 } from "./cloud-test-prerequisites.mjs";
 import { isColocatedRendererTest, isColocatedTest } from "./test-placement.mjs";
@@ -271,12 +272,16 @@ export function planTests(scope, files, only) {
   if (scope === "native") {
     // Reuse the Cloud inventory, including entire mixed files: their portable
     // cases intentionally overlap so no native case depends on a name filter.
-    // The lock suites overlap too: Cloud runs them over a stand-in.
+    // The lock and helper suites overlap too: Cloud runs them over stand-ins.
     const known = [...classified.nodeUnit, ...classified.integration];
     cloudSelection(known);
     for (const file of nativeLockFiles) {
       if (!known.includes(file))
         throw Error("NATIVE_LOCK_DECLARATION_INVALID:" + file);
+    }
+    for (const file of nativeHelperFiles) {
+      if (!known.includes(file))
+        throw Error("NATIVE_HELPER_DECLARATION_INVALID:" + file);
     }
     const files = [
       ...new Set([
@@ -284,6 +289,7 @@ export function planTests(scope, files, only) {
           (entry) => entry.file,
         ),
         ...nativeLockFiles,
+        ...nativeHelperFiles,
       ]),
     ];
     for (let start = 0; start < files.length; start += 8) {

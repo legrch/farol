@@ -568,10 +568,7 @@ async function waitForObservedChildrenExit(observed) {
 
 function launchOptions(extra = {}) {
   return {
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
       ...extra,
@@ -677,7 +674,7 @@ async function crashNormalHost() {
     assert.equal(previews.length, 1, "ORIGINAL_PREVIEW_RUNTIME_COUNT");
     assert.equal(
       previews[0].command,
-      `${path.join(root, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron")} ${path.join(buildRoot, "runtime.cjs")}`,
+      `${createRequire(import.meta.url)("electron")} ${path.join(buildRoot, "runtime.cjs")}`,
       "ORIGINAL_PREVIEW_RUNTIME_IDENTITY",
     );
     original.previewRuntime = previews[0];
