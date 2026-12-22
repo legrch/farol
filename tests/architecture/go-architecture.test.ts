@@ -1537,11 +1537,11 @@ describe("ADR-0002 enforcement switch", () => {
   });
 
   const boot = (conditions: number) => ({
-    "boot/chat.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
+    "boot/boot.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
   });
   const conditionRow = (amount: number) => ({
     code: "GO_BOOT_LOGIC",
-    file: "boot/chat.go",
+    file: "boot/boot.go",
     detail: "conditions other than err != nil",
     amount,
   });
@@ -1556,7 +1556,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 3)).toEqual([
       {
         code: "GO_REPORT_NEW",
-        file: "boot/chat.go",
+        file: "boot/boot.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 3 exceeds the baseline 2; remove the new occurrences",
       },
@@ -1564,7 +1564,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 1)).toEqual([
       {
         code: "GO_BASELINE_STALE",
-        file: "boot/chat.go",
+        file: "boot/boot.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 1 is below the baseline 2; set it to 1 (node tooling/check-go-architecture.mjs --write-baseline)",
       },
@@ -2054,27 +2054,27 @@ describe("ADR-0002 migration rules", () => {
     "task",
   ];
 
-  it("GO_BOOT_FILE admits the boot files and the ADR-0005 containers", () => {
+  it("GO_BOOT_FILE admits boot.go and the ADR-0005 containers", () => {
     const valid = Object.fromEntries([
-      ...["boot", "computer", "task", "chat"].map((stem) => [
-        `boot/${stem}.go`,
-        "package boot\n",
-      ]),
+      ["boot/boot.go", "package boot\n"],
       ...containerStems.map((stem) => [
         `boot/container/${stem}.go`,
         "package container\n",
       ]),
     ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
-    const set = "boot.go, chat.go, computer.go, task.go";
+    const set = "boot.go";
     const containers = containerStems.map((stem) => `${stem}.go`).join(", ");
     expect(
       reportsOf(
         {
           "boot/wiring.go": "package boot\n",
           "boot/chat_darwin.go": "package boot\n",
-          // Release moved to the container: its boot file is refused.
+          // Every composition moved to the container: its boot file is refused.
+          "boot/chat.go": "package boot\n",
+          "boot/computer.go": "package boot\n",
           "boot/release.go": "package boot\n",
+          "boot/task.go": "package boot\n",
           "boot/container/container.go": "package container\n",
           "boot/container/serve_darwin.go": "package container\n",
           "boot/container/area/release.go": "package area\n",
@@ -2084,7 +2084,9 @@ describe("ADR-0002 migration rules", () => {
       ),
     ).toEqual(
       [
+        ["boot/chat.go", `Boot holds only ${set}`],
         ["boot/chat_darwin.go", `Boot holds only ${set}`],
+        ["boot/computer.go", `Boot holds only ${set}`],
         [
           "boot/container/area/release.go",
           "Boot has no subpackage but boot/container",
@@ -2095,6 +2097,7 @@ describe("ADR-0002 migration rules", () => {
           `A container holds only ${containers}`,
         ],
         ["boot/release.go", `Boot holds only ${set}`],
+        ["boot/task.go", `Boot holds only ${set}`],
         ["boot/wiring.go", `Boot holds only ${set}`],
         ["boot/wiring/release.go", "Boot has no subpackage but boot/container"],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
@@ -2173,6 +2176,44 @@ func run(modes []string) {
           "package container\n" + "// line\n".repeat(400),
       }),
     ).toEqual(["lines beyond the 400-line budget: 1"]);
+  });
+
+  it("GO_BOOT_LOGIC admits each serve owner only as a struct in its file", () => {
+    const found = (files: Record<string, string>) =>
+      reportsOf(files, "GO_BOOT_LOGIC").map(
+        ({ file, amount }) => `${file}: ${amount}`,
+      );
+    const owners = {
+      serve: "NativeRuntime",
+      chat: "ChatIngress",
+      computer: "ComputerIngress",
+      task: "TaskProfile",
+    };
+    expect(
+      found(
+        Object.fromEntries(
+          Object.entries(owners).map(([stem, name]) => [
+            `boot/container/${stem}.go`,
+            `package container\ntype ${name} struct{}\n`,
+          ]),
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      found({
+        // Another file's owner, another exported type and another shape.
+        "boot/container/chat.go":
+          "package container\ntype NativeRuntime struct{}\n",
+        "boot/container/serve.go":
+          "package container\ntype (\n\tNativeRuntime struct{}\n\tRuntime struct{}\n)\n",
+        "boot/container/task.go":
+          "package container\ntype TaskProfile = taskProfile\n",
+      }),
+    ).toEqual([
+      "boot/container/chat.go: 1",
+      "boot/container/serve.go: 1",
+      "boot/container/task.go: 1",
+    ]);
   });
 
   it("GO_BOOT_LOGIC allows composition and error returns only", () => {
