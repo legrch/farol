@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	domainapproval "github.com/legrch/farol/modules/chat/domain/approval"
+	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
 	"github.com/legrch/farol/transport/desktop"
@@ -519,8 +520,9 @@ func (g *waitingGate) Lock() {
 }
 func (g *waitingGate) Unlock() { g.mu.Unlock() }
 
-// The final model check runs inside the Chat guard, so an observation that
-// expires while Send waits for that gate is refused.
+// Time spent waiting for the Chat gate counts against freshness: an observation
+// that expires there sends nothing. The account owner judges it again after the
+// guard too; the model check's own instant is pinned beside the capability.
 func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -554,6 +556,51 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 		t.Fatal("the Chat gate was not entered under the account gate exactly once", waits)
 	}
 	assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, 0)
+}
+
+// refusingModels is the real model policy until it is told to refuse.
+type refusingModels struct {
+	calls  int
+	refuse bool
+}
+
+func (m *refusingModels) Correlate(capture chatport.ModelSelectionCapture, approved chatport.AccountApproval, observed chatport.AccountObservation, now uint64) (chatport.BrowserModel, error) {
+	m.calls++
+	if m.refuse {
+		return nil, errors.New("controlled model refusal")
+	}
+	return model.Browser{}.Correlate(capture, approved, observed, now)
+}
+
+// The adapter hands the captured model to the guard, and a follow-up turn keeps
+// that guard.
+func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
+	for turn, sends := range map[string]int{"first": 0, "follow": 1} {
+		t.Run(turn, func(t *testing.T) {
+			f := newChatStartFixture(t)
+			models := &refusingModels{}
+			consents := consent.New(models)
+			f.ingress.consent = consents
+			f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() chatport.Gate { return gate.New() }}, Consent: consents, NewID: desktop.NewID})
+			started := f.startOrdinary(t, "recheck-start")
+			target := started.Handle
+			if turn == "follow" {
+				first := f.prepare(t, target)
+				if err := first.Send(context.Background(), 10000); err != nil {
+					t.Fatal(err)
+				}
+				finishTurn(t, first.Conversation)
+				target = f.follow(t, started, "recheck-follow")
+			}
+			h := f.prepare(t, target)
+			calls := models.calls
+			models.refuse = true
+			if err := h.Send(context.Background(), 10000); err != nil || models.calls != calls+1 {
+				t.Fatal("Send skipped the captured model", err, models.calls)
+			}
+			assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, sends)
+		})
+	}
 }
 
 func TestChatStartConversationsDoNotShareACapture(t *testing.T) {
