@@ -1,0 +1,163 @@
+package handoff
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+)
+
+// journalOpenings records what the handoff owner asked the journal to do.
+type journalOpenings struct {
+	creates, succeeds int
+	scope             port.JournalScope
+	proof             port.CleanRetirement
+	fail              error
+}
+
+func (j *journalOpenings) Create(context.Context) error {
+	j.creates++
+	return j.fail
+}
+
+func (j *journalOpenings) Succeed(_ context.Context, scope port.JournalScope, proof port.CleanRetirement) error {
+	j.succeeds++
+	j.scope, j.proof = scope, proof
+	return j.fail
+}
+
+// loadStore answers Load with a fixed head and error.
+type loadStore struct {
+	*memoryStore
+	answer *port.HandoffHead
+	err    error
+}
+
+func (s loadStore) Load(context.Context) (*port.HandoffHead, error) { return s.answer, s.err }
+
+func openCommand(mode port.StoreMode, journal *journalOpenings, attempts *int) OpenCommand {
+	next := consumption()
+	return OpenCommand{Mode: mode, Binding: next.NextBinding, PreviousHostDrainConfirmed: true, Journal: journal,
+		NewAttempt: func() (string, error) { *attempts++; return next.AttemptID, nil }}
+}
+
+func TestOpenCreatesOnlyOverANeverUsedHandoff(t *testing.T) {
+	journal, attempts := &journalOpenings{}, 0
+	m := &memoryStore{}
+	s, _ := New(m)
+	out, err := s.Open(context.Background(), openCommand(port.StoreCreate, journal, &attempts))
+	if err != nil || out.History != nil || journal.creates != 1 || journal.succeeds != 0 || attempts != 0 || m.calls != 0 {
+		t.Fatal("first provisioning", out, err, journal.creates, journal.succeeds, attempts, m.calls)
+	}
+	lost := errors.New("journal refused")
+	journal = &journalOpenings{fail: lost}
+	if out, err = s.Open(context.Background(), openCommand(port.StoreCreate, journal, &attempts)); out != nil || err != lost || journal.creates != 1 || journal.succeeds != 0 {
+		t.Fatal("failed creation", out, err, journal.creates, journal.succeeds)
+	}
+
+	s, m, _ = terminated(t)
+	journal = &journalOpenings{}
+	calls := m.calls
+	if out, err = s.Open(context.Background(), openCommand(port.StoreCreate, journal, &attempts)); out != nil || err != Refused || journal.creates != 0 || m.calls != calls {
+		t.Fatal("recorded handoff created over", out, err, journal.creates)
+	}
+}
+
+func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
+	lost := errors.New("handoff load lost")
+	for _, mode := range []port.StoreMode{port.StoreCreate, port.StoreOpen} {
+		for name, c := range map[string]struct {
+			store loadStore
+			want  error
+		}{
+			"error":    {loadStore{memoryStore: &memoryStore{}, err: lost}, lost},
+			"nil-head": {loadStore{memoryStore: &memoryStore{}}, Refused},
+		} {
+			journal, attempts := &journalOpenings{}, 0
+			s, _ := New(c.store)
+			out, err := s.Open(context.Background(), openCommand(mode, journal, &attempts))
+			if out != nil || err != c.want || journal.creates+journal.succeeds+attempts != 0 || c.store.fenced {
+				t.Fatal(mode, name, out, err)
+			}
+		}
+	}
+}
+
+func TestOpenRefusesAnUnlistedModeAndANeverUsedSuccessor(t *testing.T) {
+	journal, attempts := &journalOpenings{}, 0
+	m := &memoryStore{}
+	s, _ := New(m)
+	for _, mode := range []port.StoreMode{"", "recover", port.StoreOpen} {
+		out, err := s.Open(context.Background(), openCommand(mode, journal, &attempts))
+		if out != nil || err != Refused {
+			t.Fatal(mode, out, err)
+		}
+	}
+	if journal.creates+journal.succeeds+attempts+m.calls != 0 {
+		t.Fatal("a refused opening acted", journal.creates, journal.succeeds, attempts, m.calls)
+	}
+}
+
+func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
+	s, m, _ := terminated(t)
+	journal, attempts := &journalOpenings{}, 0
+	calls := m.calls
+	undrained := openCommand(port.StoreOpen, journal, &attempts)
+	undrained.PreviousHostDrainConfirmed = false
+	if out, err := s.Open(context.Background(), undrained); out != nil || err != Refused || attempts != 0 {
+		t.Fatal("undrained successor", out, err, attempts)
+	}
+	same := openCommand(port.StoreOpen, journal, &attempts)
+	same.Binding.BackendGeneration = binding().BackendGeneration
+	if out, err := s.Open(context.Background(), same); out != nil || err == nil {
+		t.Fatal("same generation", out, err)
+	}
+	lost := errors.New("no entropy")
+	blind := openCommand(port.StoreOpen, journal, &attempts)
+	blind.NewAttempt = func() (string, error) { return "", lost }
+	if out, err := s.Open(context.Background(), blind); out != nil || err != lost {
+		t.Fatal("attempt identity", out, err)
+	}
+	if journal.creates+journal.succeeds != 0 || m.calls != calls {
+		t.Fatal("a refused successor wrote", journal.creates, journal.succeeds, m.calls)
+	}
+
+	out, err := s.Open(context.Background(), openCommand(port.StoreOpen, journal, &attempts))
+	if err != nil || journal.succeeds != 1 || journal.creates != 0 || journal.scope != consumption().Next || journal.proof == nil {
+		t.Fatal("successor", out, err, journal.succeeds)
+	}
+	record := m.head.Record
+	if record.Stage != port.HandoffConsumed || *record.Consumption != consumption() || out.History == nil || out.History.anchor.HeadDigest != m.head.Digest {
+		t.Fatal("consumption or history lost", record.Stage, out.History)
+	}
+}
+
+func TestOpenNeverRetriesAFailedConsumptionOrJournal(t *testing.T) {
+	t.Run("publication", func(t *testing.T) {
+		s, m, _ := terminated(t)
+		m.fault = "error"
+		journal, attempts := &journalOpenings{}, 0
+		if out, err := s.Open(context.Background(), openCommand(port.StoreOpen, journal, &attempts)); out != nil || err != Unknown {
+			t.Fatal("lost consumption", out, err)
+		}
+		if journal.succeeds != 0 || !m.fenced {
+			t.Fatal("journal opened over an unknown consumption")
+		}
+	})
+	t.Run("journal", func(t *testing.T) {
+		s, m, _ := terminated(t)
+		lost := errors.New("journal unknown")
+		journal, attempts := &journalOpenings{fail: lost}, 0
+		if out, err := s.Open(context.Background(), openCommand(port.StoreOpen, journal, &attempts)); out != nil || err != lost {
+			t.Fatal("journal failure", out, err)
+		}
+		calls := m.calls
+		if out, err := s.Open(context.Background(), openCommand(port.StoreOpen, journal, &attempts)); out != nil || err != Refused {
+			t.Fatal("consumed handoff reopened", out, err)
+		}
+		if journal.succeeds != 1 || m.calls != calls {
+			t.Fatal("journal or consumption repeated", journal.succeeds, m.calls)
+		}
+	})
+}

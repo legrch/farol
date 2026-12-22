@@ -1,0 +1,60 @@
+package connector
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+var errRouteDial = errors.New("dialled")
+
+func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error) {
+	return nil, errRouteDial
+}
+
+// A slot port is equal to another exactly when it is the same incarnation of
+// the same connector.
+func TestSlotPortKeepsSlotIdentity(t *testing.T) {
+	c, first, second := &Connector{}, &Slot{}, &Slot{}
+	if c.SlotPort(first) != c.SlotPort(first) || c.SlotPort(first) == c.SlotPort(second) || c.SlotPort(first) == (&Connector{}).SlotPort(first) {
+		t.Fatal("slot identity changed")
+	}
+	var missing *Connector
+	empty := missing.SlotPort(nil)
+	if empty.Present() || empty.Guarded() || empty.Attached() || empty.Routed() || empty.Ready() {
+		t.Fatal("no slot reported facts")
+	}
+	bare := missing.SlotPort(&Slot{})
+	if !bare.Present() || bare.Routed() || bare.Ready() {
+		t.Fatal("a slot without a root is ready")
+	}
+}
+
+func TestGuardAndStartUseTheSlotParts(t *testing.T) {
+	d := connectorDependencies(t)
+	var bound wire.ComputerConnectorBinding
+	d.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (port.ConnectorTransport, error) {
+		bound = b
+		if len(methods) != 1 {
+			t.Fatal("socket methods", methods)
+		}
+		return nil, errRouteDial
+	}
+	c, err := New(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, guard := c.Guard(port.ConnectorHost{}, domain.Publication{}, 1)
+	if parts.Guard == nil || guard != port.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Publications) {
+		t.Fatal("guard of another root")
+	}
+	parts.Methods = map[string]desktop.Method{"one": {}}
+	if _, err := c.Start(context.Background(), parts, domain.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != errRouteDial || bound.RuntimeId != "runtime" {
+		t.Fatal("start", err, bound)
+	}
+}

@@ -962,7 +962,7 @@ func TestComputerConnectorVerificationWithdrawnBeforeDisclosureDisclosesNothing(
 	verify := func(t *testing.T, last int) (*desktop.Outcome, error, int, int) {
 		s, journal, native, _, input := newConnectorFixture(t)
 		snapshots := &verificationSnapshots{connectorJournalFixture: journal}
-		s.journal = snapshots
+		s.Journal = snapshots
 		hash := sha256.Sum256([]byte("visible-challenge"))
 		value := hex.EncodeToString(hash[:])
 		input.ChallengeSha256 = &value

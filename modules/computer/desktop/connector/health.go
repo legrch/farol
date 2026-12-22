@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -177,4 +178,29 @@ func HealthOf(observed *connectorsvc.ObserveHealthResult) *port.ConnectorHealth 
 		ObservedAtMillis: observed.ObservedAtMillis, ValidUntilMillis: observed.ValidUntilMillis,
 		LastPollSuccessMillis: observed.LastPollSuccessMillis, LastResponseAcceptedMillis: observed.LastResponseAcceptedMillis,
 		NextRetryMillis: observed.NextRetryMillis}
+}
+
+// ObserveHealth is the owner's health observation of one slot.
+func (c *Connector) ObserveHealth(ctx context.Context, parts *Parts, query port.ConnectorHealthQuery) (*port.ConnectorHealth, error) {
+	observed, err := parts.Owner.ObserveHealth(ctx, connectorsvc.ObserveHealthQuery{ExpectedInstanceID: query.ExpectedInstanceID, Snapshot: query.Snapshot})
+	if err != nil {
+		return nil, err
+	}
+	return HealthOf(observed), nil
+}
+
+// ObserveOwnerStoppedHealth is the retired owner's negative observation of a
+// closed slot. A closed origin whose attachment holds no owner is refused
+// here, after the Service's first recovery read; it cannot occur in
+// production, because only a Close that confirmed the owner's stop retires an
+// origin.
+func (c *Connector) ObserveOwnerStoppedHealth(ctx context.Context, parts *Parts, expectedInstanceID string) (*port.ConnectorHealth, error) {
+	if parts == nil || parts.Owner == nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	observed, err := parts.Owner.ObserveOwnerStoppedHealth(ctx, expectedInstanceID)
+	if err != nil {
+		return nil, err
+	}
+	return HealthOf(observed), nil
 }

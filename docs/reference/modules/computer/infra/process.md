@@ -240,7 +240,7 @@ admission store, journal or fallback.
 
 At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
-but does not select the closed GS1 views. `boot/computerconnector.go` still
+but does not select the closed GS1 views. `desktop/connector` still
 requires both process and mutation producers before admitting Shell;
 `modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
 cannot select the separate GS1 producer.
@@ -252,7 +252,8 @@ then compose `NewSeatbelt` with the actual independent `Qualification`. Use its
 the existing `NewSupervisedPreparer`.
 Prepare on the SAME selected instance with the existing runtime/session/model/
 admission binding, and return that exact `processsvc.Selected` plus
-`NewObservationWorkspace` for the original root to `connectorShellSelection`.
+`NewObservationWorkspace` for the original root to the
+`port.ShellSelection` that boot wires as `Dependencies.Shell`.
 Keep the existing reservation/result/reconnect owner and original deadline.
 No app/contract/schema DTO extension is needed for this source selection.
 The only additive trusted composition input is `SeatbeltSelection.GitRead`.

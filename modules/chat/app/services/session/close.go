@@ -1,0 +1,54 @@
+// Package session ends one fresh Chat session. It drains that session only: no
+// predecessor receipt, ACK or Consume is minted.
+package session
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+)
+
+type Code string
+
+func (c Code) Error() string { return string(c) }
+
+const (
+	Refused     Code = "FRESH_SESSION_CLOSE_REFUSED"
+	Unconfirmed Code = "FRESH_SESSION_DRAIN_UNCONFIRMED"
+)
+
+// Dependencies are the parts of one session's lifetime, which owns the gate and
+// the claim of the one attempt.
+type Dependencies struct {
+	Gate      port.Gate
+	Attempted *bool
+	Claim     port.SessionClaim
+	// Drain joins and freezes every owner of the lifetime in its order.
+	Drain func(context.Context) error
+}
+
+type Service struct{ deps Dependencies }
+
+func New(deps Dependencies) *Service { return &Service{deps: deps} }
+
+// CloseCommand reports a request the adapter could not admit: it is refused
+// under the same gate and claims nothing.
+type CloseCommand struct{ Malformed bool }
+
+type CloseResult struct{}
+
+// Close drains the session once. The claim is verified before the first step
+// and again after the last, so a claim lost meanwhile is never reported drained.
+func (s *Service) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+	d := s.deps
+	d.Gate.Lock()
+	defer d.Gate.Unlock()
+	if *d.Attempted || cmd.Malformed {
+		return nil, Refused
+	}
+	*d.Attempted = true
+	if d.Claim.Verify() != nil || d.Drain(ctx) != nil || d.Claim.Verify() != nil {
+		return nil, Unconfirmed
+	}
+	return &CloseResult{}, nil
+}

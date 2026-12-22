@@ -22,6 +22,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -369,7 +370,9 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.retirementMethods(), r.freshSessionMethods(),
+		r.ingress.Methods(), r.connector.Methods(), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		desktop.When(r.retirement != nil, r.retirementMethods),
+		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
 	)
@@ -380,9 +383,5 @@ func (r *NativeRuntime) Methods() (map[string]desktop.Method, error) {
 		return merged, nil
 	}
 	admitted := func() bool { return !r.closed.Load() && r.fresh.Verify() == nil }
-	return desktop.Guard(merged, admitted, freshClaimUnconfirmed), nil
-}
-
-func freshClaimUnconfirmed() *desktop.Outcome {
-	return &desktop.Outcome{Status: "unknown", Code: "FRESH_SESSION_CLAIM_UNCONFIRMED"}
+	return desktop.Guard(merged, admitted, sessiondesktop.Unconfirmed), nil
 }

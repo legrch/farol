@@ -136,6 +136,10 @@ export const unknownCodes = [
   // A fresh session claim may have created its files and directories before
   // it was found unconfirmed; the generation is never reused.
   "FRESH_SESSION_CLAIM_UNCONFIRMED",
+  // A retirement or fresh-session drain that failed may have frozen owners or
+  // published a receipt before it did.
+  "NATIVE_RETIREMENT_UNKNOWN",
+  "FRESH_SESSION_DRAIN_UNCONFIRMED",
   // A preview admission that failed after Chat or the Store was asked may be
   // recorded there; its Task and Turn IDs are never reused.
   "CHAT_ADMISSION_UNKNOWN",

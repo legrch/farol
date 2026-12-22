@@ -6,6 +6,8 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -58,4 +60,13 @@ func (a Session) pollingMethod() desktop.Method {
 		}
 		return desktop.Result(&wire.ComputerConnectorPollingState{Binding: input.Binding, State: observed.State, ObservedAtMillis: strconv.FormatUint(observed.ObservedAtMillis, 10), Cycles: pollingDecimal(observed.Cycles), Errors: pollingDecimal(observed.Errors), AgeSeconds: pollingDecimal(observed.AgeSeconds)}, nil)
 	}}
+}
+
+// ObservePolling is the owner's polling observation of one slot.
+func (c *Connector) ObservePolling(ctx context.Context, parts *Parts, query port.ConnectorPollingQuery) (*port.ConnectorPolling, error) {
+	observed, err := parts.Owner.ObservePolling(ctx, connectorsvc.ObservePollingQuery{Cycles: query.Cycles, Errors: query.Errors, LastSuccessMillis: query.LastSuccessMillis})
+	if err != nil {
+		return nil, err
+	}
+	return &port.ConnectorPolling{State: string(observed.State), ObservedAtMillis: observed.ObservedAtMillis, Cycles: observed.Cycles, Errors: observed.Errors, AgeSeconds: observed.AgeSeconds}, nil
 }

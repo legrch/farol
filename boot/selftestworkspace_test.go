@@ -133,8 +133,8 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}}
-	connectorSlotHandle(t, s).Attachment().route.workspace = native
+	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	for _, check := range []struct{ name, call string }{{"catalogue", ids.Catalogue}, {"bootstrap", ids.Bootstrap}, {"list", ids.List}, {"read", ids.Read}} {
@@ -162,8 +162,8 @@ func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().route.workspace}, refuseRoot: true}
-	connectorSlotHandle(t, s).Attachment().route.workspace = native
+	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}, refuseRoot: true}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	out := plan.WorkspaceCheck(context.Background(), "catalogue", ids.Catalogue)

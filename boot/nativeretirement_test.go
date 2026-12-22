@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,6 +29,7 @@ import (
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/cli"
 	"golang.org/x/sys/unix"
@@ -969,5 +971,143 @@ func TestNativeTerminalFailureWithFailedFenceStaysUnknown(t *testing.T) {
 			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt")
 			requireTerminalUnknown(t, launch, observation, 3)
 		})
+	}
+}
+
+// Each store mode opens the journal only over the handoff it was made for: a
+// first provisioning needs a never-used handoff and every other start consumes
+// the one terminated handoff, after the host drain, for a new generation. A
+// refusal precedes every write, and a consumed handoff stays consumed even when
+// its journal then fails to open.
+func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	observation := preparedTerminal(t, runtime)
+	if err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	limits := chatrepo.Limits{Bytes: 1048576, Records: 4096}
+	open := func(t *testing.T, launch NativeLaunch, mode, generation string, drained bool) (bool, bool, error) {
+		t.Helper()
+		qualified, err := QualifyProfile(launch.Profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer qualified.Close()
+		_, chat, err := qualified.Roots()
+		if err != nil {
+			t.Fatal(err)
+		}
+		launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "host-2", "child-2", drained
+		state, err := newNativeRetirement(context.Background(), launch, generation, chat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal, err := state.openJournal(context.Background(), mode, chatrepo.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}, limits)
+		opened := journal != nil
+		if opened {
+			if err := journal.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := state.repo.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return opened, state.history != nil, err
+	}
+	before := recoverySnapshot(t, launch.Profile.Root)
+	for name, c := range map[string]struct {
+		mode, generation string
+		drained          bool
+	}{
+		"create-over-history":  {"create", "generation-2", true},
+		"open-without-drain":   {"open", "generation-2", false},
+		"open-same-generation": {"open", "generation-1", true},
+	} {
+		opened, history, err := open(t, launch, c.mode, c.generation, c.drained)
+		if opened || history || err != chathandoff.Refused {
+			t.Fatal(name, opened, history, err)
+		}
+		if after := recoverySnapshot(t, launch.Profile.Root); !maps.Equal(before, after) {
+			t.Fatal(name, "wrote before refusing")
+		}
+	}
+
+	t.Run("open-never-used", func(t *testing.T) {
+		unused, runtime := retirementFixture(t)
+		if err := runtime.Close(); err != nil {
+			t.Fatal(err)
+		}
+		// Beside the fixture's own root, whose ancestors a profile accepts.
+		root, err := os.MkdirTemp(filepath.Dir(launch.Profile.Root), "retirement-unused-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
+		unused.Profile.Root, unused.Home = root, root
+		if err := os.Chmod(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, child := range []string{"computer", "chat", "task"} {
+			if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var st unix.Stat_t
+		if err := unix.Lstat(root, &st); err != nil {
+			t.Fatal(err)
+		}
+		unused.Profile.Device, unused.Profile.Inode = uint64(st.Dev), st.Ino
+		opened, history, err := open(t, unused, "open", "generation-2", true)
+		if opened || history || err != chathandoff.Refused {
+			t.Fatal("a never-used handoff was opened as a successor", opened, history, err)
+		}
+		if _, err := os.Lstat(filepath.Join(root, "chat", "chat-lifecycle.claim")); !os.IsNotExist(err) {
+			t.Fatal("a refused opening reached the journal", err)
+		}
+		opened, history, err = open(t, unused, "create", "generation-2", false)
+		if !opened || history || err != nil {
+			t.Fatal("first provisioning", opened, history, err)
+		}
+	})
+
+	// The terminated handoff is consumed before the journal is touched: a
+	// journal that then fails reports its own failure and leaves no second try.
+	journal := filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json")
+	original, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(journal, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opened, history, err := open(t, launch, "open", "generation-2", true)
+	var failure *chatrepo.Failure
+	if opened || history || !errors.As(err, &failure) {
+		t.Fatal("damaged journal", opened, history, err)
+	}
+	if err := os.WriteFile(journal, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	opened, history, err = open(t, launch, "open", "generation-3", true)
+	if opened || history || err != chathandoff.Refused {
+		t.Fatal("a consumed handoff was consumed again", opened, history, err)
+	}
+}
+
+// A consumed successor keeps the history origin of its predecessor.
+func TestNativeRetirementSuccessorCarriesHistory(t *testing.T) {
+	launch, runtime := retirementFixture(t)
+	observation := preparedTerminal(t, runtime)
+	if err := recordNativeTerminal(context.Background(), launch.Profile, observation, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if next.retirement.history == nil || next.history == nil {
+		t.Fatal("successor lost its predecessor")
 	}
 }
