@@ -1051,15 +1051,15 @@ const migrationCodes = [
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
   // ADR-0003: module command adapters block from their first file.
-  GO_PACKAGE_NAME: ["command"],
-  GO_PACKAGE_DIR: ["command"],
+  GO_PACKAGE_NAME: ["command", "task"],
+  GO_PACKAGE_DIR: ["command", "task"],
   // Boot is composition only (ADR-0002 decision 3).
-  GO_FILE_WORD: ["boot", "command"],
+  GO_FILE_WORD: ["boot", "command", "task"],
   GO_BOOT_FILE: ["boot"],
   GO_BOOT_LOGIC: ["boot"],
-  GO_CATCH_ALL_NAME: ["command"],
-  GO_TEST_ORPHAN: ["command"],
-  GO_TEST_MISSING: ["command"],
+  GO_CATCH_ALL_NAME: ["command", "task"],
+  GO_TEST_ORPHAN: ["command", "task"],
+  GO_TEST_MISSING: ["command", "task"],
   GO_OPERATION_SHAPE: ["task"],
   GO_DTO_ALIAS: ["command"],
 };
