@@ -19,11 +19,11 @@ func (c *Contract) Start(ctx context.Context, request StartRequest) (*StartRespo
 	if out == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true})
 	}
-	return Started(out), nil
+	return started(out), nil
 }
 
-// Started maps one start result; nil stays nil.
-func Started(out *processsvc.DispatchResult) *StartResponse {
+// started maps one start result; nil stays nil.
+func started(out *processsvc.DispatchResult) *StartResponse {
 	if out == nil {
 		return nil
 	}

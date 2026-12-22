@@ -36,8 +36,9 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 	if out, err := ConnectorObserve(nil, &app.Boundary{}); out != nil || err == nil {
 		t.Fatal("observe failure")
 	}
-	request := AppConnectorRequest(ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "x", ExpectedSHA256: "h"}})
-	if request.WorkspaceID != "work" || request.Operation != (app.Remove{RelativePath: "x", ExpectedSHA256: "h"}) || AppConnectorObservation(ConnectorObservation{WorkspaceID: "w", RelativePath: "p"}) != (app.ConnectorObservation{WorkspaceID: "w", RelativePath: "p"}) {
+	var request app.ConnectorCommand
+	FillConnectorCommand(&request, ConnectorRequest{WorkspaceID: "work", Operation: Remove{RelativePath: "x", ExpectedSHA256: "h"}})
+	if request.WorkspaceID != "work" || request.Operation != (app.Remove{RelativePath: "x", ExpectedSHA256: "h"}) {
 		t.Fatal("request mapping")
 	}
 }

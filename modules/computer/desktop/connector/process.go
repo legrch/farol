@@ -161,12 +161,11 @@ func (p Process) Methods() map[string]desktop.Method {
 				request.Stdin = *in.Stdin
 			}
 			execution := ExecutionFromWire(in.Execution)
-			started, err := p.Connector().Shell(ctx, processsvc.ShellCommand{Slot: p.Slot, OperationID: r.OperationID, CallID: in.CallId, Input: request, Select: p.Select,
-				Confirm: func(ctx context.Context) error { return p.Check(ctx, execution) }})
+			out, err := processct.ConnectorShell(p.Connector().Shell(ctx, processsvc.ShellCommand{Slot: p.Slot, OperationID: r.OperationID, CallID: in.CallId, Input: request, Select: p.Select,
+				Confirm: func(ctx context.Context) error { return p.Check(ctx, execution) }}))
 			if err != nil {
-				return ProcessOutcome(nil, processct.ConnectorFailure(err))
+				return ProcessOutcome(nil, err)
 			}
-			out := processct.Started(started.Response)
 			if out == nil || out.OperationID != r.OperationID || !desktop.ValidID(out.Handle) {
 				return ProcessOutcome(nil, unknown())
 			}
@@ -185,12 +184,12 @@ func (p Process) Methods() map[string]desktop.Method {
 			if err := p.Check(ctx, ExecutionFromWire(in.Execution)); err != nil {
 				return ProcessOutcome(nil, err)
 			}
-			read, err := p.Connector().Read(ctx, processsvc.ReadQuery{Slot: p.Slot, OperationID: in.OperationId,
-				Request: processsvc.OutputCommand{Handle: in.Handle, StdoutOffset: stdout, StderrOffset: stderr}})
+			read, err := processct.ConnectorRead(p.Connector().Read(ctx, processsvc.ReadQuery{Slot: p.Slot, OperationID: in.OperationId,
+				Request: processsvc.OutputCommand{Handle: in.Handle, StdoutOffset: stdout, StderrOffset: stderr}}))
 			if err != nil {
-				return ProcessOutcome(nil, processct.ConnectorFailure(err))
+				return ProcessOutcome(nil, err)
 			}
-			result, err := ProcessResult(p.Slot.Execution(), in, processct.Observed(read.Response))
+			result, err := ProcessResult(p.Slot.Execution(), in, read)
 			return ProcessOutcome(result, err)
 		}},
 		"computer.process.cancel": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
@@ -201,11 +200,11 @@ func (p Process) Methods() map[string]desktop.Method {
 			if err := p.Check(ctx, ExecutionFromWire(in.Execution)); err != nil {
 				return ProcessOutcome(nil, err)
 			}
-			out, err := p.Connector().Cancel(ctx, processsvc.CancelCommand{Slot: p.Slot, CancelOperationID: r.OperationID, OperationID: in.OperationId, Handle: in.Handle})
+			out, err := processct.ConnectorCancel(p.Connector().Cancel(ctx, processsvc.CancelCommand{Slot: p.Slot, CancelOperationID: r.OperationID, OperationID: in.OperationId, Handle: in.Handle}))
 			if err != nil {
-				return ProcessOutcome(nil, processct.ConnectorFailure(err))
+				return ProcessOutcome(nil, err)
 			}
-			return ProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: ExecutionToWire(p.Slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(processct.Cancelled(out.Response).Status)}, nil)
+			return ProcessOutcome(&wire.ComputerConnectorProcessCancelled{Execution: ExecutionToWire(p.Slot.Execution()), CallId: in.CallId, OperationId: in.OperationId, Handle: in.Handle, CancelOperationId: r.OperationID, Status: string(out.Status)}, nil)
 		}},
 	}
 }

@@ -177,8 +177,10 @@ func (m Mutation) Methods() map[string]desktop.Method {
 		if err := m.Check(ctx, current); err != nil {
 			return mutationOutcome(nil, err)
 		}
+		var command mutationsvc.ConnectorCommand
+		mutationct.FillConnectorCommand(&command, mutationct.ConnectorRequest{WorkspaceID: workspace, Operation: op})
 		out, err := mutationct.ConnectorMutate(m.Connector().Mutate(ctx, mutationsvc.MutateCommand{Slot: slot, OperationID: r.OperationID, CallID: call,
-			Request: mutationct.AppConnectorRequest(mutationct.ConnectorRequest{WorkspaceID: workspace, Operation: op})}))
+			Request: command}))
 		if err != nil {
 			outcome, failure := mutationOutcome(nil, err)
 			path, _ := mutationTarget(op)
