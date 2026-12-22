@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -80,6 +81,18 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	}
 	if ctx.Err() != nil {
 		return failure(Cancelled)
+	}
+	// Before the first create: a fresh session owns the whole root. The lock goes
+	// with d.dir, which close releases after the claim.
+	if err := fresh.Share(ctx, d.dir); err != nil {
+		// As below: evidence outranks an unobtained claim.
+		if d.unresolved() {
+			return failure(Unknown)
+		}
+		if ctx.Err() != nil {
+			return failure(Cancelled)
+		}
+		return failure(Refused)
 	}
 	// The permanent lock is created only on a never-used root. Existing claims are
 	// opened as-is; no replacement, mode repair, stale cleanup or unlink occurs.

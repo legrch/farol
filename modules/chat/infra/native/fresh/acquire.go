@@ -26,12 +26,12 @@ var (
 // scanBatch bounds the names held at once while the root is listed.
 const scanBatch = 128
 
-// scan lists the pinned root a batch at a time. Every session leaves its
-// directory and history is append-only, so there is no total ceiling to apply.
-// A root no legacy owner used may hold only this claim and earlier sessions.
-func scan(ctx context.Context, root *os.File, unused bool) error {
-	// A second open file leaves the held claim's read position alone.
-	fd, err := unix.Openat(int(root.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+// list visits the names under the pinned root a batch at a time. Every session
+// leaves its directory and history is append-only, so there is no total ceiling
+// to apply.
+func list(ctx context.Context, root int, visit func(string) error) error {
+	// A second open file leaves the held descriptor's read position alone.
+	fd, err := unix.Openat(root, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
@@ -43,8 +43,8 @@ func scan(ctx context.Context, root *os.File, unused bool) error {
 		}
 		names, err := listing.Readdirnames(scanBatch)
 		for _, name := range names {
-			if unused && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
-				return errUnexplainedEntry
+			if err := visit(name); err != nil {
+				return err
 			}
 		}
 		if errors.Is(err, io.EOF) {
@@ -112,13 +112,18 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if uint64(root.Dev) != original.Device || uint64(root.Ino) != original.Inode {
 		return fail()
 	}
+	// Before the first create: ordinary owners hold this directory shared (see
+	// Share). The lock goes with the root's descriptor, which Close releases last.
+	if unix.Flock(int(s.held[0].Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		return fail()
+	}
 	if hold(filepath.Join(original.Path, "fresh-session.claim"), true, false) != nil {
 		return fail()
 	}
 	if s.held[len(s.held)-1].Sync() != nil {
 		return fail()
 	}
-	claims := []string{"chat-handoff.claim", "chat-lifecycle.claim", filepath.Join("chat-results", "chat-results.claim")}
+	claims := ownerClaims()
 	present := 0
 	for _, name := range claims {
 		p := filepath.Join(original.Path, name)
@@ -140,7 +145,14 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if present != 0 && present != len(claims) {
 		return fail()
 	}
-	if scan(ctx, s.held[0], present == 0) != nil {
+	// A root no legacy owner used may hold only this claim and earlier sessions.
+	unused := present == 0
+	if list(ctx, int(s.held[0].Fd()), func(name string) error {
+		if unused && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
+			return errUnexplainedEntry
+		}
+		return nil
+	}) != nil {
 		return fail()
 	}
 	if ctx.Err() != nil || s.Verify() != nil {

@@ -353,3 +353,43 @@ func TestAcquireRefusesAnUnexplainedEntryInALateBatch(t *testing.T) {
 	nothingCreated(t, root)
 	allFree(t, root, "fresh-session.claim")
 }
+
+// An ordinary owner holds the Chat root shared from before its first create, so
+// a session refuses beside it while the root still looks unused.
+func TestAcquireRefusesBesideAnOrdinaryOwnerWithoutCreating(t *testing.T) {
+	root := claimRoot(t)
+	f, err := os.Open(root.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	acquireRefused(t, root, "generation")
+	if entries, err := os.ReadDir(root.Path); err != nil || len(entries) != 0 {
+		t.Fatal("refused session created state", entries, err)
+	}
+}
+
+func TestAcquireHoldsTheRootExclusivelyUntilClose(t *testing.T) {
+	root := claimRoot(t)
+	s, err := Acquire(context.Background(), root, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(root.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) == nil {
+		t.Fatal("an ordinary owner could join a live session")
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		t.Fatal("closed session still holds the root", err)
+	}
+}
