@@ -890,3 +890,21 @@ func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
 		})
 	}
 }
+
+// The routes are registered once. Each call reads the parts the root holds
+// then, not the ones it held at registration.
+func TestSettingsReadsUseThePartsHeldAtTheCall(t *testing.T) {
+	root, _, registered, request := settingsFixture(t)
+	root.rootState().SetActive(true)
+	method := root.Methods()["computer.settings.list"]
+	later := &settingsNativeFixture{}
+	root.native = later
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+	if err != nil || out == nil || out.Status != "ok" || registered.calls != 0 || later.calls != 1 {
+		t.Fatal(out, err, registered.calls, later.calls)
+	}
+}
