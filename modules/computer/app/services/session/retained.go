@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -14,7 +15,7 @@ import (
 // revoked ONCE before a new admission; an unacknowledged revocation is kept
 // and refuses this and every later Open, as an unknown Close does. A failed
 // liveness read refuses this Open and keeps the participant.
-func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *port.ConnectorLaunch) (bool, error) {
+func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
 		return false, nil
 	}

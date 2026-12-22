@@ -12,7 +12,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -82,7 +82,7 @@ func TestMethodsAreTheRelaySurface(t *testing.T) {
 
 func TestReceiptKeepsEveryField(t *testing.T) {
 	got := receipt(wire.ChatComputerReceipt{ReceiptId: "1", HandleId: "2", CallId: "3", RelayBinding: "4", RequestSHA256: "5", OutputSHA256: "6", OutputBytes: "7"})
-	if got != (port.RelayReceipt{ReceiptID: "1", HandleID: "2", CallID: "3", RelayBinding: "4", RequestSHA256: "5", OutputSHA256: "6", OutputBytes: "7"}) {
+	if got != (capability.RelayReceipt{ReceiptID: "1", HandleID: "2", CallID: "3", RelayBinding: "4", RequestSHA256: "5", OutputSHA256: "6", OutputBytes: "7"}) {
 		t.Fatal(got)
 	}
 }

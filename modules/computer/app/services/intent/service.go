@@ -16,6 +16,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -32,17 +35,17 @@ type Gate interface {
 // one admission; it is called once, before the admission commits.
 type Dependencies struct {
 	Effects, State Gate
-	Root           port.IntentRoot
+	Root           capability.IntentRoot
 	Claim          func(string) error
-	Store          port.IntentStore
-	Identity       func() port.PublicationIdentity
+	Store          repo.IntentStore
+	Identity       func() repo.PublicationIdentity
 	Clock          port.Clock
-	Approvals      port.IntentClock
+	Approvals      peer.IntentClock
 	NewID          func() (string, error)
 	ValidID        func(string) bool
 	Unavailable    func() error
-	Issue          func(port.AccessRepository, port.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (port.IntentIssuer, error)
-	Route          func(port.CurrentTaskAdmission, authority.Participant, authority.Approval) (port.IntentRoute, error)
+	Issue          func(repo.AccessRepository, peer.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
+	Route          func(peer.CurrentTaskAdmission, authority.Participant, authority.Approval) (capability.IntentRoute, error)
 }
 
 // Service is the read intent owner.
@@ -51,9 +54,9 @@ type Service struct {
 	// Guarded by Effects. chat admits previews of a Chat composition; shared is
 	// the Chat owner that also promotes them and serves their follow-ups, and
 	// admits once installed.
-	chat      port.IntentChat
-	shared    port.IntentChat
-	approvals port.IntentClock
+	chat      peer.IntentChat
+	shared    peer.IntentChat
+	approvals peer.IntentClock
 	// captured is written under Effects and read under Effects and State.
 	captured map[string]*preview
 	// Guarded by State.
@@ -63,27 +66,27 @@ type Service struct {
 // preview is one admitted owner, retained before Computer IO. Body IDs only
 // select it after exact receipt comparison; they never create it.
 type preview struct {
-	owner   port.IntentOwner
-	binding port.IntentBinding
+	owner   peer.IntentOwner
+	binding peer.IntentBinding
 	fence   uint64
 
 	// Installed together inside the admission's commit.
-	admission  *port.IntentReceipt
-	issuer     port.IntentIssuer
+	admission  *peer.IntentReceipt
+	issuer     capability.IntentIssuer
 	clock      port.Clock
-	access     port.AccessRepository
-	activation port.IntentRoot
+	access     repo.AccessRepository
+	activation capability.IntentRoot
 	seal       seal
-	issue      func(port.AccessRepository, port.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (port.IntentIssuer, error)
+	issue      func(repo.AccessRepository, peer.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
 
-	account        port.IntentAccount
+	account        peer.IntentAccount
 	accountInput   *Approval
 	accountReceipt *Approved
 	accountRevoked bool
 	modelInput     [32]byte
-	modelCapture   *port.IntentCapture
-	promoteInput   *port.IntentPromotion
-	promoted       *port.IntentHandle
+	modelCapture   *peer.IntentCapture
+	promoteInput   *peer.IntentPromotion
+	promoted       *peer.IntentHandle
 	withdrawn      bool
 }
 
@@ -107,7 +110,7 @@ func New(d Dependencies) (*Service, error) {
 }
 
 // AttachCommand names the Chat owner that admits previews.
-type AttachCommand struct{ Chat port.IntentChat }
+type AttachCommand struct{ Chat peer.IntentChat }
 
 // AttachResult reports the attachment.
 type AttachResult struct{}
@@ -124,7 +127,7 @@ func (s *Service) Attach(_ context.Context, cmd AttachCommand) (*AttachResult, e
 }
 
 // ShareCommand names the Chat owner shared with the rest of Chat.
-type ShareCommand struct{ Chat port.IntentChat }
+type ShareCommand struct{ Chat peer.IntentChat }
 
 // ShareResult reports the installation.
 type ShareResult struct{}
@@ -143,7 +146,7 @@ func (s *Service) Share(_ context.Context, cmd ShareCommand) (*ShareResult, erro
 
 // lookup selects the preview of one exact receipt. The caller holds Effects, or
 // is a test.
-func (s *Service) lookup(receipt port.IntentReceipt) (*preview, error) {
+func (s *Service) lookup(receipt peer.IntentReceipt) (*preview, error) {
 	s.deps.State.Lock()
 	defer s.deps.State.Unlock()
 	if s.deps.Root.Unknown() || s.shared == nil {

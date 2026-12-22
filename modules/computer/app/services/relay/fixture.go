@@ -3,7 +3,8 @@ package relay
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Fixture is a test seam over one Service for the composition tests that drive
@@ -15,18 +16,18 @@ type Fixture struct{ s *Service }
 func FixtureOf(s *Service) Fixture { return Fixture{s: s} }
 
 // Bind attaches a turn and returns its route.
-func (f Fixture) Bind(ctx context.Context, operation string, binding port.IntentBinding, current port.RelayAdmission, workspaces []string, write bool) (port.RelayRoute, error) {
+func (f Fixture) Bind(ctx context.Context, operation string, binding peer.IntentBinding, current peer.RelayAdmission, workspaces []string, write bool) (capability.RelayRoute, error) {
 	return f.s.bind(ctx, operation, binding, current, workspaces, write)
 }
 
 // Consult joins one read call on route, nil to attach.
-func (f Fixture) Consult(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, relativePath string, route port.RelayRoute) (*port.RelayContent, port.RelayCall, port.RelayRoute, error) {
+func (f Fixture) Consult(ctx context.Context, selected peer.RelayTurn, correlation peer.RelayCorrelation, request capability.RelayInvocation, relativePath string, route capability.RelayRoute) (*capability.RelayContent, peer.RelayCall, capability.RelayRoute, error) {
 	return f.s.consult(ctx, selected, correlation, request, relativePath, route)
 }
 
 // Perform joins one mutation call on route, nil to attach. It reports whether
 // the Chat request was recorded.
-func (f Fixture) Perform(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, mutation port.RelayMutation, route port.RelayRoute) (Attempt, bool, error) {
+func (f Fixture) Perform(ctx context.Context, selected peer.RelayTurn, correlation peer.RelayCorrelation, request capability.RelayInvocation, mutation capability.RelayMutation, route capability.RelayRoute) (Attempt, bool, error) {
 	joined, err := f.s.perform(ctx, selected, correlation, request, mutation, route)
 	if joined == nil {
 		return Attempt{}, false, err
@@ -36,10 +37,10 @@ func (f Fixture) Perform(ctx context.Context, selected port.RelayTurn, correlati
 
 // Attempt is the test view of one mutation join.
 type Attempt struct {
-	Operation port.RelayOperation
-	Call      port.RelayCall
-	Route     port.RelayRoute
-	Outcome   port.RelayOutcome
+	Operation capability.RelayOperation
+	Call      peer.RelayCall
+	Route     capability.RelayRoute
+	Outcome   capability.RelayOutcome
 }
 
 // Settle records a settled call that keeps only its key.
@@ -56,9 +57,9 @@ func (f Fixture) Entry(handle, call string) (Entry, bool) {
 
 // Entry is one call of the table.
 type Entry struct {
-	Receipt            port.RelayReceipt
-	Correlation        port.RelayCorrelation
-	Call               port.RelayCall
+	Receipt            capability.RelayReceipt
+	Correlation        peer.RelayCorrelation
+	Call               peer.RelayCall
 	Attempted, Settled bool
 }
 

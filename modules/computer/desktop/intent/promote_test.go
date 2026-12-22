@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func TestPromotionMapsTheSendAndItsHandle(t *testing.T) {
@@ -17,7 +17,7 @@ func TestPromotionMapsTheSendAndItsHandle(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	c := f.owner.promote
-	if c.OperationID != "promote" || c.Invalid || c.Receipt != held || c.Promotion != (port.IntentPromotion{Prompt: "prompt", Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required}) {
+	if c.OperationID != "promote" || c.Invalid || c.Receipt != held || c.Promotion != (peer.IntentPromotion{Prompt: "prompt", Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required}) {
 		t.Fatalf("%+v", c)
 	}
 	in.Prompt = ""

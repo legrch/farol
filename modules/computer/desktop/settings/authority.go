@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
@@ -116,7 +117,7 @@ type Source struct {
 	Root *publicationsvc.Service
 	// Approvals reports that the held Store has the protected owner read.
 	Approvals bool
-	Native    port.Workspace
+	Native    store.Workspace
 	Clock     func() port.Clock
 }
 

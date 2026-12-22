@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	port "github.com/legrch/farol/modules/computer/app/port/lease"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/modules/computer/domain/lease"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
@@ -144,17 +144,17 @@ type lease struct {
 	poisoned           error // irreversible failure within this held anchor
 }
 
-var _ port.Anchor = (*lease)(nil)
+var _ client.LeaseAnchor = (*lease)(nil)
 
 type Acquirer struct{ native ops }
 
-var _ port.Acquirer = (*Acquirer)(nil)
+var _ client.LeaseAcquirer = (*Acquirer)(nil)
 
 func New() *Acquirer { return &Acquirer{native: newNative()} }
 
 // Acquire never accepts a path: the only allowed anchors are fixed system root
 // and its paired Data mount. Every failure consumes all acquired descriptors.
-func (a *Acquirer) Acquire(ctx context.Context) (_ port.Anchor, err error) {
+func (a *Acquirer) Acquire(ctx context.Context) (_ client.LeaseAnchor, err error) {
 	if err = checkContext(ctx); err != nil {
 		return nil, err
 	}

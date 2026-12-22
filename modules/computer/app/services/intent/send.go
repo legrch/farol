@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -30,11 +31,11 @@ func (c *preview) checkDisclosure(ctx context.Context) error {
 // known dispatch, not a positive ordinary admission reconstructed from IDs. The
 // order is Access snapshot, activation fence, account grant, exact Send; the
 // account facts are read before all of them. It takes no root gate.
-func (c *preview) authorize(ctx context.Context, send port.IntentSend) error {
+func (c *preview) authorize(ctx context.Context, send peer.IntentSend) error {
 	if c == nil || c.access == nil || c.activation == nil || c.issuer == nil || send == nil {
 		return errors.New("read_intent_authority_unavailable")
 	}
-	var admitted port.CurrentTaskAdmission = send
+	var admitted peer.CurrentTaskAdmission = send
 	if c.account != nil {
 		var err error
 		admitted, err = c.account.Guard(ctx, send)
@@ -69,6 +70,6 @@ func disclosable(snapshot port.AccessSnapshot) error {
 }
 
 // taskBinding is the Computer correlation of one turn of a preview.
-func taskBinding(b port.IntentBinding, turn string) port.TaskBinding {
-	return port.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
+func taskBinding(b peer.IntentBinding, turn string) peer.TaskBinding {
+	return peer.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
 }

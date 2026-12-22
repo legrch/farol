@@ -4,7 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
@@ -13,7 +14,7 @@ import (
 // refreshes it or freezes retirement: normal Open's own renewal and authority
 // guards still own Settings revocation and publication. The approval is
 // judged under its hold, which is released before any ledger is taken.
-func (s *Service[A]) recoveryAuthority(ctx context.Context, origin port.ConnectorRecoveryOrigin) bool {
+func (s *Service[A]) recoveryAuthority(ctx context.Context, origin client.ConnectorRecoveryOrigin) bool {
 	id := s.home.Identity()
 	if s.lifetime.Err() != nil || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
 		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration || origin.Binding.BuildID != id.BuildID {
@@ -29,7 +30,7 @@ func (s *Service[A]) recoveryAuthority(ctx context.Context, origin port.Connecto
 
 // originalLedger is the ledger the composition selects now, and whether it is
 // the very one the origin's Close named. A replacement never stands in.
-func (s *Service[A]) originalLedger(origin port.ConnectorRecoveryOrigin) (port.ConnectorLedger, bool) {
+func (s *Service[A]) originalLedger(origin client.ConnectorRecoveryOrigin) (repo.ConnectorLedger, bool) {
 	current := s.home.Ledger()
 	return current, current != nil && origin.Ledger == current
 }
@@ -37,7 +38,7 @@ func (s *Service[A]) originalLedger(origin port.ConnectorRecoveryOrigin) (port.C
 // recoveryDisposition classifies the recovery of one closed slot: current
 // consent first, then the original ledger. reserved asks for the view of the
 // Open that holds the reservation.
-func (s *Service[A]) recoveryDisposition(ctx context.Context, origin port.ConnectorRecoveryOrigin, reserved bool) string {
+func (s *Service[A]) recoveryDisposition(ctx context.Context, origin client.ConnectorRecoveryOrigin, reserved bool) string {
 	if !s.recoveryAuthority(ctx, origin) {
 		return "authority_unknown"
 	}
@@ -54,7 +55,7 @@ func (s *Service[A]) recoveryDisposition(ctx context.Context, origin port.Connec
 
 // reserveRecovery reserves the closed slot's ledger for one recovery Open
 // while consent is current and the ledger is settled.
-func (s *Service[A]) reserveRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
+func (s *Service[A]) reserveRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
 	if !s.recoveryAuthority(ctx, origin) {
 		return s.unavailable()
 	}
@@ -69,7 +70,7 @@ func (s *Service[A]) reserveRecovery(ctx context.Context, origin port.ConnectorR
 }
 
 // recheckRecovery rechecks that the reserved ledger is still settled.
-func (s *Service[A]) recheckRecovery(ctx context.Context, origin port.ConnectorRecoveryOrigin) error {
+func (s *Service[A]) recheckRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
 	if s.recoveryDisposition(ctx, origin, true) != string(ledger.SettledLedger) {
 		return s.unavailable()
 	}

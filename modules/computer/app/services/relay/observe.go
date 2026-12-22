@@ -3,7 +3,8 @@ package relay
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // ObserveQuery selects the retained attempt of one mutation call.
@@ -11,8 +12,8 @@ type ObserveQuery struct{ Handle, CallID string }
 
 // ObserveResult is the retained attempt and what it reports now.
 type ObserveResult struct {
-	Operation port.RelayOperation
-	Outcome   port.RelayOutcome
+	Operation capability.RelayOperation
+	Outcome   capability.RelayOutcome
 }
 
 // Observe reads the original attempt of a call of this handle's turn. It starts
@@ -37,7 +38,7 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 }
 
 // retained is the attempt of a call whose turn had this binding.
-func (s *Service) retained(id key, binding port.IntentBinding) port.RelayOperation {
+func (s *Service) retained(id key, binding peer.IntentBinding) capability.RelayOperation {
 	s.deps.Table.Lock()
 	defer s.deps.Table.Unlock()
 	entry := s.calls[id]

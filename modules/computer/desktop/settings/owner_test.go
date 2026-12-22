@@ -10,6 +10,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -23,8 +27,8 @@ type ownerClock struct{ at time.Time }
 
 func (c ownerClock) Now() time.Time { return c.at }
 
-func ownerWrites() port.RelayMutations {
-	return port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+func ownerWrites() capability.RelayMutations {
+	return capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerDependencies is one complete root: its identity, its claim set and the
@@ -37,11 +41,11 @@ func ownerDependencies(t *testing.T) OwnerDependencies {
 		t.Fatal(err)
 	}
 	return OwnerDependencies{Root: &ownerRoot{"root"},
-		Identity: func() port.PublicationIdentity {
-			return port.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		Identity: func() repo.PublicationIdentity {
+			return repo.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)},
@@ -73,8 +77,8 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"clock":        func(d *OwnerDependencies) { d.Clock = nil },
 		"fallback":     func(d *OwnerDependencies) { d.Fallback = nil },
 		"profile": func(d *OwnerDependencies) {
-			d.Identity = func() port.PublicationIdentity {
-				return port.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+			d.Identity = func() repo.PublicationIdentity {
+				return repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 			}
 		},
 		"repository": func(d *OwnerDependencies) { d.Writes.Repository = nil },
@@ -110,7 +114,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal("an absent owner has scratch effects")
 	}
 	records, joined, writes := absent.Writer(nil)
-	if records != nil || joined || writes != (port.RelayMutations{}) || absent.Joined(nil) {
+	if records != nil || joined || writes != (capability.RelayMutations{}) || absent.Joined(nil) {
 		t.Fatal("an absent owner writes", records, joined, writes)
 	}
 	if err := absent.Retire(); err != nil {
@@ -143,12 +147,12 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	d := ownerDependencies(t)
 	name, clock := "owner", port.Clock(nil)
-	d.Identity = func() port.PublicationIdentity {
-		return port.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+	d.Identity = func() repo.PublicationIdentity {
+		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	d.Clock = func() port.Clock { return clock }
 	var requested wire.ComputerAuthorityPublication
-	d.Authority = func(_ context.Context, publication wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+	d.Authority = func(_ context.Context, publication wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
 	}
@@ -206,8 +210,8 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 	d := ownerDependencies(t)
-	d.Identity = func() port.PublicationIdentity {
-		return port.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
+	d.Identity = func() repo.PublicationIdentity {
+		return repo.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 	}
 	complete, err := NewOwner(d)
 	if err != nil {
@@ -222,7 +226,7 @@ func TestApprovalKeepsTheAuthoritysAnswer(t *testing.T) {
 	refusal := errors.New("refused")
 	want := wire.ComputerAuthorityPublication{Fence: "1"}
 	var asked wire.ComputerAuthorityPublication
-	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
 		asked = requested
 		return nil, refusal
 	})

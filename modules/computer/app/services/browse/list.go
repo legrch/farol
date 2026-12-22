@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -52,7 +53,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor port.Descriptor
+	var descriptor store.Descriptor
 	var target string
 	var deadline time.Time
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
@@ -76,7 +77,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = port.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -91,17 +92,17 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := port.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	nativeRequest := store.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	var checked *port.ListResponse
+	var checked *store.ListResponse
 	if inspectOnly {
-		inspector, ok := s.native.(port.DirectoryInspector)
+		inspector, ok := s.native.(store.DirectoryInspector)
 		if !ok {
 			return nil, unavailable()
 		}
 		binding, failure := inspector.Inspect(ctx, nativeRequest)
 		err = failure
-		checked = &port.ListResponse{Binding: binding}
+		checked = &store.ListResponse{Binding: binding}
 	} else {
 		checked, err = s.native.List(ctx, nativeRequest)
 	}
@@ -158,7 +159,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding port.DirectoryBinding) port.Root {
+func witnessedRoot(binding store.DirectoryBinding) port.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}

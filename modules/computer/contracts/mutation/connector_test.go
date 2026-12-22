@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -356,5 +357,5 @@ func TestConnectorContractExecutionRefusalAndTerminalFailure(t *testing.T) {
 	}
 }
 
-var _ port.CurrentMutationObservation = (*connectorContractGuard)(nil)
-var _ port.MutationRepository = (*connectorContractStore)(nil)
+var _ capability.CurrentMutationObservation = (*connectorContractGuard)(nil)
+var _ repo.MutationRepository = (*connectorContractStore)(nil)

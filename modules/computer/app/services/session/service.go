@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -42,50 +45,50 @@ type Root[A any] interface {
 type Dependencies[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
-	Admission    port.Admission
+	Admission    client.Admission
 	Clock        port.Clock
-	Timers       port.Timers
+	Timers       client.Timers
 	Root         Root[A]
-	OriginalStop port.OriginalStopValidator
-	Restriction  port.StopRestriction
+	OriginalStop repo.OriginalStopValidator
+	Restriction  repo.StopRestriction
 	Unavailable  func() error
 
-	Settings port.ConnectorSettings
-	Gate     port.PublicationGate
-	Home     port.ConnectorHome
-	IDs      port.IDs
-	Codec    port.ConnectorCodec
-	Parts    port.ConnectorParts[A, *Slot[A]]
-	Journal  port.AccessRepository
-	Observer port.ConnectorObserver[A]
+	Settings capability.ConnectorSettings
+	Gate     capability.PublicationGate
+	Home     client.ConnectorHome
+	IDs      client.IDs
+	Codec    client.ConnectorCodec
+	Parts    capability.ConnectorParts[A, *Slot[A]]
+	Journal  repo.AccessRepository
+	Observer client.ConnectorObserver[A]
 
 	// Checks and Verifier serve the connection check and the verification;
 	// a nil port refuses the operation that needs it.
-	Checks   port.CheckStore
-	Verifier port.ConnectorVerifier[A]
+	Checks   repo.CheckStore
+	Verifier capability.ConnectorVerifier[A]
 }
 
 // Service is the only writer of the connector slot state.
 type Service[A any] struct {
 	lifetime     context.Context
 	cancel       context.CancelFunc
-	admission    port.Admission
+	admission    client.Admission
 	clock        port.Clock
-	timers       port.Timers
+	timers       client.Timers
 	root         Root[A]
-	originalStop port.OriginalStopValidator
-	restriction  port.StopRestriction
+	originalStop repo.OriginalStopValidator
+	restriction  repo.StopRestriction
 	unavailable  func() error
-	settings     port.ConnectorSettings
-	gate         port.PublicationGate
-	home         port.ConnectorHome
-	ids          port.IDs
-	codec        port.ConnectorCodec
-	parts        port.ConnectorParts[A, *Slot[A]]
-	journal      port.AccessRepository
-	observer     port.ConnectorObserver[A]
-	checks       port.CheckStore
-	verifier     port.ConnectorVerifier[A]
+	settings     capability.ConnectorSettings
+	gate         capability.PublicationGate
+	home         client.ConnectorHome
+	ids          client.IDs
+	codec        client.ConnectorCodec
+	parts        capability.ConnectorParts[A, *Slot[A]]
+	journal      repo.AccessRepository
+	observer     client.ConnectorObserver[A]
+	checks       repo.CheckStore
+	verifier     capability.ConnectorVerifier[A]
 
 	current           *Slot[A]
 	recentOpens       []time.Time // claimed Open attempts inside OpenWindow

@@ -5,21 +5,21 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // ShellStart starts one check's foreground process with input.
-type ShellStart = func(context.Context, port.ShellInput) (*processct.StartResponse, error)
+type ShellStart = func(context.Context, client.ShellInput) (*processct.StartResponse, error)
 
 // ShellConfig is one shell check's process over its connector slot: its
 // input, whether it may be cancelled, the start of its process, the check
 // that the slot's selected execution is still live, and the read and
 // cancel of its process by handle.
 type ShellConfig struct {
-	Input       port.ShellInput
+	Input       client.ShellInput
 	Cancellable bool
 	Start       ShellStart
 	Confirm     func(context.Context) error
@@ -65,7 +65,7 @@ func refusal(code string) error {
 }
 
 // Start starts the check's process at most once.
-func (s Shell) Start(ctx context.Context) (*port.SelfTestShellStarted, error) {
+func (s Shell) Start(ctx context.Context) (*client.SelfTestShellStarted, error) {
 	if s.s == nil {
 		return nil, shellFailure(refusal("PROCESS_UNAVAILABLE"))
 	}
@@ -84,12 +84,12 @@ func (s Shell) Start(ctx context.Context) (*port.SelfTestShellStarted, error) {
 		return nil, shellFailure(err)
 	}
 	c.handle = out.Handle
-	return &port.SelfTestShellStarted{Handle: out.Handle}, nil
+	return &client.SelfTestShellStarted{Handle: out.Handle}, nil
 }
 
 // Read reads the started process from offset zero of each stream, under
 // the slot's live execution.
-func (s Shell) Read(ctx context.Context) (*port.SelfTestShellRead, error) {
+func (s Shell) Read(ctx context.Context) (*client.SelfTestShellRead, error) {
 	if s.s == nil {
 		return nil, shellFailure(refusal("PROCESS_UNAVAILABLE"))
 	}
@@ -111,7 +111,7 @@ func (s Shell) Read(ctx context.Context) (*port.SelfTestShellRead, error) {
 
 // Cancel cancels a cancellable check's started process at most once, under
 // the slot's live execution.
-func (s Shell) Cancel(ctx context.Context) (*port.SelfTestShellCancelled, error) {
+func (s Shell) Cancel(ctx context.Context) (*client.SelfTestShellCancelled, error) {
 	if s.s == nil {
 		return nil, shellFailure(refusal("PROCESS_UNAVAILABLE"))
 	}
@@ -132,7 +132,7 @@ func (s Shell) Cancel(ctx context.Context) (*port.SelfTestShellCancelled, error)
 	if out == nil {
 		return nil, nil
 	}
-	return &port.SelfTestShellCancelled{Status: port.SelfTestCancelStatus(out.Status)}, nil
+	return &client.SelfTestShellCancelled{Status: client.SelfTestCancelStatus(out.Status)}, nil
 }
 
 // shellFailure classifies a process error as the connector process outcome
@@ -152,12 +152,12 @@ func shellFailure(err error) error {
 	return &mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}
 }
 
-func shellRead(out *processct.ReadResponse) *port.SelfTestShellRead {
+func shellRead(out *processct.ReadResponse) *client.SelfTestShellRead {
 	if out == nil {
 		return nil
 	}
-	return &port.SelfTestShellRead{Handle: out.Handle, State: port.SelfTestProcessState(out.State), RootState: port.SelfTestRootState(out.RootState), Supervisor: port.SelfTestSupervisorState(out.Supervisor),
-		RootWaited: out.RootWaited, ExitCode: out.ExitCode, ExitSignal: out.ExitSignal, GroupCleanup: port.SelfTestCleanup(out.GroupCleanup), DescendantCleanup: port.SelfTestCleanup(out.DescendantCleanup),
+	return &client.SelfTestShellRead{Handle: out.Handle, State: client.SelfTestProcessState(out.State), RootState: client.SelfTestRootState(out.RootState), Supervisor: client.SelfTestSupervisorState(out.Supervisor),
+		RootWaited: out.RootWaited, ExitCode: out.ExitCode, ExitSignal: out.ExitSignal, GroupCleanup: client.SelfTestCleanup(out.GroupCleanup), DescendantCleanup: client.SelfTestCleanup(out.DescendantCleanup),
 		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: out.StdoutOffset, StderrOffset: out.StderrOffset, StdoutNext: out.StdoutNext, StderrNext: out.StderrNext,
 		StdoutBytes: out.StdoutBytes, StderrBytes: out.StderrBytes, OutputLimitReached: out.OutputLimitReached, OutputDrained: out.OutputDrained, CancelRequested: out.CancelRequested,
 		TimedOut: out.TimedOut, AuthorityLost: out.AuthorityLost}

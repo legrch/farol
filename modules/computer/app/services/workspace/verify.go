@@ -4,16 +4,20 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 // VerifyQuery is the one inspection of a connector verification: the subtree
 // of one workspace, or the explicitly empty catalogue, for one execution.
-type VerifyQuery struct{ port.VerificationInspection }
+type VerifyQuery struct {
+	capability.VerificationInspection
+}
 
 // VerifyResult is what the inspection answered for exactly that request.
-type VerifyResult struct{ port.VerificationInspected }
+type VerifyResult struct {
+	capability.VerificationInspected
+}
 
 // Verify runs the one inspection of a connector verification on the Service
 // NewForExecution built over the verification's lease, and refuses an answer
@@ -39,7 +43,7 @@ func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, err
 		if !emptyCatalogueOf(in, out) {
 			return nil, unproved()
 		}
-		return &VerifyResult{port.VerificationInspected{CallID: out.CallID}}, nil
+		return &VerifyResult{capability.VerificationInspected{CallID: out.CallID}}, nil
 	}
 	in := ContextQuery{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch,
 		ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: "."}
@@ -54,7 +58,7 @@ func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, err
 	if !subtreeOf(in, out) {
 		return nil, unproved()
 	}
-	return &VerifyResult{port.VerificationInspected{WorkspaceID: out.WorkspaceID, CallID: out.CallID}}, nil
+	return &VerifyResult{capability.VerificationInspected{WorkspaceID: out.WorkspaceID, CallID: out.CallID}}, nil
 }
 
 // emptyCatalogueOf reports that out answers exactly in and lists, explicitly,

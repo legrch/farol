@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
@@ -25,14 +25,14 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := port.IntentSelection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+	selected := peer.IntentSelection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
 	resolved := selected
 	resolved.Alias = "resolved"
-	in := port.IntentPromotion{Prompt: "prompt", Selection: selected,
-		Resolution: port.IntentResolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: resolved, ConfigSHA256: "sha", TranslationID: "t"},
-		Required:   port.IntentControls{Model: true, Mode: true}}
+	in := peer.IntentPromotion{Prompt: "prompt", Selection: selected,
+		Resolution: peer.IntentResolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: resolved, ConfigSHA256: "sha", TranslationID: "t"},
+		Required:   peer.IntentControls{Model: true, Mode: true}}
 	authorized := 0
-	turn, err := owner.Promote(ctx, in, func(context.Context, port.IntentSend) error { authorized++; return nil })
+	turn, err := owner.Promote(ctx, in, func(context.Context, peer.IntentSend) error { authorized++; return nil })
 	if err != nil || facade.promoted != facade.owner {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	}
 	before := func(context.Context) error { return errors.New("checked") }
 	handle := turn.Retain("handle", before)
-	if handle != (port.IntentHandle{ID: "handle", Binding: binding}) || retained != facade.handle || checked(ctx).Error() != "checked" {
+	if handle != (peer.IntentHandle{ID: "handle", Binding: binding}) || retained != facade.handle || checked(ctx).Error() != "checked" {
 		t.Fatal(handle)
 	}
 }
@@ -72,7 +72,7 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 		if absent {
 			facade.promote = nil
 		}
-		if turn, err := owner.Promote(ctx, port.IntentPromotion{}, nil); turn != nil || err != facade.promote {
+		if turn, err := owner.Promote(ctx, peer.IntentPromotion{}, nil); turn != nil || err != facade.promote {
 			t.Fatal(turn, err)
 		}
 	}
@@ -108,7 +108,7 @@ func (q *queueDouble) Confirm(ctx context.Context, live func() bool) error {
 }
 
 // promoteOver stages one preview over a facade that refuses with refusals first.
-func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (port.IntentTurn, *facadeDouble, error) {
+func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (peer.IntentTurn, *facadeDouble, error) {
 	t.Helper()
 	facade := &facadeDouble{held: refusals}
 	chat := New(nil, nil, gate)
@@ -117,7 +117,7 @@ func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (port.Int
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	turn, err := owner.Promote(ctx, peer.IntentPromotion{}, nil)
 	return turn, facade, err
 }
 
@@ -185,7 +185,7 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	got, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
+	got, err := owner.Promote(ctx, peer.IntentPromotion{}, nil)
 	if got != nil || err != intentdomain.Refusal(conversation.BusyCode) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}

@@ -6,13 +6,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 	cause := errors.New("cause")
-	durable := &port.SettingsAnswer{Phase: "completed", Publication: "durable", Response: "response"}
+	durable := &repo.SettingsAnswer{Phase: "completed", Publication: "durable", Response: "response"}
 	for _, test := range []struct {
 		name     string
 		set      func(*probe)
@@ -21,20 +21,20 @@ func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 		response any
 	}{
 		{"unreadable", func(p *probe) { p.read = cause }, []string{"read"}, errInvalid, nil},
-		{"crossed", func(p *probe) { p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsCrossed} }, []string{"read"}, errInvalid, nil},
-		{"pending", func(p *probe) { p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsPending} }, []string{"read"}, errBusy, nil},
+		{"crossed", func(p *probe) { p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsCrossed} }, []string{"read"}, errInvalid, nil},
+		{"pending", func(p *probe) { p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsPending} }, []string{"read"}, errBusy, nil},
 		{"refused before the engine", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Failure: cause}
+			p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Failure: cause}
 		}, []string{"read"}, cause, nil},
 		{"retained", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
+			p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
 		}, []string{"read", "observe", "settle"}, nil, "response"},
 		{"retained undurable", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
-			p.answer = &port.SettingsAnswer{Phase: "completed", Publication: "memory_only", Response: "response"}
+			p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
+			p.answer = &repo.SettingsAnswer{Phase: "completed", Publication: "memory_only", Response: "response"}
 		}, []string{"read", "observe"}, nil, "response"},
 		{"retained failure", func(p *probe) {
-			p.record = port.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
+			p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
 			p.observe = cause
 		}, []string{"read", "observe"}, cause, nil},
 		// A rejoin has no record to settle.

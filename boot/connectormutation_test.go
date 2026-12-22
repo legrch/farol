@@ -8,7 +8,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -221,7 +221,7 @@ func TestConnectorMutationRootConcurrentDuplicateHasOneEffect(t *testing.T) {
 }
 
 type connectorColdLoadFixture struct {
-	computerport.MutationRepository
+	computerrepo.MutationRepository
 	before func()
 }
 

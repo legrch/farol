@@ -3,7 +3,8 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -19,14 +20,14 @@ func (c Connector) MutateFixture(ctx context.Context, run *selftestsvc.Run, oper
 	if !owner.rooted() || !c.present() {
 		return nil, invalid()
 	}
-	native, _ := owner.Native.(port.ScratchBoundMutableWorkspace)
+	native, _ := owner.Native.(store.ScratchBoundMutableWorkspace)
 	out, err := owner.Service.MutateFile(ctx, selftestsvc.MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: desktop.ValidID, Native: native,
 		Owner: owner.Identity,
 		Load: func(ctx context.Context, id state.Identity) (*state.State, error) {
 			return owner.Repository.Load(ctx, id)
 		},
 		Invalid: invalid, Unavailable: storeUnavailable,
-		Mutate: func(ctx context.Context, operation, call string, request port.SelfTestFileInput, run selftestsvc.FileRun) (any, *port.SelfTestOutcome, error) {
+		Mutate: func(ctx context.Context, operation, call string, request client.SelfTestFileInput, run selftestsvc.FileRun) (any, *client.SelfTestOutcome, error) {
 			out, err := mutationct.ConnectorMutate(c.Mutations().Mutate(ctx, mutationsvc.MutateCommand{Slot: c.Slot, OperationID: operation, CallID: call,
 				Request: mutationct.AppConnectorRequest(c.Bridge.FileRequest(request)),
 				Run:     &mutationsvc.Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))

@@ -23,7 +23,9 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -640,7 +642,7 @@ func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 				t.Fatal("bound not applied", out != nil, err)
 			}
 			entry, ok := relayFixture(relay).Entry(h.ID, "relay-call")
-			if !ok || entry.Attempted || entry.Settled || (entry.Receipt != computerport.RelayReceipt{}) != bound.kept || (entry.Call != nil) != bound.kept {
+			if !ok || entry.Attempted || entry.Settled || (entry.Receipt != computercapability.RelayReceipt{}) != bound.kept || (entry.Call != nil) != bound.kept {
 				t.Fatal("record after the bound", ok, entry)
 			}
 		})
@@ -654,7 +656,7 @@ type quotedWorkspaceFixture struct {
 	size int
 }
 
-func (w *quotedWorkspaceFixture) Read(ctx context.Context, in computerport.ReadRequest) (*computerport.ReadResponse, error) {
+func (w *quotedWorkspaceFixture) Read(ctx context.Context, in computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	out, err := w.computerWorkspaceFixture.Read(ctx, in)
 	if err != nil {
 		return nil, err
@@ -677,7 +679,7 @@ func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
 // joins builds a relay owner of this root for its joins alone, without a call
 // table of its own.
 func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
-	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computerport.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
+	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
 	if err != nil {
 		panic(err)
 	}
@@ -685,22 +687,22 @@ func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture
 }
 
 // relayBinding is the port identity of one Chat binding.
-func relayBinding(binding conversation.Binding) computerport.IntentBinding {
+func relayBinding(binding conversation.Binding) computerpeer.IntentBinding {
 	return relaypeer.NewTurn(binding, nil, nil).Binding()
 }
 
-func (s *ComputerIngress) bindConversation(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string) (computerport.RelayRoute, error) {
+func (s *ComputerIngress) bindConversation(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string) (computercapability.RelayRoute, error) {
 	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, false)
 }
 
-func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string) (*computerport.RelayContent, *conversation.ComputerCall, error) {
+func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string) (*computercapability.RelayContent, *conversation.ComputerCall, error) {
 	response, call, _, err := s.readConversationOnRoute(ctx, h, correlation, operation, callID, workspaceID, relativePath, nil)
 	return response, call, err
 }
 
-func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computerport.RelayRoute) (*computerport.RelayContent, *conversation.ComputerCall, computerport.RelayRoute, error) {
+func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computercapability.RelayRoute) (*computercapability.RelayContent, *conversation.ComputerCall, computercapability.RelayRoute, error) {
 	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	request := computercapability.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
 	response, call, route, err := s.joins(computerMutationDependencies{}).Consult(ctx, turn, relaypeer.NewCorrelation(correlation), request, relativePath, route)
 	return response, relaypeer.CallOf(call), route, err
 }

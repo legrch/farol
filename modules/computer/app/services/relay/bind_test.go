@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-func bindAll(w *world, ctx context.Context) (port.RelayRoute, error) {
+func bindAll(w *world, ctx context.Context) (capability.RelayRoute, error) {
 	return w.service().bind(ctx, "operation", w.binding, &admission{w}, []string{"work"}, false)
 }
 

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 	"github.com/legrch/farol/modules/computer/infra/peer/admission"
 )
@@ -19,7 +19,7 @@ type owner struct {
 }
 
 // Current maps the once-captured admission guard.
-func (o *owner) Current() (port.CurrentTaskAdmission, error) {
+func (o *owner) Current() (peer.CurrentTaskAdmission, error) {
 	current, err := o.actual.Current()
 	if err != nil {
 		return nil, err
@@ -32,7 +32,7 @@ func (o *owner) Current() (port.CurrentTaskAdmission, error) {
 }
 
 // Account opens the approval owner scoped to this preview's conversation.
-func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
+func (o *owner) Account(clock peer.IntentClock) (peer.IntentAccount, error) {
 	scope := accountScope(o.binding)
 	approvals, err := conversation.NewAccount(scope, o.chat.gate(), clock)
 	if err != nil {
@@ -44,7 +44,7 @@ func (o *owner) Account(clock port.IntentClock) (port.IntentAccount, error) {
 // Promote stages this exact admission and handle; authorize guards every Send,
 // including those that bypass the registry. It waits out another Chat write and
 // refuses when Chat stays busy.
-func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize func(context.Context, port.IntentSend) error) (port.IntentTurn, error) {
+func (o *owner) Promote(ctx context.Context, in peer.IntentPromotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
 	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
@@ -138,7 +138,7 @@ func (t *turn) Confirm(ctx context.Context, check func() bool) error {
 }
 
 // Retain registers the handle with the check that precedes every Send.
-func (t *turn) Retain(id string, beforeSend func(context.Context) error) port.IntentHandle {
+func (t *turn) Retain(id string, beforeSend func(context.Context) error) peer.IntentHandle {
 	registered, binding := t.owner.chat.retain(id, t.owner.binding, t.live, beforeSend)
-	return port.IntentHandle{ID: registered, Binding: portBinding(binding)}
+	return peer.IntentHandle{ID: registered, Binding: portBinding(binding)}
 }

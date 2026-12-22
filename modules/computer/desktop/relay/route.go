@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -21,16 +23,16 @@ type Issuer interface {
 // Composition supplies the route's own contract selection, its issuer and clock,
 // and the boundary form of an authority failure.
 type Route struct {
-	Contract func(context.Context, port.TaskBinding, authority.Capability) (*workspacect.Contract, error)
+	Contract func(context.Context, peer.TaskBinding, authority.Capability) (*workspacect.Contract, error)
 	Issuer   Issuer
 	Clock    port.Clock
 	Failure  func(error) error
 }
 
-var _ port.RelayRoute = Route{}
+var _ capability.RelayRoute = Route{}
 
 // Read takes one read lease for this call and reads one whole file.
-func (r Route) Read(ctx context.Context, request port.RelayInvocation, relativePath string) (*port.RelayContent, error) {
+func (r Route) Read(ctx context.Context, request capability.RelayInvocation, relativePath string) (*capability.RelayContent, error) {
 	b := request.Binding
 	contract, err := r.Contract(ctx, taskBinding(b), authority.Read)
 	if err != nil {
@@ -40,13 +42,13 @@ func (r Route) Read(ctx context.Context, request port.RelayInvocation, relativeP
 	if err != nil || out == nil {
 		return nil, err
 	}
-	return &port.RelayContent{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256, Paged: out.Page != nil}, nil
+	return &capability.RelayContent{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256, Paged: out.Page != nil}, nil
 }
 
 // Select binds a Mutation to one write lease and one new mutation service. These
 // are existing Computer ports selected by trusted composition: neither a relay
 // request nor a Task process reservation can select the journal or adapter.
-func (r Route) Select(ctx context.Context, request port.RelayInvocation, requested port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
+func (r Route) Select(ctx context.Context, request capability.RelayInvocation, requested capability.RelayMutation, owners capability.RelayMutations) (capability.RelayOperation, error) {
 	mutation, ok := requested.(*Mutation)
 	if !ok || r.Issuer == nil || ctx == nil || ctx.Err() != nil || owners.Repository == nil || owners.Native == nil || owners.Digester == nil {
 		return nil, workspacect.StoreUnavailable()
@@ -71,6 +73,6 @@ func (r Route) Select(ctx context.Context, request port.RelayInvocation, request
 }
 
 // taskBinding is the Computer correlation of one Chat turn.
-func taskBinding(b port.IntentBinding) port.TaskBinding {
-	return port.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+func taskBinding(b peer.IntentBinding) peer.TaskBinding {
+	return peer.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 }

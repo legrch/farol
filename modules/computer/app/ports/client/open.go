@@ -1,0 +1,45 @@
+package client
+
+import (
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+// ConnectorRecoveryOrigin is what a recovery Open checks of the closed slot
+// it recovers: its binding and publication, the owner and computer it was
+// closed under, and the mutation ledger its Close named.
+type ConnectorRecoveryOrigin struct {
+	Binding     connector.Binding
+	Publication connector.Publication
+	OwnerID     string
+	ComputerID  string
+	Ledger      repo.ConnectorLedger
+}
+
+// ConnectorIdentity is the exact identity of this backend lifetime as an Open
+// reads it: build, profile, backend generation, owner and computer.
+type ConnectorIdentity struct {
+	BuildID, ProfileID, BackendGeneration, OwnerID, ComputerID string
+}
+
+// ConnectorComposition is what trusted composition selected for connector
+// launches: Write when the shared mutation owner is composed, Shell when a
+// shell producer is composed with it, and Foreign when the composed ledger
+// belongs to another root, which refuses every Open.
+type ConnectorComposition struct {
+	Write, Shell, Foreign bool
+}
+
+// ConnectorHome reports this backend lifetime's identity, composition and
+// mutation ledger as they are when called. Ledger is the composed ledger of
+// this backend's root, nil when none or when it belongs to another root.
+type ConnectorHome interface {
+	Identity() ConnectorIdentity
+	Composition() ConnectorComposition
+	Ledger() repo.ConnectorLedger
+}
+
+// IDs mints fresh opaque identifiers.
+type IDs interface {
+	NewID() (string, error)
+}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -51,7 +52,7 @@ func TestNativeScratchMutationRejectsDisplacedParent(t *testing.T) {
 			}
 			directoryHold := &scratchDirectoryCustody{fd: fd, identity: binding.Directory, uid: uint32(os.Getuid())}
 			t.Cleanup(func() { _ = directoryHold.Close() })
-			request := port.MutationRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Write{RelativePath: leaf + "/check.txt", Content: "test"}, ScratchParent: &binding, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error {
+			request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Write{RelativePath: leaf + "/check.txt", Content: "test"}, ScratchParent: &binding, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error {
 				if displaced {
 					if err := os.Rename(dir, dir+"-held"); err != nil {
 						return err
@@ -176,15 +177,15 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 		if err != nil || receipt == nil {
 			t.Fatal("repository config creation refused", err)
 		}
-		read, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: path})
+		read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
 		if err != nil || read.Text != before {
 			t.Fatal("repository read failed", err)
 		}
-		listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: filepath.Dir(path)})
+		listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: filepath.Dir(path)})
 		if err != nil || !slices.Contains(listed.Entries, filepath.Base(path)) {
 			t.Fatal("repository config not listed", err)
 		}
-		searched, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: path, Pattern: "repository-marker"})
+		searched, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: path, Pattern: "repository-marker"})
 		if err != nil || len(searched.Matches) != 1 || searched.Matches[0].Path != path {
 			t.Fatal("repository config not searched", err)
 		}
@@ -192,7 +193,7 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 		if err != nil || receipt == nil {
 			t.Fatal("repository config edit refused", err)
 		}
-		read, err = w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: path})
+		read, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
 		if err != nil || read.Text != "repository-marker=after\n" {
 			t.Fatal("repository config edit not retained", err)
 		}

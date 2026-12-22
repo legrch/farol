@@ -18,7 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -355,12 +356,12 @@ func nativeProcessFixture(t *testing.T) (repository.Root, processsvc.ConnectorRe
 	inode, _ := strconv.ParseUint(id.Inode, 10, 64)
 	binding := repository.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
 	scope := processsvc.ConnectorReservationScope{
-		Host:    port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
+		Host:    repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
 		OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 3, Generation: 1, CallID: "call",
 	}
 	workspace := filepath.Join(root, "workspace")
 	intent := processsvc.Intent{OperationID: "operation",
-		Binding:  port.TaskBinding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
+		Binding:  peer.TaskBinding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
 		Seal:     processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
 		Deadline: time.Unix(1700000000, 123456789),
 	}
@@ -469,13 +470,13 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 				reserveProcess(t, r, scope, intent, processsvc.Reserved)
 			} else {
 				admitted, err := r.Admit(context.Background(), state)
-				if err != nil || admitted.Status != port.MutationAdmitted {
+				if err != nil || admitted.Status != repo.MutationAdmitted {
 					t.Fatal("original mutation reservation", err)
 				}
 			}
 			original, name := processRecord(t, root)
 			if first == "process" {
-				if got, err := r.Admit(context.Background(), state); err == nil || got.Status == port.MutationAdmitted {
+				if got, err := r.Admit(context.Background(), state); err == nil || got.Status == repo.MutationAdmitted {
 					t.Fatal("process operation ID admitted a write")
 				}
 			} else {

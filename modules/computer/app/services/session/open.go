@@ -5,7 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -185,7 +186,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		return nil, s.unavailable()
 	}
 	id := s.home.Identity()
-	host := port.ConnectorHost{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
+	host := repo.ConnectorHost{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
 		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
 	challenge := ""
@@ -201,7 +202,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 	}
 	composition := s.home.Composition()
 	policy, ownership := connector.LaunchPolicy(approval, composition.Write, composition.Shell)
-	launch := port.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
+	launch := repo.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: approval.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1},
 			AuthorityID: ids[2], ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: policy},
 		Participant: authority.ParticipantAdmission{ParticipantID: ids[3], Role: authority.Main, MutationOwnership: ownership}}
@@ -257,7 +258,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner port.ConnectorParticipant, launch port.ConnectorLaunch) (connector.Opened, error) {
+func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err

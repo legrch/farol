@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -59,8 +62,8 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 	var missing *Connector
 	for name, c := range map[string]*Connector{
 		"no connector": missing,
-		"no owner":     {Dependencies: Dependencies{Identify: func() port.ConnectorIdentity { return port.ConnectorIdentity{} }}},
-		"foreign": {Dependencies: Dependencies{Identify: func() port.ConnectorIdentity { return port.ConnectorIdentity{OwnerID: "owner"} },
+		"no owner":     {Dependencies: Dependencies{Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{} }}},
+		"foreign": {Dependencies: Dependencies{Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
 			Writer: func() Writer { return Writer{Records: connectorRecords{}} }}},
 	} {
 		if d := c.mutationDependencies(); d.Ledger != nil || d.Gate != nil || d.Repository != nil || d.Valid == nil || d.Unavailable == nil {
@@ -70,11 +73,11 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 }
 
 func TestWriterOfKeepsEveryOwner(t *testing.T) {
-	if got := WriterOf(nil, false, port.RelayMutations{}); got != (Writer{}) {
+	if got := WriterOf(nil, false, capability.RelayMutations{}); got != (Writer{}) {
 		t.Fatal("an absent owner", got)
 	}
 	records := struct{ Records }{}
-	writes := port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+	writes := capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 	got := WriterOf(records, true, writes)
 	if got.Records != Records(records) || !got.Joined || got.Repository != writes.Repository || got.Native != writes.Native || got.Digester != writes.Digester {
 		t.Fatal("writer", got)

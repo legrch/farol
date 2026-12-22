@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -14,15 +14,15 @@ import (
 // processDouble counts each process call of one check.
 type processDouble struct {
 	starts, confirms, reads, cancels int
-	inputs                           []port.ShellInput
+	inputs                           []client.ShellInput
 	confirmErr, readErr, cancelErr   error
 	startErr                         error
 	handles                          []string
 }
 
 func (p *processDouble) config(cancellable bool) ShellConfig {
-	return ShellConfig{Input: port.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "cmd"}, Cancellable: cancellable,
-		Start: func(_ context.Context, in port.ShellInput) (*processct.StartResponse, error) {
+	return ShellConfig{Input: client.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "cmd"}, Cancellable: cancellable,
+		Start: func(_ context.Context, in client.ShellInput) (*processct.StartResponse, error) {
 			p.starts++
 			p.inputs = append(p.inputs, in)
 			if p.startErr != nil {
@@ -74,13 +74,13 @@ func TestShellStartsAndCancelsItsOriginalProcessOnce(t *testing.T) {
 	}
 	copy := s
 	started, err := copy.Start(context.Background())
-	if err != nil || started.Handle != "handle" || p.starts != 1 || p.inputs[0] != (port.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "cmd"}) {
+	if err != nil || started.Handle != "handle" || p.starts != 1 || p.inputs[0] != (client.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "cmd"}) {
 		t.Fatal("start", started, err)
 	}
 	if _, err := s.Start(context.Background()); shellCode(t, err) != (mutation.SelfTestShellFailure{Code: "PROCESS_SELF_TEST_ALREADY_ATTEMPTED", Refused: true}) || p.starts != 1 {
 		t.Fatal("a copy started again")
 	}
-	if s.Bind(func(context.Context, port.ShellInput) (*processct.StartResponse, error) { return nil, nil }) {
+	if s.Bind(func(context.Context, client.ShellInput) (*processct.StartResponse, error) { return nil, nil }) {
 		t.Fatal("bound after start")
 	}
 	read, err := s.Read(context.Background())
@@ -122,7 +122,7 @@ func TestShellStartsAndCancelsItsOriginalProcessOnce(t *testing.T) {
 		t.Fatal("cancel retried after a refused confirmation")
 	}
 	var zero Shell
-	if zero.Bind(func(context.Context, port.ShellInput) (*processct.StartResponse, error) { return nil, nil }) {
+	if zero.Bind(func(context.Context, client.ShellInput) (*processct.StartResponse, error) { return nil, nil }) {
 		t.Fatal("zero shell bound")
 	}
 	for _, call := range []func() error{
@@ -140,7 +140,7 @@ func TestShellBindsOnceBeforeStart(t *testing.T) {
 	p := &processDouble{}
 	s := NewShell(p.config(false))
 	bound := 0
-	start := func(context.Context, port.ShellInput) (*processct.StartResponse, error) {
+	start := func(context.Context, client.ShellInput) (*processct.StartResponse, error) {
 		bound++
 		return &processct.StartResponse{Handle: "bound"}, nil
 	}

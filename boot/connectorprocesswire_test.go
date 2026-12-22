@@ -9,6 +9,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -31,7 +33,7 @@ type processWireNative struct {
 	cancelIO     func()
 	cancelErr    error
 	cancelStatus processsvc.CancelStatus
-	selection    port.ShellSelection
+	selection    computercapability.ShellSelection
 }
 
 func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
@@ -749,7 +751,7 @@ type processWireLease struct {
 	session string
 }
 
-func (l processWireLease) Binding() port.TaskBinding {
+func (l processWireLease) Binding() computerpeer.TaskBinding {
 	b := l.Execution.Binding()
 	if l.session != "" {
 		b.SessionID = l.session

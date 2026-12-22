@@ -2,7 +2,7 @@ package intent
 
 import (
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Fixture is a test seam over one account of this package for the composition
@@ -10,7 +10,7 @@ import (
 type Fixture struct{ a *account }
 
 // FixtureOf returns the test seam of one account this package opened.
-func FixtureOf(a port.IntentAccount) Fixture {
+func FixtureOf(a peer.IntentAccount) Fixture {
 	out, _ := a.(*account)
 	return Fixture{a: out}
 }

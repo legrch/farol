@@ -26,7 +26,7 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -236,7 +236,7 @@ func (r *NativeRuntime) composeComputer(lifetime context.Context, launch launchc
 	if err != nil {
 		return nil, err
 	}
-	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerport.ConnectorTransport, error) {
+	r.connector, err = newComputerConnector(lifetime, r.ingress, journal, accessrepo.Clock{}, func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
 		listener, err := desktop.StartConnector(ctx, binding, methods)
 		return connectordesktop.NewListener(listener), err
 	}, r.store, r.store)

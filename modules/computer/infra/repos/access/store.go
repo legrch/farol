@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	transition "github.com/legrch/farol/modules/computer/domain/journal"
@@ -42,7 +43,7 @@ type Store struct {
 	poisoned, closed  bool
 }
 
-var _ port.AccessRepository = (*Store)(nil)
+var _ repo.AccessRepository = (*Store)(nil)
 
 // CommitFailure preserves the distinction between an unavailable owner and a
 // possibly published authority update. Its Error text uses the existing safe

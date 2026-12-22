@@ -6,7 +6,8 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -20,7 +21,7 @@ import (
 //
 // The intent is selected here: a retained read route is never replaced with a
 // wider route when a later tool asks to write.
-func (s *Service) bind(ctx context.Context, operation string, binding port.IntentBinding, current port.RelayAdmission, workspaces []string, write bool) (port.RelayRoute, error) {
+func (s *Service) bind(ctx context.Context, operation string, binding peer.IntentBinding, current peer.RelayAdmission, workspaces []string, write bool) (capability.RelayRoute, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.deps.Unavailable()
 	}
@@ -90,7 +91,7 @@ func (s *Service) bind(ctx context.Context, operation string, binding port.Inten
 		return nil, err
 	}
 	// From here the Store holds the membership: every failure is unknown.
-	fail := func() (port.RelayRoute, error) {
+	fail := func() (capability.RelayRoute, error) {
 		s.deps.Root.Poison()
 		return nil, fmt.Errorf("COMPUTER_ADMISSION_UNKNOWN")
 	}

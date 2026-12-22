@@ -18,6 +18,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -119,24 +121,24 @@ func (s *state) staging() bool {
 // reservation and pace a shell check's reads.
 type Dependencies struct {
 	State      *State
-	Ledger     port.Ledger[*Attempt]
+	Ledger     repo.Ledger[*Attempt]
 	Gate       func() Gate
 	Collectors func(original string) []string
 	Valid      func(id string) bool
 	AfterFunc  func(ctx context.Context, f func()) (stop func() bool)
-	Timers     port.Timers
+	Timers     client.Timers
 }
 
 // Service is the self-test owner of one Settings mutation owner. Its
 // operations never fail but by refusal: a nil error comes with a result.
 type Service struct {
 	s          *state
-	ledger     port.Ledger[*Attempt]
+	ledger     repo.Ledger[*Attempt]
 	gate       func() Gate
 	collectors func(string) []string
 	valid      func(string) bool
 	after      func(context.Context, func()) func() bool
-	timers     port.Timers
+	timers     client.Timers
 }
 
 // New returns the service over its state and ledger view.
@@ -161,7 +163,7 @@ type ConfigureResult struct{}
 
 // Configure sets the stage owner once, before any self-test operation.
 func (v *Service) Configure(_ context.Context, cmd ConfigureCommand) (*ConfigureResult, error) {
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		v.s.baseline, v.s.owner, v.s.lifetime = cmd.Baseline, cmd.Owner, cmd.Lifetime
 	})
 	return &ConfigureResult{}, nil
@@ -183,8 +185,8 @@ func (v *Service) Owns(_ context.Context, q OwnsQuery) (*OwnsResult, error) {
 }
 
 // ownerOf is the run an operation's record keeps, nil for none.
-func ownerOf(h port.LedgerHeld[*Attempt], id string) (owner *port.RunToken) {
-	h.Records()(func(key string, _ ledger.Entry, o *port.RunToken) bool {
+func ownerOf(h repo.LedgerHeld[*Attempt], id string) (owner *repo.RunToken) {
+	h.Records()(func(key string, _ ledger.Entry, o *repo.RunToken) bool {
 		if key == id {
 			owner = o
 			return false
@@ -195,9 +197,9 @@ func ownerOf(h port.LedgerHeld[*Attempt], id string) (owner *port.RunToken) {
 }
 
 // priorsEligible reports every record but skip eligible for staging beside.
-func priorsEligible(h port.LedgerHeld[*Attempt], skip string) bool {
+func priorsEligible(h repo.LedgerHeld[*Attempt], skip string) bool {
 	eligible := true
-	h.Records()(func(id string, e ledger.Entry, _ *port.RunToken) bool {
+	h.Records()(func(id string, e ledger.Entry, _ *repo.RunToken) bool {
 		if id != skip && !ledger.StagingEligible(e) {
 			eligible = false
 		}
@@ -208,7 +210,7 @@ func priorsEligible(h port.LedgerHeld[*Attempt], skip string) bool {
 
 // own reads run's own scratch record and reports it a durably created,
 // settled scratch creation of run. The caller holds L.
-func own(h port.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
+func own(h repo.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 	a, _ := h.Attempt(run.operation)
 	e := h.Entry(run.operation)
 	return a, e, a != nil && e.Edit != nil && a.st.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
@@ -219,7 +221,7 @@ func own(h port.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 // current reports run as this state's current run. The caller holds L.
 func (s *state) current(run *Run) bool { return run != nil && s.run == run && run.state == s }
 
-func (s *state) fenced(h port.LedgerHeld[*Attempt], run *Run) bool {
+func (s *state) fenced(h repo.LedgerHeld[*Attempt], run *Run) bool {
 	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
 }
 

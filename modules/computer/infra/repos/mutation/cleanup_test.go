@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -49,7 +49,7 @@ func TestScratchCleanupRepositoryRequiresExactDurableParent(t *testing.T) {
 		t.Fatal("crossed parent admitted", out, err)
 	}
 	disk.files[parentKey] = original
-	if out, err := r.AdmitScratchCleanup(ctx, cleanup); err != nil || out.Status != port.MutationAdmitted || out.Record == nil || !bytes.Equal(disk.files[parentKey], original) {
+	if out, err := r.AdmitScratchCleanup(ctx, cleanup); err != nil || out.Status != repo.MutationAdmitted || out.Record == nil || !bytes.Equal(disk.files[parentKey], original) {
 		t.Fatal("original parent admission failed", out, err)
 	}
 }
@@ -78,9 +78,9 @@ func TestScratchCleanupRepositoryOneAttemptAndUnknownSurvivesReopen(t *testing.T
 		if out.Record == nil {
 			t.Fatal("admission lost original record")
 		}
-		if out.Status == port.MutationAdmitted {
+		if out.Status == repo.MutationAdmitted {
 			fresh++
-		} else if out.Status != port.MutationExisting {
+		} else if out.Status != repo.MutationExisting {
 			t.Fatal("unexpected admission", out.Status)
 		}
 	}
@@ -93,7 +93,7 @@ func TestScratchCleanupRepositoryOneAttemptAndUnknownSurvivesReopen(t *testing.T
 	}
 	observer := newRepository(disk)
 	out, err := observer.AdmitScratchCleanup(ctx, cleanup)
-	if err != nil || out.Status != port.MutationExisting || out.Record == nil || out.Record.Phase() != domain.OutcomeUnknown || !bytes.Equal(before, disk.files[parentKey]) {
+	if err != nil || out.Status != repo.MutationExisting || out.Record == nil || out.Record.Phase() != domain.OutcomeUnknown || !bytes.Equal(before, disk.files[parentKey]) {
 		t.Fatal("reopen changed original or admitted retry", out, err)
 	}
 	completed, _ := domain.RestoreScratchCleanup(cleanup.Binding(), domain.Completed, nil)
@@ -105,7 +105,7 @@ func TestScratchCleanupRepositoryOneAttemptAndUnknownSurvivesReopen(t *testing.T
 func TestScratchCleanupRepositoryLostSaveFencesOriginalWriter(t *testing.T) {
 	r, disk, _, cleanup := cleanupFixture(t)
 	ctx := context.Background()
-	if out, err := r.AdmitScratchCleanup(ctx, cleanup); err != nil || out.Status != port.MutationAdmitted {
+	if out, err := r.AdmitScratchCleanup(ctx, cleanup); err != nil || out.Status != repo.MutationAdmitted {
 		t.Fatal(out, err)
 	}
 	completed, _ := domain.RestoreScratchCleanup(cleanup.Binding(), domain.Completed, nil)
@@ -130,7 +130,7 @@ func TestScratchCleanupRepositoryLostAdmissionNeverMintsAnotherAttempt(t *testin
 	observer := newRepository(disk)
 	disk.createErr = nil
 	out, err := observer.AdmitScratchCleanup(context.Background(), cleanup)
-	if err != nil || out.Status != port.MutationExisting || out.Record == nil || out.Record.Phase() != domain.Prepared || disk.creates != 2 {
+	if err != nil || out.Status != repo.MutationExisting || out.Record == nil || out.Record.Phase() != domain.Prepared || disk.creates != 2 {
 		t.Fatal("reopen minted replacement cleanup", out, err, disk.creates)
 	}
 }

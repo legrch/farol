@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 )
 
 func TestListIndependentDTOs(t *testing.T) {
-	n := &native{output: &port.ListResponse{Entries: []string{"file.txt", "folder/"}, Truncated: true}}
+	n := &native{output: &store.ListResponse{Entries: []string{"file.txt", "folder/"}, Truncated: true}}
 	c := contractFixture(n)
 	request := ListRequest{WorkspaceID: "work", RelativePath: "."}
 	out, err := c.List(context.Background(), request)
@@ -38,7 +39,7 @@ func TestListIndependentDTOs(t *testing.T) {
 	}
 }
 func TestEmptyEntriesMarshalAsArray(t *testing.T) {
-	c := contractFixture(&native{output: &port.ListResponse{Entries: nil}})
+	c := contractFixture(&native{output: &store.ListResponse{Entries: nil}})
 	out, err := c.List(context.Background(), ListRequest{WorkspaceID: "work", RelativePath: "."})
 	if err != nil || out == nil || out.Entries == nil {
 		t.Fatalf("%+v %v", out, err)

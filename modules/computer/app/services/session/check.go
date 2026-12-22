@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -286,7 +286,7 @@ func (s *Slot[A]) armStatusCheck(checkID string) {
 
 // verificationOwner is the slot's verification owner, nil without a slot,
 // a Verifier or an owner.
-func (s *Service[A]) verificationOwner(slot *Slot[A]) port.VerificationOwner {
+func (s *Service[A]) verificationOwner(slot *Slot[A]) capability.VerificationOwner {
 	if slot == nil || s.verifier == nil {
 		return nil
 	}
@@ -307,7 +307,7 @@ func (s *Service[A]) approvalGeneration(ctx context.Context) (string, bool) {
 }
 
 // proofDigest is the SHA-256 of the proof's JSON.
-func proofDigest(proof *port.ConnectorVerification) (string, bool) {
+func proofDigest(proof *capability.ConnectorVerification) (string, bool) {
 	raw, err := json.Marshal(proof)
 	if err != nil {
 		return "", false

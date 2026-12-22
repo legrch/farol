@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -37,7 +37,7 @@ func (s *Service[A]) Polling(ctx context.Context, q PollingQuery) (*PollingResul
 	if slot == nil || !slot.observable(q.Binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObservePolling(ctx, slot.attachment, port.ConnectorPollingQuery{Cycles: q.Cycles, Errors: q.Errors, LastSuccessMillis: q.LastSuccessMillis})
+	observed, err := s.observer.ObservePolling(ctx, slot.attachment, client.ConnectorPollingQuery{Cycles: q.Cycles, Errors: q.Errors, LastSuccessMillis: q.LastSuccessMillis})
 	if err != nil {
 		return nil, err
 	}

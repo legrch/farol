@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -31,16 +34,16 @@ func renewable(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h.now = renewalNow
-	h.identity = port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.identity = repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
 	h.svc.known = &Known{Publication: connector.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
-	h.owner = func(read int) (port.ApprovalStatus, *authority.Approval) {
+	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			copy := stored.Clone()
-			return port.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}, &copy
+			return repo.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}, &copy
 		}
 		renewed := h.renewed[len(h.renewed)-1].Clone()
-		return port.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}, &renewed
+		return repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}, &renewed
 	}
 	return h
 }
@@ -91,16 +94,16 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 		"fence crossed": {edit: func(h *harness) { h.svc.revision = 2 }, want: unavailable},
 		"other owner":   {edit: func(h *harness) { h.identity.OwnerID = "other" }, want: unavailable},
 		"stored absent": {edit: func(h *harness) {
-			h.owner = func(int) (port.ApprovalStatus, *authority.Approval) { return port.ApprovalStatus{}, nil }
+			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return repo.ApprovalStatus{}, nil }
 		}, want: func(err error) bool {
 			var f *authority.Failure
 			return errors.As(err, &f) && *f == *missing
 		}},
 		"generation": {edit: func(h *harness) { h.svc.known.Approval.Generation = 4 }, want: unavailable},
-		"store generation": {edit: storedAs(func(status *port.ApprovalStatus, _ *authority.Approval) {
+		"store generation": {edit: storedAs(func(status *repo.ApprovalStatus, _ *authority.Approval) {
 			status.Generation = 4
 		}), want: unavailable},
-		"unacknowledged expiry": {edit: storedAs(func(_ *port.ApprovalStatus, a *authority.Approval) {
+		"unacknowledged expiry": {edit: storedAs(func(_ *repo.ApprovalStatus, a *authority.Approval) {
 			a.ExpiresAt = a.ExpiresAt.Add(time.Millisecond)
 		}), want: unavailable},
 		"not renewable": {edit: func(h *harness) { h.svc.known.Renewable = false }, want: func(err error) bool { return err == nil }},
@@ -126,10 +129,10 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 }
 
 // storedAs changes what the owner read reports as stored.
-func storedAs(change func(*port.ApprovalStatus, *authority.Approval)) func(*harness) {
+func storedAs(change func(*repo.ApprovalStatus, *authority.Approval)) func(*harness) {
 	return func(h *harness) {
 		owner := h.owner
-		h.owner = func(read int) (port.ApprovalStatus, *authority.Approval) {
+		h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 			status, approval := owner(read)
 			change(&status, approval)
 			return status, approval
@@ -151,7 +154,7 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 		"unclassified":  {edit: func(h *harness) { h.renewErr = errStatus }, want: errStatus, poison: true},
 		"readback": {edit: func(h *harness) {
 			owner := h.owner
-			h.owner = func(read int) (port.ApprovalStatus, *authority.Approval) {
+			h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 				status, a := owner(read)
 				if read == 2 {
 					status.Revision = 6
@@ -186,7 +189,7 @@ func TestRefreshBoundEndsTheRefresh(t *testing.T) {
 	}
 	h = renewable(t)
 	owner := h.owner
-	h.owner = func(read int) (port.ApprovalStatus, *authority.Approval) {
+	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			h.timers.expire()
 			<-h.ownerCtx.Done()
@@ -199,13 +202,13 @@ func TestRefreshBoundEndsTheRefresh(t *testing.T) {
 }
 
 type slot struct {
-	binding *port.TaskBinding
+	binding *peer.TaskBinding
 	calls   int
 	held    []bool
 	h       *harness
 }
 
-func (s *slot) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (s *slot) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	s.calls++
 	// The concrete host guard holds F, then R, across the inspection.
 	s.h.fence.Lock()
@@ -234,8 +237,8 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
-			owner := &slot{binding: &port.TaskBinding{}, h: h}
-			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
+			owner := &slot{binding: &peer.TaskBinding{}, h: h}
+			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
 			h.svc.renewal = renewal
 			if tc.edit != nil {
 				tc.edit(h, renewal, owner)
@@ -310,10 +313,10 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	approval := h.svc.known.Approval.Clone()
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main}
 	h.access = port.AccessSnapshot{Participant: &participant, Approval: &approval}
-	owner := &slot{binding: &port.TaskBinding{}, h: h}
+	owner := &slot{binding: &peer.TaskBinding{}, h: h}
 	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
-		Host: port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
-		Seal: port.ConnectorExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
+		Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
+		Seal: capability.ConnectorExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
 	h.svc.renewal = renewal
 	return h, renewal, owner
 }
@@ -431,7 +434,7 @@ func TestRefreshThatCrossesAfterTheCommitKeepsItKnown(t *testing.T) {
 // anything else leaves the root unknown and records no renewal.
 func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 	type read struct {
-		status   port.ApprovalStatus
+		status   repo.ApprovalStatus
 		approval *authority.Approval
 	}
 	for name, edit := range map[string]func(*harness, *read){
@@ -454,7 +457,7 @@ func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
 			owner := h.owner
-			h.owner = func(n int) (port.ApprovalStatus, *authority.Approval) {
+			h.owner = func(n int) (repo.ApprovalStatus, *authority.Approval) {
 				status, approval := owner(n)
 				r := read{status, approval}
 				if n == 2 {

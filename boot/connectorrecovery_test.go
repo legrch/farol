@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -654,7 +654,7 @@ type connectorRecoveryOrigin = session.Closed[*connectordesktop.Parts]
 
 // recoveryOrigin is the recovery origin of the endpoint's last closed slot,
 // built from its kept wire Open result as the Close built it.
-func recoveryOrigin(t *testing.T, s *computerConnector) port.ConnectorRecoveryOrigin {
+func recoveryOrigin(t *testing.T, s *computerConnector) computerclient.ConnectorRecoveryOrigin {
 	t.Helper()
 	e := connectorEndpointOf(t, s)
 	if e.live || e.kept == nil {

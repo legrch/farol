@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -140,12 +140,12 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 			h.svc.known.Approval.Capabilities = []authority.Capability{authority.List}
 			h.svc.known.Approval.Workspaces = []authority.ApprovedWorkspace{{WorkspaceID: "work", GitMetadata: &authority.GitMetadata{GitDirectory: "/work/.git"}}}
 			stored := h.svc.known.Approval.Clone()
-			h.owner = func(n int) (port.ApprovalStatus, *authority.Approval) {
+			h.owner = func(n int) (repo.ApprovalStatus, *authority.Approval) {
 				out := stored.Clone()
 				if n == 2 {
 					out = h.renewed[0].Clone()
 				}
-				return port.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
+				return repo.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
 			}
 			if _, err := h.svc.Refresh(context.Background(), RefreshCommand{}); err != nil {
 				t.Fatal(err)

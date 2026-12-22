@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/inspection"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -24,18 +24,18 @@ func contractJSON(t *testing.T, v any) string {
 
 var (
 	contractIdentity = mutation.Identity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", Scope: "external-connector", ProfileID: "profile", ComputerID: "computer"}
-	contractRoot     = port.ClosedMutationRoot{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
-	contractRetained = []port.ClosedRetainedRecord{contractRecord(0), contractRecord(1)}
-	contractFive     = [5]port.ClosedRetainedRecord{contractRecord(10), contractRecord(11), contractRecord(12), contractRecord(13), contractRecord(14)}
-	contractMeta     = port.ClosedEmptyInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16}
+	contractRoot     = repo.ClosedMutationRoot{Path: "/computer", Device: 11, Inode: 12, OwnerUID: 501}
+	contractRetained = []repo.ClosedRetainedRecord{contractRecord(0), contractRecord(1)}
+	contractFive     = [5]repo.ClosedRetainedRecord{contractRecord(10), contractRecord(11), contractRecord(12), contractRecord(13), contractRecord(14)}
+	contractMeta     = repo.ClosedEmptyInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16}
 )
 
 // contractRecord gives every element distinct values, so a dropped, repeated
 // or reordered element changes the JSON.
-func contractRecord(i int) port.ClosedRetainedRecord {
+func contractRecord(i int) repo.ClosedRetainedRecord {
 	id := contractIdentity
 	id.OperationID, id.TaskEpoch = fmt.Sprintf("operation-%d", i), uint64(70+i)
-	return port.ClosedRetainedRecord{Key: fmt.Sprintf("key-%d", i), SHA256: fmt.Sprintf("sha-%d", i), Identity: id}
+	return repo.ClosedRetainedRecord{Key: fmt.Sprintf("key-%d", i), SHA256: fmt.Sprintf("sha-%d", i), Identity: id}
 }
 
 // recordingStores is a labelled port double: it records what reached the
@@ -46,10 +46,10 @@ type recordingStores struct {
 	received []string
 	nilVisit []bool
 	err      error
-	list     *[]port.ClosedRetainedRecord // preserved and owner Retained; nil selects contractRetained
+	list     *[]repo.ClosedRetainedRecord // preserved and owner Retained; nil selects contractRetained
 }
 
-func (s *recordingStores) retainedList() []port.ClosedRetainedRecord {
+func (s *recordingStores) retainedList() []repo.ClosedRetainedRecord {
 	if s.list != nil {
 		return *s.list
 	}
@@ -61,48 +61,48 @@ func (s *recordingStores) record(v any, nilVisit bool) {
 	s.nilVisit = append(s.nilVisit, nilVisit)
 }
 
-func (s *recordingStores) InspectAccess(_ context.Context, root string, binding port.ClosedAccessBinding, expected [32]byte, visit func(port.ClosedAccessInspection) error) error {
+func (s *recordingStores) InspectAccess(_ context.Context, root string, binding repo.ClosedAccessBinding, expected [32]byte, visit func(repo.ClosedAccessInspection) error) error {
 	s.record([]any{root, binding, expected}, visit == nil)
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedAccessInspection{Binding: binding, Digest: expected, Status: port.ClosedAccessStatus{Revision: 2, Generation: 3, ApprovalPresent: true}})
+	return visit(repo.ClosedAccessInspection{Binding: binding, Digest: expected, Status: repo.ClosedAccessStatus{Revision: 2, Generation: 3, ApprovalPresent: true}})
 }
 
-func (s *recordingStores) InspectSettled(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedSettledRecord, visit func(port.ClosedSettledInspection) error) error {
+func (s *recordingStores) InspectSettled(_ context.Context, root repo.ClosedMutationRoot, selection repo.ClosedMutationSelection, expected []repo.ClosedSettledRecord, visit func(repo.ClosedSettledInspection) error) error {
 	s.record([]any{root, selection, expected}, visit == nil)
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedSettledInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [2]port.ClosedRetainedRecord(contractRetained)})
+	return visit(repo.ClosedSettledInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: [2]repo.ClosedRetainedRecord(contractRetained)})
 }
 
-func (s *recordingStores) InspectInterrupted(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedSettledRecord, visit func(port.ClosedInterruptedInspection) error) error {
+func (s *recordingStores) InspectInterrupted(_ context.Context, root repo.ClosedMutationRoot, selection repo.ClosedMutationSelection, expected []repo.ClosedSettledRecord, visit func(repo.ClosedInterruptedInspection) error) error {
 	s.record([]any{root, selection, expected}, visit == nil)
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedInterruptedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: contractFive})
+	return visit(repo.ClosedInterruptedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: contractFive})
 }
 
-func (s *recordingStores) preserved(visit func(port.ClosedPreservedInspection) error) error {
+func (s *recordingStores) preserved(visit func(repo.ClosedPreservedInspection) error) error {
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedPreservedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList(), ReservedProcesses: 4})
+	return visit(repo.ClosedPreservedInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList(), ReservedProcesses: 4})
 }
 
-func (s *recordingStores) InspectPreserved(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedPreservedRecord, visit func(port.ClosedPreservedInspection) error) error {
+func (s *recordingStores) InspectPreserved(_ context.Context, root repo.ClosedMutationRoot, selection repo.ClosedMutationSelection, expected []repo.ClosedPreservedRecord, visit func(repo.ClosedPreservedInspection) error) error {
 	s.record([]any{root, selection, expected}, visit == nil)
 	return s.preserved(visit)
 }
 
-func (s *recordingStores) InspectPreservedAfterRestart(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedPreservedRecord, session string, visit func(port.ClosedPreservedInspection) error) error {
+func (s *recordingStores) InspectPreservedAfterRestart(_ context.Context, root repo.ClosedMutationRoot, selection repo.ClosedMutationSelection, expected []repo.ClosedPreservedRecord, session string, visit func(repo.ClosedPreservedInspection) error) error {
 	s.record([]any{root, selection, expected, session}, visit == nil)
 	return s.preserved(visit)
 }
 
-func (s *recordingStores) InspectClosedEmpty(_ context.Context, root port.ClosedMutationRoot, visit func(port.ClosedEmptyInspection) error) error {
+func (s *recordingStores) InspectClosedEmpty(_ context.Context, root repo.ClosedMutationRoot, visit func(repo.ClosedEmptyInspection) error) error {
 	s.record([]any{root}, visit == nil)
 	if s.err != nil || visit == nil {
 		return s.err
@@ -110,15 +110,15 @@ func (s *recordingStores) InspectClosedEmpty(_ context.Context, root port.Closed
 	return visit(contractMeta)
 }
 
-func (s *recordingStores) InspectOwner(_ context.Context, root port.ClosedMutationRoot, selection port.ClosedMutationSelection, expected []port.ClosedOwnerRecord, visit func(port.ClosedOwnerInspection) error) error {
+func (s *recordingStores) InspectOwner(_ context.Context, root repo.ClosedMutationRoot, selection repo.ClosedMutationSelection, expected []repo.ClosedOwnerRecord, visit func(repo.ClosedOwnerInspection) error) error {
 	s.record([]any{root, selection, expected}, visit == nil)
 	if s.err != nil || visit == nil {
 		return s.err
 	}
-	return visit(port.ClosedOwnerInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList()})
+	return visit(repo.ClosedOwnerInspection{Root: contractRoot, MutationsDevice: 13, MutationsInode: 14, LockDevice: 15, LockInode: 16, Retained: s.retainedList()})
 }
 
-func (s *recordingStores) InspectEmpty(_ context.Context, root port.ClosedMutationRoot) (*port.ClosedEmptyInspection, error) {
+func (s *recordingStores) InspectEmpty(_ context.Context, root repo.ClosedMutationRoot) (*repo.ClosedEmptyInspection, error) {
 	s.record([]any{root}, false)
 	if s.err != nil {
 		return nil, s.err
@@ -277,8 +277,8 @@ func TestContractCopiesDistinctListsAndSelections(t *testing.T) {
 	root := Root{Path: "/computer-2", Device: 21, Inode: 22, OwnerUID: 502}
 	selection := Selection{OwnerID: "owner-1", ProfileID: "profile-2", ComputerID: "computer-3"}
 	meta := `{"Path":"/computer","Device":11,"Inode":12,"OwnerUID":501},"MutationsDevice":13,"MutationsInode":14,"LockDevice":15,"LockInode":16`
-	three := []port.ClosedRetainedRecord{contractRecord(20), contractRecord(21), contractRecord(22)}
-	for _, list := range [][]port.ClosedRetainedRecord{nil, {}, three} {
+	three := []repo.ClosedRetainedRecord{contractRecord(20), contractRecord(21), contractRecord(22)}
+	for _, list := range [][]repo.ClosedRetainedRecord{nil, {}, three} {
 		stores := &recordingStores{t: t, list: &list}
 		c := New(service.New(stores, stores))
 		var preserved, owner string

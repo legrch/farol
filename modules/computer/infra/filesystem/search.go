@@ -12,23 +12,23 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
 )
 
-var _ port.Search = (*Workspace)(nil)
+var _ store.Search = (*Workspace)(nil)
 
 // Search is descriptor-bound, with the active helper's file/scan/result bounds.
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
-func (w *Workspace) Search(ctx context.Context, request port.SearchRequest) (*port.SearchResponse, error) {
+func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
 	return w.search(ctx, request, nil)
 }
 
-func (w *Workspace) SearchScratch(ctx context.Context, request port.SearchRequest, binding port.ScratchReadBinding) (*port.SearchResponse, error) {
+func (w *Workspace) SearchScratch(ctx context.Context, request store.SearchRequest, binding store.ScratchReadBinding) (*store.SearchResponse, error) {
 	leaf := mutation.ScratchPath(binding.RunID)
 	if !validScratchReadBinding(binding) || (request.RelativePath != leaf+"/check.txt" && request.RelativePath != leaf) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
@@ -36,7 +36,7 @@ func (w *Workspace) SearchScratch(ctx context.Context, request port.SearchReques
 	return w.search(ctx, request, &binding)
 }
 
-func (w *Workspace) search(ctx context.Context, request port.SearchRequest, scratch *port.ScratchReadBinding) (*port.SearchResponse, error) {
+func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scratch *store.ScratchReadBinding) (*store.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (w *Workspace) search(ctx context.Context, request port.SearchRequest, scra
 	}
 	defer unix.Close(root)
 	binding.RelativePath = request.RelativePath
-	scan := searchScan{ctx: ctx, deadline: time.Now().Add(5 * time.Second), workspace: w, root: root, policy: p, expression: expression, result: &port.SearchResponse{Binding: binding, Matches: make([]port.SearchMatch, 0)}, scratch: scratch}
+	scan := searchScan{ctx: ctx, deadline: time.Now().Add(5 * time.Second), workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -154,10 +154,10 @@ type searchScan struct {
 	root                                int
 	policy                              policy
 	expression                          *regexp.Regexp
-	result                              *port.SearchResponse
+	result                              *store.SearchResponse
 	entries, directories, bytes, output int
 	stop                                bool
-	scratch                             *port.ScratchReadBinding
+	scratch                             *store.ScratchReadBinding
 }
 
 func (s *searchScan) checkpoint() error {
@@ -274,7 +274,7 @@ func (s *searchScan) lines(path, text string) error {
 			continue
 		}
 		excerpt, truncated := searchExcerpt(line, location[0], location[1])
-		match := port.SearchMatch{Path: path, Line: number, Text: excerpt, Truncated: truncated}
+		match := store.SearchMatch{Path: path, Line: number, Text: excerpt, Truncated: truncated}
 		// Charge using the active ASCII-escaped JSON shape, reserving the envelope.
 		charge := searchMatchBytes(match)
 		if len(s.result.Matches) == searchMatches || charge > searchOutputBytes-s.output {

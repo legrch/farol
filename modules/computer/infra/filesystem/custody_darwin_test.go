@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -42,7 +42,7 @@ func TestNativeScratchReadRetainsRealCustody(t *testing.T) {
 				dirHold := &scratchDirectoryCustody{fd: dfd, identity: dirID, uid: uint32(os.Getuid())}
 				fileHold := &scratchFileCustody{fd: f, identity: fileID, uid: uint32(os.Getuid())}
 				t.Cleanup(func() { _ = dirHold.Close(); _ = fileHold.Close() })
-				binding := port.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: dirHold, FileHold: fileHold}
+				binding := store.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: dirHold, FileHold: fileHold}
 				w := New(d.Root + "-home")
 				w.afterRead = func() {
 					switch scenario {
@@ -76,16 +76,16 @@ func TestNativeScratchReadRetainsRealCustody(t *testing.T) {
 				var present bool
 				switch action {
 				case "read":
-					out, e := w.ReadScratch(context.Background(), port.ReadRequest{Workspace: d, RelativePath: leaf + "/check.txt"}, binding)
+					out, e := w.ReadScratch(context.Background(), store.ReadRequest{Workspace: d, RelativePath: leaf + "/check.txt"}, binding)
 					err, present = e, out != nil
 				case "list":
-					out, e := w.ListScratch(context.Background(), port.ListRequest{Workspace: d, RelativePath: leaf}, binding)
+					out, e := w.ListScratch(context.Background(), store.ListRequest{Workspace: d, RelativePath: leaf}, binding)
 					err, present = e, out != nil
 				case "search":
-					out, e := w.SearchScratch(context.Background(), port.SearchRequest{Workspace: d, RelativePath: leaf + "/check.txt", Pattern: "known"}, binding)
+					out, e := w.SearchScratch(context.Background(), store.SearchRequest{Workspace: d, RelativePath: leaf + "/check.txt", Pattern: "known"}, binding)
 					err, present = e, out != nil
 				case "directory-search":
-					out, e := w.SearchScratch(context.Background(), port.SearchRequest{Workspace: d, RelativePath: leaf, Pattern: "known"}, binding)
+					out, e := w.SearchScratch(context.Background(), store.SearchRequest{Workspace: d, RelativePath: leaf, Pattern: "known"}, binding)
 					err, present = e, out != nil && len(out.Matches) == 1 && out.Matches[0].Path == leaf+"/check.txt"
 				}
 				if scenario == "stable" && (err != nil || !present) || scenario != "stable" && (err == nil || present) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -78,7 +79,7 @@ func TestNativeEmptyScratchCleanupOneShot(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			calls := 0
-			req := port.ScratchCleanupRequest{Workspace: port.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Binding: selected, BeforePublish: func(context.Context) error {
+			req := store.ScratchCleanupRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Binding: selected, BeforePublish: func(context.Context) error {
 				if name == "authority_refused" {
 					return errors.New("authority withdrawn")
 				}

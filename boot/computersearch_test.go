@@ -7,18 +7,18 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in port.SearchRequest) (*port.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &port.SearchResponse{Binding: &port.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []port.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 	for _, mode := range []string{"allowed", "wrong-turn", "revoked", "late-revoke", "expired", "no-search"} {
@@ -57,12 +57,12 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 	}
 }
 
-func (w *settingsNativeFixture) Search(_ context.Context, in port.SearchRequest) (*port.SearchResponse, error) {
+func (w *settingsNativeFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &port.SearchResponse{Binding: &port.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []port.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {

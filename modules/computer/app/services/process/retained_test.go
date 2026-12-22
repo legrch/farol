@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -19,7 +20,7 @@ import (
 // There is no Service, Child, admission, repository, native IO or process here.
 func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDouble, *execution, *observedWorkspace, *clock) {
 	c := &clock{now: time.UnixMilli(1900000060000)}
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
+	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: c.now.Add(authority.OrdinaryExecutionLifetime)}
 	original := &execution{binding: binding,

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 )
@@ -15,7 +15,7 @@ type taskCurrent interface {
 
 type Task struct{ current taskCurrent }
 
-var _ port.CurrentTaskAdmission = (*Task)(nil)
+var _ peerport.CurrentTaskAdmission = (*Task)(nil)
 
 // NewTask takes the selected delegated coding task, never an ordinary Chat turn.
 // The owner already bound the Farol authority session and participant; provider
@@ -27,16 +27,16 @@ func NewTask(current *taskct.Contract) (*Task, error) {
 	return &Task{current: current}, nil
 }
 
-func (c *Task) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (c *Task) WithCurrent(ctx context.Context, inspect func(*peerport.TaskBinding) error) error {
 	if c == nil || c.current == nil {
 		return unavailable()
 	}
-	return inspectCurrent(ctx, inspect, func(project func(*port.TaskBinding) error) error {
+	return inspectCurrent(ctx, inspect, func(project func(*peerport.TaskBinding) error) error {
 		return c.current.WithCurrent(ctx, func(binding *taskct.Binding) error {
 			if binding == nil {
 				return project(nil)
 			}
-			independent := port.TaskBinding{
+			independent := peerport.TaskBinding{
 				Identity: authority.Identity{OwnerID: binding.OwnerID,
 					SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch},
 				ParticipantID: binding.ParticipantID, TurnID: binding.TurnID,

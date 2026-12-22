@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -12,15 +13,15 @@ import (
 
 type processFake struct{ config ShellConfig }
 
-func (*processFake) Start(context.Context) (*port.SelfTestShellStarted, error)    { return nil, nil }
-func (*processFake) Read(context.Context) (*port.SelfTestShellRead, error)        { return nil, nil }
-func (*processFake) Cancel(context.Context) (*port.SelfTestShellCancelled, error) { return nil, nil }
-func (*processFake) Bind(ShellStart) bool                                         { return true }
+func (*processFake) Start(context.Context) (*client.SelfTestShellStarted, error)    { return nil, nil }
+func (*processFake) Read(context.Context) (*client.SelfTestShellRead, error)        { return nil, nil }
+func (*processFake) Cancel(context.Context) (*client.SelfTestShellCancelled, error) { return nil, nil }
+func (*processFake) Bind(ShellStart) bool                                           { return true }
 
 func shellConnector(slot *slotFake, confirmed *[]domain.Execution) Connector {
 	return Connector{Slot: slot,
-		Launch: func() port.ShellSelection {
-			return func(context.Context, port.Execution, port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+		Launch: func() capability.ShellSelection {
+			return func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 				return nil, nil, nil
 			}
 		},
@@ -36,7 +37,7 @@ func TestNewShellRefusesAnIncompleteSelection(t *testing.T) {
 	absent := guardedSlot()
 	absent.present = false
 	noLaunch := shellConnector(guardedSlot(), &confirmed)
-	noLaunch.Launch = func() port.ShellSelection { return nil }
+	noLaunch.Launch = func() capability.ShellSelection { return nil }
 	c := shellConnector(guardedSlot(), &confirmed)
 	for name, test := range map[string]struct {
 		connector                                Connector

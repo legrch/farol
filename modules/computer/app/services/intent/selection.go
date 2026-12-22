@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
@@ -15,15 +15,15 @@ import (
 type ResolveCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 	Digest      [32]byte
-	Request     port.IntentRequest
-	Catalogue   func() (port.IntentCatalogue, error)
-	Valid       func(port.IntentCapture) bool
+	Request     peer.IntentRequest
+	Catalogue   func() (peer.IntentCatalogue, error)
+	Valid       func(peer.IntentCapture) bool
 }
 
 // ResolveResult is the preview's one resolved selection.
-type ResolveResult struct{ Capture port.IntentCapture }
+type ResolveResult struct{ Capture peer.IntentCapture }
 
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.

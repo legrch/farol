@@ -3,14 +3,14 @@ package edit
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 // EditCommand is one decoded edit and its target.
 type EditCommand struct {
 	OperationID, Workspace, Path string
-	Request                      port.SettingsRequest
+	Request                      capability.SettingsRequest
 }
 
 // EditResult is the owner's disclosed response.

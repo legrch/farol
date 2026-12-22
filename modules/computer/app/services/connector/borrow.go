@@ -3,7 +3,8 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // Borrowed presents one Service as the participant owner its slot's Open, Close
@@ -13,16 +14,16 @@ import (
 type Borrowed struct{ s *Service }
 
 var (
-	_ port.ConnectorParticipant      = Borrowed{}
-	_ port.VerificationOwner         = Borrowed{}
-	_ port.CurrentExecutionAdmission = Borrowed{}
+	_ capability.ConnectorParticipant = Borrowed{}
+	_ capability.VerificationOwner    = Borrowed{}
+	_ peer.CurrentTaskAdmission       = Borrowed{}
 )
 
 // Borrow returns the view of s. A nil s refuses as the Service does.
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // WithCurrent is Service.WithCurrent.
-func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	_, err := b.s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
 	return err
 }
@@ -40,7 +41,7 @@ func (b Borrowed) Resume(ctx context.Context) error {
 }
 
 // ExecutionCeiling is Service.ExecutionCeiling. A refusal returns no ceiling.
-func (b Borrowed) ExecutionCeiling(ctx context.Context) (*port.ConnectorExecutionCeiling, error) {
+func (b Borrowed) ExecutionCeiling(ctx context.Context) (*capability.ConnectorExecutionCeiling, error) {
 	out, err := b.s.ExecutionCeiling(ctx, ExecutionCeilingQuery{})
 	if err != nil {
 		return nil, err
@@ -49,7 +50,7 @@ func (b Borrowed) ExecutionCeiling(ctx context.Context) (*port.ConnectorExecutio
 }
 
 // Reconnect is Service.Reconnect. A refusal returns no binding.
-func (b Borrowed) Reconnect(ctx context.Context) (*port.TaskBinding, error) {
+func (b Borrowed) Reconnect(ctx context.Context) (*peer.TaskBinding, error) {
 	out, err := b.s.Reconnect(ctx, ReconnectQuery{})
 	if err != nil {
 		return nil, err
@@ -88,7 +89,7 @@ func (b Borrowed) CheckVerificationChallenge(ctx context.Context, digest [32]byt
 }
 
 // CurrentVerification is Service.CurrentVerification.
-func (b Borrowed) CurrentVerification(ctx context.Context) (*port.ConnectorVerification, error) {
+func (b Borrowed) CurrentVerification(ctx context.Context) (*capability.ConnectorVerification, error) {
 	out, err := b.s.CurrentVerification(ctx, CurrentVerificationQuery{})
 	if err != nil {
 		return nil, err
@@ -109,7 +110,7 @@ func (b Borrowed) BeginCatalogueVerification(ctx context.Context, digest [32]byt
 }
 
 // RecordVerification is Service.RecordVerification.
-func (b Borrowed) RecordVerification(ctx context.Context, digest [32]byte, observed port.ConnectorVerification) error {
+func (b Borrowed) RecordVerification(ctx context.Context, digest [32]byte, observed capability.ConnectorVerification) error {
 	_, err := b.s.RecordVerification(ctx, RecordVerificationCommand{ChallengeDigest: digest, Observed: observed})
 	return err
 }

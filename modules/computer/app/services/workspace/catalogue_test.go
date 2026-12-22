@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -16,19 +18,19 @@ import (
 // proved here; native Store + fixed lease integration vectors live in infra.
 type selectedAccess struct {
 	access
-	binding port.TaskBinding
+	binding peer.TaskBinding
 }
 
-func (a selectedAccess) Binding() port.TaskBinding { return a.binding }
+func (a selectedAccess) Binding() peer.TaskBinding { return a.binding }
 
 type discoveryNative struct {
 	reads []string
 	lists []string
-	read  func(port.ReadRequest) (*port.ReadResponse, error)
-	list  func(port.ListRequest) (*port.ListResponse, error)
+	read  func(store.ReadRequest) (*store.ReadResponse, error)
+	list  func(store.ListRequest) (*store.ListResponse, error)
 }
 
-func (n *discoveryNative) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *discoveryNative) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("bootstrap issued a ranged read")
@@ -36,11 +38,11 @@ func (n *discoveryNative) Read(_ context.Context, r port.ReadRequest) (*port.Rea
 	if n.read != nil {
 		return n.read(r)
 	}
-	return &port.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
-func (n *discoveryNative) List(_ context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *discoveryNative) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	n.lists = append(n.lists, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out := &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}
+	out := &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}
 	if n.list != nil {
 		return n.list(r)
 	}
@@ -49,7 +51,7 @@ func (n *discoveryNative) List(_ context.Context, r port.ListRequest) (*port.Lis
 
 // Port double only: reuse injected binding/failure vectors. Native no-list
 // behavior and child churn are covered by the root composition witness.
-func (n *discoveryNative) Inspect(ctx context.Context, r port.ListRequest) (*port.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil || out == nil {
 		return nil, err
@@ -61,7 +63,7 @@ func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discov
 	t.Helper()
 	_, p, a, _, c, r := fixture(t)
 	n := &discoveryNative{}
-	binding := port.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+	binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 	s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 	if err != nil {
 		t.Fatal(err)
@@ -96,11 +98,11 @@ func twoWorkspaceCatalogue(t *testing.T) (*Service, *discoveryNative, CatalogueQ
 // keeps its verified root and the writable-by-others mark.
 func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q port.ListRequest) (*port.ListResponse, error) {
+	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "unsafe_root"}
 		}
-		return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, WritableByOthers: true}}, nil
+		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, WritableByOthers: true}}, nil
 	}
 	out, err := s.Catalogue(context.Background(), r)
 	if err != nil || out == nil || len(out.Workspaces) != 2 {
@@ -120,11 +122,11 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 
 func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q port.ListRequest) (*port.ListResponse, error) {
+	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "/Users/private/path"}
 		}
-		return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
+		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
 	}
 	out, err := s.Catalogue(context.Background(), r)
 	if err != nil || out == nil || out.Workspaces[0].Refusal != (CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace"}) {
@@ -137,13 +139,13 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
 	calls := 0
-	n.list = func(q port.ListRequest) (*port.ListResponse, error) {
+	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			if calls++; calls == 1 {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}
-		return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
+		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
 	}
 	out, err := s.Catalogue(context.Background(), r)
 	if out != nil {
@@ -157,11 +159,11 @@ func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 func TestCatalogueOtherFailuresStillFailTheWholeCall(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_HELPER_FAILED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_INVALID_REQUEST"} {
 		s, n, r := twoWorkspaceCatalogue(t)
-		n.list = func(q port.ListRequest) (*port.ListResponse, error) {
+		n.list = func(q store.ListRequest) (*store.ListResponse, error) {
 			if q.Workspace.WorkspaceID == "second" {
 				return nil, authority.Fail(code, "native-workspace")
 			}
-			return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
+			return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
 		}
 		out, err := s.Catalogue(context.Background(), r)
 		if out != nil {
@@ -235,11 +237,11 @@ func TestEmptyCatalogueStillRequiresCurrentFinalAuthority(t *testing.T) {
 }
 func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.list = func(q port.ListRequest) (*port.ListResponse, error) {
+	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
 		if len(n.lists) == 2 {
 			return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 		}
-		return &port.ListResponse{Binding: &port.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
+		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
 	}
 	out, err := s.Catalogue(context.Background(), r)
 	if out != nil || len(n.lists) != 2 {
@@ -274,14 +276,14 @@ func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
 }
 
 func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) {
-	for _, change := range []func(*port.TaskBinding){
-		func(b *port.TaskBinding) { b.OwnerID = "" }, func(b *port.TaskBinding) { b.SessionID = "" }, func(b *port.TaskBinding) { b.TaskID = "" }, func(b *port.TaskBinding) { b.ParticipantID = "" }, func(b *port.TaskBinding) { b.TurnID = "" },
-		func(b *port.TaskBinding) { b.OwnerID = strings.Repeat("x", 81) },
-		func(b *port.TaskBinding) { b.TurnID = strings.Repeat("😀", 61) },
-		func(b *port.TaskBinding) { b.SessionID = string([]byte{255}) },
+	for _, change := range []func(*peer.TaskBinding){
+		func(b *peer.TaskBinding) { b.OwnerID = "" }, func(b *peer.TaskBinding) { b.SessionID = "" }, func(b *peer.TaskBinding) { b.TaskID = "" }, func(b *peer.TaskBinding) { b.ParticipantID = "" }, func(b *peer.TaskBinding) { b.TurnID = "" },
+		func(b *peer.TaskBinding) { b.OwnerID = strings.Repeat("x", 81) },
+		func(b *peer.TaskBinding) { b.TurnID = strings.Repeat("😀", 61) },
+		func(b *peer.TaskBinding) { b.SessionID = string([]byte{255}) },
 	} {
 		_, p, a, n, c, r := discoveryFixture(t)
-		binding := port.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+		binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 		change(&binding)
 		s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 		if s != nil {
@@ -343,7 +345,7 @@ func TestCatalogueChangesBetweenCompletePassesDiscardCollection(t *testing.T) {
 
 func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 	_, p, a, n, c, r := contextFixture(t)
-	binding := port.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+	binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 	s, failure := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 	if failure != nil {
 		t.Fatal(failure)

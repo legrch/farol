@@ -5,7 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -29,9 +30,9 @@ type BeginFileCommand struct {
 type BeginFileResult struct {
 	*Call
 	Generation uint64
-	Directory  port.ScratchDirectoryCustody
+	Directory  store.ScratchDirectoryCustody
 	Identity   mutation.DirectoryIdentity
-	Previous   port.ScratchFileCustody
+	Previous   store.ScratchFileCustody
 	File       mutation.DirectoryIdentity
 }
 
@@ -42,7 +43,7 @@ type BeginFileResult struct {
 func (v *Service) BeginFile(ctx context.Context, cmd BeginFileCommand) (*BeginFileResult, error) {
 	s, r := v.s, cmd.Run
 	var out *BeginFileResult
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !s.fenced(h, r) || !r.scratchHeld() {
 			return
 		}
@@ -78,7 +79,7 @@ type DropFileCustodyResult struct{}
 // with ErrUnavailable and every custody kept.
 func (v *Service) DropFileCustody(_ context.Context, cmd DropFileCustodyCommand) (*DropFileCustodyResult, error) {
 	dropped := false
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		if dropped = v.s.current(cmd.Run); dropped {
 			cmd.Run.fixtureCustody = nil
 		}
@@ -94,7 +95,7 @@ func (v *Service) DropFileCustody(_ context.Context, cmd DropFileCustodyCommand)
 // also records the digest as the durable write's.
 type KeepFileCommand struct {
 	Run       *Run
-	Custody   port.ScratchFileCustody
+	Custody   store.ScratchFileCustody
 	File      mutation.DirectoryIdentity
 	Hash      string
 	Operation string
@@ -109,7 +110,7 @@ type KeepFileResult struct{}
 // ErrUnavailable and its custody left as it was.
 func (v *Service) KeepFile(_ context.Context, cmd KeepFileCommand) (*KeepFileResult, error) {
 	r, kept := cmd.Run, false
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		if kept = v.s.current(r); !kept {
 			return
 		}

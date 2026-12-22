@@ -10,8 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	leaseport "github.com/legrch/farol/modules/computer/app/port/lease"
-	obsport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	lease "github.com/legrch/farol/modules/computer/domain/lease"
 	obs "github.com/legrch/farol/modules/computer/domain/observation"
@@ -108,7 +107,7 @@ type anchor struct {
 	closed bool
 }
 
-func (n *native) Acquire(context.Context) (leaseport.Anchor, error) {
+func (n *native) Acquire(context.Context) (client.LeaseAnchor, error) {
 	n.opens++
 	return &anchor{native: n}, nil
 }
@@ -141,7 +140,7 @@ type holder struct {
 	closed bool
 }
 
-func (n *native) Hold(_ context.Context, _ string) (obsport.HeldObservation, error) {
+func (n *native) Hold(_ context.Context, _ string) (client.HeldObservation, error) {
 	n.holds++
 	return &holder{native: n}, nil
 }

@@ -9,6 +9,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/session"
@@ -42,7 +44,7 @@ type Disclosure struct {
 }
 
 // Observed sets the check ID an observation echoes on the state.
-func (d Disclosure) Observed(checkID *string) port.VerificationDisclosure {
+func (d Disclosure) Observed(checkID *string) client.VerificationDisclosure {
 	d.state.CheckId = checkID
 	return d
 }
@@ -53,7 +55,7 @@ func (d Disclosure) MarshalJSON() ([]byte, error) { return json.Marshal(d.state)
 // VerificationState builds the slot's verification state for binding and
 // execution e from owner's current proof and passes it through the lease's
 // final disclosure.
-func VerificationState(ctx context.Context, owner port.VerificationOwner, binding domain.Binding, e domain.Execution, lease port.VerificationLease) (Disclosure, error) {
+func VerificationState(ctx context.Context, owner capability.VerificationOwner, binding domain.Binding, e domain.Execution, lease capability.VerificationLease) (Disclosure, error) {
 	state, err := verificationState(ctx, owner, binding, e, lease)
 	if err != nil {
 		return Disclosure{}, err
@@ -61,7 +63,7 @@ func VerificationState(ctx context.Context, owner port.VerificationOwner, bindin
 	return Disclosure{state: state}, nil
 }
 
-func verificationState(ctx context.Context, owner port.VerificationOwner, binding domain.Binding, e domain.Execution, lease port.VerificationLease) (*wire.ComputerConnectorVerificationState, error) {
+func verificationState(ctx context.Context, owner capability.VerificationOwner, binding domain.Binding, e domain.Execution, lease capability.VerificationLease) (*wire.ComputerConnectorVerificationState, error) {
 	proof, err := owner.CurrentVerification(ctx)
 	if err != nil {
 		return nil, err
@@ -153,7 +155,7 @@ func (a Session) verificationObservationMethod(expected session.SlotHandle) desk
 
 // InspectVerification builds the workspace service over the verification's
 // lease and the slot's route; its refusals cross as the contract's do.
-func (c *Connector) InspectVerification(ctx context.Context, parts *Parts, lease port.VerificationLease, in port.VerificationInspection) (*port.VerificationInspected, error) {
+func (c *Connector) InspectVerification(ctx context.Context, parts *Parts, lease capability.VerificationLease, in capability.VerificationInspection) (*capability.VerificationInspected, error) {
 	service, err := workspacesvc.NewForExecution(lease, parts.Route.Workspace, parts.Route.Clock)
 	if err != nil {
 		return nil, err
@@ -166,7 +168,7 @@ func (c *Connector) InspectVerification(ctx context.Context, parts *Parts, lease
 }
 
 // AdmitVerification admits the one lease of a verification on the slot's route.
-func (c *Connector) AdmitVerification(ctx context.Context, parts *Parts, catalogue bool) (port.VerificationLease, error) {
+func (c *Connector) AdmitVerification(ctx context.Context, parts *Parts, catalogue bool) (capability.VerificationLease, error) {
 	admit := func(ctx context.Context) (*execution.Lease, error) { return parts.Route.Admit(ctx, authority.List) }
 	if catalogue {
 		admit = parts.Route.AdmitCatalogue
@@ -179,7 +181,7 @@ func (c *Connector) AdmitVerification(ctx context.Context, parts *Parts, catalog
 }
 
 // Disclose builds the slot's verification state under lease.
-func (c *Connector) Disclose(ctx context.Context, parts *Parts, lease port.VerificationLease, binding domain.Binding, e domain.Execution) (port.VerificationDisclosure, error) {
+func (c *Connector) Disclose(ctx context.Context, parts *Parts, lease capability.VerificationLease, binding domain.Binding, e domain.Execution) (client.VerificationDisclosure, error) {
 	state, err := VerificationState(ctx, connectorsvc.Borrow(parts.Owner), binding, e, lease)
 	if err != nil {
 		return nil, err
@@ -189,7 +191,7 @@ func (c *Connector) Disclose(ctx context.Context, parts *Parts, lease port.Verif
 
 // VerificationOwner is the slot's owner as the verification uses it, nil
 // without one.
-func (c *Connector) VerificationOwner(parts *Parts) port.VerificationOwner {
+func (c *Connector) VerificationOwner(parts *Parts) capability.VerificationOwner {
 	if parts == nil || parts.Owner == nil {
 		return nil
 	}

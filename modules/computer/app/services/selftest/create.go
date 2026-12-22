@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -26,7 +26,7 @@ type ScratchEngine struct {
 }
 
 // ScratchEngines builds the owner engine of a generation over a workspace.
-type ScratchEngines func(context.Context, uint64, port.MutableWorkspace) (*ScratchEngine, error)
+type ScratchEngines func(context.Context, uint64, store.MutableWorkspace) (*ScratchEngine, error)
 
 // CreateScratchCommand creates OperationID's scratch in Workspace once,
 // under the publication Generation (its decimal wire form), for Run when it

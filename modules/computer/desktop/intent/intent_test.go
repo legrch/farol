@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -44,22 +44,22 @@ func (o *ownerDouble) Resolve(_ context.Context, c intentsvc.ResolveCommand) (*i
 }
 func (o *ownerDouble) Promote(_ context.Context, c intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error) {
 	o.promote = c
-	return &intentsvc.PromoteResult{Handle: port.IntentHandle{ID: "handle", Binding: port.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "admit", TurnGeneration: 2}}}, o.err
+	return &intentsvc.PromoteResult{Handle: peer.IntentHandle{ID: "handle", Binding: peer.IntentBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "admit", TurnGeneration: 2}}}, o.err
 }
 func (o *ownerDouble) Withdraw(_ context.Context, c intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error) {
 	o.withdraw = c
 	return &intentsvc.WithdrawResult{}, o.err
 }
 
-var held = port.IntentReceipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
+var held = peer.IntentReceipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
 
 var response = wire.ChatComputerAdmissionResponse{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1", AdmissionOperationId: "admit", StoreRevision: "5"}
 
-var selected = port.IntentSelection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "model", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+var selected = peer.IntentSelection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "model", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
 
-var capture = port.IntentCapture{Selection: selected,
-	Resolution: port.IntentResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: selected, ConfigSHA256: strings.Repeat("5", 64), TranslationID: "configured"},
-	Required:   port.IntentControls{Model: true, Effort: true, Mode: true, Connector: true}}
+var capture = peer.IntentCapture{Selection: selected,
+	Resolution: peer.IntentResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: selected, ConfigSHA256: strings.Repeat("5", 64), TranslationID: "configured"},
+	Required:   peer.IntentControls{Model: true, Effort: true, Mode: true, Connector: true}}
 
 var published = wire.ComputerAuthorityPublication{Fence: "7", StoreRevision: "4", SettingsRevision: "1", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 
@@ -95,7 +95,7 @@ func newFixture() *fixture {
 	f.adapter = New(f.owner, func(p wire.ComputerAuthorityPublication) connector.Publication {
 		f.publication = p
 		return connector.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision}
-	}, func(p wire.ChatModelPolicy, _ []wire.ChatBrowserModelProfile) (port.IntentCatalogue, error) {
+	}, func(p wire.ChatModelPolicy, _ []wire.ChatBrowserModelProfile) (peer.IntentCatalogue, error) {
 		f.catalogued = p
 		return nil, nil
 	})

@@ -10,7 +10,8 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -26,11 +27,11 @@ type Process struct {
 	// Connector returns the process operations over the root's current
 	// state; it is called once per request.
 	Connector func() *processsvc.Connector
-	Slot      port.Slot
+	Slot      capability.Slot
 	// Check confirms that a request's execution still names the live slot.
 	Check func(context.Context, domain.Execution) error
 	// Select is the qualified shell producer.
-	Select port.ShellSelection
+	Select capability.ShellSelection
 }
 
 func unknown() error {
@@ -155,7 +156,7 @@ func (p Process) Methods() map[string]desktop.Method {
 			if !valid(r, "ComputerConnectorProcessStart", true) || json.Unmarshal(r.Body, &in) != nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
 				return desktop.InvalidRequest()
 			}
-			request := port.ShellInput{WorkspaceID: in.WorkspaceId, RelativeCwd: in.RelativeCwd, Command: in.Command, Write: in.Write}
+			request := client.ShellInput{WorkspaceID: in.WorkspaceId, RelativeCwd: in.RelativeCwd, Command: in.Command, Write: in.Write}
 			if in.Stdin != nil {
 				request.Stdin = *in.Stdin
 			}
@@ -262,17 +263,17 @@ func (c *Connector) ProcessAuditMethod() desktop.Method {
 }
 
 // SelectShell answers a producer's contract refusals in process terms.
-func SelectShell(selectLaunch port.ShellSelection) port.ShellSelection {
+func SelectShell(selectLaunch capability.ShellSelection) capability.ShellSelection {
 	if selectLaunch == nil {
 		return nil
 	}
-	return func(ctx context.Context, lease port.Execution, in port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease capability.Execution, in client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := selectLaunch(ctx, lease, in)
 		return prepared, workspace, processct.ServiceFailure(err)
 	}
 }
 
-func (c *Connector) processMethods(slot *Slot, selectLaunch port.ShellSelection) map[string]desktop.Method {
+func (c *Connector) processMethods(slot *Slot, selectLaunch capability.ShellSelection) map[string]desktop.Method {
 	return Process{Connector: c.ProcessConnector, Slot: c.SlotPort(slot), Select: SelectShell(selectLaunch),
 		Check: func(ctx context.Context, current domain.Execution) error {
 			return c.CheckMutationSlot(ctx, slot, current)

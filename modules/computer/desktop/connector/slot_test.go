@@ -6,14 +6,17 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 var errRouteDial = errors.New("dialled")
 
-func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (port.ConnectorTransport, error) {
+func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (client.ConnectorTransport, error) {
 	return nil, errRouteDial
 }
 
@@ -38,7 +41,7 @@ func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	d := connectorDependencies(t)
 	var bound wire.ComputerConnectorBinding
-	d.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (port.ConnectorTransport, error) {
+	d.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (client.ConnectorTransport, error) {
 		bound = b
 		if len(methods) != 1 {
 			t.Fatal("socket methods", methods)
@@ -49,8 +52,8 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts, guard := c.Guard(port.ConnectorHost{}, domain.Publication{}, 1)
-	if parts.Guard == nil || guard != port.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Publications) {
+	parts, guard := c.Guard(repo.ConnectorHost{}, domain.Publication{}, 1)
+	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Publications) {
 		t.Fatal("guard of another root")
 	}
 	parts.Methods = map[string]desktop.Method{"one": {}}
@@ -81,7 +84,7 @@ func TestSlotRouteReadsTheSlotsRouteOfTheMoment(t *testing.T) {
 	native := &routeWorkspace{}
 	parts := &Parts{Route: &Route{Workspace: native}}
 	over, selected := SlotRoute(attachedSlot{parts})
-	if over != port.Workspace(native) || selected() != parts.Route {
+	if over != store.Workspace(native) || selected() != parts.Route {
 		t.Fatal("route", over)
 	}
 	parts.Route = &Route{}

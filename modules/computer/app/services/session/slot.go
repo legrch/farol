@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -18,11 +20,11 @@ import (
 // guard, owner, route and renewal scope). The accessors return copies; none
 // hands out a pointer into slot state.
 type Slot[A any] struct {
-	guard            port.ConnectorRevocation
-	host             port.ConnectorHost
+	guard            capability.ConnectorRevocation
+	host             repo.ConnectorHost
 	publication      connector.Publication
-	owner            port.ConnectorOwner
-	transport        port.ConnectorTransport
+	owner            capability.ConnectorOwner
+	transport        client.ConnectorTransport
 	opened           connector.Opened
 	attachment       A
 	closing          bool
@@ -45,10 +47,10 @@ type Slot[A any] struct {
 // SlotSpec is what an Open knows when it installs its slot, before the first
 // possible publication. Only Open and the test Fixture install a slot.
 type SlotSpec[A any] struct {
-	Guard           port.ConnectorRevocation
-	Host            port.ConnectorHost
+	Guard           capability.ConnectorRevocation
+	Host            repo.ConnectorHost
 	Publication     connector.Publication
-	Owner           port.ConnectorOwner
+	Owner           capability.ConnectorOwner
 	ChallengeDigest string
 	Attachment      A
 }
@@ -83,7 +85,7 @@ type Closed[A any] struct {
 	Publication  connector.Publication
 	OwnerID      string
 	ComputerID   string
-	Ledger       port.ConnectorLedger
+	Ledger       repo.ConnectorLedger
 	Attachment   A
 	Consumed     bool
 	OwnerStopped bool
@@ -92,8 +94,8 @@ type Closed[A any] struct {
 }
 
 // Recovery is what a recovery Open of this closed slot checks.
-func (c Closed[A]) Recovery() port.ConnectorRecoveryOrigin {
-	return port.ConnectorRecoveryOrigin{Binding: c.Binding, Publication: c.Publication, OwnerID: c.OwnerID, ComputerID: c.ComputerID, Ledger: c.Ledger}
+func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
+	return client.ConnectorRecoveryOrigin{Binding: c.Binding, Publication: c.Publication, OwnerID: c.OwnerID, ComputerID: c.ComputerID, Ledger: c.Ledger}
 }
 
 // install makes a new slot current before its first possible publication.
@@ -106,7 +108,7 @@ func (s *Service[A]) install(spec SlotSpec[A]) *Slot[A] {
 }
 
 // Host is the exact host lifetime of the slot's guard.
-func (s *Slot[A]) Host() port.ConnectorHost { return s.host }
+func (s *Slot[A]) Host() repo.ConnectorHost { return s.host }
 
 // Publication is the authority publication the slot's guard is bound to.
 func (s *Slot[A]) Publication() connector.Publication { return s.publication }
@@ -130,7 +132,7 @@ func (s *Slot[A]) Execution() connector.Execution { return s.opened.Execution }
 func (s *Slot[A]) Attachment() A { return s.attachment }
 
 // Transport is the slot's started endpoint, nil before the start.
-func (s *Slot[A]) Transport() port.ConnectorTransport { return s.transport }
+func (s *Slot[A]) Transport() client.ConnectorTransport { return s.transport }
 
 // Closing reports that a Close of this slot has begun.
 func (s *Slot[A]) Closing() bool { return s.closing }

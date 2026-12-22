@@ -11,7 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -22,10 +22,10 @@ import (
 type settingsSnapshotNative struct {
 	calls   int
 	after   func()
-	request port.ReadRequest
+	request computerstore.ReadRequest
 }
 
-func (n *settingsSnapshotNative) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *settingsSnapshotNative) Read(_ context.Context, r computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	n.calls++
 	n.request = r
 	if n.after != nil {
@@ -33,9 +33,9 @@ func (n *settingsSnapshotNative) Read(_ context.Context, r port.ReadRequest) (*p
 	}
 	raw := []byte("\xef\xbb\xbfhello\r\n")
 	digest := sha256.Sum256(raw)
-	return &port.ReadResponse{Text: string(raw[3:]), Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}, nil
+	return &computerstore.ReadResponse{Text: string(raw[3:]), Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}, nil
 }
-func (*settingsSnapshotNative) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (*settingsSnapshotNative) List(context.Context, computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	return nil, errors.New("snapshot must not list")
 }
 func snapshotFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *settingsSnapshotNative, wire.ComputerSettingsSnapshotRequest) {

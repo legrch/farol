@@ -5,7 +5,7 @@ package continuity
 import (
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // ErrUnavailable is the closed failure for a custody that cannot be reported
@@ -13,10 +13,10 @@ import (
 var ErrUnavailable = errors.New("computer continuity status unavailable")
 
 // Service reports the continuity status over one custody.
-type Service struct{ custody port.ContinuityCustody }
+type Service struct{ custody repo.ContinuityCustody }
 
 // New builds the service over custody; a nil custody has nothing to read.
-func New(custody port.ContinuityCustody) (*Service, error) {
+func New(custody repo.ContinuityCustody) (*Service, error) {
 	if custody == nil {
 		return nil, ErrUnavailable
 	}

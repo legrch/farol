@@ -5,7 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -14,16 +15,16 @@ import (
 type stepsDouble struct {
 	unselected, unrouted, unbound bool
 	confirmErr                    error
-	createOut, mutateOut, observe *port.SelfTestOutcome
-	cleanupOut                    *port.SelfTestOutcome
+	createOut, mutateOut, observe *client.SelfTestOutcome
+	cleanupOut                    *client.SelfTestOutcome
 	createErr, mutateErr          error
 	observeErr, cleanupErr        error
 	shellErr                      error
 	process                       ShellProcess
-	check                         *port.SelfTestCheck
+	check                         *client.SelfTestCheck
 	checkErr                      error
 	calls                         []string
-	requests                      []port.SelfTestCheckInput
+	requests                      []client.SelfTestCheckInput
 }
 
 var unavailable = &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}}
@@ -35,19 +36,19 @@ func (s *stepsDouble) Confirm(context.Context) error {
 	return s.confirmErr
 }
 func (s *stepsDouble) Unavailable() error { return unavailable }
-func (s *stepsDouble) CreateScratch(context.Context, *Run, string, string) (*port.SelfTestOutcome, error) {
+func (s *stepsDouble) CreateScratch(context.Context, *Run, string, string) (*client.SelfTestOutcome, error) {
 	s.calls = append(s.calls, "create")
 	return s.createOut, s.createErr
 }
-func (s *stepsDouble) Mutate(_ context.Context, _ *Run, operation, _ string, _ bool) (*port.SelfTestOutcome, error) {
+func (s *stepsDouble) Mutate(_ context.Context, _ *Run, operation, _ string, _ bool) (*client.SelfTestOutcome, error) {
 	s.calls = append(s.calls, "mutate "+operation)
 	return s.mutateOut, s.mutateErr
 }
-func (s *stepsDouble) Observe(context.Context, string, string, string) (*port.SelfTestOutcome, error) {
+func (s *stepsDouble) Observe(context.Context, string, string, string) (*client.SelfTestOutcome, error) {
 	s.calls = append(s.calls, "observe")
 	return s.observe, s.observeErr
 }
-func (s *stepsDouble) Cleanup(context.Context, *Run) (*port.SelfTestOutcome, error) {
+func (s *stepsDouble) Cleanup(context.Context, *Run) (*client.SelfTestOutcome, error) {
 	s.calls = append(s.calls, "cleanup")
 	return s.cleanupOut, s.cleanupErr
 }
@@ -55,8 +56,8 @@ func (s *stepsDouble) Shell(ShellKind, string, string, string, string) (ShellPro
 	s.calls = append(s.calls, "shell")
 	return s.process, s.shellErr
 }
-func (s *stepsDouble) Bound(port.SelfTestCheckKind) bool { return !s.unbound }
-func (s *stepsDouble) Check(_ context.Context, r port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
+func (s *stepsDouble) Bound(client.SelfTestCheckKind) bool { return !s.unbound }
+func (s *stepsDouble) Check(_ context.Context, r client.SelfTestCheckInput) (*client.SelfTestCheck, error) {
 	s.calls = append(s.calls, "check "+string(r.Kind))
 	s.requests = append(s.requests, r)
 	return s.check, s.checkErr
@@ -170,11 +171,11 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	ids := planIDs(t, 1)
-	completed := &port.SelfTestOutcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)}
-	failedOut := &port.SelfTestOutcome{Phase: "failed", Publication: "durable", FailureCode: "WORKSPACE_NOT_FOUND"}
-	pending := &port.SelfTestOutcome{Phase: "completed", Publication: "pending", Receipt: true}
+	completed := &client.SelfTestOutcome{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)}
+	failedOut := &client.SelfTestOutcome{Phase: "failed", Publication: "durable", FailureCode: "WORKSPACE_NOT_FOUND"}
+	pending := &client.SelfTestOutcome{Phase: "completed", Publication: "pending", Receipt: true}
 	for _, c := range []struct {
-		out          *port.SelfTestOutcome
+		out          *client.SelfTestOutcome
 		status, code string
 	}{{completed, "pass", ""}, {failedOut, "fail", "WORKSPACE_NOT_FOUND"}, {pending, "unknown", ""}, {nil, "unknown", ""}} {
 		steps := &stepsDouble{mutateOut: c.out, observe: c.out, cleanupOut: c.out}
@@ -190,7 +191,7 @@ func TestDurableOutcomesDecideTheSteps(t *testing.T) {
 		}
 	}
 	// The observation passes only on the original edit's own receipt.
-	for _, out := range []*port.SelfTestOutcome{
+	for _, out := range []*client.SelfTestOutcome{
 		{OperationID: "other", Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileAfter)},
 		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", AfterSHA256: FileHash(FileAfter)},
 		{OperationID: ids.Edit, Phase: "completed", Publication: "durable", Receipt: true, AfterSHA256: FileHash(FileBefore)},
@@ -243,27 +244,27 @@ func TestWorkspaceChecksDecideFromTheirFacts(t *testing.T) {
 	leaf := mutation.ScratchPath(original)
 	for _, c := range []struct {
 		name         string
-		check        *port.SelfTestCheck
+		check        *client.SelfTestCheck
 		err          error
 		status, code string
-		kind         port.SelfTestCheckKind
+		kind         client.SelfTestCheckKind
 		path         string
 	}{
-		{"catalogue", &port.SelfTestCheck{Match: true, MatchCode: mismatch}, nil, "pass", "", port.SelfTestCatalogue, ""},
-		{"catalogue", &port.SelfTestCheck{MatchCode: "WORKSPACE_PATH_REFUSED"}, nil, "fail", "WORKSPACE_PATH_REFUSED", port.SelfTestCatalogue, ""},
-		{"catalogue", nil, nil, "fail", mismatch, port.SelfTestCatalogue, ""},
-		{"bootstrap", &port.SelfTestCheck{Complete: true, WorkspaceID: "work", RelativeDirectory: "."}, nil, "pass", "", port.SelfTestBootstrap, "."},
-		{"bootstrap", &port.SelfTestCheck{Complete: true, WorkspaceID: "other", RelativeDirectory: "."}, nil, "fail", mismatch, port.SelfTestBootstrap, "."},
-		{"list", &port.SelfTestCheck{Entries: []string{"check.txt"}}, nil, "pass", "", port.SelfTestList, leaf},
-		{"list", &port.SelfTestCheck{Entries: []string{"check.txt"}, Truncated: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", port.SelfTestList, leaf},
-		{"list", nil, &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", port.SelfTestList, leaf},
-		{"search", &port.SelfTestCheck{Matches: []port.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", port.SelfTestSearch, leaf + "/check.txt"},
-		{"directory search", &port.SelfTestCheck{Matches: []port.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", port.SelfTestSearch, leaf},
-		{"search", &port.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", port.SelfTestSearch, leaf + "/check.txt"},
-		{"search", &port.SelfTestCheck{Matches: []port.SelfTestMatch{{Path: leaf + "/check.txt", Line: 2, Text: "Farol self-test verified"}}}, nil, "fail", mismatch, port.SelfTestSearch, leaf + "/check.txt"},
-		{"read", &port.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter)}, nil, "pass", "", port.SelfTestRead, leaf + "/check.txt"},
-		{"read", &port.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter), Paged: true}, nil, "fail", mismatch, port.SelfTestRead, leaf + "/check.txt"},
-		{"read", nil, errors.New("lost"), "unknown", "", port.SelfTestRead, leaf + "/check.txt"},
+		{"catalogue", &client.SelfTestCheck{Match: true, MatchCode: mismatch}, nil, "pass", "", client.SelfTestCatalogue, ""},
+		{"catalogue", &client.SelfTestCheck{MatchCode: "WORKSPACE_PATH_REFUSED"}, nil, "fail", "WORKSPACE_PATH_REFUSED", client.SelfTestCatalogue, ""},
+		{"catalogue", nil, nil, "fail", mismatch, client.SelfTestCatalogue, ""},
+		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "work", RelativeDirectory: "."}, nil, "pass", "", client.SelfTestBootstrap, "."},
+		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "other", RelativeDirectory: "."}, nil, "fail", mismatch, client.SelfTestBootstrap, "."},
+		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}}, nil, "pass", "", client.SelfTestList, leaf},
+		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}, Truncated: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", client.SelfTestList, leaf},
+		{"list", nil, &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", client.SelfTestList, leaf},
+		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", client.SelfTestSearch, leaf + "/check.txt"},
+		{"directory search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", client.SelfTestSearch, leaf},
+		{"search", &client.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", client.SelfTestSearch, leaf + "/check.txt"},
+		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 2, Text: "Farol self-test verified"}}}, nil, "fail", mismatch, client.SelfTestSearch, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter)}, nil, "pass", "", client.SelfTestRead, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter), Paged: true}, nil, "fail", mismatch, client.SelfTestRead, leaf + "/check.txt"},
+		{"read", nil, errors.New("lost"), "unknown", "", client.SelfTestRead, leaf + "/check.txt"},
 	} {
 		run := readyRun(t, h)
 		steps := &stepsDouble{check: c.check, checkErr: c.err}
@@ -330,7 +331,7 @@ func readyRun(t *testing.T, h *harness) *Run {
 
 // releaseRun drops run and its record, so the harness can begin another.
 func releaseRun(h *harness, run *Run) {
-	h.l.With(func(port.LedgerHeld[*Attempt]) { h.v.s.run = nil })
+	h.l.With(func(repo.LedgerHeld[*Attempt]) { h.v.s.run = nil })
 	delete(h.l.records, run.operation)
 }
 

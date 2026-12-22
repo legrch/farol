@@ -6,8 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	leaseport "github.com/legrch/farol/modules/computer/app/port/lease"
-	observationport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	observation "github.com/legrch/farol/modules/computer/domain/observation"
@@ -39,13 +38,13 @@ type CurrentReader interface {
 // It is never a general-purpose workspace/root reader or a new grant owner.
 type HeldCurrentQualifier struct {
 	reader           CurrentReader
-	anchor           leaseport.Acquirer
-	holder           observationport.Holder
+	anchor           client.LeaseAcquirer
+	holder           client.ObservationHolder
 	mutex            sync.Mutex
 	active, poisoned bool
 }
 
-func NewHeldCurrentQualifier(reader CurrentReader, anchor leaseport.Acquirer, holder observationport.Holder) CurrentQualification {
+func NewHeldCurrentQualifier(reader CurrentReader, anchor client.LeaseAcquirer, holder client.ObservationHolder) CurrentQualification {
 	return &HeldCurrentQualifier{reader: reader, anchor: anchor, holder: holder}
 }
 
@@ -133,8 +132,8 @@ func (q *HeldCurrentQualifier) PrepareCurrent(ctx context.Context, entry journal
 // path is permitted after a stale native check. Failed Close is not retried.
 type heldCurrentWitness struct {
 	owner            *HeldCurrentQualifier
-	anchor           leaseport.Anchor
-	candidate        observationport.HeldObservation
+	anchor           client.LeaseAnchor
+	candidate        client.HeldObservation
 	saved            observation.Saved
 	root             string
 	proposedIdentity authority.RootIdentity

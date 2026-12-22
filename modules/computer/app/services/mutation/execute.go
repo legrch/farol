@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -40,7 +42,7 @@ func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResu
 		return nil, err
 	}
 	op := convert(r.Operation)
-	digest, err := s.digester.Digest(port.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
+	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
 	if err != nil || !state.SHA256(digest) {
 		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
@@ -106,13 +108,13 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 		return finish(nil, "", unknown("operation-store"))
 	}
 	if admitted.Record.Binding() != binding {
-		if admitted.Status == port.MutationExisting && admitted.Record.Binding().Identity == binding.Identity {
+		if admitted.Status == repo.MutationExisting && admitted.Record.Binding().Identity == binding.Identity {
 			return finish(nil, "", authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store"))
 		}
 		return finish(nil, "", unknown("operation-store"))
 	}
 	record := admitted.Record.Clone()
-	if admitted.Status == port.MutationExisting {
+	if admitted.Status == repo.MutationExisting {
 		if _, err := record.Recover(binding); err != nil {
 			return finish(nil, "", storeUnavailable())
 		}
@@ -120,15 +122,15 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 		// rewriting/tombstoning it or dispatching another execution.
 		return finish(&record, "durable", nil)
 	}
-	if admitted.Status != port.MutationAdmitted || record.Phase() != state.Prepared {
+	if admitted.Status != repo.MutationAdmitted || record.Phase() != state.Prepared {
 		return finish(nil, "", unknown("operation-store"))
 	}
-	var native *port.MutationReceipt
+	var native *store.MutationReceipt
 	errGuard := func(ctx context.Context) error {
 		_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, nil)
 		return err
 	}
-	request := port.MutationRequest{Workspace: descriptor, Operation: op.Clone(), BeforePublish: errGuard,
+	request := store.MutationRequest{Workspace: descriptor, Operation: op.Clone(), BeforePublish: errGuard,
 		WithPublication: func(ctx context.Context, publish func() error) error {
 			_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, publish)
 			return err
@@ -146,8 +148,8 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 
 // stagedNative owns the gate across native execution and the single terminal
 // save. No producer callback can outlive the gate or write a late result.
-func (s *Service) stagedNative(ctx context.Context, op state.Operation, record state.State, request port.MutationRequest) (*state.State, string, error) {
-	stage, ok := s.native.(port.StagedMutableWorkspace)
+func (s *Service) stagedNative(ctx context.Context, op state.Operation, record state.State, request store.MutationRequest) (*state.State, string, error) {
+	stage, ok := s.native.(store.StagedMutableWorkspace)
 	if !ok {
 		return nil, "", unknown("native-workspace")
 	}
@@ -166,7 +168,7 @@ func (s *Service) stagedNative(ctx context.Context, op state.Operation, record s
 
 // terminalNative classifies the original attempt and makes one terminal save.
 // It is called only after the native lifetime has finished.
-func (s *Service) terminalNative(ctx context.Context, op state.Operation, record state.State, native *port.MutationReceipt, err error) (*state.State, string, error) {
+func (s *Service) terminalNative(ctx context.Context, op state.Operation, record state.State, native *store.MutationReceipt, err error) (*state.State, string, error) {
 	var terminal *state.State
 	if err == nil && native != nil {
 		receipt := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256, Directory: native.Directory}

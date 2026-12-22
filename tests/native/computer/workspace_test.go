@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -29,12 +29,12 @@ type revokeAfterRead struct {
 	revoke func()
 }
 
-func (w revokeAfterRead) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (w revokeAfterRead) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
 	out, err := w.native.Read(ctx, r)
 	w.revoke()
 	return out, err
 }
-func (w revokeAfterRead) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (w revokeAfterRead) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
 	return w.native.List(ctx, r)
 }
 

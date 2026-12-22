@@ -7,6 +7,9 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -22,7 +25,7 @@ type Route struct {
 	// Sealed is the issuer's own approval ceiling, kept only to explain a
 	// refusal it already made; it never admits, renews or widens anything.
 	Sealed    authority.Approval
-	Workspace port.Workspace
+	Workspace store.Workspace
 	Clock     port.Clock
 	// BeforeAdmission is the join only trusted composition selects. A fixed
 	// lease never calls it again at disclosure, cancellation or publication.
@@ -30,7 +33,7 @@ type Route struct {
 }
 
 // NewRoute builds a route over existing consumer ports.
-func NewRoute(access port.AccessRepository, current port.CurrentTaskAdmission, seal execution.Ceiling, native port.Workspace, clock port.Clock) (*Route, error) {
+func NewRoute(access repo.AccessRepository, current peerport.CurrentTaskAdmission, seal execution.Ceiling, native store.Workspace, clock port.Clock) (*Route, error) {
 	if native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -77,14 +80,14 @@ func RouteFailure(err error) error {
 }
 
 // Over is a copy of the route as it is now with another workspace.
-func (r *Route) Over(native port.Workspace) *Route {
+func (r *Route) Over(native store.Workspace) *Route {
 	selected := *r
 	selected.Workspace = native
 	return &selected
 }
 
 // Contract selects the workspace contract of one ordinary operation.
-func (r *Route) Contract(ctx context.Context, expected port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+func (r *Route) Contract(ctx context.Context, expected peerport.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
 	if r == nil || r.Issuer == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -95,7 +98,7 @@ func (r *Route) Contract(ctx context.Context, expected port.TaskBinding, kind au
 }
 
 // Catalogue selects the workspace contract of one catalogue operation.
-func (r *Route) Catalogue(ctx context.Context, expected port.TaskBinding) (*workspacect.Contract, error) {
+func (r *Route) Catalogue(ctx context.Context, expected peerport.TaskBinding) (*workspacect.Contract, error) {
 	if r == nil || r.Issuer == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
@@ -103,7 +106,7 @@ func (r *Route) Catalogue(ctx context.Context, expected port.TaskBinding) (*work
 	return r.contractForLease(lease, err, expected)
 }
 
-func (r *Route) contractForLease(lease *execution.Lease, err error, expected port.TaskBinding) (*workspacect.Contract, error) {
+func (r *Route) contractForLease(lease *execution.Lease, err error, expected peerport.TaskBinding) (*workspacect.Contract, error) {
 	if err != nil {
 		return nil, RouteFailure(err)
 	}
@@ -145,8 +148,8 @@ func (r *Route) AdmitCatalogue(ctx context.Context) (*execution.Lease, error) {
 	return admitted.Lease, nil
 }
 
-func operationBinding(owner, session, task string, epoch uint64, participant, turn string) port.TaskBinding {
-	return port.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
+func operationBinding(owner, session, task string, epoch uint64, participant, turn string) peerport.TaskBinding {
+	return peerport.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
 }
 
 // Methods is explicit registration for a previously selected live route. Missing

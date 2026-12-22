@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -35,7 +35,7 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result %+v; want %+v", got, want)
 	}
-	if h.observer.pollingQuery != (port.ConnectorPollingQuery{Cycles: q.Cycles, Errors: q.Errors, LastSuccessMillis: q.LastSuccessMillis}) {
+	if h.observer.pollingQuery != (client.ConnectorPollingQuery{Cycles: q.Cycles, Errors: q.Errors, LastSuccessMillis: q.LastSuccessMillis}) {
 		t.Fatal("the observation was not asked the query", h.observer.pollingQuery)
 	}
 	h.requireAdmissionFree()
@@ -43,7 +43,7 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 		t.Fatalf("a polling read changed state: %+v -> %+v", before, after)
 	}
 	// Absent samples stay absent.
-	if _, err := h.polling(PollingQuery{Binding: h.binding}); err != nil || h.observer.pollingQuery != (port.ConnectorPollingQuery{}) {
+	if _, err := h.polling(PollingQuery{Binding: h.binding}); err != nil || h.observer.pollingQuery != (client.ConnectorPollingQuery{}) {
 		t.Fatal("a missing sample was invented", err)
 	}
 }

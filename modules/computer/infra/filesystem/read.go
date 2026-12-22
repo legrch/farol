@@ -9,22 +9,22 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
-func (w *Workspace) Read(ctx context.Context, request port.ReadRequest) (*port.ReadResponse, error) {
+func (w *Workspace) Read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
 	return w.read(ctx, request, nil)
 }
 
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Workspace) BindReadDiagnostic(_ port.ReadRequest, value []byte) (string, error) {
+func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, value []byte) (string, error) {
 	return payloadHash(value), nil
 }
 
-func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request port.ReadRequest) error {
+func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
@@ -47,14 +47,14 @@ func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request port.Re
 
 // ReadScratch verifies the actual opened descriptors against the original
 // diagnostic custody. The ordinary read policy and disclosure checks still apply.
-func (w *Workspace) ReadScratch(ctx context.Context, request port.ReadRequest, binding port.ScratchReadBinding) (*port.ReadResponse, error) {
+func (w *Workspace) ReadScratch(ctx context.Context, request store.ReadRequest, binding store.ScratchReadBinding) (*store.ReadResponse, error) {
 	if !validScratchReadBinding(binding) || request.RelativePath != mutation.ScratchPath(binding.RunID)+"/check.txt" || request.Range != nil {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	return w.read(ctx, request, &binding)
 }
 
-func (w *Workspace) read(ctx context.Context, request port.ReadRequest, binding *port.ScratchReadBinding) (*port.ReadResponse, error) {
+func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding *store.ScratchReadBinding) (*store.ReadResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (w *Workspace) read(ctx context.Context, request port.ReadRequest, binding 
 	if offset+uint64(start) == 0 {
 		text = bytes.TrimPrefix(text, []byte{0xef, 0xbb, 0xbf})
 	}
-	response := &port.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
+	response := &store.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
 	if request.Range == nil {
 		digest := sha256.Sum256(raw)
 		response.SHA256 = hex.EncodeToString(digest[:])
@@ -201,18 +201,18 @@ func (w *Workspace) read(ctx context.Context, request port.ReadRequest, binding 
 		if boundary < uint64(before.Size) {
 			next = &boundary
 		}
-		response.Page = &port.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
+		response.Page = &store.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
 	}
 	return response, nil
 }
 
-func validScratchReadBinding(b port.ScratchReadBinding) bool {
+func validScratchReadBinding(b store.ScratchReadBinding) bool {
 	return mutation.ScratchLeaf(mutation.ScratchPath(b.RunID)) && b.Directory.Valid() && b.File.Valid() && b.DirectoryHold != nil && b.FileHold != nil
 }
 
 // Both descriptors are the actual objects used by the operation. The named
 // checks are not a promise of continuous isolation against a same-UID process.
-func scratchOpenedMatches(root, directoryFD, fileFD int, b port.ScratchReadBinding) bool {
+func scratchOpenedMatches(root, directoryFD, fileFD int, b store.ScratchReadBinding) bool {
 	if !validScratchReadBinding(b) || b.DirectoryHold.Check(b.Directory) != nil || b.FileHold.Check(b.File) != nil {
 		return false
 	}

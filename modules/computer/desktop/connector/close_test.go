@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -115,4 +115,4 @@ func TestHostCloseRefusals(t *testing.T) {
 	}
 }
 
-type hostLedger struct{ port.ConnectorLedger }
+type hostLedger struct{ repo.ConnectorLedger }

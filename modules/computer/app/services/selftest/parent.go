@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // parent owns one original diagnostic lifetime from before parent admission
@@ -59,7 +59,7 @@ type BeginParentResult struct{ Admitted bool }
 // closed.
 func (v *Service) BeginParent(_ context.Context, cmd BeginParentCommand) (*BeginParentResult, error) {
 	admitted := false
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		state := h.State()
 		if state.Frozen || v.s.stageClosed || state.Draining || state.Reserved || state.Retired != nil {
 			return
@@ -196,7 +196,7 @@ func (v *Service) JoinCollectors(_ context.Context, _ JoinCollectorsCommand) (*J
 		return &JoinCollectorsResult{}, nil
 	}
 	var pending []<-chan struct{}
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		for _, operation := range children {
 			if e := h.Entry(operation); !e.Missing && e.Process != nil && e.Process.Collection != nil {
 				pending = append(pending, e.Process.Collection)

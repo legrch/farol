@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/pkg/ipc"
@@ -48,15 +48,15 @@ func (a *Adapter) Read(ctx context.Context, operation string, input wire.ChatCom
 	var sealed *wire.ChatComputerOutput
 	_, err := a.owner.Read(ctx, relaysvc.ReadCommand{
 		OperationID: operation, Handle: input.HandleId, CallID: input.CallId, WorkspaceID: input.WorkspaceId, RelativePath: input.RelativePath,
-		Seal: func(content port.RelayContent, id string) (port.RelayReceipt, error) {
+		Seal: func(content capability.RelayContent, id string) (capability.RelayReceipt, error) {
 			value := wire.ComputerReadResponse{OwnerId: content.OwnerID, SessionId: content.SessionID, TaskId: content.TaskID, TaskEpoch: desktop.Decimal(content.TaskEpoch), ParticipantId: content.ParticipantID, TurnId: content.TurnID, Generation: desktop.Decimal(content.Generation), CallId: content.CallID, WorkspaceId: content.WorkspaceID, RelativePath: content.RelativePath, Text: content.Text, Bytes: desktop.Decimal(content.Bytes), Sha256: content.SHA256}
 			raw, err := json.Marshal(value)
 			if err != nil || wire.Validate("ComputerReadResponse", raw) != nil || len(raw) > 512*1024 {
-				return port.RelayReceipt{}, errors.New("chat_computer_output_invalid")
+				return capability.RelayReceipt{}, errors.New("chat_computer_output_invalid")
 			}
 			out := issue(id, input, raw)
 			if desktop.ValidateValue("ChatComputerOutput", out) != nil {
-				return port.RelayReceipt{}, errors.New("chat_computer_output_invalid")
+				return capability.RelayReceipt{}, errors.New("chat_computer_output_invalid")
 			}
 			sealed = out
 			return receipt(out.Receipt), nil

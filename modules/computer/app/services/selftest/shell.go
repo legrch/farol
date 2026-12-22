@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -25,7 +25,7 @@ type BeginShellResult struct{ *Call }
 func (v *Service) BeginShell(ctx context.Context, cmd BeginShellCommand) (*BeginShellResult, error) {
 	s, r := v.s, cmd.Run
 	var out *Call
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if cmd.Claim == nil || !s.fenced(h, r) {
 			return
 		}
@@ -51,7 +51,7 @@ type ShellCollectionResult struct{ Done <-chan struct{} }
 // ShellCollection is the original collection of a shell check's process.
 func (v *Service) ShellCollection(_ context.Context, q ShellCollectionQuery) (*ShellCollectionResult, error) {
 	var done <-chan struct{}
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if e := h.Entry(q.OperationID); !e.Missing && e.Process != nil {
 			done = e.Process.Collection
 		}
@@ -69,6 +69,6 @@ type ShellSettledResult struct{ Settled bool }
 // cancellation and publication all certain.
 func (v *Service) ShellSettled(_ context.Context, q ShellSettledQuery) (*ShellSettledResult, error) {
 	settled := false
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) { settled = ledger.ProcessSettled(h.Entry(q.OperationID)) })
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) { settled = ledger.ProcessSettled(h.Entry(q.OperationID)) })
 	return &ShellSettledResult{Settled: settled}, nil
 }

@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -16,8 +16,8 @@ func (o Owner) CleanupScratch(ctx context.Context, run *selftestsvc.Run, publica
 	if !o.rooted() {
 		return nil, storeUnavailable()
 	}
-	native, _ := o.Native.(port.ScratchCleanupWorkspace)
-	fileNative, _ := o.Native.(port.ScratchFileCleanupWorkspace)
+	native, _ := o.Native.(store.ScratchCleanupWorkspace)
+	fileNative, _ := o.Native.(store.ScratchFileCleanupWorkspace)
 	out, err := o.Service.CleanupScratch(ctx, selftestsvc.CleanupScratchCommand{Run: run, Generation: publication.Generation,
 		Owner: o.Identity, Native: native, FileNative: fileNative, Load: func(ctx context.Context, id state.Identity) (*state.State, error) {
 			return o.Repository.Load(ctx, id)
@@ -32,10 +32,10 @@ func (o Owner) CleanupScratch(ctx context.Context, run *selftestsvc.Run, publica
 				return nil, err
 			}
 			return &selftestsvc.CleanupEngine{
-				Scratch: func(ctx context.Context, workspace string, worker port.ScratchCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
+				Scratch: func(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
 					return cleanupOutcome(service.CleanupScratch(ctx, workspace, worker))
 				},
-				File: func(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory port.ScratchDirectoryCustody, file port.ScratchFileCustody, worker port.ScratchFileCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
+				File: func(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*selftestsvc.CleanupOutcome, error) {
 					return cleanupOutcome(service.CleanupScratchFile(ctx, workspace, inventory, directory, file, worker))
 				}}, nil
 		}})

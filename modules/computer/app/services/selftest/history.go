@@ -3,7 +3,7 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -58,13 +58,13 @@ func checkPath(b mutation.SelfTestBinding) string {
 // ListMarkersQuery lists the selection markers of Workspace from Repository.
 type ListMarkersQuery struct {
 	Workspace  string
-	Repository port.SelfTestMarkerHistoryRepository
+	Repository repo.SelfTestMarkerHistoryRepository
 	Access     HistoryAccess
 }
 
 // ListMarkersResult is the workspace's markers, in repository order.
 type ListMarkersResult struct {
-	Entries []port.SelfTestMarkerHistoryEntry
+	Entries []repo.SelfTestMarkerHistoryEntry
 }
 
 // ListMarkers is observation only. Marker history is scoped and rechecked
@@ -99,7 +99,7 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 	if err != nil {
 		return nil, err
 	}
-	out := make([]port.SelfTestMarkerHistoryEntry, 0)
+	out := make([]repo.SelfTestMarkerHistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {
@@ -130,12 +130,12 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 // ListHistoryQuery lists the self-tests of Workspace from Repository.
 type ListHistoryQuery struct {
 	Workspace  string
-	Repository port.SelfTestHistoryRepository
+	Repository repo.SelfTestHistoryRepository
 	Access     HistoryAccess
 }
 
 // ListHistoryResult is the workspace's self-tests, in repository order.
-type ListHistoryResult struct{ Entries []port.SelfTestHistoryEntry }
+type ListHistoryResult struct{ Entries []repo.SelfTestHistoryEntry }
 
 // ListHistory discovers original identities without renewing them. Every
 // returned item is qualified against the current workspace read lease; a
@@ -169,7 +169,7 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 	if err != nil {
 		return nil, err
 	}
-	out := make([]port.SelfTestHistoryEntry, 0)
+	out := make([]repo.SelfTestHistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {
@@ -200,7 +200,7 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 // ObserveParentQuery observes the original parent of Binding in Repository.
 type ObserveParentQuery struct {
 	Binding    mutation.SelfTestBinding
-	Repository port.SelfTestRepository
+	Repository repo.SelfTestRepository
 	Access     HistoryAccess
 }
 

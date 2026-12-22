@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"golang.org/x/sys/unix"
 )
 
@@ -18,7 +19,7 @@ func ObserveRoot(ctx context.Context, selected port.Root) (port.Root, error) {
 	if err := cancelled(ctx); err != nil {
 		return port.Root{}, err
 	}
-	descriptor := port.Descriptor{Root: selected.Path, ApprovedRoot: selected}
+	descriptor := store.Descriptor{Root: selected.Path, ApprovedRoot: selected}
 	fd, err := openRoot(descriptor)
 	if err != nil {
 		return port.Root{}, err

@@ -6,7 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -62,7 +65,7 @@ func joinRoot(routed *[]*handle) *Root[*handle] {
 		Owner:    func() Owner { return Owner{Identity: selftestsvc.Owner{OwnerID: "ledger"}} },
 		Joined:   func() bool { return true },
 		Identity: func() selftestsvc.Owner { return selftestsvc.Owner{OwnerID: "root"} },
-		Launch:   func() port.ShellSelection { return nil },
+		Launch:   func() capability.ShellSelection { return nil },
 		Route: func(s *handle) Route {
 			*routed = append(*routed, s)
 			return Route{}
@@ -120,21 +123,21 @@ func TestJoinMethodsSelectTheCurrentSlotOncePerRequest(t *testing.T) {
 
 // routeFake is one slot route over a workspace.
 type routeFake struct {
-	native port.Workspace
+	native store.Workspace
 	calls  *[]string
 }
 
 type namedWorkspace struct {
-	port.Workspace
+	store.Workspace
 	name string
 }
 
-func (r *routeFake) Over(native port.Workspace) *routeFake { return &routeFake{native, r.calls} }
-func (r *routeFake) Contract(_ context.Context, b port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+func (r *routeFake) Over(native store.Workspace) *routeFake { return &routeFake{native, r.calls} }
+func (r *routeFake) Contract(_ context.Context, b peer.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
 	*r.calls = append(*r.calls, "contract "+r.native.(namedWorkspace).name+" "+b.TurnID+" "+string(kind))
 	return nil, nil
 }
-func (r *routeFake) Catalogue(_ context.Context, b port.TaskBinding) (*workspacect.Contract, error) {
+func (r *routeFake) Catalogue(_ context.Context, b peer.TaskBinding) (*workspacect.Contract, error) {
 	*r.calls = append(*r.calls, "catalogue "+r.native.(namedWorkspace).name+" "+b.TurnID)
 	return nil, nil
 }
@@ -146,10 +149,10 @@ func TestRouteOverSelectsTheRouteOfTheMomentOverTheChecksWorkspace(t *testing.T)
 		selections++
 		return &routeFake{original, &calls}
 	})
-	if route.Native != port.Workspace(original) || selections != 0 {
+	if route.Native != store.Workspace(original) || selections != 0 {
 		t.Fatal("native", route.Native, selections)
 	}
-	binding := port.TaskBinding{TurnID: "turn"}
+	binding := peer.TaskBinding{TurnID: "turn"}
 	_, _ = route.Contract(context.Background(), namedWorkspace{name: "check"}, binding, authority.Read)
 	_, _ = route.Catalogue(context.Background(), namedWorkspace{name: "scan"}, binding)
 	if selections != 2 || !slices.Equal(calls, []string{"contract check turn " + string(authority.Read), "catalogue scan turn"}) {
@@ -159,8 +162,8 @@ func TestRouteOverSelectsTheRouteOfTheMomentOverTheChecksWorkspace(t *testing.T)
 
 func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
 	owner := "early"
-	identity := IdentityOf(func() port.PublicationIdentity {
-		return port.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	identity := IdentityOf(func() repo.PublicationIdentity {
+		return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
 	})
 	owner = "owner"
 	if got := identity(); got != (selftestsvc.Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {
@@ -178,11 +181,11 @@ func TestJoinBesideKeepsTheConnectorsMethods(t *testing.T) {
 
 func TestRoutesReadTheSlotAskedFor(t *testing.T) {
 	asked := []string{}
-	routes := Routes(func(slot string) (port.Workspace, func() *routeFake) {
+	routes := Routes(func(slot string) (store.Workspace, func() *routeFake) {
 		asked = append(asked, slot)
 		return namedWorkspace{name: slot}, func() *routeFake { return &routeFake{} }
 	})
-	if len(asked) != 0 || routes("first").Native != port.Workspace(namedWorkspace{name: "first"}) || !slices.Equal(asked, []string{"first"}) {
+	if len(asked) != 0 || routes("first").Native != store.Workspace(namedWorkspace{name: "first"}) || !slices.Equal(asked, []string{"first"}) {
 		t.Fatal(asked)
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // Each case starts from an acknowledged original whose audit and details
@@ -36,7 +36,7 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 			if out, err := h.c.Details(context.Background(), query); err != nil || !out.Available {
 				t.Fatal("acknowledged original had no details", out, err)
 			}
-			h.l.With(func(port.LedgerHeld[*Attempt]) { change(h, p, &query) })
+			h.l.With(func(repo.LedgerHeld[*Attempt]) { change(h, p, &query) })
 			if out, err := h.c.Audit(query); err != nil || out.Observed {
 				t.Fatal("audit disclosed", out)
 			}

@@ -3,7 +3,7 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -14,7 +14,7 @@ type Guard struct {
 	gate        Gate
 	root        *Service
 	lifetime    context.Context
-	host        port.ConnectorHost
+	host        repo.ConnectorHost
 	publication connector.Publication
 	fence       uint64
 	closed      bool // guarded by gate
@@ -23,16 +23,16 @@ type Guard struct {
 // NewGuard binds one slot's guard to this root: gate is the slot's own,
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
-func NewGuard(root *Service, gate Gate, lifetime context.Context, host port.ConnectorHost, publication connector.Publication, fence uint64) *Guard {
+func NewGuard(root *Service, gate Gate, lifetime context.Context, host repo.ConnectorHost, publication connector.Publication, fence uint64) *Guard {
 	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: publication, fence: fence}
 }
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,
 // holding the guard's gate, then F, then R. The fence's active bit is not
 // part of it. inspect takes none of those gates again. It performs no IO but
-// the bounded final publications port.CurrentConnectorGuard names; a renewal's
+// the bounded final publications capability.CurrentConnectorGuard names; a renewal's
 // check reads the record under the gates already held.
-func (g *Guard) WithConnectorCurrent(ctx context.Context, host port.ConnectorHost, inspect func(bool) error) error {
+func (g *Guard) WithConnectorCurrent(ctx context.Context, host repo.ConnectorHost, inspect func(bool) error) error {
 	if ctx == nil || inspect == nil {
 		return g.root.unavailable()
 	}

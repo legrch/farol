@@ -1,9 +1,12 @@
+// Package port keeps only the three port types that the content-pinned files of
+// infra/process name. Moving them changes those files, which needs a new native
+// qualification; every other Computer port lives under app/ports.
 package port
 
 import (
-	"context"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"time"
+
+	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 // AccessSnapshot is a coherent participant/approval view, never two separately
@@ -13,16 +16,6 @@ type AccessSnapshot struct {
 	Approval    *authority.Approval
 }
 
-// AccessRepository serializes the callback with every grant/approval mutation.
-// It calls inspect exactly once while the snapshot remains current, and passes
-// independent values. inspect is synchronous and must not modify/reenter this
-// repository. Only MutationRequest.WithPublication may run one workspace-parent
-// mkdir or final file publication/verification/guarded undo inside inspect;
-// other IO stays outside.
-// Disclosure admission and response construction finish
-// inside inspect; a later revocation does not retract already admitted bytes.
-// An unavailable store returns a classified failure; it never looks absent.
-type AccessRepository interface {
-	WithSnapshot(context.Context, string, func(AccessSnapshot) error) error
-}
 type Clock interface{ Now() time.Time }
+
+type Root struct{ Path, Device, Inode string }

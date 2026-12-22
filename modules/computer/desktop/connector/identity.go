@@ -7,7 +7,9 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -72,18 +74,18 @@ func CodexReadToWire(r domain.CodexRead) wire.TaskSelectedCodexReadSelection {
 
 // IdentityOf is the connector identity of the root's publication identity and
 // the build, both read when called.
-func IdentityOf(buildID func() string, identity func() port.PublicationIdentity) func() port.ConnectorIdentity {
-	return func() port.ConnectorIdentity {
+func IdentityOf(buildID func() string, identity func() repo.PublicationIdentity) func() client.ConnectorIdentity {
+	return func() client.ConnectorIdentity {
 		root := identity()
-		return port.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
+		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
 			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
 	}
 }
 
 // Approval reads a publication's current approval through the root's authority
 // over the wire form of that publication.
-func Approval[L port.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, publication domain.Publication) (port.CurrentOwnerApproval, error) {
+func Approval[L capability.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, publication domain.Publication) (capability.CurrentOwnerApproval, error) {
 		return authority(ctx, PublicationToWire(publication))
 	}
 }

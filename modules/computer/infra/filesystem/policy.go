@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -12,25 +13,25 @@ import (
 // captured by the existing application owner. No startup flag, MCP body, cached
 // settings value or fallback selects authority.
 type Policies struct {
-	LegacyRead, RootRead         port.Workspace
-	LegacyMutation, RootMutation port.MutableWorkspace
+	LegacyRead, RootRead         store.Workspace
+	LegacyMutation, RootMutation store.MutableWorkspace
 }
 
 // stagedWorkspace is the producer that creates a scratch directory in a stage
 // owner's retained descriptor.
 type stagedWorkspace interface {
-	port.MutableWorkspace
-	CreateStagedScratch(context.Context, port.MutationRequest, int, port.Root) (*port.MutationReceipt, error)
+	store.MutableWorkspace
+	CreateStagedScratch(context.Context, store.MutationRequest, int, port.Root) (*store.MutationReceipt, error)
 }
 
 var (
-	_ port.DirectoryInspector    = (*Policies)(nil)
-	_ port.Search                = (*Policies)(nil)
-	_ port.ScratchBoundWorkspace = (*Policies)(nil)
-	_ port.ScratchBoundList      = (*Policies)(nil)
-	_ port.ScratchBoundSearch    = (*Policies)(nil)
-	_ port.ReadDiagnosticPolicy  = (*Policies)(nil)
-	_ stagedWorkspace            = (*Mutable)(nil)
+	_ store.DirectoryInspector    = (*Policies)(nil)
+	_ store.Search                = (*Policies)(nil)
+	_ store.ScratchBoundWorkspace = (*Policies)(nil)
+	_ store.ScratchBoundList      = (*Policies)(nil)
+	_ store.ScratchBoundSearch    = (*Policies)(nil)
+	_ store.ReadDiagnosticPolicy  = (*Policies)(nil)
+	_ stagedWorkspace             = (*Mutable)(nil)
 )
 
 // NewPolicyReaders is the read producers of both file policies, without
@@ -78,7 +79,7 @@ func NewPoliciesWithImage(home string, image port.Root, protected ...port.Root) 
 
 // MutateScratch never falls back to a generic producer that might ignore the
 // original directory identity. File policy remains selected by current owner.
-func (o *Policies) MutateScratch(ctx context.Context, request port.MutationRequest, binding mutation.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+func (o *Policies) MutateScratch(ctx context.Context, request store.MutationRequest, binding mutation.ScratchCleanupBinding) (*store.MutationReceipt, error) {
 	policy := request.Workspace.FilePolicy
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
@@ -87,26 +88,26 @@ func (o *Policies) MutateScratch(ctx context.Context, request port.MutationReque
 	if policy == authority.RootScopedFiles {
 		selected = o.RootMutation
 	}
-	bound, ok := selected.(port.ScratchBoundMutableWorkspace)
+	bound, ok := selected.(store.ScratchBoundMutableWorkspace)
 	if !ok || bound == nil {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
 	return bound.MutateScratch(ctx, request, binding)
 }
 
-func (o *Policies) BindReadDiagnostic(request port.ReadRequest, value []byte) (string, error) {
+func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value []byte) (string, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return "", err
 	}
-	policy, ok := selected.(port.ReadDiagnosticPolicy)
+	policy, ok := selected.(store.ReadDiagnosticPolicy)
 	if !ok {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return policy.BindReadDiagnostic(request, value)
 }
 
-func (o *Policies) reader(policy authority.FilePolicy) (port.Workspace, error) {
+func (o *Policies) reader(policy authority.FilePolicy) (store.Workspace, error) {
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
@@ -120,7 +121,7 @@ func (o *Policies) reader(policy authority.FilePolicy) (port.Workspace, error) {
 	return selected, nil
 }
 
-func (o *Policies) Read(ctx context.Context, request port.ReadRequest) (*port.ReadResponse, error) {
+func (o *Policies) Read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -128,12 +129,12 @@ func (o *Policies) Read(ctx context.Context, request port.ReadRequest) (*port.Re
 	return selected.Read(ctx, request)
 }
 
-func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request port.ReadRequest) error {
+func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return err
 	}
-	policy, ok := selected.(port.ReadDiagnosticPolicy)
+	policy, ok := selected.(store.ReadDiagnosticPolicy)
 	if !ok || policy == nil {
 		return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
@@ -142,43 +143,43 @@ func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request port.Rea
 
 // Diagnostic reads use the same selected policy owner as ordinary reads and
 // never fall back to an adapter that cannot bind the original file handles.
-func (o *Policies) ReadScratch(ctx context.Context, request port.ReadRequest, binding port.ScratchReadBinding) (*port.ReadResponse, error) {
+func (o *Policies) ReadScratch(ctx context.Context, request store.ReadRequest, binding store.ScratchReadBinding) (*store.ReadResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
 	}
-	bound, ok := selected.(port.ScratchBoundWorkspace)
+	bound, ok := selected.(store.ScratchBoundWorkspace)
 	if !ok || bound == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return bound.ReadScratch(ctx, request, binding)
 }
 
-func (o *Policies) ListScratch(ctx context.Context, request port.ListRequest, binding port.ScratchReadBinding) (*port.ListResponse, error) {
+func (o *Policies) ListScratch(ctx context.Context, request store.ListRequest, binding store.ScratchReadBinding) (*store.ListResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
 	}
-	bound, ok := selected.(port.ScratchBoundList)
+	bound, ok := selected.(store.ScratchBoundList)
 	if !ok || bound == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return bound.ListScratch(ctx, request, binding)
 }
 
-func (o *Policies) SearchScratch(ctx context.Context, request port.SearchRequest, binding port.ScratchReadBinding) (*port.SearchResponse, error) {
+func (o *Policies) SearchScratch(ctx context.Context, request store.SearchRequest, binding store.ScratchReadBinding) (*store.SearchResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
 	}
-	bound, ok := selected.(port.ScratchBoundSearch)
+	bound, ok := selected.(store.ScratchBoundSearch)
 	if !ok || bound == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return bound.SearchScratch(ctx, request, binding)
 }
 
-func (o *Policies) List(ctx context.Context, request port.ListRequest) (*port.ListResponse, error) {
+func (o *Policies) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -186,31 +187,31 @@ func (o *Policies) List(ctx context.Context, request port.ListRequest) (*port.Li
 	return selected.List(ctx, request)
 }
 
-func (o *Policies) Inspect(ctx context.Context, request port.ListRequest) (*port.DirectoryBinding, error) {
+func (o *Policies) Inspect(ctx context.Context, request store.ListRequest) (*store.DirectoryBinding, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
 	}
-	inspector, ok := selected.(port.DirectoryInspector)
+	inspector, ok := selected.(store.DirectoryInspector)
 	if !ok {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return inspector.Inspect(ctx, request)
 }
 
-func (o *Policies) Search(ctx context.Context, request port.SearchRequest) (*port.SearchResponse, error) {
+func (o *Policies) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
 	}
-	search, ok := selected.(port.Search)
+	search, ok := selected.(store.Search)
 	if !ok {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	return search.Search(ctx, request)
 }
 
-func (o *Policies) Mutate(ctx context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
+func (o *Policies) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
 	policy := request.Workspace.FilePolicy
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
@@ -227,7 +228,7 @@ func (o *Policies) Mutate(ctx context.Context, request port.MutationRequest) (*p
 
 // CreateStagedScratch selects the same qualified file-policy owner as Mutate.
 // The borrowed staging descriptor remains owned by the original stage lease.
-func (o *Policies) CreateStagedScratch(ctx context.Context, request port.MutationRequest, fd int, root port.Root) (*port.MutationReceipt, error) {
+func (o *Policies) CreateStagedScratch(ctx context.Context, request store.MutationRequest, fd int, root port.Root) (*store.MutationReceipt, error) {
 	policy := request.Workspace.FilePolicy
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
@@ -245,7 +246,7 @@ func (o *Policies) CreateStagedScratch(ctx context.Context, request port.Mutatio
 
 // RemoveEmptyScratch uses the original workspace file-policy owner. The
 // caller still owns journal admission and the whole-run exclusion fence.
-func (o *Policies) RemoveEmptyScratch(ctx context.Context, request port.ScratchCleanupRequest) error {
+func (o *Policies) RemoveEmptyScratch(ctx context.Context, request store.ScratchCleanupRequest) error {
 	policy := request.Workspace.FilePolicy
 	if o == nil || !policy.Valid() {
 		return authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
@@ -254,7 +255,7 @@ func (o *Policies) RemoveEmptyScratch(ctx context.Context, request port.ScratchC
 	if policy == authority.RootScopedFiles {
 		selected = o.RootMutation
 	}
-	cleanup, ok := selected.(port.ScratchCleanupWorkspace)
+	cleanup, ok := selected.(store.ScratchCleanupWorkspace)
 	if !ok || cleanup == nil {
 		return authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
@@ -262,7 +263,7 @@ func (o *Policies) RemoveEmptyScratch(ctx context.Context, request port.ScratchC
 }
 
 // File cleanup stays on the same selected policy producer as file mutation.
-func (o *Policies) RemoveScratchFile(ctx context.Context, request port.ScratchFileCleanupRequest) error {
+func (o *Policies) RemoveScratchFile(ctx context.Context, request store.ScratchFileCleanupRequest) error {
 	policy := request.Workspace.FilePolicy
 	if o == nil || !policy.Valid() {
 		return authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
@@ -271,7 +272,7 @@ func (o *Policies) RemoveScratchFile(ctx context.Context, request port.ScratchFi
 	if policy == authority.RootScopedFiles {
 		selected = o.RootMutation
 	}
-	cleanup, ok := selected.(port.ScratchFileCleanupWorkspace)
+	cleanup, ok := selected.(store.ScratchFileCleanupWorkspace)
 	if !ok || cleanup == nil {
 		return authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}

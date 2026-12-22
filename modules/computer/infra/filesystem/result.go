@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
 func searchExcerpt(line string, startByte, endByte int) (string, bool) {
@@ -25,7 +25,7 @@ func searchExcerpt(line string, startByte, endByte int) (string, bool) {
 	}
 	return string(runes[begin : begin+searchLineRunes]), true
 }
-func searchMatchBytes(match port.SearchMatch) int {
+func searchMatchBytes(match store.SearchMatch) int {
 	value := struct {
 		Line      uint64 `json:"line"`
 		Path      string `json:"path"`

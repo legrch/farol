@@ -8,6 +8,10 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
@@ -24,12 +28,12 @@ const (
 )
 
 type Service struct {
-	gate                 port.ConnectorGate
-	journal              port.ConnectorJournal
-	guard                port.CurrentConnectorGuard
-	launch               port.ConnectorLaunch
-	ceiling              port.ConnectorExecutionCeiling
-	binding              port.TaskBinding
+	gate                 client.ConnectorGate
+	journal              repo.ConnectorJournal
+	guard                capability.CurrentConnectorGuard
+	launch               repo.ConnectorLaunch
+	ceiling              capability.ConnectorExecutionCeiling
+	binding              peer.TaskBinding
 	phase                phase
 	clock                port.Clock
 	verification         *verificationAttempt
@@ -41,7 +45,7 @@ type Service struct {
 // New is for trusted root, never a wire handler. It performs no persistence and
 // starts pending even when the journal already contains this participant. Root
 // must supply freshly minted lifetime correlations and a qualified host guard.
-func New(gate port.ConnectorGate, journal port.ConnectorJournal, guard port.CurrentConnectorGuard, clock port.Clock, launch port.ConnectorLaunch) (*Service, error) {
+func New(gate client.ConnectorGate, journal repo.ConnectorJournal, guard capability.CurrentConnectorGuard, clock port.Clock, launch repo.ConnectorLaunch) (*Service, error) {
 	h := launch.Host
 	i := launch.Admission
 	if gate == nil || journal == nil || guard == nil || clock == nil || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
@@ -57,12 +61,12 @@ func New(gate port.ConnectorGate, journal port.ConnectorJournal, guard port.Curr
 		return nil, err
 	}
 	s := &Service{gate: gate, journal: journal, guard: guard, launch: launch, clock: clock,
-		ceiling: port.ConnectorExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
-		binding: port.TaskBinding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
+		ceiling: capability.ConnectorExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
+		binding: peer.TaskBinding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
 	return s, nil
 }
 
-func cloneLaunch(v port.ConnectorLaunch) port.ConnectorLaunch {
+func cloneLaunch(v repo.ConnectorLaunch) repo.ConnectorLaunch {
 	v.Approval = v.Approval.Clone()
 	v.Admission.Policy = (authority.Grant{Policy: v.Admission.Policy}).Clone().Policy
 	return v
@@ -102,7 +106,7 @@ func publicationUnknown(cause error) error {
 // anything else is a refusal. A publication whose result acknowledges the
 // original write is unknown whatever error comes with it; otherwise the rule of
 // publicationUnknown applies.
-func journalFailure(resume bool, result port.ConnectorPublication, err error) error {
+func journalFailure(resume bool, result repo.ConnectorPublication, err error) error {
 	switch {
 	case resume && err != nil && kernel.Marked(err):
 		return err
@@ -183,7 +187,7 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	if s == nil {
 		return failure()
 	}
-	resumer, resumable := s.journal.(port.ConnectorResumer)
+	resumer, resumable := s.journal.(repo.ConnectorResumer)
 	s.gate.Lock()
 	if s.phase != pending {
 		s.gate.Unlock()
@@ -206,7 +210,7 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	s.phase = publishing
 	input := cloneLaunch(s.launch)
 	s.gate.Unlock()
-	var result port.ConnectorPublication
+	var result repo.ConnectorPublication
 	var err error
 	if resume {
 		result, err = resumer.ResumeConnector(ctx, input)
@@ -245,7 +249,7 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 
 // WithCurrentCommand runs Inspect over the current task correlation. It is a
 // command: a failed guard makes the owner unavailable, and Inspect may publish.
-type WithCurrentCommand struct{ Inspect func(*port.TaskBinding) error }
+type WithCurrentCommand struct{ Inspect func(*peer.TaskBinding) error }
 
 // WithCurrentResult is empty: Inspect receives the value under the gates.
 type WithCurrentResult struct{}
@@ -263,7 +267,7 @@ func (s *Service) WithCurrent(ctx context.Context, q WithCurrentCommand) (*WithC
 	return &WithCurrentResult{}, nil
 }
 
-func (s *Service) withCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (s *Service) withCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	if s == nil || inspect == nil {
 		return failure()
 	}
@@ -295,7 +299,7 @@ func (s *Service) withCurrent(ctx context.Context, inspect func(*port.TaskBindin
 type ReconnectQuery struct{}
 
 // ReconnectResult is an independent copy of the owner's task correlation.
-type ReconnectResult struct{ Binding port.TaskBinding }
+type ReconnectResult struct{ Binding peer.TaskBinding }
 
 // Reconnect observes exact admission on this retained owner, never re-admission.
 // It accepts no reconstructed IDs and returns an independent correlation value.
@@ -303,7 +307,7 @@ type ReconnectResult struct{ Binding port.TaskBinding }
 // one. Each operation still admits a fixed lease through current access/owner gates.
 func (s *Service) Reconnect(ctx context.Context, _ ReconnectQuery) (*ReconnectResult, error) {
 	var result *ReconnectResult
-	err := s.withCurrent(ctx, func(b *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *peer.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}
@@ -321,21 +325,21 @@ type ExecutionCeilingQuery struct{}
 
 // ExecutionCeilingResult is a deep copy of the seal.
 type ExecutionCeilingResult struct {
-	Ceiling port.ConnectorExecutionCeiling
+	Ceiling capability.ConnectorExecutionCeiling
 }
 
 // ExecutionCeiling exports a deep copy only after known original publication
 // while this owner is current. Root alone maps it to execution's DTO, constructs
 // the issuer once, and retains it through reconnect. Copies cannot mutate the
 // stored seal or activate this owner; execution must keep using this exact owner,
-// through Borrow, as CurrentExecutionAdmission for every operation and final disclosure.
+// through Borrow, as CurrentTaskAdmission for every operation and final disclosure.
 func (s *Service) ExecutionCeiling(ctx context.Context, _ ExecutionCeilingQuery) (*ExecutionCeilingResult, error) {
 	var result *ExecutionCeilingResult
-	err := s.withCurrent(ctx, func(b *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *peer.TaskBinding) error {
 		if b == nil {
 			return failure()
 		}
-		result = &ExecutionCeilingResult{Ceiling: port.ConnectorExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}}
+		result = &ExecutionCeilingResult{Ceiling: capability.ConnectorExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}}
 		return nil
 	})
 	if err != nil {
@@ -358,7 +362,7 @@ func (s *Service) WithdrawOriginalStop(ctx context.Context, cmd WithdrawOriginal
 	if s == nil || cmd.ParentID == "" {
 		return nil, failure()
 	}
-	writer, ok := s.journal.(port.OriginalStopWithdrawer)
+	writer, ok := s.journal.(repo.OriginalStopWithdrawer)
 	if !ok {
 		return nil, failure()
 	}

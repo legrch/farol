@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"golang.org/x/sys/unix"
 )
 
@@ -12,7 +12,7 @@ import (
 // A displaced entry that is not the checked preimage is retained there and
 // the operation remains unknown. This is not an atomic hash-and-delete against
 // external writers with access to the staged inode or directory.
-func (m *Mutable) removeExact(ctx context.Context, request port.MutationRequest, walk *mutationWalk, parent int, leaf string, previous fileVersion, expected *string) (err error) {
+func (m *Mutable) removeExact(ctx context.Context, request store.MutationRequest, walk *mutationWalk, parent int, leaf string, previous fileVersion, expected *string) (err error) {
 	if err = checkMutation(ctx, request, walk); err != nil {
 		return err
 	}

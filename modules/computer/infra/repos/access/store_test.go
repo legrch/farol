@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -511,11 +512,11 @@ func TestRestoreRejectsClosedSchemaCorruptionAndPreservesLosslessCounters(t *tes
 }
 
 type observedWorkspace struct {
-	port.Workspace
+	store.Workspace
 	after func()
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	v, err := w.Workspace.Read(ctx, r)
 	if err == nil && w.after != nil {
 		w.after()

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
@@ -56,13 +56,13 @@ func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
 	if held.Renewable() {
 		t.Fatal("renewable without the renewal publication")
 	}
-	if err := held.WithOwnerApproval(ctx, func(port.ApprovalStatus, *authority.Approval) error { t.Fatal("inspected"); return nil }); err != unavailable {
+	if err := held.WithOwnerApproval(ctx, func(repo.ApprovalStatus, *authority.Approval) error { t.Fatal("inspected"); return nil }); err != unavailable {
 		t.Fatal(err)
 	}
 	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != unavailable {
 		t.Fatal(err)
 	}
-	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (port.ApprovalStatus{}) || err != unavailable {
+	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (repo.ApprovalStatus{}) || err != unavailable {
 		t.Fatal(got, err)
 	}
 	failure := errors.New("store failure")
@@ -71,12 +71,12 @@ func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
 	if !held.Renewable() {
 		t.Fatal("renewal publication unseen")
 	}
-	if got, err := held.Status(ctx); got != (port.ApprovalStatus{Revision: 7, Generation: 3, ApprovalPresent: true}) || err != failure {
+	if got, err := held.Status(ctx); got != (repo.ApprovalStatus{Revision: 7, Generation: 3, ApprovalPresent: true}) || err != failure {
 		t.Fatal(got, err)
 	}
 	refused := errors.New("refused by inspect")
-	if err := held.WithOwnerApproval(ctx, func(status port.ApprovalStatus, a *authority.Approval) error {
-		if status != (port.ApprovalStatus{Revision: 8, Generation: 4, ApprovalPresent: true}) || a.OwnerID != "owner" {
+	if err := held.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, a *authority.Approval) error {
+		if status != (repo.ApprovalStatus{Revision: 8, Generation: 4, ApprovalPresent: true}) || a.OwnerID != "owner" {
 			t.Fatal(status, a)
 		}
 		return refused
@@ -86,7 +86,7 @@ func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
 	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != failure {
 		t.Fatal(err)
 	}
-	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (port.ApprovalStatus{Revision: 9, Generation: 5}) || err != failure {
+	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (repo.ApprovalStatus{Revision: 9, Generation: 5}) || err != failure {
 		t.Fatal(got, err)
 	}
 	if got, err := held.Admit(ctx, 7, authority.Admission{AuthorityID: "authority"}, authority.ParticipantAdmission{ParticipantID: "participant"}); got == nil || got.ParticipantID != "participant" || err != failure {

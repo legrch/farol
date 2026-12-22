@@ -6,7 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -47,14 +49,14 @@ func TestStepsSelectionAndRouteFollowTheSlot(t *testing.T) {
 
 type checkerFake struct{ workspace Workspace }
 
-func (c checkerFake) Bound(port.SelfTestCheckKind) bool { return true }
-func (c checkerFake) Check(ctx context.Context, _ port.SelfTestCheckInput) (*port.SelfTestCheck, error) {
+func (c checkerFake) Bound(client.SelfTestCheckKind) bool { return true }
+func (c checkerFake) Check(ctx context.Context, _ client.SelfTestCheckInput) (*client.SelfTestCheck, error) {
 	for _, catalogue := range []bool{false, true} {
-		if _, err := c.workspace.Select(ctx, nil, port.TaskBinding{}, authority.Read, catalogue); err != nil {
+		if _, err := c.workspace.Select(ctx, nil, peer.TaskBinding{}, authority.Read, catalogue); err != nil {
 			return nil, err
 		}
 	}
-	return &port.SelfTestCheck{}, nil
+	return &client.SelfTestCheck{}, nil
 }
 
 // Every effect's error is classified through the bridge, and a check selects
@@ -69,11 +71,11 @@ func TestStepsClassifyAndSelectThroughTheSlot(t *testing.T) {
 		Confirm: func(context.Context, domain.Execution) error { return cause },
 		Route: func() Route {
 			return Route{
-				Contract: func(context.Context, port.Workspace, port.TaskBinding, authority.Capability) (*workspacect.Contract, error) {
+				Contract: func(context.Context, store.Workspace, peer.TaskBinding, authority.Capability) (*workspacect.Contract, error) {
 					selected = append(selected, "contract")
 					return nil, nil
 				},
-				Catalogue: func(context.Context, port.Workspace, port.TaskBinding) (*workspacect.Contract, error) {
+				Catalogue: func(context.Context, store.Workspace, peer.TaskBinding) (*workspacect.Contract, error) {
 					selected = append(selected, "catalogue")
 					return nil, nil
 				}}
@@ -89,10 +91,10 @@ func TestStepsClassifyAndSelectThroughTheSlot(t *testing.T) {
 	if len(errs) != 2 || errs[0] != cause || !unavailableFailure(errs[1]) {
 		t.Fatal(errs)
 	}
-	if !steps.Bound(port.SelfTestRead) {
+	if !steps.Bound(client.SelfTestRead) {
 		t.Fatal("bound")
 	}
-	if _, err := steps.Check(context.Background(), port.SelfTestCheckInput{}); err != nil || !slices.Equal(selected, []string{"contract", "catalogue"}) {
+	if _, err := steps.Check(context.Background(), client.SelfTestCheckInput{}); err != nil || !slices.Equal(selected, []string{"contract", "catalogue"}) {
 		t.Fatal(err, selected)
 	}
 }

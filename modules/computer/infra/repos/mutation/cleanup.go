@@ -9,13 +9,13 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-type ScratchCleanupAdmission = port.ScratchCleanupAdmission
+type ScratchCleanupAdmission = repo.ScratchCleanupAdmission
 
-var _ port.ScratchCleanupRepository = (*Repository)(nil)
+var _ repo.ScratchCleanupRepository = (*Repository)(nil)
 
 // cleanupParent is called under the same exclusive writer lock as cleanup IO.
 // Neither the supplied binding nor the presence of a name proves ownership.
@@ -88,7 +88,7 @@ func (r *Repository) AdmitScratchCleanup(ctx context.Context, state *domain.Scra
 		if err = r.cleanupParent(binding); err != nil {
 			return out, err
 		}
-		return ScratchCleanupAdmission{Status: port.MutationExisting, Record: existing}, nil
+		return ScratchCleanupAdmission{Status: repo.MutationExisting, Record: existing}, nil
 	}
 	if err = r.ready(ctx); err != nil {
 		return out, err
@@ -97,7 +97,7 @@ func (r *Repository) AdmitScratchCleanup(ctx context.Context, state *domain.Scra
 	if errors.Is(err, errExists) {
 		existing, _, err = r.loadScratchCleanup(key, binding)
 		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil && r.cleanupParent(binding) == nil {
-			return ScratchCleanupAdmission{Status: port.MutationExisting, Record: existing}, nil
+			return ScratchCleanupAdmission{Status: repo.MutationExisting, Record: existing}, nil
 		}
 		r.fenced = true
 		return out, unknown()
@@ -111,7 +111,7 @@ func (r *Repository) AdmitScratchCleanup(ctx context.Context, state *domain.Scra
 		r.fenced = true
 		return out, unknown()
 	}
-	return ScratchCleanupAdmission{Status: port.MutationAdmitted, Record: observed}, nil
+	return ScratchCleanupAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
 }
 
 // LoadScratchCleanup is observation only; it never dispatches or repairs work.

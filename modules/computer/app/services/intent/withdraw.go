@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // WithdrawCommand discards a preview that was never promoted.
 type WithdrawCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 }
 
 // WithdrawResult reports the known withdrawal.

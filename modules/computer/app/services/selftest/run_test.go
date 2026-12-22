@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 func TestBeginRunAdmitsOneRunAtATime(t *testing.T) {
@@ -114,7 +114,7 @@ func TestAdmittedRunKeepsItsFence(t *testing.T) {
 			t.Fatal("ended run that admitted its scratch released its fence")
 		default:
 		}
-		h.l.With(func(held port.LedgerHeld[*Attempt]) {
+		h.l.With(func(held repo.LedgerHeld[*Attempt]) {
 			if ownerOf(held, original) != run.Owner() {
 				t.Fatal("record does not keep the run")
 			}
@@ -144,7 +144,7 @@ func TestCallEndsWithTheRunAndLeavesItIdle(t *testing.T) {
 		default:
 			t.Fatal("ended run that admitted nothing kept its fence")
 		}
-		h.l.With(func(held port.LedgerHeld[*Attempt]) {
+		h.l.With(func(held repo.LedgerHeld[*Attempt]) {
 			if !held.Entry(original).Missing {
 				t.Fatal("call admitted a record")
 			}

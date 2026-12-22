@@ -5,8 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	leaseport "github.com/legrch/farol/modules/computer/app/port/lease"
-	observationport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	lease "github.com/legrch/farol/modules/computer/domain/lease"
@@ -41,14 +40,14 @@ type heldNative struct {
 	closed bool
 }
 
-func (n *candidateNative) Acquire(context.Context) (leaseport.Anchor, error) {
+func (n *candidateNative) Acquire(context.Context) (client.LeaseAnchor, error) {
 	n.acquired++
 	if n.refuseAcquire {
 		return nil, errors.New("acquisition outcome unknown")
 	}
 	return &anchorNative{n: n}, nil
 }
-func (n *candidateNative) Hold(context.Context, string) (observationport.HeldObservation, error) {
+func (n *candidateNative) Hold(context.Context, string) (client.HeldObservation, error) {
 	if n.refuseHold {
 		return nil, errors.New("held descriptor refused")
 	}

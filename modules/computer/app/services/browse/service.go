@@ -10,18 +10,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 type Service struct {
-	current port.CurrentOwnerApproval
-	native  port.Workspace
+	current capability.CurrentOwnerApproval
+	native  store.Workspace
 	clock   port.Clock
 }
 
 // Composition supplies concrete nonnil dependencies. CurrentOwnerApproval owns
 // synchronization; its callback is synchronous and cannot escape to another goroutine.
-func New(current port.CurrentOwnerApproval, native port.Workspace, clock port.Clock) *Service {
+func New(current capability.CurrentOwnerApproval, native store.Workspace, clock port.Clock) *Service {
 	return &Service{current: current, native: native, clock: clock}
 }
 

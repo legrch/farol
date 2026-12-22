@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -19,11 +22,11 @@ import (
 // production task engine. These fixture IDs do not prove owner/provider admission.
 type taskOwner struct {
 	mutex   sync.Mutex
-	binding *port.TaskBinding
+	binding *peer.TaskBinding
 	err     error
 }
 
-func (o *taskOwner) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (o *taskOwner) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	if o.err != nil {
@@ -35,7 +38,7 @@ func (o *taskOwner) WithCurrent(ctx context.Context, inspect func(*port.TaskBind
 	copy := *o.binding
 	return inspect(&copy)
 }
-func (o *taskOwner) update(change func(*port.TaskBinding)) {
+func (o *taskOwner) update(change func(*peer.TaskBinding)) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	change(o.binding)
@@ -71,7 +74,7 @@ func newFixture(t *testing.T) fixture {
 	r := access.New()
 	r.PutParticipant(*p)
 	r.PutApproval(a)
-	tasks := &taskOwner{binding: &port.TaskBinding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}
+	tasks := &taskOwner{binding: &peer.TaskBinding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}
 	ceiling := executionsvc.Ceiling{Participant: *p, Approval: a}
 	s, err := executionsvc.New(r, tasks, c, ceiling)
 	if err != nil {
@@ -103,7 +106,7 @@ func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 	f.clock.advance(2 * time.Second)
 	for i := 0; i < 3; i++ {
 		if i == 1 {
-			f.tasks.update(func(b *port.TaskBinding) { b.TurnID = "turn-2" })
+			f.tasks.update(func(b *peer.TaskBinding) { b.TurnID = "turn-2" })
 		}
 		if i == 2 {
 			var err error
@@ -196,9 +199,9 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 	}{
 		{"task revoke", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.binding = nil }},
 		{"task unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(f fixture) { f.tasks.err = errors.New("private") }},
-		{"turn changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *port.TaskBinding) { b.TurnID = "other" }) }},
-		{"identity changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *port.TaskBinding) { b.TaskEpoch++ }) }},
-		{"binding participant", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *port.TaskBinding) { b.ParticipantID = "other" }) }},
+		{"turn changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *peer.TaskBinding) { b.TurnID = "other" }) }},
+		{"identity changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *peer.TaskBinding) { b.TaskEpoch++ }) }},
+		{"binding participant", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *peer.TaskBinding) { b.ParticipantID = "other" }) }},
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
 		{"approval revoke", "COMPUTER_APPROVAL_NOT_FOUND", func(f fixture) { f.access.RevokeApproval("computer") }},
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Generation++; f.access.PutApproval(a) }},
@@ -329,15 +332,15 @@ type native struct {
 	reads int
 }
 
-func (n *native) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	n.reads++
 	if n.hook != nil {
 		n.hook()
 	}
-	return &port.ReadResponse{Text: "fixture", Bytes: 7}, nil
+	return &store.ReadResponse{Text: "fixture", Bytes: 7}, nil
 }
-func (n *native) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
-	return &port.ListResponse{Entries: []string{"README.md"}}, nil
+func (n *native) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+	return &store.ListResponse{Entries: []string{"README.md"}}, nil
 }
 func request(f fixture) workspacesvc.ReadQuery {
 	g := f.ceiling.Participant.Grant
@@ -350,7 +353,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 	}{
 		{"outer expiry", "", func(f fixture) { f.clock.advance(2 * time.Second) }},
 		{"lease deadline", "AUTHORITY_EXPIRED", func(f fixture) { f.clock.advance(15 * time.Second) }},
-		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *port.TaskBinding) { b.TurnID = "new" }) }},
+		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *peer.TaskBinding) { b.TurnID = "new" }) }},
 		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Generation++; f.access.PutApproval(a) }},
 	} {
@@ -414,9 +417,9 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	refused(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 
-type taskFunc func(context.Context, func(*port.TaskBinding) error) error
+type taskFunc func(context.Context, func(*peer.TaskBinding) error) error
 
-func (f taskFunc) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (f taskFunc) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	return f(ctx, inspect)
 }
 
@@ -428,47 +431,47 @@ func (f accessFunc) WithSnapshot(ctx context.Context, id string, inspect func(po
 func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 	for _, test := range []struct {
 		name  string
-		tasks func(fixture) port.CurrentTaskAdmission
-		repo  func(fixture) port.AccessRepository
+		tasks func(fixture) peer.CurrentTaskAdmission
+		repo  func(fixture) repoport.AccessRepository
 		code  string
 	}{
-		{"task silent", func(f fixture) port.CurrentTaskAdmission {
-			return taskFunc(func(context.Context, func(*port.TaskBinding) error) error { return nil })
+		{"task silent", func(f fixture) peer.CurrentTaskAdmission {
+			return taskFunc(func(context.Context, func(*peer.TaskBinding) error) error { return nil })
 		}, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"task double", func(f fixture) port.CurrentTaskAdmission {
-			return taskFunc(func(ctx context.Context, cb func(*port.TaskBinding) error) error {
+		{"task double", func(f fixture) peer.CurrentTaskAdmission {
+			return taskFunc(func(ctx context.Context, cb func(*peer.TaskBinding) error) error {
 				_ = cb(f.tasks.binding)
 				_ = cb(f.tasks.binding)
 				return nil
 			})
 		}, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"task missing swallowed", func(f fixture) port.CurrentTaskAdmission {
-			return taskFunc(func(ctx context.Context, cb func(*port.TaskBinding) error) error { _ = cb(nil); return nil })
+		{"task missing swallowed", func(f fixture) peer.CurrentTaskAdmission {
+			return taskFunc(func(ctx context.Context, cb func(*peer.TaskBinding) error) error { _ = cb(nil); return nil })
 		}, nil, "AUTHORITY_TASK_MISMATCH"},
-		{"access silent", nil, func(f fixture) port.AccessRepository {
+		{"access silent", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return nil })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access double", nil, func(f fixture) port.AccessRepository {
+		{"access double", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				return nil
 			})
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access missing swallowed", nil, func(f fixture) port.AccessRepository {
+		{"access missing swallowed", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
 				_ = cb(port.AccessSnapshot{})
 				return nil
 			})
 		}, "COMPUTER_PARTICIPANT_NOT_FOUND"},
-		{"access unavailable", nil, func(f fixture) port.AccessRepository {
+		{"access unavailable", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return errors.New("private") })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
-			var tasks port.CurrentTaskAdmission = f.tasks
-			var repo port.AccessRepository = f.access
+			var tasks peer.CurrentTaskAdmission = f.tasks
+			var repo repoport.AccessRepository = f.access
 			if test.tasks != nil {
 				tasks = test.tasks(f)
 			}
@@ -499,7 +502,7 @@ func TestDisclosureCallbackSerializesBothCurrentOwners(t *testing.T) {
 	taskStarted, taskDone, accessStarted, accessDone := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
 		close(taskStarted)
-		f.tasks.update(func(b *port.TaskBinding) { b.TurnID = "new" })
+		f.tasks.update(func(b *peer.TaskBinding) { b.TurnID = "new" })
 		close(taskDone)
 	}()
 	go func() { close(accessStarted); f.access.RevokeParticipant("main"); close(accessDone) }()
@@ -546,7 +549,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 			return cb(v)
 		})
 	})
-	tasks := taskFunc(func(ctx context.Context, cb func(*port.TaskBinding) error) error {
+	tasks := taskFunc(func(ctx context.Context, cb func(*peer.TaskBinding) error) error {
 		if !accessCallback {
 			t.Fatal("task callback acquired before access snapshot")
 		}
@@ -633,7 +636,7 @@ func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	}{
 		{"participant", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
 		{"approval", "COMPUTER_APPROVAL_NOT_FOUND", func(f fixture) { f.access.RevokeApproval("computer") }},
-		{"turn", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *port.TaskBinding) { b.TurnID = "other" }) }},
+		{"turn", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *peer.TaskBinding) { b.TurnID = "other" }) }},
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Generation++; f.access.PutApproval(a) }},
 		{"expiry", "AUTHORITY_EXPIRED", func(f fixture) {
 			a := f.ceiling.Approval.Clone()

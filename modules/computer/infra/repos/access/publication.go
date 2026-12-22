@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
@@ -12,7 +13,7 @@ import (
 // renewal publication and the transition snapshot are optional to it: the
 // concrete Store has all three, and Publication refuses the one a Store lacks.
 type Held interface {
-	port.AccessRepository
+	repo.AccessRepository
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, uint64, authority.Approval) error
 	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
@@ -36,9 +37,9 @@ var (
 	_ OwnerApprovals        = (*Store)(nil)
 	_ renewals              = (*Store)(nil)
 	_ transitions           = (*Store)(nil)
-	_ port.PublicationStore = Publication{}
-	_ port.IntentStore      = Publication{}
-	_ port.RelayStore       = Publication{}
+	_ repo.PublicationStore = Publication{}
+	_ repo.IntentStore      = Publication{}
+	_ repo.RelayStore       = Publication{}
 )
 
 // Publication is the held access Store as the publication service uses it.
@@ -54,8 +55,8 @@ func NewPublication(held func() Held, unavailable func() error) Publication {
 	return Publication{held: held, unavailable: unavailable}
 }
 
-func approvalStatus(status Status) port.ApprovalStatus {
-	return port.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
+func approvalStatus(status Status) repo.ApprovalStatus {
+	return repo.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
 }
 
 // WithSnapshot reads one participant's access snapshot.
@@ -69,7 +70,7 @@ func (p Publication) Admit(ctx context.Context, revision uint64, admission autho
 }
 
 // Status is the protected approval state.
-func (p Publication) Status(ctx context.Context) (port.ApprovalStatus, error) {
+func (p Publication) Status(ctx context.Context) (repo.ApprovalStatus, error) {
 	status, err := p.held().Status(ctx)
 	return approvalStatus(status), err
 }
@@ -80,7 +81,7 @@ func (p Publication) UpdateApproval(ctx context.Context, revision uint64, a auth
 }
 
 // WithOwnerApproval inspects the owner approval under the Store gate.
-func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
+func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
 	store, ok := p.held().(OwnerApprovals)
 	if !ok {
 		return p.unavailable()
@@ -107,10 +108,10 @@ func (p Publication) UpdateApprovalWithPublication(ctx context.Context, revision
 // TransitionEffectSnapshot is the exact-original-intent read of a continuity
 // withdrawal. Ordinary Deactivate is unusable with a pending WAL: its
 // Store.Status refuses.
-func (p Publication) TransitionEffectSnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (port.ApprovalStatus, error) {
+func (p Publication) TransitionEffectSnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (repo.ApprovalStatus, error) {
 	store, ok := p.held().(transitions)
 	if !ok {
-		return port.ApprovalStatus{}, p.unavailable()
+		return repo.ApprovalStatus{}, p.unavailable()
 	}
 	status, err := store.TransitionEffectSnapshot(ctx, original, phase, planned)
 	return approvalStatus(status), err

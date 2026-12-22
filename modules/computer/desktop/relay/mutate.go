@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -57,19 +57,19 @@ func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatC
 	var sealed *wire.ChatComputerOutput
 	_, err := a.owner.Mutate(ctx, relaysvc.MutateCommand{
 		OperationID: operation, Handle: input.HandleId, CallID: input.CallId, WorkspaceID: input.WorkspaceId, Mutation: NewMutation(action),
-		Verify: func(attempted port.RelayOperation, outcome port.RelayOutcome) error {
+		Verify: func(attempted capability.RelayOperation, outcome capability.RelayOutcome) error {
 			var err error
 			mapped, err = mutationResult(attempted, outcome)
 			return err
 		},
-		Seal: func(id string) (port.RelayReceipt, error) {
+		Seal: func(id string) (capability.RelayReceipt, error) {
 			raw, err := json.Marshal(mapped)
 			if err != nil {
-				return port.RelayReceipt{}, err
+				return capability.RelayReceipt{}, err
 			}
 			out := issue(id, input, raw)
 			if desktop.ValidateValue("ChatComputerReceipt", out.Receipt) != nil {
-				return port.RelayReceipt{}, errors.New("chat_computer_receipt_invalid")
+				return capability.RelayReceipt{}, errors.New("chat_computer_receipt_invalid")
 			}
 			sealed = out
 			return receipt(out.Receipt), nil

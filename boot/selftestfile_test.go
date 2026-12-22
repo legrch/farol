@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -34,7 +34,7 @@ type selfTestFileNative struct {
 	binding state.ScratchCleanupBinding
 }
 
-func (n *selfTestFileNative) MutateScratch(ctx context.Context, request port.MutationRequest, binding state.ScratchCleanupBinding) (*port.MutationReceipt, error) {
+func (n *selfTestFileNative) MutateScratch(ctx context.Context, request computerstore.MutationRequest, binding state.ScratchCleanupBinding) (*computerstore.MutationReceipt, error) {
 	n.bound++
 	n.binding = binding
 	if n.bound == 2 && (request.ScratchExpectedFile == nil || request.ScratchExpectedFile.Inode != "20") {

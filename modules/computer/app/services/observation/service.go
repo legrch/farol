@@ -4,13 +4,13 @@ package observation
 
 import (
 	"context"
-	identityport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
 
-type Service struct{ probe identityport.Probe }
+type Service struct{ probe client.ObservationProbe }
 
-func New(probe identityport.Probe) *Service { return &Service{probe: probe} }
+func New(probe client.ObservationProbe) *Service { return &Service{probe: probe} }
 
 // AssessQuery is the saved binding and settlement one assessment reads.
 type AssessQuery struct {

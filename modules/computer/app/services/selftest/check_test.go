@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 )
 
 // processDouble is a check process whose reads return running reads first,
@@ -253,7 +253,7 @@ func TestShellFailureNamesItsCode(t *testing.T) {
 
 func TestShellInputIsOneReadOnlyCommandPerKind(t *testing.T) {
 	for kind, command := range map[ShellKind]string{ShellQuick: "printf 'farol self-test\\n'", ShellCancel: "/bin/sleep 30", ShellGitVersion: "git --version"} {
-		if in := ShellInput(kind, "work"); in != (port.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}) {
+		if in := ShellInput(kind, "work"); in != (client.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}) {
 			t.Fatal(kind, in)
 		}
 	}

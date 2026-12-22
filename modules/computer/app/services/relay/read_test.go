@@ -6,17 +6,18 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 func readCommand(w *world, call string) ReadCommand {
-	return ReadCommand{OperationID: "operation", Handle: "handle", CallID: call, WorkspaceID: "work", RelativePath: "note.md", Seal: func(content port.RelayContent, id string) (port.RelayReceipt, error) {
+	return ReadCommand{OperationID: "operation", Handle: "handle", CallID: call, WorkspaceID: "work", RelativePath: "note.md", Seal: func(content capability.RelayContent, id string) (capability.RelayReceipt, error) {
 		w.step("seal")
 		if content.Text == "" || id != "id" {
 			w.t.Error("sealed another result", content, id)
 		}
-		return port.RelayReceipt{ReceiptID: id, HandleID: "handle", CallID: call}, w.sealErr
+		return capability.RelayReceipt{ReceiptID: id, HandleID: "handle", CallID: call}, w.sealErr
 	}}
 }
 
@@ -63,7 +64,7 @@ func TestReadFailureLeavesNoReceiptAndClosesTheChain(t *testing.T) {
 				t.Fatal("read")
 			}
 			entry := s.calls[key{"handle", "call"}]
-			if entry == nil || entry.call != nil || entry.receipt != (port.RelayReceipt{}) || s.turns["one"].route != nil {
+			if entry == nil || entry.call != nil || entry.receipt != (capability.RelayReceipt{}) || s.turns["one"].route != nil {
 				t.Fatal("record", entry)
 			}
 			w.trace = nil
@@ -75,17 +76,17 @@ func TestReadFailureLeavesNoReceiptAndClosesTheChain(t *testing.T) {
 }
 
 func TestReadRefusesAResultOfAnotherCall(t *testing.T) {
-	for name, change := range map[string]func(*port.RelayContent){
-		"owner": func(c *port.RelayContent) { c.OwnerID = "x" }, "session": func(c *port.RelayContent) { c.SessionID = "x" },
-		"task": func(c *port.RelayContent) { c.TaskID = "x" }, "epoch": func(c *port.RelayContent) { c.TaskEpoch++ },
-		"participant": func(c *port.RelayContent) { c.ParticipantID = "x" }, "turn": func(c *port.RelayContent) { c.TurnID = "x" },
-		"generation": func(c *port.RelayContent) { c.Generation++ }, "call": func(c *port.RelayContent) { c.CallID = "x" },
-		"workspace": func(c *port.RelayContent) { c.WorkspaceID = "x" }, "path": func(c *port.RelayContent) { c.RelativePath = "x" },
-		"page": func(c *port.RelayContent) { c.Paged = true },
+	for name, change := range map[string]func(*capability.RelayContent){
+		"owner": func(c *capability.RelayContent) { c.OwnerID = "x" }, "session": func(c *capability.RelayContent) { c.SessionID = "x" },
+		"task": func(c *capability.RelayContent) { c.TaskID = "x" }, "epoch": func(c *capability.RelayContent) { c.TaskEpoch++ },
+		"participant": func(c *capability.RelayContent) { c.ParticipantID = "x" }, "turn": func(c *capability.RelayContent) { c.TurnID = "x" },
+		"generation": func(c *capability.RelayContent) { c.Generation++ }, "call": func(c *capability.RelayContent) { c.CallID = "x" },
+		"workspace": func(c *capability.RelayContent) { c.WorkspaceID = "x" }, "path": func(c *capability.RelayContent) { c.RelativePath = "x" },
+		"page": func(c *capability.RelayContent) { c.Paged = true },
 	} {
 		w := newWorld(t)
 		b := w.binding
-		w.content = &port.RelayContent{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: "call", WorkspaceID: "work", RelativePath: "note.md", Text: "text"}
+		w.content = &capability.RelayContent{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.TurnGeneration, CallID: "call", WorkspaceID: "work", RelativePath: "note.md", Text: "text"}
 		change(w.content)
 		if _, err := w.service().Read(context.Background(), readCommand(w, "call")); err == nil || err.Error() != "chat_computer_result_crossed" || slices.Contains(w.trace, "seal") {
 			t.Fatal(name, err)
@@ -110,7 +111,7 @@ func TestReadRefusesAResultOfAnotherCall(t *testing.T) {
 func TestConsultRefusesAnUnusableIdentityBeforeChat(t *testing.T) {
 	for i := range 3 {
 		w := newWorld(t)
-		request := port.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
+		request := capability.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
 		switch i {
 		case 0:
 			request.OperationID = ""
@@ -126,25 +127,25 @@ func TestConsultRefusesAnUnusableIdentityBeforeChat(t *testing.T) {
 	}
 }
 
-func cancellingRoutes(routes port.RelayRoutes, cancel context.CancelFunc) port.RelayRoutes {
-	return func(current port.CurrentTaskAdmission, p authority.Participant, a authority.Approval) (port.RelayRoute, error) {
+func cancellingRoutes(routes capability.RelayRoutes, cancel context.CancelFunc) capability.RelayRoutes {
+	return func(current peer.CurrentTaskAdmission, p authority.Participant, a authority.Approval) (capability.RelayRoute, error) {
 		selected, err := routes(current, p, a)
 		return cancellingRoute{selected, cancel}, err
 	}
 }
 
 type cancellingRoute struct {
-	port.RelayRoute
+	capability.RelayRoute
 	cancel context.CancelFunc
 }
 
-func (r cancellingRoute) Read(ctx context.Context, in port.RelayInvocation, path string) (*port.RelayContent, error) {
+func (r cancellingRoute) Read(ctx context.Context, in capability.RelayInvocation, path string) (*capability.RelayContent, error) {
 	out, err := r.RelayRoute.Read(ctx, in, path)
 	r.cancel()
 	return out, err
 }
 
-func (r cancellingRoute) Select(ctx context.Context, in port.RelayInvocation, m port.RelayMutation, owners port.RelayMutations) (port.RelayOperation, error) {
+func (r cancellingRoute) Select(ctx context.Context, in capability.RelayInvocation, m capability.RelayMutation, owners capability.RelayMutations) (capability.RelayOperation, error) {
 	r.cancel()
 	return r.RelayRoute.Select(ctx, in, m, owners)
 }

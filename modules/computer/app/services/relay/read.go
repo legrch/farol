@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // ReadCommand asks for one file read of one relay call. Seal encodes the result
@@ -12,7 +13,7 @@ import (
 type ReadCommand struct {
 	OperationID, Handle               string
 	CallID, WorkspaceID, RelativePath string
-	Seal                              func(port.RelayContent, string) (port.RelayReceipt, error)
+	Seal                              func(capability.RelayContent, string) (capability.RelayReceipt, error)
 }
 
 // ReadResult reports that the receipt Seal issued is now returnable.
@@ -33,7 +34,7 @@ func (s *Service) Read(ctx context.Context, cmd ReadCommand) (*ReadResult, error
 		return nil, err
 	}
 	binding := correlation.Binding()
-	content, call, route, err := s.consult(ctx, selected, correlation, port.RelayInvocation{OperationID: cmd.OperationID, Binding: binding, CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.RelativePath, route)
+	content, call, route, err := s.consult(ctx, selected, correlation, capability.RelayInvocation{OperationID: cmd.OperationID, Binding: binding, CallID: cmd.CallID, WorkspaceID: cmd.WorkspaceID}, cmd.RelativePath, route)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +61,7 @@ func (s *Service) Read(ctx context.Context, cmd ReadCommand) (*ReadResult, error
 // before membership or workspace access. Only the returned call may later
 // acknowledge the exact host return; a known read is not that acknowledgement.
 // A nil route attaches the turn; a later call keeps the original one.
-func (s *Service) consult(ctx context.Context, selected port.RelayTurn, correlation port.RelayCorrelation, request port.RelayInvocation, relativePath string, route port.RelayRoute) (*port.RelayContent, port.RelayCall, port.RelayRoute, error) {
+func (s *Service) consult(ctx context.Context, selected peer.RelayTurn, correlation peer.RelayCorrelation, request capability.RelayInvocation, relativePath string, route capability.RelayRoute) (*capability.RelayContent, peer.RelayCall, capability.RelayRoute, error) {
 	if ctx == nil || ctx.Err() != nil || selected == nil || !s.deps.ValidID(request.OperationID) || !s.deps.ValidID(request.CallID) || !s.deps.ValidID(request.WorkspaceID) {
 		return nil, nil, nil, s.deps.Unavailable()
 	}

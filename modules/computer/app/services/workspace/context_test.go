@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -13,7 +14,7 @@ import (
 func contextFixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock, ContextQuery) {
 	t.Helper()
 	s, p, a, n, c, r := fixture(t)
-	n.list.Binding = &port.DirectoryBinding{RelativePath: ".", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}
+	n.list.Binding = &store.DirectoryBinding{RelativePath: ".", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}
 	return s, p, a, n, c, ContextQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID,
 		Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: "."}
 }

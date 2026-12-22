@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -17,13 +17,13 @@ type attempt struct{ id string }
 type carrier struct {
 	*record
 	a     *attempt
-	owner *port.RunToken
+	owner *repo.RunToken
 }
 
-var _ port.Ledger[*attempt] = (*View[*carrier, *attempt])(nil)
+var _ repo.Ledger[*attempt] = (*View[*carrier, *attempt])(nil)
 
 // testRun is the self-test run admissions in these tests keep.
-var testRun = new(port.RunToken)
+var testRun = new(repo.RunToken)
 
 // viewHarness is one ledger of carriers over the harness's gates and claim
 // set, and a view whose every port checks which gate it runs under.
@@ -51,8 +51,8 @@ func newViewHarness(t *testing.T) *viewHarness {
 	}
 	h.view, err = NewView(h.ledger, Access[*carrier, *attempt]{
 		Attempt: func(c *carrier) *attempt { held("Attempt"); return c.a },
-		Owner:   func(c *carrier) *port.RunToken { held("Owner"); return c.owner },
-		New: func(a *attempt, owner *port.RunToken) *carrier {
+		Owner:   func(c *carrier) *repo.RunToken { held("Owner"); return c.owner },
+		New: func(a *attempt, owner *repo.RunToken) *carrier {
 			held("New")
 			return &carrier{record: &record{pending: true}, a: a, owner: owner}
 		},
@@ -79,8 +79,8 @@ func newViewHarness(t *testing.T) *viewHarness {
 
 func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.Refusal) (ledger.Refusal, error) {
 	t.Helper()
-	return h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: testRun,
-		Decide: func(held port.LedgerHeld[*attempt]) ledger.Refusal {
+	return h.view.Admit(context.Background(), repo.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: testRun,
+		Decide: func(held repo.LedgerHeld[*attempt]) ledger.Refusal {
 			if !h.gate.held.Load() {
 				t.Error("Decide ran without the ledger gate")
 			}
@@ -138,7 +138,7 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 	}
 	before := LedgerFixtureOf(h.ledger).Records()["op"]
 	claims := len(h.claimed)
-	admit := func(name string, cmd port.LedgerAdmission[*attempt]) {
+	admit := func(name string, cmd repo.LedgerAdmission[*attempt]) {
 		t.Helper()
 		// The check precedes the Gate: a malformed admission never waits
 		// behind it, so the armed Lock signal stays open.
@@ -157,16 +157,16 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 		refusal, err := h.view.Admit(context.Background(), cmd)
 		t.Fatalf("%s: returned %v %v instead of panicking", name, refusal, err)
 	}
-	admit("no attempt", port.LedgerAdmission[*attempt]{OperationID: "op", Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal {
+	admit("no attempt", repo.LedgerAdmission[*attempt]{OperationID: "op", Decide: func(repo.LedgerHeld[*attempt]) ledger.Refusal {
 		return ledger.Admitted
 	}})
-	admit("no decide", port.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{}})
+	admit("no decide", repo.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{}})
 	records := LedgerFixtureOf(h.ledger).Records()
 	if len(records) != 1 || records["op"] != before || len(h.claimed) != claims {
 		t.Fatal("a malformed admission changed the ledger or claimed", len(records), len(h.claimed))
 	}
 	// The Gate is free: a panicking admission released nothing it held.
-	h.view.With(func(port.LedgerHeld[*attempt]) {})
+	h.view.With(func(repo.LedgerHeld[*attempt]) {})
 }
 
 func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
@@ -178,14 +178,14 @@ func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
 				t.Fatalf("recovered %v, want the Decide sentinel", r)
 			}
 		}()
-		_, _ = h.view.Admit(context.Background(), port.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{},
-			Decide: func(port.LedgerHeld[*attempt]) ledger.Refusal { panic(decidePanic) }})
+		_, _ = h.view.Admit(context.Background(), repo.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{},
+			Decide: func(repo.LedgerHeld[*attempt]) ledger.Refusal { panic(decidePanic) }})
 	}()
 	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
 		t.Fatal("a panicking Decide inserted or claimed")
 	}
 	done := make(chan struct{})
-	go func() { h.view.With(func(port.LedgerHeld[*attempt]) {}); close(done) }()
+	go func() { h.view.With(func(repo.LedgerHeld[*attempt]) {}); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -215,7 +215,7 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 	records["nil"] = nil
 	failure := errors.New("lost")
 	calls := 0
-	h.view.With(func(held port.LedgerHeld[*attempt]) {
+	h.view.With(func(held repo.LedgerHeld[*attempt]) {
 		calls++
 		if !h.gate.held.Load() {
 			t.Error("With ran without the ledger gate")
@@ -256,8 +256,8 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 		if entries != 4 {
 			t.Error("entries", entries)
 		}
-		owners, missing := map[string]*port.RunToken{}, 0
-		held.Records()(func(id string, e ledger.Entry, owner *port.RunToken) bool {
+		owners, missing := map[string]*repo.RunToken{}, 0
+		held.Records()(func(id string, e ledger.Entry, owner *repo.RunToken) bool {
 			owners[id] = owner
 			if e.Missing {
 				missing++
@@ -275,8 +275,8 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 
 func TestViewHeldPanicsAfterItsCallback(t *testing.T) {
 	h := newViewHarness(t)
-	var kept port.LedgerHeld[*attempt]
-	h.view.With(func(held port.LedgerHeld[*attempt]) { kept = held })
+	var kept repo.LedgerHeld[*attempt]
+	h.view.With(func(held repo.LedgerHeld[*attempt]) { kept = held })
 	defer func() {
 		if recover() == nil {
 			t.Fatal("a held ledger was used after its callback")

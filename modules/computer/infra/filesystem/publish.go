@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -12,7 +12,7 @@ import (
 // publish is one admitted attempt. A swap verification failure may perform at
 // most one internal guarded undo before returning. There is no retry/fallback
 // after a reported unknown/refusal. See mutation.md for same-user race residuals.
-func (m *Mutable) publish(ctx context.Context, request port.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion, result *fileVersion, output *port.ScratchFileCustody) (err error) {
+func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion, result *fileVersion, output *store.ScratchFileCustody) (err error) {
 	if len(payload) > mutation.MaxBytes {
 		return refusal("WORKSPACE_FILE_TOO_LARGE")
 	}
@@ -70,7 +70,7 @@ func (m *Mutable) publish(ctx context.Context, request port.MutationRequest, wal
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
 	owned = &opened
-	var custody port.ScratchFileCustody
+	var custody store.ScratchFileCustody
 	defer func() {
 		if custody != nil {
 			if closeErr := custody.Close(); closeErr != nil {
@@ -92,7 +92,7 @@ func (m *Mutable) publish(ctx context.Context, request port.MutationRequest, wal
 	written, statErr := m.fs.stat(fd)
 	if err == nil && statErr == nil && request.HoldScratchFile {
 		holder, ok := m.fs.(interface {
-			holdScratchFile(int, fileVersion) (port.ScratchFileCustody, error)
+			holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error)
 		})
 		if !ok || output == nil {
 			m.fs.close(fd)

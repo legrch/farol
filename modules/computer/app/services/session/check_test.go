@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -44,7 +47,7 @@ type verifierDouble struct {
 	discloseErr error
 	refreshErr  error
 	inspectErr  error
-	inspected   *port.VerificationInspected
+	inspected   *capability.VerificationInspected
 }
 
 func (v *verifierDouble) RefreshSlotApproval(_ context.Context, a parts) error {
@@ -52,7 +55,7 @@ func (v *verifierDouble) RefreshSlotApproval(_ context.Context, a parts) error {
 	return v.refreshErr
 }
 
-func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease port.VerificationLease, in port.VerificationInspection) (*port.VerificationInspected, error) {
+func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease capability.VerificationLease, in capability.VerificationInspection) (*capability.VerificationInspected, error) {
 	v.calls.add("inspect %s %s %s %s catalogue=%v turn=%s held=%v", a.name, lease.Binding().TurnID, in.WorkspaceID, in.CallID, in.Catalogue, in.Execution.TurnID, held(v.admission))
 	if v.inspectErr != nil {
 		return nil, v.inspectErr
@@ -60,12 +63,12 @@ func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease p
 	if v.inspected != nil {
 		return v.inspected, nil
 	}
-	return &port.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
+	return &capability.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
 }
 
-type leaseDouble struct{ binding port.TaskBinding }
+type leaseDouble struct{ binding peer.TaskBinding }
 
-func (l leaseDouble) Binding() port.TaskBinding { return l.binding }
+func (l leaseDouble) Binding() peer.TaskBinding { return l.binding }
 
 // WithSnapshot is never read by the service; the slot's edge reads through it.
 func (l leaseDouble) WithSnapshot(context.Context, string, func(port.AccessSnapshot) error) error {
@@ -75,17 +78,17 @@ func (l leaseDouble) WithSnapshot(context.Context, string, func(port.AccessSnaps
 // disclosureDouble is a disclosed state; an observation keeps it unchanged.
 type disclosureDouble string
 
-func (d disclosureDouble) Observed(*string) port.VerificationDisclosure { return d }
+func (d disclosureDouble) Observed(*string) client.VerificationDisclosure { return d }
 
-func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue bool) (port.VerificationLease, error) {
+func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue bool) (capability.VerificationLease, error) {
 	v.calls.add("admit %s catalogue=%v held=%v", a.name, catalogue, held(v.admission))
 	if v.admitErr != nil {
 		return nil, v.admitErr
 	}
-	return leaseDouble{binding: port.TaskBinding{ParticipantID: "participant", TurnID: "turn"}}, nil
+	return leaseDouble{binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"}}, nil
 }
 
-func (v *verifierDouble) Disclose(_ context.Context, a parts, lease port.VerificationLease, binding connector.Binding, e connector.Execution) (port.VerificationDisclosure, error) {
+func (v *verifierDouble) Disclose(_ context.Context, a parts, lease capability.VerificationLease, binding connector.Binding, e connector.Execution) (client.VerificationDisclosure, error) {
 	v.calls.add("disclose %s %s %s held=%v", a.name, lease.Binding().TurnID, binding.RuntimeID, held(v.admission))
 	if v.discloseErr != nil {
 		return nil, v.discloseErr
@@ -93,7 +96,7 @@ func (v *verifierDouble) Disclose(_ context.Context, a parts, lease port.Verific
 	return disclosureDouble("state of " + binding.RuntimeID + " " + e.TurnID), nil
 }
 
-func (v *verifierDouble) VerificationOwner(parts) port.VerificationOwner {
+func (v *verifierDouble) VerificationOwner(parts) capability.VerificationOwner {
 	if v.owner == nil {
 		return nil
 	}
@@ -103,7 +106,7 @@ func (v *verifierDouble) VerificationOwner(parts) port.VerificationOwner {
 type proofOwner struct {
 	calls     *calls
 	admission *fake.Admission
-	proof     *port.ConnectorVerification
+	proof     *capability.ConnectorVerification
 	err       error
 }
 
@@ -111,7 +114,7 @@ func (o *proofOwner) CheckVerificationChallenge(context.Context, [32]byte) error
 	o.calls.add("challenge held=%v", held(o.admission))
 	return nil
 }
-func (o *proofOwner) CurrentVerification(context.Context) (*port.ConnectorVerification, error) {
+func (o *proofOwner) CurrentVerification(context.Context) (*capability.ConnectorVerification, error) {
 	o.calls.add("proof held=%v", held(o.admission))
 	if o.err != nil || o.proof == nil {
 		return nil, o.err
@@ -127,7 +130,7 @@ func (o *proofOwner) BeginCatalogueVerification(_ context.Context, _ [32]byte, c
 	o.calls.add("begin catalogue %s held=%v", callID, held(o.admission))
 	return nil
 }
-func (o *proofOwner) RecordVerification(_ context.Context, _ [32]byte, observed port.ConnectorVerification) error {
+func (o *proofOwner) RecordVerification(_ context.Context, _ [32]byte, observed capability.ConnectorVerification) error {
 	o.calls.add("record %s %s held=%v", observed.WorkspaceID, observed.CallID, held(o.admission))
 	value := observed
 	o.proof = &value
@@ -176,7 +179,7 @@ func (c *checkHarness) slot() *Slot[parts] {
 func (c *checkHarness) prove() {
 	var challenge [32]byte
 	copy(challenge[:], mustHex(digestOf("challenge")))
-	c.owner.proof = &port.ConnectorVerification{ChallengeDigest: challenge, WorkspaceID: "work", CallID: "call"}
+	c.owner.proof = &capability.ConnectorVerification{ChallengeDigest: challenge, WorkspaceID: "work", CallID: "call"}
 }
 
 func digestOf(value string) string {

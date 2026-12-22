@@ -8,6 +8,10 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	editsvc "github.com/legrch/farol/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
@@ -25,22 +29,22 @@ import (
 // only through Delivery, which saves the pending publication first. The zero
 // value refuses.
 type Mutation struct {
-	Ledger                         port.SettingsLedger
+	Ledger                         repo.SettingsLedger
 	OwnerID, ProfileID, ComputerID string
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew      func(context.Context) error
-	Authority  func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error)
-	Repository port.MutationRepository
-	Native     port.MutableWorkspace
-	Digester   port.MutationDigester
+	Authority  func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error)
+	Repository repo.MutationRepository
+	Native     store.MutableWorkspace
+	Digester   client.MutationDigester
 	// Clock is the root's; Fallback serves a root without one.
 	Clock, Fallback port.Clock
 }
 
 // Qualified refuses a mutation owner without an identified root or without one
 // of its write owners.
-func Qualified(profileID, ownerID, computerID string, writes port.RelayMutations) error {
+func Qualified(profileID, ownerID, computerID string, writes capability.RelayMutations) error {
 	if !desktop.ValidID(profileID) || !desktop.ValidID(ownerID) || !desktop.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
 		return workspacect.StoreUnavailable()
 	}
@@ -91,7 +95,7 @@ func (m Mutation) selection(operation string, generation uint64) mutationsvc.Own
 }
 
 // reader observes an edit of an earlier lifetime from the journal alone.
-func (m Mutation) reader(operation string, generation uint64) (port.SettingsObserver, error) {
+func (m Mutation) reader(operation string, generation uint64) (repo.SettingsObserver, error) {
 	reader, err := mutationsvc.NewOwnerObserver(m.selection(operation, generation), m.Repository)
 	if err != nil {
 		return nil, err
@@ -147,7 +151,7 @@ type editRequest struct {
 	request   mutationct.OwnerRequest
 }
 
-// Bound implements port.SettingsRequest.
+// Bound implements capability.SettingsRequest.
 func (r *editRequest) Bound() (uint64, error) {
 	raw, err := json.Marshal(r.in)
 	if err != nil || len(raw) > 512*1024 {
@@ -156,7 +160,7 @@ func (r *editRequest) Bound() (uint64, error) {
 	return computerGeneration(r.in.Publication.Generation)
 }
 
-// Validate implements port.SettingsRequest.
+// Validate implements capability.SettingsRequest.
 func (r *editRequest) Validate() error {
 	edits := make([]mutationct.TextEdit, len(r.in.Edits))
 	for i, e := range r.in.Edits {
@@ -166,8 +170,8 @@ func (r *editRequest) Validate() error {
 	return mutationct.ValidateOwnerRequest(r.request)
 }
 
-// Open implements port.SettingsRequest.
-func (r *editRequest) Open(ctx context.Context, generation uint64) (port.SettingsExecution, error) {
+// Open implements capability.SettingsRequest.
+func (r *editRequest) Open(ctx context.Context, generation uint64) (capability.SettingsExecution, error) {
 	current, err := r.owner.Authority(ctx, r.in.Publication)
 	if err != nil {
 		return nil, err
@@ -191,11 +195,11 @@ type execution struct {
 	generation uint64
 }
 
-// Observer implements port.SettingsExecution.
-func (e execution) Observer() port.SettingsObserver { return e.retained }
+// Observer implements capability.SettingsExecution.
+func (e execution) Observer() repo.SettingsObserver { return e.retained }
 
-// Execute implements port.SettingsExecution.
-func (e execution) Execute(ctx context.Context) (*port.SettingsAnswer, error) {
+// Execute implements capability.SettingsExecution.
+func (e execution) Execute(ctx context.Context) (*repo.SettingsAnswer, error) {
 	out, err := e.contract.Execute(ctx, e.request)
 	if err != nil {
 		return nil, err
@@ -230,8 +234,8 @@ func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublicatio
 // executed one or a read-only one. The record keeps it.
 type retained struct{ contract *mutationct.OwnerContract }
 
-// Observe implements port.SettingsObserver.
-func (r retained) Observe(ctx context.Context, q port.SettingsObservation) (*port.SettingsAnswer, error) {
+// Observe implements repo.SettingsObserver.
+func (r retained) Observe(ctx context.Context, q repo.SettingsObservation) (*repo.SettingsAnswer, error) {
 	out, err := r.contract.Observe(ctx, mutationct.OwnerObservation{WorkspaceID: q.Workspace, RelativePath: q.Path})
 	if err != nil {
 		return nil, err
@@ -240,9 +244,9 @@ func (r retained) Observe(ctx context.Context, q port.SettingsObservation) (*por
 }
 
 // answer is the disclosed response and the facts that settle it.
-func answer(result *wire.ComputerSettingsMutationResponse, err error) (*port.SettingsAnswer, error) {
+func answer(result *wire.ComputerSettingsMutationResponse, err error) (*repo.SettingsAnswer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &port.SettingsAnswer{Phase: result.Phase, Publication: result.Publication, Response: result}, nil
+	return &repo.SettingsAnswer{Phase: result.Phase, Publication: result.Publication, Response: result}, nil
 }

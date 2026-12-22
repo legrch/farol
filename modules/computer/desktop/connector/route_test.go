@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -20,10 +21,10 @@ func TestRouteRefusesMissingParts(t *testing.T) {
 	}
 	var missing *Route
 	for _, route := range []*Route{missing, {}} {
-		if out, err := route.Contract(context.Background(), port.TaskBinding{}, authority.List); out != nil || err == nil {
+		if out, err := route.Contract(context.Background(), peer.TaskBinding{}, authority.List); out != nil || err == nil {
 			t.Fatal("contract without an issuer", err)
 		}
-		if out, err := route.Catalogue(context.Background(), port.TaskBinding{}); out != nil || err == nil {
+		if out, err := route.Catalogue(context.Background(), peer.TaskBinding{}); out != nil || err == nil {
 			t.Fatal("catalogue without an issuer", err)
 		}
 	}
@@ -68,7 +69,7 @@ func TestRouteAdmissionJoinsFirstAndOverCopies(t *testing.T) {
 	}
 }
 
-type routeWorkspace struct{ port.Workspace }
+type routeWorkspace struct{ store.Workspace }
 
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = workspacect.StoreUnavailable()

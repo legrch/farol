@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
@@ -114,7 +115,7 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Reservations = reservationsDouble{h.owned.r}
 	frozen := func(context.Context, Execution) (Prepared, ObservationWorkspace, error) {
-		h.l.With(func(held port.LedgerHeld[*Attempt]) { held.State().Reserved = true })
+		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
 	_, err := NewConnector(h.d).Start(context.Background(), StartCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Select: frozen})
@@ -129,8 +130,8 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
-	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: port.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"},
-		Select: func(context.Context, Execution, port.ShellInput) (Prepared, ObservationWorkspace, error) {
+	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: client.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"},
+		Select: func(context.Context, Execution, client.ShellInput) (Prepared, ObservationWorkspace, error) {
 			return nil, nil, nil
 		},
 		Confirm: func(context.Context) error { confirmed++; return nil }}
@@ -150,8 +151,8 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Reservations = reservationsDouble{h.owned.r}
-	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: port.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
-		Select: func(context.Context, Execution, port.ShellInput) (Prepared, ObservationWorkspace, error) {
+	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: client.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
+		Select: func(context.Context, Execution, client.ShellInput) (Prepared, ObservationWorkspace, error) {
 			return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 		},
 		Confirm: func(context.Context) error { return nil }}

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -25,13 +25,13 @@ import (
 )
 
 type readWorkspace struct {
-	result  port.ReadResponse
+	result  store.ReadResponse
 	err     error
 	calls   int
-	request port.ReadRequest
+	request store.ReadRequest
 }
 
-func (w *readWorkspace) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (w *readWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	w.calls++
 	w.request = r
 	if w.err != nil {
@@ -39,11 +39,11 @@ func (w *readWorkspace) Read(_ context.Context, r port.ReadRequest) (*port.ReadR
 	}
 	return &w.result, nil
 }
-func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, port.ReadRequest) error { return nil }
-func (w *readWorkspace) BindReadDiagnostic(_ port.ReadRequest, value []byte) (string, error) {
+func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error { return nil }
+func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value []byte) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(value)), nil
 }
-func (w *readWorkspace) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("not used")
 }
 
@@ -68,7 +68,7 @@ func readContractFixture(t *testing.T) (*workspacect.Contract, *readWorkspace, *
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &readWorkspace{result: port.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
+	native := &readWorkspace{result: store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
 	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
 	body := wire.ComputerReadRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "note.md"}
 	return contract, native, access, body
@@ -89,7 +89,7 @@ func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
 	method, native, _, body := readFixture(t)
 	body.Range = &wire.ComputerReadRange{Offset: "18446744073709551615", Length: 4}
 	next := uint64(math.MaxUint64)
-	native.result = port.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &port.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
+	native.result = store.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &store.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
 	out := invokeRead(t, method, body)
 	if out.Status != "ok" || wire.Validate("ComputerReadResponse", out.Data) != nil {
 		t.Fatalf("wrong response %s", out.Data)

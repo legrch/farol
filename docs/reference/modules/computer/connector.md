@@ -11,14 +11,14 @@ lifetime. Root alone supplies the original bounded approval/policy and freshly
 minted SessionID, work-scope TaskID, owner TaskEpoch, participant/authority IDs and
 TurnCorrelation. They are opaque Computer execution correlations in the existing
 `TaskBinding`/authority shape, never provider thread/turn identifiers. Existing
-Task/Chat consumers keep their original semantics. The old
-`CurrentTaskAdmission` name aliases `CurrentExecutionAdmission`.
+Task/Chat consumers keep their original semantics through the one
+`peer.CurrentTaskAdmission` port.
 
-Root supplies a distinct `port.ConnectorGate` for this owner; its synchronous
+Root supplies a distinct `client.ConnectorGate` for this owner; its synchronous
 Lock/Unlock must perform no IO and must not share the Store or guard gate. The app
 depends on this consumer-owned port, not a native synchronization implementation.
 
-The mandatory `CurrentConnectorGuard` must be selected by root. Its entry and
+The mandatory `capability.CurrentConnectorGuard` must be selected by root. Its entry and
 callback are synchronous. Entry performs no IO; only the callback in
 `MutationRequest.WithPublication` may run one absent workspace-parent mkdir or
 final native publication/verification/guarded undo inside it. It serializes the exact
@@ -42,7 +42,7 @@ liveness negative and writes nothing, leaving the participant live in the Store.
 A later owner whose launch carries that same identity calls `Resume` instead of
 `Publish`: once, under the same guard, it reads back the exact live, unrevoked
 participant and unchanged approval policy through the optional
-`port.ConnectorResumer`, and writes nothing. Admission expiry is time only and
+`repo.ConnectorResumer`, and writes nothing. Admission expiry is time only and
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
@@ -66,7 +66,7 @@ still blocks on both gates, and the independent readback of an acknowledged
 write keeps its own bound.
 
 `ExecutionCeiling(ctx)` returns an independent deep copy of
-`port.ConnectorExecutionCeiling` only after known original publication while the
+`capability.ConnectorExecutionCeiling` only after known original publication while the
 owner is current. The trusted connector route maps its Participant/Approval to
 `execution.Ceiling`, calls `execution.New(journal, owner, clock, ceiling)` once,
 and retains that issuer with this exact owner. The connector app neither imports

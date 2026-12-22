@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	stop "github.com/legrch/farol/modules/computer/domain/journal"
@@ -15,9 +15,9 @@ import (
 // NATIVE TESTS: NOT RUN in the bounded connector writer task. These use the
 // existing disposable native Store fixture. They do not qualify transport auth,
 // actual host lifecycle, an MCP client, an installed app or a provider route.
-func connectorInput(f stateFixture) port.ConnectorLaunch {
-	return port.ConnectorLaunch{
-		Host:      port.ConnectorHost{ProfileID: testBinding.ProfileID, BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
+func connectorInput(f stateFixture) repo.ConnectorLaunch {
+	return repo.ConnectorLaunch{
+		Host:      repo.ConnectorHost{ProfileID: testBinding.ProfileID, BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
 		Admission: f.admission, Participant: f.participant, TurnCorrelation: "root-correlation", Approval: f.approval,
 	}
 }

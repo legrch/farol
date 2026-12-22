@@ -10,7 +10,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -20,15 +20,15 @@ import (
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type listNativeFixture struct {
-	result port.ListResponse
+	result store.ListResponse
 	calls  int
 	after  func()
 }
 
-func (w *listNativeFixture) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (w *listNativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *listNativeFixture) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (w *listNativeFixture) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -50,7 +50,7 @@ func listFixture(t *testing.T) (Method, *listNativeFixture, *accessrepo.Reposito
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &listNativeFixture{result: port.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
+	native := &listNativeFixture{result: store.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
 	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
 	calls := new(int)
 	method := ListMethod(func(_ context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
@@ -74,7 +74,7 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 	if json.Unmarshal(result.Entries, &entries) != nil || !reflect.DeepEqual(entries, native.result.Entries) || !result.Truncated || result.TaskEpoch != body.TaskEpoch || result.Generation != body.Generation || result.CallId != body.CallId || *calls != 1 || native.calls != 1 {
 		t.Fatal("list lost identity/partial state")
 	}
-	native.result = port.ListResponse{}
+	native.result = store.ListResponse{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) {
 		t.Fatal("empty result not explicit")

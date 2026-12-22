@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -20,8 +21,8 @@ type CleanupOutcome struct {
 // CleanupEngine is the ordinary owner mutation engine of one cleanup: the
 // removal of the empty scratch, or of the scratch and its one file.
 type CleanupEngine struct {
-	Scratch func(context.Context, string, port.ScratchCleanupWorkspace) (*CleanupOutcome, error)
-	File    func(context.Context, string, mutation.ScratchFileInventory, port.ScratchDirectoryCustody, port.ScratchFileCustody, port.ScratchFileCleanupWorkspace) (*CleanupOutcome, error)
+	Scratch func(context.Context, string, store.ScratchCleanupWorkspace) (*CleanupOutcome, error)
+	File    func(context.Context, string, mutation.ScratchFileInventory, store.ScratchDirectoryCustody, store.ScratchFileCustody, store.ScratchFileCleanupWorkspace) (*CleanupOutcome, error)
 }
 
 // Owner names the settings owner, profile and computer whose records a
@@ -42,8 +43,8 @@ type CleanupScratchCommand struct {
 	Run                  *Run
 	Generation           string
 	Owner                Owner
-	Native               port.ScratchCleanupWorkspace
-	FileNative           port.ScratchFileCleanupWorkspace
+	Native               store.ScratchCleanupWorkspace
+	FileNative           store.ScratchFileCleanupWorkspace
 	Load                 func(context.Context, mutation.Identity) (*mutation.State, error)
 	Engine               func(context.Context, uint64) (*CleanupEngine, error)
 	Invalid, Unavailable func() error
@@ -142,8 +143,8 @@ func parseGeneration(value string) (uint64, bool) {
 // unknown: the filesystem effect may have occurred.
 type scratchRemoval struct {
 	owner          StageOwner
-	native         port.ScratchCleanupWorkspace
-	custody        port.ScratchDirectoryCustody
+	native         store.ScratchCleanupWorkspace
+	custody        store.ScratchDirectoryCustody
 	closed         bool
 	closeAttempted bool
 }
@@ -151,7 +152,7 @@ type scratchRemoval struct {
 // RemoveEmptyScratch removes the empty scratch once in the owner's
 // descriptor and closes the original directory custody before the engine's
 // terminal save.
-func (w *scratchRemoval) RemoveEmptyScratch(ctx context.Context, request port.ScratchCleanupRequest) error {
+func (w *scratchRemoval) RemoveEmptyScratch(ctx context.Context, request store.ScratchCleanupRequest) error {
 	if w == nil || w.owner == nil || w.native == nil || w.custody == nil || request.WithPublication == nil {
 		return authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
 	}
@@ -197,16 +198,16 @@ func (w *scratchRemoval) RemoveEmptyScratch(ctx context.Context, request port.Sc
 // original handles are closed before the engine saves its terminal.
 type fileRemoval struct {
 	owner          StageOwner
-	native         port.ScratchFileCleanupWorkspace
-	directory      port.ScratchDirectoryCustody
-	file           port.ScratchFileCustody
+	native         store.ScratchFileCleanupWorkspace
+	directory      store.ScratchDirectoryCustody
+	file           store.ScratchFileCustody
 	closeAttempted bool
 	closed         bool
 }
 
 // RemoveScratchFile removes the scratch and its file once in the owner's
 // descriptor, then closes both original handles.
-func (w *fileRemoval) RemoveScratchFile(ctx context.Context, request port.ScratchFileCleanupRequest) error {
+func (w *fileRemoval) RemoveScratchFile(ctx context.Context, request store.ScratchFileCleanupRequest) error {
 	if w == nil || w.owner == nil || w.native == nil || w.directory == nil || w.file == nil {
 		return authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
 	}

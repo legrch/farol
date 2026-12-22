@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func TestSendIsGuardedInItsOrder(t *testing.T) {
@@ -85,7 +85,7 @@ func TestDisclosurePrecheckMatchesTheOriginalTurn(t *testing.T) {
 		}
 	}
 	w.fail = map[string]error{}
-	owner.binding = port.IntentBinding{TurnID: "other"}
+	owner.binding = peer.IntentBinding{TurnID: "other"}
 	if err := owner.before(ctx); outcome(err) != "read_intent_authority_crossed" {
 		t.Fatal(err)
 	}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"maps"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -40,7 +43,7 @@ type Root[S any] struct {
 	Joined   func() bool
 	Identity func() selftestsvc.Owner
 	// Launch is the trusted shell selection, nil when none was composed.
-	Launch func() port.ShellSelection
+	Launch func() capability.ShellSelection
 	Route  func(S) Route
 	Bridge Bridge
 }
@@ -54,7 +57,7 @@ type Join[S session.SlotHandle, P Attachment] struct {
 
 // IdentityOf is the self-test owner identity of the root's publication
 // identity, read when called.
-func IdentityOf(identity func() port.PublicationIdentity) func() selftestsvc.Owner {
+func IdentityOf(identity func() repo.PublicationIdentity) func() selftestsvc.Owner {
 	return func() selftestsvc.Owner {
 		root := identity()
 		return selftestsvc.Owner{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
@@ -102,25 +105,25 @@ func (j Join[S, P]) Methods() map[string]desktop.Method {
 
 // Selectable is one slot's route as the workspace checks select over it.
 type Selectable[R any] interface {
-	Over(port.Workspace) R
-	Contract(context.Context, port.TaskBinding, authority.Capability) (*workspacect.Contract, error)
-	Catalogue(context.Context, port.TaskBinding) (*workspacect.Contract, error)
+	Over(store.Workspace) R
+	Contract(context.Context, peer.TaskBinding, authority.Capability) (*workspacect.Contract, error)
+	Catalogue(context.Context, peer.TaskBinding) (*workspacect.Contract, error)
 }
 
 // Routes is each slot's route as RouteOver serves it, read from parts when
 // that slot is asked.
-func Routes[S any, R Selectable[R]](parts func(S) (port.Workspace, func() R)) func(S) Route {
+func Routes[S any, R Selectable[R]](parts func(S) (store.Workspace, func() R)) func(S) Route {
 	return func(slot S) Route { return RouteOver(parts(slot)) }
 }
 
 // RouteOver is a slot's route as it is now, over its native workspace. Each
 // selection reads the route again and copies it with the check's own workspace.
-func RouteOver[R Selectable[R]](native port.Workspace, selected func() R) Route {
+func RouteOver[R Selectable[R]](native store.Workspace, selected func() R) Route {
 	return Route{Native: native,
-		Contract: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
+		Contract: func(ctx context.Context, workspace store.Workspace, binding peer.TaskBinding, kind authority.Capability) (*workspacect.Contract, error) {
 			return selected().Over(workspace).Contract(ctx, binding, kind)
 		},
-		Catalogue: func(ctx context.Context, workspace port.Workspace, binding port.TaskBinding) (*workspacect.Contract, error) {
+		Catalogue: func(ctx context.Context, workspace store.Workspace, binding peer.TaskBinding) (*workspacect.Contract, error) {
 			return selected().Over(workspace).Catalogue(ctx, binding)
 		}}
 }

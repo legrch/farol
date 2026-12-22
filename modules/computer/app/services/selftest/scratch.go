@@ -3,7 +3,8 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -70,7 +71,7 @@ type BeginScratchResult struct{ *Call }
 func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*BeginScratchResult, error) {
 	s, run := v.s, cmd.Run
 	var c *Call
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if run == nil {
 			if !s.staging() || s.run != nil || s.preflight != nil || s.stagePending || s.closed(h.State()) {
 				return
@@ -83,7 +84,7 @@ func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*B
 		if s.run != run || run.state != s || run.operation != cmd.OperationID || run.workspace != cmd.Workspace || run.active || run.ctx.Err() != nil || s.closed(h.State()) {
 			return
 		}
-		c = v.call(ctx, run, run.enter(), false, func(h port.LedgerHeld[*Attempt], _ bool) {
+		c = v.call(ctx, run, run.enter(), false, func(h repo.LedgerHeld[*Attempt], _ bool) {
 			if run.ctx.Err() != nil {
 				s.abandon(run, h.Entry)
 			}
@@ -103,7 +104,7 @@ func (v *Service) preflight(ctx, lifetime context.Context, done chan struct{}) *
 	return &Call{ctx: bounded, end: func(bool) {
 		stop()
 		cancel()
-		v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+		v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 			if ended {
 				return
 			}
@@ -124,7 +125,7 @@ type ScratchReservedResult struct{ Reserved bool }
 // creation, a run that began after its preflight.
 func (v *Service) ScratchReserved(_ context.Context, q ScratchReservedQuery) (*ScratchReservedResult, error) {
 	reserved := false
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		reserved = h.State().Reserved || q.Run == nil && v.s.run != nil
 	})
 	return &ScratchReservedResult{Reserved: reserved}, nil
@@ -154,8 +155,8 @@ func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*A
 		return &AdmitScratchResult{}, ErrUnavailable
 	}
 	s, run := v.s, cmd.Run
-	refusal, err := v.ledger.Admit(ctx, port.LedgerAdmission[*Attempt]{OperationID: cmd.OperationID, Attempt: a, Owner: run.Owner(),
-		Decide: func(h port.LedgerHeld[*Attempt]) ledger.Refusal {
+	refusal, err := v.ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: cmd.OperationID, Attempt: a, Owner: run.Owner(),
+		Decide: func(h repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			if a.st.admitted || a.path != mutation.ScratchPath(cmd.OperationID) {
 				return ledger.Staging
 			}
@@ -195,7 +196,7 @@ type FinishScratchResult struct{}
 // finished one returns ErrUnavailable and keeps its original outcome.
 func (v *Service) FinishScratch(_ context.Context, cmd FinishScratchCommand) (*FinishScratchResult, error) {
 	finished := false
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		a, _ := h.Attempt(cmd.OperationID)
 		if a == nil || h.Entry(cmd.OperationID).Phase != ledger.Pending {
 			return
@@ -216,7 +217,7 @@ func (v *Service) FinishScratch(_ context.Context, cmd FinishScratchCommand) (*F
 // and identity on Run.
 type KeepScratchCustodyCommand struct {
 	Run      *Run
-	Custody  port.ScratchDirectoryCustody
+	Custody  store.ScratchDirectoryCustody
 	Identity mutation.DirectoryIdentity
 }
 
@@ -229,7 +230,7 @@ type KeepScratchCustodyResult struct{}
 // refused with ErrUnavailable and its custody left as it was.
 func (v *Service) KeepScratchCustody(_ context.Context, cmd KeepScratchCustodyCommand) (*KeepScratchCustodyResult, error) {
 	kept := false
-	v.ledger.With(func(port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
 		if kept = v.s.current(cmd.Run); kept {
 			cmd.Run.scratchCustody, cmd.Run.scratchIdentity = cmd.Custody, cmd.Identity
 		}
@@ -272,7 +273,7 @@ type ReadScratchResult struct {
 // changes no record.
 func (v *Service) ReadScratch(_ context.Context, q ReadScratchQuery) (*ReadScratchResult, error) {
 	var out ReadScratchResult
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		a, found := h.Attempt(q.OperationID)
 		if !found {
 			return

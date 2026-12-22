@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -36,7 +36,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 				case "after admission":
 					f.store.admitHook = func() { change(&f) }
 				case "native guard", "disclosure":
-					f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+					f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 						if stage == "native guard" {
 							change(&f)
 						}
@@ -46,7 +46,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 						if stage == "disclosure" {
 							change(&f)
 						}
-						return &port.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+						return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 					}
 				}
 				out, err := f.service.Execute(context.Background(), f.request)

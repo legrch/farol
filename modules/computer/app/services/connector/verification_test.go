@@ -10,6 +10,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -83,9 +87,9 @@ func newVerificationFixture(t *testing.T) verificationFixture {
 	return verificationFixture{fixture: f, gate: g, io: j}
 }
 
-func (f verificationFixture) observation() port.ConnectorVerification {
-	return port.ConnectorVerification{Host: f.launch.Host,
-		Binding:         port.TaskBinding{Identity: f.launch.Admission.Identity, ParticipantID: f.launch.Participant.ParticipantID, TurnID: f.launch.TurnCorrelation},
+func (f verificationFixture) observation() capability.ConnectorVerification {
+	return capability.ConnectorVerification{Host: f.launch.Host,
+		Binding:         peer.TaskBinding{Identity: f.launch.Admission.Identity, ParticipantID: f.launch.Participant.ParticipantID, TurnID: f.launch.TurnCorrelation},
 		ChallengeDigest: f.launch.VerificationChallenge, WorkspaceID: "work", CallID: "go-list-call", EntryCount: 2}
 }
 
@@ -128,15 +132,15 @@ type verificationLister struct {
 	err   error
 }
 
-func (*verificationLister) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (*verificationLister) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	return nil, errors.New("unused pure fixture")
 }
-func (l *verificationLister) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (l *verificationLister) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	l.calls++
 	if l.err != nil {
 		return nil, l.err
 	}
-	return &port.ListResponse{Entries: []string{"fixture-a", "fixture-b"}, Truncated: true}, nil
+	return &store.ListResponse{Entries: []string{"fixture-a", "fixture-b"}, Truncated: true}, nil
 }
 
 func TestConnectorVerificationExactProof(t *testing.T) {
@@ -177,28 +181,28 @@ func TestConnectorVerificationExactProof(t *testing.T) {
 func TestConnectorVerificationCrossedFields(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		edit func(*port.ConnectorVerification)
+		edit func(*capability.ConnectorVerification)
 	}{
-		{"profile", func(v *port.ConnectorVerification) { v.Host.ProfileID += "-other" }},
-		{"backend", func(v *port.ConnectorVerification) { v.Host.BackendGeneration += "-other" }},
-		{"build", func(v *port.ConnectorVerification) { v.Host.BuildID += "-other" }},
-		{"runtime", func(v *port.ConnectorVerification) { v.Host.RuntimeID += "-other" }},
-		{"launch digest", func(v *port.ConnectorVerification) { v.Host.LaunchDigest += "-other" }},
-		{"connector generation", func(v *port.ConnectorVerification) { v.Host.ConnectorGeneration++ }},
-		{"owner", func(v *port.ConnectorVerification) { v.Binding.OwnerID += "-other" }},
-		{"session", func(v *port.ConnectorVerification) { v.Binding.SessionID += "-other" }},
-		{"task", func(v *port.ConnectorVerification) { v.Binding.TaskID += "-other" }},
-		{"epoch", func(v *port.ConnectorVerification) { v.Binding.TaskEpoch++ }},
-		{"participant", func(v *port.ConnectorVerification) { v.Binding.ParticipantID += "-other" }},
-		{"turn", func(v *port.ConnectorVerification) { v.Binding.TurnID += "-other" }},
-		{"digest", func(v *port.ConnectorVerification) { v.ChallengeDigest[0]++ }},
-		{"zero digest", func(v *port.ConnectorVerification) { v.ChallengeDigest = [32]byte{} }},
-		{"workspace", func(v *port.ConnectorVerification) { v.WorkspaceID = "unknown" }},
-		{"approval without admission", func(v *port.ConnectorVerification) { v.WorkspaceID = "approved-only" }},
-		{"empty workspace", func(v *port.ConnectorVerification) { v.WorkspaceID = "" }},
-		{"empty call", func(v *port.ConnectorVerification) { v.CallID = "" }},
-		{"count", func(v *port.ConnectorVerification) { v.EntryCount = 501 }},
-		{"maximum count", func(v *port.ConnectorVerification) { v.EntryCount = ^uint32(0) }},
+		{"profile", func(v *capability.ConnectorVerification) { v.Host.ProfileID += "-other" }},
+		{"backend", func(v *capability.ConnectorVerification) { v.Host.BackendGeneration += "-other" }},
+		{"build", func(v *capability.ConnectorVerification) { v.Host.BuildID += "-other" }},
+		{"runtime", func(v *capability.ConnectorVerification) { v.Host.RuntimeID += "-other" }},
+		{"launch digest", func(v *capability.ConnectorVerification) { v.Host.LaunchDigest += "-other" }},
+		{"connector generation", func(v *capability.ConnectorVerification) { v.Host.ConnectorGeneration++ }},
+		{"owner", func(v *capability.ConnectorVerification) { v.Binding.OwnerID += "-other" }},
+		{"session", func(v *capability.ConnectorVerification) { v.Binding.SessionID += "-other" }},
+		{"task", func(v *capability.ConnectorVerification) { v.Binding.TaskID += "-other" }},
+		{"epoch", func(v *capability.ConnectorVerification) { v.Binding.TaskEpoch++ }},
+		{"participant", func(v *capability.ConnectorVerification) { v.Binding.ParticipantID += "-other" }},
+		{"turn", func(v *capability.ConnectorVerification) { v.Binding.TurnID += "-other" }},
+		{"digest", func(v *capability.ConnectorVerification) { v.ChallengeDigest[0]++ }},
+		{"zero digest", func(v *capability.ConnectorVerification) { v.ChallengeDigest = [32]byte{} }},
+		{"workspace", func(v *capability.ConnectorVerification) { v.WorkspaceID = "unknown" }},
+		{"approval without admission", func(v *capability.ConnectorVerification) { v.WorkspaceID = "approved-only" }},
+		{"empty workspace", func(v *capability.ConnectorVerification) { v.WorkspaceID = "" }},
+		{"empty call", func(v *capability.ConnectorVerification) { v.CallID = "" }},
+		{"count", func(v *capability.ConnectorVerification) { v.EntryCount = 501 }},
+		{"maximum count", func(v *capability.ConnectorVerification) { v.EntryCount = ^uint32(0) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := verificationActive(t)
@@ -278,11 +282,11 @@ func TestConnectorVerificationImmutableCopyAndDuplicate(t *testing.T) {
 			t.Fatal("retained value aliased/replaced", copy, err)
 		}
 	}
-	for _, edit := range []func(*port.ConnectorVerification){
-		func(v *port.ConnectorVerification) { v.CallID = "competing-call" },
-		func(v *port.ConnectorVerification) { v.EntryCount++ },
-		func(v *port.ConnectorVerification) { v.Truncated = !v.Truncated },
-		func(v *port.ConnectorVerification) { v.WorkspaceID = "other" },
+	for _, edit := range []func(*capability.ConnectorVerification){
+		func(v *capability.ConnectorVerification) { v.CallID = "competing-call" },
+		func(v *capability.ConnectorVerification) { v.EntryCount++ },
+		func(v *capability.ConnectorVerification) { v.Truncated = !v.Truncated },
+		func(v *capability.ConnectorVerification) { v.WorkspaceID = "other" },
 	} {
 		other := original
 		edit(&other)
@@ -298,7 +302,7 @@ func TestConnectorVerificationNilAndCancellation(t *testing.T) {
 	var missing *connector.Service
 	refused(t, connector.Borrow(missing).CheckVerificationChallenge(ctx, [32]byte{1}))
 	refused(t, connector.Borrow(missing).BeginVerification(ctx, [32]byte{1}, "work", "call"))
-	refused(t, connector.Borrow(missing).RecordVerification(ctx, [32]byte{1}, port.ConnectorVerification{}))
+	refused(t, connector.Borrow(missing).RecordVerification(ctx, [32]byte{1}, capability.ConnectorVerification{}))
 	verificationRefused(t, missing, ctx)
 	for _, kind := range []string{"nil", "cancelled", "during guard"} {
 		t.Run(kind, func(t *testing.T) {
@@ -401,7 +405,7 @@ func TestConnectorVerificationPendingUnsupportedAndReconstructedOwner(t *testing
 	verificationAbsent(t, legacy.owner)
 	refused(t, connector.Borrow(legacy.owner).BeginVerification(ctx, [32]byte{}, "work", "go-list-call"))
 	refused(t, connector.Borrow(legacy.owner).CheckVerificationChallenge(ctx, [32]byte{}))
-	refused(t, connector.Borrow(legacy.owner).RecordVerification(ctx, [32]byte{}, port.ConnectorVerification{}))
+	refused(t, connector.Borrow(legacy.owner).RecordVerification(ctx, [32]byte{}, capability.ConnectorVerification{}))
 	if _, err := connector.Borrow(legacy.owner).Reconnect(ctx); err != nil {
 		t.Fatal("zero-challenge legacy reconnect changed", err)
 	}
@@ -413,7 +417,7 @@ func TestConnectorVerificationChallengePreflight(t *testing.T) {
 	for _, digest := range [][32]byte{{}, {2, 9}} {
 		// Root's pure preflight fixture never reaches List with a wrong digest.
 		if err := connector.Borrow(f.owner).CheckVerificationChallenge(ctx, digest); err == nil {
-			_, _ = list.List(ctx, port.ListRequest{})
+			_, _ = list.List(ctx, store.ListRequest{})
 			t.Fatal("wrong challenge admitted List")
 		} else {
 			refused(t, err)
@@ -467,7 +471,7 @@ func TestConnectorVerificationBrokenGuard(t *testing.T) {
 			t.Run(operation+"/"+kind, func(t *testing.T) {
 				f := newVerificationFixture(t)
 				broken := false
-				g := guardFunc(func(_ context.Context, _ port.ConnectorHost, cb func(bool) error) error {
+				g := guardFunc(func(_ context.Context, _ repo.ConnectorHost, cb func(bool) error) error {
 					if !f.gate.held {
 						t.Fatal("guard entered without owner gate")
 					}
@@ -614,9 +618,9 @@ func TestConnectorVerificationRecordRequiresMatchingBegin(t *testing.T) {
 	refused(t, connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v))
 	verificationAbsent(t, f.owner)
 	verificationBegin(t, f)
-	for _, edit := range []func(*port.ConnectorVerification){
-		func(out *port.ConnectorVerification) { out.WorkspaceID = "other" },
-		func(out *port.ConnectorVerification) { out.CallID = "another-call" },
+	for _, edit := range []func(*capability.ConnectorVerification){
+		func(out *capability.ConnectorVerification) { out.WorkspaceID = "other" },
+		func(out *capability.ConnectorVerification) { out.CallID = "another-call" },
 	} {
 		other := v
 		edit(&other)
@@ -662,7 +666,7 @@ func catalogueVerificationActive(t *testing.T) verificationFixture {
 	return f
 }
 
-func catalogueObservation(f verificationFixture) port.ConnectorVerification {
+func catalogueObservation(f verificationFixture) capability.ConnectorVerification {
 	v := f.observation()
 	v.Catalogue, v.WorkspaceID, v.EntryCount = true, "", 0
 	return v
@@ -700,15 +704,15 @@ func TestEmptyCatalogueVerificationHasDistinctProofAndOneAttempt(t *testing.T) {
 }
 
 func TestCatalogueVerificationRejectsCrossedAndNonemptyProof(t *testing.T) {
-	for name, change := range map[string]func(*port.ConnectorVerification){
-		"workspace proof": func(v *port.ConnectorVerification) { v.Catalogue = false },
-		"workspace id":    func(v *port.ConnectorVerification) { v.WorkspaceID = "work" },
-		"count":           func(v *port.ConnectorVerification) { v.EntryCount = 1 },
-		"truncated":       func(v *port.ConnectorVerification) { v.Truncated = true },
-		"call":            func(v *port.ConnectorVerification) { v.CallID = "other" },
-		"challenge":       func(v *port.ConnectorVerification) { v.ChallengeDigest[0]++ },
-		"host":            func(v *port.ConnectorVerification) { v.Host.RuntimeID = "other" },
-		"binding":         func(v *port.ConnectorVerification) { v.Binding.TurnID = "other" },
+	for name, change := range map[string]func(*capability.ConnectorVerification){
+		"workspace proof": func(v *capability.ConnectorVerification) { v.Catalogue = false },
+		"workspace id":    func(v *capability.ConnectorVerification) { v.WorkspaceID = "work" },
+		"count":           func(v *capability.ConnectorVerification) { v.EntryCount = 1 },
+		"truncated":       func(v *capability.ConnectorVerification) { v.Truncated = true },
+		"call":            func(v *capability.ConnectorVerification) { v.CallID = "other" },
+		"challenge":       func(v *capability.ConnectorVerification) { v.ChallengeDigest[0]++ },
+		"host":            func(v *capability.ConnectorVerification) { v.Host.RuntimeID = "other" },
+		"binding":         func(v *capability.ConnectorVerification) { v.Binding.TurnID = "other" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := catalogueVerificationActive(t)
@@ -951,7 +955,7 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 // A deliberately broken journal tests callback enforcement without Store IO.
 // Production journal remains the existing Store adapter.
 type verificationJournalFunc struct {
-	port.ConnectorJournal
+	repo.ConnectorJournal
 	read func(context.Context, string, func(port.AccessSnapshot) error) error
 }
 

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -60,7 +60,7 @@ type scratchFileCustody struct {
 	closeErr error
 }
 
-func (darwinMutation) holdScratchFile(fd int, v fileVersion) (port.ScratchFileCustody, error) {
+func (darwinMutation) holdScratchFile(fd int, v fileVersion) (store.ScratchFileCustody, error) {
 	if !v.regular() || v.ino == 0 {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}

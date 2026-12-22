@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/legrch/farol/modules/computer/app/port"
+	peerport "github.com/legrch/farol/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processcontract "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -160,7 +161,7 @@ func newWatchdogFixture(t *testing.T) *watchdogFixture {
 	t.Helper()
 	_, selection, command, evidence := confinementFixture(t)
 	clock := &watchdogClock{now: time.Now()}
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
+	binding := peerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	selection.Snapshot.Participant.Grant.Identity = binding.Identity
 	selection.Snapshot.Participant.Grant.ExpiresAt = clock.Now().Add(time.Hour)
 	selection.Snapshot.Approval.ExpiresAt = clock.Now().Add(time.Hour)
@@ -750,15 +751,15 @@ func (c *watchdogClock) advance(d time.Duration) {
 
 type watchdogLease struct {
 	mutex      sync.Mutex
-	binding    port.TaskBinding
+	binding    peerport.TaskBinding
 	deadline   time.Time
 	snapshot   port.AccessSnapshot
 	inspecting atomic.Bool
 	revoked    bool
 }
 
-func (e *watchdogLease) Binding() port.TaskBinding { return e.binding }
-func (e *watchdogLease) Deadline() time.Time       { return e.deadline }
+func (e *watchdogLease) Binding() peerport.TaskBinding { return e.binding }
+func (e *watchdogLease) Deadline() time.Time           { return e.deadline }
 func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()

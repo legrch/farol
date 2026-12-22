@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
@@ -36,10 +37,10 @@ type harness struct {
 	// stateHeld records whether each claim saw the State gate held.
 	stateHeld []bool
 
-	status     port.ApprovalStatus
+	status     repo.ApprovalStatus
 	statusErr  error
 	statuses   int
-	snapshot   port.ApprovalStatus
+	snapshot   repo.ApprovalStatus
 	snapErr    error
 	snapshots  []journal.Phase
 	afterSnap  func()
@@ -52,12 +53,12 @@ type harness struct {
 	digestErr error
 
 	// Refresh.
-	identity     port.PublicationIdentity
+	identity     repo.PublicationIdentity
 	now          time.Time
 	ids          int
 	access       port.AccessSnapshot
 	participants []string
-	owner        func(read int) (port.ApprovalStatus, *authority.Approval)
+	owner        func(read int) (repo.ApprovalStatus, *authority.Approval)
 	ownerReads   int
 	ownerCtx     context.Context
 	// ownerHeld records whether each owner read saw the projection held for
@@ -78,7 +79,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{status: port.ApprovalStatus{Revision: 7}, snapshot: port.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}}
+	h := &harness{status: repo.ApprovalStatus{Revision: 7}, snapshot: repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}}
 	svc, err := New(h.dependencies())
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +111,7 @@ func (h *harness) dependencies() Dependencies {
 			}), nil
 		},
 		Store: h, Codec: h,
-		Identity: func() port.PublicationIdentity { return h.identity },
+		Identity: func() repo.PublicationIdentity { return h.identity },
 		Clock:    func() port.Clock { return h },
 		Timers:   &h.timers,
 		NewID: func() (string, error) {
@@ -132,7 +133,7 @@ func (h *harness) WithSnapshot(_ context.Context, participant string, inspect fu
 	return inspect(h.access)
 }
 
-func (h *harness) Status(context.Context) (port.ApprovalStatus, error) {
+func (h *harness) Status(context.Context) (repo.ApprovalStatus, error) {
 	h.statuses++
 	return h.status, h.statusErr
 }
@@ -142,7 +143,7 @@ func (h *harness) UpdateApproval(_ context.Context, _ uint64, a authority.Approv
 	return h.updateErr
 }
 
-func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(port.ApprovalStatus, *authority.Approval) error) error {
+func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
 	h.ownerReads++
 	h.ownerCtx = ctx
 	held := !h.projection.TryRLock()
@@ -181,7 +182,7 @@ func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a a
 	return h.renewErr
 }
 
-func (h *harness) TransitionEffectSnapshot(_ context.Context, _ string, phase journal.Phase, _ journal.Receipt) (port.ApprovalStatus, error) {
+func (h *harness) TransitionEffectSnapshot(_ context.Context, _ string, phase journal.Phase, _ journal.Receipt) (repo.ApprovalStatus, error) {
 	h.snapshots = append(h.snapshots, phase)
 	if h.afterSnap != nil {
 		h.afterSnap()

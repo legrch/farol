@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
@@ -27,7 +27,7 @@ func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return current.WithCurrent(ctx, func(*port.TaskBinding) error { return nil })
+		return current.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil })
 	}
 	if err := disclose(); err != nil || inspected != 1 {
 		t.Fatal(err)

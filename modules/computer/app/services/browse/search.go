@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -44,7 +45,7 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor port.Descriptor
+	var descriptor store.Descriptor
 	var target string
 	var deadline time.Time
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
@@ -68,7 +69,7 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = port.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -83,11 +84,11 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	native, ok := s.native.(port.Search)
+	native, ok := s.native.(store.Search)
 	if !ok {
 		return nil, malformed()
 	}
-	nativeRequest := port.SearchRequest{Workspace: descriptor, RelativePath: query.RelativePath, Pattern: query.Pattern}
+	nativeRequest := store.SearchRequest{Workspace: descriptor, RelativePath: query.RelativePath, Pattern: query.Pattern}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := native.Search(ctx, nativeRequest)
 	if err != nil {
@@ -99,7 +100,7 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	// Capture every native value before another current-authority callback.
 	// Neither the producer nor a callback can replace validated output afterward.
 	binding := *checked.Binding
-	matches := append([]port.SearchMatch{}, checked.Matches...)
+	matches := append([]store.SearchMatch{}, checked.Matches...)
 	resultLimited, scanLimited := checked.ResultLimited, checked.ScanLimited
 	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
@@ -153,7 +154,7 @@ func searchPattern(pattern string) bool {
 	return true
 }
 
-func searchMatch(match port.SearchMatch, scope string) bool {
+func searchMatch(match store.SearchMatch, scope string) bool {
 	if match.Path == "." || !relative(match.Path) || match.Line == 0 || match.Line > 9007199254740991 ||
 		!utf8.ValidString(match.Text) || utf8.RuneCountInString(match.Text) > 500 ||
 		(scope != "." && match.Path != scope && !strings.HasPrefix(match.Path, scope+"/")) {

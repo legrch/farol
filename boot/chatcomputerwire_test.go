@@ -17,7 +17,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -369,7 +369,7 @@ func TestChatComputerWireReadOutlivesFormerLifetimeCallBudgetAndDropsSettledPayl
 	result := taskWireTestData[wire.ChatComputerOutput](t, p.call("chat.computer.read", "read-1", chatComputerWireJSON(t, in)), "ChatComputerOutput")
 	taskWireTestData[wire.Empty](t, p.call("chat.computer.return", "returned-1", chatComputerWireJSON(t, result.Receipt)), "Empty")
 	record, found := relayFixture(relay).Entry(in.HandleId, in.CallId)
-	if !found || !record.Settled || record.Call != nil || record.Receipt != (computerport.RelayReceipt{}) || record.Correlation.Binding() != relayBinding(h.Binding) {
+	if !found || !record.Settled || record.Call != nil || record.Receipt != (computercapability.RelayReceipt{}) || record.Correlation.Binding() != relayBinding(h.Binding) {
 		t.Fatal("settled call kept its payload or lost its key", record)
 	}
 	chatComputerWireNotOK(t, p.call("chat.computer.return", "returned-again", chatComputerWireJSON(t, result.Receipt)))

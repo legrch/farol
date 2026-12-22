@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
 // ErrUnavailable reports a service built without its stores. It is an internal
@@ -17,65 +17,65 @@ import (
 var ErrUnavailable = errors.New("computer inspection unavailable")
 
 type Service struct {
-	access   port.ClosedAccessInspector
-	mutation port.ClosedMutationInspector
+	access   repo.ClosedAccessInspector
+	mutation repo.ClosedMutationInspector
 }
 
-func New(access port.ClosedAccessInspector, mutation port.ClosedMutationInspector) *Service {
+func New(access repo.ClosedAccessInspector, mutation repo.ClosedMutationInspector) *Service {
 	return &Service{access: access, mutation: mutation}
 }
 
 type InspectAccessQuery struct {
 	Root     string
-	Binding  port.ClosedAccessBinding
+	Binding  repo.ClosedAccessBinding
 	Expected [32]byte
-	Visit    func(port.ClosedAccessInspection) error
+	Visit    func(repo.ClosedAccessInspection) error
 }
 type InspectAccessResult struct{}
 
 type InspectSettledQuery struct {
-	Root      port.ClosedMutationRoot
-	Selection port.ClosedMutationSelection
-	Expected  []port.ClosedSettledRecord
-	Visit     func(port.ClosedSettledInspection) error
+	Root      repo.ClosedMutationRoot
+	Selection repo.ClosedMutationSelection
+	Expected  []repo.ClosedSettledRecord
+	Visit     func(repo.ClosedSettledInspection) error
 }
 type InspectSettledResult struct{}
 
 type InspectInterruptedQuery struct {
-	Root      port.ClosedMutationRoot
-	Selection port.ClosedMutationSelection
-	Expected  []port.ClosedSettledRecord
-	Visit     func(port.ClosedInterruptedInspection) error
+	Root      repo.ClosedMutationRoot
+	Selection repo.ClosedMutationSelection
+	Expected  []repo.ClosedSettledRecord
+	Visit     func(repo.ClosedInterruptedInspection) error
 }
 type InspectInterruptedResult struct{}
 
 // An empty BeforeBootSession selects the ordinary preserved inspection; any
 // other value selects the machine-restart variant with that pinned session.
 type InspectPreservedQuery struct {
-	Root              port.ClosedMutationRoot
-	Selection         port.ClosedMutationSelection
-	Expected          []port.ClosedPreservedRecord
+	Root              repo.ClosedMutationRoot
+	Selection         repo.ClosedMutationSelection
+	Expected          []repo.ClosedPreservedRecord
 	BeforeBootSession string
-	Visit             func(port.ClosedPreservedInspection) error
+	Visit             func(repo.ClosedPreservedInspection) error
 }
 type InspectPreservedResult struct{}
 
 type InspectClosedEmptyQuery struct {
-	Root  port.ClosedMutationRoot
-	Visit func(port.ClosedEmptyInspection) error
+	Root  repo.ClosedMutationRoot
+	Visit func(repo.ClosedEmptyInspection) error
 }
 type InspectClosedEmptyResult struct{}
 
 type InspectOwnerQuery struct {
-	Root      port.ClosedMutationRoot
-	Selection port.ClosedMutationSelection
-	Expected  []port.ClosedOwnerRecord
-	Visit     func(port.ClosedOwnerInspection) error
+	Root      repo.ClosedMutationRoot
+	Selection repo.ClosedMutationSelection
+	Expected  []repo.ClosedOwnerRecord
+	Visit     func(repo.ClosedOwnerInspection) error
 }
 type InspectOwnerResult struct{}
 
-type InspectEmptyQuery struct{ Root port.ClosedMutationRoot }
-type InspectEmptyResult struct{ Inspection port.ClosedEmptyInspection }
+type InspectEmptyQuery struct{ Root repo.ClosedMutationRoot }
+type InspectEmptyResult struct{ Inspection repo.ClosedEmptyInspection }
 
 func (s *Service) InspectAccess(ctx context.Context, q InspectAccessQuery) (*InspectAccessResult, error) {
 	if s == nil || s.access == nil {

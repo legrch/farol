@@ -37,7 +37,8 @@ import (
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
@@ -250,19 +251,19 @@ func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
 	return err
 }
 
-func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerport.IntentCatalogue, error) {
+func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerpeer.IntentCatalogue, error) {
 	return intentpeer.Catalogue(conversation.NewModelCatalogues(intent.SHA256{}).Read(turndesktop.ModelPolicy(policy, profiles)))
 }
 
 // NewChatComputerIngress serves the one existing Chat/Computer join to the Chat
 // host. The join owns neither an executor nor a queue.
 func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
-	return newChatComputerIngress(chat, computer, computerport.RelayMutations{})
+	return newChatComputerIngress(chat, computer, computercapability.RelayMutations{})
 }
 
 // newChatComputerIngress builds the relay over the Chat turn registry and
 // serves it to the Chat host.
-func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutations computerport.RelayMutations) (*relaydesktop.Adapter, error) {
+func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
 	if err := connectordesktop.Owned(chat != nil, computer != nil); err != nil {
 		return nil, err
 	}

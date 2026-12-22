@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -35,7 +35,7 @@ func TestScratchFileCleanupRepositoryBindsBothOriginalsAndKeepsUnknown(t *testin
 		t.Fatal("prepared file admitted")
 	}
 	disk.files[fileKey] = bytes.Clone(fileRaw)
-	if out, err := r.AdmitScratchFileCleanup(ctx, cleanup); err != nil || out.Status != port.MutationAdmitted {
+	if out, err := r.AdmitScratchFileCleanup(ctx, cleanup); err != nil || out.Status != repo.MutationAdmitted {
 		t.Fatal("admission", out, err)
 	}
 	unknown, _ := domain.RestoreScratchFileCleanup(*inventory, domain.OutcomeUnknown, &domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
@@ -44,7 +44,7 @@ func TestScratchFileCleanupRepositoryBindsBothOriginalsAndKeepsUnknown(t *testin
 	}
 	observer := newRepository(disk)
 	out, err := observer.AdmitScratchFileCleanup(ctx, cleanup)
-	if err != nil || out.Status != port.MutationExisting || out.Record.Phase() != domain.OutcomeUnknown || disk.creates != 1 {
+	if err != nil || out.Status != repo.MutationExisting || out.Record.Phase() != domain.OutcomeUnknown || disk.creates != 1 {
 		t.Fatal("unknown was retried", out, err)
 	}
 	completed, _ := domain.RestoreScratchFileCleanup(*inventory, domain.Completed, nil)
@@ -71,7 +71,7 @@ func TestScratchFileCleanupRepositoryLostAdmissionFencesWriter(t *testing.T) {
 	disk.createErr = nil
 	observer := newRepository(disk)
 	out, err := observer.AdmitScratchFileCleanup(context.Background(), cleanup)
-	if err != nil || out.Status != port.MutationExisting || out.Record.Phase() != domain.Prepared || disk.creates != 1 {
+	if err != nil || out.Status != repo.MutationExisting || out.Record.Phase() != domain.Prepared || disk.creates != 1 {
 		t.Fatal("lost attempt was re-admitted", out, err)
 	}
 }

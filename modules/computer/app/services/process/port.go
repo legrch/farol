@@ -12,43 +12,45 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
-// The launch types live in the process launch port; these names stay for the
-// process owners and producers that use them.
+// The launch types live in the launch ports and the domain; these names stay for
+// the process owners and the content-pinned producers that use them.
 type (
-	Execution       = port.Execution
-	Seal            = port.Seal
-	SpawnRequest    = port.Spawn
-	Prepared        = port.Prepared
-	RootState       = port.RootState
-	Cleanup         = port.Cleanup
-	SupervisorState = port.SupervisorState
-	Window          = port.Window
-	Observation     = port.Observation
-	CancelStatus    = port.CancelStatus
-	CancelReceipt   = port.CancelReceipt
-	Child           = port.Child
+	Execution       = capability.Execution
+	Seal            = client.Seal
+	SpawnRequest    = client.Spawn
+	Prepared        = client.Prepared
+	RootState       = client.RootState
+	Cleanup         = client.Cleanup
+	SupervisorState = client.SupervisorState
+	Window          = client.Window
+	Observation     = client.Observation
+	CancelStatus    = client.CancelStatus
+	CancelReceipt   = client.CancelReceipt
+	Child           = client.Child
 	Invocation      = processdomain.Invocation
-	Selected        = port.Selected
-	PolicyBound     = port.PolicyBound
+	Selected        = client.Selected
+	PolicyBound     = client.PolicyBound
 )
 
 const (
-	RootRunning       = port.RootRunning
-	RootExited        = port.RootExited
-	CleanupPending    = port.CleanupPending
-	CleanupConfirmed  = port.CleanupConfirmed
-	CleanupUnverified = port.CleanupUnverified
-	SupervisorRunning = port.SupervisorRunning
-	SupervisorExited  = port.SupervisorExited
-	SupervisorUnknown = port.SupervisorUnknown
-	CancelRequested   = port.CancelRequested
-	AlreadyTerminal   = port.AlreadyTerminal
-	CancelUnknown     = port.CancelUnknown
+	RootRunning       = client.RootRunning
+	RootExited        = client.RootExited
+	CleanupPending    = client.CleanupPending
+	CleanupConfirmed  = client.CleanupConfirmed
+	CleanupUnverified = client.CleanupUnverified
+	SupervisorRunning = client.SupervisorRunning
+	SupervisorExited  = client.SupervisorExited
+	SupervisorUnknown = client.SupervisorUnknown
+	CancelRequested   = client.CancelRequested
+	AlreadyTerminal   = client.AlreadyTerminal
+	CancelUnknown     = client.CancelUnknown
 )
 
 type Gate interface {
@@ -58,7 +60,7 @@ type Gate interface {
 
 type Intent struct {
 	OperationID string
-	Binding     port.TaskBinding
+	Binding     peer.TaskBinding
 	Seal        Seal
 	Deadline    time.Time
 }

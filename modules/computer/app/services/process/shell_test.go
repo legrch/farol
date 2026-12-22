@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -29,14 +29,14 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            *port.RunToken
+	owner            *repo.RunToken
 }
 
 func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
 
-func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held port.LedgerHeld[*Attempt]) {
+	l.With(func(held repo.LedgerHeld[*Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true, owner: a.Owner}
 		}
@@ -48,7 +48,7 @@ func (l *ledgerDouble) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]
 	return ledger.Admitted, l.claim
 }
 
-func (l *ledgerDouble) With(fn func(port.LedgerHeld[*Attempt])) {
+func (l *ledgerDouble) With(fn func(repo.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
 	l.held = true
 	defer func() { l.held = false; l.gate.Unlock() }()
@@ -86,8 +86,8 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return h.l.scratch }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
-func (h ledgerHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
-	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *repo.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
 		for id, r := range h.l.records {
 			if !yield(id, h.Entry(id), r.owner) {
 				return
@@ -117,14 +117,14 @@ func (h ledgerHeld) Entries() ledger.Entries {
 // slotDouble is one live slot; equal values are the same incarnation.
 type slotDouble struct {
 	id      int
-	host    port.ConnectorHost
+	host    repo.ConnectorHost
 	ready   bool
 	lease   Execution
 	stale   *bool
 	admitFn func() error
 }
 
-func (s slotDouble) Host() port.ConnectorHost { return s.host }
+func (s slotDouble) Host() repo.ConnectorHost { return s.host }
 func (s slotDouble) Publication() connector.Publication {
 	return connector.Publication{Generation: "4"}
 }
@@ -176,7 +176,7 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 
 // stage inserts a finished record of operation with attempt p.
 func (h *connectorHarness) stage(operation string, p *Attempt, settled bool) {
-	h.l.With(func(port.LedgerHeld[*Attempt]) {
+	h.l.With(func(repo.LedgerHeld[*Attempt]) {
 		h.l.records[operation] = &recordDouble{attempt: p, settled: settled}
 	})
 }

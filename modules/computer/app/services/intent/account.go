@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
@@ -24,7 +24,7 @@ type Approved struct{ ApprovalID, PrincipalKey string }
 type ApproveCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 	Approval    Approval
 }
 
@@ -75,7 +75,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	expires, _ := strconv.ParseUint(in.ExpiresAtMillis, 10, 64)
 	// A known policy refusal precedes grant creation. The claim stays consumed:
 	// it does not authorize automatic retry.
-	if err = account.Approve(ctx, id, 0, port.IntentObservation{State: in.State, Source: in.Source, PrincipalKey: in.PrincipalKey, ObservedAtMillis: observed, ExpiresAtMillis: expires}); err != nil {
+	if err = account.Approve(ctx, id, 0, peer.IntentObservation{State: in.State, Source: in.Source, PrincipalKey: in.PrincipalKey, ObservedAtMillis: observed, ExpiresAtMillis: expires}); err != nil {
 		return nil, err
 	}
 	c.account = account
@@ -96,7 +96,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 type RevokeCommand struct {
 	OperationID string
 	Invalid     bool
-	Receipt     port.IntentReceipt
+	Receipt     peer.IntentReceipt
 	ApprovalID  string
 }
 

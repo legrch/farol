@@ -6,17 +6,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
-func promoteCommand(r port.IntentReceipt) intentsvc.PromoteCommand {
-	return intentsvc.PromoteCommand{OperationID: "promote", Receipt: r, Promotion: port.IntentPromotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
+func promoteCommand(r peer.IntentReceipt) intentsvc.PromoteCommand {
+	return intentsvc.PromoteCommand{OperationID: "promote", Receipt: r, Promotion: peer.IntentPromotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
 }
 
 // promotedWorld is a resolved preview that was sent.
-func promotedWorld(t *testing.T) (*world, port.IntentReceipt, port.IntentHandle) {
+func promotedWorld(t *testing.T) (*world, peer.IntentReceipt, peer.IntentHandle) {
 	t.Helper()
 	w, receipt, _ := resolvedWorld(t)
 	out, err := w.service.Promote(context.Background(), promoteCommand(receipt))

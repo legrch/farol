@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
 // Real disposable native list evidence for the context operation's root proof.
@@ -17,19 +17,19 @@ func TestContextBindingComesFromCheckedRootAndSelectedDirectory(t *testing.T) {
 	}
 	approved := d.ApprovedRoot
 	d.Root = filepath.Join(d.Root, "scope")
-	out, err := New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "selected"})
+	out, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "selected"})
 	if err != nil || out == nil || out.Binding == nil {
 		t.Fatalf("binding: %v", err)
 	}
 	if out.Binding.RelativePath != "selected" || out.Binding.Root != d.Root || out.Binding.ApprovedRoot != approved || len(out.Entries) != 0 {
 		t.Fatalf("lost opened ancestor/narrowed root: %#v", out)
 	}
-	_, err = New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "missing"})
+	_, err = New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "missing"})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 	if err := os.Symlink("selected", filepath.Join(d.Root, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	out, err = New(d.Root+"-home").List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "alias"})
+	out, err = New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "alias"})
 	if out != nil {
 		t.Fatal("symlink returned root proof")
 	}
@@ -66,7 +66,7 @@ func TestContextBindingIsDiscardedForNativeRacesAndReplacement(t *testing.T) {
 					put(t, d, "new.md", []byte("change"))
 				}
 			}
-			out, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: test.relative})
+			out, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: test.relative})
 			if out != nil {
 				t.Fatal("stale native root proof disclosed")
 			}

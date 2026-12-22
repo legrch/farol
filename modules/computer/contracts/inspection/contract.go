@@ -15,7 +15,7 @@ package inspection
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/inspection"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -188,22 +188,22 @@ type Contract struct{ service *service.Service }
 func New(s *service.Service) *Contract { return &Contract{service: s} }
 
 func (c *Contract) InspectAccess(ctx context.Context, r InspectAccessRequest) (*InspectAccessResponse, error) {
-	var visit func(port.ClosedAccessInspection) error
+	var visit func(repo.ClosedAccessInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedAccessInspection) error {
+		visit = func(v repo.ClosedAccessInspection) error {
 			return r.Visit(AccessInspection{Binding: AccessBinding{ProfileID: v.Binding.ProfileID, OwnerID: v.Binding.OwnerID, ComputerID: v.Binding.ComputerID}, Digest: v.Digest, Status: AccessStatus{Revision: v.Status.Revision, Generation: v.Status.Generation, ApprovalPresent: v.Status.ApprovalPresent}})
 		}
 	}
-	if _, err := c.app().InspectAccess(ctx, service.InspectAccessQuery{Root: r.Root, Binding: port.ClosedAccessBinding{ProfileID: r.Binding.ProfileID, OwnerID: r.Binding.OwnerID, ComputerID: r.Binding.ComputerID}, Expected: r.Expected, Visit: visit}); err != nil {
+	if _, err := c.app().InspectAccess(ctx, service.InspectAccessQuery{Root: r.Root, Binding: repo.ClosedAccessBinding{ProfileID: r.Binding.ProfileID, OwnerID: r.Binding.OwnerID, ComputerID: r.Binding.ComputerID}, Expected: r.Expected, Visit: visit}); err != nil {
 		return nil, err
 	}
 	return &InspectAccessResponse{}, nil
 }
 
 func (c *Contract) InspectSettled(ctx context.Context, r InspectSettledRequest) (*InspectSettledResponse, error) {
-	var visit func(port.ClosedSettledInspection) error
+	var visit func(repo.ClosedSettledInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedSettledInspection) error {
+		visit = func(v repo.ClosedSettledInspection) error {
 			out := SettledInspection{Root: root(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 			for i, record := range v.Retained {
 				out.Retained[i] = retained(record)
@@ -218,9 +218,9 @@ func (c *Contract) InspectSettled(ctx context.Context, r InspectSettledRequest) 
 }
 
 func (c *Contract) InspectInterrupted(ctx context.Context, r InspectInterruptedRequest) (*InspectInterruptedResponse, error) {
-	var visit func(port.ClosedInterruptedInspection) error
+	var visit func(repo.ClosedInterruptedInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedInterruptedInspection) error {
+		visit = func(v repo.ClosedInterruptedInspection) error {
 			out := InterruptedInspection{Root: root(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 			for i, record := range v.Retained {
 				out.Retained[i] = retained(record)
@@ -235,17 +235,17 @@ func (c *Contract) InspectInterrupted(ctx context.Context, r InspectInterruptedR
 }
 
 func (c *Contract) InspectPreserved(ctx context.Context, r InspectPreservedRequest) (*InspectPreservedResponse, error) {
-	var visit func(port.ClosedPreservedInspection) error
+	var visit func(repo.ClosedPreservedInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedPreservedInspection) error {
+		visit = func(v repo.ClosedPreservedInspection) error {
 			return r.Visit(PreservedInspection{Root: root(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: retainedList(v.Retained), ReservedProcesses: v.ReservedProcesses})
 		}
 	}
-	var expected []port.ClosedPreservedRecord
+	var expected []repo.ClosedPreservedRecord
 	if r.Expected != nil {
-		expected = make([]port.ClosedPreservedRecord, len(r.Expected))
+		expected = make([]repo.ClosedPreservedRecord, len(r.Expected))
 		for i, record := range r.Expected {
-			expected[i] = port.ClosedPreservedRecord{Key: record.Key, SHA256: record.SHA256, OutputParent: record.OutputParent, Identity: identity(record.Identity)}
+			expected[i] = repo.ClosedPreservedRecord{Key: record.Key, SHA256: record.SHA256, OutputParent: record.OutputParent, Identity: identity(record.Identity)}
 		}
 	}
 	if _, err := c.app().InspectPreserved(ctx, service.InspectPreservedQuery{Root: portRoot(r.Root), Selection: selection(r.Selection), Expected: expected, BeforeBootSession: r.BeforeBootSession, Visit: visit}); err != nil {
@@ -255,9 +255,9 @@ func (c *Contract) InspectPreserved(ctx context.Context, r InspectPreservedReque
 }
 
 func (c *Contract) InspectClosedEmpty(ctx context.Context, r InspectClosedEmptyRequest) (*InspectClosedEmptyResponse, error) {
-	var visit func(port.ClosedEmptyInspection) error
+	var visit func(repo.ClosedEmptyInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedEmptyInspection) error { return r.Visit(empty(v)) }
+		visit = func(v repo.ClosedEmptyInspection) error { return r.Visit(empty(v)) }
 	}
 	if _, err := c.app().InspectClosedEmpty(ctx, service.InspectClosedEmptyQuery{Root: portRoot(r.Root), Visit: visit}); err != nil {
 		return nil, err
@@ -266,17 +266,17 @@ func (c *Contract) InspectClosedEmpty(ctx context.Context, r InspectClosedEmptyR
 }
 
 func (c *Contract) InspectOwner(ctx context.Context, r InspectOwnerRequest) (*InspectOwnerResponse, error) {
-	var visit func(port.ClosedOwnerInspection) error
+	var visit func(repo.ClosedOwnerInspection) error
 	if r.Visit != nil {
-		visit = func(v port.ClosedOwnerInspection) error {
+		visit = func(v repo.ClosedOwnerInspection) error {
 			return r.Visit(OwnerInspection{Root: root(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode, Retained: retainedList(v.Retained)})
 		}
 	}
-	var expected []port.ClosedOwnerRecord
+	var expected []repo.ClosedOwnerRecord
 	if r.Expected != nil {
-		expected = make([]port.ClosedOwnerRecord, len(r.Expected))
+		expected = make([]repo.ClosedOwnerRecord, len(r.Expected))
 		for i, record := range r.Expected {
-			expected[i] = port.ClosedOwnerRecord{Key: record.Key, SHA256: record.SHA256, Binding: binding(record.Binding)}
+			expected[i] = repo.ClosedOwnerRecord{Key: record.Key, SHA256: record.SHA256, Binding: binding(record.Binding)}
 		}
 	}
 	if _, err := c.app().InspectOwner(ctx, service.InspectOwnerQuery{Root: portRoot(r.Root), Selection: selection(r.Selection), Expected: expected, Visit: visit}); err != nil {
@@ -301,16 +301,16 @@ func (c *Contract) app() *service.Service {
 	return c.service
 }
 
-func portRoot(r Root) port.ClosedMutationRoot {
-	return port.ClosedMutationRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
+func portRoot(r Root) repo.ClosedMutationRoot {
+	return repo.ClosedMutationRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
-func root(r port.ClosedMutationRoot) Root {
+func root(r repo.ClosedMutationRoot) Root {
 	return Root{Path: r.Path, Device: r.Device, Inode: r.Inode, OwnerUID: r.OwnerUID}
 }
 
-func selection(s Selection) port.ClosedMutationSelection {
-	return port.ClosedMutationSelection{OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
+func selection(s Selection) repo.ClosedMutationSelection {
+	return repo.ClosedMutationSelection{OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
 }
 
 func identity(i Identity) mutation.Identity {
@@ -329,22 +329,22 @@ func binding(b Binding) mutation.Binding {
 }
 
 // A nil selection stays nil so each store keeps its own empty-set refusal.
-func settled(records []SettledRecord) []port.ClosedSettledRecord {
+func settled(records []SettledRecord) []repo.ClosedSettledRecord {
 	if records == nil {
 		return nil
 	}
-	out := make([]port.ClosedSettledRecord, len(records))
+	out := make([]repo.ClosedSettledRecord, len(records))
 	for i, record := range records {
-		out[i] = port.ClosedSettledRecord{Key: record.Key, SHA256: record.SHA256, Binding: binding(record.Binding)}
+		out[i] = repo.ClosedSettledRecord{Key: record.Key, SHA256: record.SHA256, Binding: binding(record.Binding)}
 	}
 	return out
 }
 
-func retained(r port.ClosedRetainedRecord) RetainedRecord {
+func retained(r repo.ClosedRetainedRecord) RetainedRecord {
 	return RetainedRecord{Key: r.Key, SHA256: r.SHA256, Identity: identityDTO(r.Identity)}
 }
 
-func retainedList(records []port.ClosedRetainedRecord) []RetainedRecord {
+func retainedList(records []repo.ClosedRetainedRecord) []RetainedRecord {
 	if records == nil {
 		return nil
 	}
@@ -355,6 +355,6 @@ func retainedList(records []port.ClosedRetainedRecord) []RetainedRecord {
 	return out
 }
 
-func empty(v port.ClosedEmptyInspection) EmptyInspection {
+func empty(v repo.ClosedEmptyInspection) EmptyInspection {
 	return EmptyInspection{Root: root(v.Root), MutationsDevice: v.MutationsDevice, MutationsInode: v.MutationsInode, LockDevice: v.LockDevice, LockInode: v.LockInode}
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -22,7 +22,7 @@ type mutationBarrierNative struct {
 	effects atomic.Int32
 }
 
-func (n *mutationBarrierNative) Mutate(ctx context.Context, input computerport.MutationRequest) (*computerport.MutationReceipt, error) {
+func (n *mutationBarrierNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	close(n.entered)
 	<-n.release
 	if err := input.BeforePublish(ctx); err != nil {
@@ -107,11 +107,11 @@ func TestChatComputerMutationConcurrentInvokeAndObserverCannotTakeOwnership(t *t
 }
 
 type mutationReplyNative struct {
-	change  func(*computerport.MutationReceipt)
+	change  func(*computerstore.MutationReceipt)
 	failure error
 }
 
-func (n mutationReplyNative) Mutate(ctx context.Context, input computerport.MutationRequest) (*computerport.MutationReceipt, error) {
+func (n mutationReplyNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	if n.failure != nil {
 		return nil, n.failure
 	}
@@ -122,13 +122,13 @@ func (n mutationReplyNative) Mutate(ctx context.Context, input computerport.Muta
 	return result, err
 }
 func TestChatComputerMutationCrossedNativeResultNeverMintsRelayReceipt(t *testing.T) {
-	changes := map[string]func(*computerport.MutationReceipt){
-		"path":         func(r *computerport.MutationReceipt) { r.RelativePath = "other.md" },
-		"operation":    func(r *computerport.MutationReceipt) { r.Operation = "edit" },
-		"preimage":     func(r *computerport.MutationReceipt) { v := strings.Repeat("c", 64); r.BeforeSHA256 = &v },
-		"bytes":        func(r *computerport.MutationReceipt) { r.Bytes = 8*1024*1024 + 1 },
-		"hash":         func(r *computerport.MutationReceipt) { r.AfterSHA256 = "bad" },
-		"replacements": func(r *computerport.MutationReceipt) { r.Replacements = 1 },
+	changes := map[string]func(*computerstore.MutationReceipt){
+		"path":         func(r *computerstore.MutationReceipt) { r.RelativePath = "other.md" },
+		"operation":    func(r *computerstore.MutationReceipt) { r.Operation = "edit" },
+		"preimage":     func(r *computerstore.MutationReceipt) { v := strings.Repeat("c", 64); r.BeforeSHA256 = &v },
+		"bytes":        func(r *computerstore.MutationReceipt) { r.Bytes = 8*1024*1024 + 1 },
+		"hash":         func(r *computerstore.MutationReceipt) { r.AfterSHA256 = "bad" },
+		"replacements": func(r *computerstore.MutationReceipt) { r.Replacements = 1 },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {

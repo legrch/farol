@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -128,7 +128,7 @@ func TestSelfTestWireMarkerHistoryReadsOriginalSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSettling}}
+	store.markers = []computerrepo.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSettling}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	out, err := s.Methods()["computer.selftest.marker.history"].Handle(context.Background(), desktop.Request{RequestID: "markers", Body: body})
 	var result wire.ComputerSelfTestMarkerHistory
@@ -149,7 +149,7 @@ func TestSelfTestWireHistoryReturnsOriginalWithoutExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
+	store.entries = []computerrepo.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
 	body, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	out, err := s.Methods()["computer.selftest.history"].Handle(context.Background(), desktop.Request{RequestID: "history", Body: body})
 	var history wire.ComputerSelfTestHistory
@@ -242,8 +242,8 @@ func newSelfTestWireRig(t *testing.T) *selfTestWireRig {
 	plan := &durablePlanFake{ids: ids}
 	selftestsvc.SetPlan(execution, plan, 4)
 	selectSelfTestExecution(t, s, execution)
-	store.markers = []port.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSelected}}
-	store.entries = []port.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
+	store.markers = []computerrepo.SelfTestMarkerHistoryEntry{{Binding: execution.Binding(), Phase: state.SelfTestMarkerSelected}}
+	store.entries = []computerrepo.SelfTestHistoryEntry{{Binding: execution.Binding(), Phase: state.Prepared}}
 	history, _ := json.Marshal(wire.ComputerSelfTestHistoryRequest{WorkspaceId: "work"})
 	start, _ := json.Marshal(wire.ComputerSelfTestStart{Publication: in.Publication, WorkspaceId: "work"})
 	version := "4"
@@ -270,11 +270,11 @@ func (p *selfTestAdmissionProbeStore) hit() {
 		p.probe()
 	}
 }
-func (p *selfTestAdmissionProbeStore) AdmitSelfTestMarker(ctx context.Context, marker *state.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
+func (p *selfTestAdmissionProbeStore) AdmitSelfTestMarker(ctx context.Context, marker *state.SelfTestMarker) (computerrepo.SelfTestMarkerAdmission, error) {
 	p.hit()
 	return p.observationHistoryJournal.AdmitSelfTestMarker(ctx, marker)
 }
-func (p *selfTestAdmissionProbeStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (port.SelfTestAdmission, error) {
+func (p *selfTestAdmissionProbeStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
 	p.hit()
 	return p.observationHistoryJournal.AdmitSelfTest(ctx, v)
 }
@@ -286,11 +286,11 @@ func (p *selfTestAdmissionProbeStore) SaveSelfTest(ctx context.Context, v *state
 	p.hit()
 	return p.observationHistoryJournal.SaveSelfTest(ctx, v)
 }
-func (p *selfTestAdmissionProbeStore) ListSelfTestMarkers(ctx context.Context, a, b, c string) ([]port.SelfTestMarkerHistoryEntry, error) {
+func (p *selfTestAdmissionProbeStore) ListSelfTestMarkers(ctx context.Context, a, b, c string) ([]computerrepo.SelfTestMarkerHistoryEntry, error) {
 	p.hit()
 	return p.observationHistoryJournal.ListSelfTestMarkers(ctx, a, b, c)
 }
-func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c string) ([]port.SelfTestHistoryEntry, error) {
+func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c string) ([]computerrepo.SelfTestHistoryEntry, error) {
 	p.hit()
 	return p.observationHistoryJournal.ListSelfTests(ctx, a, b, c)
 }
@@ -497,7 +497,7 @@ type selfTestOnlyStore struct {
 	plan *durablePlanStore
 }
 
-func (s *selfTestOnlyStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (port.SelfTestAdmission, error) {
+func (s *selfTestOnlyStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
 	return s.plan.AdmitSelfTest(ctx, v)
 }
 func (s *selfTestOnlyStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {

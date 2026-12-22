@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
@@ -15,7 +17,7 @@ import (
 // StartCommand starts one selected process on the live slot. Requests cannot
 // inject a lease, scope, journal or replacement producer.
 type StartCommand struct {
-	Slot                port.Slot
+	Slot                capability.Slot
 	OperationID, CallID string
 	Select              Selection
 	// Audit is the already filtered command the ledger may keep.
@@ -49,12 +51,12 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	}
 	operation := cmd.OperationID
 	attempt := newAttempt(cmd.Slot, generation, cmd.Audit)
-	var owner *port.RunToken
+	var owner *repo.RunToken
 	if cmd.Run != nil {
 		owner = cmd.Run.Owner
 	}
-	decision, err := c.d.Ledger.Admit(ctx, port.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
-		Decide: func(held port.LedgerHeld[*Attempt]) ledger.Refusal {
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
+		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			owns := cmd.Run != nil && cmd.Run.Owns()
 			// Scratch reserves its admission before its durable prepare. Do not
 			// let a Shell start enter between that reservation and the native
@@ -72,7 +74,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 		return nil, uncertain()
 	}
 	finish := func(err error, beforeStart bool) {
-		c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
 			if beforeStart {
 				close(attempt.collectionDone)
@@ -91,7 +93,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	// Copy original provenance once and pass the identical value to both owners.
 	selected := ConnectorReservationScope{Host: cmd.Slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
-	c.d.Ledger.With(func(port.LedgerHeld[*Attempt]) { attempt.origin = selected })
+	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
 	reservation, err := c.d.Reservations.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = refuse("PROCESS_UNAVAILABLE")
@@ -110,7 +112,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 		return nil, err
 	}
 	blocked := false
-	c.d.Ledger.With(func(held port.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, workspace
 		// A concurrent retirement that saw pending has already permanently
 		// refused. A freeze already visible after selection also prevents
@@ -146,10 +148,10 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 // the owner-bound path for connector commands; a foreground self-test check
 // reuses it without manufacturing a task, lease, producer or replacement.
 type ShellCommand struct {
-	Slot                port.Slot
+	Slot                capability.Slot
 	OperationID, CallID string
-	Input               port.ShellInput
-	Select              port.ShellSelection
+	Input               client.ShellInput
+	Select              capability.ShellSelection
 	// Confirm confirms the request's execution still names this live slot.
 	Confirm func(context.Context) error
 	Run     *Run

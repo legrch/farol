@@ -3,11 +3,12 @@ package relay
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // AcknowledgeCommand returns the receipt of one delivered result.
-type AcknowledgeCommand struct{ Receipt port.RelayReceipt }
+type AcknowledgeCommand struct{ Receipt capability.RelayReceipt }
 
 // AcknowledgeResult reports a settled call.
 type AcknowledgeResult struct{}
@@ -30,14 +31,14 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	// A settled call keeps its key, correlation and mutation observation owner.
 	// The owner call and receipt are not needed again: another return is refused
 	// by the attempted flag.
-	entry.settled, entry.call, entry.receipt = true, nil, port.RelayReceipt{}
+	entry.settled, entry.call, entry.receipt = true, nil, capability.RelayReceipt{}
 	return &AcknowledgeResult{}, nil
 }
 
 // attemptReturn claims the one return of a receipt before Chat is called. A lost
 // journal acknowledgement is never retried with another transport operation,
 // even if the write actually committed.
-func (s *Service) attemptReturn(receipt port.RelayReceipt) (*record, port.RelayCall, error) {
+func (s *Service) attemptReturn(receipt capability.RelayReceipt) (*record, peer.RelayCall, error) {
 	s.deps.Table.Lock()
 	defer s.deps.Table.Unlock()
 	entry := s.calls[key{receipt.HandleID, receipt.CallID}]

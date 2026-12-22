@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -21,12 +21,12 @@ type historyKeys interface{ keys() ([]string, error) }
 // the contents of other operations. Unreadable inventory fails closed.
 // The two passes detect concurrent changes; they do not provide an atomic
 // snapshot against a noncooperating process running as the same user.
-func (r *Repository) ListSelfTests(ctx context.Context, owner, profile, computer string) ([]port.SelfTestHistoryEntry, error) {
+func (r *Repository) ListSelfTests(ctx context.Context, owner, profile, computer string) ([]repo.SelfTestHistoryEntry, error) {
 	return r.listSelfTestInventory(ctx, owner, profile, computer, nil)
 }
 
-func (r *Repository) ListSelfTestMarkers(ctx context.Context, owner, profile, computer string) ([]port.SelfTestMarkerHistoryEntry, error) {
-	markers := make([]port.SelfTestMarkerHistoryEntry, 0)
+func (r *Repository) ListSelfTestMarkers(ctx context.Context, owner, profile, computer string) ([]repo.SelfTestMarkerHistoryEntry, error) {
+	markers := make([]repo.SelfTestMarkerHistoryEntry, 0)
 	if _, err := r.listSelfTestInventory(ctx, owner, profile, computer, &markers); err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ type selfTestInventoryStats struct {
 	bytes int
 }
 
-func (r *Repository) listSelfTestInventory(ctx context.Context, owner, profile, computer string, markers *[]port.SelfTestMarkerHistoryEntry) ([]port.SelfTestHistoryEntry, error) {
+func (r *Repository) listSelfTestInventory(ctx context.Context, owner, profile, computer string, markers *[]repo.SelfTestMarkerHistoryEntry) ([]repo.SelfTestHistoryEntry, error) {
 	if r == nil || !domain.Identifier(owner, 160) || !domain.Identifier(profile, 160) || !domain.Identifier(computer, 160) {
 		return nil, unavailable()
 	}
@@ -48,7 +48,7 @@ func (r *Repository) listSelfTestInventory(ctx context.Context, owner, profile, 
 }
 
 // Caller retains the same writer mutex through any following admission.
-func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, profile, computer string, markers *[]port.SelfTestMarkerHistoryEntry, stats *selfTestInventoryStats) ([]port.SelfTestHistoryEntry, error) {
+func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, profile, computer string, markers *[]repo.SelfTestMarkerHistoryEntry, stats *selfTestInventoryStats) ([]repo.SelfTestHistoryEntry, error) {
 	if err := r.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 		return nil, unavailable()
 	}
 	digests := make([][32]byte, len(names))
-	entries := make([]port.SelfTestHistoryEntry, 0)
+	entries := make([]repo.SelfTestHistoryEntry, 0)
 	records := make([]settledBytes, 0, len(names))
 	total := 0
 	for i, name := range names {
@@ -96,7 +96,7 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 			if err != nil || key != name || binding.Identity.OwnerID != owner || binding.Identity.ProfileID != profile || binding.Identity.ComputerID != computer {
 				return nil, unavailable()
 			}
-			*markers = append(*markers, port.SelfTestMarkerHistoryEntry{Binding: binding, Phase: marker.Phase()})
+			*markers = append(*markers, repo.SelfTestMarkerHistoryEntry{Binding: binding, Phase: marker.Phase()})
 		}
 		if header.Version != selfTestVersion || header.Kind != selfTestKind {
 			continue
@@ -110,7 +110,7 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 		if err != nil || key != name || binding.Identity.OwnerID != owner || binding.Identity.ProfileID != profile || binding.Identity.ComputerID != computer || len(entries) >= maxSelfTestHistory {
 			return nil, unavailable()
 		}
-		entries = append(entries, port.SelfTestHistoryEntry{Binding: binding, Phase: value.Phase()})
+		entries = append(entries, repo.SelfTestHistoryEntry{Binding: binding, Phase: value.Phase()})
 	}
 	// A record with an unknown schema, malformed identity, crossed key or
 	// incomplete output graph cannot be silently mistaken for non-selftest data.
@@ -140,5 +140,5 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 	return entries, nil
 }
 
-var _ port.SelfTestHistoryRepository = (*Repository)(nil)
-var _ port.SelfTestMarkerHistoryRepository = (*Repository)(nil)
+var _ repo.SelfTestHistoryRepository = (*Repository)(nil)
+var _ repo.SelfTestMarkerHistoryRepository = (*Repository)(nil)

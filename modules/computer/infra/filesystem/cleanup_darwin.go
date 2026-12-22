@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -18,7 +18,7 @@ import (
 // primitive neither admits nor records an operation; the caller retains the
 // original journal, whole-run fence and current owner throughout its use.
 // A same-UID process outside those owners can race pathname checks on macOS.
-func (m *Mutable) RemoveEmptyScratch(ctx context.Context, in port.ScratchCleanupRequest) (err error) {
+func (m *Mutable) RemoveEmptyScratch(ctx context.Context, in store.ScratchCleanupRequest) (err error) {
 	attempted := false
 	defer func() {
 		if err != nil && attempted {
@@ -33,7 +33,7 @@ func (m *Mutable) RemoveEmptyScratch(ctx context.Context, in port.ScratchCleanup
 	if err = m.policy(in.Workspace, c.RelativePath); err != nil {
 		return err
 	}
-	request := port.MutationRequest{Workspace: in.Workspace, Operation: mutation.Scratch{Binding: c.Scratch}, BeforePublish: in.BeforePublish, WithPublication: in.WithPublication}
+	request := store.MutationRequest{Workspace: in.Workspace, Operation: mutation.Scratch{Binding: c.Scratch}, BeforePublish: in.BeforePublish, WithPublication: in.WithPublication}
 	walk, parent, err := m.root(in.Workspace)
 	if err != nil {
 		return err

@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 // recoveryOrigin is a closed slot whose recovery the harness's consent and
 // ledger allow.
-func (h *harness) recoveryOrigin() port.ConnectorRecoveryOrigin {
+func (h *harness) recoveryOrigin() client.ConnectorRecoveryOrigin {
 	h.t.Helper()
 	h.closeForRecovery()
 	return h.service.closed.Recovery()
@@ -24,19 +24,19 @@ func (h *harness) recoveryOrigin() port.ConnectorRecoveryOrigin {
 // publication's generation that has not expired. Anything else classifies the
 // recovery as unknown authority, reserves nothing and never asks the ledger.
 func TestRecoveryNeedsCurrentAuthorityBeforeTheLedger(t *testing.T) {
-	for name, arrange := range map[string]func(*harness, *port.ConnectorRecoveryOrigin){
-		"ended lifetime": func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.service.cancel() },
-		"origin owner":   func(_ *harness, o *port.ConnectorRecoveryOrigin) { o.OwnerID = "other" },
-		"origin computer": func(_ *harness, o *port.ConnectorRecoveryOrigin) {
+	for name, arrange := range map[string]func(*harness, *client.ConnectorRecoveryOrigin){
+		"ended lifetime": func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.service.cancel() },
+		"origin owner":   func(_ *harness, o *client.ConnectorRecoveryOrigin) { o.OwnerID = "other" },
+		"origin computer": func(_ *harness, o *client.ConnectorRecoveryOrigin) {
 			o.ComputerID = "other"
 		},
-		"profile":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.ProfileID = "other" },
-		"backend":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.BackendGeneration = "other" },
-		"build":              func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.identity.BuildID = "other" },
-		"not current":        func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.approvalErr = errors.New("withdrawn") },
-		"approval withdrawn": func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.withdrawn = true },
-		"generation":         func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.approval.Generation++ },
-		"expired":            func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.clock.now = h.ports.approval.ExpiresAt },
+		"profile":            func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.identity.ProfileID = "other" },
+		"backend":            func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.identity.BackendGeneration = "other" },
+		"build":              func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.identity.BuildID = "other" },
+		"not current":        func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.approvalErr = errors.New("withdrawn") },
+		"approval withdrawn": func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.withdrawn = true },
+		"generation":         func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.approval.Generation++ },
+		"expired":            func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.clock.now = h.ports.approval.ExpiresAt },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
@@ -70,11 +70,11 @@ func TestRecoveryNeedsCurrentAuthorityBeforeTheLedger(t *testing.T) {
 // Only the very ledger the Close named is asked: a replacement, another one at
 // the Close or none leaves the recovery unavailable.
 func TestRecoveryAsksOnlyTheOriginalLedger(t *testing.T) {
-	for name, arrange := range map[string]func(*harness, *port.ConnectorRecoveryOrigin){
-		"replaced":       func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.ledger = &ledgerDouble{p: h.ports} },
-		"none now":       func(h *harness, _ *port.ConnectorRecoveryOrigin) { h.ports.ledger = nil },
-		"none at Close":  func(_ *harness, o *port.ConnectorRecoveryOrigin) { o.Ledger = nil },
-		"none both ways": func(h *harness, o *port.ConnectorRecoveryOrigin) { h.ports.ledger, o.Ledger = nil, nil },
+	for name, arrange := range map[string]func(*harness, *client.ConnectorRecoveryOrigin){
+		"replaced":       func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.ledger = &ledgerDouble{p: h.ports} },
+		"none now":       func(h *harness, _ *client.ConnectorRecoveryOrigin) { h.ports.ledger = nil },
+		"none at Close":  func(_ *harness, o *client.ConnectorRecoveryOrigin) { o.Ledger = nil },
+		"none both ways": func(h *harness, o *client.ConnectorRecoveryOrigin) { h.ports.ledger, o.Ledger = nil, nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)

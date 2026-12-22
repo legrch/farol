@@ -5,14 +5,14 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // mutationResult maps the response of one attempt to the wire and refuses one
 // that does not answer that attempt's own request.
-func mutationResult(attempted port.RelayOperation, outcome port.RelayOutcome) (*wire.ComputerMutationResponse, error) {
+func mutationResult(attempted capability.RelayOperation, outcome capability.RelayOutcome) (*wire.ComputerMutationResponse, error) {
 	invalid := func() (*wire.ComputerMutationResponse, error) {
 		return nil, errors.New("chat_computer_mutation_result_crossed")
 	}

@@ -7,21 +7,25 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-type connectorAdmission struct{ port.Admission }
-type connectorJournalStub struct{ port.ConnectorJournal }
+type connectorAdmission struct{ client.Admission }
+type connectorJournalStub struct{ repo.ConnectorJournal }
 type connectorClockStub struct{ port.Clock }
 
-type connectorRecords struct{ port.ConnectorLedger }
+type connectorRecords struct{ repo.ConnectorLedger }
 
-func (connectorRecords) Mutations() (port.Ledger[*mutationsvc.Attempt], error) {
+func (connectorRecords) Mutations() (repo.Ledger[*mutationsvc.Attempt], error) {
 	return nil, errors.New("no view")
 }
-func (connectorRecords) Processes() (port.Ledger[*processsvc.Attempt], error) {
+func (connectorRecords) Processes() (repo.Ledger[*processsvc.Attempt], error) {
 	return nil, errors.New("no view")
 }
 
@@ -30,13 +34,13 @@ func connectorDependencies(t *testing.T) Dependencies {
 	t.Helper()
 	root, _ := renewalRoot(t, &renewalStore{})
 	return Dependencies{Publications: root, Claims: func(string) error { return nil },
-		Identify: func() port.ConnectorIdentity { return port.ConnectorIdentity{OwnerID: "owner"} },
-		Native:   func() port.Workspace { return nil },
+		Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
+		Native:   func() store.Workspace { return nil },
 		Status:   func(context.Context) (uint64, bool, error) { return 7, true, nil },
-		Authority: func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("foreign publication")
 		},
-		Writer: func() Writer { return Writer{} }, Shell: func() port.ShellSelection { return nil },
+		Writer: func() Writer { return Writer{} }, Shell: func() capability.ShellSelection { return nil },
 		Journal: connectorJournalStub{}, Clock: connectorClockStub{}, Admission: connectorAdmission{},
 		Dial:      routeDial,
 		Observe:   func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
@@ -78,26 +82,26 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	d := connectorDependencies(t)
-	writer, shell := Writer{}, port.ShellSelection(nil)
+	writer, shell := Writer{}, capability.ShellSelection(nil)
 	d.Writer = func() Writer { return writer }
-	d.Shell = func() port.ShellSelection { return shell }
+	d.Shell = func() capability.ShellSelection { return shell }
 	c, err := New(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	shell = func(context.Context, port.Execution, port.ShellInput) (port.Prepared, port.ObservationWorkspace, error) {
+	shell = func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
-	if c.Ledger() != nil || c.Composition() != (port.ConnectorComposition{}) {
+	if c.Ledger() != nil || c.Composition() != (client.ConnectorComposition{}) {
 		t.Fatal("no owner claimed a ledger", c.Composition())
 	}
 	records := connectorRecords{}
 	writer = Writer{Records: records}
-	if c.Ledger() != nil || c.Composition() != (port.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
+	if c.Ledger() != nil || c.Composition() != (client.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
 		t.Fatal("another root's ledger", c.Ledger(), c.Composition())
 	}
 	writer.Joined = true
-	if c.Ledger() != records || c.Composition() != (port.ConnectorComposition{Write: true, Shell: true}) {
+	if c.Ledger() != records || c.Composition() != (client.ConnectorComposition{Write: true, Shell: true}) {
 		t.Fatal("own ledger", c.Ledger(), c.Composition())
 	}
 	generation, present, err := c.ApprovalGeneration(context.Background())

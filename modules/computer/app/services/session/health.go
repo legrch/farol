@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -52,7 +52,7 @@ func (s *Service[A]) Health(ctx context.Context, q HealthQuery) (*HealthResult, 
 	if !slot.observable(q.Binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObserveHealth(ctx, slot.attachment, port.ConnectorHealthQuery{ExpectedInstanceID: q.ExpectedInstanceID, Snapshot: q.Snapshot})
+	observed, err := s.observer.ObserveHealth(ctx, slot.attachment, client.ConnectorHealthQuery{ExpectedInstanceID: q.ExpectedInstanceID, Snapshot: q.Snapshot})
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (s *Service[A]) stoppedHealth(ctx context.Context, q HealthQuery) (*HealthR
 	return healthResultOf(observed), nil
 }
 
-func healthResultOf(h *port.ConnectorHealth) *HealthResult {
+func healthResultOf(h *client.ConnectorHealth) *HealthResult {
 	return &HealthResult{State: h.State, Reason: h.Reason, ObservedAtMillis: h.ObservedAtMillis, ValidUntilMillis: h.ValidUntilMillis,
 		LastPollSuccessMillis: h.LastPollSuccessMillis, LastResponseAcceptedMillis: h.LastResponseAcceptedMillis,
 		NextRetryMillis: h.NextRetryMillis, LocalReady: h.LocalReady}

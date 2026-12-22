@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 )
 
 func TestFixtureDrivesTheJoinsAndReadsTheTable(t *testing.T) {
@@ -16,7 +16,7 @@ func TestFixtureDrivesTheJoinsAndReadsTheTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := &chatTurn{w: w, conversation: "one", binding: w.binding}
-	request := port.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
+	request := capability.RelayInvocation{OperationID: "operation", Binding: w.binding, CallID: "call", WorkspaceID: "work"}
 	content, call, again, err := f.Consult(ctx, turn, correlation(w.binding), request, "note.md", selected)
 	if err != nil || content == nil || call == nil || again != selected {
 		t.Fatal(err)

@@ -3,14 +3,16 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // FileMutate is the one connector mutation of a fixture file under
 // operation and call as the run's own check: the connector's own response
 // and its outcome.
-type FileMutate func(context.Context, string, string, port.SelfTestFileInput, FileRun) (any, *port.SelfTestOutcome, error)
+type FileMutate func(context.Context, string, string, client.SelfTestFileInput, FileRun) (any, *client.SelfTestOutcome, error)
 
 // FileRun is the self-test run one fixture file mutation belongs to, as the
 // connector mutation admits it; temporary until P10, with the connector
@@ -19,10 +21,10 @@ type FileRun struct {
 	// Workspace and OperationID are the run's workspace and scratch
 	// operation; Owner is the run its ledger record keeps.
 	Workspace, OperationID string
-	Owner                  *port.RunToken
+	Owner                  *repo.RunToken
 	// Native is the workspace bound to the run's scratch, Generation the
 	// Computer generation the scratch was created under.
-	Native     port.MutableWorkspace
+	Native     store.MutableWorkspace
 	Generation uint64
 	// Bound reports the workspace and the request the run's own scratch
 	// check.
@@ -35,7 +37,7 @@ type FileRun struct {
 // fileRequestValid reports request one of the two fixture operations: the
 // write of the original text without an expected digest, or its one edit
 // from the original's digest.
-func fileRequestValid(request port.SelfTestFileInput) bool {
+func fileRequestValid(request client.SelfTestFileInput) bool {
 	if request.Edit {
 		return request.ExpectedSHA256 == FileHash(FileBefore) && request.OldText == FileBefore && request.NewText == FileAfter
 	}
@@ -43,7 +45,7 @@ func fileRequestValid(request port.SelfTestFileInput) bool {
 }
 
 // fileRun is r's run of request over bounded.
-func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request port.SelfTestFileInput) FileRun {
+func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request client.SelfTestFileInput) FileRun {
 	binding := bounded.Binding()
 	return FileRun{Workspace: r.Workspace(), OperationID: r.Operation(), Owner: r.Owner(), Native: bounded, Generation: binding.Creation.ComputerGeneration,
 		Bound: bounded.Bound() && binding.Valid() && binding.Creation.Identity.OperationID == r.Operation() && binding.Creation.WorkspaceID == r.Workspace() && fileRequestValid(request),
@@ -64,7 +66,7 @@ type MutateFileCommand struct {
 	Edit                 bool
 	Owner                Owner
 	Valid                func(string) bool
-	Native               port.ScratchBoundMutableWorkspace
+	Native               store.ScratchBoundMutableWorkspace
 	Load                 func(context.Context, mutation.Identity) (*mutation.State, error)
 	Mutate               FileMutate
 	Invalid, Unavailable func() error
@@ -108,10 +110,10 @@ func (v *Service) MutateFile(ctx context.Context, cmd MutateFileCommand) (*Mutat
 		return nil, cmd.Unavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
-	request := port.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
+	request := client.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
 	bound := &boundWorkspace{native: cmd.Native, binding: binding, directory: file.Directory, unavailable: cmd.Unavailable}
 	if cmd.Edit {
-		request = port.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+		request = client.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
 		original := file.File
 		bound.previous, bound.expected = file.Previous, &original
 	}

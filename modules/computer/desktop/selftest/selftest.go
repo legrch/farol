@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -24,8 +24,8 @@ import (
 type Slot struct {
 	// Markers and History list the workspace's self-test markers and
 	// durable parents under the slot's read lease.
-	Markers func(ctx context.Context, workspace string) ([]port.SelfTestMarkerHistoryEntry, error)
-	History func(ctx context.Context, workspace string) ([]port.SelfTestHistoryEntry, error)
+	Markers func(ctx context.Context, workspace string) ([]repo.SelfTestMarkerHistoryEntry, error)
+	History func(ctx context.Context, workspace string) ([]repo.SelfTestHistoryEntry, error)
 	// Select retains the original durable parent of operation; Reserved
 	// returns only the parent this process's original selection retained.
 	Select   func(ctx context.Context, workspace, operation string, publication domain.Publication) (*selftestsvc.Execution, error)
@@ -34,7 +34,7 @@ type Slot struct {
 	Observe func(ctx context.Context, binding state.SelfTestBinding) (selftestsvc.Report, error)
 	// MarkerRepository is the store's marker repository, nil when it has
 	// none.
-	MarkerRepository func() port.SelfTestMarkerRepository
+	MarkerRepository func() repo.SelfTestMarkerRepository
 	// Owner is the root's identity an observed selection is bound to.
 	Owner func() selftestsvc.Owner
 }

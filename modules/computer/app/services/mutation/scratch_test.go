@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -20,7 +20,7 @@ type stagedTestNative struct {
 	released    chan struct{}
 }
 
-func (n *stagedTestNative) BeginStage(_ context.Context, request port.MutationRequest) (port.StagedMutation, error) {
+func (n *stagedTestNative) BeginStage(_ context.Context, request storeport.MutationRequest) (storeport.StagedMutation, error) {
 	if n.unavailable {
 		return nil, errors.New("stage unavailable")
 	}
@@ -32,10 +32,10 @@ func (n *stagedTestNative) BeginStage(_ context.Context, request port.MutationRe
 
 type stagedTestAttempt struct {
 	owner   *stagedTestNative
-	request port.MutationRequest
+	request storeport.MutationRequest
 }
 
-func (a *stagedTestAttempt) Execute(ctx context.Context) (*port.MutationReceipt, error) {
+func (a *stagedTestAttempt) Execute(ctx context.Context) (*storeport.MutationReceipt, error) {
 	return a.owner.Mutate(ctx, a.request)
 }
 func (a *stagedTestAttempt) Release() {
@@ -55,8 +55,8 @@ func TestScratchResultRetainsDirectoryIdentityAndNeverReexecutes(t *testing.T) {
 			identity.OperationID = id
 			binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
 			directory := state.DirectoryIdentity{Device: "7", Inode: "44"}
-			f.native.run = func(_ context.Context, _ port.MutationRequest) (*port.MutationReceipt, error) {
-				receipt := &port.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: directory}
+			f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+				receipt := &storeport.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: directory}
 				if interrupted {
 					return receipt, errors.New("publication outcome unavailable")
 				}
@@ -94,8 +94,8 @@ func TestScratchInvalidDirectoryEvidenceDoesNotBecomeRefusal(t *testing.T) {
 	identity := f.selected.identity()
 	identity.OperationID = id
 	binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
-	f.native.run = func(_ context.Context, _ port.MutationRequest) (*port.MutationReceipt, error) {
-		return &port.MutationReceipt{Directory: state.DirectoryIdentity{Device: "invalid", Inode: "44"}}, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
+	f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+		return &storeport.MutationReceipt{Directory: state.DirectoryIdentity{Device: "invalid", Inode: "44"}}, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 	}
 	got, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
 	if err != nil || got.Phase != string(state.OutcomeUnknown) || got.Failure == nil || got.Failure.Directory != (state.DirectoryIdentity{}) {
@@ -125,8 +125,8 @@ func TestScratchStageHeldThroughOriginalTerminalSave(t *testing.T) {
 	identity := f.selected.identity()
 	identity.OperationID = id
 	binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
-	f.native.run = func(_ context.Context, _ port.MutationRequest) (*port.MutationReceipt, error) {
-		return &port.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: state.DirectoryIdentity{Device: "7", Inode: "44"}}, nil
+	f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+		return &storeport.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: state.DirectoryIdentity{Device: "7", Inode: "44"}}, nil
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -182,8 +182,8 @@ func TestScratchLostTerminalSaveDoesNotReplay(t *testing.T) {
 	identity := f.selected.identity()
 	identity.OperationID = id
 	binding := state.Binding{Identity: identity, WorkspaceID: "work", ComputerGeneration: 7, RelativePath: scratch.Leaf, RequestDigest: strings.Repeat("a", 64), Scratch: scratch}
-	f.native.run = func(_ context.Context, _ port.MutationRequest) (*port.MutationReceipt, error) {
-		return &port.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: state.DirectoryIdentity{Device: "7", Inode: "44"}}, nil
+	f.native.run = func(_ context.Context, _ storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+		return &storeport.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: scratch.Leaf, Directory: state.DirectoryIdentity{Device: "7", Inode: "44"}}, nil
 	}
 	out, err := f.service.engine.executeBound(context.Background(), binding, state.Scratch{Binding: scratch})
 	if err != nil || out == nil || out.Phase != string(state.Completed) || out.Publication != "memory_only" || f.store.record.Phase() != state.Prepared {
@@ -228,8 +228,8 @@ func TestOwnerScratchCreatesOnceAndObservesOriginalAfterRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := state.DirectoryIdentity{Device: "7", Inode: "44"}
-			f.native.run = func(_ context.Context, request port.MutationRequest) (*port.MutationReceipt, error) {
-				r := &port.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: request.Operation.Path(), Directory: dir}
+			f.native.run = func(_ context.Context, request storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+				r := &storeport.MutationReceipt{Operation: string(state.ScratchKind), RelativePath: request.Operation.Path(), Directory: dir}
 				if interrupted {
 					return r, errors.New("unconfirmed result")
 				}

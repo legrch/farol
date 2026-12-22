@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -17,16 +18,16 @@ type fileCleanupStore struct {
 	record *state.ScratchFileCleanupState
 }
 
-func (s *fileCleanupStore) AdmitScratchFileCleanup(_ context.Context, r *state.ScratchFileCleanupState) (port.ScratchFileCleanupAdmission, error) {
+func (s *fileCleanupStore) AdmitScratchFileCleanup(_ context.Context, r *state.ScratchFileCleanupState) (repo.ScratchFileCleanupAdmission, error) {
 	s.admissions++
 	if s.admitErr != nil {
-		return port.ScratchFileCleanupAdmission{}, s.admitErr
+		return repo.ScratchFileCleanupAdmission{}, s.admitErr
 	}
 	if s.record != nil {
-		return port.ScratchFileCleanupAdmission{Status: port.MutationExisting, Record: s.record}, nil
+		return repo.ScratchFileCleanupAdmission{Status: repo.MutationExisting, Record: s.record}, nil
 	}
 	s.record = r
-	return port.ScratchFileCleanupAdmission{Status: port.MutationAdmitted, Record: r}, nil
+	return repo.ScratchFileCleanupAdmission{Status: repo.MutationAdmitted, Record: r}, nil
 }
 func (s *fileCleanupStore) LoadScratchFileCleanup(_ context.Context, _ state.ScratchFileInventory) (*state.ScratchFileCleanupState, error) {
 	return s.record, nil
@@ -55,7 +56,7 @@ type fileCleanupNative struct {
 	err   error
 }
 
-func (n *fileCleanupNative) RemoveScratchFile(ctx context.Context, r port.ScratchFileCleanupRequest) error {
+func (n *fileCleanupNative) RemoveScratchFile(ctx context.Context, r storeport.ScratchFileCleanupRequest) error {
 	n.calls++
 	if n.err != nil {
 		return n.err

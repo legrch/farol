@@ -3,7 +3,7 @@ package operation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
@@ -16,9 +16,9 @@ type Access[P Record, A comparable] struct {
 	Attempt func(P) A
 	// New is the pending record of a newly admitted attempt and the
 	// self-test run it keeps, nil for none.
-	New func(A, *port.RunToken) P
+	New func(A, *repo.RunToken) P
 	// Owner is the self-test run the record keeps, nil for none.
-	Owner func(P) *port.RunToken
+	Owner func(P) *repo.RunToken
 	// Failure is the error the record keeps.
 	Failure func(P) error
 	// Fail keeps a later error on the record without changing its phase.
@@ -31,7 +31,7 @@ type Access[P Record, A comparable] struct {
 }
 
 // View is one Ledger as the owner of attempt kind A reaches it: it
-// implements port.Ledger[A] over the same records, the same Gate and the
+// implements repo.Ledger[A] over the same records, the same Gate and the
 // same rules, and holds no state of its own.
 type View[P Record, A comparable] struct {
 	l *Ledger[P]
@@ -53,7 +53,7 @@ func NewView[P Record, A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A],
 // An admission without an attempt or a Decide is a programming error: Admit
 // panics before it takes the Gate, so it never reports ledger.Admitted for a
 // record it did not insert, which a caller would then finish.
-func (v *View[P, A]) Admit(_ context.Context, cmd port.LedgerAdmission[A]) (ledger.Refusal, error) {
+func (v *View[P, A]) Admit(_ context.Context, cmd repo.LedgerAdmission[A]) (ledger.Refusal, error) {
 	var none A
 	if cmd.Attempt == none || cmd.Decide == nil {
 		panic(ErrNoRecord)
@@ -67,7 +67,7 @@ func (v *View[P, A]) Admit(_ context.Context, cmd port.LedgerAdmission[A]) (ledg
 
 // decide runs Decide and inserts the admitted record in one critical section.
 // The Gate is released even when Decide panics.
-func (v *View[P, A]) decide(cmd port.LedgerAdmission[A]) ledger.Refusal {
+func (v *View[P, A]) decide(cmd repo.LedgerAdmission[A]) ledger.Refusal {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
 	defer func() {
@@ -85,7 +85,7 @@ func (v *View[P, A]) decide(cmd port.LedgerAdmission[A]) ledger.Refusal {
 }
 
 // With runs fn once with the Gate held.
-func (v *View[P, A]) With(fn func(port.LedgerHeld[A])) {
+func (v *View[P, A]) With(fn func(repo.LedgerHeld[A])) {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
 	defer func() {
@@ -167,9 +167,9 @@ func (h *held[P, A]) Entries() ledger.Entries {
 	}
 }
 
-func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
 	v := h.live()
-	return func(yield func(string, ledger.Entry, *port.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
 		h.live()
 		for id, r := range v.l.records {
 			if !yield(id, entry(r), v.owner(r)) {
@@ -180,7 +180,7 @@ func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *port.RunTo
 }
 
 // owner is the run a record keeps; a key without a record keeps none.
-func (v *View[P, A]) owner(r P) *port.RunToken {
+func (v *View[P, A]) owner(r P) *repo.RunToken {
 	var missing P
 	if r == missing {
 		return nil

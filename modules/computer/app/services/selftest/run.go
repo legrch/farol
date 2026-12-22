@@ -3,7 +3,8 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -14,7 +15,7 @@ import (
 // abandoned; one that reached admission keeps its fence until its cleanup
 // completes.
 type Run struct {
-	token                port.RunToken // its records keep its address
+	token                repo.RunToken // its records keep its address
 	state                *state
 	service              *Service
 	operation, workspace string
@@ -33,13 +34,13 @@ type Run struct {
 	fixtureFileIdentity mutation.DirectoryIdentity // the in-memory native publication witness
 	fixtureFileHash     string                     // bound to that exact witness
 	fixtureOperation    string                     // the exact durable connector operation
-	fixtureCustody      port.ScratchFileCustody
-	scratchCustody      port.ScratchDirectoryCustody
+	fixtureCustody      store.ScratchFileCustody
+	scratchCustody      store.ScratchDirectoryCustody
 	scratchIdentity     mutation.DirectoryIdentity
 }
 
 // Owner is the token the run's records keep, nil for no run.
-func (r *Run) Owner() *port.RunToken {
+func (r *Run) Owner() *repo.RunToken {
 	if r == nil {
 		return nil
 	}
@@ -77,7 +78,7 @@ func (v *Service) BeginRun(ctx context.Context, cmd BeginRunCommand) (*BeginRunR
 	}
 	s := v.s
 	var run *Run
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !s.staging() || !h.Entry(cmd.OperationID).Missing || s.run != nil || s.preflight != nil || s.stagePending || s.closed(h.State()) || ctx.Err() != nil {
 			return
 		}
@@ -111,7 +112,7 @@ func (v *Service) AbandonRun(_ context.Context, cmd AbandonRunCommand) (*Abandon
 		return nil, ErrUnavailable
 	}
 	abandoned := false
-	v.ledger.With(func(h port.LedgerHeld[*Attempt]) { abandoned = v.s.abandon(run, h.Entry) })
+	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) { abandoned = v.s.abandon(run, h.Entry) })
 	if !abandoned {
 		return nil, ErrUnavailable
 	}
@@ -167,12 +168,12 @@ func (r *Run) enter() chan struct{} {
 // completion its end reported. The bounding stops before that critical
 // section, or after it when settleFirst is set. The call ends once: the
 // flag that says so is read and set under L and shared by every copy.
-func (v *Service) call(ctx context.Context, run *Run, done chan struct{}, settleFirst bool, leave func(h port.LedgerHeld[*Attempt], completed bool)) *Call {
+func (v *Service) call(ctx context.Context, run *Run, done chan struct{}, settleFirst bool, leave func(h repo.LedgerHeld[*Attempt], completed bool)) *Call {
 	bounded, cancel := context.WithCancel(ctx)
 	stop := v.after(run.ctx, cancel)
 	ended := false // guarded by L
 	settle := func(completed bool) {
-		v.ledger.With(func(h port.LedgerHeld[*Attempt]) {
+		v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 			if ended {
 				return
 			}

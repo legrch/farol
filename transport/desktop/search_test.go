@@ -9,7 +9,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -19,27 +20,27 @@ import (
 )
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
-type searchCurrentFixture struct{ binding port.TaskBinding }
+type searchCurrentFixture struct{ binding peer.TaskBinding }
 
-func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*port.TaskBinding) error) error {
+func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
 	return inspect(&s.binding)
 }
 
 type searchNativeFixture struct {
-	result port.SearchResponse
+	result store.SearchResponse
 	calls  int
 	after  func()
 }
 
-func (w *searchNativeFixture) Read(context.Context, port.ReadRequest) (*port.ReadResponse, error) {
+func (w *searchNativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *searchNativeFixture) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (w *searchNativeFixture) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("unexpected list")
 }
-func (w *searchNativeFixture) Search(_ context.Context, in port.SearchRequest) (*port.SearchResponse, error) {
+func (w *searchNativeFixture) Search(_ context.Context, in store.SearchRequest) (*store.SearchResponse, error) {
 	w.calls++
-	w.result.Binding = &port.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}
+	w.result.Binding = &store.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}
 	if w.after != nil {
 		w.after()
 	}
@@ -60,8 +61,8 @@ func searchFixture(t *testing.T) (Method, *searchNativeFixture, *accessrepo.Repo
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &searchNativeFixture{result: port.SearchResponse{Matches: []port.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(access, searchCurrentFixture{port.TaskBinding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
+	native := &searchNativeFixture{result: store.SearchResponse{Matches: []store.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	issuer, err := executionsvc.New(access, searchCurrentFixture{peer.TaskBinding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 	if json.Unmarshal(result.Matches, &matches) != nil || len(matches) != 1 || matches[0].Path != native.result.Matches[0].Path || matches[0].Line != "9007199254740991" || !matches[0].Truncated || !result.ResultLimited || !result.ScanLimited || result.Pattern != body.Pattern || result.TaskEpoch != body.TaskEpoch || result.Generation != body.Generation || result.CallId != body.CallId || *calls != 1 || native.calls != 1 {
 		t.Fatal("search lost identity/partial state")
 	}
-	native.result = port.SearchResponse{}
+	native.result = store.SearchResponse{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) {
 		t.Fatal("empty result not explicit")
@@ -137,12 +138,12 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 			t.Fatal("invalid body reached owner")
 		}
 	}
-	for _, match := range []port.SearchMatch{
+	for _, match := range []store.SearchMatch{
 		{Path: "../private", Line: 1}, {Path: ".", Line: 1}, {Path: "/outside", Line: 1}, {Path: "file", Line: 0}, {Path: "file", Line: 9007199254740992},
 		{Path: "file", Line: 1, Text: strings.Repeat("🌊", 501)}, {Path: "file", Line: 1, Text: "bad\nline"}, {Path: "file", Line: 1, Text: "\xff"},
 	} {
 		method, native, _, body, _ := searchFixture(t)
-		native.result.Matches = []port.SearchMatch{match}
+		native.result.Matches = []store.SearchMatch{match}
 		raw, _ := json.Marshal(body)
 		out, err := method.Handle(context.Background(), Request{RequestID: "r", Body: raw})
 		if err == nil && out != nil && out.Status == "ok" {
@@ -184,7 +185,7 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 func TestSearchWireBoundsWholeEscapedResponse(t *testing.T) {
 	method, native, _, body, _ := searchFixture(t)
 	for i := 0; i < 100; i++ {
-		native.result.Matches = append(native.result.Matches, port.SearchMatch{Path: strings.Repeat("<", 4000), Line: uint64(i + 1), Text: strings.Repeat("<", 500)})
+		native.result.Matches = append(native.result.Matches, store.SearchMatch{Path: strings.Repeat("<", 4000), Line: uint64(i + 1), Text: strings.Repeat("<", 500)})
 	}
 	native.result.Matches = native.result.Matches[1:]
 	out := invokeRead(t, method, body)

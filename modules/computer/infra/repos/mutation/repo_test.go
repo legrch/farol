@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -94,7 +97,7 @@ func code(t *testing.T, err error, want string) {
 func admitted(t *testing.T, r *Repository, s *domain.State) {
 	t.Helper()
 	a, err := r.Admit(context.Background(), s)
-	if err != nil || a.Status != port.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
+	if err != nil || a.Status != repo.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
 		t.Fatalf("admit: %#v %v", a, err)
 	}
 }
@@ -108,7 +111,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	}
 	admitted(t, r, s)
 	a, err := r.Admit(ctx, s)
-	if err != nil || a.Status != port.MutationExisting || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || m.creates != 1 {
 		t.Fatal("duplicate permits execution")
 	}
 	changed := s.Binding()
@@ -116,7 +119,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	changed.WorkspaceID = "other"
 	other, _ := domain.NewPrepared(changed)
 	a, err = r.Admit(ctx, other)
-	if err != nil || a.Status != port.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
 		t.Fatal("same key overwritten")
 	}
 	final := completed(t, s)
@@ -138,13 +141,13 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 		t.Fatal("Load aliased storage")
 	}
 	a, err = r.Admit(ctx, s)
-	if err != nil || a.Status != port.MutationExisting || a.Record.Phase() != domain.Completed || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != domain.Completed || m.creates != 1 {
 		t.Fatal("completed was reopened")
 	}
 }
 func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 	r, m, s := fixture()
-	statuses := make(chan port.MutationAdmissionStatus, 24)
+	statuses := make(chan repo.MutationAdmissionStatus, 24)
 	errs := make(chan error, 24)
 	var wg sync.WaitGroup
 	for range 24 {
@@ -160,9 +163,9 @@ func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 		}
 	}
 	for status := range statuses {
-		if status == port.MutationAdmitted {
+		if status == repo.MutationAdmitted {
 			fresh++
-		} else if status != port.MutationExisting {
+		} else if status != repo.MutationExisting {
 			t.Fatal(status)
 		}
 	}
@@ -265,7 +268,7 @@ func TestPreparedRestartIsObservationOnly(t *testing.T) {
 	// Independent injected successor observation, NOT native reopen qualification.
 	successor := newRepository(m)
 	a, err := successor.Admit(context.Background(), s)
-	if err != nil || a.Status != port.MutationExisting || a.Record.Phase() != domain.Prepared || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != domain.Prepared || m.creates != 1 {
 		t.Fatal("restart minted permit")
 	}
 	got, err := successor.Load(context.Background(), s.Binding().Identity)
@@ -327,7 +330,7 @@ func TestRacingCreateAlwaysReturnsExistingOrUnknown(t *testing.T) {
 		m.visibleBeforeError = visible
 		a, err := r.Admit(context.Background(), s)
 		if visible {
-			if err != nil || a.Status != port.MutationExisting || a.Record == nil {
+			if err != nil || a.Status != repo.MutationExisting || a.Record == nil {
 				t.Fatal("race became fresh permit")
 			}
 		} else {
@@ -416,14 +419,14 @@ func TestEEXISTMissingObservationCannotBecomeFreshPermit(t *testing.T) {
 // Actual Computer app + repository, with labelled injected clock/lease/storage
 // and native receipt. This proves no native filesystem or current-owner admission.
 type cpuLease struct {
-	binding     port.TaskBinding
+	binding     peer.TaskBinding
 	deadline    time.Time
 	participant authority.Participant
 	approval    authority.Approval
 	inside      bool
 }
 
-func (l *cpuLease) Binding() port.TaskBinding { return l.binding }
+func (l *cpuLease) Binding() peer.TaskBinding { return l.binding }
 func (l *cpuLease) Deadline() time.Time       { return l.deadline }
 func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	if id != l.binding.ParticipantID {
@@ -440,7 +443,7 @@ type cpuNative struct {
 	calls int
 }
 
-func (n *cpuNative) Mutate(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
+func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 	if n.lease.inside {
 		panic("native receipt fixture inside owner callback")
 	}
@@ -448,7 +451,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r port.MutationRequest) (*port.M
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &port.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
 }
 func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuNative, *cpuLease, fake.Clock, mutationsvc.ExecuteCommand) {
 	t.Helper()
@@ -456,7 +459,7 @@ func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuN
 	id := s.Binding().Identity
 	now := time.Unix(1700000000, 0)
 	clock := fake.Clock{At: now}
-	binding := port.TaskBinding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
+	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}

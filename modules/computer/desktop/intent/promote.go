@@ -4,7 +4,7 @@ import (
 	"context"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -30,9 +30,9 @@ func (a *Adapter) Promote(ctx context.Context, operation string, in wire.ChatRea
 	r := in.Resolution
 	out, err := a.owner.Promote(ctx, intentsvc.PromoteCommand{
 		OperationID: operation, Invalid: invalid(operation, "ChatReadIntentPromote", in), Receipt: receipt(in.Admission),
-		Promotion: port.IntentPromotion{Prompt: in.Prompt, Selection: portSelection(in.Selection),
-			Resolution: port.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
-			Required:   port.IntentControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}},
+		Promotion: peer.IntentPromotion{Prompt: in.Prompt, Selection: portSelection(in.Selection),
+			Resolution: peer.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
+			Required:   peer.IntentControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}},
 	})
 	if err != nil {
 		return nil, err

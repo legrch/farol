@@ -5,6 +5,10 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
@@ -22,10 +26,10 @@ type Owner struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew      func(context.Context) error
-	Authority  func(context.Context, domain.Publication) (port.CurrentOwnerApproval, error)
-	Repository port.MutationRepository
-	Native     port.MutableWorkspace
-	Digester   port.MutationDigester
+	Authority  func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error)
+	Repository repo.MutationRepository
+	Native     store.MutableWorkspace
+	Digester   client.MutationDigester
 	// Clock is the root's; Fallback serves a root without one.
 	Clock, Fallback port.Clock
 }
@@ -45,7 +49,7 @@ func (o Owner) selection(operation string, generation uint64) mutationsvc.OwnerS
 // engines refreshes the current approval and resolves the settings authority
 // of publication, then returns the factory of the ordinary owner engine of
 // operation under that authority.
-func (o Owner) engines(ctx context.Context, operation string, publication domain.Publication) (func(context.Context, uint64, port.MutableWorkspace) (*mutationsvc.OwnerService, error), error) {
+func (o Owner) engines(ctx context.Context, operation string, publication domain.Publication) (func(context.Context, uint64, store.MutableWorkspace) (*mutationsvc.OwnerService, error), error) {
 	if err := o.Renew(ctx); err != nil {
 		return nil, err
 	}
@@ -57,7 +61,7 @@ func (o Owner) engines(ctx context.Context, operation string, publication domain
 	if clock == nil {
 		clock = o.Fallback
 	}
-	return func(ctx context.Context, generation uint64, native port.MutableWorkspace) (*mutationsvc.OwnerService, error) {
+	return func(ctx context.Context, generation uint64, native store.MutableWorkspace) (*mutationsvc.OwnerService, error) {
 		return mutationsvc.NewForOwnerExecution(ctx, o.selection(operation, generation), current, o.Repository, native, o.Digester, &sync.Mutex{}, clock)
 	}, nil
 }
@@ -78,7 +82,7 @@ func (o Owner) CreateScratch(ctx context.Context, run *selftestsvc.Run, operatio
 			if err != nil {
 				return nil, err
 			}
-			return func(ctx context.Context, generation uint64, native port.MutableWorkspace) (*selftestsvc.ScratchEngine, error) {
+			return func(ctx context.Context, generation uint64, native store.MutableWorkspace) (*selftestsvc.ScratchEngine, error) {
 				service, err := engines(ctx, generation, native)
 				if err != nil {
 					return nil, err

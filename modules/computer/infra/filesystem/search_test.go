@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 )
 
 // TestSearchPure* never opens a workspace, touches native storage or spawns a
@@ -21,7 +21,7 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &searchScan{ctx: context.Background(), deadline: time.Now().Add(time.Minute), expression: expression, result: &port.SearchResponse{Matches: []port.SearchMatch{}}}
+	return &searchScan{ctx: context.Background(), deadline: time.Now().Add(time.Minute), expression: expression, result: &store.SearchResponse{Matches: []store.SearchMatch{}}}
 }
 func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
 	s := pureSearch(t, "hit")
@@ -110,14 +110,14 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	put(t, d, "sub/Nested.md", []byte("# Known Markdown"))
 	put(t, d, "empty.md", []byte{})
 	for generation := 0; generation < 3; generation++ {
-		out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "Markdown"})
+		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "Markdown"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if out.ResultLimited || out.ScanLimited || len(out.Matches) != 4 || out.Binding.ApprovedRoot != d.ApprovedRoot || out.Binding.Root != d.Root {
 			t.Fatalf("lost Markdown generation %d: %+v", generation, out)
 		}
-		listed, err := w.List(context.Background(), port.ListRequest{Workspace: d, RelativePath: "."})
+		listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,17 +131,17 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 			if !found {
 				t.Fatalf("known Markdown absent from list: %s", name)
 			}
-			read, err := w.Read(context.Background(), port.ReadRequest{Workspace: d, RelativePath: name})
+			read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name})
 			if err != nil || !strings.Contains(read.Text, "Markdown") {
 				t.Fatalf("read %s: %v", name, err)
 			}
 		}
 	}
-	out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "Markdown"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "Markdown"})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "sub/Nested.md" {
 		t.Fatalf("relative scope: %+v %v", out, err)
 	}
-	out, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "empty.md", Pattern: "^"})
+	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "empty.md", Pattern: "^"})
 	if err != nil || out.Matches == nil || len(out.Matches) != 0 {
 		t.Fatalf("empty file: %+v %v", out, err)
 	}
@@ -165,34 +165,34 @@ func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.DeniedPaths = []string{"private.md"}
-	out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "visible.md" {
 		t.Fatalf("filtered search: %+v %v", out, err)
 	}
 	for _, test := range []struct{ path, code string }{{"private.md", "WORKSPACE_PATH_REFUSED"}, {".env", "WORKSPACE_PATH_REFUSED"}, {".SSH", "WORKSPACE_PATH_REFUSED"}, {"link.md", "WORKSPACE_PATH_REFUSED"}, {"hard.md", "WORKSPACE_PATH_REFUSED"}, {"binary", "WORKSPACE_NOT_TEXT"}, {"invalid", "WORKSPACE_NOT_TEXT"}, {"absent", "WORKSPACE_NOT_FOUND"}} {
-		out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: test.path, Pattern: "hit"})
+		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: test.path, Pattern: "hit"})
 		if out != nil {
 			t.Fatalf("disclosed %s", test.path)
 		}
 		expectCode(t, err, test.code)
 	}
-	out, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "ignored.md", Pattern: "hit"})
+	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "ignored.md", Pattern: "hit"})
 	if err != nil || len(out.Matches) != 1 {
 		t.Fatal("explicit file failed to override ignore")
 	}
 	d.ExactFilePaths = []string{"visible.md"}
-	out, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "visible.md", Pattern: "hit"})
+	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "visible.md", Pattern: "hit"})
 	if err != nil || len(out.Matches) != 1 {
 		t.Fatal("exact file failed")
 	}
-	_, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	_, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	put(t, d, "hits.md", []byte(strings.Repeat("hit\n", 101)))
-	out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "hits.md", Pattern: "hit"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "hits.md", Pattern: "hit"})
 	if err != nil || len(out.Matches) != 100 || !out.ResultLimited || out.ScanLimited {
 		t.Fatalf("result bound: %+v %v", out, err)
 	}
@@ -205,9 +205,9 @@ func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "oversized", Pattern: "hit"})
+	_, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "oversized", Pattern: "hit"})
 	expectCode(t, err, "WORKSPACE_FILE_TOO_LARGE")
-	out, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "absent"})
+	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "absent"})
 	if err != nil || !out.ScanLimited || out.ResultLimited || len(out.Matches) != 0 {
 		t.Fatalf("scan bound: %+v %v", out, err)
 	}
@@ -218,7 +218,7 @@ func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	put(t, d, "sub/.gitignore", []byte("!keep.md\n"))
 	put(t, d, "sub/keep.md", []byte("hit"))
 	put(t, d, "sub/skip.md", []byte("hit"))
-	out, err = w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
+	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "sub/keep.md" {
 		t.Fatalf("nested rules: %+v %v", out, err)
 	}
@@ -255,7 +255,7 @@ func TestSearchNativeRaceRootAndCancellation(t *testing.T) {
 					}
 				}
 			}
-			out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+			out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
 			if out != nil {
 				t.Fatal("raced bytes disclosed")
 			}
@@ -270,13 +270,13 @@ func TestSearchNativeRaceRootAndCancellation(t *testing.T) {
 	put(t, d, "note.md", []byte("hit"))
 	// A stale saved pair (a reboot renumbered the volume) no longer refuses.
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	_, err := New(d.Root+"-home").Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+	_, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
 	if err != nil {
 		t.Fatalf("stale saved identity refused: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = New(d.Root+"-home").Search(ctx, port.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+	_, err = New(d.Root+"-home").Search(ctx, store.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
@@ -285,7 +285,7 @@ func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
 			d := fixture(t)
 			put(t, d, test.name, []byte("hit"))
 			d.DeniedPaths = []string{test.deny}
-			out, err := New(d.Root+"-home").Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+			out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 			if err != nil || len(out.Matches) != 0 {
 				t.Fatalf("denial alias: %+v %v", out, err)
 			}
@@ -306,7 +306,7 @@ func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
 	if out != nil {
 		t.Fatal("swapped subtree disclosed")
 	}
@@ -330,7 +330,7 @@ func TestSearchNativeOutputByteBudget(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nested, long), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), port.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 	if err != nil || !out.ResultLimited || out.ScanLimited || len(out.Matches) >= 100 || len(out.Matches) == 0 {
 		t.Fatalf("serialized bound: %+v %v", out, err)
 	}
@@ -386,11 +386,11 @@ func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 		}
 	}
 	// HTML characters do not consume six bytes each in Python ensure_ascii JSON.
-	ascii := searchMatchBytes(port.SearchMatch{Path: "note.md", Line: 1, Text: "abc"})
-	if got := searchMatchBytes(port.SearchMatch{Path: "note.md", Line: 1, Text: "<>&"}); got != ascii {
+	ascii := searchMatchBytes(store.SearchMatch{Path: "note.md", Line: 1, Text: "abc"})
+	if got := searchMatchBytes(store.SearchMatch{Path: "note.md", Line: 1, Text: "<>&"}); got != ascii {
 		t.Fatal("HTML escaping altered output budget")
 	}
-	if got := searchMatchBytes(port.SearchMatch{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
+	if got := searchMatchBytes(store.SearchMatch{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
 		t.Fatal("U+2028 was charged twice")
 	}
 }

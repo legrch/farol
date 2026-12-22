@@ -8,9 +8,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-	leaseport "github.com/legrch/farol/modules/computer/app/port/lease"
-	observationport "github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	observation "github.com/legrch/farol/modules/computer/domain/observation"
 )
@@ -61,8 +59,8 @@ type held struct {
 	root              string
 	mode              Mode
 	saved             observation.Saved
-	anchor            leaseport.Anchor
-	candidate         observationport.HeldObservation
+	anchor            client.LeaseAnchor
+	candidate         client.HeldObservation
 	phase             journal.Phase
 	closeAttempted    bool
 	withdrawAttempted bool
@@ -71,18 +69,18 @@ type held struct {
 }
 
 type Owner struct {
-	mu           port.MigrationGate
-	digester     port.ObservationDigester
+	mu           client.MigrationGate
+	digester     client.ObservationDigester
 	store        JournalStore
 	boot         BootUUID
 	prerequisite Prerequisite
-	anchor       leaseport.Acquirer
-	candidate    observationport.Holder
+	anchor       client.LeaseAcquirer
+	candidate    client.ObservationHolder
 	active       *held
 	poisoned     bool
 }
 
-func New(store JournalStore, boot BootUUID, prerequisite Prerequisite, anchor leaseport.Acquirer, candidate observationport.Holder, gate port.MigrationGate, digester port.ObservationDigester) *Owner {
+func New(store JournalStore, boot BootUUID, prerequisite Prerequisite, anchor client.LeaseAcquirer, candidate client.ObservationHolder, gate client.MigrationGate, digester client.ObservationDigester) *Owner {
 	return &Owner{mu: gate, digester: digester, store: store, boot: boot, prerequisite: prerequisite, anchor: anchor, candidate: candidate}
 }
 

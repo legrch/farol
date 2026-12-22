@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -53,17 +54,17 @@ func (c *clock) Now() time.Time { return c.now }
 
 type native struct {
 	reads, lists int
-	readRequest  port.ReadRequest
-	listRequest  port.ListRequest
+	readRequest  storeport.ReadRequest
+	listRequest  storeport.ListRequest
 	hook         func()
 	err          error
 	bindErr      error
-	read         *port.ReadResponse
-	list         *port.ListResponse
+	read         *storeport.ReadResponse
+	list         *storeport.ListResponse
 	ctx          context.Context
 }
 
-func (n *native) Read(ctx context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
 	n.reads++
 	n.readRequest = r
 	n.ctx = ctx
@@ -72,14 +73,14 @@ func (n *native) Read(ctx context.Context, r port.ReadRequest) (*port.ReadRespon
 	}
 	return n.read, n.err
 }
-func (n *native) AuthorizeReadDiagnostic(context.Context, port.ReadRequest) error { return nil }
-func (n *native) BindReadDiagnostic(_ port.ReadRequest, value []byte) (string, error) {
+func (n *native) AuthorizeReadDiagnostic(context.Context, storeport.ReadRequest) error { return nil }
+func (n *native) BindReadDiagnostic(_ storeport.ReadRequest, value []byte) (string, error) {
 	if n.bindErr != nil {
 		return "", n.bindErr
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(value)), nil
 }
-func (n *native) List(ctx context.Context, r port.ListRequest) (*port.ListResponse, error) {
+func (n *native) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
 	n.lists++
 	n.listRequest = r
 	n.ctx = ctx
@@ -101,7 +102,7 @@ func fixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock,
 		t.Fatal(err)
 	}
 	repo := &authorities{p: p}
-	n := &native{read: &port.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &port.ListResponse{Entries: []string{"readme"}}}
+	n := &native{read: &storeport.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &storeport.ListResponse{Entries: []string{"readme"}}}
 	r := ReadQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4, ParticipantID: "critic", TurnID: "turn", Generation: 5, CallID: "call", WorkspaceID: "work", RelativePath: "readme"}
 	return New(access{p: repo, a: a}, n, c), repo, a, n, c, r
 }
@@ -208,7 +209,7 @@ func TestAuthorizeReadDiagnosticRefusesWhenBindingFails(t *testing.T) {
 
 type unbound struct{ *native }
 
-func (unbound) BindReadDiagnostic(port.ReadRequest, []byte) (string, error) {
+func (unbound) BindReadDiagnostic(storeport.ReadRequest, []byte) (string, error) {
 	return "not-a-digest", nil
 }
 
@@ -233,7 +234,7 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 	r.RelativePath = "readme"
 	r.Range = &Range{Offset: 2, Length: 4}
 	next := uint64(6)
-	n.read = &port.ReadResponse{Text: "text", Bytes: 4, Page: &port.Page{Offset: 2, Size: 8, NextOffset: &next}}
+	n.read = &storeport.ReadResponse{Text: "text", Bytes: 4, Page: &storeport.Page{Offset: 2, Size: 8, NextOffset: &next}}
 	ctx := context.Background()
 	result, err := s.Read(ctx, r)
 	if err != nil {

@@ -5,6 +5,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
@@ -14,7 +17,7 @@ import (
 // the shell commands a live connector runs. Connector is their root type;
 // the per-operation engine is Service, which every attempt owns one of.
 // Connector holds no state of its own: every attempt lives on the shared
-// operation ledger, reached through port.Ledger, and composition may build
+// operation ledger, reached through repo.Ledger, and composition may build
 // a Connector per call.
 
 // Reservations is the SAME mutation repository's process reservation. There
@@ -47,7 +50,7 @@ type Selection func(context.Context, Execution) (Prepared, ObservationWorkspace,
 // repository port refuses only the operation that needs it.
 type ConnectorDependencies struct {
 	// Ledger is the root's operation ledger for process attempts.
-	Ledger port.Ledger[*Attempt]
+	Ledger repo.Ledger[*Attempt]
 	// Claim claims an operation ID in the root's one claim set. It is never
 	// called with the ledger Gate held.
 	Claim func(string) error
@@ -60,7 +63,7 @@ type ConnectorDependencies struct {
 	// seal, for a cold read.
 	Observe func(Seal) (ObservationWorkspace, error)
 	Clock   port.Clock
-	Timers  port.Timers
+	Timers  client.Timers
 	// Gate returns a new, unshared Gate for one engine.
 	Gate func() Gate
 	// Lifetime is the backend lifetime: collection and publication of an
@@ -92,7 +95,7 @@ type Run struct {
 	// admission now.
 	Owns func() bool
 	// Owner is the run the ledger record keeps.
-	Owner *port.RunToken
+	Owner *repo.RunToken
 }
 
 // Attempt is one original connector process operation: the slot that
@@ -100,7 +103,7 @@ type Run struct {
 // The ledger Gate guards every field except the audit fields, which the
 // attempt's own audit locks guard.
 type Attempt struct {
-	owner            port.Slot
+	owner            capability.Slot
 	generation       uint64
 	origin           ConnectorReservationScope
 	service          *Service
@@ -127,7 +130,7 @@ type Attempt struct {
 	auditAvailable bool
 }
 
-func newAttempt(owner port.Slot, generation uint64, command AuditCommand) *Attempt {
+func newAttempt(owner capability.Slot, generation uint64, command AuditCommand) *Attempt {
 	return &Attempt{owner: owner, generation: generation, collectionDone: make(chan struct{}), auditCommand: command,
 		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1)}
 }
@@ -200,7 +203,7 @@ func (c *Connector) ready() bool {
 }
 
 // slot reports a ready slot of this root.
-func (c *Connector) slot(slot port.Slot) bool {
+func (c *Connector) slot(slot capability.Slot) bool {
 	return c.ready() && slot != nil && slot.Ready() && slot.Host().ProfileID == c.d.ProfileID
 }
 

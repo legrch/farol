@@ -5,13 +5,14 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func verifyQuery(r CatalogueQuery, workspaceID string) VerifyQuery {
-	return VerifyQuery{port.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
+	return VerifyQuery{capability.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
 		TaskEpoch: strconv.FormatUint(r.TaskEpoch, 10), ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: strconv.FormatUint(r.Generation, 10)}, WorkspaceID: workspaceID, CallID: r.CallID,
 		Catalogue: workspaceID == ""}}
 }
@@ -40,7 +41,7 @@ func TestVerifyInspectsTheWorkspaceOrTheEmptyCatalogue(t *testing.T) {
 // crossed execution is refused before any native effect.
 func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.list = func(port.ListRequest) (*port.ListResponse, error) {
+	n.list = func(store.ListRequest) (*store.ListResponse, error) {
 		return nil, authority.Fail("WORKSPACE_RACE_DETECTED", "native-workspace")
 	}
 	out, err := s.Verify(context.Background(), verifyQuery(r, "work"))

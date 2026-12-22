@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 )
 
 func TestAcknowledgeAcceptsTheExactReceiptOnce(t *testing.T) {
@@ -17,17 +17,17 @@ func TestAcknowledgeAcceptsTheExactReceiptOnce(t *testing.T) {
 	}
 	receipt := s.calls[key{"handle", "call"}].receipt
 	w.trace = nil
-	refused := func(r port.RelayReceipt) {
+	refused := func(r capability.RelayReceipt) {
 		t.Helper()
 		if _, err := s.Acknowledge(context.Background(), AcknowledgeCommand{Receipt: r}); !errors.Is(err, errUnavailable) || slices.Contains(w.trace, "return") {
 			t.Fatal(r, err)
 		}
 	}
-	for _, change := range []func(*port.RelayReceipt){
-		func(r *port.RelayReceipt) { r.ReceiptID = "x" }, func(r *port.RelayReceipt) { r.HandleID = "x" },
-		func(r *port.RelayReceipt) { r.CallID = "x" }, func(r *port.RelayReceipt) { r.RelayBinding = "x" },
-		func(r *port.RelayReceipt) { r.RequestSHA256 = "x" }, func(r *port.RelayReceipt) { r.OutputSHA256 = "x" },
-		func(r *port.RelayReceipt) { r.OutputBytes = "x" },
+	for _, change := range []func(*capability.RelayReceipt){
+		func(r *capability.RelayReceipt) { r.ReceiptID = "x" }, func(r *capability.RelayReceipt) { r.HandleID = "x" },
+		func(r *capability.RelayReceipt) { r.CallID = "x" }, func(r *capability.RelayReceipt) { r.RelayBinding = "x" },
+		func(r *capability.RelayReceipt) { r.RequestSHA256 = "x" }, func(r *capability.RelayReceipt) { r.OutputSHA256 = "x" },
+		func(r *capability.RelayReceipt) { r.OutputBytes = "x" },
 	} {
 		changed := receipt
 		change(&changed)
@@ -37,12 +37,12 @@ func TestAcknowledgeAcceptsTheExactReceiptOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := s.calls[key{"handle", "call"}]
-	if !entry.settled || !entry.attempted || entry.call != nil || entry.receipt != (port.RelayReceipt{}) || entry.correlation == nil {
+	if !entry.settled || !entry.attempted || entry.call != nil || entry.receipt != (capability.RelayReceipt{}) || entry.correlation == nil {
 		t.Fatal("settled record", entry)
 	}
 	w.trace = nil
 	refused(receipt)
-	refused(port.RelayReceipt{HandleID: "handle", CallID: "call"})
+	refused(capability.RelayReceipt{HandleID: "handle", CallID: "call"})
 }
 
 func TestAcknowledgeNeverRetriesALostReturn(t *testing.T) {

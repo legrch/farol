@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -78,7 +78,7 @@ func TestCleanupRequiresAStartedFileFullyHeld(t *testing.T) {
 	if got.ScratchCustody != nil || got.FixtureCustody != nil {
 		t.Fatal("custody kept after its close was attempted")
 	}
-	h.l.With(func(held port.LedgerHeld[*Attempt]) {
+	h.l.With(func(held repo.LedgerHeld[*Attempt]) {
 		if held.Entry(original).Phase != ledger.Settled {
 			t.Fatal("cleanup changed the creation record")
 		}

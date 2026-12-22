@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 var (
-	guardHost        = port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	guardHost        = repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guardPublication = connector.Publication{Fence: "1", SettingsRevision: "2"}
 )
 
@@ -83,47 +83,47 @@ func TestGuardJoinsTheRootGatesInOrder(t *testing.T) {
 // known root, an unexhausted fence at the guard's revision and the exact
 // publication. The fence's active bit is not part of it.
 func TestGuardCurrentness(t *testing.T) {
-	type change func(g *Guard, h *harness, host *port.ConnectorHost, end, endLifetime context.CancelFunc) bool
+	type change func(g *Guard, h *harness, host *repo.ConnectorHost, end, endLifetime context.CancelFunc) bool
 	cases := map[string]change{
-		"current": func(*Guard, *harness, *port.ConnectorHost, context.CancelFunc, context.CancelFunc) bool { return true },
-		"active fence": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"current": func(*Guard, *harness, *repo.ConnectorHost, context.CancelFunc, context.CancelFunc) bool { return true },
+		"active fence": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.active = true
 			return true
 		},
-		"closed": func(g *Guard, _ *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"closed": func(g *Guard, _ *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			g.Close()
 			g.Close()
 			return false
 		},
-		"ended call": func(_ *Guard, _ *harness, _ *port.ConnectorHost, end, _ context.CancelFunc) bool {
+		"ended call": func(_ *Guard, _ *harness, _ *repo.ConnectorHost, end, _ context.CancelFunc) bool {
 			end()
 			return false
 		},
-		"ended lifetime": func(_ *Guard, _ *harness, _ *port.ConnectorHost, _, endLifetime context.CancelFunc) bool {
+		"ended lifetime": func(_ *Guard, _ *harness, _ *repo.ConnectorHost, _, endLifetime context.CancelFunc) bool {
 			endLifetime()
 			return false
 		},
-		"other host": func(_ *Guard, _ *harness, host *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"other host": func(_ *Guard, _ *harness, host *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			host.RuntimeID = "other"
 			return false
 		},
-		"unknown root": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"unknown root": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.unknown = true
 			return false
 		},
-		"exhausted fence": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"exhausted fence": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.exhausted = true
 			return false
 		},
-		"moved fence": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"moved fence": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.revision = 2
 			return false
 		},
-		"no publication": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"no publication": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.known = nil
 			return false
 		},
-		"other publication": func(_ *Guard, h *harness, _ *port.ConnectorHost, _, _ context.CancelFunc) bool {
+		"other publication": func(_ *Guard, h *harness, _ *repo.ConnectorHost, _, _ context.CancelFunc) bool {
 			h.svc.known.Publication.SettingsRevision = "9"
 			return false
 		},

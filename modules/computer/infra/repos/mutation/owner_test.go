@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -845,7 +845,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 						t.Fatal(err)
 					}
 					a, err := r.Admit(ctx, next)
-					if err != nil || a.Status != port.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != phase {
+					if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != phase {
 						t.Fatalf("changed binding minted permit/lost existing fact: %#v %v", a, err)
 					}
 					out, err := a.Record.Recover(b)
@@ -863,7 +863,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			// native reopen/restart qualification and never permits effects.
 			observer := newRepository(m)
 			a, err := observer.Admit(ctx, s)
-			if err != nil || a.Status != port.MutationExisting || a.Record.Binding() != stored.Binding() || a.Record.Phase() != phase {
+			if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != stored.Binding() || a.Record.Phase() != phase {
 				t.Fatal("owner observer acquired execution", err)
 			}
 			loaded, err := observer.Load(ctx, s.Binding().Identity)
@@ -881,7 +881,7 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 	r, m, s := ownerFixture(t)
 	type result struct {
 		binding   domain.Binding
-		admission port.MutationAdmission
+		admission repo.MutationAdmission
 		err       error
 	}
 	results := make(chan result, 24)
@@ -910,12 +910,12 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 			t.Fatal("generation race did not coalesce", v.err)
 		}
 		switch v.admission.Status {
-		case port.MutationAdmitted:
+		case repo.MutationAdmitted:
 			fresh++
 			if v.binding != loaded.Binding() {
 				t.Fatal("admitted a different binding")
 			}
-		case port.MutationExisting:
+		case repo.MutationExisting:
 		default:
 			t.Fatal(v.admission.Status)
 		}
@@ -942,7 +942,7 @@ func TestOwnerRepositoryTaskAndOwnerKeysStaySeparateAndCrossingFails(t *testing.
 	ownerBytes, taskBytes := bytes.Clone(m.files[ownerKey]), bytes.Clone(m.files[taskKey])
 	for _, s := range []*domain.State{owner, task} {
 		a, err := r.Admit(ctx, s)
-		if err != nil || a.Status != port.MutationExisting || a.Record.Binding() != s.Binding() {
+		if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() {
 			t.Fatal("scopes interfered", err)
 		}
 	}

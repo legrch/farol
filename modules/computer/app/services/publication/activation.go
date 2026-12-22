@@ -5,7 +5,7 @@ import (
 	"errors"
 	"math"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -133,12 +133,12 @@ func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, e
 // AdmissionQuery binds one current admission to one fence revision.
 type AdmissionQuery struct {
 	Fence   uint64
-	Current port.CurrentTaskAdmission
+	Current peer.CurrentTaskAdmission
 }
 
 // AdmissionResult is the bound admission.
 type AdmissionResult struct {
-	Admission port.CurrentTaskAdmission
+	Admission peer.CurrentTaskAdmission
 }
 
 // Admission returns an admission that is current only while its exact
@@ -152,17 +152,17 @@ func (s *Service) Admission(_ context.Context, q AdmissionQuery) (*AdmissionResu
 type activated struct {
 	s       *Service
 	fence   uint64
-	current port.CurrentTaskAdmission
+	current peer.CurrentTaskAdmission
 }
 
 // WithCurrent holds the fence across the inner current check and inspect,
 // so a withdrawal waits for a disclosure in progress. WithCurrent itself,
 // entry before inspect included, performs no native IO. Under the port's
-// contract (port.CurrentExecutionAdmission), only a mutation's
+// contract (peer.CurrentTaskAdmission), only a mutation's
 // WithPublication may perform its one workspace-parent mkdir or its final
 // file publication, verification or guarded undo inside inspect; all other
 // IO stays outside. Inspect never reenters or mutates the root.
-func (a *activated) WithCurrent(ctx context.Context, inspect func(*port.TaskBinding) error) error {
+func (a *activated) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
 	if a == nil || a.s == nil {
 		// Unreachable through Admission, which never returns a nil admission.
 		return ErrDependencies

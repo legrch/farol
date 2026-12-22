@@ -9,11 +9,11 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-var _ port.SelfTestRepository = (*Repository)(nil)
+var _ repo.SelfTestRepository = (*Repository)(nil)
 
 func (r *Repository) loadSelfTest(key string, binding domain.SelfTestBinding) (*domain.SelfTestState, []byte, error) {
 	raw, err := r.disk.read(key)
@@ -33,8 +33,8 @@ func (r *Repository) loadSelfTest(key string, binding domain.SelfTestBinding) (*
 	return state, raw, nil
 }
 
-func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestState) (port.SelfTestAdmission, error) {
-	var out port.SelfTestAdmission
+func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestState) (repo.SelfTestAdmission, error) {
+	var out repo.SelfTestAdmission
 	raw, err := encodeSelfTest(state)
 	if err != nil {
 		return out, err
@@ -60,7 +60,7 @@ func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestSt
 		if err = r.ready(ctx); err != nil {
 			return out, err
 		}
-		return port.SelfTestAdmission{Status: port.MutationExisting, Record: existing}, nil
+		return repo.SelfTestAdmission{Status: repo.MutationExisting, Record: existing}, nil
 	}
 	if binding.Version >= 2 {
 		markerKey, err := selfTestMarkerKey(binding)
@@ -74,7 +74,7 @@ func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestSt
 		if marker == nil || marker.Phase() != domain.SelfTestMarkerSelected {
 			return out, failure("COMPUTER_SELFTEST_MARKER_REQUIRED")
 		}
-		markers := make([]port.SelfTestMarkerHistoryEntry, 0)
+		markers := make([]repo.SelfTestMarkerHistoryEntry, 0)
 		var stats selfTestInventoryStats
 		history, err := r.listSelfTestInventoryLocked(ctx, binding.Identity.OwnerID, binding.Identity.ProfileID, binding.Identity.ComputerID, &markers, &stats)
 		if err != nil {
@@ -101,7 +101,7 @@ func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestSt
 	if errors.Is(err, errExists) {
 		existing, _, err = r.loadSelfTest(key, binding)
 		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil {
-			return port.SelfTestAdmission{Status: port.MutationExisting, Record: existing}, nil
+			return repo.SelfTestAdmission{Status: repo.MutationExisting, Record: existing}, nil
 		}
 		r.fenced = true
 		return out, unknown()
@@ -115,7 +115,7 @@ func (r *Repository) AdmitSelfTest(ctx context.Context, state *domain.SelfTestSt
 		r.fenced = true
 		return out, unknown()
 	}
-	return port.SelfTestAdmission{Status: port.MutationAdmitted, Record: observed}, nil
+	return repo.SelfTestAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
 }
 
 func (r *Repository) LoadSelfTest(ctx context.Context, binding domain.SelfTestBinding) (*domain.SelfTestState, error) {

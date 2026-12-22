@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	app "github.com/legrch/farol/modules/computer/app/services/browse"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -20,18 +21,18 @@ import (
 // Contract mapping fixtures are not evidence of native filesystem behavior.
 type snapshotReader struct {
 	calls  int
-	output *port.ReadResponse
+	output *store.ReadResponse
 	err    error
 }
 
-func (n *snapshotReader) Read(_ context.Context, r port.ReadRequest) (*port.ReadResponse, error) {
+func (n *snapshotReader) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
 	n.calls++
 	if r.Range != nil {
 		panic("ranged snapshot")
 	}
 	return n.output, n.err
 }
-func (*snapshotReader) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
+func (*snapshotReader) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("snapshot listing")
 }
 func snapshotContract(n *snapshotReader) *Contract {
@@ -44,7 +45,7 @@ func TestSnapshotIndependentMetadataDTO(t *testing.T) {
 	raw := "\ufeffprivate é😀"
 	digest := sha256.Sum256([]byte(raw))
 	hash := hex.EncodeToString(digest[:])
-	n := &snapshotReader{output: &port.ReadResponse{Text: strings.TrimPrefix(raw, "\ufeff"), Bytes: uint64(len(raw)), SHA256: hash}}
+	n := &snapshotReader{output: &store.ReadResponse{Text: strings.TrimPrefix(raw, "\ufeff"), Bytes: uint64(len(raw)), SHA256: hash}}
 	req := SnapshotRequest{WorkspaceID: "work", RelativePath: "file.txt"}
 	out, err := snapshotContract(n).Snapshot(context.Background(), req)
 	if err != nil || out == nil || out.WorkspaceID != req.WorkspaceID || out.RelativePath != req.RelativePath || out.Root != (Root{Path: "/work", Device: "12", Inode: "34"}) || out.Bytes != uint64(len(raw)) || out.SHA256 != hash || n.calls != 1 {
@@ -89,7 +90,7 @@ func TestSnapshotContractFailures(t *testing.T) {
 	}
 	for i, tc := range cases {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			n := &snapshotReader{err: tc.err, output: &port.ReadResponse{Text: "private"}}
+			n := &snapshotReader{err: tc.err, output: &store.ReadResponse{Text: "private"}}
 			out, err := snapshotContract(n).Snapshot(context.Background(), SnapshotRequest{WorkspaceID: "work", RelativePath: "file.txt"})
 			var f *Failure
 			if out != nil || !errors.As(err, &f) || f == nil || f.Code != tc.code || f.Source != tc.source || f.Retry != "never" || strings.Contains(err.Error(), "private") || n.calls != 1 {

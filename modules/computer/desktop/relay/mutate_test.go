@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 )
@@ -26,7 +26,7 @@ func written(action mutationct.Operation) (*Operation, Outcome) {
 }
 
 func TestMutateEncodesWhatItVerifiedAndBindsItsReceipt(t *testing.T) {
-	var kept port.RelayReceipt
+	var kept capability.RelayReceipt
 	var seen mutationct.Operation
 	o := &owner{mutate: func(c relaysvc.MutateCommand) error {
 		if c.OperationID != "operation" || c.Handle != "handle" || c.CallID != "call" || c.WorkspaceID != "work" {

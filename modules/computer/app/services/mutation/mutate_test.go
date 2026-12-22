@@ -6,7 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/ledger"
@@ -28,9 +29,9 @@ type mutationRecord struct {
 	failure          error
 }
 
-func (l *mutationLedger) Admit(_ context.Context, a port.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held port.LedgerHeld[*Attempt]) {
+	l.With(func(held repo.LedgerHeld[*Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &mutationRecord{attempt: a.Attempt, pending: true}
 		}
@@ -42,7 +43,7 @@ func (l *mutationLedger) Admit(_ context.Context, a port.LedgerAdmission[*Attemp
 	return refusal, l.claim
 }
 
-func (l *mutationLedger) With(fn func(port.LedgerHeld[*Attempt])) {
+func (l *mutationLedger) With(fn func(repo.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(mutationHeld{l})
@@ -75,8 +76,8 @@ func (h mutationHeld) State() *ledger.State           { return &h.l.state }
 func (h mutationHeld) ScratchPending() bool           { return h.l.scratch }
 func (h mutationHeld) Len() int                       { return len(h.l.records) }
 func (h mutationHeld) Entries() ledger.Entries        { return func(func(ledger.Entry) bool) {} }
-func (h mutationHeld) Records() func(func(string, ledger.Entry, *port.RunToken) bool) {
-	return func(func(string, ledger.Entry, *port.RunToken) bool) {}
+func (h mutationHeld) Records() func(func(string, ledger.Entry, *repo.RunToken) bool) {
+	return func(func(string, ledger.Entry, *repo.RunToken) bool) {}
 }
 func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(func(string, *Attempt) bool) {}
@@ -89,8 +90,8 @@ type mutationSlot struct {
 	denied error
 }
 
-func (s *mutationSlot) Host() port.ConnectorHost {
-	return port.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
+func (s *mutationSlot) Host() repo.ConnectorHost {
+	return repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
 func (s *mutationSlot) Publication() connector.Publication {
 	return connector.Publication{Generation: "7"}
@@ -103,7 +104,7 @@ func (s *mutationSlot) Ready() bool                    { return s.ready }
 func (s *mutationSlot) Current(_ context.Context, inspect func(bool) error) error {
 	return inspect(true)
 }
-func (s *mutationSlot) Admit(context.Context, authority.Capability) (port.Execution, error) {
+func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	if s.denied != nil {
 		return nil, s.denied
 	}

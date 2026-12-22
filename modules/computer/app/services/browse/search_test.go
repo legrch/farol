@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -17,10 +18,10 @@ import (
 type ownerSearchNative struct {
 	*nativeFixture
 	calls  int
-	search func(context.Context, port.SearchRequest) (*port.SearchResponse, error)
+	search func(context.Context, store.SearchRequest) (*store.SearchResponse, error)
 }
 
-func (n *ownerSearchNative) Search(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+func (n *ownerSearchNative) Search(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 	n.calls++
 	return n.search(ctx, r)
 }
@@ -31,12 +32,12 @@ func ownerSearchFixture() (*fixture, *ownerSearchNative) {
 	f.service.native = n
 	return f, n
 }
-func ownerSearchOutput(_ context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+func ownerSearchOutput(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 	path := "nested/note.md"
 	if r.RelativePath != "." {
 		path = r.RelativePath
 	}
-	return &port.SearchResponse{Binding: &port.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []port.SearchMatch{{Path: path, Line: 2, Text: "known 🌊\ttext", Truncated: true}}, ResultLimited: true}, nil
+	return &store.SearchResponse{Binding: &store.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []store.SearchMatch{{Path: path, Line: 2, Text: "known 🌊\ttext", Truncated: true}}, ResultLimited: true}, nil
 }
 func ownerSearchRequest() SearchQuery {
 	return SearchQuery{WorkspaceID: "work", RelativePath: ".", Pattern: "known"}
@@ -56,8 +57,8 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 			f.approval.FilePolicy = policy
 			f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 			ctx := context.WithValue(context.Background(), struct{}{}, "original")
-			var raw *port.SearchResponse
-			n.search = func(got context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			var raw *store.SearchResponse
+			n.search = func(got context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				if got != ctx || r.Pattern != "known" || r.RelativePath != "." || r.Workspace.FilePolicy != policy || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
 					t.Fatalf("lost binding: %+v", r)
 				}
@@ -144,7 +145,7 @@ func TestOwnerSearchFinalAuthorityChanges(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, n := ownerSearchFixture()
-			n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				out, err := ownerSearchOutput(ctx, r)
 				tc.change(f)
 				return out, err
@@ -193,7 +194,7 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 			f, n := ownerSearchFixture()
 			start := f.clock.now
 			f.approval.ExpiresAt = start.Add(tc.expiry)
-			n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				out, err := ownerSearchOutput(ctx, r)
 				f.clock.now = start.Add(tc.elapsed)
 				f.approval.ExpiresAt = start.Add(tc.finalExpiry)
@@ -226,7 +227,7 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 	f, n := ownerSearchFixture()
 	deadline := f.clock.now.Add(time.Second)
 	ctx := deadlineContext{context.Background(), deadline}
-	n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+	n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 		out, err := ownerSearchOutput(ctx, r)
 		f.clock.now = deadline
 		return out, err
@@ -238,33 +239,33 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string
-		change     func(*port.SearchResponse)
+		change     func(*store.SearchResponse)
 	}{
-		{"nil binding", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Binding = nil }},
-		{"crossed path", "WORKSPACE_ROOT_CHANGED", func(o *port.SearchResponse) { o.Binding.RelativePath = "other" }},
-		{"crossed root", "WORKSPACE_ROOT_CHANGED", func(o *port.SearchResponse) { o.Binding.Root = "/other" }},
-		{"crossed approved root", "WORKSPACE_ROOT_CHANGED", func(o *port.SearchResponse) { o.Binding.ApprovedRoot.Path = "/other" }},
-		{"crossed inode", "WORKSPACE_ROOT_CHANGED", func(o *port.SearchResponse) { o.Binding.ApprovedRoot.Inode = "35" }},
-		{"crossed device", "WORKSPACE_ROOT_CHANGED", func(o *port.SearchResponse) { o.Binding.ApprovedRoot.Device = "13" }},
-		{"too many", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches = make([]port.SearchMatch, 101) }},
-		{"zero line", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Line = 0 }},
-		{"unsafe line", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Line = 9007199254740992 }},
-		{"invalid text", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Text = "\xff" }},
-		{"multiline text", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Text = "one\ntwo" }},
-		{"control text", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Text = "one\x7ftwo" }},
-		{"excerpt scalar bound", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }},
-		{"root match", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Path = "." }},
-		{"traversal", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Path = "../secret" }},
-		{"absolute match", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Path = "/work/file" }},
-		{"outside subtree", "WORKSPACE_HELPER_FAILED", func(o *port.SearchResponse) { o.Matches[0].Path = "nested-other/file" }},
-		{"excluded alias", "AUTHORITY_PATH_DENIED", func(o *port.SearchResponse) { o.Matches[0].Path = "nested/PRIVATE/file" }},
+		{"nil binding", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Binding = nil }},
+		{"crossed path", "WORKSPACE_ROOT_CHANGED", func(o *store.SearchResponse) { o.Binding.RelativePath = "other" }},
+		{"crossed root", "WORKSPACE_ROOT_CHANGED", func(o *store.SearchResponse) { o.Binding.Root = "/other" }},
+		{"crossed approved root", "WORKSPACE_ROOT_CHANGED", func(o *store.SearchResponse) { o.Binding.ApprovedRoot.Path = "/other" }},
+		{"crossed inode", "WORKSPACE_ROOT_CHANGED", func(o *store.SearchResponse) { o.Binding.ApprovedRoot.Inode = "35" }},
+		{"crossed device", "WORKSPACE_ROOT_CHANGED", func(o *store.SearchResponse) { o.Binding.ApprovedRoot.Device = "13" }},
+		{"too many", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches = make([]store.SearchMatch, 101) }},
+		{"zero line", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Line = 0 }},
+		{"unsafe line", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Line = 9007199254740992 }},
+		{"invalid text", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Text = "\xff" }},
+		{"multiline text", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Text = "one\ntwo" }},
+		{"control text", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Text = "one\x7ftwo" }},
+		{"excerpt scalar bound", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }},
+		{"root match", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Path = "." }},
+		{"traversal", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Path = "../secret" }},
+		{"absolute match", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Path = "/work/file" }},
+		{"outside subtree", "WORKSPACE_HELPER_FAILED", func(o *store.SearchResponse) { o.Matches[0].Path = "nested-other/file" }},
+		{"excluded alias", "AUTHORITY_PATH_DENIED", func(o *store.SearchResponse) { o.Matches[0].Path = "nested/PRIVATE/file" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, n := ownerSearchFixture()
 			r := ownerSearchRequest()
 			r.RelativePath = "nested"
 			f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/nested/private"}}
-			n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				out, err := ownerSearchOutput(ctx, r)
 				tc.change(out)
 				return out, err
@@ -275,7 +276,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 	}
 	for _, code := range []string{"WORKSPACE_INVALID_REQUEST", "WORKSPACE_SEARCH_TIMEOUT", "WORKSPACE_PATH_REFUSED"} {
 		f, n := ownerSearchFixture()
-		n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+		n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 			out, _ := ownerSearchOutput(ctx, r)
 			return out, authority.Fail(code, "native-workspace")
 		}
@@ -287,7 +288,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 	}
 	for _, nativeErr := range []error{nil, errors.New("private native diagnostic"), authority.Fail("PRIVATE", "private")} {
 		f, n := ownerSearchFixture()
-		n.search = func(context.Context, port.SearchRequest) (*port.SearchResponse, error) { return nil, nativeErr }
+		n.search = func(context.Context, store.SearchRequest) (*store.SearchResponse, error) { return nil, nativeErr }
 		out, err := f.service.Search(context.Background(), ownerSearchRequest())
 		ownerSearchFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 	}
@@ -297,11 +298,11 @@ func TestOwnerSearchPartialBounds(t *testing.T) {
 	for _, size := range []int{0, 100} {
 		for _, flags := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
 			f, n := ownerSearchFixture()
-			n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				out, err := ownerSearchOutput(ctx, r)
 				out.Matches = nil
 				for i := 0; i < size; i++ {
-					out.Matches = append(out.Matches, port.SearchMatch{Path: "note.md", Line: 9007199254740991, Text: strings.Repeat("🌊", 500), Truncated: i%2 == 0})
+					out.Matches = append(out.Matches, store.SearchMatch{Path: "note.md", Line: 9007199254740991, Text: strings.Repeat("🌊", 500), Truncated: i%2 == 0})
 				}
 				out.ResultLimited, out.ScanLimited = flags[0], flags[1]
 				return out, err
@@ -324,7 +325,7 @@ func TestOwnerSearchSelectedFileAndSubtree(t *testing.T) {
 		f, n := ownerSearchFixture()
 		r := ownerSearchRequest()
 		r.RelativePath = tc.scope
-		n.search = func(ctx context.Context, request port.SearchRequest) (*port.SearchResponse, error) {
+		n.search = func(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
 			out, err := ownerSearchOutput(ctx, request)
 			out.Matches[0].Path = tc.path
 			return out, err
@@ -397,7 +398,7 @@ func TestOwnerSearchCancellationAndDependencies(t *testing.T) {
 		if phase == 0 {
 			cancel()
 		} else if phase == 1 {
-			n.search = func(ctx context.Context, r port.SearchRequest) (*port.SearchResponse, error) {
+			n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
 				out, err := ownerSearchOutput(ctx, r)
 				cancel()
 				return out, err

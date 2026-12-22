@@ -8,25 +8,25 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
-func (w *Workspace) List(ctx context.Context, request port.ListRequest) (*port.ListResponse, error) {
+func (w *Workspace) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
 	return w.list(ctx, request, nil)
 }
 
-func (w *Workspace) ListScratch(ctx context.Context, request port.ListRequest, binding port.ScratchReadBinding) (*port.ListResponse, error) {
+func (w *Workspace) ListScratch(ctx context.Context, request store.ListRequest, binding store.ScratchReadBinding) (*store.ListResponse, error) {
 	if !validScratchReadBinding(binding) || request.RelativePath != mutation.ScratchPath(binding.RunID) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	return w.list(ctx, request, &binding)
 }
 
-func (w *Workspace) list(ctx context.Context, request port.ListRequest, scratch *port.ScratchReadBinding) (*port.ListResponse, error) {
+func (w *Workspace) list(ctx context.Context, request store.ListRequest, scratch *store.ScratchReadBinding) (*store.ListResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (w *Workspace) list(ctx context.Context, request port.ListRequest, scratch 
 	if len(parts) != 0 {
 		binding.RelativePath = strings.Join(parts, "/")
 	}
-	result := &port.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
+	result := &store.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
 	for _, name := range names {
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
 			continue

@@ -3,7 +3,7 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 // ObservePollingQuery carries numeric helper reports only, never credentials,
@@ -48,7 +48,7 @@ func (s *Service) ObservePolling(ctx context.Context, query ObservePollingQuery)
 		}
 	}
 	var result *ObservePollingResult
-	err := s.withCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding == nil {
 			return failure()
 		}

@@ -6,7 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 )
@@ -58,13 +59,13 @@ func (s *hostSessions) VerifyOriginalClose(_ context.Context, q session.VerifyOr
 }
 
 // hostHome is a fixed identity and ledger.
-type hostHome struct{ ledger port.ConnectorLedger }
+type hostHome struct{ ledger repo.ConnectorLedger }
 
-func (hostHome) Identity() port.ConnectorIdentity {
-	return port.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+func (hostHome) Identity() client.ConnectorIdentity {
+	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 }
-func (hostHome) Composition() port.ConnectorComposition { return port.ConnectorComposition{} }
-func (h hostHome) Ledger() port.ConnectorLedger         { return h.ledger }
+func (hostHome) Composition() client.ConnectorComposition { return client.ConnectorComposition{} }
+func (h hostHome) Ledger() repo.ConnectorLedger           { return h.ledger }
 
 // The stop binding drops the profile and keeps every other identity field; the
 // acknowledgement query keeps its argument order. Each passes the session's

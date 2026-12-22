@@ -15,6 +15,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -34,10 +37,10 @@ type Gate interface {
 type Dependencies struct {
 	Table          Gate
 	Effects, State Gate
-	Root           port.RelayRoot
+	Root           capability.RelayRoot
 	Claim          func(string) error
-	Store          port.RelayStore
-	Identity       func() port.PublicationIdentity
+	Store          repo.RelayStore
+	Identity       func() repo.PublicationIdentity
 	Clock          func() port.Clock
 	Narrow         func(authority.Approval, []string, func(string) bool, func() error) (authority.Policy, error)
 	Same           func(any, any) bool
@@ -45,9 +48,9 @@ type Dependencies struct {
 	ValidID        func(string) bool
 	Unavailable    func() error
 	Invalid        func() error
-	Chat           port.RelayChat
-	Routes         port.RelayRoutes
-	Mutations      port.RelayMutations
+	Chat           peer.RelayChat
+	Routes         capability.RelayRoutes
+	Mutations      capability.RelayMutations
 }
 
 // Service is the relay owner.
@@ -56,25 +59,25 @@ type Service struct {
 	// Guarded by deps.Table. Entries are never removed: a settled call keeps its
 	// key and a failed one keeps its turn closed for this lifetime.
 	calls map[key]*record
-	turns map[port.RelayConversation]*turn
+	turns map[peer.RelayConversation]*turn
 }
 
 type key struct{ handle, call string }
 
 // record is one relay call. Its identity is reserved before any effect.
 type record struct {
-	operation   port.RelayOperation
-	receipt     port.RelayReceipt
-	correlation port.RelayCorrelation
-	call        port.RelayCall
+	operation   capability.RelayOperation
+	receipt     capability.RelayReceipt
+	correlation peer.RelayCorrelation
+	call        peer.RelayCall
 	attempted   bool
 	settled     bool
 }
 
 // turn is the chain of calls of one conversation handle.
 type turn struct {
-	binding port.IntentBinding
-	route   port.RelayRoute
+	binding peer.IntentBinding
+	route   capability.RelayRoute
 	last    *record
 }
 
@@ -88,7 +91,7 @@ func New(d Dependencies) (*Service, error) {
 		d.Chat == nil || d.Routes == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{deps: d, calls: make(map[key]*record), turns: make(map[port.RelayConversation]*turn)}, nil
+	return &Service{deps: d, calls: make(map[key]*record), turns: make(map[peer.RelayConversation]*turn)}, nil
 }
 
 // writable reports whether composition selected every write owner.
@@ -99,7 +102,7 @@ func (s *Service) writable() bool {
 
 // identify selects the live turn of handle, its correlation and a fresh receipt
 // identity, in that order and before anything is reserved.
-func (s *Service) identify(ctx context.Context, handle string) (port.RelayTurn, port.RelayCorrelation, string, error) {
+func (s *Service) identify(ctx context.Context, handle string) (peer.RelayTurn, peer.RelayCorrelation, string, error) {
 	selected, err := s.deps.Chat.Select(handle)
 	if err != nil {
 		return nil, nil, "", err
@@ -120,7 +123,7 @@ func (s *Service) identify(ctx context.Context, handle string) (port.RelayTurn, 
 // after the previous one settled, so a failed or unknown call closes the chain.
 // An attempted return or an observed cleared owner is not the original known
 // receipt. It returns the route the chain selected, nil for its first call.
-func (s *Service) reserve(selected port.RelayTurn, handle, call string) (*record, *turn, port.RelayRoute, error) {
+func (s *Service) reserve(selected peer.RelayTurn, handle, call string) (*record, *turn, capability.RelayRoute, error) {
 	// Keyed by the actual opaque handle, never a task ID supplied by a caller.
 	conversation, binding := selected.Conversation(), selected.Binding()
 	entry := &record{}

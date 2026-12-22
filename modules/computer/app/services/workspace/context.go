@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
@@ -71,16 +71,16 @@ func (s *Service) directoryContext(ctx context.Context, request ContextQuery, op
 	if err != nil {
 		return nil, err
 	}
-	query := port.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
-	var checked *port.ListResponse
+	query := store.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
+	var checked *store.ListResponse
 	if opts.inspectOnly {
-		inspector, ok := s.workspace.(port.DirectoryInspector)
+		inspector, ok := s.workspace.(store.DirectoryInspector)
 		if !ok {
 			return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 		}
 		binding, failure := inspector.Inspect(ctx, query)
 		err = failure
-		checked = &port.ListResponse{Binding: binding}
+		checked = &store.ListResponse{Binding: binding}
 	} else {
 		checked, err = s.workspace.List(ctx, query)
 	}
@@ -113,7 +113,7 @@ func (s *Service) directoryContext(ctx context.Context, request ContextQuery, op
 	return response, nil
 }
 
-func validContextBinding(binding port.DirectoryBinding) bool {
+func validContextBinding(binding store.DirectoryBinding) bool {
 	if binding.Root == "/" || binding.ApprovedRoot.Path == "/" || !authority.CanonicalPath(binding.Root) || !authority.CanonicalPath(binding.ApprovedRoot.Path) || !authority.Within(binding.ApprovedRoot.Path, binding.Root) {
 		return false
 	}

@@ -4,7 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -21,7 +22,7 @@ type Lease struct {
 	observed bool
 }
 
-var _ port.CurrentOwnerApproval = (*Lease)(nil)
+var _ capability.CurrentOwnerApproval = (*Lease)(nil)
 
 // LeaseQuery names the receipt one Settings call reads under.
 type LeaseQuery struct{ Publication connector.Publication }
@@ -67,7 +68,7 @@ func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	if err != nil || published == 0 {
 		return s.unavailable()
 	}
-	return s.store.WithOwnerApproval(ctx, func(status port.ApprovalStatus, current *authority.Approval) error {
+	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
 		_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
 			identity := s.identity()

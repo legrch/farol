@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -13,7 +15,7 @@ import (
 // It grants no admission, host qualification, execution or recovery authority.
 // All fields are scalar values; the repository adapter retains an exact copy.
 type ConnectorReservationScope struct {
-	Host                           port.ConnectorHost
+	Host                           repo.ConnectorHost
 	OwnerID, ComputerID, CallID    string
 	ComputerGeneration, Generation uint64
 }
@@ -22,7 +24,7 @@ type ConnectorReservationScope struct {
 // original operation identity. Different host/admission lifetimes are allowed;
 // owner/profile/computer and the original physical workspace must still match.
 type ConnectorReadScope struct {
-	Host                port.ConnectorHost
+	Host                repo.ConnectorHost
 	OwnerID, ComputerID string
 	ComputerGeneration  uint64
 }
@@ -98,7 +100,7 @@ func NewForConnectorInvocation(operationID string, selected ConnectorReservation
 type connectorExecution struct {
 	Execution
 	selected ConnectorReservationScope
-	binding  port.TaskBinding
+	binding  peer.TaskBinding
 	deadline time.Time
 }
 

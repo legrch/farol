@@ -16,7 +16,9 @@ import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	computerport "github.com/legrch/farol/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
@@ -27,7 +29,7 @@ import (
 )
 
 // computerMutationDependencies is the write owners a test composes over.
-type computerMutationDependencies = computerport.RelayMutations
+type computerMutationDependencies = computercapability.RelayMutations
 
 type chatMutationJournal struct {
 	records               map[mutation.Identity]mutation.State
@@ -36,29 +38,29 @@ type chatMutationJournal struct {
 	beforeAdmit           func()
 }
 
-func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (computerport.MutationAdmission, error) {
+func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (computerrepo.MutationAdmission, error) {
 	j.admits++
 	if j.beforeAdmit != nil {
 		j.beforeAdmit()
 	}
 	if j.admitFault == "before" {
-		return computerport.MutationAdmission{}, errors.New("controlled uncertain admit")
+		return computerrepo.MutationAdmission{}, errors.New("controlled uncertain admit")
 	}
 	key := input.Binding().Identity
 	if old, ok := j.records[key]; ok {
 		copy := old.Clone()
-		return computerport.MutationAdmission{Status: computerport.MutationExisting, Record: &copy}, nil
+		return computerrepo.MutationAdmission{Status: computerrepo.MutationExisting, Record: &copy}, nil
 	}
 	j.records[key] = input.Clone()
 	if j.admitFault == "after" {
-		return computerport.MutationAdmission{}, errors.New("controlled lost admit ACK")
+		return computerrepo.MutationAdmission{}, errors.New("controlled lost admit ACK")
 	}
 	copy := input.Clone()
-	status := computerport.MutationAdmitted
+	status := computerrepo.MutationAdmitted
 	if j.admitFault == "existing" {
-		status = computerport.MutationExisting
+		status = computerrepo.MutationExisting
 	}
-	return computerport.MutationAdmission{Status: status, Record: &copy}, nil
+	return computerrepo.MutationAdmission{Status: status, Record: &copy}, nil
 }
 func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) error {
 	j.saves++
@@ -93,10 +95,10 @@ func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*m
 type chatMutationNative struct {
 	calls int
 	after func()
-	seen  computerport.MutationRequest
+	seen  computerstore.MutationRequest
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input computerport.MutationRequest) (*computerport.MutationReceipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -105,7 +107,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerport.Muta
 	if err := input.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	receipt := &computerport.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
+	receipt := &computerstore.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
 	var text string
 	switch value := input.Operation.(type) {
 	case mutation.Write:
@@ -168,12 +170,14 @@ const computerWriteIntent = true
 type joinedMutation struct {
 	operation *retainedMutation
 	call      *conversation.ComputerCall
-	route     computerport.RelayRoute
+	route     computercapability.RelayRoute
 	response  *mutationct.ExecuteResponse
 }
 
 // retainedMutation reads the contract responses of one retained attempt.
-type retainedMutation struct{ actual computerport.RelayOperation }
+type retainedMutation struct {
+	actual computercapability.RelayOperation
+}
 
 func (o *retainedMutation) execute(ctx context.Context) (*mutationct.ExecuteResponse, error) {
 	return mutationResponse(o.actual.Execute(ctx))
@@ -183,18 +187,18 @@ func (o *retainedMutation) read(ctx context.Context) (*mutationct.ExecuteRespons
 	return mutationResponse(o.actual.Read(ctx))
 }
 
-func mutationResponse(outcome computerport.RelayOutcome, err error) (*mutationct.ExecuteResponse, error) {
+func mutationResponse(outcome computercapability.RelayOutcome, err error) (*mutationct.ExecuteResponse, error) {
 	answered, _ := outcome.(relaydesktop.Outcome)
 	return answered.Response, err
 }
 
-func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string, write bool) (computerport.RelayRoute, error) {
+func (s *ComputerIngress) bindConversationIntent(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string, write bool) (computercapability.RelayRoute, error) {
 	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, write)
 }
 
-func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route computerport.RelayRoute) (*joinedMutation, error) {
+func (s *ComputerIngress) mutateConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID string, input mutationct.Operation, dependencies computerMutationDependencies, route computercapability.RelayRoute) (*joinedMutation, error) {
 	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computerport.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
+	request := computercapability.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
 	attempt, recorded, err := s.joins(dependencies).Perform(ctx, turn, relaypeer.NewCorrelation(correlation), request, relaydesktop.NewMutation(input), route)
 	if !recorded {
 		return nil, err
@@ -382,7 +386,7 @@ func TestChatComputerMutationInvalidOrOversizeStopsBeforeIntent(t *testing.T) {
 // performed the effect. A missing terminal save alone could leave a known result.
 type lostMutationReceipt struct{ *chatMutationNative }
 
-func (n lostMutationReceipt) Mutate(ctx context.Context, in computerport.MutationRequest) (*computerport.MutationReceipt, error) {
+func (n lostMutationReceipt) Mutate(ctx context.Context, in computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
 		return nil, err
 	}

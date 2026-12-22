@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -18,7 +19,7 @@ import (
 )
 
 type selfTestReadNative struct {
-	port.Workspace
+	computerstore.Workspace
 	calls int
 	after func()
 }
@@ -50,9 +51,9 @@ func TestSelfTestReadFilePolicyComposition(t *testing.T) {
 		return state.DirectoryIdentity{Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10)}
 	}
 	rootID, dirID, fileID := identity(root), identity(dir), identity(file)
-	binding := port.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: &fileWorkspaceHold{}, FileHold: &fileWorkspaceHold{}}
+	binding := computerstore.ScratchReadBinding{RunID: run, Directory: dirID, File: fileID, DirectoryHold: &fileWorkspaceHold{}, FileHold: &fileWorkspaceHold{}}
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
-		request := port.ReadRequest{Workspace: port.Descriptor{WorkspaceID: "work", Root: root, ApprovedRoot: port.Root{Path: root, Device: rootID.Device, Inode: rootID.Inode}, FilePolicy: policy}, RelativePath: leaf + "/check.txt"}
+		request := computerstore.ReadRequest{Workspace: computerstore.Descriptor{WorkspaceID: "work", Root: root, ApprovedRoot: port.Root{Path: root, Device: rootID.Device, Inode: rootID.Inode}, FilePolicy: policy}, RelativePath: leaf + "/check.txt"}
 		out, err := owners.ReadScratch(context.Background(), request, binding)
 		if err != nil || out == nil || out.Text != selfTestFileAfter {
 			t.Fatal("selected file policy did not read", policy, out, err)
@@ -99,7 +100,7 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	<-readDone
 }
 
-func (n *selfTestReadNative) ReadScratch(_ context.Context, request port.ReadRequest, binding port.ScratchReadBinding) (*port.ReadResponse, error) {
+func (n *selfTestReadNative) ReadScratch(_ context.Context, request computerstore.ReadRequest, binding computerstore.ScratchReadBinding) (*computerstore.ReadResponse, error) {
 	n.calls++
 	if request.RelativePath != state.ScratchPath(binding.RunID)+"/check.txt" || binding.DirectoryHold.Check(binding.Directory) != nil || binding.FileHold.Check(binding.File) != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -107,7 +108,7 @@ func (n *selfTestReadNative) ReadScratch(_ context.Context, request port.ReadReq
 	if n.after != nil {
 		n.after()
 	}
-	return &port.ReadResponse{Text: selfTestFileAfter, Bytes: uint64(len(selfTestFileAfter)), SHA256: selfTestFileHash(selfTestFileAfter)}, nil
+	return &computerstore.ReadResponse{Text: selfTestFileAfter, Bytes: uint64(len(selfTestFileAfter)), SHA256: selfTestFileHash(selfTestFileAfter)}, nil
 }
 
 // Real connector and authority owners, injected native workspace and journal.

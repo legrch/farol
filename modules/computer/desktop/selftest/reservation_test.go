@@ -5,13 +5,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // markerRepository is a marker repository the adapter only hands on.
-type markerRepository struct{ port.SelfTestMarkerRepository }
+type markerRepository struct{ repo.SelfTestMarkerRepository }
 
 func TestMarkerBeginRefusesASelectionTheServiceRefused(t *testing.T) {
 	r := &rig{selectErr: errors.New("refused")}

@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-var _ port.ConnectorCodec = Codec{}
+var _ client.ConnectorCodec = Codec{}
 
 // codecOpened is a report the wire schema accepts.
 func codecOpened() domain.Opened {

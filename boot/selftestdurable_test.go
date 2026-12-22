@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -21,13 +21,13 @@ type durablePlanStore struct {
 	markerAdmissions     int
 }
 
-func (s *durablePlanStore) AdmitSelfTestMarker(_ context.Context, marker *state.SelfTestMarker) (port.SelfTestMarkerAdmission, error) {
+func (s *durablePlanStore) AdmitSelfTestMarker(_ context.Context, marker *state.SelfTestMarker) (computerrepo.SelfTestMarkerAdmission, error) {
 	s.markerAdmissions++
 	if s.marker != nil {
-		return port.SelfTestMarkerAdmission{Status: port.MutationExisting, Record: s.marker}, nil
+		return computerrepo.SelfTestMarkerAdmission{Status: computerrepo.MutationExisting, Record: s.marker}, nil
 	}
 	s.marker = marker
-	return port.SelfTestMarkerAdmission{Status: port.MutationAdmitted, Record: marker}, nil
+	return computerrepo.SelfTestMarkerAdmission{Status: computerrepo.MutationAdmitted, Record: marker}, nil
 }
 func (s *durablePlanStore) LoadSelfTestMarker(context.Context, state.SelfTestBinding) (*state.SelfTestMarker, error) {
 	return s.marker, nil
@@ -39,16 +39,16 @@ func (s *durablePlanStore) FinishSelfTestMarker(context.Context, state.SelfTestB
 	return errors.New("not implemented in fixture")
 }
 
-func (s *durablePlanStore) AdmitSelfTest(_ context.Context, v *state.SelfTestState) (port.SelfTestAdmission, error) {
+func (s *durablePlanStore) AdmitSelfTest(_ context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
 	s.admits++
 	if s.admitErr != nil {
-		return port.SelfTestAdmission{}, s.admitErr
+		return computerrepo.SelfTestAdmission{}, s.admitErr
 	}
 	if s.record != nil {
-		return port.SelfTestAdmission{Status: port.MutationExisting, Record: s.record}, nil
+		return computerrepo.SelfTestAdmission{Status: computerrepo.MutationExisting, Record: s.record}, nil
 	}
 	s.record = v
-	return port.SelfTestAdmission{Status: port.MutationAdmitted, Record: v}, nil
+	return computerrepo.SelfTestAdmission{Status: computerrepo.MutationAdmitted, Record: v}, nil
 }
 func (s *durablePlanStore) LoadSelfTest(context.Context, state.SelfTestBinding) (*state.SelfTestState, error) {
 	s.loads++
