@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
@@ -32,13 +33,14 @@ import (
 // newIngress composes the adapter as boot does, but over a fixed account clock
 // that the start fixture replaces with its own.
 func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*Ingress, error) {
+	consents := consent.New(model.Browser{})
 	starts := start.New(start.Dependencies{
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   model.Browser{},
+		Consent:  consents,
 		NewID:    desktop.NewID,
 	})
-	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: &accountClock{now: 1}})
+	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: &accountClock{now: 1}})
 }
 
 type accountClock struct{ now uint64 }
@@ -439,7 +441,7 @@ func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope)
 
 func chatAccountAuthorizationCapture(t *testing.T, account *chatport.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
 	t.Helper()
-	a, err := authorization(account, input.Binding, input.Selection.AccountID, nil)
+	a, err := authorization(consent.New(model.Browser{}), account, input.Binding, input.Selection.AccountID, nil)
 	if err != nil || a == nil {
 		t.Fatal("capture authorization", a, err)
 	}
