@@ -18,7 +18,19 @@ const LIMITATION =
   "This preview's current state is unavailable. Keep it on hold; preparing or discarding it again is unavailable here.";
 const UNKNOWN =
   "The result is unknown. The preview may still exist. Do not repeat this action.";
+const BUSY =
+  "ChatGPT is busy with another request. Nothing was sent. You can send this preview again.";
 
+/**
+ * Only a settled busy refusal proves the preview was not sent. A lost, unknown
+ * or generic refused submission keeps its one attempt.
+ */
+function sendableAgain(submission: Intent): boolean {
+  return (
+    submission.state === "refused" &&
+    submission.code === "CHATGPT_CONVERSATION_BUSY"
+  );
+}
 function settings(snapshot: WindowSnapshot) {
   return snapshot.configuration?.status === "ready"
     ? snapshot.configuration.settings
@@ -297,19 +309,24 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
     )
       return;
     const intention = `chat-readonly:send:${owner.value.operationId}`;
-    if (before.intents[intention]) return;
+    const earlier = before.intents[intention];
+    if (earlier && !sendableAgain(earlier)) return;
     busy.current = true;
     setPending(true);
+    setMessage("");
     try {
       const result = await facade.configure(
         {
           kind: "chatgpt.submit-readonly-task",
           operationId: owner.value.operationId,
+          attemptId: crypto.randomUUID(),
         },
         intention,
       );
       if (result.state === "unknown") setUncertain(true);
-      if (result.state !== "applied")
+      // A busy refusal is read from the retained intention, not from this
+      // component, so a remount shows the same answer.
+      if (result.state !== "applied" && !sendableAgain(result))
         setMessage(
           result.state === "unknown"
             ? UNKNOWN
@@ -524,11 +541,13 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
             ) : (
               <>
                 <p role="status">
-                  {submission
-                    ? submission.state === "pending"
+                  {!submission
+                    ? "Account confirmed for this preview. Nothing has been sent."
+                    : submission.state === "pending"
                       ? "Submission is pending. Do not send this preview again."
-                      : "Submission was attempted. Check its result before continuing."
-                    : "Account confirmed for this preview. Nothing has been sent."}
+                      : sendableAgain(submission)
+                        ? BUSY
+                        : "Submission was attempted. Check its result before continuing."}
                 </p>
                 {preview.sendAvailable && (
                   <button
@@ -537,11 +556,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
                     onClick={() => void send()}
                     disabled={
                       paused ||
-                      Boolean(
-                        snapshot.intents[
-                          `chat-readonly:send:${preview.operationId}`
-                        ],
-                      )
+                      Boolean(submission && !sendableAgain(submission))
                     }
                   >
                     Send to ChatGPT
