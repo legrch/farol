@@ -205,7 +205,7 @@ func (e execution) Execute(ctx context.Context) (*port.SettingsAnswer, error) {
 }
 
 // EditToWire is the mutation owner's edit for one dispatched delivery request.
-func EditToWire(request delivery.EditRequest) wire.ComputerSettingsEditRequest {
+func EditToWire(request delivery.EditInput) wire.ComputerSettingsEditRequest {
 	edits := make([]wire.ComputerTextEdit, len(request.Operation.Edits))
 	for i, edit := range request.Operation.Edits {
 		edits[i] = wire.ComputerTextEdit{OldText: edit.OldText, NewText: edit.NewText}

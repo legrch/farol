@@ -71,7 +71,7 @@ func searchFixture(t *testing.T) (Method, *searchNativeFixture, *accessrepo.Repo
 		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
 			t.Fatal("counter narrowed")
 		}
-		lease, err := issuer.Admit(ctx, authority.Search)
+		admitted, err := issuer.Admit(ctx, executionsvc.AdmitQuery{Kind: authority.Search})
 		if err != nil {
 			var f *authority.Failure
 			if errors.As(err, &f) {
@@ -79,7 +79,7 @@ func searchFixture(t *testing.T) (Method, *searchNativeFixture, *accessrepo.Repo
 			}
 			return nil, err
 		}
-		service, err := workspacesvc.NewForExecution(lease, native, fake.Clock{At: now})
+		service, err := workspacesvc.NewForExecution(admitted.Lease, native, fake.Clock{At: now})
 		if err != nil {
 			return nil, err
 		}

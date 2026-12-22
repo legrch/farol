@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
@@ -179,7 +180,7 @@ func (c *Connector) AdmitVerification(ctx context.Context, parts *Parts, catalog
 
 // Disclose builds the slot's verification state under lease.
 func (c *Connector) Disclose(ctx context.Context, parts *Parts, lease port.VerificationLease, binding domain.Binding, e domain.Execution) (port.VerificationDisclosure, error) {
-	state, err := VerificationState(ctx, parts.Owner, binding, e, lease)
+	state, err := VerificationState(ctx, connectorsvc.Borrow(parts.Owner), binding, e, lease)
 	if err != nil {
 		return nil, err
 	}
@@ -192,5 +193,5 @@ func (c *Connector) VerificationOwner(parts *Parts) port.VerificationOwner {
 	if parts == nil || parts.Owner == nil {
 		return nil
 	}
-	return parts.Owner
+	return connectorsvc.Borrow(parts.Owner)
 }

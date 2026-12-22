@@ -128,10 +128,20 @@ func (c *Connector) collect(p *Attempt, operation string) {
 		}
 		close(p.collectionDone)
 	})
-	if err = p.service.WaitForCompletion(c.d.Lifetime); err != nil {
+	if _, err = p.service.WaitForCompletion(c.d.Lifetime, WaitForCompletionCommand{}); err != nil {
 		return
 	}
 	// Claiming capture waits an original in-flight cancel ACK under the same
 	// ledger transition; there is no gap in which a new cancel can slip past it.
-	_, err = c.Retain(c.d.Lifetime, RetainCommand{OperationID: operation, Attempt: p, Capture: p.service.CaptureOwnedTerminal})
+	_, err = c.Retain(c.d.Lifetime, RetainCommand{OperationID: operation, Attempt: p, Capture: p.service.capture})
+}
+
+// capture is CaptureOwnedTerminal behind RetainCommand's Capture port. A
+// refusal returns no result.
+func (s *Service) capture(ctx context.Context) (*TerminalResult, error) {
+	out, err := s.CaptureOwnedTerminal(ctx, CaptureOwnedTerminalCommand{})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Terminal, nil
 }

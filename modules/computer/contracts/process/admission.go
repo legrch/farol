@@ -40,10 +40,11 @@ type Lease struct {
 
 // Admit issues one shell lease from the current owners.
 func (a *Admission) Admit(ctx context.Context) (*Lease, error) {
-	lease, err := a.issuer.Admit(ctx, authority.Shell)
+	admitted, err := a.issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
 	if err != nil {
 		return nil, failure(err)
 	}
+	lease := admitted.Lease
 	b := lease.Binding()
 	return &Lease{AuthorityID: lease.Participant().Grant.AuthorityID,
 		OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID,

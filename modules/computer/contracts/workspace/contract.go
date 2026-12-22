@@ -102,20 +102,23 @@ type ReadResponse struct {
 }
 
 func (c *Contract) AuthorizeReadDiagnostic(ctx context.Context, request ReadRequest) (string, error) {
-	input := workspacesvc.ReadRequest{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
+	input := workspacesvc.AuthorizeReadDiagnosticQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
 	if request.Range != nil {
 		return "", failure(authority.Fail("COMPUTER_INVALID_REQUEST", "contract"))
 	}
-	binding, err := c.service.AuthorizeReadDiagnostic(ctx, input)
+	out, err := c.service.AuthorizeReadDiagnostic(ctx, input)
 	if err != nil {
 		return "", failure(err)
 	}
-	return binding, nil
+	if out == nil {
+		return "", failure(nil)
+	}
+	return out.Binding, nil
 }
 
 func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
-	app := workspacesvc.ReadRequest{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
+	app := workspacesvc.ReadQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
 	if request.Range != nil {
 		app.Range = &workspacesvc.Range{Offset: request.Range.Offset, Length: request.Range.Length}
@@ -158,7 +161,7 @@ type ListResponse struct {
 }
 
 func (c *Contract) List(ctx context.Context, request ListRequest) (*ListResponse, error) {
-	out, err := c.service.List(ctx, workspacesvc.ListRequest{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
+	out, err := c.service.List(ctx, workspacesvc.ListQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, failure(err)

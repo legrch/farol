@@ -12,7 +12,7 @@ func (c *Contract) Cancel(ctx context.Context, request CancelRequest) (*CancelRe
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Cancel(ctx, processsvc.CancelRequest{Handle: request.Handle})
+	out, err := c.service.Stop(ctx, processsvc.StopCommand{Handle: request.Handle})
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -23,7 +23,7 @@ func (c *Contract) Cancel(ctx context.Context, request CancelRequest) (*CancelRe
 }
 
 // Cancelled maps one cancel acknowledgement; nil stays nil.
-func Cancelled(out *processsvc.CancelResponse) *CancelResponse {
+func Cancelled(out *processsvc.StopResult) *CancelResponse {
 	if out == nil {
 		return nil
 	}

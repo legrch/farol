@@ -12,7 +12,7 @@ func (c *Contract) Start(ctx context.Context, request StartRequest) (*StartRespo
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Start(ctx, processsvc.StartRequest{OperationID: request.OperationID})
+	out, err := c.service.Dispatch(ctx, processsvc.DispatchCommand{OperationID: request.OperationID})
 	if err != nil {
 		return nil, failure(err)
 	}
@@ -23,7 +23,7 @@ func (c *Contract) Start(ctx context.Context, request StartRequest) (*StartRespo
 }
 
 // Started maps one start result; nil stays nil.
-func Started(out *processsvc.StartResponse) *StartResponse {
+func Started(out *processsvc.DispatchResult) *StartResponse {
 	if out == nil {
 		return nil
 	}

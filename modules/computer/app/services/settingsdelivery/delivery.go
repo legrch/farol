@@ -24,7 +24,7 @@ type DeliveryDependencies struct {
 
 // Delivery correlates one lifetime of the transport with one Service. It loads
 // lazily and once, reserves the publication of every Apply, gives each offered
-// Receipt one ID and freezes permanently for retirement. Begin and Execute stay
+// Receipt one ID and freezes permanently for retirement. begin and execute stay
 // within one Apply, so the host never owns an execution Permit.
 //
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
@@ -52,7 +52,7 @@ func NewDelivery(d DeliveryDependencies) (*Delivery, error) {
 type Offer struct {
 	Pending   Pending
 	ReceiptID string
-	Outcome   *Response
+	Outcome   *Outcome
 	Retention Retention
 }
 
@@ -107,11 +107,11 @@ func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, e
 	d.publications[cmd.OperationID] = cmd.Publication
 	identity := d.dependencies.Identity
 	selection := Selection{OperationID: cmd.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
-	permit, err := d.service.Begin(ctx, selection, EditRequest{WorkspaceID: cmd.WorkspaceID, Operation: cmd.Operation})
+	permit, err := d.service.begin(ctx, selection, EditInput{WorkspaceID: cmd.WorkspaceID, Operation: cmd.Operation})
 	if err != nil {
 		return nil, err
 	}
-	if _, err = d.service.Execute(ctx, permit); err != nil {
+	if _, err = d.service.execute(ctx, permit); err != nil {
 		return nil, &Unsettled{cause: err}
 	}
 	offer, err := d.offer(ctx, permit.Binding())
@@ -151,7 +151,7 @@ func (d *Delivery) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ac
 	if receipt == nil || receipt.Binding() != cmd.Pending {
 		return nil, ErrInvalid
 	}
-	if err := d.service.ACK(ctx, receipt); err != nil {
+	if err := d.service.ack(ctx, receipt); err != nil {
 		return nil, err
 	}
 	return &AcknowledgeResult{}, nil
@@ -170,7 +170,7 @@ func (d *Delivery) FreezeForRetirement(ctx context.Context, _ FreezeForRetiremen
 	if err := d.initialize(ctx); err != nil {
 		return nil, err
 	}
-	if err := d.service.FreezeForRetirement(); err != nil {
+	if err := d.service.freeze(); err != nil {
 		return nil, err
 	}
 	return &FreezeForRetirementResult{}, nil
@@ -200,7 +200,7 @@ func (d *Delivery) initialize(ctx context.Context) error {
 	// Reconcile retained pending before this new owner can prove retirement.
 	// This is exact observation only; neither edits nor permits are reconstructed.
 	if snapshot.Pending != nil {
-		if _, err = d.service.Observe(ctx, *snapshot.Pending); err != nil {
+		if _, err = d.service.observe(ctx, *snapshot.Pending); err != nil {
 			d.initialErr = err
 			return err
 		}
@@ -212,7 +212,7 @@ func (d *Delivery) initialize(ctx context.Context) error {
 // offer registers one receipt ID per pending before the outcome crosses the wire,
 // so the Outcomes port answers only what the wire can carry.
 func (d *Delivery) offer(ctx context.Context, pending Pending) (Offer, error) {
-	receipt, err := d.service.Offer(ctx, pending)
+	receipt, err := d.service.offer(ctx, pending)
 	if errors.Is(err, ErrNotReady) {
 		return Offer{Pending: pending}, nil
 	}
@@ -241,7 +241,7 @@ func (d *Delivery) offer(ctx context.Context, pending Pending) (Offer, error) {
 // without taking Gate again.
 type reservation struct{ delivery *Delivery }
 
-func (r reservation) Execute(ctx context.Context, selected Selection, request EditRequest) (*Response, error) {
+func (r reservation) Execute(ctx context.Context, selected Selection, request EditInput) (*Outcome, error) {
 	publication, ok := r.delivery.publications[selected.OperationID]
 	if !ok || publication.Generation != strconv.FormatUint(selected.ComputerGeneration, 10) || !r.owns(selected) {
 		return nil, ErrInvalid
@@ -251,7 +251,7 @@ func (r reservation) Execute(ctx context.Context, selected Selection, request Ed
 }
 
 // Observation needs no live publication or current generation.
-func (r reservation) Observe(ctx context.Context, selected Selection, request Observation) (*Response, error) {
+func (r reservation) Observe(ctx context.Context, selected Selection, request Observation) (*Outcome, error) {
 	if !r.owns(selected) {
 		return nil, ErrInvalid
 	}

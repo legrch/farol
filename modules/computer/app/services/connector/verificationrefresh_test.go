@@ -30,36 +30,36 @@ func TestConnectorVerificationUsesCurrentApprovalBeyondOriginalLaunch(t *testing
 				v := f.observation()
 				if retained {
 					verificationBegin(t, f)
-					if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+					if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 						t.Fatal(err)
 					}
 				}
-				ceiling, err := f.owner.ExecutionCeiling(ctx)
+				ceiling, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
 				verificationRenew(f, elapsed)
-				if err := f.owner.CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
+				if err := connector.Borrow(f.owner).CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
 					t.Fatal("current same-policy approval refused", err)
 				}
 				if !retained {
 					verificationAbsent(t, f.owner)
 					verificationBegin(t, f)
-					if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+					if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 						t.Fatal(err)
 					}
 				}
 				for i := 0; i < 2; i++ {
-					out, err := f.owner.CurrentVerification(ctx)
+					out, err := connector.Borrow(f.owner).CurrentVerification(ctx)
 					if err != nil || out == nil || *out != v {
 						t.Fatal("original proof changed", out, err)
 					}
-					refused(t, f.owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, "new-call"))
-					if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+					refused(t, connector.Borrow(f.owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, "new-call"))
+					if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 						t.Fatal("original duplicate refused", err)
 					}
 				}
-				after, err := f.owner.ExecutionCeiling(ctx)
+				after, err := connector.Borrow(f.owner).ExecutionCeiling(ctx)
 				if err != nil || !reflect.DeepEqual(after, ceiling) {
 					t.Fatal("immutable launch ceiling changed", after, err)
 				}
@@ -114,16 +114,16 @@ func TestConnectorVerificationCannotUseExpiredOrChangedCurrentAuthority(t *testi
 				v := f.observation()
 				if retained {
 					verificationBegin(t, f)
-					if err := f.owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+					if err := connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 						t.Fatal(err)
 					}
 				}
 				// Keep launch time still valid: only the independent current journal
 				// can detect this refusal, not a launch-clock check or cached policy.
 				f.journal.change(func(j *journal) { test.edit(j, f.clock.Now()) })
-				refused(t, f.owner.CheckVerificationChallenge(ctx, v.ChallengeDigest))
-				refused(t, f.owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
-				refused(t, f.owner.RecordVerification(ctx, v.ChallengeDigest, v))
+				refused(t, connector.Borrow(f.owner).CheckVerificationChallenge(ctx, v.ChallengeDigest))
+				refused(t, connector.Borrow(f.owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
+				refused(t, connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v))
 				verificationRefused(t, f.owner, ctx)
 				if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
 					t.Fatal("refusal replayed publication")
@@ -140,11 +140,11 @@ func TestConnectorVerificationUnknownSurvivesRenewal(t *testing.T) {
 	for _, elapsed := range []time.Duration{time.Second, 12 * time.Hour, 24 * time.Hour, 72 * time.Hour} {
 		verificationRenew(f, elapsed)
 		verificationRefused(t, f.owner, ctx)
-		if err := f.owner.CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
+		if err := connector.Borrow(f.owner).CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
 			t.Fatal(err)
 		}
 		for _, next := range []struct{ workspace, call string }{{v.WorkspaceID, v.CallID}, {"other", v.CallID}, {v.WorkspaceID, "new-call"}} {
-			refused(t, f.owner.BeginVerification(ctx, v.ChallengeDigest, next.workspace, next.call))
+			refused(t, connector.Borrow(f.owner).BeginVerification(ctx, v.ChallengeDigest, next.workspace, next.call))
 		}
 	}
 	if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
@@ -168,13 +168,13 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 					t.Fatal(err)
 				}
 				f.root.owner = f.owner
-				if err = f.owner.Publish(ctx); err != nil {
+				if err = connector.Borrow(f.owner).Publish(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			verificationBegin(t, f)
 			f.root.compose(t)
-			l, err := f.root.issuer.Admit(ctx, kind)
+			l, err := admitLease(ctx, f.root.issuer, kind)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -191,7 +191,7 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 				t.Fatal("lease cut short", err)
 			}
 			f.clock.advance(time.Millisecond)
-			if err := f.owner.CheckVerificationChallenge(ctx, f.launch.VerificationChallenge); err != nil {
+			if err := connector.Borrow(f.owner).CheckVerificationChallenge(ctx, f.launch.VerificationChallenge); err != nil {
 				t.Fatal("new observation refused", err)
 			}
 			refused(t, observe(l)) // Root must use this exact final disclosure lease.
@@ -199,8 +199,8 @@ func TestConnectorVerificationRenewalKeepsOriginalExecutionDeadline(t *testing.T
 				t.Fatal("old lease extended")
 			}
 			verificationRefused(t, f.owner, ctx)
-			refused(t, f.owner.BeginVerification(ctx, f.launch.VerificationChallenge, "work", "new-call"))
-			next, err := f.root.issuer.Admit(ctx, kind)
+			refused(t, connector.Borrow(f.owner).BeginVerification(ctx, f.launch.VerificationChallenge, "work", "new-call"))
+			next, err := admitLease(ctx, f.root.issuer, kind)
 			if err != nil || !next.Deadline().After(deadline) {
 				t.Fatal("new operation did not use current approval", err)
 			}
@@ -245,13 +245,13 @@ func TestConnectorVerificationCurrentJournalFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = owner.Publish(ctx); err != nil {
+			if err = connector.Borrow(owner).Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
-			refused(t, owner.CheckVerificationChallenge(ctx, f.launch.VerificationChallenge))
-			refused(t, owner.BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call"))
+			refused(t, connector.Borrow(owner).CheckVerificationChallenge(ctx, f.launch.VerificationChallenge))
+			refused(t, connector.Borrow(owner).BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call"))
 			verificationRefused(t, owner, ctx)
-			refused(t, owner.RecordVerification(ctx, f.launch.VerificationChallenge, f.observation()))
+			refused(t, connector.Borrow(owner).RecordVerification(ctx, f.launch.VerificationChallenge, f.observation()))
 		})
 	}
 }
@@ -264,7 +264,7 @@ func TestConnectorVerificationConcurrentBeginRemainsOneShot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.owner.Publish(ctx); err != nil {
+	if err = connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.clock.advance(72 * time.Hour)
@@ -284,7 +284,7 @@ func TestConnectorVerificationConcurrentBeginRemainsOneShot(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			if f.owner.BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call") == nil {
+			if connector.Borrow(f.owner).BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call") == nil {
 				reserved.Add(1)
 			}
 		}()
@@ -320,14 +320,14 @@ func TestConnectorVerificationFenceWinsAfterJournalEntry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = owner.Publish(ctx); err != nil {
+			if err = connector.Borrow(owner).Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
 			v := f.observation()
-			if err = owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID); err != nil {
+			if err = connector.Borrow(owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID); err != nil {
 				t.Fatal(err)
 			}
-			if err = owner.RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
+			if err = connector.Borrow(owner).RecordVerification(ctx, v.ChallengeDigest, v); err != nil {
 				t.Fatal(err)
 			}
 			fence = true
@@ -355,20 +355,20 @@ func TestConnectorVerificationUnknownSnapshotOutcomeKeepsAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = owner.Publish(ctx); err != nil {
+	if err = connector.Borrow(owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	v := f.observation()
 	lost = true
-	refused(t, owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
+	refused(t, connector.Borrow(owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
 	lost = false // Only the observation channel recovers, never the attempt.
 	verificationRenew(f, 72*time.Hour)
-	if err = owner.CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
+	if err = connector.Borrow(owner).CheckVerificationChallenge(ctx, v.ChallengeDigest); err != nil {
 		t.Fatal(err)
 	}
 	verificationRefused(t, owner, ctx)
-	refused(t, owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
-	refused(t, owner.BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, "new-call"))
+	refused(t, connector.Borrow(owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, v.CallID))
+	refused(t, connector.Borrow(owner).BeginVerification(ctx, v.ChallengeDigest, v.WorkspaceID, "new-call"))
 	if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
 		t.Fatal("unknown outcome replayed authority effect")
 	}
@@ -379,8 +379,8 @@ func TestConnectorVerificationInvalidCurrentClockDoesNotConsumeAttempt(t *testin
 		f := verificationActive(t)
 		original := f.clock.Now().UnixMilli()
 		f.clock.ms.Store(millis)
-		refused(t, f.owner.CheckVerificationChallenge(ctx, f.launch.VerificationChallenge))
-		refused(t, f.owner.BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call"))
+		refused(t, connector.Borrow(f.owner).CheckVerificationChallenge(ctx, f.launch.VerificationChallenge))
+		refused(t, connector.Borrow(f.owner).BeginVerification(ctx, f.launch.VerificationChallenge, "work", "call"))
 		verificationRefused(t, f.owner, ctx)
 		f.clock.ms.Store(original)
 		verificationAbsent(t, f.owner)

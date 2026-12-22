@@ -29,7 +29,7 @@ func connectorScopeDouble() ConnectorReservationScope {
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
-func connectorPreparedDouble(t *testing.T) (*Service, *preparerDouble, *clock, *execution, *reservation, PrepareRequest) {
+func connectorPreparedDouble(t *testing.T) (*Service, *preparerDouble, *clock, *execution, *reservation, PrepareCommand) {
 	t.Helper()
 	_, builder, c, original, r, request := prepareSetup(t)
 	scope := connectorScopeDouble()
@@ -82,20 +82,20 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := issuer.Admit(context.Background(), authority.Read)
+	lease, err := admitLease(context.Background(), issuer, authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
 	selection.ObservationAuthority = lease
 	workspace := workspaceFixture(s, access)
-	o, err := s.ConnectorObserver(selection, workspace)
+	o, err := NewConnectorObserver(s, selection, workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.Observer(lease, workspace); out != nil || err == nil {
+	if out, err := NewObserver(s, lease, workspace); out != nil || err == nil {
 		t.Fatal("Task/Chat observer accepted a rebind")
 	}
-	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("execution expiry was reset")
 	}
 	builder.selected.child.afterRead = func() {
@@ -115,7 +115,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 		}
 		gate.Unlock()
 	}
-	out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Running || workspace.calls != 2 || builder.selected.child.reads != 1 {
 		t.Fatal(out, err)
 	}
@@ -128,7 +128,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 		t.Fatal("observer exposes effects")
 	}
 	admission.withdrawn = true
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || builder.selected.child.reads != 1 {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || builder.selected.child.reads != 1 {
 		t.Fatal("withdrawn current issuer read the child")
 	}
 }
@@ -154,7 +154,7 @@ func TestConnectorObserveRejectsForeignSelectionWithoutIO(t *testing.T) {
 			case "unbounded-read":
 				read.deadline = c.now.Add(time.Hour)
 			}
-			if out, err := s.ConnectorObserver(selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
+			if out, err := NewConnectorObserver(s, selection, workspace); out != nil || err == nil || workspace.calls != 0 || builder.selected.child.reads != 0 {
 				t.Fatal("foreign or retrospective selection accepted", out, err)
 			}
 		})
@@ -168,7 +168,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 			c.now = s.intent.Deadline
 			selection, read := connectorReadSelectionDouble(c, original)
 			workspace := workspaceFixture(s, read)
-			o, err := s.ConnectorObserver(selection, workspace)
+			o, err := NewConnectorObserver(s, selection, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -233,7 +233,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 				selection.ObservationAuthority = &connectorLateDeniedDouble{execution: read}
 				wantReads, wantProbes = 1, 2
 			}
-			out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+			out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 			if out != nil || err == nil || workspace.calls != wantProbes || builder.selected.child.reads != wantReads || builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {
 				t.Fatal("denial disclosed/read/replayed", out, err, workspace.calls, builder.selected.child.reads)
 			}
@@ -264,12 +264,12 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	s, builder, c, original, r, _ := connectorPreparedDouble(t)
 	c.now = s.intent.Deadline
 	selection, read := connectorReadSelectionDouble(c, original)
-	o, err := s.ConnectorObserver(selection, workspaceFixture(s, read))
+	o, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
 	builder.selected.child.readError = &NativeFailure{Unknown: true}
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil {
 		t.Fatal(out)
 	} else {
 		unknown(t, err)
@@ -279,11 +279,11 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	builder.selected.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
 	// A later independently selected READ owner cannot clear shared uncertainty.
 	selection.selected.Host.ConnectorGeneration++
-	fresh, err := s.ConnectorObserver(selection, workspaceFixture(s, read))
+	fresh, err := NewConnectorObserver(s, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := fresh.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err != nil || out.State != Unknown {
+	if out, err := fresh.Read(context.Background(), OutputQuery{Handle: "owned-child"}); err != nil || out.State != Unknown {
 		t.Fatal("unknown upgraded", out, err)
 	}
 	// A new service with original constructor provenance still has no retained child.
@@ -291,11 +291,11 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	coldRead, err := cold.ConnectorObserver(selection, workspaceFixture(s, read))
+	coldRead, err := NewConnectorObserver(cold, selection, workspaceFixture(s, read))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := coldRead.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := coldRead.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("cold service restored a child")
 	}
 	if builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {
@@ -332,7 +332,7 @@ func TestConnectorConstructorBindsOriginalComputerBeforeEffects(t *testing.T) {
 					if invocation {
 						_, err = s.Prepare(context.Background(), request)
 					} else {
-						_, err = s.Start(context.Background(), StartRequest{"operation"})
+						_, err = s.Dispatch(context.Background(), DispatchCommand{"operation"})
 					}
 				}
 				if err == nil || builder.calls != 0 || builder.selected.calls != 0 || r.calls != 0 {

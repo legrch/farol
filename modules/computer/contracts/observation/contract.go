@@ -50,7 +50,7 @@ func (c *Contract) Assess(ctx context.Context, request Request) (*Response, erro
 	if c == nil || c.service == nil {
 		return nil, refuse("WORKSPACE_IDENTITY_UNAVAILABLE")
 	}
-	result, err := c.service.Assess(ctx, identitysvc.Request{Saved: saved, Settlement: identity.Settlement(request.Settlement)})
+	result, err := c.service.Assess(ctx, identitysvc.AssessQuery{Saved: saved, Settlement: identity.Settlement(request.Settlement)})
 	if err != nil {
 		var failure *identityport.Failure
 		if errors.As(err, &failure) && failure != nil {
@@ -61,5 +61,8 @@ func (c *Contract) Assess(ctx context.Context, request Request) (*Response, erro
 		}
 		return nil, refuse("WORKSPACE_IDENTITY_UNAVAILABLE")
 	}
-	return &Response{string(result), "not-established"}, nil
+	if result == nil {
+		return nil, refuse("WORKSPACE_IDENTITY_UNAVAILABLE")
+	}
+	return &Response{string(result.Assessment), "not-established"}, nil
 }

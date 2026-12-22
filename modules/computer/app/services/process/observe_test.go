@@ -28,7 +28,7 @@ func readAuthority(c *clock, original *execution) *execution {
 
 func observer(t *testing.T, s *Service, e *execution) *Observer {
 	t.Helper()
-	o, err := s.Observer(e, workspaceFixture(s, e))
+	o, err := NewObserver(s, e, workspaceFixture(s, e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestRetainedReadPhysicalQualificationRequiresReadAndRechecksOwners(t *testi
 			c.now = original.deadline
 			read := readAuthority(c, original)
 			workspace := workspaceFixture(s, read)
-			o, err := s.Observer(read, workspace)
+			o, err := NewObserver(s, read, workspace)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +87,7 @@ func TestRetainedReadPhysicalQualificationRequiresReadAndRechecksOwners(t *testi
 			case "physical-policy-during-probe":
 				workspace.before = func() { read.a.Workspaces[0].Root = "/workspace" }
 			}
-			out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+			out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 			wantProbes := 1
 			if mode == "denied-before" {
 				wantProbes = 0
@@ -116,7 +116,7 @@ func TestRetainedReadRequiresFreshPhysicalRootEvenWhenApprovalIsUnchanged(t *tes
 				c.now = original.deadline
 				read := readAuthority(c, original)
 				workspace := workspaceFixture(s, read)
-				o, err := s.Observer(read, workspace)
+				o, err := NewObserver(s, read, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -126,7 +126,7 @@ func TestRetainedReadRequiresFreshPhysicalRootEvenWhenApprovalIsUnchanged(t *tes
 				} else {
 					p.child.afterRead = func() { change(workspace) }
 				}
-				out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 				wantReads, wantProbes := 0, 1
 				if phase == "during" {
 					wantReads, wantProbes = 1, 2
@@ -145,7 +145,7 @@ func TestRetainedReadAfterExecutionExpiryPreservesIntentAndZeroNewEffects(t *tes
 	start(t, s)
 	intent := s.intent
 	c.now = intent.Deadline.Add(time.Millisecond)
-	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err == nil || out != nil || p.child.reads != 0 {
+	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); err == nil || out != nil || p.child.reads != 0 {
 		t.Fatal("legacy read did not expire", out, err)
 	}
 	read := readAuthority(c, original)
@@ -156,13 +156,13 @@ func TestRetainedReadAfterExecutionExpiryPreservesIntentAndZeroNewEffects(t *tes
 	o := observer(t, s, read)
 	workspace := o.workspace.(*observedWorkspace)
 	for i := 0; i < 2; i++ {
-		out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+		out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 		if err != nil || out.State != Running || string(out.Observation.Stdout) != "retained" {
 			t.Fatal(out, err)
 		}
 		out.Observation.Stdout[0] = 'X'
 	}
-	if _, err := s.Start(context.Background(), StartRequest{"operation"}); err == nil {
+	if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil {
 		t.Fatal("READ renewed start disclosure")
 	}
 	if !sameIntent(intent, s.intent) || !p.deadline.Equal(intent.Deadline) || r.calls != 1 || p.calls != 1 || p.child.cancels != 0 || p.child.reads != 2 || s.lease != original {
@@ -172,7 +172,7 @@ func TestRetainedReadAfterExecutionExpiryPreservesIntentAndZeroNewEffects(t *tes
 		t.Fatal("physical workspace was not rechecked around each child read")
 	}
 	c.now = read.deadline
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err == nil || out != nil || p.child.reads != 2 {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); err == nil || out != nil || p.child.reads != 2 {
 		t.Fatal("READ lifetime did not expire", out, err)
 	}
 }
@@ -198,7 +198,7 @@ func TestRetainedReadRefusesCrossedSelectionAndHandle(t *testing.T) {
 			case "turn":
 				read.binding.TurnID = "other"
 			}
-			if out, err := s.Observer(read, workspaceFixture(s, read)); err == nil || out != nil || p.child.reads != 0 || p.calls != 1 || r.calls != 1 {
+			if out, err := NewObserver(s, read, workspaceFixture(s, read)); err == nil || out != nil || p.child.reads != 0 || p.calls != 1 || r.calls != 1 {
 				t.Fatal("crossed binding selected retained process", out, err)
 			}
 		})
@@ -207,15 +207,15 @@ func TestRetainedReadRefusesCrossedSelectionAndHandle(t *testing.T) {
 	start(t, s)
 	c.now = original.deadline
 	o := observer(t, s, readAuthority(c, original))
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "foreign-child"}); err == nil || out != nil || p.child.reads != 0 {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "foreign-child"}); err == nil || out != nil || p.child.reads != 0 {
 		t.Fatal("body selected another child", out, err)
 	}
 	p.child.handle = "replacement"
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || p.child.reads != 0 {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || p.child.reads != 0 {
 		t.Fatal("drifting handle read", out, err)
 	}
 	p.child.handle = "owned-child"
-	out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Unknown {
 		t.Fatal("handle drift uncertainty cleared", out, err)
 	}
@@ -260,7 +260,7 @@ func TestRetainedReadRechecksAuthorityBeforeReadAndAfterObservation(t *testing.T
 				} else {
 					p.child.afterRead = func() { change(read) }
 				}
-				out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+				out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 				wantReads := 0
 				if phase == "during" {
 					wantReads = 1
@@ -295,10 +295,10 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 				p.child.observation.OutputDrained = false
 			case "cancel-error":
 				p.child.cancelError = errors.New("synthetic lost cancel acknowledgement")
-				_, err := s.Cancel(context.Background(), CancelRequest{"owned-child"})
+				_, err := s.Stop(context.Background(), StopCommand{"owned-child"})
 				unknown(t, err)
 			}
-			out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+			out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 			if mode == "read-error" || mode == "malformed" {
 				unknown(t, err)
 				if out != nil {
@@ -313,12 +313,12 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 			// the SAME retained service's earlier irreversible uncertainty.
 			c.now = read.deadline
 			o = observer(t, s, readAuthority(c, original))
-			out, err = o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+			out, err = o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 			if err != nil || out.State != Unknown || s.terminal || p.calls != 1 || r.calls != 1 {
 				t.Fatal("retained unknown upgraded", out, err)
 			}
 			if mode == "cancel-error" {
-				s.Cancel(context.Background(), CancelRequest{"owned-child"})
+				s.Stop(context.Background(), StopCommand{"owned-child"})
 				if p.child.cancels != 1 {
 					t.Fatal("cancel fence replayed")
 				}
@@ -352,11 +352,11 @@ func TestRetainedReadAuthorityPortFailuresNeverDisclose(t *testing.T) {
 			case "cancelled-during-read":
 				p.child.afterRead = cancel
 			}
-			o, err := s.Observer(current, workspaceFixture(s, read))
+			o, err := NewObserver(s, current, workspaceFixture(s, read))
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := o.Read(ctx, ReadRequest{Handle: "owned-child"})
+			out, err := o.Read(ctx, OutputQuery{Handle: "owned-child"})
 			if out != nil || err == nil || err.Error() == "private host detail" || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
 				t.Fatal("authority port failure accepted", out, err)
 			}
@@ -376,10 +376,17 @@ func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspe
 
 func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 	s, c, original, _, _ := setup(t)
-	if out, err := s.Observer(nil, workspaceFixture(s, original)); out != nil || err == nil {
+	var none *Service
+	if out, err := NewObserver(none, original, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+		t.Fatal("observer of no process", out, err)
+	}
+	if out, err := NewConnectorObserver(none, nil, workspaceFixture(s, original)); out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" {
+		t.Fatal("connector observer of no process", out, err)
+	}
+	if out, err := NewObserver(s, nil, workspaceFixture(s, original)); out != nil || err == nil {
 		t.Fatal("nil authority accepted")
 	}
-	if out, err := s.Observer(original, nil); out != nil || err == nil {
+	if out, err := NewObserver(s, original, nil); out != nil || err == nil {
 		t.Fatal("nil physical workspace selected")
 	}
 	for _, mode := range []string{"expired", "extended"} {
@@ -389,12 +396,12 @@ func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 		} else {
 			read.deadline = read.deadline.Add(time.Millisecond)
 		}
-		if out, err := s.Observer(read, workspaceFixture(s, read)); out != nil || err == nil {
+		if out, err := NewObserver(s, read, workspaceFixture(s, read)); out != nil || err == nil {
 			t.Fatal("non-ordinary READ lifetime accepted", mode)
 		}
 	}
 	o := observer(t, s, readAuthority(c, original))
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("observer cold-restored a child")
 	}
 	shape := reflect.TypeOf(o)
@@ -402,7 +409,7 @@ func TestObserverSelectionIsBoundedAndHasOnlyRead(t *testing.T) {
 		t.Fatal("observer exposes process effects")
 	}
 	var absent *Observer
-	if out, err := absent.Read(context.Background(), ReadRequest{}); out != nil || err == nil {
+	if out, err := absent.Read(context.Background(), OutputQuery{}); out != nil || err == nil {
 		t.Fatal("nil observer read")
 	}
 }
@@ -421,7 +428,7 @@ func TestRetainedInvocationReadPreservesPayloadAndOriginalAdmission(t *testing.T
 			c.now = intent.Deadline
 			read := readAuthority(c, original)
 			o := observer(t, s, read)
-			if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err != nil || out.State != Running {
+			if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); err != nil || out.State != Running {
 				t.Fatal(out, err)
 			}
 			change := func() { read.p.Grant.AuthorityID = "different-admission" }
@@ -430,7 +437,7 @@ func TestRetainedInvocationReadPreservesPayloadAndOriginalAdmission(t *testing.T
 			} else {
 				builder.selected.child.afterRead = change
 			}
-			if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); err == nil || out != nil {
+			if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); err == nil || out != nil {
 				t.Fatal("different invocation admission disclosed", out, err)
 			}
 			if !sameIntent(intent, s.intent) || !sameInvocation(invocation, *s.invocation) || !sameInvocation(invocation, builder.captured) || !sameInvocation(invocation, builder.selected.Invocation()) ||
@@ -463,7 +470,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial, err := issuer.Admit(context.Background(), authority.Shell)
+	initial, err := admitLease(context.Background(), issuer, authority.Shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,27 +481,36 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	start(t, s)
 	intent := s.intent
 	c.now = initial.Deadline().Add(time.Millisecond)
-	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("original execution lease still disclosed", out, err)
 	}
-	read, err := issuer.Admit(context.Background(), authority.Read)
+	read, err := admitLease(context.Background(), issuer, authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, err := s.Observer(read, workspaceFixture(s, access))
+	o, err := NewObserver(s, read, workspaceFixture(s, access))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Positive terminal facts are supplied only by the pure child fixture.
 	code := 0
 	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
-	out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"})
+	out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
 	if err != nil || out.State != Terminal || !s.terminal || !sameIntent(intent, s.intent) || s.lease != initial || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
 		t.Fatal("fresh READ replaced original execution", out, err)
 	}
 	out.Observation.ExitCode = nil
 	p.child.afterRead = func() { admission.withdrawn = true }
-	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || p.calls != 1 || r.calls != 1 {
+	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || p.calls != 1 || r.calls != 1 {
 		t.Fatal("issuer withdrawal failed to fence retained disclosure", out, err)
 	}
+}
+
+// admitLease is one Admit of kind; a refusal returns no lease.
+func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
+	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return out.Lease, nil
 }

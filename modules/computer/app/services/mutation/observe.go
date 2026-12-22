@@ -16,7 +16,7 @@ type ObserveQuery struct {
 }
 
 // ObserveResult is the attempt's retained or stored result.
-type ObserveResult struct{ Response *ConnectorResponse }
+type ObserveResult struct{ Response *ConnectorResult }
 
 // Observe discloses the original attempt's retained result, or the stored
 // result when this root holds no record of it, only under current read

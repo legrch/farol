@@ -32,13 +32,13 @@ func (c *Contract) Execute(ctx context.Context, r ExecuteRequest) (*ExecuteRespo
 	if c == nil || c.service == nil {
 		return nil, boundary(nil)
 	}
-	out, err := c.service.Execute(ctx, toApp(r))
+	out, err := c.service.Execute(ctx, app.ExecuteCommand(toApp(r)))
 	if err != nil || out == nil {
 		return nil, boundary(err)
 	}
 	return response(out), nil
 }
-func response(r *app.ExecuteResponse) *ExecuteResponse {
+func response(r *app.ExecuteResult) *ExecuteResponse {
 	out := &ExecuteResponse{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, CallID: r.CallID, TurnID: r.TurnID, Generation: r.Generation, Phase: r.Phase, Publication: r.Publication}
 	if r.Receipt != nil {
 		v := r.Receipt

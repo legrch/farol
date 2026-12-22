@@ -88,7 +88,7 @@ func refused(t *testing.T, err error, code string) {
 }
 func lease(t *testing.T, f fixture, kind authority.Capability) *executionsvc.Lease {
 	t.Helper()
-	l, err := f.service.Admit(context.Background(), kind)
+	l, err := admitLease(context.Background(), f.service, kind)
 	if err != nil || l == nil {
 		t.Fatalf("admit: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
-			l, err := f.service.Admit(context.Background(), authority.Read)
+			l, err := admitLease(context.Background(), f.service, authority.Read)
 			if err != nil {
 				errs <- err
 			} else {
@@ -177,7 +177,7 @@ func TestCompositeAndMutableBudgetsRemainFixed(t *testing.T) {
 			t.Fatal("wrong operation budget")
 		}
 	}
-	refused(t, func() error { _, err := f.service.Admit(context.Background(), authority.NetworkUse); return err }(), "AUTHORITY_CAPABILITY_DENIED")
+	refused(t, func() error { _, err := admitLease(context.Background(), f.service, authority.NetworkUse); return err }(), "AUTHORITY_CAPABILITY_DENIED")
 }
 func TestOuterExpiryDoesNotStopAdmittedExecution(t *testing.T) {
 	f := newFixture(t)
@@ -263,7 +263,7 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 				if after {
 					refused(t, observe(l), test.code)
 				} else {
-					out, err := f.service.Admit(context.Background(), authority.Read)
+					out, err := admitLease(context.Background(), f.service, authority.Read)
 					// A trusted new turn can admit new work; it cannot extend the old lease.
 					if test.name == "turn changed" {
 						if out == nil || err != nil {
@@ -296,7 +296,7 @@ func TestOwnerTimeRenewalNeverExtendsFixedDeadline(t *testing.T) {
 	refused(t, observe(l), "AUTHORITY_EXPIRED")
 	a.ExpiresAt = f.clock.Now().Add(-time.Millisecond)
 	f.access.PutApproval(a)
-	out, err := f.service.Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), f.service, authority.Read)
 	if out != nil {
 		t.Fatal("owner expiry ignored")
 	}
@@ -339,9 +339,9 @@ func (n *native) Read(ctx context.Context, r port.ReadRequest) (*port.ReadRespon
 func (n *native) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
 	return &port.ListResponse{Entries: []string{"README.md"}}, nil
 }
-func request(f fixture) workspacesvc.ReadRequest {
+func request(f fixture) workspacesvc.ReadQuery {
 	g := f.ceiling.Participant.Grant
-	return workspacesvc.ReadRequest{OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: g.TaskEpoch, ParticipantID: "main", TurnID: "body correlation", Generation: 99, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
+	return workspacesvc.ReadQuery{OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: g.TaskEpoch, ParticipantID: "main", TurnID: "body correlation", Generation: 99, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
 }
 func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 	for _, test := range []struct {
@@ -386,7 +386,7 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 		refused(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 	f.tasks.binding = nil
-	out, err := f.service.Admit(context.Background(), authority.Read)
+	out, err := admitLease(context.Background(), f.service, authority.Read)
 	if out != nil {
 		t.Fatal("body-only admission")
 	}
@@ -407,7 +407,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	refused(t, err, "AUTHORITY_EXPIRED")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out2, err := f.service.Admit(ctx, authority.Read)
+	out2, err := admitLease(ctx, f.service, authority.Read)
 	if out2 != nil {
 		t.Fatal("cancelled lease")
 	}
@@ -479,7 +479,7 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := s.Admit(context.Background(), authority.Read)
+			out, err := admitLease(context.Background(), s, authority.Read)
 			if out != nil {
 				t.Fatal("broken owner issued lease")
 			}
@@ -558,7 +558,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.Admit(context.Background(), authority.Read)
+	l, err := admitLease(context.Background(), s, authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,4 +571,13 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// admitLease is one Admit of kind; a refusal returns no lease.
+func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
+	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return out.Lease, nil
 }

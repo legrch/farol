@@ -128,7 +128,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{Slot: h.slot, OperationID: id, CallID: "call", Request: ConnectorRequest{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return MutateCommand{Slot: h.slot, OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func boundaryCode(t *testing.T, err error, code string) {
@@ -207,7 +207,7 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	if _, kind := target(Remove{RelativePath: "x"}); kind != "remove" {
 		t.Fatal("target kind")
 	}
-	if settled(&ConnectorResponse{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResponse{Publication: "memory", Phase: "completed"}, nil) {
+	if settled(&ConnectorResult{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResult{Publication: "memory", Phase: "completed"}, nil) {
 		t.Fatal("settlement")
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-type SearchRequest struct {
+type SearchQuery struct {
 	OwnerID, SessionID, TaskID                 string
 	TaskEpoch                                  uint64
 	ParticipantID, TurnID                      string
@@ -23,7 +23,7 @@ type SearchMatch struct {
 	Text      string
 	Truncated bool
 }
-type SearchResponse struct {
+type SearchResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
 	ParticipantID, TurnID             string
@@ -35,7 +35,7 @@ type SearchResponse struct {
 
 // Search uses the selected operation's existing execution lease for both native
 // admission and final disclosure. It publishes no transport or fallback route.
-func (s *Service) Search(ctx context.Context, request SearchRequest) (*SearchResponse, error) {
+func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResult, error) {
 	if !validIdentifier(request.Pattern, 4096) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
@@ -75,13 +75,13 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (*SearchRes
 	if !validSearchResult(result, request, admitted.descriptor) {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	var response *SearchResponse
+	var response *SearchResult
 	err = s.disclose(ctx, caller, *admitted, func() {
 		matches := make([]SearchMatch, len(result.Matches))
 		for i, m := range result.Matches {
 			matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
 		}
-		response = &SearchResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited}
+		response = &SearchResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited}
 	})
 	if err != nil {
 		return nil, err
@@ -89,7 +89,7 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (*SearchRes
 	return response, nil
 }
 
-func validSearchResult(result *port.SearchResponse, request SearchRequest, d port.Descriptor) bool {
+func validSearchResult(result *port.SearchResponse, request SearchQuery, d port.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != request.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > 100 {
 		return false
 	}

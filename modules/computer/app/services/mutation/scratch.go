@@ -9,7 +9,7 @@ import (
 // CreateScratch shares the original owner's deadline, admission and publication
 // gates. The only caller choice is an existing approved root. UUID fixes the
 // unique leaf; no task/grant, arbitrary mkdir, deletion or recovery is created.
-func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string) (*OwnerResponse, error) {
+func (s *OwnerService) CreateScratch(ctx context.Context, workspaceID string) (*OwnerResult, error) {
 	if s == nil || s.engine == nil || !state.Identifier(workspaceID, 120) || !state.ScratchLeaf(state.ScratchPath(s.selected.OperationID)) {
 		return nil, invalid()
 	}

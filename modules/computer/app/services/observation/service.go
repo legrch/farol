@@ -12,14 +12,18 @@ type Service struct{ probe identityport.Probe }
 
 func New(probe identityport.Probe) *Service { return &Service{probe: probe} }
 
-type Request struct {
+// AssessQuery is the saved binding and settlement one assessment reads.
+type AssessQuery struct {
 	Saved      identity.Saved
 	Settlement identity.Settlement
 }
 
-func (s *Service) Assess(ctx context.Context, request Request) (identity.Assessment, error) {
+// AssessResult is the classification; it grants nothing.
+type AssessResult struct{ Assessment identity.Assessment }
+
+func (s *Service) Assess(ctx context.Context, request AssessQuery) (*AssessResult, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return "", &identityport.Failure{Code: "WORKSPACE_REQUEST_CANCELLED"}
+		return nil, &identityport.Failure{Code: "WORKSPACE_REQUEST_CANCELLED"}
 	}
 	// Snapshot caller-owned evidence before the dependency callback. Callers
 	// must not concurrently mutate the request while this copy is being made.
@@ -29,17 +33,17 @@ func (s *Service) Assess(ctx context.Context, request Request) (identity.Assessm
 		saved.Evidence = &evidence
 	}
 	if early := identity.Preflight(saved, request.Settlement); early != "" {
-		return early, nil
+		return &AssessResult{Assessment: early}, nil
 	}
 	if s == nil || s.probe == nil {
-		return "", &identityport.Failure{Code: "WORKSPACE_IDENTITY_UNAVAILABLE"}
+		return nil, &identityport.Failure{Code: "WORKSPACE_IDENTITY_UNAVAILABLE"}
 	}
 	current, err := s.probe.Observe(ctx, saved.Binding.Path)
 	if err != nil {
-		return "", err
+		return nil, err
 	} // One observation, no retries or fallback.
 	if ctx.Err() != nil {
-		return "", &identityport.Failure{Code: "WORKSPACE_REQUEST_CANCELLED"}
+		return nil, &identityport.Failure{Code: "WORKSPACE_REQUEST_CANCELLED"}
 	}
-	return identity.Compare(saved, current, request.Settlement), nil
+	return &AssessResult{Assessment: identity.Compare(saved, current, request.Settlement)}, nil
 }

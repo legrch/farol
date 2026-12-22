@@ -63,7 +63,7 @@ func NewRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 // Read returns only the existing bounded windows and completion metadata, after
 // current READ preflight, fresh physical observation outside owner gates, and
 // current-authority recheck before disclosure. It never consults native state.
-func (o *RetainedObserver) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
+func (o *RetainedObserver) Read(ctx context.Context, request OutputQuery) (*OutputResult, error) {
 	if o == nil || o.current.current == nil || o.workspace == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -75,7 +75,7 @@ func (o *RetainedObserver) Read(ctx context.Context, request ReadRequest) (*Read
 		request.StdoutOffset > observed.StdoutBytes || request.StderrOffset > observed.StderrBytes {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	var response *ReadResponse
+	var response *OutputResult
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
 		window := func(data []byte, offset uint64) []byte {
 			return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
@@ -88,7 +88,7 @@ func (o *RetainedObserver) Read(ctx context.Context, request ReadRequest) (*Read
 			code := *observed.ExitCode
 			out.ExitCode = &code
 		}
-		response = &ReadResponse{State: ResultState(o.result), Observation: out}
+		response = &OutputResult{State: ResultState(o.result), Observation: out}
 		return nil
 	})
 	if err != nil {

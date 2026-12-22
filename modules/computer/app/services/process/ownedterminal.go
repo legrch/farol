@@ -69,38 +69,44 @@ func (s *Service) ownedCurrentLocked(selected *ownedSelection) error {
 	return nil
 }
 
+// WaitForCompletionCommand waits for the one started child.
+type WaitForCompletionCommand struct{}
+
+// WaitForCompletionResult reports only that the notification arrived.
+type WaitForCompletionResult struct{}
+
 // WaitForCompletion waits once, outside all gates, for the original started
 // child. It records notification only, not terminal or cleanup proof. Failed,
 // unknown or cancelled notifications cannot be retried through this service.
-func (s *Service) WaitForCompletion(ctx context.Context) error {
+func (s *Service) WaitForCompletion(ctx context.Context, _ WaitForCompletionCommand) (*WaitForCompletionResult, error) {
 	if s == nil || ctx == nil {
-		return fail("PROCESS_INPUT_INVALID", false)
+		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	s.gate.Lock()
 	selected, err := s.ownedSelectionLocked()
 	if err != nil {
 		s.gate.Unlock()
-		return err
+		return nil, err
 	}
 	if ctx.Err() != nil {
 		s.gate.Unlock()
-		return fail("PROCESS_CANCELLED", false)
+		return nil, fail("PROCESS_CANCELLED", false)
 	}
 	if s.completionAttempted {
 		defer s.gate.Unlock()
 		if err := s.ownedCurrentLocked(s.completionOwner); err != nil {
-			return err
+			return nil, err
 		}
 		if s.completionPending {
-			return fail("PROCESS_COMPLETION_PENDING", false)
+			return nil, fail("PROCESS_COMPLETION_PENDING", false)
 		}
 		if s.completionFailure != nil {
-			return s.completionFailure
+			return nil, s.completionFailure
 		}
 		if s.completed {
-			return nil
+			return &WaitForCompletionResult{}, nil
 		}
-		return fail("PROCESS_COMPLETION_UNAVAILABLE", false)
+		return nil, fail("PROCESS_COMPLETION_UNAVAILABLE", false)
 	}
 	s.completionAttempted, s.completionPending, s.completionOwner = true, true, selected
 	notification, ok := selected.child.(ChildCompletion)
@@ -109,7 +115,7 @@ func (s *Service) WaitForCompletion(ctx context.Context) error {
 		s.completionFailure = fail("PROCESS_COMPLETION_UNAVAILABLE", false)
 		err := s.completionFailure
 		s.gate.Unlock()
-		return err
+		return nil, err
 	}
 	s.gate.Unlock()
 	err = notification.WaitForCompletion(ctx)
@@ -128,7 +134,10 @@ func (s *Service) WaitForCompletion(ctx context.Context) error {
 	} else {
 		s.completed = true
 	}
-	return s.completionFailure
+	if s.completionFailure != nil {
+		return nil, s.completionFailure
+	}
+	return &WaitForCompletionResult{}, nil
 }
 
 func (s *Service) ownedCaptureCurrent(ctx context.Context, selected *ownedSelection) error {
@@ -153,13 +162,19 @@ func (s *Service) ownedCaptureCurrentLocked(ctx context.Context, selected *owned
 	return nil
 }
 
+// CaptureOwnedTerminalCommand retains the one completed child's output.
+type CaptureOwnedTerminalCommand struct{}
+
+// CaptureOwnedTerminalResult is the complete bounded result.
+type CaptureOwnedTerminalResult struct{ Terminal TerminalResult }
+
 // CaptureOwnedTerminal is INTERNAL retention of an already-owned connector
 // result, never a public read/disclosure API. Completion notification is required
 // before bounded reads of the SAME child. Expired/closed execution does not lose
 // result facts, including unverified cleanup after known supervisor exit, but no
 // admission, renewal, workspace probe or effect is allowed.
 // Root must serialize publication/cancel and retain its single publication attempt.
-func (s *Service) CaptureOwnedTerminal(ctx context.Context) (*TerminalResult, error) {
+func (s *Service) CaptureOwnedTerminal(ctx context.Context, _ CaptureOwnedTerminalCommand) (*CaptureOwnedTerminalResult, error) {
 	if s == nil || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -229,7 +244,7 @@ func (s *Service) CaptureOwnedTerminal(ctx context.Context) (*TerminalResult, er
 			if err != nil {
 				return nil, err
 			}
-			return &result, nil
+			return &CaptureOwnedTerminalResult{Terminal: result}, nil
 		}
 		if observed.StdoutNext == w.StdoutOffset && observed.StderrNext == w.StderrOffset {
 			return nil, s.terminalCaptureUnknown()

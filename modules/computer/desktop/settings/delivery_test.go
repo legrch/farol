@@ -62,12 +62,12 @@ type routeOutcomes struct {
 	phase string
 	// published overrides the durable publication of each outcome.
 	published string
-	requests  []delivery.EditRequest
+	requests  []delivery.EditInput
 }
 
-func (o *routeOutcomes) result() *delivery.Response {
+func (o *routeOutcomes) result() *delivery.Outcome {
 	p := o.store.value.Pending
-	out := &delivery.Response{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: o.phase, Publication: "durable"}
+	out := &delivery.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: o.phase, Publication: "durable"}
 	if o.published != "" {
 		out.Publication = o.published
 	}
@@ -80,11 +80,11 @@ func (o *routeOutcomes) result() *delivery.Response {
 	}
 	return out
 }
-func (o *routeOutcomes) Execute(_ context.Context, _ delivery.Selection, r delivery.EditRequest) (*delivery.Response, error) {
+func (o *routeOutcomes) Execute(_ context.Context, _ delivery.Selection, r delivery.EditInput) (*delivery.Outcome, error) {
 	o.requests = append(o.requests, r)
 	return o.result(), nil
 }
-func (o *routeOutcomes) Observe(context.Context, delivery.Selection, delivery.Observation) (*delivery.Response, error) {
+func (o *routeOutcomes) Observe(context.Context, delivery.Selection, delivery.Observation) (*delivery.Outcome, error) {
 	return o.result(), nil
 }
 
@@ -129,7 +129,7 @@ func TestDeliveryRoutesMapTheOriginalEditUnderTheAdvertisedDeadline(t *testing.T
 	if !reflect.DeepEqual(applied.Pending, *PendingToWire(store.value.Pending)) {
 		t.Fatal("pending crossed", applied.Pending)
 	}
-	want := delivery.EditRequest{WorkspaceID: routeWorkspace, Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}, Authority: publicationFromWire(in.Request.Publication)}
+	want := delivery.EditInput{WorkspaceID: routeWorkspace, Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}, Authority: publicationFromWire(in.Request.Publication)}
 	if len(outcomes.requests) != 1 || !reflect.DeepEqual(outcomes.requests[0], want) {
 		t.Fatalf("dispatched %+v", outcomes.requests)
 	}
@@ -160,7 +160,7 @@ func TestDeliveryRoutesDiscloseAPreparedOutcomeAsPendingAndMemoryOnly(t *testing
 	if err != nil || !reflect.DeepEqual(out, &wire.SettingsDeliveryResult{State: "pending", Pending: *PendingToWire(&pending)}) {
 		t.Fatalf("prepared %+v %v", out, err)
 	}
-	offered, err := offerToWire(delivery.Offer{Pending: pending, ReceiptID: "receipt", Retention: delivery.MemoryOnly, Outcome: &delivery.Response{OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only",
+	offered, err := offerToWire(delivery.Offer{Pending: pending, ReceiptID: "receipt", Retention: delivery.MemoryOnly, Outcome: &delivery.Outcome{OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only",
 		Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}})
 	if err != nil || offered.State != "offered" || *offered.Retention != "memory_only" || *offered.ReceiptId != "receipt" {
 		t.Fatalf("memory only %+v %v", offered, err)
@@ -291,7 +291,7 @@ func TestOutcomesReachTheOriginalEdit(t *testing.T) {
 		},
 	}
 	selected := delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}
-	request := delivery.EditRequest{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
+	request := delivery.EditInput{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
 		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
 	if out, err := o.Execute(ctx, selected, request); out != nil || err != cause || !reflect.DeepEqual(edited, []string{routeOperation}) {
 		t.Fatal(out, err, edited)

@@ -114,12 +114,12 @@ func outcomeUnknown() error             { return bounded("WORKSPACE_MUTATION_OUT
 type MutateCommand struct {
 	Slot                port.Slot
 	OperationID, CallID string
-	Request             ConnectorRequest
+	Request             ConnectorCommand
 	Run                 *Run
 }
 
 // MutateResult is the attempt's retained result.
-type MutateResult struct{ Response *ConnectorResponse }
+type MutateResult struct{ Response *ConnectorResult }
 
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
@@ -130,7 +130,7 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 		return nil, invalidRequest()
 	}
 	request := cmd.Request
-	if err := ValidateOwnerRequest(OwnerRequest{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
+	if err := ValidateOwnerRequest(OwnerCommand{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
 		return nil, &Boundary{Err: err}
 	}
 	raw, err := json.Marshal(request)
@@ -238,6 +238,6 @@ func target(op Operation) (string, state.Kind) {
 }
 
 // settled is a durable terminal result.
-func settled(out *ConnectorResponse, err error) bool {
+func settled(out *ConnectorResult, err error) bool {
 	return err == nil && out != nil && out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 }

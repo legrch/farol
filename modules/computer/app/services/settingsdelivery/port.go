@@ -16,9 +16,9 @@ type Selection struct {
 	ComputerGeneration                          uint64
 }
 
-// EditRequest is deliberately narrow. Root explicitly maps it into the sole
+// EditInput is deliberately narrow. Root explicitly maps it into the sole
 // owner engine's DTO; delivery owns neither a write operation nor another engine.
-type EditRequest struct {
+type EditInput struct {
 	WorkspaceID string
 	Operation   Edit
 	// Authority is the publication the original Apply reserved. Delivery sets it
@@ -32,7 +32,7 @@ type Edit struct {
 }
 type TextEdit struct{ OldText, NewText string }
 type Observation struct{ WorkspaceID, RelativePath string }
-type Response struct {
+type Outcome struct {
 	OperationID, WorkspaceID string
 	ComputerGeneration       uint64
 	Phase, Publication       string
@@ -115,6 +115,6 @@ type Store interface {
 // A missing record is nil/error and is treated as unknown. This foundation has
 // no not_admitted seam: only a future exact live transport proof could add one.
 type Outcomes interface {
-	Execute(context.Context, Selection, EditRequest) (*Response, error)
-	Observe(context.Context, Selection, Observation) (*Response, error)
+	Execute(context.Context, Selection, EditInput) (*Outcome, error)
+	Observe(context.Context, Selection, Observation) (*Outcome, error)
 }

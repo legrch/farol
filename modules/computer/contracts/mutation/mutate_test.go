@@ -29,7 +29,7 @@ func TestConnectorFailureMapsOnlyMarkedErrors(t *testing.T) {
 }
 
 func TestConnectorResultsMapTheirResponses(t *testing.T) {
-	out, err := ConnectorMutate(&app.MutateResult{Response: &app.ConnectorResponse{OperationID: "op", Phase: "completed"}}, nil)
+	out, err := ConnectorMutate(&app.MutateResult{Response: &app.ConnectorResult{OperationID: "op", Phase: "completed"}}, nil)
 	if err != nil || out.OperationID != "op" || out.Phase != "completed" {
 		t.Fatal("mutate")
 	}
