@@ -480,4 +480,15 @@ export const unknownCodes = [
   "unqualified",
   "unreachable",
   "unverified",
+  // Failure codes the updater's desktop ports give, which Go names too. The
+  // code alone does not say what happened before it: recovery decides that.
+  "UPDATE_ADMISSION_UNKNOWN",
+  "UPDATE_CHECKSUM_MISMATCH",
+  "UPDATE_DISCOVERY_OUTCOME_UNKNOWN",
+  "UPDATE_OFFLINE",
+  "UPDATE_OUTCOME_UNKNOWN",
+  "UPDATE_RECEIPT_INVALID",
+  "UPDATE_STAGING_FAILED",
+  "UPDATE_UNCLASSIFIED",
+  "UPDATE_WRITE_REFUSED",
 ] as const;
