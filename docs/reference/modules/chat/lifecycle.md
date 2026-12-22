@@ -200,7 +200,8 @@ Prepare or Send, not only for a journal write, so the wait can end first:
   `chat.readintent.promote`: it answers `CHATGPT_CONVERSATION_BUSY`, forgets the
   attempt and lets the owner send the same preview again, which repeats every
   desktop check. Each click carries its own `attemptId`, so a late copy of an
-  earlier one gets that click's answer and never promotes. Any other answer,
+  earlier one gets that click's answer while the preview exists, is refused as not
+  found afterwards, and never promotes. Any other answer,
   including this code from another method or step, keeps the original attempt.
 - At `Confirm` the outcome stays `read_intent_promotion_unconfirmed` with a
   poisoned root and a turn left staged. This is an accepted limit: there is no

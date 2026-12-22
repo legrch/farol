@@ -586,6 +586,10 @@ describe("readonly submit after a busy Chat", () => {
     expect(s.state.pending).toBeNull();
     expect(failureOf(await s.submit(2))).toBe("CHATGPT_TASK_PREVIEW_NOT_FOUND");
     expect(s.promotions()).toBe(1);
+    // The preview is gone, so a late copy of the busy click finds nothing.
+    expect(failureOf(await s.submit(1))).toBe("CHATGPT_TASK_PREVIEW_NOT_FOUND");
+    expect(s.promotions()).toBe(1);
+    expect(s.chat.send).not.toHaveBeenCalled();
   });
 
   it("leaves a conversation that another owner stored", async () => {
