@@ -413,13 +413,15 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("unminted", func(t *testing.T) {
-		f := deliveryUnder(t)
-		f.mint = func() (string, error) { return "", errors.New("no entropy") }
-		if _, err := f.apply("one"); !errors.Is(err, ErrFenced) || len(f.receipts) != 0 {
-			t.Fatal(err)
-		}
-	})
+	for name, refusal := range map[string]error{"unminted": errors.New("no entropy"), "empty": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := deliveryUnder(t)
+			f.mint = func() (string, error) { return "", refusal }
+			if _, err := f.apply("one"); !errors.Is(err, ErrFenced) || len(f.receipts) != 0 {
+				t.Fatal(err)
+			}
+		})
+	}
 	t.Run("collision", func(t *testing.T) {
 		f := deliveryUnder(t)
 		held := &Receipt{}

@@ -216,7 +216,7 @@ func (d *Delivery) offer(ctx context.Context, pending Pending) (Offer, error) {
 			return Offer{}, ErrCapacity
 		}
 		id, err = d.dependencies.NewID()
-		if err != nil || d.receipts[id] != nil {
+		if err != nil || id == "" || d.receipts[id] != nil {
 			return Offer{}, ErrFenced
 		}
 		d.receipts[id], d.receiptIDs[pending.OperationID] = receipt, id
