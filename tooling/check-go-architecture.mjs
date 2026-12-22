@@ -193,7 +193,8 @@ const words = new Set(
   interop later lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
-  trace transport validator vault window wire`
+  trace transport validator vault window wire
+    assembly lazy once`
     .trim()
     .split(/\s+/u),
 );
@@ -265,7 +266,13 @@ const scopes = [
   "transport",
 ];
 const enforcementFile = "tooling/go-architecture-enforcement.json";
-const bootFiles = new Set(["boot", ...modules]);
+// boot.go and one file per module that has not moved to the container yet;
+// Release has, so boot/release.go is refused.
+const bootFiles = new Set(["boot", "chat", "computer", "task"]);
+// ADR-0005: the composition areas and the serve root. The boot limits apply.
+const containerFiles = new Set(
+  "chat computer recovery release serve settings storage task".split(" "),
+);
 const bootLineBudget = 400;
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
@@ -1070,7 +1077,8 @@ function hasBehavior(tokens, parsed) {
   return parsed.literal || parsed.functions.some((fn) => !trivial(tokens, fn));
 }
 
-// Names of top-level type specs, including every spec of a grouped type.
+// Top-level type specs, including every spec of a grouped type: each name and
+// its token index.
 function typeSpecs(tokens) {
   const names = [];
   let depth = 0;
@@ -1084,7 +1092,8 @@ function typeSpecs(tokens) {
     if (depth || token.kind !== "identifier" || token.value !== "type")
       continue;
     if (tokens[i + 1]?.value !== "(") {
-      if (tokens[i + 1]?.kind === "identifier") names.push(tokens[i + 1].value);
+      if (tokens[i + 1]?.kind === "identifier")
+        names.push({ name: tokens[i + 1].value, at: i + 1 });
       continue;
     }
     const end = closing(tokens, i + 1);
@@ -1101,7 +1110,7 @@ function typeSpecs(tokens) {
         part.kind === "identifier" &&
         (j === i + 2 || boundary(tokens, j))
       )
-        names.push(part.value);
+        names.push({ name: part.value, at: j });
     }
     i = end;
   }
@@ -1150,6 +1159,15 @@ function errorCheck(header) {
   );
 }
 
+// The type specs that are not an unexported struct.
+function openTypes(tokens) {
+  return typeSpecs(tokens).filter(({ name, at }) => {
+    let next = at + 1;
+    if (tokens[next]?.value === "[") next = closing(tokens, next) + 1;
+    return tokens[next]?.value !== "struct" || !/^\p{Ll}/u.test(name);
+  });
+}
+
 // Boot composes; it decides nothing. Report each kind of logic per file.
 function bootReports(file, source, tokens, report) {
   const counts = new Map();
@@ -1170,9 +1188,16 @@ function bootReports(file, source, tokens, report) {
     if (!errorCheck(tokens.slice(i + 1, j)))
       count("conditions other than err != nil");
   }
-  const types = typeSpecs(tokens).length;
-  if (types > 1)
-    counts.set("top-level types beyond one namespace type", types - 1);
+  // ADR-0005: a container file declares its areas, any number of unexported
+  // structs, and no other type, so no container type can be named outside.
+  if (file.startsWith("boot/container/")) {
+    const open = openTypes(tokens).length;
+    if (open) counts.set("container types other than unexported structs", open);
+  } else {
+    const types = typeSpecs(tokens).length;
+    if (types > 1)
+      counts.set("top-level types beyond one namespace type", types - 1);
+  }
   const lines = source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
   if (lines > bootLineBudget)
     counts.set(
@@ -1240,7 +1265,7 @@ function operationReports(file, zone, tokens, parsed, report) {
           `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error)`,
         );
     }
-  for (const name of typeSpecs(tokens)) {
+  for (const { name } of typeSpecs(tokens)) {
     if (!/^\p{Lu}/u.test(name)) continue;
     if (zone.service && /(?:Request|Response)$/u.test(name))
       report(
@@ -1310,6 +1335,9 @@ function imports(tokens) {
 }
 
 function localRule(from, to, target, source) {
+  // ADR-0005: only the composition root assembles.
+  if (target === "pkg/assembly" && from.kind !== "boot")
+    return "GO_ASSEMBLY_IMPORT";
   if (from.kind === "module") {
     if (to.kind === "boot" || to.kind === "cmd") return "GO_MODULE_TO_BOOT";
     if (to.kind === "kernel" && to.layer === "infra")
@@ -1387,7 +1415,11 @@ function localRule(from, to, target, source) {
   }
   if (from.kind === "generated")
     return to.kind === "generated" ? null : "GO_GENERATED_DEPENDENCY";
-  if (from.kind === "cmd") return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
+  if (from.kind === "cmd") {
+    // The containers are boot's own; a command line enters through boot.
+    if (target === "boot/container") return "GO_CONTAINER_IMPORT";
+    return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
+  }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
   if (from.kind === "transport")
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
@@ -1406,8 +1438,8 @@ function localRule(from, to, target, source) {
 
 // ADR-0002 file structure: x.go pairs with at most x_test.go (platform
 // suffixes included), <package>_test.go is the only unpaired test, files with
-// behavior outside boot, cmd and gen have their test, and boot holds boot.go
-// plus one file per module with no tests or test data.
+// behavior outside boot, cmd and gen have their test, and boot holds its files
+// and its containers with no tests or test data.
 function structureReports(files, bootTestdata, behavior, clauses, report) {
   const directories = new Map();
   for (const file of files) {
@@ -1421,7 +1453,11 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
     if (name.test) entry.tests.push({ file, key, name });
     else entry.sources.set(key, file);
   }
-  const bootSet = [...bootFiles].sort().map((stem) => `${stem}.go`);
+  const listed = (stems) =>
+    [...stems]
+      .sort()
+      .map((stem) => `${stem}.go`)
+      .join(", ");
   for (const [directory, entry] of directories) {
     const zone = classify(directory);
     if (zone.kind === "boot") {
@@ -1431,11 +1467,19 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
           file,
           "Boot has no tests; whole-graph tests live under tests/",
         );
+      const [stems, owner] = {
+        boot: [bootFiles, "Boot"],
+        "boot/container": [containerFiles, "A container"],
+      }[directory] ?? [null, ""];
       for (const [key, file] of entry.sources)
-        if (directory !== "boot")
-          report("GO_BOOT_FILE", file, "Boot has no subpackages");
-        else if (!bootFiles.has(key))
-          report("GO_BOOT_FILE", file, `Boot holds only ${bootSet.join(", ")}`);
+        if (!stems)
+          report(
+            "GO_BOOT_FILE",
+            file,
+            "Boot has no subpackage but boot/container",
+          );
+        else if (!stems.has(key))
+          report("GO_BOOT_FILE", file, `${owner} holds only ${listed(stems)}`);
       continue;
     }
     const packageNames = new Set([

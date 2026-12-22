@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/legrch/farol/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
@@ -45,6 +46,7 @@ import (
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
 	"github.com/legrch/farol/modules/task/app/services/selection"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
@@ -86,25 +88,30 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 }
 
 // commandTable registers every command, serve included, by its exact first
-// argument. An entry with another stream signature is a plain forwarding
-// function that passes the same values on; no stream is wrapped.
+// argument. A one-shot command is named by its module and built by its root in
+// boot/container when it runs, so registering builds no graph. An entry with
+// another stream signature is a plain forwarding function that passes the same
+// values on; no stream is wrapped.
 func commandTable() (cli.Table, error) {
+	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
+	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
+	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return cli.NewTable(
-		launcher.New(releaseLauncher()),
-		updatercommand.NewClosed(releaseClosedHelper()),
-		updatercommand.NewLive(releaseLiveHelper()),
-		recoverycommand.NewDiscover(chatRecovery()),
-		recoverycommand.NewObserve(chatRecovery()),
-		recoverycommand.NewPreserve(chatRecovery()),
-		slotcommand.New(releaseSlot()),
-		recoverycommand.NewPrepare(chatRecovery()),
-		recoverycommand.NewInspect(chatRecovery()),
-		recoverycommand.NewInspectPrepared(chatRecovery()),
-		recoverycommand.NewPrepareInstalled(chatRecovery()),
-		inspectioncommand.NewState(chatInspection()),
-		inspectioncommand.NewTerminated(chatInspection()),
-		inspectioncommand.NewTerminal(chatInspection()),
-		installcommand.New(releaseInstall()),
+		cli.Defer(launcher.New, container.ReleaseLauncher),
+		cli.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		cli.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
+		cli.Defer(recoverycommand.NewDiscover, recovery),
+		cli.Defer(recoverycommand.NewObserve, recovery),
+		cli.Defer(recoverycommand.NewPreserve, recovery),
+		cli.Defer(slotcommand.New, slot),
+		cli.Defer(recoverycommand.NewPrepare, recovery),
+		cli.Defer(recoverycommand.NewInspect, recovery),
+		cli.Defer(recoverycommand.NewInspectPrepared, recovery),
+		cli.Defer(recoverycommand.NewPrepareInstalled, recovery),
+		cli.Defer(inspectioncommand.NewState, inspection),
+		cli.Defer(inspectioncommand.NewTerminated, inspection),
+		cli.Defer(inspectioncommand.NewTerminal, inspection),
+		cli.Defer(installcommand.New, container.ReleaseInstall),
 		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
 	)
 }

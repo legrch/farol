@@ -345,21 +345,21 @@ These new blocking rules have no finding on `main`; several replace the former
 blanket refusal of any unknown `pkg` path, which was also blocking. Migration
 rules report everywhere and block only where a scope is migrated:
 
-| Code                      | Rule                                                                        |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `GO_PACKAGE_NAME`         | Package directory or clause outside the vocabulary.                         |
-| `GO_PACKAGE_DIR`          | `package` clause differs from the directory (`main` under `cmd/`).          |
-| `GO_FILE_WORD`            | File stem outside the vocabulary.                                           |
-| `GO_CATCH_ALL_NAME`       | Catch-all package or file stem.                                             |
-| `GO_TEST_ORPHAN`          | Test without its same-named source (except `<package>_test.go`).            |
-| `GO_TEST_MISSING`         | File with behavior without its test (outside `boot`, `cmd`, `gen`).         |
-| `GO_BOOT_TEST`            | Test file or `testdata/` under `boot/`.                                     |
-| `GO_BOOT_FILE`            | `boot/` file other than `boot.go` and one per module, or a boot subpackage. |
-| `GO_BOOT_LOGIC`           | Logic in `boot/` (decision 3): one row per kind and file with an amount.    |
-| `GO_OPERATION_SHAPE`      | Service method, application type or contract type shape (decision 4).       |
-| `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                    |
-| `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                |
-| `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                           |
+| Code                      | Rule                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GO_PACKAGE_NAME`         | Package directory or clause outside the vocabulary.                                                                 |
+| `GO_PACKAGE_DIR`          | `package` clause differs from the directory (`main` under `cmd/`).                                                  |
+| `GO_FILE_WORD`            | File stem outside the vocabulary.                                                                                   |
+| `GO_CATCH_ALL_NAME`       | Catch-all package or file stem.                                                                                     |
+| `GO_TEST_ORPHAN`          | Test without its same-named source (except `<package>_test.go`).                                                    |
+| `GO_TEST_MISSING`         | File with behavior without its test (outside `boot`, `cmd`, `gen`).                                                 |
+| `GO_BOOT_TEST`            | Test file or `testdata/` under `boot/`.                                                                             |
+| `GO_BOOT_FILE`            | `boot/` or `boot/container/` file outside its list, or another subpackage ([ADR-0005](0005-assembly-container.md)). |
+| `GO_BOOT_LOGIC`           | Logic in `boot/` (decision 3): one row per kind and file with an amount.                                            |
+| `GO_OPERATION_SHAPE`      | Service method, application type or contract type shape (decision 4).                                               |
+| `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                            |
+| `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                        |
+| `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                   |
 
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its
 top-level directory (`boot`, `cmd`, `gen`, `pkg`, `transport`). The

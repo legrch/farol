@@ -518,6 +518,7 @@ describe("preflight has no native/allocation capability", () => {
   }
   const adapterSource = 'const Name = "publish-installed-slot-binding"';
   const wiredEntry = "slotcommand.New(dependencies),";
+  const deferredEntry = "cli.Defer(slotcommand.New, slot),";
   it("checks a command-adapter target against a boot-entry source", async () => {
     const f = await pairFixture();
     await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
@@ -530,6 +531,18 @@ describe("preflight has no native/allocation capability", () => {
       f.target.root,
       adapterSource,
       wiredEntry,
+      "boot/boot.go",
+    );
+    await fs.rm(path.join(f.target.root, "boot/application.go"));
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+  });
+  it("checks a target whose boot entry defers the registration", async () => {
+    const f = await pairFixture();
+    await writePublicationAdapter(
+      f.target.root,
+      adapterSource,
+      deferredEntry,
       "boot/boot.go",
     );
     await fs.rm(path.join(f.target.root, "boot/application.go"));
@@ -550,6 +563,16 @@ describe("preflight has no native/allocation capability", () => {
     ["an adapter that boot does not register", adapterSource, "inert entry"],
     ["an adapter without the command name", "inert adapter", wiredEntry],
     ["a commented-out registration", adapterSource, `\t// ${wiredEntry}`],
+    [
+      "a commented-out deferred registration",
+      adapterSource,
+      `\t// ${deferredEntry}`,
+    ],
+    [
+      "a deferred registration of another command",
+      adapterSource,
+      "cli.Defer(launcher.New, container.ReleaseLauncher),",
+    ],
     ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
     ["a block-commented registration", adapterSource, `/*\n${wiredEntry}\n*/`],
     ["a block-commented command name", `/*\n${adapterSource}\n*/`, wiredEntry],
