@@ -273,6 +273,8 @@ func TestSettingsStoreExchangeMethodsKeepStatusesAndCodes(t *testing.T) {
 		"reply crossed operation": call(live, reply, "00000000-0000-4000-8000-000000000005", answer),
 		"reply ended caller":      call(ended, reply, id, answer),
 		"reply shape":             call(live, reply, id, `{}`),
+		// Refused at the ingress: the command stays live for the reply below.
+		"reply duplicate key": call(live, reply, id, `{"commandId":"`+id+`","kind":"read","body":{"status":"unavailable","status":"ok"}}`),
 	} {
 		if got != invalid {
 			t.Fatalf("%s: %q", name, got)
