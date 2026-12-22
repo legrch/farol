@@ -74,7 +74,7 @@ func (r *NativeRuntime) selectNativeCodexRead(ctx context.Context, input NativeC
 }
 
 func newCodexRead(ctx context.Context, directory port.SelectedDirectory, profiles port.SelectedProfiles) *selection.Service {
-	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout})
+	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 }
 
 // ReadSelectedCodex exposes only IncludeResult. Selection remains sealed by the

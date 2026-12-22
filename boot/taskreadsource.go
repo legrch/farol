@@ -40,7 +40,8 @@ func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input Publis
 	if err := p.available(ctx); err != nil {
 		return nil, err
 	}
-	if input.Current == nil || input.Current.peer != p.peer || input.Current.ownerID != p.owner {
+	// A selected read always has a qualified scratch: no identity, no read.
+	if input.ScratchDevice == 0 || input.ScratchInode == 0 || input.Current == nil || input.Current.peer != p.peer || input.Current.ownerID != p.owner {
 		return nil, task.ErrIdentity
 	}
 	snapshot, ref, err := input.Current.currentCodexReadAuthority(ctx, input.HostID, input.ScratchRoot)

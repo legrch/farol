@@ -503,14 +503,22 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 }
 
 // A real selection under one synthetic root. Verify reads physical metadata
-// only; the image is launched only if the scratch pin fails to refuse it.
-func pinnedScratchSelection(t *testing.T) Selection {
+// only; the image is launched only if the scratch pin fails to refuse it. The
+// root is kept as evidence while the returned flag is set.
+func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
 	t.Helper()
 	root, err := os.MkdirTemp("/private/tmp", "farol-pin-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	retain := new(bool)
+	t.Cleanup(func() {
+		if *retain {
+			t.Log("child outcome unknown; retained", root)
+			return
+		}
+		_ = os.RemoveAll(root)
+	})
 	s := testSelection()
 	s.ScratchRoot, s.ExecutablePath = filepath.Join(root, "s"), filepath.Join(root, "proxy")
 	s.SocketPath, s.ExpectedCodexHome = filepath.Join(root, "p.sock"), filepath.Join(root, "unused-home")
@@ -543,12 +551,55 @@ func pinnedScratchSelection(t *testing.T) Selection {
 		t.Fatal(err)
 	}
 	s.ScratchDevice, s.ScratchInode = uint64(stat.Dev), stat.Ino
-	return s
+	return s, retain
+}
+
+// Err runs a step at one exact consultation of the context.
+type steppingContext struct {
+	context.Context
+	calls, at int
+	step      func()
+}
+
+func (c *steppingContext) Err() error {
+	c.calls++
+	if c.calls == c.at {
+		c.step()
+	}
+	return nil
+}
+
+func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *testing.T) {
+	s, _ := pinnedScratchSelection(t)
+	boundary := NativeBoundary()
+	probe := &steppingContext{Context: context.Background()}
+	if err := boundary.Verify(probe, s); err != nil {
+		t.Fatal("original scratch was refused", err)
+	}
+	// The last consultation follows every check; the one before it is in the
+	// hashing loop, after the first look at the scratch.
+	replaced := false
+	swap := &steppingContext{Context: context.Background(), at: probe.calls - 1, step: func() {
+		replaced = os.Rename(s.ScratchRoot, s.ScratchRoot+".original") == nil && os.Mkdir(s.ScratchRoot, 0700) == nil
+	}}
+	if err := boundary.Verify(swap, s); !replaced || !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("scratch replaced during verification was accepted", replaced, err)
+	}
+}
+
+func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
+	for _, exited := range []bool{true, false} {
+		p := &nativeProcess{done: make(chan struct{}), exited: exited}
+		close(p.done)
+		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
+			t.Fatal("collector end was read as", err, "with exit", exited)
+		}
+	}
 }
 
 func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *testing.T) {
 	ctx := context.Background()
-	s := pinnedScratchSelection(t)
+	s, retain := pinnedScratchSelection(t)
 	if err := NativeBoundary().Verify(ctx, s); err != nil {
 		t.Fatal("original scratch was refused", err)
 	}
@@ -575,10 +626,11 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 	}
 	process, err := boundary.Launch(ctx, s)
 	if process != nil {
-		_ = process.Close()
+		*retain = true
+		closed := process.Close()
 		wait, cancel := context.WithTimeout(ctx, 12*time.Second)
 		defer cancel()
-		_ = process.Wait(wait)
+		*retain = errors.Join(closed, process.Wait(wait)) != nil
 		t.Fatal("proxy launched into a replaced scratch")
 	}
 	if !errors.Is(err, task.ErrIdentity) {
