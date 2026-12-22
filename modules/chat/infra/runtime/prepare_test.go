@@ -58,7 +58,7 @@ func TestActualStrictWirePreflightRejectsProducerJSONBeforeOwnerEffects(t *testi
 }
 
 func TestRuntimePrepareRejectsForeignOriginalSessionAndMalformedBinding(t *testing.T) {
-	for _, kind := range []string{"foreign session", "invalid operation", "zero deadline", "unrepresentable deadline", "different context hash"} {
+	for _, kind := range []string{"foreign session", "invalid operation", "zero deadline", "unrepresentable deadline", "different context hash", "no plan", "typed nil plan"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newFixture(t)
 			c := f.capture
@@ -74,6 +74,11 @@ func TestRuntimePrepareRejectsForeignOriginalSessionAndMalformedBinding(t *testi
 			case "different context hash":
 				c.Binding.Context = f.prepared.Reference().Binding.Context
 				c.Binding.Context.InputHash = strings.Repeat("b", 64)
+			case "no plan":
+				c.Plan = nil
+			case "typed nil plan":
+				var absent *cp.PlanMaterialization
+				c.Plan = absent
 			}
 			if _, err := runtime.Prepare(context.Background(), c, intent.SHA256{}); !errors.Is(err, inference.Invalid) {
 				t.Fatalf("invalid original binding accepted: %v", err)

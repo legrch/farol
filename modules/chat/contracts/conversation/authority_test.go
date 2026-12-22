@@ -3,10 +3,12 @@ package conversation_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
 // These authorization tests use the real facade/owner with in-memory ports.
@@ -177,6 +179,49 @@ func TestFacadeAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 			} else {
 				assertConversationFailure(t, err, "CHAT_LIFECYCLE_INVALID")
 			}
+		})
+	}
+}
+
+// A full queue leaves a turn admitted and unqueued: each admission hands its
+// handle back together with the refusal.
+func TestFacadeAdmissionsKeepTheHandleOfARefusedQueueing(t *testing.T) {
+	full := func(t *testing.T, f *conversation.Facade, i conversation.Input) {
+		t.Helper()
+		for n := range turn.MaxPending {
+			next := i
+			next.Binding.OperationID, next.Binding.TurnID = fmt.Sprintf("queued-operation-%d", n), fmt.Sprintf("queued-turn-%d", n)
+			if _, err := f.Create(context.Background(), next); err != nil {
+				t.Fatal(n, err)
+			}
+		}
+	}
+	refused := func(t *testing.T, h *conversation.Handle, err error) {
+		t.Helper()
+		if h == nil || err == nil {
+			t.Fatal("admitted turn lost its handle or its refusal", h, err)
+		}
+		assertConversationFailure(t, err, "CHAT_CAPACITY")
+	}
+	for _, kind := range []string{"create", "authorized", "retained"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			if kind == "retained" {
+				f := newRetainedFixture(t)
+				full(t, f.facade, f.input)
+				h, err := f.facade.ContinueRetainedAuthorized(ctx, f.history, "conversation", f.input, retainedGuard)
+				refused(t, h, err)
+				return
+			}
+			f, _, _, _, i := followStateFacade(t)
+			full(t, f, i)
+			if kind == "create" {
+				h, err := f.Create(ctx, i)
+				refused(t, h, err)
+				return
+			}
+			h, err := f.CreateAuthorized(ctx, i, retainedGuard)
+			refused(t, h, err)
 		})
 	}
 }

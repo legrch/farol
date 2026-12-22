@@ -210,6 +210,33 @@ func newComposed(t *testing.T) *composed {
 	return f
 }
 
+// An absent grant or selection source is refused at construction, including a
+// typed nil grant.
+func TestConsentFenceRefusesAnAbsentWitness(t *testing.T) {
+	f := newComposed(t)
+	scope := chatport.AccountScope{ProfileID: f.binding.ProfileID, BackendGeneration: f.binding.BackendGeneration, OwnerID: f.binding.OwnerID, SessionID: f.binding.SessionID}
+	minted, err := f.owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: "second-consent", ExpectedRevision: 1, Observation: f.selected.observation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var absent *approval.Grant
+	for name, build := range map[string]func() (*openai.ConsentFence, error){
+		"no grant": func() (*openai.ConsentFence, error) {
+			return openai.NewConsentFence(nil, scope, f.binding.Selection, f.selected)
+		},
+		"typed nil grant": func() (*openai.ConsentFence, error) {
+			return openai.NewConsentFence(absent, scope, f.binding.Selection, f.selected)
+		},
+		"no source": func() (*openai.ConsentFence, error) {
+			return openai.NewConsentFence(minted.Grant, scope, f.binding.Selection, nil)
+		},
+	} {
+		if fence, err := build(); fence != nil || err != inference.Invalid {
+			t.Errorf("%s: %v %v", name, fence, err)
+		}
+	}
+}
+
 func TestProductionCompositionControlledSelectedTextSummary(t *testing.T) {
 	f := newComposed(t)
 	got := inferred(f.service, context.Background(), f.binding, f.input)
