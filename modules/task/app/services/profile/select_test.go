@@ -57,6 +57,7 @@ func TestSelectRefusesInOrderBeforeAnyOwnerOrClient(t *testing.T) {
 			f.open = func(port.ProfileClient) (port.ProfileClient, error) { return nil, nil }
 		}},
 		{"route", "classified", func(f *fixture, _ *port.ProfileTurn) { f.routeErr = broken }},
+		{"journal-unreadable", "TASK_RUNTIME_UNAVAILABLE", func(f *fixture, _ *port.ProfileTurn) { f.unreadable = true }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,6 +96,30 @@ func TestSelectRegistersOnlyAfterTheRuntimeWasBuilt(t *testing.T) {
 	}
 	if got := f.retained(t, "task"); got.Tasks != 0 || got.Routes != 0 || len(got.Clients) != 0 || got.Selected["task"] != nil {
 		t.Fatal("turn registered without its runtime", got)
+	}
+}
+
+func TestSelectOverAnUnreadableJournalOpensAndReleasesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.unreadable = true
+	in := f.turn()
+	out, err := f.service.Select(context.Background(), f.command(in))
+	if out != nil {
+		t.Fatal("handle that can never work")
+	}
+	wantCode(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if f.owners != 0 || len(f.opened) != 0 {
+		t.Fatal("owner or client opened", f.owners, len(f.opened))
+	}
+	f.unreadable = false
+	route := f.selected(t, in)
+	f.unreadable = true
+	next := in
+	next.Scope.TaskEpoch, next.Scope.TurnID = 2, "follow"
+	_, err = f.service.Select(context.Background(), f.command(next))
+	wantCode(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if got := f.retained(t); got.Routes != 1 || got.Tasks != 1 || len(got.Clients) != 1 || route.fenced.Load() != 0 || len(f.events) != 0 {
+		t.Fatal("refusal changed what may be in use", got, f.events)
 	}
 }
 

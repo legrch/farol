@@ -11,6 +11,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -33,7 +34,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal("read-only connector failed with installed mutation owner", err)
 	}
-	ceiling, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
+	ceiling, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).ExecutionCeiling(context.Background())
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}

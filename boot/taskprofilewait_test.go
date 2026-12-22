@@ -78,6 +78,100 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 	}
 }
 
+// The route is asked last and waits for nothing: with the Task gate held from the
+// parent read on, the write still leaves at once. A check that waited would let
+// the withdrawal made during that wait go unnoticed.
+func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
+	for _, cut := range []string{"parent", "journal"} {
+		t.Run(cut, func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			ctx := context.Background()
+			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool { return true }}
+			f.input.Authority = order
+			factory := f.profile.clients.New
+			var armed atomic.Bool
+			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+					order.armed = armed.CompareAndSwap(false, true)
+					defer func() { order.armed = false }()
+					return dispatch(ctx, original)
+				})
+			}
+			g := f.selectTurn(t, 1)
+			route := f.route(t, f.input.Scope)
+			waited, sent := make(chan bool, 1), make(chan int, 1)
+			monitorDone := make(chan error, 1)
+			order.onRead = func() {
+				held, release := make(chan struct{}), make(chan struct{})
+				holderDone := make(chan error, 1)
+				go func() {
+					holderDone <- route.WithCurrent(ctx, func(current *port.CurrentBinding) error {
+						close(held)
+						<-release
+						if current == nil {
+							return errors.New("controlled Task gate was not active")
+						}
+						return nil
+					})
+				}()
+				<-held
+				go func() {
+					blocked, err := taskProfileRouteCheckOrWrite(f)
+					waited <- blocked
+					if cut == "parent" {
+						err = errors.Join(err, f.parent.Conversation.Cancel(ctx))
+					} else {
+						f.task.store.unreadable.Store(true)
+					}
+					sent <- f.task.pipe.count("thread/start")
+					close(release)
+					monitorDone <- errors.Join(err, <-holderDone)
+				}()
+			}
+			_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "one write at most"})
+			select {
+			case err := <-monitorDone:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("controlled gate monitor did not finish")
+			}
+			before := <-sent
+			if f.task.pipe.count("thread/start") != before || f.task.pipe.count("turn/start") != 0 {
+				t.Fatal("write after the withdrawal", before, f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+			}
+			if <-waited || before != 1 {
+				t.Fatal("final route check waited for the Task gate", before)
+			}
+			f.task.store.unreadable.Store(false)
+			op, err := f.task.store.Lookup(ctx, "create")
+			if err != nil || op == nil || op.Settled || op.Receipt.State != task.Uncertain {
+				t.Fatal("original pending uncertainty was lost", op, err)
+			}
+		})
+	}
+}
+
+// taskProfileRouteCheckOrWrite reports whether the final route check blocked on
+// the gate, or returns once the write reached the provider double.
+func taskProfileRouteCheckOrWrite(f *taskProfileTestFixture) (bool, error) {
+	deadline := time.Now().Add(2 * time.Second)
+	buffer := make([]byte, 1<<20)
+	for time.Now().Before(deadline) {
+		if f.task.pipe.count("thread/start") != 0 {
+			return false, nil
+		}
+		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
+			if strings.Contains(stack, "modules/task/infra/repos/task.(*Route).Sendable") && strings.Contains(stack, "[sync.Mutex.Lock]") {
+				return true, nil
+			}
+		}
+		runtime.Gosched()
+	}
+	return false, errors.New("neither a blocked route check nor a write")
+}
+
 func taskProfileWaitForDispatchGate() error {
 	deadline := time.Now().Add(2 * time.Second)
 	buffer := make([]byte, 1<<20)

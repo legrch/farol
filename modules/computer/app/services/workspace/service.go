@@ -336,10 +336,10 @@ func (s *Service) discloseDiscovery(ctx context.Context, binding correlation, se
 		return nil
 	})
 }
-func (b correlation) contextRequest(workspaceID, relativePath string) ContextRequest {
-	return ContextRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.generation, CallID: b.callID, WorkspaceID: workspaceID, RelativePath: relativePath}
+func (b correlation) contextQuery(workspaceID, relativePath string) ContextQuery {
+	return ContextQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: b.generation, CallID: b.callID, WorkspaceID: workspaceID, RelativePath: relativePath}
 }
-func (b correlation) validContext(out *ContextResponse, workspaceID, relativePath string) bool {
+func (b correlation) validContext(out *ContextResult, workspaceID, relativePath string) bool {
 	return out != nil && out.OwnerID == b.OwnerID && out.SessionID == b.SessionID && out.TaskID == b.TaskID && out.TaskEpoch == b.TaskEpoch && out.ParticipantID == b.ParticipantID && out.TurnID == b.TurnID && out.Generation == b.generation && out.CallID == b.callID && out.WorkspaceID == workspaceID && out.RelativePath == relativePath && out.Scope == "subtree" && validContextBinding(port.DirectoryBinding{RelativePath: out.RelativePath, Root: out.Root, ApprovedRoot: port.Root{Path: out.ApprovedRoot.Path, Device: out.ApprovedRoot.Device, Inode: out.ApprovedRoot.Inode}})
 }
 func contractInvalid(code string) error { return authority.Fail(code, "contract") }

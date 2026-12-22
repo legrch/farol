@@ -51,3 +51,16 @@ func TestProfileRetiresOnlyWhatItWasGiven(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 }
+
+func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
+	j, m := filesystemFixture(t)
+	p := &Profile{Journal: j}
+	if p.Unreadable() {
+		t.Fatal("fresh journal unreadable")
+	}
+	m.unreadable = true
+	_, _ = j.Read(filesystemCtx, "task")
+	if !p.Unreadable() {
+		t.Fatal("read failure not reported")
+	}
+}

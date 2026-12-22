@@ -47,7 +47,7 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.fixture().State().Reserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
-	if _, err := owner.Reconnect(context.Background()); err == nil {
+	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
 		t.Fatal("negative read reactivated old authority")
 	}
 }
@@ -168,7 +168,7 @@ func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testi
 	if got.State != "stopped" || got.Reason != "owner_stopped" || got.LocalReady {
 		t.Fatal("original confirmed stop was not observable", got)
 	}
-	if _, err := slot.Attachment().Owner.Reconnect(context.Background()); err == nil {
+	if _, err := connectorsvc.Borrow(slot.Attachment().Owner).Reconnect(context.Background()); err == nil {
 		t.Fatal("negative stop revived old admission")
 	}
 }

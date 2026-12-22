@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
-func verifyQuery(r CatalogueRequest, workspaceID string) VerifyQuery {
+func verifyQuery(r CatalogueQuery, workspaceID string) VerifyQuery {
 	return VerifyQuery{port.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
 		TaskEpoch: strconv.FormatUint(r.TaskEpoch, 10), ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: strconv.FormatUint(r.Generation, 10)}, WorkspaceID: workspaceID, CallID: r.CallID,
 		Catalogue: workspaceID == ""}}
@@ -70,25 +70,25 @@ func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 // Every correlation field of an answer is compared; a catalogue must be an
 // explicit empty list and a context the whole subtree of the workspace's root.
 func TestVerifyComparesEveryFieldOfTheAnswer(t *testing.T) {
-	catalogue := CatalogueRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", Generation: 2, CallID: "call"}
-	listed := func() *CatalogueResponse {
-		return &CatalogueResponse{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
+	catalogue := CatalogueQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", Generation: 2, CallID: "call"}
+	listed := func() *CatalogueResult {
+		return &CatalogueResult{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
 			Generation: 2, CallID: "call", Workspaces: []CatalogueEntry{}}
 	}
 	if !emptyCatalogueOf(catalogue, listed()) {
 		t.Fatal("exact empty catalogue refused")
 	}
-	for name, change := range map[string]func(*CatalogueResponse){
-		"owner":       func(o *CatalogueResponse) { o.OwnerID = "other" },
-		"session":     func(o *CatalogueResponse) { o.SessionID = "other" },
-		"task":        func(o *CatalogueResponse) { o.TaskID = "other" },
-		"epoch":       func(o *CatalogueResponse) { o.TaskEpoch = 9 },
-		"participant": func(o *CatalogueResponse) { o.ParticipantID = "other" },
-		"turn":        func(o *CatalogueResponse) { o.TurnID = "other" },
-		"generation":  func(o *CatalogueResponse) { o.Generation = 9 },
-		"call":        func(o *CatalogueResponse) { o.CallID = "other" },
-		"no list":     func(o *CatalogueResponse) { o.Workspaces = nil },
-		"listed":      func(o *CatalogueResponse) { o.Workspaces = []CatalogueEntry{{WorkspaceID: "work"}} },
+	for name, change := range map[string]func(*CatalogueResult){
+		"owner":       func(o *CatalogueResult) { o.OwnerID = "other" },
+		"session":     func(o *CatalogueResult) { o.SessionID = "other" },
+		"task":        func(o *CatalogueResult) { o.TaskID = "other" },
+		"epoch":       func(o *CatalogueResult) { o.TaskEpoch = 9 },
+		"participant": func(o *CatalogueResult) { o.ParticipantID = "other" },
+		"turn":        func(o *CatalogueResult) { o.TurnID = "other" },
+		"generation":  func(o *CatalogueResult) { o.Generation = 9 },
+		"call":        func(o *CatalogueResult) { o.CallID = "other" },
+		"no list":     func(o *CatalogueResult) { o.Workspaces = nil },
+		"listed":      func(o *CatalogueResult) { o.Workspaces = []CatalogueEntry{{WorkspaceID: "work"}} },
 	} {
 		out := listed()
 		change(out)
@@ -96,27 +96,27 @@ func TestVerifyComparesEveryFieldOfTheAnswer(t *testing.T) {
 			t.Fatal("another catalogue accepted:", name)
 		}
 	}
-	inspection := ContextRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
+	inspection := ContextQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
 		Generation: 2, CallID: "call", WorkspaceID: "work", RelativePath: "."}
-	answered := func() *ContextResponse {
-		return &ContextResponse{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
+	answered := func() *ContextResult {
+		return &ContextResult{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn",
 			Generation: 2, CallID: "call", WorkspaceID: "work", RelativePath: ".", Scope: "subtree"}
 	}
 	if !subtreeOf(inspection, answered()) {
 		t.Fatal("exact subtree refused")
 	}
-	for name, change := range map[string]func(*ContextResponse){
-		"owner":       func(o *ContextResponse) { o.OwnerID = "other" },
-		"session":     func(o *ContextResponse) { o.SessionID = "other" },
-		"task":        func(o *ContextResponse) { o.TaskID = "other" },
-		"epoch":       func(o *ContextResponse) { o.TaskEpoch = 9 },
-		"participant": func(o *ContextResponse) { o.ParticipantID = "other" },
-		"turn":        func(o *ContextResponse) { o.TurnID = "other" },
-		"generation":  func(o *ContextResponse) { o.Generation = 9 },
-		"call":        func(o *ContextResponse) { o.CallID = "other" },
-		"workspace":   func(o *ContextResponse) { o.WorkspaceID = "other" },
-		"directory":   func(o *ContextResponse) { o.RelativePath = "src" },
-		"scope":       func(o *ContextResponse) { o.Scope = "exact" },
+	for name, change := range map[string]func(*ContextResult){
+		"owner":       func(o *ContextResult) { o.OwnerID = "other" },
+		"session":     func(o *ContextResult) { o.SessionID = "other" },
+		"task":        func(o *ContextResult) { o.TaskID = "other" },
+		"epoch":       func(o *ContextResult) { o.TaskEpoch = 9 },
+		"participant": func(o *ContextResult) { o.ParticipantID = "other" },
+		"turn":        func(o *ContextResult) { o.TurnID = "other" },
+		"generation":  func(o *ContextResult) { o.Generation = 9 },
+		"call":        func(o *ContextResult) { o.CallID = "other" },
+		"workspace":   func(o *ContextResult) { o.WorkspaceID = "other" },
+		"directory":   func(o *ContextResult) { o.RelativePath = "src" },
+		"scope":       func(o *ContextResult) { o.Scope = "exact" },
 	} {
 		out := answered()
 		change(out)
