@@ -7,13 +7,16 @@ describe("preview runtime assembly", () => {
   it("reads nothing until the first start, then refuses a closed desktop", async () => {
     const closed = vi.fn(() => true);
     const setRuntimeState = vi.fn();
+    const resources = vi.fn();
     const { startRuntime } = assemblePreviewRuntime({
       desktopAdmission: { closed },
       setRuntimeState,
+      installedUpdates: { resources },
     } as unknown as RuntimeAssemblyPorts);
     expect(closed).not.toHaveBeenCalled();
-    await startRuntime().catch(() => undefined);
+    await expect(startRuntime()).resolves.toBeUndefined();
     expect(closed).toHaveBeenCalled();
+    expect(resources).not.toHaveBeenCalled();
     expect(setRuntimeState).not.toHaveBeenCalled();
   });
 });
