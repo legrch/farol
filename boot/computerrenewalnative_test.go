@@ -109,7 +109,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		storeClosed = true
 	})
-	fileOwners, err := newComputerFileOwners(home)
+	fileOwners, err := filesystem.NewPolicies(home)
 	if err != nil {
 		t.Fatal(err)
 	}

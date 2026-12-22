@@ -21,6 +21,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -192,7 +193,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = q.Close()
-	if _, err := shellinfra.New(context.Background(), *f.Launch.shell, accessrepo.Clock{}, protectedComputerRoot(computer), desktop.ValidID); err != nil {
+	if _, err := shellinfra.New(context.Background(), *f.Launch.shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID); err != nil {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 

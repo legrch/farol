@@ -15,6 +15,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
 )
 
 type selfTestReadNative struct {
@@ -28,7 +29,7 @@ func TestSelfTestReadFilePolicyComposition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owners, err := newComputerReaders(root + "-home")
+	owners, err := filesystem.NewPolicyReaders(root + "-home")
 	if err != nil {
 		t.Fatal(err)
 	}
