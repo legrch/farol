@@ -312,6 +312,36 @@ func TestChatComputerWireOwnerObservationDoesNotReplaceOriginalRootReceipt(t *te
 	}
 }
 
+// Both identities are in the table before Chat records the request, and a
+// return is marked attempted before Chat is asked to resolve it.
+func TestChatComputerWireReservesAndClaimsBeforeChat(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "reserve-chat", chatComputerInput(true))
+	computer, _, _, _ := f.computer(t)
+	relay, err := NewChatComputerIngress(f.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := chatComputerWireInput(h)
+	ctx := context.Background()
+	var reserved, attempted bool
+	f.journal.hook = func() {
+		record := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
+		reserved = record != nil && len(relay.turns) == 1
+	}
+	result, err := relay.read(ctx, "read-1", in)
+	if err != nil || !reserved {
+		t.Fatal("Chat request preceded the reservation", err)
+	}
+	f.journal.hook = func() {
+		record := relay.calls[chatComputerKey{in.HandleId, in.CallId}]
+		attempted = record.attempted && !record.settled
+	}
+	if err = relay.returned(ctx, result.Receipt); err != nil || !attempted {
+		t.Fatal("Chat resolve preceded the claim", err)
+	}
+}
+
 // The former 1,024-call ceiling refused every later read of a backend lifetime.
 // A settled call keeps its key and correlation but drops the owner call and
 // receipt; its exact receipt is still refused a second time.

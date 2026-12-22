@@ -23,8 +23,10 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/results"
+	port "github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/transport/desktop"
 )
 
 type chatComputerJournal struct {
@@ -234,6 +236,8 @@ type chatComputerStore struct {
 	afterAdmit func()
 	fault      string
 	entries    []authority.Admission
+	// onStatus runs once, inside the next approval status read.
+	onStatus func()
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
@@ -248,6 +252,10 @@ func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
 }
 
 func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
+	if hook := s.onStatus; hook != nil {
+		s.onStatus = nil
+		hook()
+	}
 	if s.fault == "status-after" && s.admits > 0 {
 		return accessrepo.Status{}, errors.New("controlled status unavailable")
 	}
@@ -469,6 +477,11 @@ func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
 			if store.admits != expected || native.calls != 0 || f.count("admit") != 1 || f.physical.sends != 1 {
 				t.Fatal("unknown repeated effects")
 			}
+			// Every failure after the claim leaves the root unknown; a lost Chat
+			// request never reaches the claim.
+			if ingress.rootState().Unknown() != (expected == 1) || operationClaimed(ingress, "attach-uncertain") != (expected == 1) {
+				t.Fatal("uncertain attachment left the root or its claim wrong", ingress.rootState().Unknown())
+			}
 		})
 	}
 }
@@ -503,6 +516,101 @@ func TestChatComputerLeaseRechecksCancellationRevocationAndOriginalDeadline(t *t
 			}
 		})
 	}
+}
+
+// A Store refusal whose outcome is known is returned as it is: the claim is
+// consumed, the root stays usable and nothing is activated.
+func TestChatComputerKnownStoreRefusalDoesNotPoisonTheRoot(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "chat-refused", chatComputerInput(true))
+	ingress, store, native, _ := f.computer(t)
+	ctx := context.Background()
+	correlation, err := h.Conversation.ComputerContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.fault = "refused"
+	_, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-refused", "call", "work", "note.md")
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Code != "AUTHORITY_CAPABILITY_DENIED" || failure.Source != "task-grant" {
+		t.Fatal("the Store refusal was replaced", err)
+	}
+	if store.admits != 1 || native.calls != 0 || ingress.rootState().Unknown() || ingress.rootState().Active() || !operationClaimed(ingress, "attach-refused") {
+		t.Fatal("known refusal poisoned, activated or did not claim", store.admits, native.calls)
+	}
+}
+
+// The current turn and the inactive fence are checked again after the Store
+// status read, so a change during it claims nothing and reaches no admission.
+func TestChatComputerChangeDuringStatusReadStopsBeforeTheClaim(t *testing.T) {
+	for _, reason := range []string{"cancelled-turn", "moved-fence"} {
+		t.Run(reason, func(t *testing.T) {
+			f := newChatComputerFixture(t)
+			h := f.start(t, "chat-crossed", chatComputerInput(true))
+			ingress, store, native, _ := f.computer(t)
+			ctx := context.Background()
+			correlation, err := h.Conversation.ComputerContext(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.onStatus = func() {
+				if reason == "moved-fence" {
+					_, _ = ingress.rootState().Withdraw()
+				} else if e := h.Conversation.Cancel(ctx); e != nil {
+					t.Error(e)
+				}
+			}
+			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-crossed", "call", "work", "note.md"); err == nil {
+				t.Fatal("changed owner was admitted")
+			}
+			if store.admits != 0 || native.calls != 0 || operationClaimed(ingress, "attach-crossed") || ingress.rootState().Unknown() {
+				t.Fatal("changed owner reached the claim or the Store", store.admits)
+			}
+		})
+	}
+}
+
+// Large text is bounded twice before the transport writes: the nested output by
+// itself, then the whole frame with its second escaping. Neither leaves a
+// receipt behind.
+func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
+	for _, bound := range []struct {
+		name  string
+		quote int
+		code  string
+	}{{"output", 262144, "chat_computer_output_invalid"}, {"frame", 261900, "chat_computer_frame_bound"}} {
+		t.Run(bound.name, func(t *testing.T) {
+			f := newChatComputerFixture(t)
+			h := f.start(t, "chat-bound", chatComputerInput(true))
+			ingress, _, _, _ := f.computer(t)
+			ingress.native = &quotedWorkspaceFixture{size: bound.quote}
+			relay, err := NewChatComputerIngress(f.ingress, ingress)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := []byte(chatComputerWireJSON(t, chatComputerWireInput(h)))
+			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
+			if out != nil || err == nil || err.Error() != bound.code {
+				t.Fatal("bound not applied", out != nil, err)
+			}
+		})
+	}
+}
+
+// quotedWorkspaceFixture reads a file of quotes, the text that grows most with
+// each JSON encoding.
+type quotedWorkspaceFixture struct {
+	computerWorkspaceFixture
+	size int
+}
+
+func (w *quotedWorkspaceFixture) Read(ctx context.Context, in port.ReadRequest) (*port.ReadResponse, error) {
+	out, err := w.computerWorkspaceFixture.Read(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out.Text, out.Bytes = strings.Repeat(`"`, w.size), uint64(w.size)
+	return out, nil
 }
 
 func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
