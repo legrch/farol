@@ -28,7 +28,7 @@ func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if c == nil || c.service == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := c.service.Output(ctx, processsvc.OutputQuery{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := c.service.Output(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }
 

@@ -51,7 +51,7 @@ func (c *Connector) Lease(ctx context.Context, query LeaseQuery) (*LeaseResult, 
 type ReadQuery struct {
 	Slot        port.Slot
 	OperationID string
-	Request     OutputQuery
+	Request     OutputCommand
 }
 
 // ReadResult is one output window.
@@ -106,7 +106,7 @@ func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, err
 type ColdQuery struct {
 	Lease       *ReadLease
 	OperationID string
-	Request     OutputQuery
+	Request     OutputCommand
 }
 
 // Cold looks up a stored result. It belongs only to an already admitted

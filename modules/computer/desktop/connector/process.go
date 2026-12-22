@@ -185,7 +185,7 @@ func (p Process) Methods() map[string]desktop.Method {
 				return ProcessOutcome(nil, err)
 			}
 			read, err := p.Connector().Read(ctx, processsvc.ReadQuery{Slot: p.Slot, OperationID: in.OperationId,
-				Request: processsvc.OutputQuery{Handle: in.Handle, StdoutOffset: stdout, StderrOffset: stderr}})
+				Request: processsvc.OutputCommand{Handle: in.Handle, StdoutOffset: stdout, StderrOffset: stderr}})
 			if err != nil {
 				return ProcessOutcome(nil, processct.ConnectorFailure(err))
 			}

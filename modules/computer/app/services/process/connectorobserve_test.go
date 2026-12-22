@@ -95,7 +95,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	if out, err := NewObserver(s, lease, workspace); out != nil || err == nil {
 		t.Fatal("Task/Chat observer accepted a rebind")
 	}
-	if out, err := s.Output(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("execution expiry was reset")
 	}
 	builder.selected.child.afterRead = func() {
@@ -115,7 +115,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 		}
 		gate.Unlock()
 	}
-	out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
+	out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
 	if err != nil || out.State != Running || workspace.calls != 2 || builder.selected.child.reads != 1 {
 		t.Fatal(out, err)
 	}
@@ -128,7 +128,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 		t.Fatal("observer exposes effects")
 	}
 	admission.withdrawn = true
-	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil || builder.selected.child.reads != 1 {
+	if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || builder.selected.child.reads != 1 {
 		t.Fatal("withdrawn current issuer read the child")
 	}
 }
@@ -233,7 +233,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 				selection.ObservationAuthority = &connectorLateDeniedDouble{execution: read}
 				wantReads, wantProbes = 1, 2
 			}
-			out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"})
+			out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
 			if out != nil || err == nil || workspace.calls != wantProbes || builder.selected.child.reads != wantReads || builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {
 				t.Fatal("denial disclosed/read/replayed", out, err, workspace.calls, builder.selected.child.reads)
 			}
@@ -269,7 +269,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 		t.Fatal(err)
 	}
 	builder.selected.child.readError = &NativeFailure{Unknown: true}
-	if out, err := o.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil {
+	if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil {
 		t.Fatal(out)
 	} else {
 		unknown(t, err)
@@ -283,7 +283,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := fresh.Read(context.Background(), OutputQuery{Handle: "owned-child"}); err != nil || out.State != Unknown {
+	if out, err := fresh.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err != nil || out.State != Unknown {
 		t.Fatal("unknown upgraded", out, err)
 	}
 	// A new service with original constructor provenance still has no retained child.
@@ -295,7 +295,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := coldRead.Read(context.Background(), OutputQuery{Handle: "owned-child"}); out != nil || err == nil {
+	if out, err := coldRead.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("cold service restored a child")
 	}
 	if builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {

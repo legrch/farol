@@ -10,7 +10,7 @@ import (
 // authority separately from the unchanged body DTO, using the SAME Contract.
 // It cannot Prepare, Start, Cancel, restore or look up another operation.
 type processReader interface {
-	Read(context.Context, processsvc.OutputQuery) (*processsvc.OutputResult, error)
+	Read(context.Context, processsvc.OutputCommand) (*processsvc.OutputResult, error)
 }
 
 type Observer struct{ observer processReader }
@@ -54,6 +54,6 @@ func (o *Observer) Read(ctx context.Context, request ReadRequest) (*ReadResponse
 	if o == nil || o.observer == nil {
 		return nil, failure(&processsvc.Failure{Code: "PROCESS_UNAVAILABLE"})
 	}
-	out, err := o.observer.Read(ctx, processsvc.OutputQuery{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
+	out, err := o.observer.Read(ctx, processsvc.OutputCommand{Handle: request.Handle, StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset})
 	return readResponse(out, err)
 }

@@ -14,7 +14,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 		o.Supervisor = supervisor
 		o.GroupCleanup, o.DescendantCleanup = CleanupUnverified, CleanupUnverified
 	}
-	read, err := f.s.Output(context.Background(), OutputQuery{Handle: f.child.handle})
+	read, err := f.s.Output(context.Background(), OutputCommand{Handle: f.child.handle})
 	if err != nil || read.State != Running || f.s.uncertain || f.s.terminal || read.Observation.Root != RootExited || read.Observation.ExitCode == nil {
 		t.Fatal("pending supervisor either claimed completion or poisoned original observation", read, err)
 	}
@@ -32,7 +32,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 	if f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 || f.child.cancels != 0 {
 		t.Fatal("retention changed original execution")
 	}
-	if out, err := f.s.Output(context.Background(), OutputQuery{Handle: f.child.handle}); out != nil || err == nil {
+	if out, err := f.s.Output(context.Background(), OutputCommand{Handle: f.child.handle}); out != nil || err == nil {
 		t.Fatal("retention renewed disclosure")
 	}
 }
