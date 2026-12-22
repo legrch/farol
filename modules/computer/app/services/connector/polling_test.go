@@ -23,7 +23,7 @@ func TestPollingUsesCurrentOwnerClockWithoutChangingAdmission(t *testing.T) {
 	} {
 		t.Run(sample.name, func(t *testing.T) {
 			f := newFixture(t)
-			if err := f.owner.Publish(ctx); err != nil {
+			if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
 			cycles, errors := uint64(10), uint64(3)
@@ -46,7 +46,7 @@ func TestPollingUsesCurrentOwnerClockWithoutChangingAdmission(t *testing.T) {
 			if f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
 				t.Fatal("query changed journal")
 			}
-			if _, err := f.owner.Reconnect(ctx); err != nil {
+			if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
 				t.Fatal("query changed admission", err)
 			}
 		})
@@ -57,7 +57,7 @@ func TestPollingCannotReviveLostOwnerOrAdmitPending(t *testing.T) {
 	if out, err := f.owner.ObservePolling(ctx, connector.ObservePollingQuery{}); out != nil || err == nil {
 		t.Fatal("pending owner became observed", out, err)
 	}
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.guard.change(func(g *guard) { g.current = false })
@@ -71,7 +71,7 @@ func TestPollingCannotReviveLostOwnerOrAdmitPending(t *testing.T) {
 }
 func TestPollingRefusesInvalidNumbersCancellationAndClock(t *testing.T) {
 	f := newFixture(t)
-	if err := f.owner.Publish(ctx); err != nil {
+	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	huge := uint64(9007199254740992)

@@ -339,9 +339,9 @@ func (n *native) Read(ctx context.Context, r port.ReadRequest) (*port.ReadRespon
 func (n *native) List(context.Context, port.ListRequest) (*port.ListResponse, error) {
 	return &port.ListResponse{Entries: []string{"README.md"}}, nil
 }
-func request(f fixture) workspacesvc.ReadRequest {
+func request(f fixture) workspacesvc.ReadQuery {
 	g := f.ceiling.Participant.Grant
-	return workspacesvc.ReadRequest{OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: g.TaskEpoch, ParticipantID: "main", TurnID: "body correlation", Generation: 99, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
+	return workspacesvc.ReadQuery{OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: g.TaskEpoch, ParticipantID: "main", TurnID: "body correlation", Generation: 99, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
 }
 func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 	for _, test := range []struct {

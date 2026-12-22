@@ -198,9 +198,9 @@ func (c *Connector) ObserveOwnerStoppedHealth(ctx context.Context, parts *Parts,
 	if parts == nil || parts.Owner == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	observed, err := parts.Owner.ObserveOwnerStoppedHealth(ctx, expectedInstanceID)
+	observed, err := parts.Owner.ObserveOwnerStoppedHealth(ctx, connectorsvc.ObserveOwnerStoppedHealthQuery{ExpectedInstanceID: expectedInstanceID})
 	if err != nil {
 		return nil, err
 	}
-	return HealthOf(observed), nil
+	return HealthOf((*connectorsvc.ObserveHealthResult)(observed)), nil
 }

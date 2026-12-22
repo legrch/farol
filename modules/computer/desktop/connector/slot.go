@@ -99,7 +99,7 @@ func (c *Connector) Owner(parts *Parts, launch port.ConnectorLaunch) (port.Conne
 		return nil, err
 	}
 	parts.Owner = owner
-	return owner, nil
+	return connectorsvc.Borrow(owner), nil
 }
 
 // Route builds the slot's execution route and socket methods. The handlers are
