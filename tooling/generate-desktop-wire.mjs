@@ -13,7 +13,9 @@ if (
   !schema.methods ||
   Array.isArray(schema.methods) ||
   Object.keys(schema.methods).length === 0 ||
-  Object.keys(schema.methods).length > 128 ||
+  // The handshake lists the served methods, so the validators' "method[]"
+  // limit must hold them all.
+  Object.keys(schema.methods).length > 256 ||
   Object.entries(schema.methods).some(
     ([name, kind]) =>
       !/^[a-z]+(?:\.[a-z]+)+$/u.test(name) ||

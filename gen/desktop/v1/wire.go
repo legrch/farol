@@ -2413,7 +2413,7 @@ func valid(kind string, value interface{}, depth int) bool {
 		return i >= math.MinInt32 && i <= math.MaxInt32
 	case "method[]":
 		a, ok := value.([]interface{})
-		if !ok || len(a) > 128 {
+		if !ok || len(a) > 256 {
 			return false
 		}
 		seen := map[string]bool{}
