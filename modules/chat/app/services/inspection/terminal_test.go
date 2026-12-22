@@ -41,10 +41,7 @@ func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "deliver", "store close", "profile close")
-	if len(h.delivered) != 1 || h.delivered[0] != terminalHead {
-		t.Fatal("the recorded head was not delivered", h.delivered)
-	}
+	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "store close", "profile close")
 	in := observation()
 	if reply != (port.RecoveryAcknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest}) {
 		t.Fatalf("reply %+v", reply)
@@ -174,7 +171,7 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "deliver", "store close", "profile close")
+				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "store close", "profile close")
 			}
 			if reads == 0 {
 				t.Error("the deadline was not judged on the service's clock")
@@ -222,30 +219,5 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 	h := &harness{fail: map[string]error{"store close": closeErr, "profile close": closeErr}}
 	if err := h.recordTerminal(context.Background(), observation(), func(port.RecoveryAcknowledgement) error { return nil }); !errors.Is(err, closeErr) {
 		t.Fatal("close error lost", err)
-	}
-}
-
-// Only a reply delivered in time is delivered to the store, after the reply
-// and for the head the recorder published. A failed delivery leaves the
-// barrier, and so the outcome, unknown: the store is fenced as well.
-func TestRecordDeliversOnlyAnOnTimeReply(t *testing.T) {
-	cleared := errors.New("barrier not cleared")
-	h := &harness{fail: map[string]error{"deliver": cleared}}
-	err := h.recordTerminal(context.Background(), observation(), func(port.RecoveryAcknowledgement) error { return nil })
-	if !errors.Is(err, handoff.Unknown) || !errors.Is(err, cleared) {
-		t.Fatal("a failed delivery was not unknown", err)
-	}
-	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "deliver", "fence", "store close", "profile close")
-	if len(h.delivered) != 1 || h.delivered[0] != terminalHead {
-		t.Fatal("another head was delivered", h.delivered)
-	}
-	for name, reply := range map[string]func(port.RecoveryAcknowledgement) error{
-		"failed":  func(port.RecoveryAcknowledgement) error { return errors.New("lost") },
-		"missing": nil,
-	} {
-		h := &harness{}
-		if err := h.recordTerminal(context.Background(), observation(), reply); !errors.Is(err, handoff.Unknown) || len(h.delivered) != 0 {
-			t.Fatal(name, "reply delivered the terminal", err, h.delivered)
-		}
 	}
 }

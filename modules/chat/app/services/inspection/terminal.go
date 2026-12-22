@@ -76,7 +76,7 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	}
 	binding := port.HandoffBinding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
 		ParentRoot: port.JournalRoot{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: port.JournalRoot{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
-	head, err := recorder.ObserveTerminal(ctx, port.HandoffTerminal{
+	err = recorder.ObserveTerminal(ctx, port.HandoffTerminal{
 		Publication:    port.HandoffPublication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
 		KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: mode,
 		ExitCode: code, Signal: in.Signal,
@@ -94,11 +94,6 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	}
 	if err != nil || ctx.Err() != nil {
 		return errors.Join(handoff.Unknown, err, ctx.Err(), store.Fence(context.WithoutCancel(ctx)))
-	}
-	// Only a reply delivered in time clears the store's pending-delivery
-	// barrier. A failed clear leaves the barrier, and so the outcome, unknown.
-	if err := store.Deliver(context.WithoutCancel(ctx), head); err != nil {
-		return errors.Join(handoff.Unknown, err, store.Fence(context.WithoutCancel(ctx)))
 	}
 	return nil
 }

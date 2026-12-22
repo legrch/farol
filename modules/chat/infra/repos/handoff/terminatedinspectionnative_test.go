@@ -109,7 +109,6 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, port
 		if err := service.ObserveTerminal(ctx, port.HandoffTerminal{Publication: *p, KnownACKDigest: ack, Kind: port.HandoffNormalExit, StopMode: port.HandoffGracefulStop, ExitCode: &zero}); err != nil {
 			t.Fatal(err)
 		}
-		deliverRecorded(t, recorder)
 		if err := recorder.Close(); err != nil {
 			t.Fatal(err)
 		}

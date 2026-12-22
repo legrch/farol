@@ -67,10 +67,6 @@ func (r closedInspectionReader) read(ctx context.Context, index int) ([]byte, bo
 func (closedInspectionReader) append(context.Context, int, []byte) error { return fail(Refused, false) }
 func (closedInspectionReader) close() error                              { return nil }
 func (closedInspectionReader) poison() error                             { return fail(Unavailable, false) }
-func (closedInspectionReader) pend(context.Context, int, [32]byte) error {
-	return fail(Refused, false)
-}
-func (closedInspectionReader) deliver(int, [32]byte) error { return fail(Refused, false) }
 
 type closedInspectionChain struct {
 	head   *port.HandoffHead

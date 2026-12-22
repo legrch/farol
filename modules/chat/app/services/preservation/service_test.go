@@ -243,9 +243,6 @@ type handoffStore struct {
 }
 
 func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
-func (s handoffStore) Deliver(context.Context, [32]byte) error {
-	return s.h.record("deliver")
-}
 
 func (h *harness) Journal(_ context.Context, chat port.RecoveryRoot) (port.RecoveryJournal, error) {
 	if chat != newChatRoot {

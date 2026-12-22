@@ -14,9 +14,9 @@ type TerminalObservation struct {
 }
 
 // HandoffRecorder records one terminal observation of an acknowledged
-// publication and returns the digest of the provisional Terminated head.
+// publication.
 type HandoffRecorder interface {
-	ObserveTerminal(ctx context.Context, t HandoffTerminal) ([32]byte, error)
+	ObserveTerminal(ctx context.Context, t HandoffTerminal) error
 }
 
 // HandoffRecorders opens the handoff owner over an open store as a recorder.
