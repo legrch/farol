@@ -730,6 +730,32 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	}
 }
 
+// The ledger's rules run with the ledger lock held and take no root lock:
+// reads, the edit's exclusion check and retirement complete while all four
+// root locks are held.
+func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
+	s, _, _, _, _ := settingsEditFixture(t)
+	root := s.computer
+	for _, lock := range []sync.Locker{&root.effects, &root.approvalProjection, &root.guard.mu, &root.mu} {
+		lock.Lock()
+		defer lock.Unlock()
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, checkErr := s.CheckEdit(context.Background())
+		_, readErr := s.RecoveryDisposition(context.Background(), false)
+		done <- errors.Join(checkErr, readErr, s.freezeForRetirement())
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a ledger operation waited for a root lock")
+	}
+}
+
 // A publication whose Store status cannot confirm the write is unknown under
 // its own code and poisons the root.
 func TestPublicationWithoutConfirmedStoreStateIsUnknown(t *testing.T) {

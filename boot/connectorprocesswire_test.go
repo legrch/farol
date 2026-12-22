@@ -113,6 +113,12 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("unqualified method exposed", name)
 		}
 	}
+	// The absent selection withholds only Shell: the approved file writes stay.
+	for _, name := range []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.read"} {
+		if connectorEndpointOf(t, s).methods[name].Handle == nil {
+			t.Fatal("an absent Shell withheld a file method", name)
+		}
+	}
 	if _, err := connectorSlotHandle(t, s).Attachment().Route.Issuer.Admit(context.Background(), execution.AdmitQuery{Kind: "shell"}); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
