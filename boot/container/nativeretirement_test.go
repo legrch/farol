@@ -5,6 +5,7 @@ package container
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -50,6 +51,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
+	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -1750,6 +1754,132 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 	}
 }
 
+// The last steps of a start open no file, so a failed start is read from the
+// owners it had recorded. The Settings step rechecks the profile roots before
+// it connects the ingress, history runs before the Codex read, and both run
+// before a fresh session rechecks its claim.
+func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
+	seed := startTraceSeed(t)
+	damageRoots := func(t *testing.T, launch NativeLaunch) {
+		if err := os.Chmod(filepath.Join(launch.Profile.Root, "task"), 0750); err != nil {
+			t.Error(err)
+		}
+	}
+	loseClaim := func(t *testing.T, launch NativeLaunch) {
+		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+		if err := os.Rename(claim, claim+".retained"); err != nil {
+			t.Error(err)
+		}
+	}
+	type recorded struct{ delivery, connected, history, read bool }
+	for name, row := range map[string]struct {
+		settings, fresh bool
+		at, want        string
+		damage          func(*testing.T, NativeLaunch)
+		recorded        recorded
+	}{
+		"settings-recheck":            {settings: true, at: "staging baseline", damage: damageRoots, want: "PROFILE_ROOT_REFUSED", recorded: recorded{delivery: true}},
+		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
+		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			launch.SettingsMutations = row.settings
+			launch.CodexRead = &NativeCodexReadSelection{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
+			if row.fresh {
+				launch.StartupMode = "fresh"
+			}
+			probe := newStartProbe(launch.Profile.Root)
+			probe.on, probe.act = row.at, func() { row.damage(t, launch) }
+			probe.ignore(t)
+			before := heldDescriptors()
+			qualified, err := profile.Qualify(launch.Profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := &NativeRuntime{buildID: BuildID, profile: qualified, lifetime: desktop.NewLifetime(probe)}
+			if err := state.compose(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
+				t.Errorf("failure %v", err)
+			}
+			got := recorded{delivery: state.settingsDelivery != nil, connected: state.ingress.mutations != nil, history: state.history != nil, read: state.codexRead != nil}
+			if got != row.recorded || (state.ingress.codexRead != nil) != got.read || (state.historyAuthority != nil) != got.history || (state.retiredArchive != nil) != got.history {
+				t.Errorf("recorded %+v", got)
+			}
+			// The lost claim or the damaged root may also fail Close.
+			_ = state.Close()
+			if leaked := newDescriptors(before); len(leaked) != 0 {
+				t.Errorf("descriptors left open %v", leaked)
+			}
+		})
+	}
+}
+
+// A launch with trusted Shell support connects its selection to the ingress;
+// one with unusable support starts without a Shell. The support names this test
+// binary as backend and watchdog: a start only verifies it and runs no Shell.
+func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
+	seed := startTraceSeed(t)
+	if goruntime.GOARCH != "arm64" {
+		t.Skip("the Shell factory admits arm64 only")
+	}
+	pin := func(path string) nativeprocess.ExecutablePin {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err = filepath.EvalSymlinks(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, err := unix.Sysctl("kern.osversion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Dir(self)
+	var st unix.Stat_t
+	if err := unix.Lstat(bundle, &st); err != nil {
+		t.Fatal(err)
+	}
+	source := []byte("fixture watchdog source; never run")
+	sum := sha256.Sum256(source)
+	sourceSHA := hex.EncodeToString(sum[:])
+	binary := pin(self)
+	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: sourceSHA, CompilerSHA256: sourceSHA,
+		OS: "darwin", OSBuild: build, Architecture: goruntime.GOARCH, Compiler: "approved-roots-seatbelt-v1", FilesystemClass: "system-apfs-kernel-mount-boundaries-v1", HostTrust: "protected-host-pathnames-v1",
+		Backend: binary, Watchdog: binary, Mechanism: pin("/usr/bin/sandbox-exec"), WatchdogSourceSHA256: sourceSHA,
+		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash")},
+		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
+	for name, usable := range map[string]bool{"usable": true, "unusable": false} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			launch.Shell = &shellinfra.Config{}
+			if usable {
+				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support,
+					Watchdog: nativeprocess.WatchdogSelection{Executable: binary, Source: source, SourceSHA256: sourceSHA}}
+			}
+			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := runtime.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			if (runtime.ingress.processes != nil) != usable {
+				t.Error("Shell selection", usable)
+			}
+		})
+	}
+}
+
 // ownDescriptor is the one descriptor of this process that refers to path.
 func ownDescriptor(t *testing.T, path string) int {
 	t.Helper()
@@ -1921,7 +2051,8 @@ func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
 // before it ran, none after it did, the Chat journal is retired only by a
 // failure after its retirement, nothing is published and no successor is
 // admitted. Step 7, the freeze of Chat admissions, fails only where step 8
-// would fail too, so it leaves no trace of its own.
+// would fail too, so it leaves no trace of its own here:
+// TestRetirementFreezesChatAdmissionsBeforeItsRetirement observes it.
 func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	seed := startTraceSeed(t)
 	const none = 11

@@ -20,6 +20,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/turn"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -633,6 +634,27 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			t.Fatal("results left open", err)
 		}
 	})
+}
+
+// The freeze closes Chat admissions before it asks for Chat's retirement. A
+// journal that cannot retire answers that retirement without freezing anything,
+// so only the step before it leaves admissions closed.
+func TestRetirementFreezesChatAdmissionsBeforeItsRetirement(t *testing.T) {
+	connector, _, _, _, _ := connectorMutationFixture(t)
+	ctx := context.Background()
+	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	chat, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: struct{ repo.Journal }{&chatComputerJournal{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &NativeRuntime{ingress: connector.root, connector: connector.Connector, chat: chat}
+	if _, err := rt.freezeForRetirement(ctx); err != chatlifecycle.Unavailable {
+		t.Fatal("retirement of a journal that cannot retire", err)
+	}
+	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
+	if _, err := chat.Admit(ctx, chatlifecycle.AdmitCommand{Binding: binding, Digest: strings.Repeat("a", 64)}); err != chatlifecycle.Frozen {
+		t.Fatal("admissions stayed open", err)
+	}
 }
 
 type closeFailingCustody struct{ closeLogCustody }
