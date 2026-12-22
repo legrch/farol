@@ -584,3 +584,16 @@ func TestRetirerBuildsAndRetiresOneFreshOwner(t *testing.T) {
 		t.Fatalf("Retire = %v, %v after %d journal retirements", origin, err, j.retireCalls)
 	}
 }
+
+// A freeze over an owner with a lost write still freezes, and says that the
+// owner is unsettled.
+func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
+	s, _, j, _ := conversationOwner(t)
+	j.fault = "error"
+	if _, err := s.CreateConversation(context.Background(), input("1")); !errors.Is(err, Unsettled) {
+		t.Fatal(err)
+	}
+	if err := s.FreezeAdmissions(context.Background()); !errors.Is(err, Unsettled) || !s.frozen {
+		t.Fatal(err, s.frozen)
+	}
+}
