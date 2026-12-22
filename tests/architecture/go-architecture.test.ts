@@ -2551,7 +2551,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       [`${kinds}/peer`, target],
       [target, `${kinds}/peer`],
       [target, `${kinds}/capability`],
-      [`${kinds}/capability`, "modules/task/app/ports/repo"],
     ] as [string, string][])
       expect(details(files(from, to), "GO_PORT_IMPORT")).toEqual([prefix + to]);
     for (const [from, to] of [

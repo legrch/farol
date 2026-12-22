@@ -80,13 +80,16 @@ without Go files and admits five packages. A module creates only those it needs.
 
 A port package holds interfaces, passive structs, defined basic types,
 constants and sentinel errors (`errors.New` with a literal). It declares no
-function, method, function literal or test. A port may name a
-type of a lower kind, in this order only: `repo`, `store`, then `peer` and
-`client`, then `capability`. The opposite direction, and any import between
-`peer` and `client`, is refused: opening an installation returns its journal, but
-a journal never knows who opened it. A value needed by two of them, a sealed union, and any type with
-behavior, including an error type with an `Error` method, belongs to `domain`.
-A helper that only one service calls belongs to that service.
+function, method, function literal or test.
+
+A port may name a type of a lower kind, in this order only: `repo`, `store`,
+then `peer` and `client`, then `capability`. The opposite direction, and any
+import between `peer` and `client`, is refused: opening an installation returns
+its journal, but a journal never knows who opened it.
+
+A value shared where that order does not allow an import, a sealed union, and any
+type with behavior, including an error type with an `Error` method, belongs to
+`domain`. A helper that only one service calls belongs to that service.
 
 An interface holds the methods its consumer calls. It is split by consumer only
 when the consumers need different rights or methods.
