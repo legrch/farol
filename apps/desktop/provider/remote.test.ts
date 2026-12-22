@@ -787,6 +787,23 @@ describe("the Send grant of a started turn", () => {
     await expect(port.ask()).resolves.toEqual({ kind });
   });
 
+  it("permits nothing that was answered after the channel was lost", async () => {
+    const { bridge, port } = await sends();
+    let grant!: (answer: ReturnType<typeof done>) => void;
+    bridge.scripted.set("grant", new Promise((resolve) => (grant = resolve)));
+    const asked = port.ask();
+    bridge.callbacks().lost();
+    grant(done({ permit: "granted", grant: 1 }));
+    await expect(asked).resolves.toEqual({ kind: "lost" });
+  });
+
+  it("asks for nothing once the channel is lost", async () => {
+    const { bridge, port } = await sends();
+    bridge.callbacks().lost();
+    await expect(port.ask()).resolves.toEqual({ kind: "lost" });
+    expect(bridge.methods()).not.toContain("grant");
+  });
+
   it.each([
     done({ accepted: false }),
     refused("backpressure"),

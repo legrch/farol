@@ -22,6 +22,11 @@ import type {
   SendGrant,
   TaskCancelOutcome,
 } from "../../apps/desktop/chat/conversation";
+import type { RouteTurnCallbacks } from "../../apps/desktop/bridge/route";
+import {
+  remoteOwner,
+  type RouteTurnLink,
+} from "../../apps/desktop/provider/remote";
 
 const HOME = "https://chatgpt.com/";
 const CONVERSATION = "https://chatgpt.com/c/turn-0000-aaaa";
@@ -327,6 +332,55 @@ describe("a Send pressed by grant", () => {
       expect(await h.run()).toEqual(unknown);
     },
   );
+
+  it("presses nothing on a grant Go answers after its channel is lost", async () => {
+    const done = <T>(value: T) => ({ status: "done", value }) as const;
+    const answer = gate();
+    const grant = vi.fn(async () => {
+      await answer.closed;
+      return done({ permit: "granted", grant: 1 } as const);
+    });
+    const report = vi.fn();
+    let callbacks!: RouteTurnCallbacks;
+    const owner = remoteOwner({
+      connect: (heard) => {
+        callbacks = heard;
+        return {
+          poll: async () => undefined,
+          receive: async () => done({ turn: 1, round: 1, continuation: false }),
+          admit: async () => done(null),
+          begin: async () => done({ epoch: 1, admission: "task" }),
+          start: async () => done({ epoch: 1 }),
+          grant,
+          report,
+        } as unknown as RouteTurnLink;
+      },
+      desktop: {
+        stop: async () => "cancelled",
+        tasksChanged: () => undefined,
+      },
+    });
+    await owner.receive({
+      thread: "thread",
+      identity: "turn",
+      key: "a".repeat(64),
+      binding: "b".repeat(64),
+      mentions: [],
+    });
+    await owner.admit(1, "c".repeat(64));
+    await owner.claim(1);
+    const started = await owner.start(1);
+    if (started.kind !== "started") throw new Error("FIXTURE_NOT_STARTED");
+
+    const h = harness();
+    const running = h.run({ grant: started.sends! });
+    await vi.waitFor(() => expect(grant).toHaveBeenCalled());
+    callbacks.lost();
+    answer.open();
+    expect(await running).toEqual(unknown);
+    expect(count(h.trace, "press")).toBe(0);
+    expect(report).not.toHaveBeenCalled();
+  });
 
   it("keeps a completed turn whose report was not taken", async () => {
     const h = harness({ reports: ["not taken"] });

@@ -239,8 +239,11 @@ export function remoteOwner(
 
   const sends = (ref: TurnRef, epoch: number): SendGrant => ({
     ask: async () => {
+      if (gone) return { kind: "lost" };
       const answer = await link.grant(ref, epoch);
-      if (answer.status === "lost") return { kind: "lost" };
+      // A permit answered after the channel went is not used: nothing could
+      // report its press.
+      if (gone || answer.status === "lost") return { kind: "lost" };
       if (answer.status !== "done" || answer.value.permit !== "granted") {
         return { kind: "refused" };
       }
