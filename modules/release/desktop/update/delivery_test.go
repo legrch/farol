@@ -26,6 +26,9 @@ func TestAnAnswerThatDoesNotFitChangesNothing(t *testing.T) {
 		// Another kind than the one taken, even with a body of that kind.
 		send(id, "recover", nothing, "update_answer_mismatched")
 		send(id, "publish", doneBody, "update_answer_mismatched")
+		// Another kind, even with a body the taken kind admits.
+		send(id, "prepareLocal", staged, "update_answer_mismatched")
+		send(id, "recover", lostBody, "update_answer_mismatched")
 		// A body of another kind under the kind taken.
 		send(id, "download", nothing, "update_answer_mismatched")
 		send(id, "download", doneBody, "update_answer_mismatched")

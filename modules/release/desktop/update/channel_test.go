@@ -205,7 +205,23 @@ func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 		if json.Unmarshal([]byte(status), &state) != nil || !state.Initializing || state.Pending != 1 {
 			t.Fatal(status)
 		}
-		// The desktop goes while it holds the effect.
+		// The desktop answers on the same pipe, and a command that then waits for
+		// an effect holds it no more than open did.
+		answered := func(effect wire.ReleaseUpdateEffect, body map[string]any) {
+			t.Helper()
+			reply(send("release.update.answer", map[string]any{"effect": value(effect.Effect), "kind": effect.Kind, "body": body}))
+		}
+		answered(*next.Effect, nothing)
+		opened := <-received
+		if opened.Result == nil || opened.Result.Status != "ok" {
+			t.Fatalf("open: %+v", opened.Result)
+		}
+		send("release.update.check", deadlined(map[string]any{"manual": true}))
+		status = reply(send("release.update.status", map[string]any{}))
+		if json.Unmarshal([]byte(status), &state) != nil || state.View.Phase != "checking" {
+			t.Fatal(status)
+		}
+		// The desktop goes while a command waits for it.
 		if err := requests.Close(); err != nil {
 			t.Fatal(err)
 		}
