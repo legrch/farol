@@ -66,7 +66,7 @@ func TestAThreadIsAdmittedRunning(t *testing.T) {
 		ID: "thread-1", SessionID: "thread-1", TurnID: "turn-1", Label: "Codex task 1",
 		RequestedModel: "Account default", RequestedMode: "Account default", Lifecycle: Running,
 	}
-	if task, _ := r.Task("thread-1"); task.Task != want || task.TurnInFlight {
+	if task, _ := r.Task("thread-1"); held(r, "thread-1") != want || task.TurnInFlight {
 		t.Fatalf("%+v", task)
 	}
 }

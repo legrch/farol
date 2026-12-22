@@ -22,8 +22,8 @@ func TestRestoresAStoredStateOnce(t *testing.T) {
 func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
 	thread := Task{ID: "thread-1", SessionID: "thread-1", TurnID: "turn-1", Label: "Codex task 1", Lifecycle: Idle}
 	r := ok(t)(Registry{}.Restore(Stored{Revision: 3, Tasks: []Task{thread, owned(2)}}))
-	if task, _ := r.Task("thread-1"); task.Task != thread {
-		t.Fatalf("%+v", task)
+	if held(r, "thread-1") != thread {
+		t.Fatalf("%+v", held(r, "thread-1"))
 	}
 }
 

@@ -41,6 +41,15 @@ func admit(t *testing.T, r Registry, indexes ...int) Registry {
 	return r
 }
 
+// held is the stored form of one live task.
+func held(r Registry, id string) Task {
+	i := r.find(id)
+	if i < 0 {
+		return Task{}
+	}
+	return r.entries[i].task
+}
+
 func ids(r Registry) []string {
 	var found []string
 	for _, task := range r.Stored().Tasks {
@@ -63,8 +72,39 @@ func TestReadsAreCopies(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	stored, live := r.Stored(), r.Live()
 	stored.Tasks[0].Label, live[0].Label = "changed", "changed"
-	if task, found := r.Task("task-1"); !found || task.Task != owned(1) || task.TurnInFlight {
+	if task, found := r.Task("task-1"); !found || task.Label != owned(1).Label || held(r, "task-1") != owned(1) || task.TurnInFlight {
 		t.Fatalf("%+v", task)
+	}
+}
+
+// What is published is the task without its stored address, and with its turn.
+func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
+	task := owned(1)
+	task.ObservedModel, task.ObservedMode, task.HasComputer, task.Pinned = "model", "mode", true, true
+	task.Agent = summary(AgentFailed, DeliveryNone)
+	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
+	task.ConversationURL = "https://chatgpt.com/c/a"
+	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Task{task}}))
+	r = ok(t)(r.Launch("task-1", 1))
+	found, _ := r.Task("task-1")
+	if !slices.Equal(r.Live(), []Live{found}) {
+		t.Fatalf("%+v and %+v", r.Live(), found)
+	}
+	stored, live := reflect.ValueOf(task), reflect.ValueOf(found)
+	for i := range stored.NumField() {
+		name := stored.Type().Field(i).Name
+		if name == "ConversationURL" {
+			if live.FieldByName(name).IsValid() {
+				t.Fatal("the address is published")
+			}
+			continue
+		}
+		if !live.FieldByName(name).Equal(stored.Field(i)) {
+			t.Errorf("%s: %v, want %v", name, live.FieldByName(name), stored.Field(i))
+		}
+	}
+	if !found.TurnInFlight || live.NumField() != stored.NumField() {
+		t.Fatalf("%+v", found)
 	}
 }
 
@@ -81,7 +121,7 @@ func TestTransitionsOfOneStateDoNotShareIt(t *testing.T) {
 	if got := ids(second); !slices.Equal(got, []string{"task-1", "task-2", "task-3", "task-5"}) {
 		t.Fatal(got)
 	}
-	if task, _ := base.Task("task-1"); task.Task != owned(1) || len(base.Live()) != 3 {
+	if held(base, "task-1") != owned(1) || len(base.Live()) != 3 {
 		t.Fatalf("%+v", base.Stored())
 	}
 }
@@ -98,15 +138,6 @@ func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	// What is no change stays allowed, and so does what takes no step.
 	ok(t)(r.Rename("task-1", idle.Label))
 	ok(t)(r.SetConversation("task-1", "https://chatgpt.com/c/a"))
-}
-
-// The published view: what a revision step stands for.
-func published(r Registry) []Live {
-	tasks := r.Live()
-	for i := range tasks {
-		tasks[i].ConversationURL = ""
-	}
-	return tasks
 }
 
 func snapshot(r Registry) Registry {
@@ -264,8 +295,8 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 			if next.Revision() < r.Revision() {
 				t.Fatalf("%s lowered the revision from %d to %d", op, r.Revision(), next.Revision())
 			}
-			if op != "restart" && slices.Equal(published(r), published(next)) != (r.Revision() == next.Revision()) {
-				t.Fatalf("%s: revision %d to %d for %+v to %+v", op, r.Revision(), next.Revision(), published(r), published(next))
+			if op != "restart" && slices.Equal(r.Live(), next.Live()) != (r.Revision() == next.Revision()) {
+				t.Fatalf("%s: revision %d to %d for %+v to %+v", op, r.Revision(), next.Revision(), r.Live(), next.Live())
 			}
 			if op == "launch" && !slices.EqualFunc(r.Live(), next.Live(), func(a, b Live) bool { return a.Lifecycle == b.Lifecycle }) {
 				t.Fatalf("launch wrote a lifecycle: %+v to %+v", r.Live(), next.Live())

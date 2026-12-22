@@ -59,7 +59,7 @@ func TestAgentSummaryIsStoredOnItsTask(t *testing.T) {
 	r = ok(t)(r.SetAgent("task-1", agent))
 	want := owned(1)
 	want.Agent = agent
-	if task, _ := r.Task("task-1"); task.Task != want || r.Revision() != 2 {
+	if task := held(r, "task-1"); task != want || r.Revision() != 2 {
 		t.Fatalf("%d %+v", r.Revision(), task)
 	}
 	if again := ok(t)(r.SetAgent("task-1", agent)); again.Revision() != 2 {
@@ -74,7 +74,7 @@ func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
 	// Clearing what was never there writes no null.
 	cleared := ok(t)(r.SetAgent("task-1", AgentSummary{Presence: Cleared}))
 	cleared = ok(t)(cleared.SetContext("task-1", ContextSummary{Presence: Cleared}))
-	if task, _ := cleared.Task("task-1"); task.Task != owned(1) || cleared.Revision() != 1 {
+	if task := held(cleared, "task-1"); task != owned(1) || cleared.Revision() != 1 {
 		t.Fatalf("%d %+v", cleared.Revision(), task)
 	}
 	r = ok(t)(r.SetAgent("task-1", summary(AgentFailed, DeliveryNone)))
@@ -97,7 +97,7 @@ func TestContextSummaryIsStoredOnItsTask(t *testing.T) {
 	r = ok(t)(r.SetContext("task-1", context))
 	want := owned(1)
 	want.Context = context
-	if task, _ := r.Task("task-1"); task.Task != want || r.Revision() != 2 {
+	if task := held(r, "task-1"); task != want || r.Revision() != 2 {
 		t.Fatalf("%d %+v", r.Revision(), task)
 	}
 	if again := ok(t)(r.SetContext("task-1", context)); again.Revision() != 2 {

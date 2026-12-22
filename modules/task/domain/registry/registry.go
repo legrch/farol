@@ -17,10 +17,18 @@ type Stored struct {
 	Tasks    []Task
 }
 
-// Live is a task as this run publishes it.
+// Live is a task as this run publishes it: without the conversation URL, which
+// is only stored, and with the turn, which is only published.
 type Live struct {
-	Task
-	TurnInFlight bool
+	ID, SessionID, TurnID         string
+	Label                         string
+	RequestedModel, ObservedModel string
+	RequestedMode, ObservedMode   string
+	HasComputer, Pinned           bool
+	Lifecycle                     Lifecycle
+	Agent                         AgentSummary
+	Context                       ContextSummary
+	TurnInFlight                  bool
 }
 
 // entry holds only comparable values, so a copy of the slice shares nothing.
@@ -56,7 +64,7 @@ func (r Registry) Stored() Stored {
 func (r Registry) Live() []Live {
 	tasks := make([]Live, len(r.entries))
 	for i, e := range r.entries {
-		tasks[i] = Live{Task: e.task, TurnInFlight: e.inFlight}
+		tasks[i] = e.live()
 	}
 	return tasks
 }
@@ -67,7 +75,18 @@ func (r Registry) Task(id string) (Live, bool) {
 	if i < 0 {
 		return Live{}, false
 	}
-	return Live{Task: r.entries[i].task, TurnInFlight: r.entries[i].inFlight}, true
+	return r.entries[i].live(), true
+}
+
+func (e entry) live() Live {
+	t := e.task
+	return Live{
+		ID: t.ID, SessionID: t.SessionID, TurnID: t.TurnID, Label: t.Label,
+		RequestedModel: t.RequestedModel, ObservedModel: t.ObservedModel,
+		RequestedMode: t.RequestedMode, ObservedMode: t.ObservedMode,
+		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: t.Lifecycle,
+		Agent: t.Agent, Context: t.Context, TurnInFlight: e.inFlight,
+	}
 }
 
 func (r Registry) find(id string) int {
