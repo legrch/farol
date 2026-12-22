@@ -52,7 +52,7 @@ func (r Route) Select(ctx context.Context, request port.RelayInvocation, request
 		return nil, workspacect.StoreUnavailable()
 	}
 	input := mutation.request(request)
-	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, input); err != nil {
+	if _, err := mutationct.New(mutationsvc.New()).Check(ctx, mutationct.CheckRequest(input)); err != nil {
 		return nil, err
 	}
 	admitted, err := r.Issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Write})
