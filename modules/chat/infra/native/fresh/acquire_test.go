@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -235,9 +236,6 @@ func TestAcquireRefusesUnsafeOriginal(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"over the entry bound": func(t *testing.T, r *profile.Root) {
-			earlierSessions(t, r.Path, 1024)
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := claimRoot(t)
@@ -259,10 +257,32 @@ func earlierSessions(t *testing.T, path string, n int) {
 	}
 }
 
-// The bound counts the claim itself: 1023 earlier sessions plus it are admitted.
-func TestAcquireAdmitsEarlierSessionsUpToTheBound(t *testing.T) {
+// Every fresh start leaves its directory for ever, so a long-used profile must
+// keep starting: no number of earlier sessions is a ceiling.
+func TestAcquireStartsAgainOnALongUsedProfile(t *testing.T) {
 	root := claimRoot(t)
 	earlierSessions(t, root.Path, 1023)
+	for _, generation := range []string{"generation-1", "generation-2"} {
+		s, err := Acquire(context.Background(), root, generation)
+		if err != nil {
+			t.Fatal(generation, err)
+		}
+		if err = s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The retirement history keeps up to 1,024 file pairs beside the sessions.
+func TestAcquireAdmitsAFullHandoffHistory(t *testing.T) {
+	root := claimRoot(t, legacyClaims...)
+	for i := 1; i <= 1024; i++ {
+		for _, kind := range []string{"attempt", "commit"} {
+			if err := os.WriteFile(filepath.Join(root.Path, fmt.Sprintf("chat-handoff-%04d.%s", i, kind)), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	s, err := Acquire(context.Background(), root, "generation")
 	if err != nil {
 		t.Fatal(err)
@@ -270,4 +290,66 @@ func TestAcquireAdmitsEarlierSessionsUpToTheBound(t *testing.T) {
 	if err = s.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// expiring is live for its first reads of Err and cancelled from then on.
+type expiring struct {
+	context.Context
+	left, reads int
+}
+
+func (c *expiring) Err() error {
+	c.reads++
+	if c.left--; c.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestAcquireStopsAtACancellationBetweenScanBatches(t *testing.T) {
+	root := claimRoot(t)
+	earlierSessions(t, root.Path, 1000)
+	// Admitted on entry and for the first batch, cancelled before the second.
+	ctx := &expiring{Context: context.Background(), left: 2}
+	s, err := Acquire(ctx, root, "generation")
+	if s != nil || err == nil || err.Error() != claimText || ctx.reads != 3 {
+		t.Fatal("scan outlived its caller", err, ctx.reads)
+	}
+	nothingCreated(t, root)
+	allFree(t, root, "fresh-session.claim")
+}
+
+// An entry far into the listing is held to the same rule as the first one.
+func TestAcquireRefusesAnUnexplainedEntryInALateBatch(t *testing.T) {
+	root := claimRoot(t)
+	earlierSessions(t, root.Path, 600)
+	beyondFirst := func(name string) bool {
+		f, err := os.Open(root.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		first, err := f.Readdirnames(256)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return !slices.Contains(first, name)
+	}
+	// Listing order is the file system's own, so pick a name it lists late.
+	for i := 0; ; i++ {
+		name := fmt.Sprintf("journal-%d", i)
+		p := filepath.Join(root.Path, name)
+		if err := os.WriteFile(p, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if beyondFirst(name) {
+			break
+		}
+		if err := os.Remove(p); err != nil || i == 64 {
+			t.Fatal("no name is listed late", err)
+		}
+	}
+	acquireRefused(t, root, "generation")
+	nothingCreated(t, root)
+	allFree(t, root, "fresh-session.claim")
 }
