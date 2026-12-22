@@ -149,7 +149,27 @@
     "task.registry.observe": "effect",
     "task.registry.edit": "effect",
     "task.registry.close": "effect",
-    "task.registry.drain": "effect"
+    "task.registry.drain": "effect",
+    "release.update.open": "effect",
+    "release.update.status": "read",
+    "release.update.check": "effect",
+    "release.update.manual": "effect",
+    "release.update.scheduled": "effect",
+    "release.update.download": "effect",
+    "release.update.skip": "effect",
+    "release.update.later": "effect",
+    "release.update.prepare": "effect",
+    "release.update.restart": "effect",
+    "release.update.confirm": "effect",
+    "release.update.restore": "effect",
+    "release.update.acknowledge": "effect",
+    "release.update.automatic": "effect",
+    "release.update.onquit": "effect",
+    "release.update.quit": "effect",
+    "release.update.close": "effect",
+    "release.update.next": "read",
+    "release.update.answer": "effect",
+    "release.update.progress": "effect"
   },
   "definitions": {
     "Context": {
@@ -7136,6 +7156,507 @@
       "fields": {
         "revision": { "type": "decimal" },
         "running": { "type": "TaskRegistryTask[]", "maxItems": 5 }
+      }
+    },
+    "ReleaseUpdatePorts": {
+      "type": "object",
+      "fields": {
+        "readAutomatic": { "type": "boolean" },
+        "writeAutomatic": { "type": "boolean" },
+        "readOnQuit": { "type": "boolean" },
+        "writeOnQuit": { "type": "boolean" },
+        "notice": { "type": "boolean" },
+        "noticeSeen": { "type": "boolean" },
+        "failureResolved": { "type": "boolean" },
+        "prepareLocal": { "type": "boolean" },
+        "applyOnQuit": { "type": "boolean" }
+      }
+    },
+    "ReleaseUpdateOpen": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "ports": { "type": "ReleaseUpdatePorts" }
+      }
+    },
+    "ReleaseUpdateCommand": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        }
+      }
+    },
+    "ReleaseUpdateCheck": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "manual": { "type": "boolean" }
+      }
+    },
+    "ReleaseUpdatePrepare": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "expectedBuildId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true,
+          "description": "Present to replace the admitted package of this build."
+        }
+      }
+    },
+    "ReleaseUpdateConfirm": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 }
+      }
+    },
+    "ReleaseUpdateRestore": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "action": { "type": "string", "values": ["recover", "rollback"] }
+      }
+    },
+    "ReleaseUpdateAcknowledge": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "key": { "type": "string", "minBytes": 1, "maxBytes": 768 }
+      }
+    },
+    "ReleaseUpdateAutomatic": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "enabled": { "type": "boolean" },
+        "scope": {
+          "type": "string",
+          "values": ["download-and-install"],
+          "optional": true
+        }
+      }
+    },
+    "ReleaseUpdateOnQuit": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "ReleaseUpdateQuit": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": {
+          "type": "decimal",
+          "description": "How long this request may wait. It never cancels the command."
+        },
+        "kind": { "type": "string", "values": ["ordinary-quit"] },
+        "deadlineAt": {
+          "type": "decimal",
+          "description": "The deadline of the Quit itself, in Unix milliseconds."
+        },
+        "eligibility": {
+          "type": "string",
+          "values": ["eligible", "relaunch", "unconfirmed"]
+        }
+      }
+    },
+    "ReleaseUpdatePreference": {
+      "type": "object",
+      "fields": {
+        "status": {
+          "type": "string",
+          "values": ["confirmed", "blocked", "unknown", "refused"]
+        },
+        "enabled": { "type": "boolean" },
+        "scope": {
+          "type": "string",
+          "values": ["download-and-install", "install-on-normal-quit"],
+          "optional": true
+        },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ReleaseUpdateNotice": {
+      "type": "object",
+      "fields": {
+        "key": { "type": "string", "minBytes": 1, "maxBytes": 768 },
+        "seen": { "type": "boolean" },
+        "blockedBy": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ReleaseUpdateTransfer": {
+      "type": "object",
+      "fields": {
+        "stage": { "type": "string", "values": ["transferring", "verifying"] },
+        "receivedBytes": { "type": "decimal", "optional": true },
+        "totalBytes": { "type": "decimal", "optional": true }
+      }
+    },
+    "ReleaseUpdateView": {
+      "type": "object",
+      "fields": {
+        "phase": {
+          "type": "string",
+          "values": [
+            "idle",
+            "recovery",
+            "checking",
+            "downloading",
+            "available",
+            "ready",
+            "applying",
+            "failed"
+          ]
+        },
+        "checkedAt": { "type": "decimal", "optional": true },
+        "version": { "type": "string", "maxBytes": 128, "optional": true },
+        "deferred": { "type": "boolean", "optional": true },
+        "blockedBy": { "type": "string", "maxBytes": 1024, "optional": true },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true },
+        "recoveryRequired": { "type": "boolean", "optional": true },
+        "rollbackVersion": {
+          "type": "string",
+          "maxBytes": 128,
+          "optional": true
+        },
+        "notes": { "type": "string", "maxBytes": 16384, "optional": true },
+        "notice": { "type": "ReleaseUpdateNotice", "optional": true },
+        "progress": { "type": "ReleaseUpdateTransfer", "optional": true },
+        "automaticUpdatePreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true
+        },
+        "installOnQuitPreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true
+        }
+      }
+    },
+    "ReleaseUpdateReceipt": {
+      "type": "object",
+      "fields": {
+        "status": {
+          "type": "string",
+          "values": ["accepted", "skipped", "blocked", "unknown"]
+        },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ReleaseUpdateQuitState": {
+      "type": "object",
+      "fields": {
+        "status": {
+          "type": "string",
+          "values": ["idle", "pending", "settled"]
+        },
+        "deadlineAt": { "type": "decimal", "optional": true },
+        "receipt": { "type": "ReleaseUpdateReceipt", "optional": true }
+      }
+    },
+    "ReleaseUpdateState": {
+      "type": "object",
+      "fields": {
+        "initializing": {
+          "type": "boolean",
+          "description": "True until the one initialize of this lifetime ended."
+        },
+        "view": { "type": "ReleaseUpdateView" },
+        "heldAutomaticUpdatePreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true,
+          "description": "The held choice of a lifetime that can write it, also when no port reads it: then it is off until a write says otherwise. Null (absent) means not known."
+        },
+        "heldInstallOnQuitPreference": {
+          "type": "ReleaseUpdatePreference",
+          "optional": true,
+          "description": "The held choice of a lifetime that can write it, also when no port reads it: then it is off until a write says otherwise. Null (absent) means not known."
+        },
+        "quit": { "type": "ReleaseUpdateQuitState" },
+        "handoffSafe": { "type": "boolean" },
+        "pending": { "type": "uint32" },
+        "lost": { "type": "boolean" }
+      }
+    },
+    "ReleaseUpdatePackage": {
+      "type": "object",
+      "fields": {
+        "handle": { "type": "string", "minBytes": 1, "maxBytes": 16384 },
+        "version": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "archiveSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "artifactSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "notes": { "type": "string", "maxBytes": 16384, "optional": true }
+      }
+    },
+    "ReleaseUpdateEffect": {
+      "type": "object",
+      "fields": {
+        "effect": {
+          "type": "decimal",
+          "optional": true,
+          "description": "Absent for a notification, which is performed and not answered."
+        },
+        "kind": {
+          "type": "string",
+          "values": [
+            "publish",
+            "cancelPending",
+            "recover",
+            "discover",
+            "download",
+            "prepareLocal",
+            "retain",
+            "skip",
+            "defer",
+            "restart",
+            "applyOnQuit",
+            "restore",
+            "notice",
+            "noticeSeen",
+            "noticeFailureResolved",
+            "readAutomaticUpdatePreference",
+            "writeAutomaticUpdatePreference",
+            "readInstallOnQuitPreference",
+            "writeInstallOnQuitPreference"
+          ]
+        },
+        "view": { "type": "ReleaseUpdateView", "optional": true },
+        "package": { "type": "ReleaseUpdatePackage", "optional": true },
+        "buildId": { "type": "string", "maxBytes": 128, "optional": true },
+        "action": {
+          "type": "string",
+          "values": ["recover", "rollback"],
+          "optional": true
+        },
+        "key": { "type": "string", "maxBytes": 768, "optional": true },
+        "version": { "type": "string", "maxBytes": 128, "optional": true },
+        "reuse": { "type": "boolean", "optional": true },
+        "enabled": { "type": "boolean", "optional": true },
+        "scope": {
+          "type": "string",
+          "values": ["download-and-install"],
+          "optional": true
+        },
+        "confirmedVersion": {
+          "type": "string",
+          "maxBytes": 128,
+          "optional": true
+        },
+        "deadlineAt": { "type": "decimal", "optional": true }
+      }
+    },
+    "ReleaseUpdateNext": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "ReleaseUpdateNextResult": {
+      "type": "object",
+      "fields": {
+        "effect": { "type": "ReleaseUpdateEffect", "optional": true }
+      }
+    },
+    "ReleaseUpdateAnswer": {
+      "type": "object",
+      "fields": {
+        "effect": { "type": "decimal" },
+        "kind": {
+          "type": "string",
+          "values": [
+            "publish",
+            "recover",
+            "discover",
+            "download",
+            "prepareLocal",
+            "retain",
+            "skip",
+            "defer",
+            "restart",
+            "applyOnQuit",
+            "restore",
+            "notice",
+            "noticeSeen",
+            "noticeFailureResolved",
+            "readAutomaticUpdatePreference",
+            "writeAutomaticUpdatePreference",
+            "readInstallOnQuitPreference",
+            "writeInstallOnQuitPreference"
+          ]
+        },
+        "body": {
+          "type": "json",
+          "description": "The answer shape of this kind."
+        }
+      }
+    },
+    "ReleaseUpdateProgress": {
+      "type": "object",
+      "fields": {
+        "effect": { "type": "decimal" },
+        "stage": { "type": "string", "values": ["transferring", "verifying"] },
+        "receivedBytes": { "type": "decimal", "optional": true },
+        "totalBytes": { "type": "decimal", "optional": true }
+      }
+    },
+    "ReleaseUpdatePublishAnswer": {
+      "type": "object",
+      "fields": {
+        "result": { "type": "string", "values": ["done", "lost"] }
+      }
+    },
+    "ReleaseUpdateDoneAnswer": {
+      "type": "object",
+      "fields": {
+        "result": { "type": "string", "values": ["done", "refused", "lost"] },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true },
+        "recovery": {
+          "type": "string",
+          "values": ["required", "not-required", "unstated"],
+          "optional": true
+        }
+      }
+    },
+    "ReleaseUpdateRestored": {
+      "type": "object",
+      "fields": {
+        "package": { "type": "ReleaseUpdatePackage", "optional": true },
+        "rollbackVersion": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "recoveryVersion": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        }
+      }
+    },
+    "ReleaseUpdateRecoverAnswer": {
+      "type": "object",
+      "fields": {
+        "result": {
+          "type": "string",
+          "values": ["restored", "refused", "lost"]
+        },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true },
+        "recovery": {
+          "type": "string",
+          "values": ["required", "not-required", "unstated"],
+          "optional": true
+        },
+        "restored": { "type": "ReleaseUpdateRestored", "optional": true }
+      }
+    },
+    "ReleaseUpdateFound": {
+      "type": "object",
+      "fields": {
+        "available": { "type": "boolean" },
+        "version": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "buildId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "optional": true
+        },
+        "deferred": { "type": "boolean", "optional": true },
+        "notes": { "type": "string", "maxBytes": 16384, "optional": true }
+      }
+    },
+    "ReleaseUpdateDiscoverAnswer": {
+      "type": "object",
+      "fields": {
+        "result": { "type": "string", "values": ["found", "refused", "lost"] },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true },
+        "recovery": {
+          "type": "string",
+          "values": ["required", "not-required", "unstated"],
+          "optional": true
+        },
+        "found": { "type": "ReleaseUpdateFound", "optional": true }
+      }
+    },
+    "ReleaseUpdateStageAnswer": {
+      "type": "object",
+      "fields": {
+        "result": { "type": "string", "values": ["staged", "refused", "lost"] },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true },
+        "recovery": {
+          "type": "string",
+          "values": ["required", "not-required", "unstated"],
+          "optional": true
+        },
+        "package": { "type": "ReleaseUpdatePackage", "optional": true }
+      }
+    },
+    "ReleaseUpdateHandoffAnswer": {
+      "type": "object",
+      "fields": {
+        "result": {
+          "type": "string",
+          "values": ["accepted", "blocked", "unknown", "lost"]
+        },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ReleaseUpdateNoticeAnswer": {
+      "type": "object",
+      "fields": {
+        "result": { "type": "string", "values": ["notice", "lost"] },
+        "notice": { "type": "ReleaseUpdateNotice", "optional": true }
+      }
+    },
+    "ReleaseUpdatePreferenceAnswer": {
+      "type": "object",
+      "fields": {
+        "result": {
+          "type": "string",
+          "values": ["confirmed", "blocked", "unknown", "refused", "lost"]
+        },
+        "enabled": { "type": "boolean", "optional": true },
+        "scope": {
+          "type": "string",
+          "values": ["download-and-install", "install-on-normal-quit"],
+          "optional": true
+        },
+        "code": { "type": "string", "maxBytes": 1024, "optional": true }
       }
     }
   }

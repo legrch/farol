@@ -11,10 +11,23 @@ import (
 )
 
 // Clock is the updater's wall time, cancelable sleep and effective context
-// (client.UpdaterClock and client.ProcessWaitClock).
+// (client.UpdaterClock and client.ProcessWaitClock). It is also the wall time
+// and the timers of the installed updater's controller, whose Timer is the
+// system one.
 type Clock struct{ kitclock.System }
 
-var _ client.UpdaterClock = Clock{}
+var (
+	_ client.UpdaterClock = Clock{}
+	_ client.UpdateClock  = Clock{}
+	_ client.UpdateTimers = Clock{}
+)
+
+// Milliseconds is the wall time as client.UpdateClock reads it. A time that is
+// not after the epoch is a failed read.
+func (c Clock) Milliseconds() (int64, bool) {
+	now := c.Now().UnixMilli()
+	return now, now > 0
+}
 
 func (Clock) Sleep(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
