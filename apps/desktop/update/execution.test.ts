@@ -33,8 +33,13 @@ beforeEach(async () => {
   app = path.join(root, "public/Farol.app");
   parent = path.join(root, "private");
   executable = path.join(app, "Contents/MacOS/runtime");
-  await fs.mkdir(path.dirname(executable), { recursive: true });
-  await fs.mkdir(path.join(app, "Contents/Resources/app"), { recursive: true });
+  // Explicit modes: the capture refuses a group-writable bundle, and a umask of
+  // 002 would otherwise make one.
+  await fs.mkdir(path.dirname(executable), { recursive: true, mode: 0o755 });
+  await fs.mkdir(path.join(app, "Contents/Resources/app"), {
+    recursive: true,
+    mode: 0o755,
+  });
   await fs.mkdir(parent, { mode: 0o700 });
   await fs.writeFile(
     executable,

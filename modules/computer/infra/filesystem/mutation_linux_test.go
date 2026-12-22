@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -82,11 +83,11 @@ func TestNativeMutationRenameFlags(t *testing.T) {
 type missingRenameFS struct{ *fakeMutationFS }
 
 func (missingRenameFS) swap(int, string, int, string) error {
-	return unimplemented(unix.ENOSYS)
+	return descriptor.Unimplemented(unix.ENOSYS)
 }
 
 func (missingRenameFS) moveExclusive(int, string, int, string) error {
-	return unimplemented(unix.ENOSYS)
+	return descriptor.Unimplemented(unix.ENOSYS)
 }
 
 func TestMutationMissingRenameRefusesWithoutEffect(t *testing.T) {
@@ -109,11 +110,5 @@ func TestMutationMissingRenameRefusesWithoutEffect(t *testing.T) {
 				t.Fatal("a missing rename had an effect or left a stage")
 			}
 		})
-	}
-	if err := unimplemented(unix.EIO); !errors.Is(err, unix.EIO) {
-		t.Fatal("another failure was rewritten", err)
-	}
-	if err := unimplemented(nil); err != nil {
-		t.Fatal(err)
 	}
 }

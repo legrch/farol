@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright-core";
 import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
+import { createRequire } from "node:module";
 
 // This entire capture is a pre-React guided-onboarding visual journey. Its
 // #guided-onboarding/#onboarding-* surfaces and Settings Model/Diagnostics
@@ -59,10 +60,7 @@ await fs.writeFile(
 let application;
 try {
   application = await electron.launch({
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [
       path.join(root, "_output/build/app/main.cjs"),
       "--preview-window-mode=secondary-visible",
@@ -1062,10 +1060,7 @@ try {
   await fs.mkdir(failedAppData, { recursive: true, mode: 0o700 });
   await fs.mkdir(failedHome, { recursive: true, mode: 0o700 });
   application = await electron.launch({
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [
       path.join(root, "_output/build/app/main.cjs"),
       "--preview-window-mode=secondary-visible",

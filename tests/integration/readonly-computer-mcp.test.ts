@@ -30,6 +30,7 @@ import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infr
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
 import { rootIdentityOf } from "../fixtures/root-identity";
+import { helperInterpreter } from "../support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
@@ -42,7 +43,10 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-mcp-"));
   root = await fs.realpath(root);
   await fs.chmod(root, 0o700);
-  git = (await executeFile("/usr/bin/xcrun", ["--find", "git"])).stdout.trim();
+  git =
+    process.platform === "darwin"
+      ? (await executeFile("/usr/bin/xcrun", ["--find", "git"])).stdout.trim()
+      : "/usr/bin/git";
   await executeFile(git, ["init", "--quiet", root]);
   await fs.mkdir(path.join(root, "src"), { mode: 0o700 });
   await fs.writeFile(
@@ -70,112 +74,114 @@ afterEach(async () => {
   if (root) await fs.rm(root, { recursive: true, force: true });
 });
 
+// The real native client behind a Critic's delegated authority, over MCP.
+async function delegatedSession() {
+  const approval: ComputerApproval = {
+    ownerId: "owner-preview",
+    computerId: "computer-preview",
+    generation: 7,
+    workspaces: [
+      {
+        workspaceId: "farol",
+        root,
+        access: "read",
+        rootIdentity: rootIdentityOf(root),
+      },
+    ],
+    capabilities: [
+      "workspace.list",
+      "workspace.read",
+      "workspace.search",
+      "verification.run",
+    ],
+    network: "none",
+    commands: "verification",
+    expiresAt: 20_000,
+  };
+  const admission: TaskAdmission = {
+    authorityId: "authority-task-a",
+    ownerId: "owner-preview",
+    sessionId: "session-a",
+    taskId: "task-a",
+    taskEpoch: 3,
+    computerId: "computer-preview",
+    computerGeneration: 7,
+    workspaces: [
+      {
+        workspaceId: "farol",
+        mode: "subtree",
+        root,
+        access: "read",
+      },
+    ],
+    capabilities: approval.capabilities,
+    network: "none",
+    commands: "verification",
+    expiresAt: 10_000,
+  };
+  const grant = deriveTaskGrant(approval, admission, 1_000);
+  if (!grant.ok) throw new Error(grant.error.code);
+  const main = createParticipantAuthority(grant.value, {
+    participantId: "main-a",
+    role: "main",
+    mutationOwnership: "none",
+  });
+  if (!main.ok) throw new Error(main.error.code);
+  const agent = delegateParticipantAuthority(main.value, {
+    participantId: "agent-a",
+    role: "agent",
+    mutationOwnership: "none",
+  });
+  if (!agent.ok) throw new Error(agent.error.code);
+  const critic = delegateParticipantAuthority(agent.value, {
+    participantId: "critic-a",
+    role: "critic",
+    mutationOwnership: "none",
+  });
+  if (!critic.ok) throw new Error(critic.error.code);
+
+  const handler = new ReadonlyComputerContractHandler(
+    new RunReadonlyComputerAction(
+      new InMemoryAuthorityRepository([main.value, agent.value, critic.value]),
+      new InMemoryComputerApprovalRepository([approval]),
+      new NativeReadonlyWorkspace({
+        helperPath: sourceHelper,
+        helper: SAFE_OPEN_HELPER,
+        attestInterpreter: async () => helperInterpreter,
+        attestGit: async () => git,
+      }),
+      { now: () => 1_000 },
+    ),
+  );
+  const executionSignals: (AbortSignal | undefined)[] = [];
+  const contract: ReadonlyComputerContract = {
+    execute(request, context) {
+      executionSignals.push(context?.signal);
+      return handler.execute(request, context);
+    },
+  };
+  const server = createReadonlyComputerMcpServer(contract, {
+    ownerId: "owner-preview",
+    sessionId: "session-a",
+    taskId: "task-a",
+    taskEpoch: 3,
+    participantId: "critic-a",
+    turnId: "turn-a",
+    generation: 2,
+  });
+  const client = new Client({ name: "farol-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientTransport),
+    server.connect(serverTransport),
+  ]);
+  return { client, server, executionSignals };
+}
+
 describe("read-only Computer MCP adapter", () => {
   it("lists only bounded read-only tools and carries delegated authority through real MCP calls", async () => {
-    const approval: ComputerApproval = {
-      ownerId: "owner-preview",
-      computerId: "computer-preview",
-      generation: 7,
-      workspaces: [
-        {
-          workspaceId: "farol",
-          root,
-          access: "read",
-          rootIdentity: rootIdentityOf(root),
-        },
-      ],
-      capabilities: [
-        "workspace.list",
-        "workspace.read",
-        "workspace.search",
-        "verification.run",
-      ],
-      network: "none",
-      commands: "verification",
-      expiresAt: 20_000,
-    };
-    const admission: TaskAdmission = {
-      authorityId: "authority-task-a",
-      ownerId: "owner-preview",
-      sessionId: "session-a",
-      taskId: "task-a",
-      taskEpoch: 3,
-      computerId: "computer-preview",
-      computerGeneration: 7,
-      workspaces: [
-        {
-          workspaceId: "farol",
-          mode: "subtree",
-          root,
-          access: "read",
-        },
-      ],
-      capabilities: approval.capabilities,
-      network: "none",
-      commands: "verification",
-      expiresAt: 10_000,
-    };
-    const grant = deriveTaskGrant(approval, admission, 1_000);
-    if (!grant.ok) throw new Error(grant.error.code);
-    const main = createParticipantAuthority(grant.value, {
-      participantId: "main-a",
-      role: "main",
-      mutationOwnership: "none",
-    });
-    if (!main.ok) throw new Error(main.error.code);
-    const agent = delegateParticipantAuthority(main.value, {
-      participantId: "agent-a",
-      role: "agent",
-      mutationOwnership: "none",
-    });
-    if (!agent.ok) throw new Error(agent.error.code);
-    const critic = delegateParticipantAuthority(agent.value, {
-      participantId: "critic-a",
-      role: "critic",
-      mutationOwnership: "none",
-    });
-    if (!critic.ok) throw new Error(critic.error.code);
-
-    const handler = new ReadonlyComputerContractHandler(
-      new RunReadonlyComputerAction(
-        new InMemoryAuthorityRepository([
-          main.value,
-          agent.value,
-          critic.value,
-        ]),
-        new InMemoryComputerApprovalRepository([approval]),
-        new NativeReadonlyWorkspace({
-          helperPath: sourceHelper,
-          helper: SAFE_OPEN_HELPER,
-          attestInterpreter: async () => "/usr/bin/python3",
-          attestGit: async () => git,
-        }),
-        { now: () => 1_000 },
-      ),
-    );
-    const executionSignals: (AbortSignal | undefined)[] = [];
-    const contract: ReadonlyComputerContract = {
-      execute(request, context) {
-        executionSignals.push(context?.signal);
-        return handler.execute(request, context);
-      },
-    };
-    const server = createReadonlyComputerMcpServer(contract, {
-      ownerId: "owner-preview",
-      sessionId: "session-a",
-      taskId: "task-a",
-      taskEpoch: 3,
-      participantId: "critic-a",
-      turnId: "turn-a",
-      generation: 2,
-    });
-    const client = new Client({ name: "farol-test", version: "1.0.0" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
-    await Promise.all([
-      client.connect(clientTransport),
-      server.connect(serverTransport),
-    ]);
+    const { client, server, executionSignals } = await delegatedSession();
     try {
       const listed = await client.listTools();
       expect(listed.tools.map((tool) => tool.name)).toEqual([
@@ -255,49 +261,6 @@ describe("read-only Computer MCP adapter", () => {
         workspaceId: "farol",
         operation: { kind: "workspace.list", relativePath: "." },
         output: { kind: "workspace.entries", entries: ["src/"] },
-      });
-
-      const status = await client.callTool({
-        name: "computer_workspace_git_status",
-        arguments: { workspaceId: "farol" },
-      });
-      expect(status.isError).not.toBe(true);
-      expect(status.structuredContent).toMatchObject({
-        participantId: "critic-a",
-        workspaceId: "farol",
-        operation: {
-          kind: "verification.run",
-          command: "git.status",
-          relativePath: ".",
-        },
-        output: {
-          kind: "workspace.command",
-          command: "git.status",
-          exitCode: 0,
-          network: "none",
-        },
-      });
-
-      const exactHead = await client.callTool({
-        name: "computer_workspace_git_head",
-        arguments: { workspaceId: "farol" },
-      });
-      expect(exactHead.isError).not.toBe(true);
-      expect(exactHead.structuredContent).toMatchObject({
-        participantId: "critic-a",
-        workspaceId: "farol",
-        operation: {
-          kind: "verification.run",
-          command: "git.head",
-          relativePath: ".",
-        },
-        output: {
-          kind: "workspace.command",
-          command: "git.head",
-          stdout: head,
-          exitCode: 0,
-          network: "none",
-        },
       });
 
       const injected = await client.callTool({
@@ -410,6 +373,62 @@ describe("read-only Computer MCP adapter", () => {
         },
       });
       expect(oversized.isError).toBe(true);
+      expect(executionSignals.length).toBeGreaterThan(0);
+      expect(
+        executionSignals.every((signal) => signal instanceof AbortSignal),
+      ).toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  // macOS only: each call runs the signed Apple Git under `sandbox-exec`.
+  it("runs Git status and head for the delegated participant under the macOS sandbox", async () => {
+    const { client, server, executionSignals } = await delegatedSession();
+    try {
+      const status = await client.callTool({
+        name: "computer_workspace_git_status",
+        arguments: { workspaceId: "farol" },
+      });
+      expect(status.isError).not.toBe(true);
+      expect(status.structuredContent).toMatchObject({
+        participantId: "critic-a",
+        workspaceId: "farol",
+        operation: {
+          kind: "verification.run",
+          command: "git.status",
+          relativePath: ".",
+        },
+        output: {
+          kind: "workspace.command",
+          command: "git.status",
+          exitCode: 0,
+          network: "none",
+        },
+      });
+
+      const exactHead = await client.callTool({
+        name: "computer_workspace_git_head",
+        arguments: { workspaceId: "farol" },
+      });
+      expect(exactHead.isError).not.toBe(true);
+      expect(exactHead.structuredContent).toMatchObject({
+        participantId: "critic-a",
+        workspaceId: "farol",
+        operation: {
+          kind: "verification.run",
+          command: "git.head",
+          relativePath: ".",
+        },
+        output: {
+          kind: "workspace.command",
+          command: "git.head",
+          stdout: head,
+          exitCode: 0,
+          network: "none",
+        },
+      });
       expect(executionSignals.length).toBeGreaterThan(0);
       expect(
         executionSignals.every((signal) => signal instanceof AbortSignal),

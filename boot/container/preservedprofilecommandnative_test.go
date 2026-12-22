@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -47,7 +47,7 @@ type preservedCommandTerminal struct {
 // preservedDescriptor is the stable identity of one open descriptor.
 type preservedDescriptor struct {
 	dev, ino uint64
-	mode     uint16
+	mode     uint32
 }
 
 // preservedDescriptorNumber is f's descriptor number, read without switching
@@ -98,7 +98,7 @@ func preservedDescriptors() (map[int]preservedDescriptor, error) {
 		if fd == own || st.Dev == listing.Dev && st.Ino == listing.Ino {
 			continue
 		}
-		snapshot[fd] = preservedDescriptor{dev: uint64(st.Dev), ino: st.Ino, mode: st.Mode}
+		snapshot[fd] = preservedDescriptor{dev: uint64(st.Dev), ino: st.Ino, mode: uint32(st.Mode)}
 	}
 	return snapshot, dir.Close()
 }

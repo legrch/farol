@@ -23,6 +23,7 @@ import {
   openSetup,
   setupStep,
 } from "./current-react-setup.mjs";
+import { createRequire } from "node:module";
 
 const packaged = process.argv.includes("--packaged");
 const devOnly = process.argv.includes("--dev-only");
@@ -40,10 +41,7 @@ const executable = packaged
       appRoot,
       "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
     )
-  : path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    );
+  : createRequire(import.meta.url)("electron");
 const entry = packaged
   ? path.join(appRoot, "Contents/Resources/app/main.cjs")
   : path.join(root, "_output/build/app/main.cjs");

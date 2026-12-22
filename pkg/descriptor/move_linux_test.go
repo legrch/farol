@@ -1,0 +1,72 @@
+package descriptor
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"golang.org/x/sys/unix"
+)
+
+// The Linux rename through real descriptors: no replacement, a true exchange,
+// and nothing but a single name against a pinned directory.
+func TestRenameTakesOneNameAgainstAPinnedDirectory(t *testing.T) {
+	base := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(base, "deeper"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b", "deeper/c"} {
+		if err := os.WriteFile(filepath.Join(base, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fd, err := unix.Open(base, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(fd)
+	requireText := func(name, want string) {
+		t.Helper()
+		if got, err := os.ReadFile(filepath.Join(base, name)); err != nil || string(got) != want {
+			t.Fatalf("%s holds %q, want %q (%v)", name, got, want, err)
+		}
+	}
+	for _, longer := range []string{"deeper/c", "deeper/new", "..", ".", ""} {
+		if err := Rename(fd, "a", fd, longer, unix.RENAME_NOREPLACE); !errors.Is(err, unix.EINVAL) {
+			t.Fatalf("renamed to %q: %v", longer, err)
+		}
+		if err := Rename(fd, longer, fd, "new", unix.RENAME_NOREPLACE); !errors.Is(err, unix.EINVAL) {
+			t.Fatalf("renamed from %q: %v", longer, err)
+		}
+	}
+	if err := Rename(fd, "a", fd, "b", unix.RENAME_NOREPLACE); !errors.Is(err, unix.EEXIST) {
+		t.Fatal("an exclusive rename replaced a name", err)
+	}
+	requireText("a", "a")
+	requireText("b", "b")
+	requireText("deeper/c", "deeper/c")
+	if err := Rename(fd, "a", fd, "b", unix.RENAME_EXCHANGE); err != nil {
+		t.Fatal(err)
+	}
+	requireText("a", "b")
+	requireText("b", "a")
+	if err := Rename(fd, "a", fd, "moved", unix.RENAME_NOREPLACE); err != nil {
+		t.Fatal(err)
+	}
+	requireText("moved", "b")
+}
+
+// The answer of a kernel without renameat2 is injected: no such kernel is
+// available to a test.
+func TestUnimplementedRenameIsUnsupported(t *testing.T) {
+	if err := Unimplemented(unix.ENOSYS); err != unix.ENOTSUP {
+		t.Fatal(err)
+	}
+	if err := Unimplemented(unix.EIO); !errors.Is(err, unix.EIO) {
+		t.Fatal("another failure was rewritten", err)
+	}
+	if err := Unimplemented(nil); err != nil {
+		t.Fatal(err)
+	}
+}

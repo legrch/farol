@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 import type {
   WorkspaceMutationOperation,
   WorkspaceMutationRequest,
@@ -12,6 +19,8 @@ import {
   SAFE_OPEN_HELPER,
 } from "../../src/modules/computer/infra/native/readonly";
 import { approvedRootOf } from "../fixtures/root-identity";
+import { foreignRoot } from "../support/foreign";
+import { helperInterpreter } from "../support/interpreter";
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");
 const sourceHelper = path.join(nextRoot, "resources/native/safe_open.py");
@@ -59,7 +68,7 @@ function workspace(): NativeReadonlyWorkspace {
   return new NativeReadonlyWorkspace({
     helperPath: sourceHelper,
     helper: SAFE_OPEN_HELPER,
-    attestInterpreter: async () => "/usr/bin/python3",
+    attestInterpreter: async () => helperInterpreter,
   });
 }
 
@@ -134,7 +143,7 @@ describe("native mutable Computer workspace", () => {
       const native = new NativeReadonlyWorkspace({
         helperPath: sourceHelper,
         helper: SAFE_OPEN_HELPER,
-        attestInterpreter: async () => "/usr/bin/python3",
+        attestInterpreter: async () => helperInterpreter,
         homeDirectory: root,
       });
       for (const selected of [root, store]) {
@@ -268,9 +277,10 @@ describe("native mutable Computer workspace", () => {
   );
 
   it("still refuses to write or edit in a root owned by another user", async () => {
-    // A system folder is owned by root, not by the user running the helper;
-    // both operations are refused before anything is opened beneath it.
-    const foreign = "/Library";
+    // Both operations are refused before anything is opened beneath a root
+    // the user running the helper does not own.
+    const { root: foreign, dispose } = await foreignRoot();
+    onTestFinished(dispose);
     const before = await fs.readdir(foreign);
     const descriptor = {
       workspaceId: "foreign",
@@ -894,7 +904,7 @@ describe("C05-05 cancellation of helper work", () => {
     const interpreter = path.join(root, ".counting-python");
     await fs.writeFile(
       interpreter,
-      `#!/bin/sh\nprintf x >> ${JSON.stringify(counter)}\nexec /usr/bin/python3 "$@"\n`,
+      `#!/bin/sh\nprintf x >> ${JSON.stringify(counter)}\nexec ${JSON.stringify(helperInterpreter)} "$@"\n`,
       { mode: 0o700 },
     );
     return {

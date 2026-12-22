@@ -262,10 +262,7 @@ app.setPath('userData',path.join(__dirname,'profile'));app.commandLine.appendSwi
 app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,show:false,frame:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,backgroundThrottling:false}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e)=>e.preventDefault());await w.loadFile(path.join(__dirname,'shell.html'));});app.on('window-all-closed',()=>app.quit());`,
   );
   app = await _electron.launch({
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(temp, "main.cjs")],
     timeout: 30000,
   });

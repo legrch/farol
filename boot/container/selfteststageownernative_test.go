@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package container
 
@@ -27,6 +27,9 @@ import (
 func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	parent, err := filepath.Abs(filepath.Join("..", "..", "_output", "tmp"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.MkdirTemp(parent, "stage-owner-native-")
@@ -235,6 +238,9 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	parent, err := filepath.Abs(filepath.Join("..", "..", "_output", "tmp"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.MkdirTemp(parent, "stage-runtime-native-")

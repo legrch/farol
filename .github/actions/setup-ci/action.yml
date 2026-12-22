@@ -4,6 +4,9 @@ inputs:
   native:
     description: Install the Darwin Electron runtime and select Apple developer tools
     default: "false"
+  electron:
+    description: Install the pinned Linux x64 Electron runtime
+    default: "false"
 runs:
   using: composite
   steps:
@@ -60,6 +63,22 @@ runs:
           node node_modules/electron/install.js
         fi
         git diff --exit-code -- package-lock.json
+    # The Linux build of the Electron version in package-lock, checked against
+    # the digest its publisher lists for that version.
+    - name: Install the pinned Linux Electron runtime
+      if: inputs.electron == 'true'
+      shell: bash
+      run: |
+        test "$(uname -s)-$(uname -m)" = Linux-x86_64
+        version=44.4.2
+        sha256=ad71063e77da29a647f872b090478f9fa9ccffd67de7b2ae6315409cf1f13436
+        archive=electron-v$version-linux-x64.zip
+        test "$(node -p 'require("./node_modules/electron/package.json").version')" = "$version"
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/electron/electron/releases/download/v$version/$archive"
+        echo "$sha256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+        unzip -q "$RUNNER_TEMP/$archive" -d node_modules/electron/dist
+        rm "$RUNNER_TEMP/$archive"
+        printf electron > node_modules/electron/path.txt
     - name: Prepare the pinned Tunnel Client build input
       shell: bash
       run: node tooling/prepare-tunnel-client.mjs --download

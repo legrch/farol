@@ -16,6 +16,7 @@ import {
   observeElectronRuntime,
   assertRuntimeObservation,
 } from "../../tooling/runtime-contract.mjs";
+import { createRequire } from "node:module";
 
 assert.deepEqual(process.argv.slice(2), ["--run-native"]);
 assert.equal(process.platform, "darwin");
@@ -78,10 +79,7 @@ try {
     report.launches.push(launch);
     await save();
     const application = await electron.launch({
-      executablePath: path.join(
-        root,
-        "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-      ),
+      executablePath: createRequire(import.meta.url)("electron"),
       args: [
         path.join(buildRoot, "main.cjs"),
         "--preview-window-mode=hidden",

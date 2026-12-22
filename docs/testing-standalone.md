@@ -19,7 +19,8 @@ needs measured package, normal Dev and genuine external-client evidence.
 `tests/integration/go-connector-launch.test.ts` covers the production protected
 launch loader using real disposable files, path substitution and one bounded
 `mkfifo` child. It requires the same native lane and does not establish normal
-application startup. Authoring or compiling this suite is not native execution
+application startup. Cloud also runs it on Linux with `/tmp` standing in for the
+loader's `/private/tmp`, which is no evidence about the macOS path. Authoring or compiling this suite is not native execution
 evidence.
 
 `go-computer-mcp.e2e.mjs` consumes an independently pinned schema-4 candidate:

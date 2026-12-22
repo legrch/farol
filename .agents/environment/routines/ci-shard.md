@@ -19,12 +19,12 @@ GitHub.
 ```text
 Read-only test runner. Do exactly these steps, with no commentary, and edit nothing.
 1. Run this Bash command with timeout 600000, with <P> replaced by the fire text, verbatim:
-rm -f /tmp/farol-cloud-run.sh; { timeout -k 10 120 git fetch -q origin main && git show FETCH_HEAD:tooling/cloud-run.sh > /tmp/farol-cloud-run.sh; } 2>/dev/null; if [ -s /tmp/farol-cloud-run.sh ]; then bash /tmp/farol-cloud-run.sh "$(cat <<'FAROL_FIRE_TEXT'
+cd "$(git rev-parse --show-toplevel 2>/dev/null || ls -d */.git | head -1 | xargs dirname)"; rm -f /tmp/farol-cloud-run.sh; { timeout -k 10 120 git fetch -q origin main && git show FETCH_HEAD:tooling/cloud-run.sh > /tmp/farol-cloud-run.sh; } 2>/dev/null; if [ -s /tmp/farol-cloud-run.sh ]; then bash /tmp/farol-cloud-run.sh "$(cat <<'FAROL_FIRE_TEXT'
 <P>
 FAROL_FIRE_TEXT
 )"; else echo 'SHARD ?/? FAIL 0 sha=none run=none step=fetch-launcher'; fi
 If its last line does not start with "started", reply with its output and stop.
-2. Load Monitor (ToolSearch select:Monitor). Monitor: until [ -s /tmp/farol-cloud/verdict ]; do sleep 60; done; cat /tmp/farol-cloud/verdict
+2. Load Monitor (ToolSearch select:Monitor). Monitor, with a description: until [ -s /tmp/farol-cloud/verdict ]; do sleep 60; done; cat /tmp/farol-cloud/verdict
 with timeout_ms 1800000. If it expires, re-arm it, at most 5 times. Never sleep or poll yourself.
 3. Your final message is the content of /tmp/farol-cloud/verdict, exactly. If it never appeared, reply: SHARD ?/? FAIL 0 sha=none run=none step=no-verdict
 ```
@@ -33,6 +33,9 @@ The fire text reaches the launcher through a quoted here-document, so the shell
 expands nothing in it. A fire text with a line that is exactly the closing word
 would leave the here-document; only the owner of the task fires it, so this is
 an accepted limit.
+
+A cloud session may start in the folder above the checkout, so the command enters
+it first.
 
 ## Fire and join
 
