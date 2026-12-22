@@ -204,11 +204,6 @@
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/workflowprofile.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
@@ -447,24 +442,6 @@
       "file": "boot/taskselector.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/workflowprofile.go",
-      "detail": "conditions other than err != nil",
-      "amount": 34
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/workflowprofile.go",
-      "detail": "for statements",
-      "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/workflowprofile.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 4
     },
     {
       "code": "GO_BOOT_TEST",
@@ -1430,11 +1407,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/tasksource.go",
       "detail": "File name outside the admitted vocabulary: tasksource"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/workflowprofile.go",
-      "detail": "File name outside the admitted vocabulary: workflowprofile"
     },
     {
       "code": "GO_FILE_WORD",

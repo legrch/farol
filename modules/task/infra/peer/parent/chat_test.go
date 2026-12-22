@@ -70,3 +70,28 @@ func TestChatsProjectsTheRetainedTurnAndDefersItsOwner(t *testing.T) {
 		t.Fatal("parent selected over another turn", handle)
 	}
 }
+
+func TestEntriesKeepTheConversationObjectAndEveryBindingField(t *testing.T) {
+	binding := conversationct.Binding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	live, missing := &conversationct.Handle{}, errors.New("unknown handle")
+	entries := Entries(func(handle string) (Entry, error) {
+		switch handle {
+		case "live":
+			return Entry{ID: handle, Binding: binding, Conversation: live}, nil
+		case "idle":
+			return Entry{ID: handle, Binding: binding}, nil
+		}
+		return Entry{}, missing
+	})
+	want := port.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	got, err := entries("live")
+	if err != nil || got.ID != "live" || got.Binding != want || got.Conversation != any(live) {
+		t.Fatal(got, err)
+	}
+	if got, err = entries("idle"); err != nil || got.Conversation != nil {
+		t.Fatal("absent conversation read as present", got, err)
+	}
+	if got, err = entries("other"); err != missing || got != (port.WorkflowChat{}) {
+		t.Fatal(got, err)
+	}
+}

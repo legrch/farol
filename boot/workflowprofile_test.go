@@ -22,14 +22,81 @@ import (
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/app/services/profile"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"golang.org/x/sys/unix"
 )
+
+// WorkflowProfile drives the captured workflow with plain arguments, so the
+// composed tests read as one plan and one report per round.
+type WorkflowProfile struct{ *profile.Workflow }
+
+func (p *TaskProfile) captureWorkflow(ctx context.Context, in profile.CaptureCommand) (*WorkflowProfile, error) {
+	w, err := p.NewWorkflow(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &WorkflowProfile{w}, nil
+}
+
+func (w *WorkflowProfile) Activate(ctx context.Context, plan wf.Plan, budget wf.Budget) (port.WorkflowReport, error) {
+	out, err := w.Workflow.Activate(ctx, profile.ActivateCommand{Plan: plan, Budget: budget})
+	if out == nil {
+		return port.WorkflowReport{}, err
+	}
+	return out.Report, err
+}
+func (w *WorkflowProfile) Reconnect(ctx context.Context, id string, budget wf.Budget) (port.WorkflowReport, error) {
+	out, err := w.Workflow.Reconnect(ctx, profile.ReconnectCommand{WorkflowID: id, Budget: budget})
+	if out == nil {
+		return port.WorkflowReport{}, err
+	}
+	return out.Report, err
+}
+func (w *WorkflowProfile) Cancel(ctx context.Context, id string) (port.WorkflowReport, error) {
+	out, err := w.Workflow.Cancel(ctx, profile.CancelCommand{WorkflowID: id})
+	if out == nil {
+		return port.WorkflowReport{}, err
+	}
+	return out.Report, err
+}
+func (w *WorkflowProfile) Deliver(ctx context.Context, id string) (port.WorkflowReport, error) {
+	out, err := w.Workflow.Deliver(ctx, profile.DeliverCommand{WorkflowID: id})
+	if out == nil {
+		return port.WorkflowReport{}, err
+	}
+	return out.Report, err
+}
+
+type workflowProfileParent struct{ workflow *WorkflowProfile }
+
+func (a workflowProfileParent) Recheck(ctx context.Context, requested wf.Parent) error {
+	return a.workflow.Workflow.Recheck(ctx, requested)
+}
+
+type workflowProfileRoutes struct{ workflow *WorkflowProfile }
+
+func (r workflowProfileRoutes) Selected(ctx context.Context, id string) (*controlct.Contract, error) {
+	out, err := r.workflow.Workflow.Selected(ctx, id)
+	control, _ := out.(*controlct.Contract)
+	return control, err
+}
+func (r workflowProfileRoutes) Original(ctx context.Context, id, operation string) (*controlct.Contract, error) {
+	out, err := r.workflow.Workflow.Original(ctx, id, operation)
+	control, _ := out.(*controlct.Contract)
+	return control, err
+}
+func (r workflowProfileRoutes) Resolve(ctx context.Context, in port.WorkflowSelection) (*controlct.ResolveResponse, error) {
+	out, err := r.workflow.Workflow.Resolve(ctx, in)
+	answer, _ := out.(*controlct.ResolveResponse)
+	return answer, err
+}
 
 type workflowProfileComposer struct {
 	selection port.WorkflowSelection
@@ -96,15 +163,15 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	b := f.input.Selection.Binding
 	composer := &workflowProfileComposer{selection: port.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 	x := &workflowProfileFixture{taskProfileTestFixture: f, store: store, root: root, composer: composer, delivery: delivery, selected: selected}
-	x.workflow, err = f.profile.NewWorkflow(context.Background(), x.inputForWorkflow())
+	x.workflow, err = f.profile.captureWorkflow(context.Background(), x.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return x
 }
-func (f *workflowProfileFixture) inputForWorkflow() WorkflowProfileInput {
+func (f *workflowProfileFixture) inputForWorkflow() profile.CaptureCommand {
 	b := f.selected.Scope()
-	return WorkflowProfileInput{Scope: []port.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent, Capacity: 1, Composer: f.composer}
+	return profile.CaptureCommand{Scope: []port.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1, Composer: f.composer}
 }
 func workflowProfilePlan() wf.Plan {
 	return wf.Plan{ID: "workflow", Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Steps: []wf.Step{{ID: "step", TaskID: "task", OperationID: "workflow-create", CancelOperationID: "workflow-cancel", DeliveryOperationID: "workflow-deliver", Required: []wf.Capability{wf.CapabilityCreate}, Output: wf.Output{Kind: wf.OutputText, MaxBytes: 4096}}}}
@@ -125,7 +192,7 @@ func TestWorkflowProfileOriginalOwnerJournalAndIndependentDelivery(t *testing.T)
 	if err != nil || selected != original {
 		t.Fatal("selected facade replaced", selected, err)
 	}
-	if f.workflow.store != f.profile.journal.Journal || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 || f.task.pipe.launches.Load() != 0 {
+	if held, _ := workflowrt.Held(f.profile.journal); f.profile.journal.Journal != f.store || f.workflow.Joined() != held || f.profile.retained().Tasks != 1 || len(f.profile.ownedClients()) != 1 || f.task.pipe.launches.Load() != 0 {
 		t.Fatal("constructed a new runtime owner or launched on selection")
 	}
 	if _, err = f.store.ReadWorkflow(ctx, "workflow"); !errors.Is(err, task.ErrNotFound) {
@@ -185,7 +252,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 					t.Fatal(err)
 				}
 			}
-			if _, err := f.profile.NewWorkflow(context.Background(), input); err == nil {
+			if _, err := f.profile.captureWorkflow(context.Background(), input); err == nil {
 				t.Fatal("substituted association accepted")
 			}
 			if f.task.pipe.launches.Load() != 0 || f.profile.retained().Tasks != 1 || f.profile.retained().Routes != 1 || f.delivery.calls.Load() != 0 {
@@ -231,7 +298,7 @@ func TestWorkflowProfileParentWithdrawalAndLostAckNeverReplay(t *testing.T) {
 				if err := f.parent.Conversation.Cancel(ctx); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := f.profile.NewWorkflow(ctx, f.inputForWorkflow()); err == nil {
+				if _, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow()); err == nil {
 					t.Fatal("closed original parent selected")
 				}
 				return
@@ -320,7 +387,7 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	}
 	f.selected = f.selectTurn(t, 2)
 	input := f.inputForWorkflow()
-	current, err := f.profile.NewWorkflow(ctx, input)
+	current, err := f.profile.captureWorkflow(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +434,7 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 		t.Fatal(err)
 	}
 	in := f.inputForWorkflow()
-	w, err := p.NewWorkflow(ctx, in)
+	w, err := p.captureWorkflow(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,10 +442,14 @@ func TestWorkflowProfileRestartReadsOriginalUnknownWithoutRestoringAdmission(t *
 	if err != nil || report.Steps[0].State != wf.Unknown || len(report.Started) != 0 {
 		t.Fatal(report, err)
 	}
-	if w.turns["task"].control != ingress.Control() {
-		t.Fatal("reopen retained a different facade")
+	if control, err := (workflowProfileRoutes{w}).Selected(ctx, "task"); err != nil || control != ingress.Control() {
+		t.Fatal("reopen retained a different facade", err)
 	}
-	if err = taskrepo.ProfileRoute(w.turns["task"].selected.Route).WithCurrent(ctx, func(current *port.CurrentBinding) error {
+	var route port.SelectedJournal
+	for _, turn := range p.retained("task").Selected["task"].Turns {
+		route = turn.Route
+	}
+	if err = taskrepo.ProfileRoute(route).WithCurrent(ctx, func(current *port.CurrentBinding) error {
 		if current != nil {
 			t.Fatal("storage read restored admission")
 		}
@@ -711,7 +782,7 @@ func workflowProfilePairSetup(t *testing.T, log *workflowProfileParents, change 
 	}
 	b := f.input.Selection.Binding
 	x := &workflowProfilePair{taskProfileTestFixture: f, composer: &workflowProfileComposer{selection: port.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}}
-	x.workflow, err = f.profile.NewWorkflow(context.Background(), WorkflowProfileInput{Scope: []port.CurrentBinding{second.Scope, f.input.Scope}, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent, Capacity: 1, Composer: x.composer})
+	x.workflow, err = f.profile.captureWorkflow(context.Background(), profile.CaptureCommand{Scope: []port.CurrentBinding{second.Scope, f.input.Scope}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1, Composer: x.composer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +860,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 	next.PreviousHandle = &f.parent.ID
 	f.input.ChatHandle = f.chat.start(t, "next-parent", next).ID
 	f.selected = f.selectTurn(t, 2)
-	current, err := f.profile.NewWorkflow(ctx, f.inputForWorkflow())
+	current, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -801,7 +872,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 // Nothing in production composes a workflow yet; wiring one is a separate
 // decision with its own qualification.
 func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
-	calls := 0
+	var constructed, captured []string
 	for _, root := range []string{".", "../modules", "../cmd", "../transport", "../pkg"} {
 		if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -814,8 +885,9 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 			ast.Inspect(file, func(node ast.Node) bool {
 				if call, ok := node.(*ast.CallExpr); ok {
 					if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "NewWorkflow" {
-						calls++
-						t.Log(path)
+						constructed = append(constructed, path)
+					} else if ok && selector.Sel.Name == "CaptureWorkflow" {
+						captured = append(captured, path)
 					}
 				}
 				return true
@@ -825,7 +897,8 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if calls != 0 {
-		t.Fatal("a production caller composes a workflow", calls)
+	// Its one constructor is the only production mention, and nothing calls that.
+	if constructed != nil || !slices.Equal(captured, []string{"taskprofile.go"}) {
+		t.Fatal("a production caller composes a workflow", constructed, captured)
 	}
 }

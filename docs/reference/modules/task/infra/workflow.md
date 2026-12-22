@@ -8,6 +8,16 @@ journal, lifecycle owners and published control facades used by ordinary tasks.
 It owns no provider, Task owner, scheduler, timer, second journal, account,
 credential store or admission-epoch producer.
 
+`app/services/profile.CaptureWorkflow` owns the rules of one workflow over
+already selected turns: the captured associations, the readiness check around
+every step, the recheck of each distinct initiating parent and the control that
+serves each call. It reads the Chat turn and the journal's store through
+`port.WorkflowChats` and `port.WorkflowStores`, and runs rounds through a
+`port.WorkflowRunner`. Here `Held` issues the store handle (equal only for the
+same filesystem object), `Controls` reads the retained control facades and
+`Runners` builds the runtime of one capture. No production code composes a
+workflow yet.
+
 `NewTasks` accepts trusted `Routes` composition. `Original` selects the original
 operation's retained read route; `Selected` selects the already approved current
 mutation/observation route on that same Task owner. `Resolve` reads the existing

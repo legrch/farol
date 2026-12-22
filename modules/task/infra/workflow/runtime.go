@@ -38,6 +38,28 @@ func New(store *taskrepo.Filesystem, tasks *Tasks, composer port.WorkflowCompose
 	return &Runtime{store, tasks, composer, engines, parent, capacity}, nil
 }
 
+// Runners builds the runtime of one captured workflow. Only the Store this
+// package issued can carry it.
+func Runners(engines port.WorkflowEngines) port.WorkflowRunners {
+	return func(store port.WorkflowStore, routes port.WorkflowRoutes, composer port.WorkflowComposer, parents port.WorkflowParents, capacity int) (port.WorkflowRunner, error) {
+		held, ok := store.(Store)
+		if !ok {
+			return nil, port.ErrWorkflowUnavailable
+		}
+		tasks, err := NewTasks(routed{routes})
+		if err != nil {
+			return nil, err
+		}
+		runtime, err := New(held.files, tasks, composer, engines, parents, capacity)
+		if err != nil {
+			return nil, err
+		}
+		return runtime, nil
+	}
+}
+
+var _ port.WorkflowRunner = (*Runtime)(nil)
+
 func (r *Runtime) service(p taskrepo.WorkflowPlan) (port.WorkflowEngine, error) {
 	return r.engines(reservedTasks{Tasks: r.tasks, store: r.store}, r.composer, admission{store: r.store, parent: r.parent, plan: p})
 }
