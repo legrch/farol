@@ -3,6 +3,7 @@ package result
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -126,5 +127,34 @@ func TestResultCodecMaximumMetadataBoundAndInvalidRequests(t *testing.T) {
 	bad, _ := json.Marshal(object)
 	if _, err := decodeResult(bad); err == nil {
 		t.Fatal("missing schema field accepted")
+	}
+}
+
+// The stored result record: payload as base64, digests as number lists.
+func TestResultRecordGoldenBytes(t *testing.T) {
+	const want = `{"Version":1,"Root":{"Device":1,"Inode":2,"OwnerUID":3},"StorageRoot":{"Device":1,"Inode":4,"OwnerUID":3},"Request":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":11,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":9007199254740993},"Result":{"ID":"result","Outcome":"completed","Code":"COMPLETED"},"Payload":"YTxiPiZj4oCo0LYA","Conversation":{"ProviderConversationID":"conversation","ProviderUserTurnID":"user","ProviderReplyID":"reply","Requested":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Observed":{"Model":{"Value":"model","Literal":"Model","Source":"public-control"},"Effort":{"Value":"","Literal":"","Source":"unknown"},"Mode":{"Value":"","Literal":"","Source":"unknown"},"Connector":{"Value":"","Literal":"","Source":"unknown"},"ObservedAtMillis":1},"Evidence":{"Requested":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""},"ResolutionSource":"unknown","Admitted":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"AdmissionSource":"chat-policy","Observed":{"Model":{"Value":"model","Literal":"Model","Source":"public-control"},"Effort":{"Value":"","Literal":"","Source":"unknown"},"Mode":{"Value":"","Literal":"","Source":"unknown"},"Connector":{"Value":"","Literal":"","Source":"unknown"},"ObservedAtMillis":1},"PinnedSource":"configured-pinned-scope","ObservationSource":"field-facts","EvidenceID":"evidence"},"Complete":true}}}`
+	value := codecResultFixture()
+	value.Request.Payload = []byte("a<b>&c\u2028ж\x00")
+	got, err := encodeResult(value)
+	if err != nil || string(got) != want {
+		t.Errorf("changed bytes: Result %s %v", got, err)
+	}
+	read, err := decodeResult([]byte(want))
+	if err != nil || !reflect.DeepEqual(read, value) {
+		t.Fatal("record written today no longer reads", err)
+	}
+}
+
+// The index name is the SHA-256 of
+// ["chat-results-v1","profile\u003c\u0026\u003e","backend\u2028ж","op\"\\"],
+// an identity the validator admits and JSON escapes.
+func TestResultKeyGoldenDigest(t *testing.T) {
+	q := requestFixture()
+	q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID = "profile<&>", "backend\u2028ж", `op"\`
+	if !validBinding(q.Binding) {
+		t.Fatal("fixture binding refused")
+	}
+	if got := resultKey(q); got != "ebddc40afd07caf33f98bfb0a52453cddafedd2d148c4efb7a1b48b7935cd3d3" {
+		t.Fatalf("changed digest: %s", got)
 	}
 }
