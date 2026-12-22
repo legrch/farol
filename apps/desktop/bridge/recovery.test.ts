@@ -6,12 +6,12 @@ import {
   type ClosedPreservedRecoveryInput,
 } from "./recovery";
 import type { PreservedRecoveryChildResult } from "./preserved";
-import type { ClosedRecoveryState } from "../../../src/apps/desktop/closed-computer-recovery";
-import type { PromotionLeaseHandle } from "../../../src/apps/desktop/promotion-lease";
+import type { ClosedRecoveryState } from "../recovery/computer";
+import type { PromotionLeaseHandle } from "../update/lease";
 import { MAX_RUN_MARKER_BYTES } from "../../../src/apps/desktop/run-marker";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
-import { drainOwnedChildren } from "../../../src/apps/desktop/quit-drain";
-import { serializeQuitReceipt } from "../../../src/apps/desktop/quit-receipt";
+import { drainOwnedChildren } from "../quit/drain";
+import { serializeQuitReceipt } from "../quit/receipt";
 
 // CPU host orchestration only. Every filesystem/process/lease/child/lifecycle
 // boundary is a controlled port. The real Quit classifier and intent codec run.
@@ -43,18 +43,13 @@ const ports = vi.hoisted(() => ({
   finish: vi.fn<Mechanics["finish"]>(),
   inspect: vi.fn<Inspect>(),
   prepare: vi.fn<Prepare>(),
-  acquire:
-    vi.fn<
-      typeof import("../../../src/apps/desktop/promotion-lease").acquirePromotionLease
-    >(),
+  acquire: vi.fn<typeof import("../update/lease").acquirePromotionLease>(),
   release: vi.fn<(lease: PromotionLeaseHandle) => Promise<void>>(),
   verifyLease: vi.fn<(lease: PromotionLeaseHandle) => Promise<boolean>>(),
   fence: vi.fn<(options: { root: string }) => void>(),
   drain: vi.fn<(work: () => Promise<unknown>) => Promise<unknown>>(),
   retain:
-    vi.fn<
-      typeof import("../../../src/apps/desktop/retained-empty-archive").retainEmptyChatForArchival
-    >(),
+    vi.fn<typeof import("../recovery/retained").retainEmptyChatForArchival>(),
   lifecycle: vi.fn<(root: string) => void>(),
   stop: vi.fn<() => Promise<void>>(),
   confirmStop: vi.fn<(timeoutMs: number) => Promise<void>>(),
@@ -64,10 +59,10 @@ const ports = vi.hoisted(() => ({
     vi.fn<(input: CrashReconcile) => Promise<void>>(),
   connectorWork: vi.fn<(root: string) => Promise<void>>(),
 }));
-vi.mock("../../../src/apps/desktop/closed-computer-recovery", async () => {
-  const actual = await vi.importActual<
-    typeof import("../../../src/apps/desktop/closed-computer-recovery")
-  >("../../../src/apps/desktop/closed-computer-recovery");
+vi.mock("../recovery/computer", async () => {
+  const actual = await vi.importActual<typeof import("../recovery/computer")>(
+    "../recovery/computer",
+  );
   return { ...actual, assertClosedConnectorDurableWork: ports.connectorWork };
 });
 vi.mock("../../../src/apps/desktop/closed-empty-chat-recovery", async () => {
@@ -91,10 +86,9 @@ vi.mock("./inspection", () => ({
 vi.mock("./preserved", () => ({
   preparePreservedRecoveryChild: ports.prepare,
 }));
-vi.mock("../../../src/apps/desktop/promotion-lease", async () => {
-  const actual = await vi.importActual<
-    typeof import("../../../src/apps/desktop/promotion-lease")
-  >("../../../src/apps/desktop/promotion-lease");
+vi.mock("../update/lease", async () => {
+  const actual =
+    await vi.importActual<typeof import("../update/lease")>("../update/lease");
   return {
     ...actual,
     acquirePromotionLease: ports.acquire,
@@ -137,7 +131,7 @@ vi.mock(
     },
   }),
 );
-vi.mock("../../../src/apps/desktop/retained-empty-archive", () => ({
+vi.mock("../recovery/retained", () => ({
   retainEmptyChatForArchival: ports.retain,
 }));
 

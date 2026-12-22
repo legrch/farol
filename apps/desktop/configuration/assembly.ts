@@ -43,7 +43,7 @@ import {
 } from "../model/block";
 import { runRouteBHostCheck } from "../runtime/check";
 import { ROUTE_B_MODEL } from "../runtime/route";
-import { computerConnectorAdmission } from "../../../src/apps/desktop/summary-fence-recovery";
+import { computerConnectorAdmission } from "../recovery/fence";
 import { writeSupportExport } from "../../../src/apps/desktop/support-export";
 import { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import { channels } from "../../../src/pkg/ipc/channels";

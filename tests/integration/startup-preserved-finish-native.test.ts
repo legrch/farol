@@ -18,10 +18,10 @@ import {
   releasePromotionLease,
   verifyPromotionLease,
   type PromotionLeaseHandle,
-} from "../../src/apps/desktop/promotion-lease";
+} from "../../apps/desktop/update/lease";
 import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../src/apps/desktop/chatgpt-task-journal-record";
-import { retainEmptyArchive } from "../../src/apps/desktop/retained-empty-archive";
-import { withStartupPromotionLease } from "../../src/apps/desktop/startup-promotion-lease";
+import { retainEmptyArchive } from "../../apps/desktop/recovery/retained";
+import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
 
 vi.mock("../../apps/desktop/bridge/recorder", () => ({
   recordTerminal: vi.fn(async () => undefined),

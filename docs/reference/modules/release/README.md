@@ -13,7 +13,7 @@ Native capabilities of this module are selected by Go-aware desktop builds:
   predecessor; private metadata/ACK fd7/8 do not replace helper fd3/4/5/6.
 
 The updater policy and controller are not cut over. The active updater remains
-the TypeScript `installed-updater.ts` and `installed-update-runtime.ts`, which
+the TypeScript `installed-updater.ts` and `update/runtime.ts`, which
 decide when to check, download, apply, recover or roll back and then start the
 selected Go helper. The Go policy in `domain/update.go` and
 `app/services/update` has no production caller. Package, installation and
@@ -60,7 +60,7 @@ startup observation. An interrupted pair requires confirmed helper exit before
 `ExplicitRecovery`. Neither assessment authorizes dispatch. Explicit restoration
 must acquire the real native admission lease, reverify the retained operation and
 record its own durable intent; a lease held by the original helper stays held.
-See `src/apps/desktop/installed-update-runtime.ts` (settled startup classification
+See `apps/desktop/update/runtime.ts` (settled startup classification
 and `restore`) and `docs/installed-update-runtime.md`. The paired domain regression
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
@@ -126,7 +126,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/release/app/installed-updater.ts`                      | `domain/update.go` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. Core must map the existing restart intention to Apply through its accepted generated bridge before the TS controller leaves the active route.                                                                                                                                                               |
-| `src/apps/desktop/installed-update-runtime.ts`                      | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
+| `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
 | `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
 

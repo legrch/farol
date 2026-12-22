@@ -18,14 +18,11 @@ vi.mock("../../src/pkg/product-settings/contract.ts", async (original) => ({
   ...(await original()),
   ProductConfigurationResultSchema: { parse: (result) => result },
 }));
-vi.mock(
-  "../../src/apps/desktop/summary-fence-recovery.ts",
-  async (original) => ({
-    ...(await original()),
-    computerConnectorAdmission: (...values) =>
-      admission.computerConnectorAdmission(...values),
-  }),
-);
+vi.mock("../../apps/desktop/recovery/fence.ts", async (original) => ({
+  ...(await original()),
+  computerConnectorAdmission: (...values) =>
+    admission.computerConnectorAdmission(...values),
+}));
 
 // Source-level host sequencing only. The imported start joins the imported
 // supervisor recovery; IO ports and Settings publications are controlled

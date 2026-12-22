@@ -12,7 +12,7 @@ import {
   acquirePromotionLease,
   releasePromotionLease,
   type PromotionLeaseHandle,
-} from "../../src/apps/desktop/promotion-lease";
+} from "../../apps/desktop/update/lease";
 import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,
@@ -42,16 +42,11 @@ const mocks = vi.hoisted(() => ({
 }));
 // Observe, never replace, the adapter that attests the Go executable: it is
 // the one seam both the slot publisher and the update helper are built from.
-vi.mock(
-  "../../apps/desktop/installed-slot-binding-helper",
-  async (original) => ({
-    ...(await original<
-      typeof import("../../apps/desktop/installed-slot-binding-helper")
-    >()),
-    installedGoSlotBindingHelper: mocks.goAdapter,
-  }),
-);
-vi.mock("../../src/apps/desktop/installed-execution-snapshot", () => ({
+vi.mock("../../apps/desktop/update/binding", async (original) => ({
+  ...(await original<typeof import("../../apps/desktop/update/binding")>()),
+  installedGoSlotBindingHelper: mocks.goAdapter,
+}));
+vi.mock("../../apps/desktop/update/execution", () => ({
   captureInstalledExecutionSnapshot: mocks.captureExecution,
 }));
 vi.mock("node:child_process", async (original) => ({
@@ -112,7 +107,7 @@ import {
   createSupervisedInstalledUpdateRuntime,
   observeSupervisedReadyUpdate,
   type InstalledUpdateRuntimeOptions,
-} from "../../src/apps/desktop/installed-update-runtime";
+} from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/installed-update-helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
@@ -252,9 +247,9 @@ beforeEach(async () => {
   vi.resetAllMocks();
   mocks.goAdapter.mockImplementation(
     (
-      await vi.importActual<
-        typeof import("../../apps/desktop/installed-slot-binding-helper")
-      >("../../apps/desktop/installed-slot-binding-helper")
+      await vi.importActual<typeof import("../../apps/desktop/update/binding")>(
+        "../../apps/desktop/update/binding",
+      )
     ).installedGoSlotBindingHelper,
   );
   mocks.captureStart.mockResolvedValue("fixture-start");
@@ -10671,7 +10666,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       // Only the prepared copy's own removal and `deleteStageTree` (inside
       // removeDownloadStage) may call it directly.
       const source = await fs.readFile(
-        path.resolve("src/apps/desktop/installed-update-runtime.ts"),
+        path.resolve("apps/desktop/update/runtime.ts"),
         "utf8",
       );
       const calls = [...source.matchAll(/options\.removeDirectory\(/gu)].map(

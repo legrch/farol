@@ -1,4 +1,4 @@
-// A separate process used by promotion-lease.test.ts to prove the lease
+// A separate process used by update/lease.test.ts to prove the lease
 // really excludes across process boundaries, not just within one test
 // worker. Speaks the tooling-side `.mjs` half of the protocol while the
 // test process speaks the `src/apps/desktop` TypeScript half.

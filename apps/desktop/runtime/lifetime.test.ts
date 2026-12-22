@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import { observeLocalRuntime } from "./lifetime";
-import { drainOwnedChildren } from "../../../src/apps/desktop/quit-drain";
+import { drainOwnedChildren } from "../quit/drain";
 
 function fixture() {
   const child = Object.assign(new EventEmitter(), {

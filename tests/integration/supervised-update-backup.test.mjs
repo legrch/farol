@@ -9,7 +9,7 @@ import { observeUpdateSlot } from "../../tooling/update-slot-observer.mjs";
 import {
   promotionLeasePath,
   verifyPromotionLease,
-} from "../../src/apps/desktop/promotion-lease.ts";
+} from "../../apps/desktop/update/lease.ts";
 import { preserveClosedInstalledPair } from "../../tooling/supervised-update-backup.mjs";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 
@@ -22,7 +22,7 @@ import { ProductSettingsStore } from "../../apps/desktop/configuration/product.t
 vi.mock("../../tooling/update-slot-observer.mjs", () => ({
   observeUpdateSlot: vi.fn(),
 }));
-vi.mock("../../src/apps/desktop/promotion-lease.ts", async (original) => ({
+vi.mock("../../apps/desktop/update/lease.ts", async (original) => ({
   ...(await original()),
   verifyPromotionLease: vi.fn(),
 }));

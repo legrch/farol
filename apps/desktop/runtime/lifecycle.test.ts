@@ -21,7 +21,7 @@ import {
   promotionLeasePath,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../../src/apps/desktop/promotion-lease";
+} from "../update/lease";
 import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,

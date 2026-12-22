@@ -3,7 +3,7 @@ import type { BrowserWindow, PowerMonitor } from "electron";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./runtime";
-import type { SummaryFenceRecovery } from "../../../src/apps/desktop/summary-fence-recovery";
+import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ComputerConnectorBinding } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";

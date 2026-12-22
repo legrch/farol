@@ -25,7 +25,7 @@ new decision and fresh review rather than restoring that source.
 ## Current-alpha record slice
 
 Source reference: `a47c9ccea1a00eb210f675f71a0690fc3be6c857`, definitions in
-`src/apps/desktop/installed-update-runtime.ts` and `resources/native/update_helper.py`.
+`apps/desktop/update/runtime.ts` and `resources/native/update_helper.py`.
 The codec preserves the existing journal schema and 13 phases, full source/target
 triples, missing/null helper identity, optional restore/download/retention fields
 and decimal-string physical identities. Limits are 65,536 bytes for a record read

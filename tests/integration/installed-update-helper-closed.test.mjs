@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
-import { originalPredecessorSettingsReadable } from "../../src/apps/desktop/beta3-state-readability.ts";
+import { originalPredecessorSettingsReadable } from "../../apps/desktop/update/readability.ts";
 import {
   captureInstalledProcessStart,
   installedSlotBindingBytes,

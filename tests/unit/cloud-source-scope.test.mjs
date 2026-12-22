@@ -26,7 +26,7 @@ describe("Cloud source scope", () => {
     for (const entry of plan.deferredFiles)
       expect(entry.prerequisite.length).toBeGreaterThan(20);
     expect(selected).toContain("tests/unit/shell-support-build.test.mjs");
-    expect(selected).toContain("tests/unit/installed-update-startup.test.ts");
+    expect(selected).toContain("apps/desktop/update/runtime.test.ts");
     expect(selected).toContain("tests/integration/bounded-process.test.mjs");
     expect(plan.goChecks).toContain("test:core");
   });

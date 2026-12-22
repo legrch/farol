@@ -4,16 +4,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import { captureInstalledPredecessor } from "../src/apps/desktop/installed-predecessor.ts";
+import { captureInstalledPredecessor } from "../apps/desktop/update/predecessor.ts";
 import {
   createSupervisedInstalledUpdateRuntime,
   observeSupervisedReadyUpdate,
-} from "../src/apps/desktop/installed-update-runtime.ts";
+} from "../apps/desktop/update/runtime.ts";
 import {
   acquirePromotionLease,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../src/apps/desktop/promotion-lease.ts";
+} from "../apps/desktop/update/lease.ts";
 import { parseGithubReleaseManifest } from "../src/modules/release/app/github-release.ts";
 import { compareReleaseVersions } from "../src/modules/release/domain/github-version.ts";
 import { installedFarolSlot } from "../src/modules/release/infra/native/installed-update-helper.ts";

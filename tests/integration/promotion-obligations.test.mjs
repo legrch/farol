@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
 import { afterEach, describe, expect, it } from "vitest";
-import { serializeQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
+import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import {
   MAX_RUN_MARKER_BYTES,
   writeRunMarker,

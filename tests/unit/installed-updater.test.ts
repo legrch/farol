@@ -4,7 +4,7 @@ import {
   InstalledUpdateCommandSchema,
   InstalledUpdateViewSchema,
 } from "../../src/modules/release/contract/installed-update";
-import { drainOwnedChildren } from "../../src/apps/desktop/quit-drain";
+import { drainOwnedChildren } from "../../apps/desktop/quit/drain";
 import {
   InstalledUpdater,
   UPDATE_RECHECK_MS,

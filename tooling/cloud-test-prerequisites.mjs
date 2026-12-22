@@ -3,7 +3,6 @@
 export const cloudDeferredFiles = Object.freeze(
   [
     ...[
-      "promotion-lease.test.ts",
       "promotion-lease-fence.test.ts",
       "promotion-flow.test.mjs",
       "promotion-apply.test.mjs",
@@ -21,12 +20,17 @@ export const cloudDeferredFiles = Object.freeze(
         "Darwin native owner, Apple tools or reviewed native compiler",
       mixed: false,
     })),
+    {
+      file: "apps/desktop/update/lease.test.ts",
+      prerequisite:
+        "Darwin native owner, Apple tools or reviewed native compiler",
+      mixed: false,
+    },
     ...[
       "replace-installed-preview.test.mjs",
       "promote-preview-cli.test.mjs",
       "sandboxed-workspace-shell.test.ts",
       "execution-fence.test.ts",
-      "summary-fence-recovery.test.ts",
       "summary-execution-fence.test.ts",
       "product-configuration-desktop-wiring.test.ts",
       "product-configuration-workspace-edit-lease.test.ts",
@@ -49,8 +53,13 @@ export const cloudDeferredFiles = Object.freeze(
         "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
       mixed: true,
     })),
+    {
+      file: "apps/desktop/recovery/fence.test.ts",
+      prerequisite:
+        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
+      mixed: true,
+    },
     ...[
-      "installed-execution-snapshot.test.ts",
       "supervised-update-backup.test.mjs",
       "supervised-update-resources.test.mjs",
     ].map((name) => ({
@@ -59,6 +68,12 @@ export const cloudDeferredFiles = Object.freeze(
         "Physical ancestor owner chain (UID0/effective UID) and installed resource custody",
       mixed: true,
     })),
+    {
+      file: "apps/desktop/update/execution.test.ts",
+      prerequisite:
+        "Physical ancestor owner chain (UID0/effective UID) and installed resource custody",
+      mixed: true,
+    },
     ...[
       "native-readonly-workspace.test.ts",
       "readonly-computer-action.test.ts",

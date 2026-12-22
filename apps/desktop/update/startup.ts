@@ -17,9 +17,9 @@ import {
   readAdoptedRecord,
   recordAbsent,
   type AdoptionOutcome,
-} from "../../../src/apps/desktop/installed-adoption";
-import { captureInstalledExecutionSnapshot } from "../../../src/apps/desktop/installed-execution-snapshot";
-import type { InstalledExecutionSnapshot } from "../../../src/apps/desktop/installed-execution-snapshot";
+} from "./adoption";
+import { captureInstalledExecutionSnapshot } from "./execution";
+import type { InstalledExecutionSnapshot } from "./execution";
 import {
   AcceptedBuild,
   ClosedRepairJournal,

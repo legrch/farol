@@ -25,7 +25,7 @@ import {
   recoverSummaryExecutionFence,
   type SummaryFenceRecovery,
   type SummaryFenceRecoveryPorts,
-} from "../../../src/apps/desktop/summary-fence-recovery";
+} from "../recovery/fence";
 import {
   sweepOrphanTaskContexts,
   type deleteTaskContext,

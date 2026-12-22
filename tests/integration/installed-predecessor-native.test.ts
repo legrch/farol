@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { captureInstalledPredecessor } from "../../src/apps/desktop/installed-predecessor";
+import { captureInstalledPredecessor } from "../../apps/desktop/update/predecessor";
 import {
   currentBootTimeMs,
   readProcessStart,

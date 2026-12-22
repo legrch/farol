@@ -2,7 +2,7 @@ import {
   acquirePromotionLease,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../../src/apps/desktop/promotion-lease";
+} from "../update/lease";
 
 // The cross-process "admission" lease that live tasks and guarded Settings
 // edits take before a durable critical phase, so either excludes an installed

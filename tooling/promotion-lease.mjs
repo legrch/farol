@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 // The tooling-side half of the promotion lease protocol. It behaves exactly
-// like `src/apps/desktop/promotion-lease.ts`, so the two sides interoperate
+// like `apps/desktop/update/lease.ts`, so the two sides interoperate
 // as one lock even though they run as separate processes in separate
 // runtimes: the promotion CLI is plain Node, the app's admission runs inside
 // Electron. See that file for the lease's contract; this file must stay

@@ -21,14 +21,14 @@ const ports = vi.hoisted(() => ({
 vi.mock("../../tooling/supervised-update-go-core.mjs", () => ({
   selectSupervisedGoCore: ports.goCore,
 }));
-vi.mock("../../src/apps/desktop/installed-predecessor.ts", () => ({
+vi.mock("../../apps/desktop/update/predecessor.ts", () => ({
   captureInstalledPredecessor: ports.capture,
 }));
-vi.mock("../../src/apps/desktop/installed-update-runtime.ts", () => ({
+vi.mock("../../apps/desktop/update/runtime.ts", () => ({
   createSupervisedInstalledUpdateRuntime: ports.create,
   observeSupervisedReadyUpdate: ports.ready,
 }));
-vi.mock("../../src/apps/desktop/promotion-lease.ts", () => ({
+vi.mock("../../apps/desktop/update/lease.ts", () => ({
   acquirePromotionLease: ports.acquire,
   releasePromotionLease: ports.release,
   verifyPromotionLease: ports.lease,

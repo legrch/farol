@@ -96,7 +96,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.closed-process-observation",
-      desktop + "closed-computer-recovery.ts",
+      "apps/desktop/recovery/computer.ts",
       "assertClosedConnectorProcesses",
       "execFileSync",
       '"/bin/ps"',
@@ -136,7 +136,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.installed-script",
-      desktop + "installed-update-runtime.ts",
+      "apps/desktop/update/runtime.ts",
       "runInstalledTrusted",
       "execFile",
       "execution?.executable??process.execPath",
@@ -145,7 +145,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.installed-process-observation",
-      desktop + "installed-update-runtime.ts",
+      "apps/desktop/update/runtime.ts",
       "readInstalledProcess",
       "execFile",
       '"/bin/ps"',

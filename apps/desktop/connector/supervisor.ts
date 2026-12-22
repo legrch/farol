@@ -1,5 +1,5 @@
 import type { DesktopReservation } from "../host/admission";
-import { computerConnectorAdmission } from "../../../src/apps/desktop/summary-fence-recovery";
+import { computerConnectorAdmission } from "../recovery/fence";
 import type { SecureMcpConnectorRuntime } from "./runtime";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";

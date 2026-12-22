@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createNoticeLane } from "../../src/apps/desktop/installed-update-runtime";
+import { createNoticeLane } from "../../apps/desktop/update/runtime";
 import {
   InstalledUpdater,
   UPDATE_NOTICE_TIMEOUT_MS,

@@ -223,7 +223,7 @@ export class ProductConfigurationService {
   // The typed settings writer retains each admission lease through the native
   // edit outcome. The host finally wrapper releases it; conditional pending
   // clearance is a backstop. A restart drops only this in-memory reference;
-  // promotion-lease.ts owns recovery of the original on-disk holder.
+  // update/lease.ts owns recovery of the original on-disk holder.
   private readonly pendingEditLeases = new Map<
     string,
     WorkspaceEditLeaseHold
