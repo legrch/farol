@@ -246,7 +246,7 @@ function binaryInfo(overrides = {}) {
 // environment, snapshots and refusal/cleanup paths without building/executing
 // Farol. No injected production runner or authentication bypass is exported.
 async function fixture(options = {}) {
-  const entry = options.devControl ? "faroldevcontrol" : "farol";
+  const entry = options.devControl ? "dev" : "farol";
   const base = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-go-builder-")),
   );

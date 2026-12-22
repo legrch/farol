@@ -869,11 +869,6 @@
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
     },
     {
-      "code": "GO_PACKAGE_NAME",
-      "file": "cmd/faroldevcontrol",
-      "detail": "Package name outside the admitted vocabulary: faroldevcontrol"
-    },
-    {
       "code": "GO_TEST_MISSING",
       "file": "modules/computer/infra/process/unsupported.go",
       "detail": "Behavior without unsupported_test.go"

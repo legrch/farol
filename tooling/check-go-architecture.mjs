@@ -421,7 +421,7 @@ function classify(directory) {
   const parts = directory.split("/");
   if (directory === "cmd/farol") return { kind: "cmd" };
   // Fixed development launcher utility; it has no application-module access.
-  if (directory === "cmd/faroldevcontrol") return { kind: "devtool" };
+  if (directory === "cmd/dev") return { kind: "devtool" };
   if (parts[0] === "boot") return { kind: "boot" };
   if (parts[0] === "transport" && parts[1] === "desktop")
     return { kind: "transport" };
