@@ -1635,11 +1635,6 @@
     {
       "code": "GO_ERROR_INLINE",
       "file": "modules/chat/desktop/turn/consent.go",
-      "detail": "errors.New(\"chat_account_authorization_invalid\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/chat/desktop/turn/consent.go",
       "detail": "errors.New(\"chat_account_unavailable\")"
     },
     {
