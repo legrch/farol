@@ -29,6 +29,7 @@ func TestRetainedConversationRejectsUnboundedOrContradictoryHistory(t *testing.T
 		"private-id":              func(r *Retained) { r.ProviderUserTurnID = "private prose" },
 		"selection":               func(r *Retained) { r.Requested.AccountID = "other" },
 		"observed":                func(r *Retained) { r.Observed.Model.Value = "other" },
+		"unpinned-scope":          func(r *Retained) { r.Evidence.PinnedSource = "provider-verified" },
 		"invented-resolution":     func(r *Retained) { r.Evidence.ResolutionSource = "configured" },
 		"invented-admission":      func(r *Retained) { r.Evidence.AdmissionSource = "provider-verified" },
 		"missing-evidence":        func(r *Retained) { r.Evidence.EvidenceID = "" },

@@ -38,6 +38,13 @@ func TestRetirementCopyIsDetachedAndComparisonIsExact(t *testing.T) {
 			t.Fatal("changed retirement compared equal:", name)
 		}
 	}
+	empty := write()
+	empty.Turns = []RetirementTurn{}
+	absent := empty
+	absent.Turns = nil
+	if SameRetirement(empty, absent) || SameRetirement(absent, empty) {
+		t.Fatal("absent and known-empty turn lists compared equal")
+	}
 	if SameRetirement(RetirementWrite{}, RetirementWrite{}) {
 		t.Fatal("absent turn lists compared equal")
 	}
