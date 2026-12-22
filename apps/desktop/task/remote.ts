@@ -95,7 +95,8 @@ export function createRemoteTaskOwner(
   // The renderer takes a changed state only under a higher revision, so every
   // change of what is shown as doubted adds one to Go's.
   let shownSteps = 0;
-  // The task of each Cancel ticket, to know what its result is about.
+  // Each task's latest Cancel ticket until its result is answered, to know
+  // what that result is about. Go keeps one per task as well.
   const tickets = new Map<string, string>();
   let tail: Promise<unknown> = Promise.resolve();
 
@@ -276,16 +277,23 @@ export function createRemoteTaskOwner(
         {},
         async (answer) => {
           if (answer.status === "done") {
-            tickets.set(answer.value.ticket, task.taskId);
+            tickets.set(task.taskId, answer.value.ticket);
           }
         },
       ),
-    cancelled: (ticket, epoch, result) =>
-      command((go) => go.cancelled(ticket, epoch, result), {
-        // Known once the ticket was answered, which the caller waited for.
-        taskId: tickets.get(ticket),
-        reports: "lifecycle",
-      }),
+    cancelled: (ticket, epoch, result) => {
+      // Known once the ticket was answered, which the caller waited for.
+      const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
+      return command(
+        (go) => go.cancelled(ticket, epoch, result),
+        { taskId, reports: "lifecycle" },
+        async () => {
+          if (taskId !== undefined && tickets.get(taskId) === ticket) {
+            tickets.delete(taskId);
+          }
+        },
+      );
+    },
     observe: (task, fact: TaskFact) =>
       command(
         (go) => go.observe(task, fact),
@@ -306,7 +314,13 @@ export function createRemoteTaskOwner(
       ),
     edit: (task, change: TaskEdit) => command((go) => go.edit(task, change)),
     close: (task) =>
-      command((go) => go.close(task), { taskId: task.taskId, closes: true }),
+      command(
+        (go) => go.close(task),
+        { taskId: task.taskId, closes: true },
+        async (answer) => {
+          if (answer.status === "done") tickets.delete(task.taskId);
+        },
+      ),
     drain: () => command((go) => go.drain()),
     writable: () => held() !== null,
     loaded: () => held() !== null && restored,

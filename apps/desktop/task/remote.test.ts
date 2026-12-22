@@ -370,6 +370,57 @@ describe("which later answer ends a doubt", () => {
   });
 });
 
+// A result whose ticket is forgotten is about no task: with the client lost,
+// only a result for a remembered ticket puts its task in doubt.
+describe("a Cancel ticket", () => {
+  const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
+  async function cancelling() {
+    const h = await build();
+    const task = value(await h.owner.admit(thread));
+    const ref = h.owner.ref(task.taskId)!;
+    value(await h.owner.launch(ref, 1));
+    const ticket = async () => value(await h.owner.cancel(ref, 1)).ticket;
+    const shownAfterLoss = async (kept: string) => {
+      h.go.loseNext();
+      await h.owner.edit(h.ref, { pinned: true });
+      await h.owner.cancelled(kept, 1, "cancelled");
+      return h.owner.state?.tasks.find((item) => item.taskId === ref.taskId)
+        ?.lifecycle;
+    };
+    return { ...h, thread: ref, ticket, shownAfterLoss };
+  }
+
+  it("is remembered until its result is answered", async () => {
+    const h = await cancelling();
+    await expect(h.shownAfterLoss(await h.ticket())).resolves.toBe(
+      "outcome_unknown",
+    );
+  });
+
+  it("is forgotten once its result was answered", async () => {
+    const h = await cancelling();
+    const ticket = await h.ticket();
+    value(await h.owner.cancelled(ticket, 1, "outcome_unknown"));
+    value(await h.owner.observe(h.thread, { activity: "running" }));
+    await expect(h.shownAfterLoss(ticket)).resolves.toBe("running");
+  });
+
+  it("is forgotten once its task has a newer one", async () => {
+    const h = await cancelling();
+    const older = await h.ticket();
+    await h.ticket();
+    await expect(h.shownAfterLoss(older)).resolves.toBe("running");
+  });
+
+  it("is forgotten once its task is closed", async () => {
+    const h = await cancelling();
+    const ticket = await h.ticket();
+    value(await h.owner.close(h.thread));
+    value(await h.owner.admit(thread));
+    await expect(h.shownAfterLoss(ticket)).resolves.toBe("running");
+  });
+});
+
 describe("an Agent's start", () => {
   const start = (h: Awaited<ReturnType<typeof build>>) =>
     h.owner.observe(h.ref, { agentStart: agent });
