@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import {
   LANES,
   livingProcesses,
   requireIsolation,
+  runLanes,
   SETTLE_MS,
   namespaceArguments,
   NETWORK,
@@ -231,5 +233,91 @@ describe("Linux Electron lanes", () => {
     expect(args).toContain("DISPLAY=:99");
     expect(args).toContain("XAUTHORITY=/run/auth");
     expect(args.slice(-3)).toEqual(["--inside", "lane", "/scratch/0"]);
+  });
+});
+
+// The runner over a stand-in for sudo: each launched lane ends with `code` as
+// soon as `during` has played the part of the lane and of the signals.
+function runner({ during = () => {}, code = 0 } = {}) {
+  const signals = new EventEmitter();
+  const root = temporary();
+  const lanes = [];
+  const printed = [];
+  const launch = vi.fn((_command, args) => {
+    const child = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), { end: vi.fn() });
+    lanes.push(child);
+    during({ signals, root, child, id: args.at(-2) });
+    queueMicrotask(() => child.emit("close", code));
+    return child;
+  });
+  return {
+    signals,
+    root,
+    lanes,
+    printed,
+    launch,
+    run: () =>
+      runLanes({
+        signals,
+        launch,
+        root,
+        environment: { DISPLAY: ":99" },
+        print: (text) => printed.push(text),
+      }),
+  };
+}
+
+describe("cancelling the Linux Electron lanes", () => {
+  it("starts every lane when nobody cancels", async () => {
+    const stand = runner();
+    expect(await stand.run()).toEqual({ failed: 0, cancelled: false });
+    expect(stand.launch).toHaveBeenCalledTimes(LANES.length);
+    for (const child of stand.lanes)
+      expect(child.stdin.end).not.toHaveBeenCalled();
+  });
+
+  it.each(["SIGINT", "SIGTERM"])(
+    "starts no lane after a %s during its preparation",
+    async (signal) => {
+      const stand = runner();
+      const running = stand.run();
+      // The runner is still making directories.
+      stand.signals.emit(signal);
+      expect(await running).toEqual({ failed: 0, cancelled: true });
+      expect(stand.launch).not.toHaveBeenCalled();
+      expect(
+        fs.readdirSync(
+          path.join(stand.root, "_output/evidence/linux-electron"),
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it("tells a child that was not yet assigned when the signal came", async () => {
+    // The stand-in signals from inside the launch, before it has returned.
+    const stand = runner({
+      during: ({ signals }) => signals.emit("SIGTERM"),
+    });
+    expect((await stand.run()).cancelled).toBe(true);
+    expect(stand.launch).toHaveBeenCalledTimes(1);
+    expect(stand.lanes[0].stdin.end).toHaveBeenCalled();
+  });
+
+  it("tells the running lane and starts no other", async () => {
+    const stand = runner();
+    // This lane stays open until it is told.
+    stand.launch.mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      child.stdin = Object.assign(new EventEmitter(), {
+        end: vi.fn(() => child.emit("close", 1)),
+      });
+      stand.lanes.push(child);
+      setImmediate(() => stand.signals.emit("SIGINT"));
+      return child;
+    });
+    expect(await stand.run()).toEqual({ failed: 1, cancelled: true });
+    expect(stand.launch).toHaveBeenCalledTimes(1);
+    expect(stand.lanes[0].stdin.end).toHaveBeenCalledTimes(1);
   });
 });

@@ -264,24 +264,27 @@ async function inside(id, directory) {
   process.exit(failed ? 1 : 0);
 }
 
-async function lanes() {
-  if (process.platform !== "linux" || !process.env.DISPLAY)
-    throw Error("LINUX_ELECTRON_REQUIRES_LINUX_DISPLAY");
+export async function runLanes({
+  signals = process,
+  launch = spawn,
+  root = repository,
+  environment = process.env,
+  print = (text) => process.stdout.write(text),
+} = {}) {
   let child,
     cancelled = false;
   const cancel = () => {
     cancelled = true;
     child?.stdin.end();
   };
-  process.on("SIGINT", cancel).on("SIGTERM", cancel);
-  const logs = path.join(repository, LOGS);
+  signals.on("SIGINT", cancel).on("SIGTERM", cancel);
+  const logs = path.join(root, LOGS);
   await fs.mkdir(logs, { recursive: true });
   // Profiles and temporary files of every lane, removed however this ends.
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "farol-lanes-"));
   let failed = 0;
   try {
     for (const [index, lane] of LANES.entries()) {
-      if (cancelled) break;
       const directory = path.join(scratch, String(index));
       for (const name of ["home", "tmp"])
         await fs.mkdir(path.join(directory, name), { recursive: true });
@@ -289,33 +292,45 @@ async function lanes() {
       const output = await fs.open(log, "w");
       let code;
       try {
-        child = spawn(
+        // A signal is handled between the awaits above, so ask only now.
+        if (cancelled) {
+          await fs.rm(log);
+          break;
+        }
+        child = launch(
           "sudo",
-          namespaceArguments(process.execPath, lane.id, directory, process.env),
-          { cwd: repository, stdio: ["pipe", output.fd, output.fd] },
+          namespaceArguments(process.execPath, lane.id, directory, environment),
+          { cwd: root, stdio: ["pipe", output.fd, output.fd] },
         );
         child.stdin.on("error", () => {});
+        // One that came before the child was assigned found nobody to tell.
+        if (cancelled) child.stdin.end();
         code = await closed(child);
       } finally {
         await output.close();
       }
-      process.stdout.write(`${code === 0 ? "PASS" : "FAIL"} ${lane.id}\n`);
+      print(`${code === 0 ? "PASS" : "FAIL"} ${lane.id}\n`);
       // Only the logs of failed lanes are kept. A passing lane still shows the
       // runner's own lines, such as what was slow to end.
       const text = await fs.readFile(log, "utf8");
       if (code === 0) {
-        process.stdout.write(
-          text.replace(/^(?!LINUX_ELECTRON_).*(?:\n|$)/gmu, ""),
-        );
+        print(text.replace(/^(?!LINUX_ELECTRON_).*(?:\n|$)/gmu, ""));
         await fs.rm(log);
       } else {
         failed++;
-        process.stdout.write(text);
+        print(text);
       }
     }
   } finally {
     await fs.rm(scratch, { recursive: true, force: true });
   }
+  return { failed, cancelled };
+}
+
+async function lanes() {
+  if (process.platform !== "linux" || !process.env.DISPLAY)
+    throw Error("LINUX_ELECTRON_REQUIRES_LINUX_DISPLAY");
+  const { failed, cancelled } = await runLanes();
   process.exitCode = failed || cancelled ? 1 : 0;
 }
 
