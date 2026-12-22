@@ -30,11 +30,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/computerconnector.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativeruntime.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -49,27 +44,10 @@
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
     {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/settingsmutation.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
       "code": "GO_BOOT_LOGIC",
       "file": "boot/application.go",
       "detail": "conditions other than err != nil",
       "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerconnector.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/computerconnector.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 4
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -94,24 +72,6 @@
       "file": "boot/profile.go",
       "detail": "top-level types beyond one namespace type",
       "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selectedcodexread.go",
-      "detail": "conditions other than err != nil",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/selectedcodexread.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 2
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/settingsmutation.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
     },
     {
       "code": "GO_BOOT_TEST",
@@ -895,11 +855,6 @@
     },
     {
       "code": "GO_FILE_WORD",
-      "file": "boot/computerconnector.go",
-      "detail": "File name outside the admitted vocabulary: computerconnector"
-    },
-    {
-      "code": "GO_FILE_WORD",
       "file": "boot/nativeruntime.go",
       "detail": "File name outside the admitted vocabulary: nativeruntime"
     },
@@ -907,11 +862,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/selectedcodexread.go",
       "detail": "File name outside the admitted vocabulary: selectedcodexread"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/settingsmutation.go",
-      "detail": "File name outside the admitted vocabulary: settingsmutation"
     },
     {
       "code": "GO_FILE_WORD",
