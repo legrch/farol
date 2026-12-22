@@ -57,7 +57,7 @@ func (n *discoveryNative) Inspect(ctx context.Context, r port.ListRequest) (*por
 	return out.Binding, nil
 }
 
-func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discoveryNative, *clock, CatalogueRequest) {
+func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discoveryNative, *clock, CatalogueQuery) {
 	t.Helper()
 	_, p, a, _, c, r := fixture(t)
 	n := &discoveryNative{}
@@ -66,7 +66,7 @@ func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discov
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, p, a, n, c, CatalogueRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID}
+	return s, p, a, n, c, CatalogueQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID}
 }
 func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	s, p, a, n, _, r := discoveryFixture(t)
@@ -83,7 +83,7 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 		t.Fatal("lost labels/correlation")
 	}
 }
-func twoWorkspaceCatalogue(t *testing.T) (*Service, *discoveryNative, CatalogueRequest) {
+func twoWorkspaceCatalogue(t *testing.T) (*Service, *discoveryNative, CatalogueQuery) {
 	t.Helper()
 	s, p, a, n, _, r := discoveryFixture(t)
 	p.p.Grant.Workspaces = []authority.Scope{{WorkspaceID: "second", Root: "/second", Mode: authority.Subtree, Access: authority.ReadAccess}, p.p.Grant.Workspaces[0]}
@@ -248,7 +248,7 @@ func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 	expectFailure(t, err, "WORKSPACE_ROOT_CHANGED", "native-workspace")
 }
 func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
-	for _, change := range []func(*CatalogueRequest){func(r *CatalogueRequest) { r.SessionID = "other" }, func(r *CatalogueRequest) { r.TaskID = "other" }, func(r *CatalogueRequest) { r.TaskEpoch++ }, func(r *CatalogueRequest) { r.ParticipantID = "other" }, func(r *CatalogueRequest) { r.TurnID = "other" }} {
+	for _, change := range []func(*CatalogueQuery){func(r *CatalogueQuery) { r.SessionID = "other" }, func(r *CatalogueQuery) { r.TaskID = "other" }, func(r *CatalogueQuery) { r.TaskEpoch++ }, func(r *CatalogueQuery) { r.ParticipantID = "other" }, func(r *CatalogueQuery) { r.TurnID = "other" }} {
 		s, _, _, n, _, r := discoveryFixture(t)
 		change(&r)
 		out, err := s.Catalogue(context.Background(), r)
@@ -349,7 +349,7 @@ func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 		t.Fatal(failure)
 	}
 	n.list.Entries = []string{"unused"}
-	out, err := s.Catalogue(context.Background(), CatalogueRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID})
+	out, err := s.Catalogue(context.Background(), CatalogueQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID})
 	if out != nil || n.lists != 0 {
 		t.Fatal("missing inspector fell back to enumeration")
 	}

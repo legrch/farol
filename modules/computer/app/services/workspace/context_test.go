@@ -10,11 +10,11 @@ import (
 )
 
 // Policy doubles, not native root or real Task/Chat admission evidence.
-func contextFixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock, ContextRequest) {
+func contextFixture(t *testing.T) (*Service, *authorities, *approvals, *native, *clock, ContextQuery) {
 	t.Helper()
 	s, p, a, n, c, r := fixture(t)
 	n.list.Binding = &port.DirectoryBinding{RelativePath: ".", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}
-	return s, p, a, n, c, ContextRequest{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID,
+	return s, p, a, n, c, ContextQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID,
 		Generation: r.Generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: "."}
 }
 
@@ -86,15 +86,15 @@ func TestContextExactScopeCannotBecomeDirectoryAuthority(t *testing.T) {
 func TestContextRefusesAbsentOrUnavailableOwnersBeforeNative(t *testing.T) {
 	for _, test := range []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *ContextRequest)
+		change             func(*authorities, *approvals, *ContextQuery)
 	}{
-		{"participant absent", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *ContextRequest) { p.p = nil }},
-		{"participant unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, _ *approvals, _ *ContextRequest) { p.err = errors.New("private diagnostic") }},
-		{"approval absent", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals, _ *ContextRequest) { a.a = nil }},
-		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(_ *authorities, a *approvals, _ *ContextRequest) { a.err = errors.New("private diagnostic") }},
-		{"invalid path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *authorities, _ *approvals, r *ContextRequest) { r.RelativePath = "../outside" }},
-		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(_ *authorities, _ *approvals, r *ContextRequest) { r.WorkspaceID = "guessed" }},
-		{"no list capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *ContextRequest) {
+		{"participant absent", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *ContextQuery) { p.p = nil }},
+		{"participant unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, _ *approvals, _ *ContextQuery) { p.err = errors.New("private diagnostic") }},
+		{"approval absent", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals, _ *ContextQuery) { a.a = nil }},
+		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(_ *authorities, a *approvals, _ *ContextQuery) { a.err = errors.New("private diagnostic") }},
+		{"invalid path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *authorities, _ *approvals, r *ContextQuery) { r.RelativePath = "../outside" }},
+		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(_ *authorities, _ *approvals, r *ContextQuery) { r.WorkspaceID = "guessed" }},
+		{"no list capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *ContextQuery) {
 			a.a.Capabilities = []authority.Capability{authority.Read}
 		}},
 	} {

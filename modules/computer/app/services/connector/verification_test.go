@@ -151,7 +151,7 @@ func TestConnectorVerificationExactProof(t *testing.T) {
 	b := l.Binding()
 	list := &verificationLister{}
 	w := workspace.New(l, list, f.clock)
-	result, err := w.List(ctx, workspace.ListRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
+	result, err := w.List(ctx, workspace.ListQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
 		ParticipantID: b.ParticipantID, TurnID: b.TurnID, WorkspaceID: "work", RelativePath: "README.md", CallID: "go-list-call"})
 	if err != nil || result == nil || list.calls != 1 {
 		t.Fatal("pure Go List did not finish", result, err)
@@ -576,7 +576,7 @@ func TestConnectorVerificationAttemptCannotReplay(t *testing.T) {
 				}
 				b := l.Binding()
 				w := workspace.New(l, list, f.clock)
-				out, err := w.List(ctx, workspace.ListRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
+				out, err := w.List(ctx, workspace.ListQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
 					ParticipantID: b.ParticipantID, TurnID: b.TurnID, WorkspaceID: v.WorkspaceID, RelativePath: "README.md", CallID: v.CallID})
 				if out != nil || err == nil || list.calls != 1 {
 					t.Fatal("fixture did not produce the first failed List", out, err, list.calls)

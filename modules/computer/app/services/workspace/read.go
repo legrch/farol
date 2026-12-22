@@ -10,7 +10,8 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
 
-// Request types belong to this service, independently of native and wire DTOs.
+// Query and result types belong to this service, independently of native and
+// wire DTOs.
 type Range struct {
 	Offset uint64
 	Length uint32
@@ -19,7 +20,7 @@ type Page struct {
 	Offset, Size uint64
 	NextOffset   *uint64
 }
-type ReadRequest struct {
+type ReadQuery struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
 	ParticipantID, TurnID             string
@@ -27,7 +28,7 @@ type ReadRequest struct {
 	CallID, WorkspaceID, RelativePath string
 	Range                             *Range
 }
-type ReadResponse struct {
+type ReadResult struct {
 	OwnerID, SessionID, TaskID        string
 	TaskEpoch                         uint64
 	ParticipantID, TurnID             string
@@ -42,30 +43,41 @@ type ReadResponse struct {
 	Physical, ApprovedPhysical Root
 }
 
+// AuthorizeReadDiagnosticQuery names the read whose grant is checked; a ranged
+// read is refused.
+type AuthorizeReadDiagnosticQuery ReadQuery
+
+// AuthorizeReadDiagnosticResult is the digest that binds a diagnostic to the
+// current grant and target.
+type AuthorizeReadDiagnosticResult struct{ Binding string }
+
 // AuthorizeReadDiagnostic checks the current read grant without opening a file.
 // The second snapshot rechecks revocation and descriptor changes before return.
-func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request ReadRequest) (string, error) {
+func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
 	if request.Range != nil {
-		return "", authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	caller := caller{identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	policy, ok := s.workspace.(port.ReadDiagnosticPolicy)
 	if !ok {
-		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
+		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
 	if err := policy.AuthorizeReadDiagnostic(ctx, port.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
-		return "", nativeFailure(err)
+		return nil, nativeFailure(err)
 	}
 	var binding string
 	var bindingErr error
 	if err := s.disclose(ctx, caller, *admitted, func() { binding, bindingErr = s.readDiagnosticBinding(caller, *admitted) }); err != nil {
-		return "", err
+		return nil, err
 	}
-	return binding, bindingErr
+	if bindingErr != nil {
+		return nil, bindingErr
+	}
+	return &AuthorizeReadDiagnosticResult{Binding: binding}, nil
 }
 
 func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
@@ -89,7 +101,7 @@ func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
 	return binding, nil
 }
 
-func (s *Service) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
+func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, error) {
 	caller := caller{identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
@@ -121,9 +133,9 @@ func (s *Service) Read(ctx context.Context, request ReadRequest) (*ReadResponse,
 	if result == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	var response *ReadResponse
+	var response *ReadResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ReadResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256,
+		response = &ReadResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256,
 			Physical:         Root{Path: result.Physical.Path, Device: result.Physical.Device, Inode: result.Physical.Inode},
 			ApprovedPhysical: Root{Path: result.ApprovedPhysical.Path, Device: result.ApprovedPhysical.Device, Inode: result.ApprovedPhysical.Inode}}
 		if result.Page != nil {

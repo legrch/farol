@@ -469,9 +469,9 @@ func admittedLease(t *testing.T, s *executionsvc.Service, kind authority.Capabil
 	}
 	return l
 }
-func leaseRequest(f stateFixture, l *executionsvc.Lease) workspacesvc.ReadRequest {
+func leaseRequest(f stateFixture, l *executionsvc.Lease) workspacesvc.ReadQuery {
 	b := l.Binding()
-	return workspacesvc.ReadRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 99, CallID: "disposable-read", WorkspaceID: "work", RelativePath: "README.md"}
+	return workspacesvc.ReadQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 99, CallID: "disposable-read", WorkspaceID: "work", RelativePath: "README.md"}
 }
 func nativeLeaseRead(t *testing.T, f stateFixture, l *executionsvc.Lease) {
 	t.Helper()
@@ -500,7 +500,7 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	third := admittedLease(t, issuer, authority.Read)
 	nativeLeaseRead(t, f, third)
 	listLease := admittedLease(t, issuer, authority.List)
-	listing, err := workspacesvc.New(listLease, filesystem.New(f.home), f.clock).List(context.Background(), workspacesvc.ListRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: listLease.Binding().TurnID, CallID: "list", WorkspaceID: "work", RelativePath: "."})
+	listing, err := workspacesvc.New(listLease, filesystem.New(f.home), f.clock).List(context.Background(), workspacesvc.ListQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: listLease.Binding().TurnID, CallID: "list", WorkspaceID: "work", RelativePath: "."})
 	if err != nil || listing == nil || len(listing.Entries) != 1 || listing.Entries[0] != "README.md" {
 		t.Fatalf("renewed native list: %v", err)
 	}

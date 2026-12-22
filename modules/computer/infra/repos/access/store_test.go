@@ -551,7 +551,7 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 				}
 			}}
 			svc := workspacesvc.New(f.store, native, f.clock)
-			request := workspacesvc.ReadRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: "turn", Generation: 55, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
+			request := workspacesvc.ReadQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: "turn", Generation: 55, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
 			response, err := svc.Read(ctx, request)
 			if kind == "unchanged" {
 				if err != nil || response == nil || response.Text != "disposable Brain/code read\n" {

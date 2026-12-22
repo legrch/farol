@@ -602,7 +602,7 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 			}
 		}}
 		w := workspace.New(l, r, f.clock)
-		out, err := w.Read(ctx, workspace.ReadRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: "provider-body-is-only-correlation", WorkspaceID: "work", RelativePath: "README.md"})
+		out, err := w.Read(ctx, workspace.ReadQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: "provider-body-is-only-correlation", WorkspaceID: "work", RelativePath: "README.md"})
 		if out != nil || r.reads != 1 {
 			t.Fatal("refused bytes disclosed or IO replayed")
 		}
