@@ -77,7 +77,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	editRun(run, func(f *selftestsvc.RunFixture) {
 		f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
 	})
-	s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
+	s.mutations.fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
 	ids, _ := selfTestIDsV3(runID)
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), "work", ids, run)
 	result := plan.WorkspaceCheck(context.Background(), "directory search", ids.DirectorySearch)
@@ -207,7 +207,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				editRun(run, func(f *selftestsvc.RunFixture) {
 					f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
 				})
-				s.mutations.fixture().Records()[runID] = &settingsMutationOperation{workspace: "work", settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true}.Attempt()}
+				s.mutations.fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
 				if scenario == "withdraw" {
 					wrapper.afterSearch = func() { access.approval.Generation++; access.PutApproval(access.approval) }
 				}

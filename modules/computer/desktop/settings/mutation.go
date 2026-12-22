@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -67,4 +69,30 @@ func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publicat
 
 func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublication {
 	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
+}
+
+// retained reads one original edit's outcome through its owner contract.
+type retained struct{ contract *mutationct.OwnerContract }
+
+// Retain is the observer of one edit over its owner contract, the executed
+// one or a read-only one. The record keeps it.
+func Retain(contract *mutationct.OwnerContract) port.SettingsObserver {
+	return retained{contract: contract}
+}
+
+// Observe implements port.SettingsObserver.
+func (r retained) Observe(ctx context.Context, q port.SettingsObservation) (*port.SettingsAnswer, error) {
+	out, err := r.contract.Observe(ctx, mutationct.OwnerObservation{WorkspaceID: q.Workspace, RelativePath: q.Path})
+	if err != nil {
+		return nil, err
+	}
+	return answer(MutationResult(q.OperationID, q.Workspace, q.Path, q.Generation, out))
+}
+
+// answer is the disclosed response and the facts that settle it.
+func answer(result *wire.ComputerSettingsMutationResponse, err error) (*port.SettingsAnswer, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &port.SettingsAnswer{Phase: result.Phase, Publication: result.Publication, Response: result}, nil
 }

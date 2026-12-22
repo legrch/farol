@@ -167,7 +167,7 @@ func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
 	for _, stage := range []string{"pending", "unknown", "memory_only"} {
 		t.Run(stage, func(t *testing.T) {
 			_, runtime := retirementStorageFixture(t, true)
-			runtime.mutations.fixture().Records()["uncertain"] = &settingsMutationOperation{pending: stage == "pending", settled: false}
+			runtime.mutations.fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
 			if out.Status != "unknown" || runtime.retirement.publication != nil {
 				t.Fatal("uncertain mutation licensed successor", out)

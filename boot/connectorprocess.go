@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -68,12 +67,7 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 	if s == nil || s.root == nil || s.mutations == nil {
 		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
-	view, err := operationsvc.NewView(s.mutations.ledger, operationsvc.Access[*settingsMutationOperation, *processsvc.Attempt]{
-		Attempt: func(r *settingsMutationOperation) *processsvc.Attempt { return r.process },
-		New: func(p *processsvc.Attempt, run *port.RunToken) *settingsMutationOperation {
-			return &settingsMutationOperation{generation: p.Generation(), pending: true, connectorScope: true, run: run, process: p}
-		},
-		Owner: recordOwner, Failure: recordFailure, Fail: failRecord, Settle: settleRecord, Claim: s.root.claim})
+	view, err := s.mutations.Processes()
 	if err != nil {
 		return processsvc.ConnectorDependencies{Valid: desktop.ValidID}
 	}
@@ -87,12 +81,6 @@ func (s *computerConnector) processDependencies() processsvc.ConnectorDependenci
 		Clock: s.clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
 		Lifetime: s.lifetime, Filter: s.auditFilter, Slots: s.auditSlots, Valid: desktop.ValidID, Retirement: processRetirement}
 }
-
-// The ledger record accessors every connector attempt kind shares.
-func recordOwner(r *settingsMutationOperation) *port.RunToken { return r.run }
-func recordFailure(r *settingsMutationOperation) error        { return r.failure }
-func failRecord(r *settingsMutationOperation, err error)      { r.failure = err }
-func settleRecord(r *settingsMutationOperation, settled bool) { r.settled = settled }
 
 func nativeProcessObservation(seal processsvc.Seal) (processsvc.ObservationWorkspace, error) {
 	return processinfra.NewObservationWorkspace(processsvc.ObservedWorkspace{

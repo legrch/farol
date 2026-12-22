@@ -482,7 +482,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	// settled with the claim's refusal and no owner.
 	if second != "chat" {
 		record, ok := ledgerRecord(s.mutations, "shared")
-		if !ok || record.pending || !record.settled || record.contract != nil || record.connector != nil || record.failure != duplicate.err || record.connectorScope != (second == "connector") {
+		if !ok || record.Pending || !record.Settled || record.Observer != nil || record.Mutation.Service() != nil || record.Failure != duplicate.err || record.ConnectorScope != (second == "connector") {
 			t.Fatalf("refused ledger entry left the wrong record %#v", record)
 		}
 	}

@@ -43,7 +43,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledger.fixture().Records()[id] = &settingsMutationOperation{workspace: "work", path: mutation.ScratchPath(id), settled: true, run: run.Owner(), stage: selftestsvc.AttemptFixture{Created: true, Engine: &mutationsvc.OwnerService{}}.Attempt()}
+	ledger.fixture().Put(id, &settingsMutationOperation{Workspace: "work", Path: mutation.ScratchPath(id), Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true, Engine: &mutationsvc.OwnerService{}}.Attempt()})
 	check, err := newSelfTestShell(s, connectorSlotHandle(t, s), "work", "check-process", "check-call", "check-cancel", selftestsvc.ShellCancel)
 	if err != nil {
 		t.Fatal(err)

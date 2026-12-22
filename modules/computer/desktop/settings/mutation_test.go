@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	"github.com/legrch/farol/transport/desktop"
@@ -78,5 +79,15 @@ func TestMutationWireOfADispatchedDelivery(t *testing.T) {
 	got := ReadToWire(delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}, delivery.Observation{WorkspaceID: routeWorkspace, RelativePath: "note.md"})
 	if got != (wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// The retained observer answers only the exact original identity: a contract
+// that cannot observe is classified, and no response is disclosed.
+func TestRetainedObserverDisclosesNothingWithoutAResult(t *testing.T) {
+	observer := Retain(mutationct.NewOwnerObservation(nil))
+	answer, err := observer.Observe(context.Background(), port.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3})
+	if answer != nil || err == nil {
+		t.Fatal("answer without a reader", answer, err)
 	}
 }

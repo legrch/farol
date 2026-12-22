@@ -63,28 +63,28 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	connector, _, journal, native, _ := connectorProcessFixture(t)
 	ledger := connector.mutations
 	stageOperation := "00000000-0000-4000-8000-000000000001"
-	ledger.fixture().Records()[stageOperation] = &settingsMutationOperation{pending: true, path: mutation.ScratchPath(stageOperation), stage: selftestsvc.AttemptFixture{}.Attempt()}
+	ledger.fixture().Put(stageOperation, &settingsMutationOperation{Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	withStaging(ledger, false, o, context.Background())
 	calledBefore := false
 	if err := ledger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, port.Root) error { calledBefore = true; return nil }, func(err error) error { return err }); err == nil || calledBefore {
 		t.Fatal("unknown history admitted")
 	}
 	withStaging(ledger, true, o, context.Background())
-	ledger.fixture().Records()[stageOperation].path = "wrong"
+	ledger.fixture().Records()[stageOperation].Path = "wrong"
 	if err := ledger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, port.Root) error { calledBefore = true; return nil }, func(err error) error { return err }); err == nil || calledBefore {
 		t.Fatal("crossed scratch path admitted")
 	}
-	ledger.fixture().Records()[stageOperation].path = mutation.ScratchPath(stageOperation)
-	ledger.fixture().Records()["old-process"] = &settingsMutationOperation{pending: true, process: processsvc.Fixture{}.Attempt()}
+	ledger.fixture().Records()[stageOperation].Path = mutation.ScratchPath(stageOperation)
+	ledger.fixture().Put("old-process", &settingsMutationOperation{Pending: true, Process: processsvc.Fixture{}.Attempt()})
 	if err := ledger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, port.Root) error { calledBefore = true; return nil }, func(err error) error { return err }); err == nil || calledBefore {
 		t.Fatal("pending process admitted")
 	}
-	delete(ledger.fixture().Records(), "old-process")
-	ledger.fixture().Records()["old-scratch"] = &settingsMutationOperation{settled: false, stage: selftestsvc.AttemptFixture{}.Attempt()}
+	ledger.fixture().Delete("old-process")
+	ledger.fixture().Put("old-scratch", &settingsMutationOperation{Settled: false, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	if err := ledger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, port.Root) error { calledBefore = true; return nil }, func(err error) error { return err }); err == nil || calledBefore {
 		t.Fatal("unconfirmed scratch admitted another stage")
 	}
-	delete(ledger.fixture().Records(), "old-scratch")
+	ledger.fixture().Delete("old-scratch")
 	entered, release, returned := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	finishEntered, finishRelease := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -181,7 +181,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	lifetime, cancelLifetime := context.WithCancel(context.Background())
-	cancelLedger := withStagingLedger(true, cancelOwner, lifetime, map[string]*settingsMutationOperation{stageOperation: {pending: true, path: mutation.ScratchPath(stageOperation), stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	cancelLedger := withStagingLedger(true, cancelOwner, lifetime, map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	cancelEntered, cancelResult := make(chan struct{}), make(chan error, 1)
 	go func() {
 		cancelResult <- cancelLedger.withSelfTestStage(context.Background(), stageOperation, func(ctx context.Context, _ int, _ port.Root) error {
@@ -217,7 +217,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replayLedger := withStagingLedger(true, replayOwner, context.Background(), map[string]*settingsMutationOperation{stageOperation: {pending: true, path: mutation.ScratchPath(stageOperation), stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	replayLedger := withStagingLedger(true, replayOwner, context.Background(), map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	if err := replayLedger.withSelfTestStage(context.Background(), stageOperation, func(context.Context, int, port.Root) error { return nil }, func(err error) error { return err }); err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	stageOperation := "00000000-0000-4000-8000-000000000002"
-	ledger := withStagingLedger(true, owner, lifetime, map[string]*settingsMutationOperation{stageOperation: {pending: true, path: mutation.ScratchPath(stageOperation), stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := withStagingLedger(true, owner, lifetime, map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	runtime := &NativeRuntime{profile: q, stageOwner: owner, mutations: ledger, mutationStore: journal, cancel: cancel}
 	entered, nativeRelease, finalEntered, finalRelease := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	attempt := make(chan error, 1)

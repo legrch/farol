@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 
@@ -26,6 +28,10 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// settingsMutationOperation is the data of one ledger record, which only the
+// test seam reaches.
+type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 
 // Real root/app/contract and framed Server with injected journal and native
 // adapter. No profile/disk/process/Electron/provider effects occur here.
@@ -409,8 +415,8 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() operationsvc.LedgerFixture[*settingsMutationOperation] {
-	return operationsvc.LedgerFixtureOf(s.ledger)
+func (s *SettingsMutationIngress) fixture() operationsvc.RecordsFixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
+	return operationsvc.RecordsFixtureOf(s.Records)
 }
 
 // claims reads the root's claim set without its lock.
@@ -474,7 +480,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 		panic(err)
 	}
 	for id, record := range records {
-		s.fixture().Records()[id] = record
+		s.fixture().Put(id, record)
 	}
 	return s
 }
@@ -508,14 +514,14 @@ func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
 	s.fixture().Gate().Lock()
 	defer s.fixture().Gate().Unlock()
 	for i := range n {
-		s.fixture().Records()[fmt.Sprint("settled-filler-", i)] = &settingsMutationOperation{settled: true}
+		s.fixture().Put(fmt.Sprint("settled-filler-", i), &settingsMutationOperation{Settled: true})
 	}
 }
 
 func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
 	s.fixture().Gate().Lock()
 	defer s.fixture().Gate().Unlock()
-	delete(s.fixture().Records(), operation)
+	s.fixture().Delete(operation)
 }
 
 func operationClaimed(root *ComputerIngress, operation string) bool {
@@ -589,8 +595,8 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
-	if !ok || record.pending || !record.settled || record.failure != err || record.contract != nil || record.connectorScope ||
-		record.workspace != in.WorkspaceId || record.path != in.RelativePath || record.generation != 3 {
+	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Observer != nil || record.ConnectorScope ||
+		record.Workspace != in.WorkspaceId || record.Path != in.RelativePath || record.Generation != 3 {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
@@ -746,7 +752,7 @@ func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
 			if out, err := s.observe(context.Background(), settingsRead("op", in)); err != nil || out.Publication != "memory_only" {
 				t.Fatal("memory-only result lost", out, err)
 			}
-			if record, ok := ledgerRecord(s, "op"); !ok || record.settled || s.freezeForRetirement() == nil {
+			if record, ok := ledgerRecord(s, "op"); !ok || record.Settled || s.freezeForRetirement() == nil {
 				t.Fatal("undurable observation settled the edit")
 			}
 		})
