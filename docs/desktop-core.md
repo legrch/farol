@@ -1097,9 +1097,10 @@ same-turn tool-output continuation. No second registry or model engine is added.
 `chat.caller.begin`, `claim`, `output` and `return` compose one external
 caller-native tool round on an already admitted Go conversation. The existing
 host catalogue supplies its resolved function name, namespace and exact argument
-bytes. Root captures the actual logical/physical Chat context and retains the
-opaque `CallerToolCall`; the wire carries correlation and an opaque ticket, never
-admission, a Computer route or a caller-supplied authority snapshot.
+bytes. The Chat turn adapter (`modules/chat/desktop/turn`) captures the actual
+logical/physical Chat context and retains the opaque `CallerToolCall`; the wire
+carries correlation and an opaque ticket, never admission, a Computer route or
+a caller-supplied authority snapshot.
 
 The first `response.completed` ends the HTTP round while the same Chat turn and
 worker remain outstanding. A single current `ClaimDispatch` is required before
@@ -1111,7 +1112,8 @@ The next round has distinct response/message IDs and only the new text suffix;
 the retained conversation result still contains the full answer.
 
 Output acceptance does not settle the tool. Only the original private relay
-parser receipt can return the captured Root receipt through `chat.caller.return`.
+parser receipt can return the receipt the Chat turn adapter minted and kept,
+through `chat.caller.return`.
 That receipt binds a fresh receipt ID, original ticket/relay/call correlation and
 normalized UTF-8 output digest/length. Unknown publication, dispatch or settlement
 cannot mint another ticket or retry through another method. Cancellation keeps
@@ -1134,9 +1136,10 @@ read methods cannot withdraw a handle or grant a replacement request.
 
 `chat.caller.issue` consumes one delivery attempt for that same claimed call.
 The Go owner returns only the original contiguous completion group captured at
-publication, including preceding text-completion frames. Root uses the existing
-Responses encoder, validates original correlation and bounds, and binds an
-opaque issuance ID plus SHA-256 and UTF-8 byte length to those exact bytes.
+publication, including preceding text-completion frames. The adapter uses the
+existing Responses encoder that composition injects, validates original
+correlation and bounds, and binds an opaque issuance ID plus SHA-256 and UTF-8
+byte length to those exact bytes.
 Neither retained Events nor a successful `check` can replace this issuance.
 Lost reply, encoding failure, unavailable frames and unknown publication cannot
 reissue the group.
