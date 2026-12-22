@@ -50,7 +50,11 @@ vi.mock("electron", () => ({
 }));
 
 vi.mock("node:fs/promises", async (original) => {
-  const real = await original<typeof import("node:fs/promises")>();
+  const real = await original<
+    typeof import("node:fs/promises") & {
+      default: typeof import("node:fs/promises");
+    }
+  >();
   const files = await import("node:fs");
   const watched = (value: unknown): value is string =>
     typeof value === "string" &&
@@ -507,7 +511,9 @@ function main(root: string) {
   // What a route reports of its own page: no command asked for it.
   const event = async (name: string, hook: string, ...args: unknown[]) => {
     world.log(`> ${hook} ${name} ${args.join(" ")}`);
-    const route = world.routes.findLast((entry) => entry.name === name)!;
+    const route = [...world.routes]
+      .reverse()
+      .find((entry) => entry.name === name)!;
     (route.options[hook] as (...values: unknown[]) => void)(...args);
     await idle();
   };
@@ -588,6 +594,9 @@ describe("the order of effects of the task state", () => {
     let released!: () => void;
     world.holdClick = new Promise<void>((resolve) => (released = resolve));
     const cancelling = h.run({ kind: "task.cancel", taskId: "thread" });
+    // The click is out before the turn's end is delivered: an event of its own,
+    // never in the tick of the request.
+    await new Promise((resolve) => setImmediate(resolve));
     await h.settled("thread", "completed");
     released();
     world.holdClick = null;
