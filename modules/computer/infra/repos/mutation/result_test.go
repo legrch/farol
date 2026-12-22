@@ -817,3 +817,24 @@ func TestProcessTerminalChunkStrictCorruption(t *testing.T) {
 		}
 	}
 }
+
+// The stored bytes of the terminal manifest (v5 and v6), of one output chunk
+// and the chunk's key.
+func TestProcessTerminalStoredBytes(t *testing.T) {
+	v := terminalValue([]byte("a<b>&\x00"), nil)
+	v.Observation.CancelRequested, v.Observation.AuthorityLost = true, true
+	raw, chunks, err := encodeProcessTerminal(v)
+	if want := `{"schemaVersion":5,"kind":"workspace_connector_process_terminal","record":{"scope":{"host":{"profileId":"profile","backendGeneration":"backend","buildId":"build","runtimeId":"runtime","launchDigest":"` + strings.Repeat("b", 64) + `","connectorGeneration":"2"},"ownerId":"owner","computerId":"computer","callId":"call","computerGeneration":"7","generation":"4"},"intent":{"operationId":"op","binding":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"3","participantId":"participant","turnId":"turn"},"seal":{"digest":"` + strings.Repeat("a", 64) + `","workspaceId":"work","root":"/workspace/code","cwd":"/workspace/code/sub","device":"12","inode":"34","write":false},"deadlineUnixNano":"1900000000123456789"},"phase":"terminal","observation":{"handle":"handle","root":"exited","waited":true,"exitCode":7,"exitSignal":0,"groupCleanup":"confirmed","descendantCleanup":"confirmed","stdoutOffset":0,"stderrOffset":0,"stdoutNext":6,"stderrNext":0,"stdoutBytes":6,"stderrBytes":0,"outputLimitReached":false,"outputDrained":true,"cancelRequested":true,"timedOut":false,"authorityLost":true},"stdout":[{"offset":0,"bytes":6,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa"}],"stderr":[]}}` + "\n"; err != nil || string(raw) != want {
+		t.Fatalf("v5 manifest drift: %s %v", raw, err)
+	}
+	if want := `{"schemaVersion":5,"kind":"workspace_connector_process_output","record":{"parent":"4a965d70c49dfb29c94deeaac6896b5f44ea438189fd585543b8642bfc03d88c.json","stream":"stdout","offset":0,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa","data":"YTxiPiYA"}}` + "\n"; len(chunks) != 1 || string(chunks[0].raw) != want || chunks[0].key != "7756dab5d6cc9a3a003831a34b6732830dc21e8c2ac2e6042d08d24000d2ff43.json" {
+		t.Fatalf("output chunk drift: %+v", chunks)
+	}
+	v.Observation.Supervisor = processsvc.SupervisorExited
+	v.Observation.GroupCleanup, v.Observation.DescendantCleanup = processsvc.CleanupUnverified, processsvc.CleanupUnverified
+	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 15
+	raw, _, err = encodeProcessTerminal(v)
+	if want := `{"schemaVersion":6,"kind":"workspace_connector_process_terminal","record":{"scope":{"host":{"profileId":"profile","backendGeneration":"backend","buildId":"build","runtimeId":"runtime","launchDigest":"` + strings.Repeat("b", 64) + `","connectorGeneration":"2"},"ownerId":"owner","computerId":"computer","callId":"call","computerGeneration":"7","generation":"4"},"intent":{"operationId":"op","binding":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"3","participantId":"participant","turnId":"turn"},"seal":{"digest":"` + strings.Repeat("a", 64) + `","workspaceId":"work","root":"/workspace/code","cwd":"/workspace/code/sub","device":"12","inode":"34","write":false},"deadlineUnixNano":"1900000000123456789"},"phase":"exited","observation":{"supervisorState":"exited","handle":"handle","root":"exited","waited":true,"exitCode":null,"exitSignal":15,"groupCleanup":"unverified","descendantCleanup":"unverified","stdoutOffset":0,"stderrOffset":0,"stdoutNext":6,"stderrNext":0,"stdoutBytes":6,"stderrBytes":0,"outputLimitReached":false,"outputDrained":true,"cancelRequested":true,"timedOut":false,"authorityLost":true},"stdout":[{"offset":0,"bytes":6,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa"}],"stderr":[]}}` + "\n"; err != nil || string(raw) != want {
+		t.Fatalf("v6 manifest drift: %s %v", raw, err)
+	}
+}

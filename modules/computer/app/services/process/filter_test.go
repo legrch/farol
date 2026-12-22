@@ -182,3 +182,19 @@ func TestAuditDetailsGoldenBytes(t *testing.T) {
 		}
 	}
 }
+
+// The entry bound is inclusive: exactly entryLimit encoded bytes are kept and
+// one more withholds the output streams.
+func TestProjectionEntryBoundIsExact(t *testing.T) {
+	command, stdout, stderr := strings.Repeat(">", 900), strings.Repeat("<", 900), strings.Repeat("&", 227)+"aaaa"
+	got := ProjectAudit(complete(command, stdout, stderr), identity)
+	encoded, err := json.Marshal(got)
+	if err != nil || len(encoded) != entryLimit || got.Command.Text != command || got.Stdout.Text != stdout || got.Stderr.Text != stderr {
+		t.Fatal("an entry of exactly the limit was not kept", len(encoded), err)
+	}
+	got = ProjectAudit(complete(command, stdout, stderr+"a"), identity)
+	withheld := AuditExcerpt{State: "withheld", Reason: "entry_limit"}
+	if got.Command.Text != command || got.Stdout != withheld || got.Stderr != withheld {
+		t.Fatalf("one byte over the limit: %+v", got)
+	}
+}

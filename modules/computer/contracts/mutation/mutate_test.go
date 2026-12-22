@@ -50,3 +50,23 @@ func TestUnsettledFindsTheMarkerAnywhereInTheChain(t *testing.T) {
 		t.Fatal("the marker was missed")
 	}
 }
+
+// An absent result without an error stays an absent response, while a result
+// without a response is an unknown outcome.
+func TestConnectorResultsSeparateAbsentFromEmpty(t *testing.T) {
+	if out, err := ConnectorMutate((*app.MutateResult)(nil), nil); out != nil || err != nil {
+		t.Fatal("absent mutate", out, err)
+	}
+	if out, err := ConnectorObserve((*app.ObserveResult)(nil), nil); out != nil || err != nil {
+		t.Fatal("absent observe", out, err)
+	}
+	unknown := func(out *ConnectorResponse, err error) {
+		t.Helper()
+		var failure *Failure
+		if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" {
+			t.Fatal("empty result is not unknown", out, err)
+		}
+	}
+	unknown(ConnectorMutate(&app.MutateResult{}, nil))
+	unknown(ConnectorObserve(&app.ObserveResult{}, nil))
+}

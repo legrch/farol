@@ -59,3 +59,28 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 		t.Fatal("read failure")
 	}
 }
+
+// An absent result without an error, and a result that carries no response,
+// both stay an absent response without an error.
+func TestConnectorResultsKeepAbsentAnswersAbsent(t *testing.T) {
+	for _, result := range []*processsvc.StartResult{nil, {}} {
+		if out, err := ConnectorStart(result, nil); out != nil || err != nil {
+			t.Fatal("start", out, err)
+		}
+	}
+	for _, result := range []*processsvc.ShellResult{nil, {}} {
+		if out, err := ConnectorShell(result, nil); out != nil || err != nil {
+			t.Fatal("shell", out, err)
+		}
+	}
+	for _, result := range []*processsvc.ReadResult{nil, {}} {
+		if out, err := ConnectorRead(result, nil); out != nil || err != nil {
+			t.Fatal("read", out, err)
+		}
+	}
+	for _, result := range []*processsvc.CancelResult{nil, {}} {
+		if out, err := ConnectorCancel(result, nil); out != nil || err != nil {
+			t.Fatal("cancel", out, err)
+		}
+	}
+}
