@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// These checks use real Darwin locks and disposable directories only. They do
+// These checks use real locks and disposable directories only. They do
 // not qualify installed-profile maintenance, recovery, providers or execution.
 func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 	t.Helper()
@@ -32,6 +32,14 @@ func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 	}
 	if err := os.WriteFile(filepath.Join(path, ".mutation-writer.lock"), nil, 0600); err != nil {
 		t.Fatal(err)
+	}
+	// An entry added and removed again shows only in its directory's times. Linux
+	// stamps them coarsely, so both start in the past and any later change moves them.
+	past := time.Now().Add(-time.Hour)
+	for _, directory := range []string{path, filepath.Join(path, "mutations")} {
+		if err := os.Chtimes(directory, past, past); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var root unix.Stat_t
 	if err := unix.Lstat(path, &root); err != nil {

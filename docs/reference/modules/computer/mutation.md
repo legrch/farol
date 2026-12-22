@@ -99,6 +99,7 @@ The producers share their code except where this table says otherwise.
 | Kernel or volume lacks it | The existing errno classification                                     | `ENOSYS`, `EINVAL` or `EOPNOTSUPP` is a refusal with no rename effect; never two renames           |
 | Boot session              | `kern.bootsessionuuid`                                                | `/proc/sys/kernel/random/boot_id`                                                                  |
 | Alias spellings           | `.git` and other spellings refused; tests see a case-insensitive disk | Same rules, but no evidence for a case-insensitive disk                                            |
+| Change then undone        | Nanosecond file times expose it to a recheck                          | Coarse file times can hide one made within the same kernel tick                                    |
 
 A green Linux run says nothing about the Darwin rename calls or about APFS
 aliases; a change to these adapters still needs their tests on a Mac. The staged
