@@ -214,6 +214,15 @@ func (o *retiringOwner) Freeze(_ context.Context, cmd operationsvc.FreezeCommand
 	return &operationsvc.FreezeResult{}, nil
 }
 
+type unconfirmedParent struct {
+	err error
+	out *selftestsvc.FreezeParentResult
+}
+
+func (p unconfirmedParent) FreezeParent(context.Context, selftestsvc.FreezeParentCommand) (*selftestsvc.FreezeParentResult, error) {
+	return p.out, p.err
+}
+
 // The parent admission closes before the ledger is judged, a busy parent keeps
 // the outcome unknown under its own code and a ledger refusal comes back.
 func TestRetireClosesTheParentBeforeTheLedger(t *testing.T) {
@@ -230,5 +239,14 @@ func TestRetireClosesTheParentBeforeTheLedger(t *testing.T) {
 	broken := &retiringOwner{cause: errors.New("cause")}
 	if err := Retire(ctx, broken, broken); err != broken.cause {
 		t.Fatal(err)
+	}
+	// A parent that did not confirm its closure never retires clean, and the
+	// ledger still closes.
+	for name, parent := range map[string]unconfirmedParent{"no answer": {}, "failed": {errors.New("cause"), nil},
+		"failed idle": {errors.New("cause"), &selftestsvc.FreezeParentResult{}}} {
+		ledger := &retiringOwner{}
+		if err := Retire(ctx, parent, ledger); !errors.As(err, &failure) || !reflect.DeepEqual(ledger.steps, []string{"ledger"}) {
+			t.Fatal(name, err, ledger.steps)
+		}
 	}
 }

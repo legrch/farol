@@ -64,8 +64,10 @@ type (
 // durable result remains observable after clean restart; delivery ACK is
 // separate.
 func Retire(ctx context.Context, parent Parent, ledger Ledger) error {
-	stopped, _ := parent.FreezeParent(ctx, selftestsvc.FreezeParentCommand{})
-	out, err := ledger.Freeze(ctx, operationsvc.FreezeCommand{Unconfirmed: stopped.Busy,
+	// A parent that did not confirm its closure may still be running.
+	stopped, err := parent.FreezeParent(ctx, selftestsvc.FreezeParentCommand{})
+	unconfirmed := err != nil || stopped == nil || stopped.Busy
+	out, err := ledger.Freeze(ctx, operationsvc.FreezeCommand{Unconfirmed: unconfirmed,
 		Unknown: &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}})
 	if err != nil {
 		return err

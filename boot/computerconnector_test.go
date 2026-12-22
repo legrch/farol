@@ -32,11 +32,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// Aggregate source fixture: real connector/execution/workspace policy, injected
-// journal publication, endpoint and filesystem. No native/socket/MCP acceptance.
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
 type connectorEndpoint = port.ConnectorTransport
 
+// Aggregate source fixture: real connector/execution/workspace policy, injected
+// journal publication, endpoint and filesystem. No native/socket/MCP acceptance.
 type connectorJournalFixture struct {
 	*settingsStoreFixture
 	publications, withdrawals int
