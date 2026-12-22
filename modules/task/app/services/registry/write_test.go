@@ -29,6 +29,10 @@ func kinds() []kind {
 		w.thread("t")
 		w.settle("t", 0, registry.TurnCompleted)
 	}
+	begun := func(w *world) {
+		w.thread("t")
+		w.begin("t", 1)
+	}
 	inFlight := func(w *world) {
 		w.thread("t")
 		w.begin("t", 1)
@@ -69,7 +73,7 @@ func kinds() []kind {
 			_, err := w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1})
 			return err
 		}},
-		{"launch", thread, func(w *world) error {
+		{"launch", begun, func(w *world) error {
 			_, err := w.s.Launch(background, LaunchCommand{ID: "t", Epoch: 1})
 			return err
 		}},
