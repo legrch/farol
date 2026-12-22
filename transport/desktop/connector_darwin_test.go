@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -753,5 +754,69 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// This pure check qualifies only the native fixture's config against the current
+// validator. It creates no endpoints and supplies no native startup evidence.
+func TestConnectorConfigNativePreflight(t *testing.T) {
+	config := ConnectorConfig{
+		Endpoint: wire.ComputerConnectorEndpoint{
+			Binding:    nativeConnectorBinding(),
+			SocketPath: "/private/tmp/pending.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Methods: map[string]Method{
+			"computer.workspace.list": {Handle: func(context.Context, Request) (*Outcome, error) { return nil, nil }},
+		},
+	}
+	if validateConnectorConfig(config) != nil {
+		t.Fatal("native fixture config failed pure preflight")
+	}
+	config.Methods["computer.workspace.list"] = Method{}
+	if validateConnectorConfig(config) != ErrConnectorUnavailable {
+		t.Fatal("missing handler changed preflight refusal classification")
+	}
+}
+
+// Nil and already canceled contexts stop before entropy or endpoint IO.
+func TestConnectorStartupContextDiagnostic(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{{"nil", nil}, {"canceled", canceled}} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener, stage, err := startConnector(tc.ctx, nativeConnectorBinding(), nil)
+			if listener != nil || stage != connectorStartContext || stage.String() != "context" || err != ErrConnectorUnavailable {
+				t.Fatal("context refusal changed private stage or exact sentinel")
+			}
+			listener, err = StartConnector(tc.ctx, nativeConnectorBinding(), nil)
+			if listener != nil || err != ErrConnectorUnavailable {
+				t.Fatal("public context refusal changed exact sentinel")
+			}
+		})
+	}
+}
+
+// Synthetic errors only: no listener, network call, or retry is attempted.
+func TestConnectorSocketFailureClassificationDoesNotDiscloseHostDetails(t *testing.T) {
+	for _, tc := range []struct {
+		err   error
+		stage connectorStartStage
+		label string
+	}{
+		{syscall.EPERM, connectorStartSocketPermission, "socket-listen-permission"},
+		{syscall.EACCES, connectorStartSocketPermission, "socket-listen-permission"},
+		{syscall.ENAMETOOLONG, connectorStartSocketPathTooLong, "socket-listen-path-too-long"},
+		{syscall.EADDRINUSE, connectorStartSocketAddressInUse, "socket-listen-address-in-use"},
+		{errors.New("PRIVATE-PATH-CANARY"), connectorStartSocketListen, "socket-listen"},
+	} {
+		err := &net.OpError{Op: "listen", Net: "unix", Err: &os.PathError{Op: "bind", Path: "/PRIVATE-PATH-CANARY", Err: tc.err}}
+		stage := connectorSocketFailure(err)
+		if stage != tc.stage || stage.String() != tc.label || strings.Contains(stage.String(), "PRIVATE-PATH-CANARY") {
+			t.Fatalf("wrong safe category: %q", stage.String())
+		}
 	}
 }

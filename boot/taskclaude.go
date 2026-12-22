@@ -9,6 +9,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/task/app/port"
 	delegation "github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
@@ -30,17 +31,22 @@ type ClaudeProcessInputs struct {
 	Output       func(context.Context, task.Reference, string) error
 }
 
-// newTaskClaudeProvider supplies Task's deferred Claude provider with the one
-// construction Computer's published contract cannot express: the shell lease and
-// the process owner over that same execution. NewTaskRuntime selects Process.
-func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
-	process, operation := *in.Process, in.OperationID
-	if err := delegation.CheckHost(process.Issuer, process.Preparer, process.Reservations, process.Clock, process.Recheck); err != nil {
+// Provider supplies Task's deferred Claude provider with the one construction
+// Computer's published contract cannot express: the shell lease and the process
+// owner over that same execution. The receiver is a copy, so composing never
+// rewrites the trusted inputs.
+func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation string, route port.SelectedJournal) (port.Provider, error) {
+	journal, _ := route.(port.SelectedReservation)
+	reservations, err := delegation.Chosen(h.Reservations, func() (processsvc.Reservation, error) { return newTaskProcessReservation(journal) })
+	if err != nil {
 		return nil, err
 	}
-	provider, err := claude.NewProvider(claude.ProviderOptions{Selection: in.Selection, OperationID: operation, Recheck: process.Recheck, Output: process.Output, Clock: process.Clock.Now,
+	if err := delegation.CheckHost(h.Issuer, h.Preparer, reservations, h.Clock, h.Recheck); err != nil {
+		return nil, err
+	}
+	provider, err := claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: h.Recheck, Output: h.Output, Clock: h.Clock.Now,
 		Admit: func(ctx context.Context) (processpeer.Lease, error) {
-			lease, err := process.Issuer.Admit(ctx, authority.Shell)
+			lease, err := h.Issuer.Admit(ctx, authority.Shell)
 			if err != nil {
 				return processpeer.Lease{}, err
 			}
@@ -48,7 +54,7 @@ func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
 			return processpeer.Lease{AuthorityID: lease.Participant().Grant.AuthorityID,
 				Scope: task.AdmissionBinding{OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 				Open: func() (*processct.Contract, error) {
-					service, err := processsvc.NewForInvocation(operation, lease, process.Preparer, process.Reservations, &sync.Mutex{}, process.Clock)
+					service, err := processsvc.NewForInvocation(operation, lease, h.Preparer, reservations, &sync.Mutex{}, h.Clock)
 					if err != nil {
 						return nil, err
 					}
@@ -56,7 +62,7 @@ func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
 				}}, nil
 		}})
 	if err != nil {
-		return nil, taskRuntimeError(err)
+		return nil, delegation.RuntimeFailure(err)
 	}
 	return provider, nil
 }

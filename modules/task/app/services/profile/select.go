@@ -28,7 +28,7 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 	in := c.Turn
 	b := in.Scope
 	admission := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	if ctx == nil || ctx.Err() != nil || !admission.Valid() || in.Selection == nil || !in.Selection.Binding().Valid() || in.Selection.Binding().Provider != task.Codex || s.d.Missing(in.Authority) || !task.ID(in.Parent.ThreadID) || !task.ID(in.Parent.TurnID) {
+	if ctx == nil || ctx.Err() != nil || !admission.Valid() || s.d.Missing(in.Selection) || !in.Selection.Binding().Valid() || in.Selection.Binding().Provider != task.Codex || s.d.Missing(in.Authority) || !task.ID(in.Parent.ThreadID) || !task.ID(in.Parent.TurnID) {
 		return nil, s.d.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
 	if b.OwnerID != s.d.OwnerID || in.Selection.Binding().ProfileID != s.d.ProfileID || !s.d.Bound() {

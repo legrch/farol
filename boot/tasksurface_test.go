@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
@@ -37,6 +38,27 @@ func taskSurfaceBody(t *testing.T, h *wire.TaskHandle, request any) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// TaskSurface pairs the delegation surface with the profile it was composed
+// over and the address map it retains its selections in.
+type TaskSurface struct {
+	*delegation.Surface[port.ProfileTurn]
+	profile *TaskProfile
+	handles map[string]*delegation.Ingress
+}
+
+func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
+	handles := make(map[string]*delegation.Ingress)
+	surface, err := delegation.NewSurface[port.ProfileTurn](profile, handles)
+	if err != nil {
+		return nil, err
+	}
+	return &TaskSurface{surface, profile, handles}, nil
+}
+
+func (s *TaskSurface) SelectCodex(ctx context.Context, in CodexTaskTurn) (*wire.TaskHandle, error) {
+	return s.Surface.SelectCodex(ctx, in.turn())
 }
 
 func TestTaskSurfaceCommonConnectionRetainsExactTurnFacades(t *testing.T) {

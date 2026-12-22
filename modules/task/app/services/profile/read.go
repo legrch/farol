@@ -128,3 +128,56 @@ func (s *Service) Unattempted(_ context.Context, q UnattemptedQuery) (*Unattempt
 	defer s.d.Gate.Unlock()
 	return &UnattemptedResult{Unattempted: !s.d.Closed.Load() && s.read == nil && len(s.clients) == 0}, nil
 }
+
+// Reads hands the selected-read service one lifetime and the publication that
+// is claimed from it over the service's own scratch.
+type Reads struct {
+	// Published reports that composition holds a publication at all.
+	Published bool
+	// Open opens the lifetime and returns the claim over a scratch. It answers
+	// no lifetime when none was opened.
+	Open func() (*Service, func(port.SelectedScratch) ClaimCommand, error)
+	// Port shapes the reader a claim hands back.
+	Port     func(any) port.SelectedReader
+	lifetime *Service
+	claim    func(port.SelectedScratch) ClaimCommand
+}
+
+var (
+	_ port.SelectedProfiles = (*Reads)(nil)
+	_ port.SelectedSource   = (*Reads)(nil)
+)
+
+// OpenSelected opens nothing without a publication. A lifetime returned beside
+// an error is still retained, so the caller closes it.
+func (r *Reads) OpenSelected(context.Context) (port.SelectedSource, error) {
+	if !r.Published {
+		return nil, task.ErrUnavailable
+	}
+	lifetime, claim, err := r.Open()
+	if lifetime == nil {
+		return nil, err
+	}
+	r.lifetime, r.claim = lifetime, claim
+	return r, err
+}
+
+// Select claims the lifetime's one read over this scratch and says whether a
+// refusal preceded any provider client attempt.
+func (r *Reads) Select(ctx context.Context, root port.SelectedScratch) (port.SelectedSelection, error) {
+	claimed, err := r.lifetime.Claim(ctx, r.claim(root))
+	var reader any
+	if claimed != nil {
+		reader = claimed.Reader
+	}
+	selected := port.SelectedSelection{Reader: r.Port(reader)}
+	claim, _ := r.lifetime.Unattempted(ctx, UnattemptedQuery{Selected: reader != nil, Failure: err})
+	selected.Unattempted = claim.Unattempted
+	return selected, err
+}
+
+// Close retires the lifetime that was opened for the read.
+func (r *Reads) Close(ctx context.Context) error {
+	_, err := r.lifetime.Close(ctx, CloseCommand{})
+	return err
+}

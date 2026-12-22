@@ -85,6 +85,9 @@ func (s *Selector) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 	if d.Missing(c.Authority) {
 		return nil, d.Refuse("TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
 	}
+	if d.Missing(c.Selection) {
+		return nil, d.Refuse("TASK_RUNTIME_INPUT_INVALID")
+	}
 	if err := c.Authority.Recheck(ctx, c.Selection.Binding()); err != nil {
 		return nil, d.Classify(err)
 	}
