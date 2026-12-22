@@ -116,7 +116,9 @@ describe("the Linux lock never reaches the application", () => {
     },
   };
 
-  async function judge(entry, options, plugins) {
+  // `output` is the name the build gives this bundle: the policy has to read
+  // that file, not only the main one.
+  async function judge(entry, output, options, plugins) {
     const result = await build({
       absWorkingDir: root,
       entryPoints: [entry],
@@ -142,7 +144,7 @@ describe("the Linux lock never reaches the application", () => {
       ])
         await fs.writeFile(
           path.join(directory, name),
-          name === "main.cjs" ? result.outputFiles[0].text : "",
+          name === output ? result.outputFiles[0].text : "",
         );
       const verdict = await verifyAbsentIntegrations(directory).then(
         () => "accepted",
@@ -156,14 +158,19 @@ describe("the Linux lock never reaches the application", () => {
 
   const main = [
     "src/apps/desktop/desktop-entry.ts",
+    "main.cjs",
     { ...node, external: ["electron", "original-fs"] },
   ];
-  const connector = ["apps/desktop/computer-mcp/main.ts", node];
+  const connector = [
+    "apps/desktop/computer-mcp/main.ts",
+    "computer-mcp.cjs",
+    node,
+  ];
 
   it.each([main, connector])(
-    "builds %s with the macOS lock alone",
-    async (entry, options) => {
-      const { verdict, inputs } = await judge(entry, options, []);
+    "builds %s as %s with the macOS lock alone",
+    async (entry, output, options) => {
+      const { verdict, inputs } = await judge(entry, output, options, []);
       expect(inputs).toContain("src/pkg/lock/darwin.ts");
       expect(inputs).not.toContain("src/pkg/lock/linux.ts");
       expect(verdict).toBe("accepted");
@@ -171,12 +178,14 @@ describe("the Linux lock never reaches the application", () => {
   );
 
   it.each([main, connector])(
-    "refuses %s built with the Linux lock substituted",
-    async (entry, options) => {
-      const { verdict, inputs } = await judge(entry, options, [substituted]);
+    "refuses %s as %s built with the Linux lock substituted",
+    async (entry, output, options) => {
+      const { verdict, inputs } = await judge(entry, output, options, [
+        substituted,
+      ]);
       expect(inputs).toContain("src/pkg/lock/linux.ts");
       expect(verdict).toBe(
-        "BUILD_FORBIDDEN_INTEGRATION:main.cjs:FAROL_LINUX_LOCK",
+        `BUILD_FORBIDDEN_INTEGRATION:${output}:FAROL_LINUX_LOCK`,
       );
     },
   );

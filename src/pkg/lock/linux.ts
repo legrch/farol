@@ -25,14 +25,16 @@ import type { Lock } from "./darwin.ts";
 
 export type { Lock };
 
-// Where the descriptor lands in the tool, and the status that means only
-// "somebody else holds it".
-const SLOT = 3;
+// The status that means only "somebody else holds it".
 const BUSY = 201;
 
+// `slot` is where the descriptor lands in the tool; only a test moves it, to
+// meet a descriptor that already has that number.
 export function flockLock(
-  options: Readonly<{ tool: string; timeoutMs: number }>,
+  options: Readonly<{ tool: string; timeoutMs: number; slot?: number }>,
 ) {
+  const slot = options.slot ?? 3;
+
   function refusal(code: string, reason: string, file: string): Error {
     return Object.assign(new Error(`FAROL_LINUX_LOCK_${reason}: ${file}`), {
       code,
@@ -49,11 +51,11 @@ export function flockLock(
         lock === "exclusive" ? "-x" : "-s",
         "-E",
         String(BUSY),
-        String(SLOT),
+        String(slot),
       ],
       {
         env: { LC_ALL: "C" },
-        stdio: ["ignore", "ignore", "ignore", fd],
+        stdio: [...Array<"ignore">(slot).fill("ignore"), fd],
         timeout: options.timeoutMs,
         killSignal: "SIGKILL",
       },

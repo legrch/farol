@@ -221,25 +221,22 @@ os.execv("/bin/sleep", ["sleep", "30"])
     expect(seen).not.toContain(`HOME=${os.homedir()}`);
   });
 
-  it("locks the descriptor it opened even when the first free one is the tool's slot", () => {
-    const filler: number[] = [];
+  it("locks a descriptor that already has the number of the tool's slot", () => {
+    // The next open takes the lowest free number: make that one the slot.
+    const slot = openSync("/dev/null", "r");
+    closeSync(slot);
+    const held = flockLock({
+      tool: flock,
+      timeoutMs: 5_000,
+      slot,
+    }).openLockSync(file, create, "exclusive");
     try {
-      for (;;) {
-        const fd = openSync("/dev/null", "r");
-        filler.push(fd);
-        if (fd >= 3) break;
-      }
-      closeSync(filler.pop()!);
-      const held = lock().openLockSync(file, create, "exclusive");
-      try {
-        expect(() => lock().openLockSync(file, create, "shared")).toThrow(
-          expect.objectContaining({ code: "EAGAIN" }),
-        );
-      } finally {
-        closeSync(held);
-      }
+      expect(held).toBe(slot);
+      expect(() => lock().openLockSync(file, create, "shared")).toThrow(
+        expect.objectContaining({ code: "EAGAIN" }),
+      );
     } finally {
-      for (const fd of filler) closeSync(fd);
+      closeSync(held);
     }
   });
 
