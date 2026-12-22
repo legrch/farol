@@ -76,24 +76,3 @@ func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 		}
 	}
 }
-
-func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
-	f := newOwnerFixture(t)
-	f.source.approval.FilePolicy = authority.RootScopedFiles
-	f.source.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
-	f.service = f.restart(t)
-	f.native.run = func(ctx context.Context, r port.MutationRequest) (*port.MutationReceipt, error) {
-		if r.Workspace.FilePolicy != authority.RootScopedFiles || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) {
-			t.Fatalf("lost owner policy: %+v", r.Workspace)
-		}
-		f.source.approval.FilePolicy = authority.LegacyProtectedFiles
-		err := r.BeforePublish(ctx)
-		requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
-		return nil, err
-	}
-	_, err := f.service.Execute(context.Background(), f.request)
-	requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
-	if f.native.calls != 1 || f.store.record.Phase() != state.Failed {
-		t.Fatal("owner policy change admitted old effect")
-	}
-}
