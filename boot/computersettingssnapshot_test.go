@@ -58,7 +58,7 @@ func TestSettingsSnapshotUsesPublishedOwnerWithoutChatOrText(t *testing.T) {
 	if json.Unmarshal(out.Data, &result) != nil || result.Publication != in.Publication || result.WorkspaceId != in.WorkspaceId || result.RelativePath != in.RelativePath || result.Bytes != 10 || result.Root.Inode != "2" || len(result.Sha256) != 64 {
 		t.Fatalf("wrong snapshot: %s", out.Data)
 	}
-	if strings.Contains(string(out.Data), "hello") || strings.Contains(string(out.Data), "\"text\"") || native.calls != 1 || native.request.Range != nil || root.chat != nil || store.admits != 0 || len(root.tasks) != 0 || len(root.turns) != 0 || store.revision != 4 {
+	if strings.Contains(string(out.Data), "hello") || strings.Contains(string(out.Data), "\"text\"") || native.calls != 1 || native.request.Range != nil || root.reads().Chat() != nil || store.admits != 0 || root.consumed() != 0 || store.revision != 4 {
 		t.Fatal("body escaped or side effects occurred")
 	}
 }
