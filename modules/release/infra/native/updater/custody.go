@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
-	"github.com/legrch/farol/modules/release/infra/native/processprobe"
+	"github.com/legrch/farol/modules/release/infra/native/probe"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // Custody is the updater's native custody (port.UpdaterCustody). Waits is the
@@ -43,7 +43,7 @@ func (Custody) Open(ctx context.Context, r port.HelperRequest, until time.Time) 
 	if runtime.GOOS != "darwin" {
 		return nil, port.UpdaterFail(false)
 	}
-	opened, err := helperroutes.OpenExisting(ctx, r.Home, r.OperationID, *r.InstallLocation, until)
+	opened, err := route.OpenExisting(ctx, r.Home, r.OperationID, *r.InstallLocation, until)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (c Custody) AdmitLive(borrowed port.UpdaterFiles, r port.HelperRequest, exp
 // Self is this process and a fresh probe bound to it.
 func (Custody) Self() (int, port.UpdaterProbe, error) {
 	pid := os.Getpid()
-	probe, err := processprobe.New(pid)
+	probe, err := probe.New(pid)
 	if err != nil {
 		return pid, nil, err
 	}

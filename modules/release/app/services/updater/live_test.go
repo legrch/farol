@@ -18,9 +18,9 @@ import (
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/route"
 )
 
 // These witnesses use private SYMBOLIC seams only. They never wrap descriptors 3
@@ -1030,7 +1030,7 @@ func TestReleaseHelperLogLiveOrder(t *testing.T) {
 	}{
 		{"success", func(*liveHelperFixture, *liveDependencies) {}, append(started, "execution_recheck_completed:")},
 		{"routes-before-callback", func(f *liveHelperFixture, _ *liveDependencies) {
-			f.routesPreErr = &helperroutes.Error{Code: helperroutes.CodeChanged}
+			f.routesPreErr = &route.Error{Code: route.CodeChanged}
 		}, nil},
 		{"admission", func(f *liveHelperFixture, d *liveDependencies) {
 			d.admission = func(port.UpdaterFiles, port.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {

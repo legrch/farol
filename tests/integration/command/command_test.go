@@ -504,7 +504,7 @@ func TestInstalledSlotBindingChildProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer read.Close()
-	data, err := os.ReadFile("../../../modules/release/infra/native/slotbinding/testdata/slot-binding.bytes")
+	data, err := os.ReadFile("../../../modules/release/infra/native/slot/testdata/slot-binding.bytes")
 	if err != nil {
 		write.Close()
 		t.Fatal(err)

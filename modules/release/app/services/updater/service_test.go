@@ -15,8 +15,8 @@ import (
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 )
 

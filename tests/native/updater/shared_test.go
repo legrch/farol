@@ -22,10 +22,10 @@ import (
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 )
 
@@ -287,7 +287,7 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 			t.Error(err)
 		}
 	}()
-	verifier, err := apptree.New(parent, app, "Farol.app", apptree.Expected{TreeSHA256: expectedDigest, Version: identity.Version, BuildID: identity.BuildID}, appidentity.Verify)
+	verifier, err := tree.New(parent, app, "Farol.app", tree.Expected{TreeSHA256: expectedDigest, Version: identity.Version, BuildID: identity.BuildID}, identitynative.Verify)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,9 +20,9 @@ import (
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/processprobe"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/probe"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 )
 
 // This lane runs the REAL compiled `farol run-live-release-helper` entry as a
@@ -163,7 +163,7 @@ func (f *liveNativeFixture) armCommand(t *testing.T, markerStart string, cmd *ex
 		t.Fatal(err)
 	}
 	f.pred = &liveNativePredecessor{cmd: cmd, stdin: stdin}
-	probe, err := processprobe.New(cmd.Process.Pid)
+	probe, err := probe.New(cmd.Process.Pid)
 	var observed releaseport.ProcessObservation
 	if err == nil {
 		observed, err = probe.Observe(context.Background(), time.Now().Add(3*time.Second))
@@ -448,7 +448,7 @@ func TestLiveHelperNativeMeasuresThisProcess(t *testing.T) {
 	if err != nil || self.PID != int64(os.Getpid()) || self.ProcessStart == "" {
 		t.Fatal("measurement", self, err)
 	}
-	probe, err := processprobe.New(os.Getpid())
+	probe, err := probe.New(os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,7 +720,7 @@ func TestLiveHelperNativeApplyAfterElectronQuit(t *testing.T) {
 			t.Error("detached fixture helper identity unavailable; retain evidence")
 			return
 		}
-		probe, err := processprobe.New(identity.PID)
+		probe, err := probe.New(identity.PID)
 		if err != nil {
 			t.Error(err)
 			return

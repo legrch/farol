@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
 func (r *Repo) CompareAndSwap(ctx context.Context, expected string, value release.Journal) (*port.JournalView, error) {
@@ -25,9 +25,9 @@ func (r *Repo) CompareAndSwap(ctx context.Context, expected string, value releas
 		return nil, port.JournalCancelled
 	}
 	if value.Operation != r.operation {
-		return nil, records.BindingMismatch
+		return nil, codec.BindingMismatch
 	}
-	data, err := records.EncodeJournal(record(value))
+	data, err := codec.EncodeJournal(record(value))
 	if err != nil {
 		return nil, err
 	}

@@ -88,7 +88,7 @@ installed helper, clean-Mac launch and OTA/rollback acceptance remain NOT RUN.
 
 ## Prepared ACK and continuation transport
 
-`infra/native/helperchannels` separately owns transferred ACK and optional
+`infra/native/channel` separately owns transferred ACK and optional
 continuation byte streams. `Take` consumes exclusive ownership even on failure;
 request and borrowed lease descriptors must never be passed to it. It performs
 no descriptor-number discovery, JSON parsing, peer authentication or application
@@ -132,7 +132,7 @@ PID/start token, predecessor proof and lease identity must all match. Schema,
 missing/extra proof and malformed or crossed frames refuse. No second parser,
 updater engine, journal or effect authority is introduced.
 
-`infra/native/helperprotocol` supplies only closed structural JSON and encoding.
+`infra/native/protocol` supplies only closed structural JSON and encoding.
 It emits compact Python-compatible ASCII-safe JSON with one newline and measures
 the 4096-byte bound after Unicode escaping. Static vectors from the original
 Python producer and TypeScript observer include non-BMP characters, DEL, controls
@@ -163,7 +163,7 @@ portable composition tests do not close Darwin or installed acceptance.
 
 ## Existing physical route custody
 
-`infra/native/helperroutes` opens only the existing home, Applications, owner
+`infra/native/route` opens only the existing home, Applications, owner
 state and installed-update operation routes. Every fixed component is walked
 with no-follow directory descriptors and held throughout the session. It creates
 no directory, lease, journal or admission. Missing legacy preparation directories

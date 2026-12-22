@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
@@ -40,7 +40,7 @@ func (s fingerprint) directory(private bool) bool {
 	return s.mode&unix.S_IFMT == unix.S_IFDIR && s.uid == uint32(os.Geteuid()) && s.mode&(mask|0o7000) == 0
 }
 func (s fingerprint) file() bool {
-	return s.mode&unix.S_IFMT == unix.S_IFREG && s.uid == uint32(os.Geteuid()) && s.mode&0o7077 == 0 && s.links == 1 && s.size >= 0 && s.size <= records.MaxHelperRecordBytes
+	return s.mode&unix.S_IFMT == unix.S_IFREG && s.uid == uint32(os.Geteuid()) && s.mode&0o7077 == 0 && s.links == 1 && s.size >= 0 && s.size <= codec.MaxHelperRecordBytes
 }
 func canonical(s string) bool {
 	n, err := strconv.ParseUint(s, 10, 64)
@@ -49,11 +49,11 @@ func canonical(s string) bool {
 func validBinding(b port.JournalDirectory) bool {
 	return canonical(b.Device) && canonical(b.Inode) && canonical(b.ParentDevice) && canonical(b.ParentInode)
 }
-func record(op release.Operation, identity port.HelperIdentity) records.RejectedTarget {
-	build := func(b release.Build) records.Build {
-		return records.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
+func record(op release.Operation, identity port.HelperIdentity) codec.RejectedTarget {
+	build := func(b release.Build) codec.Build {
+		return codec.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
-	return records.RejectedTarget{Operation: records.Operation{ID: op.ID, Source: build(op.Source), Target: build(op.Target)}, Device: identity.Device, Inode: identity.Inode}
+	return codec.RejectedTarget{Operation: codec.Operation{ID: op.ID, Source: build(op.Source), Target: build(op.Target)}, Device: identity.Device, Inode: identity.Inode}
 }
 
 // Copies share attempt and close state. No descriptor is owned between calls.
@@ -200,7 +200,7 @@ func New(ctx context.Context, directory *os.File, binding port.JournalDirectory,
 	if gate == nil || !validBinding(binding) {
 		return nil, failure("input", false, false, nil)
 	}
-	if _, err := records.EncodeRejectedTarget(record(operation, port.HelperIdentity{Device: "0", Inode: "0"})); err != nil {
+	if _, err := codec.EncodeRejectedTarget(record(operation, port.HelperIdentity{Device: "0", Inode: "0"})); err != nil {
 		return nil, failure("input", false, false, err)
 	}
 	if earlier, ok := ctx.Deadline(); ok && earlier.Before(until) {

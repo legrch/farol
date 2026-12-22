@@ -318,7 +318,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.go-process-observation",
-      "modules/release/infra/native/processprobe/native.go",
+      "modules/release/infra/native/probe/native.go",
       "nativeBoundary.prepare",
       "go.Command",
       '"/bin/ps"',

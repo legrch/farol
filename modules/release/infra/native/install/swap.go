@@ -8,9 +8,9 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	"github.com/legrch/farol/modules/release/infra/native/installmove"
+	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
+	movenative "github.com/legrch/farol/modules/release/infra/native/move"
+	"github.com/legrch/farol/modules/release/infra/native/tree"
 )
 
 // placement holds the evidence (the staged bundle's parent), the staged
@@ -49,9 +49,9 @@ func (p *placement) ParentIdentity() (installdomain.Identity, error) { return id
 // release identity bound to its build version.
 func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) error {
 	verify := func(ctx context.Context, plist, build []byte, version, buildID string) error {
-		return appidentity.VerifyRelease(ctx, plist, build, version, buildID, m.BuildVersion)
+		return identitynative.VerifyRelease(ctx, plist, build, version, buildID, m.BuildVersion)
 	}
-	v, err := apptree.New(p.parent, p.stage, "staged.app", apptree.Expected{TreeSHA256: m.ArtifactSha256, Version: m.Version, BuildID: m.BuildID}, verify)
+	v, err := tree.New(p.parent, p.stage, "staged.app", tree.Expected{TreeSHA256: m.ArtifactSha256, Version: m.Version, BuildID: m.BuildID}, verify)
 	if err != nil {
 		return err
 	}
@@ -63,9 +63,9 @@ func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) e
 // Farol.app in the held applications directory. A fence refusal becomes a
 // certain move Failure with the refusal's code.
 func (p *placement) Prepare(parent, stage, applications installdomain.Identity, until time.Time, fence func(context.Context) error) (port.InstallMove, error) {
-	left := installmove.Location{Parent: installmove.Directory{File: p.parent, Identity: installmove.Identity(parent), Kind: installmove.OwnedParent}, Name: "staged.app"}
-	right := installmove.Location{Parent: installmove.Directory{File: p.applications, Identity: installmove.Identity(applications), Kind: installmove.SharedApplicationsParent}, Name: "Farol.app"}
-	operation, err := installmove.PrepareRename(left, right, installmove.Identity(stage), until, certain(fence))
+	left := movenative.Location{Parent: movenative.Directory{File: p.parent, Identity: movenative.Identity(parent), Kind: movenative.OwnedParent}, Name: "staged.app"}
+	right := movenative.Location{Parent: movenative.Directory{File: p.applications, Identity: movenative.Identity(applications), Kind: movenative.SharedApplicationsParent}, Name: "Farol.app"}
+	operation, err := movenative.PrepareRename(left, right, movenative.Identity(stage), until, certain(fence))
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +74,10 @@ func (p *placement) Prepare(parent, stage, applications installdomain.Identity, 
 
 // certain turns every fence refusal into a certain Failure: each precedes the
 // namespace operation. The move may still promote pin-cleanup uncertainty.
-func certain(fence func(context.Context) error) installmove.Fence {
+func certain(fence func(context.Context) error) movenative.Fence {
 	return func(ctx context.Context) error {
 		if e := fence(ctx); e != nil {
-			return &installmove.Failure{Code: e.Error()}
+			return &movenative.Failure{Code: e.Error()}
 		}
 		return nil
 	}
@@ -91,7 +91,7 @@ func (p *placement) VerifyInstalled(ctx context.Context, slot string, m installd
 		return installdomain.New(installdomain.ResultUnknown)
 	}
 	defer app.Close()
-	v, err := apptree.New(p.applications, app, "Farol.app", apptree.Expected{TreeSHA256: m.ArtifactSha256, Version: m.Version, BuildID: m.BuildID}, appidentity.Verify)
+	v, err := tree.New(p.applications, app, "Farol.app", tree.Expected{TreeSHA256: m.ArtifactSha256, Version: m.Version, BuildID: m.BuildID}, identitynative.Verify)
 	if err != nil {
 		return installdomain.New(installdomain.ResultUnknown)
 	}
@@ -111,7 +111,7 @@ func (p *placement) Close() error {
 }
 
 // move is one prepared namespace move.
-type move struct{ operation *installmove.Operation }
+type move struct{ operation *movenative.Operation }
 
 // Run makes the move and returns its error unchanged with its outcome facts.
 func (m move) Run(ctx context.Context) (installdomain.MoveOutcome, error) {
@@ -119,7 +119,7 @@ func (m move) Run(ctx context.Context) (installdomain.MoveOutcome, error) {
 	return outcome(err), err
 }
 
-// outcome reads a move error's facts. installmove returns bare context
+// outcome reads a move error's facts. move returns bare context
 // cancellation only before dispatch; cancellation after a native attempt is
 // wrapped in an uncertain Failure.
 func outcome(err error) installdomain.MoveOutcome {
@@ -127,7 +127,7 @@ func outcome(err error) installdomain.MoveOutcome {
 		return installdomain.MoveOutcome{}
 	}
 	result := installdomain.MoveOutcome{Canceled: errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)}
-	var failure *installmove.Failure
+	var failure *movenative.Failure
 	if errors.As(err, &failure) {
 		result.Failure, result.Uncertain = true, failure.Uncertain
 	}

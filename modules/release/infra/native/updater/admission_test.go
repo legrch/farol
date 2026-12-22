@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
-	"github.com/legrch/farol/modules/release/infra/native/helperlocks"
+	"github.com/legrch/farol/modules/release/infra/native/lock"
 )
 
 func TestClosedHelperDeterministicProcessMapping(t *testing.T) {
@@ -193,12 +193,12 @@ func TestLiveAdmissionStepsRunInOrderOnce(t *testing.T) {
 	certain(t, quit.Confirm(ctx))
 	certain(t, quit.Wait(ctx, time.Now().Add(time.Second)))
 	certain(t, quit.Quit(ctx))
-	held := &liveAdmission{update: &helperlocks.Lease{}}
+	held := &liveAdmission{update: &lock.Lease{}}
 	certain(t, held.AcquireUpdate(ctx))
-	promoted := &liveAdmission{promotion: &helperlocks.Lease{}}
+	promoted := &liveAdmission{promotion: &lock.Lease{}}
 	promoted.phase.Store(phaseMarked)
 	certain(t, promoted.Quit(ctx))
-	closed := &closedAdmission{update: &helperlocks.Lease{}}
+	closed := &closedAdmission{update: &lock.Lease{}}
 	certain(t, closed.AcquireUpdate(ctx))
 }
 

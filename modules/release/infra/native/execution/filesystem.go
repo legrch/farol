@@ -7,21 +7,21 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/modules/release/infra/native/appidentity"
-	"github.com/legrch/farol/modules/release/infra/native/apptree"
-	"github.com/legrch/farol/modules/release/infra/native/installmove"
+	identitynative "github.com/legrch/farol/modules/release/infra/native/identity"
+	"github.com/legrch/farol/modules/release/infra/native/move"
+	treenative "github.com/legrch/farol/modules/release/infra/native/tree"
 	"golang.org/x/sys/unix"
 )
 
-func (r *runtime) location(entry port.HelperRecoveryEntry) (installmove.Location, error) {
+func (r *runtime) location(entry port.HelperRecoveryEntry) (move.Location, error) {
 	f := r.config.Files
-	parent := installmove.Directory{File: f.Operation, Identity: installmove.Identity{Device: f.OperationIdentity.Device, Inode: f.OperationIdentity.Inode}}
+	parent := move.Directory{File: f.Operation, Identity: move.Identity{Device: f.OperationIdentity.Device, Inode: f.OperationIdentity.Inode}}
 	name := ""
 	switch entry {
 	case port.App:
-		parent = installmove.Directory{File: f.Applications, Identity: installmove.Identity{Device: f.ApplicationsIdentity.Device, Inode: f.ApplicationsIdentity.Inode}}
+		parent = move.Directory{File: f.Applications, Identity: move.Identity{Device: f.ApplicationsIdentity.Device, Inode: f.ApplicationsIdentity.Inode}}
 		if f.SharedParent {
-			parent.Kind = installmove.SharedApplicationsParent
+			parent.Kind = move.SharedApplicationsParent
 		}
 		name = "Farol.app"
 	case port.Staged:
@@ -33,12 +33,12 @@ func (r *runtime) location(entry port.HelperRecoveryEntry) (installmove.Location
 	case port.RejectedTarget:
 		name = "rejected-target.json"
 	default:
-		return installmove.Location{}, fail("input", false, false, nil)
+		return move.Location{}, fail("input", false, false, nil)
 	}
 	if parent.File == nil {
-		return installmove.Location{}, fail("internal", true, false, nil)
+		return move.Location{}, fail("internal", true, false, nil)
 	}
-	return installmove.Location{Parent: parent, Name: name}, nil
+	return move.Location{Parent: parent, Name: name}, nil
 }
 
 type entryState struct {
@@ -54,7 +54,7 @@ func sameMetadata(a, b unix.Stat_t) bool {
 
 // No numeric borrowed descriptor escapes Control. Only ENOENT proves absence;
 // unreadability, ELOOP and dependency/cleanup failures never become absence.
-func observe(ctx context.Context, location installmove.Location) (state entryState, result error) {
+func observe(ctx context.Context, location move.Location) (state entryState, result error) {
 	if err := ctx.Err(); err != nil {
 		return state, err
 	}
@@ -131,12 +131,12 @@ func (r *runtime) Entries(ctx context.Context) (port.HelperRecoveryEntries, erro
 }
 
 func pureIdentityRefusal(err error) bool {
-	e, ok := err.(*appidentity.Error)
+	e, ok := err.(*identitynative.Error)
 	if !ok || e == nil {
 		return false
 	}
 	switch e.Code {
-	case appidentity.Limit, appidentity.InvalidPlist, appidentity.InvalidJSON, appidentity.BundleMismatch, appidentity.BuildMismatch:
+	case identitynative.Limit, identitynative.InvalidPlist, identitynative.InvalidJSON, identitynative.BundleMismatch, identitynative.BuildMismatch:
 		return true
 	}
 	return false
@@ -159,7 +159,7 @@ func (r *runtime) tree(ctx context.Context, entry port.HelperRecoveryEntry, buil
 // image retains the original before/held/named tree and identity checks for a
 // fixed app role or internally generated private capture. No path comes from
 // request data. An optional callback borrows the verified opened image.
-func (r *runtime) image(ctx context.Context, location installmove.Location, build port.HelperBuild, fn func(*os.File, port.HelperIdentity) error, code ...*string) (negative bool, result error) {
+func (r *runtime) image(ctx context.Context, location move.Location, build port.HelperBuild, fn func(*os.File, port.HelperIdentity) error, code ...*string) (negative bool, result error) {
 	setCode := func(value string) {
 		if len(code) == 1 && code[0] != nil {
 			*code[0] = value
@@ -215,13 +215,13 @@ func (r *runtime) image(ctx context.Context, location installmove.Location, buil
 	if !sameMetadata(stat, before.stat) {
 		return false, fail("entry_replaced", false, false, nil)
 	}
-	verifier, err := apptree.New(location.Parent.File, app, location.Name, apptree.Expected{TreeSHA256: build.Digest, Version: build.Version, BuildID: build.BuildID}, appidentity.Verify)
+	verifier, err := treenative.New(location.Parent.File, app, location.Name, treenative.Expected{TreeSHA256: build.Digest, Version: build.Version, BuildID: build.BuildID}, identitynative.Verify)
 	if err != nil {
 		return false, err
 	}
 	_, err = verifier.Verify(ctx)
 	if err != nil {
-		if apptree.IsVerificationRefusal(err, pureIdentityRefusal) {
+		if treenative.IsVerificationRefusal(err, pureIdentityRefusal) {
 			setCode(inspectedTreeCode(err))
 			return true, nil
 		}
@@ -245,23 +245,23 @@ func (r *runtime) image(ctx context.Context, location installmove.Location, buil
 // Only called AFTER the original verifier classified its own inspected
 // negative result. Opaque/I/O/cleanup errors never become a clean refusal.
 func inspectedTreeCode(err error) string {
-	var identity *appidentity.Error
+	var identity *identitynative.Error
 	if errors.As(err, &identity) && identity != nil {
 		switch identity.Code {
-		case appidentity.BundleMismatch:
+		case identitynative.BundleMismatch:
 			return "bundle_identity"
-		case appidentity.BuildMismatch:
+		case identitynative.BuildMismatch:
 			return "build_identity"
 		}
 	}
-	var tree *apptree.Error
+	var tree *treenative.Error
 	if errors.As(err, &tree) && tree != nil {
 		switch tree.Code {
-		case apptree.CodeDigest:
+		case treenative.CodeDigest:
 			return "digest"
-		case apptree.CodeLimit:
+		case treenative.CodeLimit:
 			return "tree_limit"
-		case apptree.CodeName:
+		case treenative.CodeName:
 			return "tree_name"
 		}
 	}
@@ -311,14 +311,14 @@ func (r *runtime) move(ctx context.Context, left, right port.HelperRecoveryEntry
 		if err != nil {
 			return err
 		}
-		identity := func(i port.HelperIdentity) installmove.Identity {
-			return installmove.Identity{Device: i.Device, Inode: i.Inode}
+		identity := func(i port.HelperIdentity) move.Identity {
+			return move.Identity{Device: i.Device, Inode: i.Inode}
 		}
-		var op *installmove.Operation
+		var op *move.Operation
 		if exchange {
-			op, err = installmove.PrepareExchange(l, rightLocation, identity(leftID), identity(rightID), r.until, r.fence)
+			op, err = move.PrepareExchange(l, rightLocation, identity(leftID), identity(rightID), r.until, r.fence)
 		} else {
-			op, err = installmove.PrepareRename(l, rightLocation, identity(leftID), r.until, r.fence)
+			op, err = move.PrepareRename(l, rightLocation, identity(leftID), r.until, r.fence)
 		}
 		if err != nil {
 			return err

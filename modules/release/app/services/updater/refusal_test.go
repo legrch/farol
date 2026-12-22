@@ -16,11 +16,11 @@ import (
 	"github.com/legrch/farol/modules/release/app/services/wait"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
-	"github.com/legrch/farol/modules/release/infra/native/helperlocks"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/helperprotocol"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
-	"github.com/legrch/farol/modules/release/infra/native/slotbinding"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/lock"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"github.com/legrch/farol/modules/release/infra/native/slot"
 )
 
 // The pre-ACK refusal contract (see refusal.go) is asserted for the
@@ -200,13 +200,13 @@ func TestHelperCleanPreACKRefusalSendsOneRefusedFrame(t *testing.T) {
 		{name: "readiness-operation_exists", in: refusalInput{site: siteReady, err: &executionapp.Failure{Phase: "refused", Code: "operation_exists"}}, phase: "refused", code: "operation_exists"},
 		{name: "readiness-staged_missing", in: refusalInput{site: siteReady, err: &executionapp.Failure{Phase: "refused", Code: "staged_missing"}}, phase: "refused", code: "staged_missing"},
 		{name: "readiness-digest-keeps-its-phase", in: refusalInput{site: siteReady, err: &executionapp.Failure{Phase: "prepared", Code: "digest"}}, phase: "prepared", code: "digest"},
-		{name: "slot-binding-at-admission", in: refusalInput{site: siteAdmission, err: &slotbinding.VerificationFailure{Code: "slot_binding_mismatch"}}, phase: "refused", code: "slot_binding_mismatch"},
-		{name: "slot-binding-at-custody-fence", in: refusalInput{site: siteCheck, err: &slotbinding.VerificationFailure{Code: "slot_binding_changed"}}, phase: "refused", code: "slot_binding_changed"},
+		{name: "slot-binding-at-admission", in: refusalInput{site: siteAdmission, err: &slot.VerificationFailure{Code: "slot_binding_mismatch"}}, phase: "refused", code: "slot_binding_mismatch"},
+		{name: "slot-binding-at-custody-fence", in: refusalInput{site: siteCheck, err: &slot.VerificationFailure{Code: "slot_binding_changed"}}, phase: "refused", code: "slot_binding_changed"},
 		{name: "custody-code", in: refusalInput{site: siteCheck, err: handoff.ErrProcessRunning}, phase: "refused", code: "closed_process_running"},
-		{name: "route-refusal", in: refusalInput{site: siteAdmission, err: &helperroutes.Error{Code: helperroutes.CodeChanged}}, phase: "refused", code: "changed"},
-		{name: "route-verification-before-callback", in: refusalInput{site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeChanged}}, phase: "refused", code: "changed"},
+		{name: "route-refusal", in: refusalInput{site: siteAdmission, err: &route.Error{Code: route.CodeChanged}}, phase: "refused", code: "changed"},
+		{name: "route-verification-before-callback", in: refusalInput{site: siteRoutes, err: &route.Error{Code: route.CodeChanged}}, phase: "refused", code: "changed"},
 		{name: "live-identity-mismatch", in: refusalInput{site: siteConfirm, err: &wait.Failure{Code: "process_identity"}}, phase: "refused", code: "process_identity", liveOnly: true},
-		{name: "live-update-busy", in: refusalInput{site: siteAcquire, err: &helperlocks.Failure{Code: "update_busy"}}, phase: "refused", code: "update_busy", liveOnly: true},
+		{name: "live-update-busy", in: refusalInput{site: siteAcquire, err: &lock.Failure{Code: "update_busy"}}, phase: "refused", code: "update_busy", liveOnly: true},
 	}
 	for _, h := range refusalHarnesses {
 		for _, c := range cases {
@@ -246,8 +246,8 @@ func TestHelperPreACKFailuresStayUnknownWithoutAFrame(t *testing.T) {
 		"typed-nil":       {site: siteReady, err: typedNil},
 		"bad-code":        {site: siteReady, err: &executionapp.Failure{Phase: "refused", Code: "Not A Code"}},
 		"bad-phase":       {site: siteReady, err: &executionapp.Failure{Phase: "Not A Phase", Code: "operation_exists"}},
-		"slot-internal":   {site: siteAdmission, err: &slotbinding.VerificationFailure{Code: "slot_binding_internal"}},
-		"slot-flagged":    {site: siteAdmission, err: &slotbinding.VerificationFailure{Code: "slot_binding_mismatch", Internal: true}},
+		"slot-internal":   {site: siteAdmission, err: &slot.VerificationFailure{Code: "slot_binding_internal"}},
+		"slot-flagged":    {site: siteAdmission, err: &slot.VerificationFailure{Code: "slot_binding_mismatch", Internal: true}},
 		"handoff-unsure":  {site: siteCheck, err: &handoff.Failure{Code: handoff.ErrProcessRunning, Uncertain: true}},
 		"sticky":          {site: siteReady, err: clean(), retainBeforeReady: true},
 		"bound-elapsed":   {site: siteReady, err: clean(), expireBeforeReady: true},
@@ -255,11 +255,11 @@ func TestHelperPreACKFailuresStayUnknownWithoutAFrame(t *testing.T) {
 		"opaque-ctor":     {site: siteAdmission, err: errors.New("opaque")},
 		"cancel-in-check": {site: siteCheck, err: context.Canceled},
 		// WithFiles failed before invoking the callback.
-		"routes-close-fails": {site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeChanged}, routeClose: errors.New("close failed")},
-		"routes-bound":       {site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeChanged}, expireAtRoutes: true},
-		"routes-internal":    {site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeChanged, Internal: true}},
+		"routes-close-fails": {site: siteRoutes, err: &route.Error{Code: route.CodeChanged}, routeClose: errors.New("close failed")},
+		"routes-bound":       {site: siteRoutes, err: &route.Error{Code: route.CodeChanged}, expireAtRoutes: true},
+		"routes-internal":    {site: siteRoutes, err: &route.Error{Code: route.CodeChanged, Internal: true}},
 		"routes-uncertain":   {site: siteRoutes, err: &handoff.Failure{Code: handoff.ErrPathReplaced, Uncertain: true}},
-		"routes-joined":      {site: siteRoutes, err: errors.Join(&helperroutes.Error{Code: helperroutes.CodeChanged})},
+		"routes-joined":      {site: siteRoutes, err: errors.Join(&route.Error{Code: route.CodeChanged})},
 		"routes-opaque":      {site: siteRoutes, err: errors.New("opaque")},
 	}
 	for _, h := range refusalHarnesses {
@@ -357,9 +357,9 @@ func TestHelperRefusalOfClassifiesEachOwnerDirectly(t *testing.T) {
 		nilExecution *executionapp.Failure
 		nilRecovery  *recovery.Failure
 		nilHandoff   *handoff.Failure
-		nilSlot      *slotbinding.VerificationFailure
-		nilRoutes    *helperroutes.Error
-		nilLocks     *helperlocks.Failure
+		nilSlot      *slot.VerificationFailure
+		nilRoutes    *route.Error
+		nilLocks     *lock.Failure
 		nilInput     *inputapp.Failure
 		nilProtocol  *protocolapp.Failure
 		nilWait      *wait.Failure
@@ -391,21 +391,21 @@ func TestHelperRefusalOfClassifiesEachOwnerDirectly(t *testing.T) {
 		{name: "handoff-failure-typed-nil", err: nilHandoff},
 		{name: "handoff-code", err: handoff.ErrQuitStale, phase: "refused", code: string(handoff.ErrQuitStale)},
 		{name: "handoff-code-canceled", err: handoff.ErrCanceled, phase: "refused", code: "context_cancelled"},
-		{name: "slot", err: &slotbinding.VerificationFailure{Code: "slot_binding_changed"}, phase: "refused", code: "slot_binding_changed"},
-		{name: "slot-internal-code", err: &slotbinding.VerificationFailure{Code: "slot_binding_internal"}},
-		{name: "slot-internal-flag", err: &slotbinding.VerificationFailure{Code: "slot_binding_mismatch", Internal: true}},
-		{name: "slot-unlisted-code", err: &slotbinding.VerificationFailure{Code: "slot_binding_other"}},
+		{name: "slot", err: &slot.VerificationFailure{Code: "slot_binding_changed"}, phase: "refused", code: "slot_binding_changed"},
+		{name: "slot-internal-code", err: &slot.VerificationFailure{Code: "slot_binding_internal"}},
+		{name: "slot-internal-flag", err: &slot.VerificationFailure{Code: "slot_binding_mismatch", Internal: true}},
+		{name: "slot-unlisted-code", err: &slot.VerificationFailure{Code: "slot_binding_other"}},
 		{name: "slot-typed-nil", err: nilSlot},
-		{name: "routes", err: &helperroutes.Error{Code: helperroutes.CodeMissing}, phase: "refused", code: "missing"},
-		{name: "routes-native-code", err: &helperroutes.Error{Code: helperroutes.CodeNative}, phase: "refused", code: "native"},
-		{name: "routes-unlisted-code", err: &helperroutes.Error{Code: "other"}},
-		{name: "routes-internal", err: &helperroutes.Error{Code: helperroutes.CodeChanged, Internal: true}},
+		{name: "routes", err: &route.Error{Code: route.CodeMissing}, phase: "refused", code: "missing"},
+		{name: "routes-native-code", err: &route.Error{Code: route.CodeNative}, phase: "refused", code: "native"},
+		{name: "routes-unlisted-code", err: &route.Error{Code: "other"}},
+		{name: "routes-internal", err: &route.Error{Code: route.CodeChanged, Internal: true}},
 		{name: "routes-typed-nil", err: nilRoutes},
-		{name: "locks", err: &helperlocks.Failure{Code: "owner_lease_held"}, phase: "refused", code: "owner_lease_held"},
-		{name: "locks-io", err: &helperlocks.Failure{Code: "lock_io"}},
-		{name: "locks-unlisted-code", err: &helperlocks.Failure{Code: "lock_other"}},
-		{name: "locks-internal", err: &helperlocks.Failure{Code: "update_busy", Internal: true}},
-		{name: "locks-uncertain", err: &helperlocks.Failure{Code: "update_busy", Uncertain: true}},
+		{name: "locks", err: &lock.Failure{Code: "owner_lease_held"}, phase: "refused", code: "owner_lease_held"},
+		{name: "locks-io", err: &lock.Failure{Code: "lock_io"}},
+		{name: "locks-unlisted-code", err: &lock.Failure{Code: "lock_other"}},
+		{name: "locks-internal", err: &lock.Failure{Code: "update_busy", Internal: true}},
+		{name: "locks-uncertain", err: &lock.Failure{Code: "update_busy", Uncertain: true}},
 		{name: "locks-typed-nil", err: nilLocks},
 		{name: "input", err: &inputapp.Failure{Code: "input_schema"}, phase: "refused", code: "input_schema"},
 		{name: "input-bad-code", err: &inputapp.Failure{Code: "Input"}},
@@ -448,24 +448,24 @@ func TestHelperCleanRefusalAtEveryPreACKSite(t *testing.T) {
 		readied bool
 	}
 	closed := []tc{
-		{name: "open", in: refusalInput{site: siteOpen, err: &helperroutes.Error{Code: helperroutes.CodeMissing}}, phase: "refused", code: "missing"},
-		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeType}}, phase: "refused", code: "type"},
+		{name: "open", in: refusalInput{site: siteOpen, err: &route.Error{Code: route.CodeMissing}}, phase: "refused", code: "missing"},
+		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &route.Error{Code: route.CodeType}}, phase: "refused", code: "type"},
 		{name: "admission", in: refusalInput{site: siteAdmission, err: handoff.ErrLeaseIdentity}, phase: "refused", code: string(handoff.ErrLeaseIdentity)},
-		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &helperlocks.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
+		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &lock.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
 		{name: "readiness-recovery-owner", in: refusalInput{site: siteReady, err: &recovery.Failure{Phase: "prepared", Code: "recovery_pair"}}, phase: "prepared", code: "recovery_pair", readied: true},
 		{name: "readiness-record", in: refusalInput{site: siteReady, err: &refusalRecord{phase: "refused", code: "closed_rollback_pair"}}, phase: "refused", code: "closed_rollback_pair", readied: true},
-		{name: "fence-after-readiness", in: refusalInput{site: siteCheck, boundary: 2, err: &slotbinding.VerificationFailure{Code: "slot_binding_missing"}}, phase: "refused", code: "slot_binding_missing", readied: true},
+		{name: "fence-after-readiness", in: refusalInput{site: siteCheck, boundary: 2, err: &slot.VerificationFailure{Code: "slot_binding_missing"}}, phase: "refused", code: "slot_binding_missing", readied: true},
 	}
 	live := []tc{
 		{name: "milestone", in: refusalInput{site: siteMilestone, err: &executionapp.Failure{Phase: "refused", Code: "input"}}, phase: "refused", code: "input"},
-		{name: "open", in: refusalInput{site: siteOpen, err: &helperroutes.Error{Code: helperroutes.CodeMissing}}, phase: "refused", code: "missing"},
-		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &helperroutes.Error{Code: helperroutes.CodeType}}, phase: "refused", code: "type"},
-		{name: "admission", in: refusalInput{site: siteAdmission, err: &slotbinding.VerificationFailure{Code: "slot_binding_type"}}, phase: "refused", code: "slot_binding_type"},
-		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &helperlocks.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
-		{name: "update-lock", in: refusalInput{site: siteAcquire, err: &helperlocks.Failure{Code: "lock_parent_changed"}}, phase: "refused", code: "lock_parent_changed"},
+		{name: "open", in: refusalInput{site: siteOpen, err: &route.Error{Code: route.CodeMissing}}, phase: "refused", code: "missing"},
+		{name: "routes-before-callback", in: refusalInput{site: siteRoutes, err: &route.Error{Code: route.CodeType}}, phase: "refused", code: "type"},
+		{name: "admission", in: refusalInput{site: siteAdmission, err: &slot.VerificationFailure{Code: "slot_binding_type"}}, phase: "refused", code: "slot_binding_type"},
+		{name: "first-fence", in: refusalInput{site: siteCheck, boundary: 1, err: &lock.Failure{Code: "lock_replaced"}}, phase: "refused", code: "lock_replaced"},
+		{name: "update-lock", in: refusalInput{site: siteAcquire, err: &lock.Failure{Code: "lock_parent_changed"}}, phase: "refused", code: "lock_parent_changed"},
 		{name: "fence-after-update-lock", in: refusalInput{site: siteCheck, boundary: 2, err: handoff.ErrStateChanged}, phase: "refused", code: string(handoff.ErrStateChanged)},
 		{name: "marker", in: refusalInput{site: siteCapture, err: &handoff.Failure{Code: handoff.ErrPathReplaced}}, phase: "refused", code: string(handoff.ErrPathReplaced)},
-		{name: "fence-after-marker", in: refusalInput{site: siteCheck, boundary: 3, err: &slotbinding.VerificationFailure{Code: "slot_binding_changed"}}, phase: "refused", code: "slot_binding_changed"},
+		{name: "fence-after-marker", in: refusalInput{site: siteCheck, boundary: 3, err: &slot.VerificationFailure{Code: "slot_binding_changed"}}, phase: "refused", code: "slot_binding_changed"},
 		{name: "readiness-recovery-owner", in: refusalInput{site: siteReady, err: &recovery.Failure{Phase: "prepared", Code: "recovery_pair"}}, phase: "prepared", code: "recovery_pair", readied: true},
 		{name: "readiness-record", in: refusalInput{site: siteReady, err: &refusalRecord{phase: "refused", code: "rollback_pair"}}, phase: "refused", code: "rollback_pair", readied: true},
 		{name: "identity", in: refusalInput{site: siteConfirm, err: &wait.Failure{Code: "process_reused"}}, phase: "refused", code: "process_reused", readied: true},

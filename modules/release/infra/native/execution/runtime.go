@@ -12,12 +12,12 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	release "github.com/legrch/farol/modules/release/domain"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
-	"github.com/legrch/farol/modules/release/infra/native/installmove"
-	"github.com/legrch/farol/modules/release/infra/repos/records"
+	"github.com/legrch/farol/modules/release/infra/native/move"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"github.com/legrch/farol/modules/release/infra/repos/codec"
 )
 
-// Config borrows one live helperroutes.WithFiles scope and the existing journal
+// Config borrows one live route.WithFiles scope and the existing journal
 // for the SAME independently parsed request. Reverify belongs to the existing
 // operation owner: it checks actual lease/slot/admission, not caller assertions.
 // It must not reenter this runtime or the journal gate. The caller retains every
@@ -26,7 +26,7 @@ type Config struct {
 	QuitNote string
 	PhaseLog func(phase, code string)
 	Request  port.HelperRequest
-	Files    helperroutes.Files
+	Files    route.Files
 	Journal  port.HelperJournalRepository
 	// Rejection is required only by WithAdmittedInstallation. It borrows the same
 	// operation descriptor and original JournalAdmission/gate as Journal.
@@ -109,7 +109,7 @@ func With(ctx context.Context, config Config, fn func(port.HelperRecoveryRuntime
 }
 
 // The route seam is private to package tests; production always uses the live
-// helperroutes borrow. It is not a runtime alternate root or admission option.
+// route borrow. It is not a runtime alternate root or admission option.
 func with(ctx context.Context, config Config, routes func(context.Context) error, fn func(port.HelperRecoveryRuntime) error) error {
 	if config.Journal == nil {
 		return fail("internal", true, false, nil)
@@ -121,10 +121,10 @@ func withReader(ctx context.Context, config Config, reader port.HelperJournalObs
 	if ctx == nil || reader == nil || config.Reverify == nil || config.Unknown == nil || config.RetainUnknown == nil || config.Until.IsZero() || fn == nil {
 		return fail("internal", true, false, nil)
 	}
-	if _, err := records.EncodeJournal(records.Journal{Schema: "farol.installed-update-journal/1", Operation: records.Operation{
+	if _, err := codec.EncodeJournal(codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{
 		ID:     config.Request.OperationID,
-		Source: records.Build{Digest: config.Request.Source.Digest, Version: config.Request.Source.Version, BuildID: config.Request.Source.BuildID},
-		Target: records.Build{Digest: config.Request.Target.Digest, Version: config.Request.Target.Version, BuildID: config.Request.Target.BuildID},
+		Source: codec.Build{Digest: config.Request.Source.Digest, Version: config.Request.Source.Version, BuildID: config.Request.Source.BuildID},
+		Target: codec.Build{Digest: config.Request.Target.Digest, Version: config.Request.Target.Version, BuildID: config.Request.Target.BuildID},
 	}, Phase: "prepared"}); err != nil {
 		return fail("input", false, false, err)
 	}
@@ -308,27 +308,27 @@ func (r *runtime) classify(err error, effected bool) error {
 	if err == context.Canceled || err == context.DeadlineExceeded {
 		return fail("canceled", false, effected, err)
 	}
-	if f, ok := err.(*installmove.Failure); ok && f != nil {
+	if f, ok := err.(*move.Failure); ok && f != nil {
 		if !boundedCode(f.Code) {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
 		return fail(f.Code, f.Internal, f.Uncertain, err)
 	}
-	if f, ok := err.(*helperroutes.Error); ok && f != nil {
+	if f, ok := err.(*route.Error); ok && f != nil {
 		if f.Internal {
 			return fail("internal", true, effected, err)
 		}
 		switch f.Code {
-		case helperroutes.CodeContext:
+		case route.CodeContext:
 			return fail("canceled", false, effected, err)
-		case helperroutes.CodeMissing, helperroutes.CodeType, helperroutes.CodeOwner, helperroutes.CodeMode, helperroutes.CodeChanged:
+		case route.CodeMissing, route.CodeType, route.CodeOwner, route.CodeMode, route.CodeChanged:
 			return fail("route_changed", false, false, err)
 		}
 	}
 	switch err {
-	case records.BindingMismatch:
+	case codec.BindingMismatch:
 		return fail("journal_mismatch", false, false, err)
-	case records.Invalid, records.Oversized, records.EncodingInvalid:
+	case codec.Invalid, codec.Oversized, codec.EncodingInvalid:
 		return fail("journal_invalid", false, false, err)
 	}
 	// An opaque wrapper/join never inherits a nested refusal classification.
@@ -418,10 +418,10 @@ func (r *runtime) persistJournal(ctx context.Context, revision, phase string) er
 	// Keep diagnostics out of its durable protocol, including compensation,
 	// cancellation and manual rollback; log the bounded drain note instead.
 	value := release.Journal{Operation: operation(r.config.Request), Phase: phase}
-	if _, err := records.EncodeJournal(records.Journal{Schema: "farol.installed-update-journal/1", Operation: records.Operation{
+	if _, err := codec.EncodeJournal(codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{
 		ID:     value.Operation.ID,
-		Source: records.Build{Digest: value.Operation.Source.Digest, Version: value.Operation.Source.Version, BuildID: value.Operation.Source.BuildID},
-		Target: records.Build{Digest: value.Operation.Target.Digest, Version: value.Operation.Target.Version, BuildID: value.Operation.Target.BuildID},
+		Source: codec.Build{Digest: value.Operation.Source.Digest, Version: value.Operation.Source.Version, BuildID: value.Operation.Source.BuildID},
+		Target: codec.Build{Digest: value.Operation.Target.Digest, Version: value.Operation.Target.Version, BuildID: value.Operation.Target.BuildID},
 	}, Phase: phase}); err != nil {
 		return fail("journal_invalid", false, false, err)
 	}

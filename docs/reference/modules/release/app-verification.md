@@ -10,7 +10,7 @@ Python resource. Release's existing journal, update/recovery policy,
 admission and one-shot effect owners remain authoritative.
 
 `app/services/input` owns the existing `farol.installed-update/1` request
-semantics through a consumer-owned decoder port. `infra/native/helperinput`
+semantics through a consumer-owned decoder port. `infra/native/input`
 performs bounded strict JSON decoding. The 8192-byte envelope preserves accepted
 source/target/drain, original PID/start, wait/relaunch and optional closed
 predecessor/lease correlations. Invalid Unicode, duplicate keys, coercion and
@@ -18,7 +18,7 @@ unknown/null fields refuse. PID is explicitly bounded to the native signed
 32-bit range. Structural refusals precede later acceptance checks; parsing alone
 grants no process, filesystem, lease or mutation authority.
 
-`infra/native/apptree` borrows a trusted parent and application directory plus
+`infra/native/tree` borrows a trusted parent and application directory plus
 its single leaf name. It opens its own physical no-follow descriptors and
 checks named/held identity and metadata before and after reads and after the
 identity callback. It preserves borrowed descriptors, offsets, flags, locks and
@@ -35,7 +35,7 @@ in the operating system. Limits are 100,000 entries, 1 GiB file bytes, directory
 depth 128, 64 MiB retained names/link text and 4096 bytes per link. Cancellation
 and all limit failures refuse. No source copies or installation effects occur.
 
-`infra/native/appidentity.Verify` checks the bounded Info.plist and build-identity
+`infra/native/identity.Verify` checks the bounded Info.plist and build-identity
 bytes against the existing bundle ID and requested version/build. It performs no
 filesystem access or process launch. XML and `bplist00` parsers support the
 documented test corpus, including UTF-16 XML, UID/null values, padding, signed

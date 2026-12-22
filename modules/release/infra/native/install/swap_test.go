@@ -12,7 +12,7 @@ import (
 	"time"
 
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
-	"github.com/legrch/farol/modules/release/infra/native/installmove"
+	movenative "github.com/legrch/farol/modules/release/infra/native/move"
 )
 
 // placementFixture is an evidence directory with an empty staged.app and a
@@ -156,7 +156,7 @@ func TestCertainFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := certain(func(context.Context) error { return installdomain.New(installdomain.ProductionStillRunning) })(context.Background())
-	var failure *installmove.Failure
+	var failure *movenative.Failure
 	if !errors.As(err, &failure) || failure.Code != "INSTALL_PRODUCTION_STILL_RUNNING" || failure.Uncertain || failure.Internal || err.Error() != "INSTALL_PRODUCTION_STILL_RUNNING" {
 		t.Fatalf("fence refusal = %#v", err)
 	}
@@ -165,13 +165,13 @@ func TestCertainFence(t *testing.T) {
 // outcome with KnownNoEffect is boot's installOutcomeKnownNoEffect, including
 // the cancellation rows of legrch/farol#412.
 func TestOutcomeClassification(t *testing.T) {
-	uncertain := func() error { return &installmove.Failure{Code: "move_uncertain", Uncertain: true} }
+	uncertain := func() error { return &movenative.Failure{Code: "move_uncertain", Uncertain: true} }
 	for _, tc := range []struct {
 		err  error
 		want bool
 	}{
-		{&installmove.Failure{Code: "fence_refused"}, true},
-		{&installmove.Failure{Code: "parent_replaced", Internal: true}, true},
+		{&movenative.Failure{Code: "fence_refused"}, true},
+		{&movenative.Failure{Code: "parent_replaced", Internal: true}, true},
 		{context.DeadlineExceeded, true},
 		{uncertain(), false},
 		{errors.New("unclassified outcome"), false},
@@ -180,9 +180,9 @@ func TestOutcomeClassification(t *testing.T) {
 		{errors.Join(uncertain(), context.Canceled), false},
 		{errors.Join(uncertain(), context.DeadlineExceeded), false},
 		{fmt.Errorf("swap: %w", errors.Join(context.Canceled, uncertain())), false},
-		{errors.Join(&installmove.Failure{Code: "fence_refused"}, context.Canceled), true},
-		{&installmove.Failure{Code: "exchange_uncertain", Uncertain: true, Internal: true}, false},
-		{&installmove.Failure{Code: "destination_exists"}, true},
+		{errors.Join(&movenative.Failure{Code: "fence_refused"}, context.Canceled), true},
+		{&movenative.Failure{Code: "exchange_uncertain", Uncertain: true, Internal: true}, false},
+		{&movenative.Failure{Code: "destination_exists"}, true},
 	} {
 		if got := installdomain.KnownNoEffect(outcome(tc.err)); got != tc.want {
 			t.Fatalf("%v: known no-effect=%t, want %t", tc.err, got, tc.want)

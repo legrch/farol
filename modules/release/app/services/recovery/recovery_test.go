@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/modules/release/app/port"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/helperinput"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 )
 
 // This composes the actual native JSON decoder and existing input application

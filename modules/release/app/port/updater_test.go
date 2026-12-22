@@ -13,11 +13,11 @@ import (
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	"github.com/legrch/farol/modules/release/infra/native/channel"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
-	"github.com/legrch/farol/modules/release/infra/native/helperchannels"
-	"github.com/legrch/farol/modules/release/infra/native/helperlocks"
-	"github.com/legrch/farol/modules/release/infra/native/helperroutes"
-	"github.com/legrch/farol/modules/release/infra/native/slotbinding"
+	"github.com/legrch/farol/modules/release/infra/native/lock"
+	"github.com/legrch/farol/modules/release/infra/native/route"
+	"github.com/legrch/farol/modules/release/infra/native/slot"
 )
 
 func updaterUncertain(t *testing.T, err error) bool {
@@ -46,11 +46,11 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		nilFailure   *port.UpdaterFailure
 		nilProbe     *port.ProcessProbeFailure
 		nilRecovery  *port.HelperRecoveryFailure
-		nilChannels  *helperchannels.Failure
-		nilLocks     *helperlocks.Failure
+		nilChannels  *channel.Failure
+		nilLocks     *lock.Failure
 		nilHandoff   *handoff.Failure
-		nilRoutes    *helperroutes.Error
-		nilSlot      *slotbinding.VerificationFailure
+		nilRoutes    *route.Error
+		nilSlot      *slot.VerificationFailure
 		nilExecution *executionapp.Failure
 		nilApp       *recovery.Failure
 		nilWait      *wait.Failure
@@ -86,24 +86,24 @@ func TestUpdaterFailClassifiesEveryOwner(t *testing.T) {
 		{"recovery-port-cause", &port.HelperRecoveryFailure{Code: "digest", Cause: errors.New("x")}, true},
 		{"recovery-port-canceled", &port.HelperRecoveryFailure{Code: "digest", Cause: context.Canceled}, false},
 		{"recovery-port-typed-nil", nilRecovery, true},
-		{"channels", &helperchannels.Failure{Code: "helper_channels_input"}, false},
-		{"channels-uncertain", &helperchannels.Failure{Uncertain: true}, true},
-		{"channels-cleanup", &helperchannels.Failure{CleanupUnconfirmed: true}, true},
+		{"channels", &channel.Failure{Code: "helper_channels_input"}, false},
+		{"channels-uncertain", &channel.Failure{Uncertain: true}, true},
+		{"channels-cleanup", &channel.Failure{CleanupUnconfirmed: true}, true},
 		{"channels-typed-nil", nilChannels, true},
-		{"locks", &helperlocks.Failure{Code: "update_busy"}, false},
-		{"locks-internal", &helperlocks.Failure{Code: "update_busy", Internal: true}, true},
-		{"locks-uncertain", &helperlocks.Failure{Code: "update_busy", Uncertain: true}, true},
+		{"locks", &lock.Failure{Code: "update_busy"}, false},
+		{"locks-internal", &lock.Failure{Code: "update_busy", Internal: true}, true},
+		{"locks-uncertain", &lock.Failure{Code: "update_busy", Uncertain: true}, true},
 		{"locks-typed-nil", nilLocks, true},
 		{"handoff", &handoff.Failure{Code: handoff.ErrProcessRunning}, false},
 		{"handoff-internal", &handoff.Failure{Code: handoff.ErrProcessRunning, Internal: true}, true},
 		{"handoff-uncertain", &handoff.Failure{Code: handoff.ErrProcessRunning, Uncertain: true}, true},
 		{"handoff-typed-nil", nilHandoff, true},
 		{"handoff-code", handoff.ErrQuitStale, false},
-		{"routes", &helperroutes.Error{Code: helperroutes.CodeMissing}, false},
-		{"routes-internal", &helperroutes.Error{Code: helperroutes.CodeMissing, Internal: true}, true},
+		{"routes", &route.Error{Code: route.CodeMissing}, false},
+		{"routes-internal", &route.Error{Code: route.CodeMissing, Internal: true}, true},
 		{"routes-typed-nil", nilRoutes, true},
-		{"slot", &slotbinding.VerificationFailure{Code: "slot_binding_changed"}, false},
-		{"slot-internal", &slotbinding.VerificationFailure{Code: "slot_binding_changed", Internal: true}, true},
+		{"slot", &slot.VerificationFailure{Code: "slot_binding_changed"}, false},
+		{"slot-internal", &slot.VerificationFailure{Code: "slot_binding_changed", Internal: true}, true},
 		{"slot-typed-nil", nilSlot, true},
 		{"execution", &executionapp.Failure{Code: "input"}, false},
 		{"execution-internal", &executionapp.Failure{Code: "input", Internal: true}, true},

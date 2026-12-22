@@ -2,7 +2,7 @@ package execution
 
 import (
 	"context"
-	"github.com/legrch/farol/modules/release/infra/native/helperprotocol"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
 
 	"github.com/legrch/farol/modules/release/app/port"
@@ -157,7 +157,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		if err := verify(c); err != nil {
 			return err
 		}
-		hint, err := (helperprotocol.JSONCodec{}).Relaunch(port.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
+		hint, err := (protocol.JSONCodec{}).Relaunch(port.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
 		if err != nil {
 			return err
 		}
