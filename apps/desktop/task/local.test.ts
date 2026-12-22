@@ -235,6 +235,30 @@ describe("a change whose save failed", () => {
   });
 });
 
+describe("a settlement of a closed admission's turn", () => {
+  it("leaves the turn of the thread admitted again as it is", async () => {
+    const { owner, registry } = localOwner();
+    const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
+    value(await owner.admit(thread));
+    const closed = owner.ref("thread")!;
+    value(await owner.launch(closed, 1));
+    value(await owner.close(closed));
+    // The new admission has a route of its own, whose epochs start again.
+    value(await owner.admit(thread));
+    const ref = owner.ref("thread")!;
+    value(await owner.launch(ref, 1));
+    await expect(owner.settle(closed, 1, "completed")).resolves.toEqual({
+      status: "refused",
+      code: "TASK_TURN_STALE",
+    });
+    const { ticket } = value(await owner.cancel(ref, 1));
+    await expect(
+      owner.cancelled(ticket, 1, "cancelled"),
+    ).resolves.toMatchObject({ status: "done" });
+    expect(registry.get("thread")?.lifecycle).toBe("cancelled");
+  });
+});
+
 describe("the lease", () => {
   it("refuses a running mark it cannot keep holding", async () => {
     let verified = true;

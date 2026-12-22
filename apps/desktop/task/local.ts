@@ -318,11 +318,12 @@ export function createLocalTaskOwner(
     },
     // Not `async`, for the reason `observe` is not.
     settle: (ref, epoch, result) => {
+      // A late end of an admission that closed says nothing about the one
+      // held now, whose epochs may be the same numbers.
       const found = held(ref);
-      if ("held" in found && registry.setTurnInFlight(ref.taskId, false))
-        publish();
-      const lifecycle = turns.settle(ref.taskId, epoch, result);
       if ("status" in found) return Promise.resolve(found);
+      if (registry.setTurnInFlight(ref.taskId, false)) publish();
+      const lifecycle = turns.settle(ref.taskId, epoch, result);
       return lifecycle === null
         ? Promise.resolve(done(registry.get(ref.taskId)!))
         : move(ref.taskId, lifecycle);
