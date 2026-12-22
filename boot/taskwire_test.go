@@ -10,10 +10,14 @@ import (
 	"io"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	observationct "github.com/legrch/farol/modules/task/contracts/observation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -269,5 +273,118 @@ func TestTaskWireUnselectedRouteDoesNotAdvertiseCapability(t *testing.T) {
 	r := p.call("task.create", "absent", `{"message":"no selected owner"}`)
 	if r.Result == nil || r.Result.Status != "unavailable" || r.Result.Code == nil || *r.Result.Code != "capability_unavailable" {
 		t.Fatal(r)
+	}
+}
+
+func TestTaskWireFailureClassifiesEveryAdmittedCode(t *testing.T) {
+	refused := []string{"TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_NOT_FOUND", "TASK_OPERATION_CONFLICT", "TASK_STATE_REFUSED", "TASK_RUNTIME_INPUT_INVALID", "TASK_RUNTIME_IDENTITY_MISMATCH"}
+	unavailable := []string{"TASK_UNAVAILABLE", "TASK_CAPABILITY_UNAVAILABLE", "TASK_RUNTIME_UNAVAILABLE", "TASK_RUNTIME_OWNER_UNAVAILABLE", "TASK_RUNTIME_AUTHORITY_UNAVAILABLE", "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE", "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE", "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE", "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE", "TASK_RUNTIME_PROVIDER_UNAVAILABLE", "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"}
+	unknown := []string{"TASK_OUTCOME_UNKNOWN", "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN", "TASK_RUNTIME_OUTCOME_UNKNOWN", "TASK_RUNTIME_RESERVATION_UNKNOWN", "TASK_NEW_CODE_9", strings.Repeat("A", 128)}
+	for status, codes := range map[string][]string{"refused": refused, "unavailable": unavailable, "unknown": unknown} {
+		for _, code := range codes {
+			got, err := taskWireFailure(&TaskIngressFailure{code})
+			if err != nil || got.Status != status || got.Code != code || got.Data != nil {
+				t.Fatal(code, status, got, err)
+			}
+		}
+	}
+	for _, code := range []string{"", strings.Repeat("A", 129), "task_unavailable", "TASK-UNAVAILABLE", "TASK UNAVAILABLE"} {
+		got, err := taskWireFailure(&TaskIngressFailure{code})
+		if err != nil || got.Status != "unknown" || got.Code != "TASK_OUTCOME_UNKNOWN" {
+			t.Fatal(code, got, err)
+		}
+	}
+	wrapped, err := taskWireFailure(fmt.Errorf("wrapped: %w", &TaskIngressFailure{"TASK_NOT_FOUND"}))
+	if err != nil || wrapped.Status != "refused" || wrapped.Code != "TASK_NOT_FOUND" {
+		t.Fatal(wrapped, err)
+	}
+}
+
+func TestTaskIngressErrorKeepsTheOwningBoundaryCode(t *testing.T) {
+	control := &controlct.Failure{Code: "TASK_OPERATION_CONFLICT"}
+	for _, sample := range []struct {
+		err  error
+		code string
+	}{
+		{context.Canceled, "TASK_REQUEST_CANCELLED"},
+		{fmt.Errorf("late: %w", context.DeadlineExceeded), "TASK_REQUEST_CANCELLED"},
+		{errors.Join(control, context.Canceled), "TASK_REQUEST_CANCELLED"},
+		{fmt.Errorf("boundary: %w", control), "TASK_OPERATION_CONFLICT"},
+		{&observationct.Failure{Code: "TASK_OBSERVATION_UNKNOWN"}, "TASK_OBSERVATION_UNKNOWN"},
+		{&admissionct.Failure{Code: "TASK_IDENTITY_MISMATCH"}, "TASK_IDENTITY_MISMATCH"},
+		{&TaskRuntimeFailure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}, "TASK_RUNTIME_OWNER_UNAVAILABLE"},
+		{errors.New("private diagnostic"), "TASK_OUTCOME_UNKNOWN"},
+	} {
+		var failure *TaskIngressFailure
+		if got := taskIngressError(sample.err); !errors.As(got, &failure) || failure.Code != sample.code || got.Error() != sample.code {
+			t.Fatal(sample.err, got)
+		}
+	}
+}
+
+func TestTaskWireMappingCarriesEveryModuleValue(t *testing.T) {
+	reference := controlct.Reference{SessionID: "s", ThreadID: "th", TurnID: "tu", InvocationID: "in"}
+	observed := observationct.Reference{SessionID: "s", ThreadID: "th", TurnID: "tu", InvocationID: "in"}
+	text := func(v string) *string { return &v }
+	wireReference := wire.TaskReference{SessionId: text("s"), ThreadId: text("th"), TurnId: text("tu"), InvocationId: text("in")}
+	binding := controlct.Binding{Provider: "codex", ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: controlct.Root{Path: "/p", Device: "1", Inode: "2", GitCommonDirectory: "/p/.git"}, Writer: controlct.Root{Path: "/w", Device: "3", Inode: "4", GitCommonDirectory: "/w/.git"}, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "digest"}
+	wireBinding := wire.TaskBinding{Provider: "codex", ProfileId: "profile", HostId: "host", ProjectId: "project", WorkspaceId: "workspace", Project: wire.TaskRoot{Path: "/p", Device: "1", Inode: "2", GitCommonDirectory: "/p/.git"}, Writer: wire.TaskRoot{Path: "/w", Device: "3", Inode: "4", GitCommonDirectory: "/w/.git"}, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "digest"}
+	for n, capabilities := range []controlct.Capabilities{{Create: true}, {Continue: true}, {Resume: true}, {Message: true}, {Cancel: true}} {
+		got := taskWireResolution(&controlct.ResolveResponse{Binding: binding, Capabilities: capabilities})
+		want := wire.TaskResolution{Binding: wireBinding, Capabilities: wire.TaskCapabilities{Create: n == 0, Continue: n == 1, Resume: n == 2, Message: n == 3, Cancel: n == 4}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatal("resolution", got)
+		}
+	}
+	receipt := controlct.Receipt{State: "known", Code: "CODE", Reference: reference, Lifecycle: "running", Result: "text", CancelRequested: true}
+	wireReceipt := wire.TaskReceipt{State: "known", Code: "CODE", Reference: wireReference, Lifecycle: text("running"), Result: "text", CancelRequested: true}
+	if got := taskWireReceipt(receipt); !reflect.DeepEqual(got, wireReceipt) {
+		t.Fatal("receipt", got)
+	}
+	if got := taskWireReceipt(controlct.Receipt{}); !reflect.DeepEqual(got, wire.TaskReceipt{}) {
+		t.Fatal("absent values became present", got)
+	}
+	status := taskWireStatus(&controlct.StatusResponse{TaskID: "task", Binding: binding, Parent: controlct.Parent{ThreadID: "parent", TurnID: "turn"}, Reference: reference, Lifecycle: "completed", DispatchID: "dispatch", PendingOperationID: "pending", DeliveryDispatchID: "delivery", CancelRequested: true})
+	if !reflect.DeepEqual(status, wire.TaskStatus{TaskId: "task", Binding: wireBinding, ParentThreadId: "parent", ParentTurnId: "turn", Reference: wireReference, Lifecycle: "completed", DispatchId: text("dispatch"), PendingOperationId: text("pending"), DeliveryDispatchId: text("delivery"), CancelRequested: true}) {
+		t.Fatal("status", status)
+	}
+	operation := taskWireOperation(&controlct.OperationResponse{OperationID: "op", TaskID: "task", Action: "create", Lineage: reference, Receipt: receipt})
+	if !reflect.DeepEqual(operation, wire.TaskOperation{OperationId: "op", TaskId: "task", Action: "create", Lineage: wireReference, Receipt: wireReceipt}) {
+		t.Fatal("operation", operation)
+	}
+	dispatch := taskWireDispatch(&TaskIngressDispatchResponse{TaskID: "task", DispatchID: "dispatch", Reference: reference, Lifecycle: "failed", Pending: true, Retained: true, Text: "text", ResultEvidence: "evidence", Delivery: "delivery"})
+	if !reflect.DeepEqual(dispatch, wire.TaskDispatch{TaskId: "task", DispatchId: "dispatch", Reference: wireReference, Lifecycle: "failed", Pending: true, Retained: true, Text: "text", ResultEvidence: "evidence", Delivery: "delivery"}) {
+		t.Fatal("dispatch", dispatch)
+	}
+	event := observationct.Event{RunID: "run", DispatchID: "dispatch", EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 2, Sequence: 3, TimestampMillis: 18446744073709551615, Kind: "kind", Source: "source", ReportedLifecycle: "running", Reference: observed, ItemID: "item", HasExitCode: true, ExitCode: -7, PlanSteps: 5, CompletedSteps: 4}
+	wireEvent := wire.TaskEvent{RunId: "run", DispatchId: "dispatch", EventId: "event", StreamId: "stream", Generation: "1", SourceSequence: "2", Sequence: "3", TimestampMillis: "18446744073709551615", Kind: "kind", Source: "source", ReportedLifecycle: "running", Reference: wireReference, ItemId: text("item"), HasExitCode: true, ExitCode: -7, PlanSteps: 5, CompletedSteps: 4}
+	for n := range 5 {
+		response := &observationct.Response{TaskID: "task", DispatchID: "dispatch", Reference: observed, Events: []observationct.Event{event}, Next: observationct.Cursor{StreamID: "next", Generation: 8, Sequence: 9}, Gap: n == 0, More: n == 1, SourceGap: n == 2, Pending: n == 3, Retained: n == 4, Lifecycle: "completed", Result: "result", ResultEvidence: "evidence", Delivery: "delivery"}
+		want := wire.TaskObservation{TaskId: "task", DispatchId: "dispatch", Reference: wireReference, Events: []wire.TaskEvent{wireEvent}, Next: wire.TaskCursor{StreamId: "next", Generation: "8", Sequence: "9"}, Gap: n == 0, More: n == 1, SourceGap: n == 2, Pending: n == 3, Retained: n == 4, Lifecycle: "completed", Result: "result", ResultEvidence: "evidence", Delivery: "delivery"}
+		if got := taskWireObservation(response); !reflect.DeepEqual(got, want) {
+			t.Fatal("observation", got)
+		}
+	}
+	if got := taskWireObservation(&observationct.Response{}); got.Events == nil {
+		t.Fatal("empty event page must stay an array")
+	}
+}
+
+func TestTaskWireMutationSurfacesRetainedCertainty(t *testing.T) {
+	for _, sample := range []struct{ state, status, code string }{{"known", "ok", ""}, {"outcome_unknown", "unknown", "PROVIDER_CODE"}, {"refused", "refused", "PROVIDER_CODE"}} {
+		out, err := taskWireMutation(&controlct.MutationResponse{OperationID: "op", TaskID: "task", Receipt: controlct.Receipt{State: controlct.ReceiptState(sample.state), Code: "PROVIDER_CODE"}})
+		if err != nil || out.Status != sample.status || out.Code != sample.code || wire.Validate("TaskMutation", out.Data) != nil {
+			t.Fatal(sample.state, out, err)
+		}
+	}
+	if out, err := taskWireMutation(&controlct.MutationResponse{}); err == nil || out != nil {
+		t.Fatal("invalid response published", out, err)
+	}
+}
+
+func TestTaskIngressConstructorRefusesTheParentBeforeComposingARuntime(t *testing.T) {
+	for _, parent := range []controlct.Parent{{}, {ThreadID: "parent"}, {TurnID: "turn"}} {
+		_, err := NewTaskIngress(TaskRuntimeInputs{}, parent)
+		taskIngressTestFailure(t, err, "TASK_INPUT_INVALID")
 	}
 }

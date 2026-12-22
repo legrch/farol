@@ -159,6 +159,46 @@ func TestTaskSurfaceLostACKReconnectReadsOriginalWithoutSend(t *testing.T) {
 	}
 }
 
+func TestTaskSurfaceRefusalsNameTheirCode(t *testing.T) {
+	absent, err := NewTaskSurface(nil)
+	if absent != nil {
+		t.Fatal("surface without a profile")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	f := taskProfileTestSetup(t, false)
+	s, err := NewTaskSurface(f.profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := desktop.Request{RequestID: "request", Body: json.RawMessage(`{"handleId":"missing"}`)}
+	out, err := s.Methods()["task.resolve"].Handle(context.Background(), missing)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "TASK_NOT_FOUND" {
+		t.Fatal("unknown address", out, err)
+	}
+	for n := range 4095 {
+		s.handles[strconv.Itoa(n)] = nil
+	}
+	if h, err := s.SelectCodex(context.Background(), f.input); err != nil || h == nil {
+		t.Fatal("last address refused", err)
+	}
+	next := f.input
+	next.Scope.TaskEpoch, next.Scope.TurnID = 2, "beyond-limit"
+	h, err := s.SelectCodex(context.Background(), next)
+	if h != nil || len(s.handles) != 4096 {
+		t.Fatal("address bound exceeded", h)
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	if err = f.profile.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	out, err = s.Methods()["task.resolve"].Handle(context.Background(), missing)
+	if err != nil || out == nil || out.Status != "unavailable" || out.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
+		t.Fatal("closed profile", out, err)
+	}
+	_, err = s.SelectCodex(context.Background(), next)
+	runtimeFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+}
+
 // Hermetic deadline coverage: controlled CPU ports and in-memory framing only.
 func taskDeadlineBody(t *testing.T, handle string, deadline any) json.RawMessage {
 	t.Helper()
