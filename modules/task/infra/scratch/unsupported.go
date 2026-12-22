@@ -1,6 +1,6 @@
 //go:build !darwin
 
-package boot
+package scratch
 
 // No lexical, HOME/cwd, or weaker-platform fallback.
-func nativeTaskScratchOS() taskScratchOS { return nil }
+func nativeSystem() System { return nil }

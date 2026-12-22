@@ -1,10 +1,8 @@
 //go:build darwin
 
-package boot
-
 // AUTHOR ONLY until the Lead releases the exclusive native lane. Do not run
 // while live09 is held for real12h. A later Lead may use a separately frozen
-// boot test binary, exact -test.run '^TestNativeTaskReadScratchRetention$',
+// scratch test binary, exact -test.run '^TestNativeTaskReadScratchRetention$',
 // -task-read-scratch-native, -task-read-scratch-native-parent=<trusted canonical
 // app.getPath(temp)>, -test.count=1 -test.v -test.timeout=20s. Compilation is a
 // separate CPU phase; the outer native execution budget is <=30s. Each owner
@@ -13,89 +11,42 @@ package boot
 // TempDir, process, provider, app/build/package, installed profile or auth state.
 // Exit/drain assertions below are explicit fixtures: no real client is launched.
 
+package scratch
+
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"flag"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-	"unsafe"
 
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
 var taskReadScratchNative = flag.Bool("task-read-scratch-native", false, "Run Lead-owned fresh Darwin scratch retention fixtures")
-var taskReadScratchNativeParent = flag.String("task-read-scratch-native-parent", "", "Explicit trusted canonical app.getPath(temp) parent; never HOME or cwd")
 
-// CPU-only decoder checks, despite co-location with the Darwin fixture authoring.
-// All buffers are synthetic. This test performs no native filesystem operation.
-func TestTaskReadScratchCPUDarwinInventoryDecode(t *testing.T) {
-	const (
-		ino  = int(unsafe.Offsetof(unix.Dirent{}.Ino))
-		rec  = int(unsafe.Offsetof(unix.Dirent{}.Reclen))
-		nam  = int(unsafe.Offsetof(unix.Dirent{}.Namlen))
-		name = int(unsafe.Offsetof(unix.Dirent{}.Name))
-	)
-	entry := func(n string) []byte {
-		b := make([]byte, (name+len(n)+1+7)&^7)
-		binary.NativeEndian.PutUint64(b[ino:ino+8], 7)
-		binary.NativeEndian.PutUint16(b[rec:rec+2], uint16(len(b)))
-		binary.NativeEndian.PutUint16(b[nam:nam+2], uint16(len(n)))
-		copy(b[name:], n)
-		return b
-	}
-	for _, buf := range [][]byte{nil, entry("."), entry(".."), append(entry("."), entry("..")...)} {
-		if e := taskScratchDarwinDirents(buf); e != nil {
-			t.Fatal(e)
-		}
-	}
-	if e := taskScratchDarwinDirents(entry("unexpected")); !errors.Is(e, TaskReadScratchNonEmpty) {
-		t.Fatal(e)
-	}
-	for _, kind := range []string{"truncated", "zero-record", "zero-inode", "oversized-record", "name-overflow", "missing-nul"} {
-		t.Run(kind, func(t *testing.T) {
-			b := entry(".")
-			switch kind {
-			case "truncated":
-				b = b[:name]
-			case "zero-record":
-				binary.NativeEndian.PutUint16(b[rec:rec+2], 0)
-			case "zero-inode":
-				binary.NativeEndian.PutUint64(b[ino:ino+8], 0)
-			case "oversized-record":
-				binary.NativeEndian.PutUint16(b[rec:rec+2], uint16(len(b)+1))
-			case "name-overflow":
-				binary.NativeEndian.PutUint16(b[nam:nam+2], 256)
-			case "missing-nul":
-				b[name+1] = 'x'
-			}
-			if e := taskScratchDarwinDirents(b); !errors.Is(e, TaskReadScratchUnavailable) {
-				t.Fatal(e)
-			}
-		})
-	}
-}
+var taskReadScratchNativeParent = flag.String("task-read-scratch-native-parent", "", "Explicit trusted canonical app.getPath(temp) parent; never HOME or cwd")
 
 func TestNativeTaskReadScratchRetention(t *testing.T) {
 	// This flag-only branch is the ONLY ordinary Go test execution authorized.
 	if !*taskReadScratchNative {
 		t.Skip("Requires exclusive Lead lane and explicit native scratch flags")
 	}
-	if !validProfilePath(*taskReadScratchNativeParent) {
+	if !profile.ValidPath(*taskReadScratchNativeParent) {
 		t.Fatal("missing trusted canonical native parent; no fallback")
 	}
 	for _, kind := range []string{"empty", "unexpected-content", "changed-mode", "cancelled-observation"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			q := NewTaskReadScratch(*taskReadScratchNativeParent)
+			q := New(*taskReadScratchNativeParent)
 			closed := false
 			// All fixture consumers are synchronous. With no launched client or
 			// handlers, both original joins are separately known fixture facts.
-			joins := TaskReadScratchJoined{OriginalClientExit: true, ReadHandlersDrained: true}
+			joins := Joined{OriginalClientExit: true, ReadHandlersDrained: true}
 			t.Cleanup(func() {
 				if !closed {
 					closed = true
@@ -115,7 +66,7 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 			if e := unix.Lstat(root.Path, &original); e != nil || uint64(original.Dev) != root.Device || original.Ino != root.Inode || original.Uid != root.OwnerUID || uint32(original.Mode)&07777 != 0700 {
 				t.Fatal("native scratch identity/mode observation failed", e)
 			}
-			var expected TaskReadScratchCode
+			var expected Code
 			switch kind {
 			case "unexpected-content":
 				// A single explicitly owned marker is preserved, including any
@@ -128,15 +79,15 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 				if e := errors.Join(writeErr, f.Close()); e != nil {
 					t.Fatal("marker effect retained", e)
 				}
-				expected = TaskReadScratchNonEmpty
+				expected = NonEmpty
 			case "changed-mode":
 				if e := unix.Chmod(root.Path, 0500); e != nil {
 					t.Fatal("changed-mode fixture retained", e)
 				}
-				expected = TaskReadScratchChanged
+				expected = Changed
 			case "cancelled-observation":
 				cancel()
-				expected = TaskReadScratchUnavailable
+				expected = Unavailable
 			}
 			closed = true
 			r, err := q.Close(ctx, joins)
@@ -160,5 +111,16 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 				t.Fatal("one-shot close result changed")
 			}
 		})
+	}
+}
+
+func TestTaskReadScratchCPUDarwinChildName(t *testing.T) {
+	native := nativeSystem()
+	first, err := native.Name()
+	if err != nil || !validName(first) {
+		t.Fatal("native child name refused by its own rule", first, err)
+	}
+	if second, err := native.Name(); err != nil || second == first {
+		t.Fatal("child name repeated", first, second, err)
 	}
 }

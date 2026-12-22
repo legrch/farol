@@ -380,21 +380,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratch.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
-      "file": "boot/taskreadscratchunsupported.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskreadsource.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -1194,42 +1179,6 @@
       "file": "boot/taskreadpublication.go",
       "detail": "for statements",
       "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 47
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "for statements",
-      "amount": 4
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "switch statements",
-      "amount": 1
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratch.go",
-      "detail": "top-level types beyond one namespace type",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "conditions other than err != nil",
-      "amount": 7
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "for statements",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -2077,16 +2026,6 @@
     },
     {
       "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/taskreadscratchnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
       "file": "boot/taskreadsource_test.go",
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
@@ -2554,21 +2493,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/taskreadpublication.go",
       "detail": "File name outside the admitted vocabulary: taskreadpublication"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratch.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchdarwin.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchdarwin"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/taskreadscratchunsupported.go",
-      "detail": "File name outside the admitted vocabulary: taskreadscratchunsupported"
     },
     {
       "code": "GO_FILE_WORD",
