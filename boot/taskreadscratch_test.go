@@ -641,3 +641,30 @@ func TestTaskReadScratchCPUDescriptorAndIdentityBoundaries(t *testing.T) {
 		})
 	}
 }
+
+// A failed requalification is as sticky as a failed allocation: a namespace
+// that looks right again never re-discloses the path.
+func TestTaskReadScratchCPURequalificationFailureSticky(t *testing.T) {
+	d := newTaskScratchDouble()
+	q := newTaskReadScratch("/app/tmp", d)
+	root, err := q.Open(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := d.paths[3]
+	d.paths[3] = "/changed"
+	_, err = q.Open(context.Background())
+	requireTaskScratchCode(t, err, TaskReadScratchChanged)
+	d.paths[3] = original
+	calls := len(d.calls)
+	again, e := q.Open(context.Background())
+	if again != (TaskReadScratchRoot{}) || e != err || len(d.calls) != calls {
+		t.Fatal("requalification failure retried", root, again, e)
+	}
+	r, e := q.Close(context.Background(), taskScratchJoined())
+	requireTaskScratchCode(t, e, TaskReadScratchChanged)
+	if !r.Released || r.Observation != TaskReadScratchChanged {
+		t.Fatal(r)
+	}
+	requireTaskScratchCloses(t, d)
+}
