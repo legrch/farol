@@ -350,7 +350,11 @@ export class TaskRegistryBridge {
     );
     if (answer.status !== "done") return answer;
     await this.apply(answer.value, steps);
-    return { status: "done", value: answer.value.changed.task };
+    // The task the client now holds is not the caller's to change.
+    return {
+      status: "done",
+      value: structuredClone(answer.value.changed.task),
+    };
   }
 
   // One change answer onto the held state. `steps` is the most this command

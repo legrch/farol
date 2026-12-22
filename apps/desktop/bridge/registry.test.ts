@@ -457,6 +457,29 @@ describe("task registry bridge", () => {
     expect(bridge.state).toEqual(expected);
   });
 
+  it("answers a change with a copy, its nested parts included", async () => {
+    const o = await opened();
+    o.fake.on(
+      "observe",
+      change(
+        11,
+        wire("a", { agent, context: { epoch: "2", phase: "active" } }),
+      ),
+    );
+    const answer = await o.bridge.observe(o.a, { agentStart: agent });
+    if (answer.status !== "done") throw new Error(answer.status);
+    const held = o.bridge.state;
+    answer.value.label = "Changed by the caller";
+    answer.value.agent!.phase = "failed";
+    answer.value.context!.epoch = 9;
+    expect(o.bridge.state).toEqual(held);
+    expect(o.bridge.state!.tasks[0]).toMatchObject({
+      label: "Task a",
+      agent: { phase: "running" },
+      context: { epoch: 2 },
+    });
+  });
+
   it.each([
     ["a task the parsers refuse", wire("a", { label: "x".repeat(81) })],
     [
