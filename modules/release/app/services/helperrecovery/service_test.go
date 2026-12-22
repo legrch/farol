@@ -1016,3 +1016,36 @@ func TestCapturedObservationCannotBecomeRecoveryWriter(t *testing.T) {
 		}
 	}
 }
+
+// The execution owner reaches recovery only through the port interfaces: the
+// written phase passes through, and a failed attempt yields no phase.
+func TestPoliciesOwnersInspectAndReconcileThroughThePorts(t *testing.T) {
+	ctx := context.Background()
+	r := requestFixture()
+	runtime := newRuntime(t, r, "prepared", "s----")
+	want := newRuntime(t, r, "prepared", "s----")
+	direct := bind(t, r, want)
+	inspection, err := Policies{}.Observe(ctx, r, runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err, wantErr := inspection.Inspect(ctx), direct.Inspect(ctx); outcome("", err) != outcome("", wantErr) || !reflect.DeepEqual(runtime.trace, want.trace) {
+		t.Fatal(err, wantErr, runtime.trace, want.trace)
+	}
+	runtime, want = newRuntime(t, r, "prepared", "st---"), newRuntime(t, r, "prepared", "st---")
+	reconciliation, err := Policies{}.Bind(ctx, r, runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct = bind(t, r, want)
+	phase, err := reconciliation.Reconcile(ctx)
+	wantPhase, wantErr := direct.Reconcile(ctx)
+	if phase != "cancelled" || phase != wantPhase || outcome(phase, err) != outcome(wantPhase, wantErr) || !reflect.DeepEqual(runtime.trace, want.trace) {
+		t.Fatal(phase, err, wantPhase, wantErr, runtime.trace, want.trace)
+	}
+	phase, err = reconciliation.Reconcile(ctx)
+	if phase != "" {
+		t.Fatal("a consumed attempt returned a phase", phase)
+	}
+	requireFailure(t, err, "recovery_attempt_unknown", "refused", false, true)
+}

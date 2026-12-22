@@ -665,3 +665,33 @@ func TestWaitsNewNeverReturnsATypedNilWaiter(t *testing.T) {
 		t.Fatalf("invalid token: %v %v", waiter, err)
 	}
 }
+
+// The updater reaches the wait only through port.ProcessWaiter: the absolute
+// bound reaches the probe unchanged and both one-shot attempts stay consumed.
+func TestWaitsWaiterKeepsTheBoundAndTheOneShotAttempts(t *testing.T) {
+	var bounds []time.Time
+	probe := probeFunc(func(_ context.Context, until time.Time) (port.ProcessObservation, error) {
+		bounds = append(bounds, until)
+		if len(bounds) == 1 {
+			return present(birth), nil
+		}
+		return absent(), nil
+	})
+	waiter, err := processwait.Waits{}.New(birth, probe, &clock{now: epoch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	checkFailure(t, waiter.WaitExit(ctx, epoch.Add(time.Second)), "process_identity", false)
+	if err := waiter.ConfirmIdentity(ctx, epoch.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure(t, waiter.ConfirmIdentity(ctx, epoch.Add(time.Second)), "process_consumed", false)
+	if err := waiter.WaitExit(ctx, epoch.Add(3*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure(t, waiter.WaitExit(ctx, epoch.Add(time.Second)), "process_consumed", false)
+	if len(bounds) != 2 || !bounds[0].Equal(epoch.Add(2*time.Second)) || !bounds[1].Equal(epoch.Add(3*time.Second)) {
+		t.Fatalf("probe bounds %v", bounds)
+	}
+}
