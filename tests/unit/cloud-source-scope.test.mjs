@@ -5,6 +5,7 @@ import {
   cloudMixedFiles,
   cloudSelection,
   cloudPattern,
+  nativeLockFiles,
 } from "../../tooling/cloud-test-prerequisites.mjs";
 import { planTests } from "../../tooling/test-scope-plan.mjs";
 import {
@@ -29,6 +30,32 @@ describe("Cloud source scope", () => {
     expect(selected).toContain("apps/desktop/update/runtime.test.ts");
     expect(selected).toContain("tests/integration/bounded-process.test.mjs");
     expect(plan.goChecks).toContain("test:core");
+  });
+  it("runs every lock suite in Cloud and keeps each one on the native host", () => {
+    const cloud = planTests("cloud", files).suites.flatMap(
+      (suite) => suite.files ?? [],
+    );
+    const native = planTests("native", files).suites.flatMap(
+      (suite) => suite.files,
+    );
+    // 19 suites and the call pin: none of them may slide back to deferred.
+    expect(nativeLockFiles).toHaveLength(20);
+    for (const file of nativeLockFiles) {
+      expect(cloud).toContain(file);
+      expect(native).toContain(file);
+    }
+    expect(() =>
+      planTests(
+        "native",
+        files.filter((file) => file !== "src/pkg/lock/open.test.ts"),
+      ),
+    ).toThrow("TEST_SCOPE_DECLARATION_MISSING:src/pkg/lock/open.test.ts");
+    expect(() =>
+      planTests(
+        "native",
+        files.filter((file) => file !== "tests/unit/lock-flags.test.ts"),
+      ),
+    ).toThrow("NATIVE_LOCK_DECLARATION_INVALID:tests/unit/lock-flags.test.ts");
   });
   it("keeps source Hunt properties in Cloud and build-bound reporting in full CI", () => {
     const plan = planTests("cloud", files);
