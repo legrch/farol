@@ -29,7 +29,8 @@ import (
 // and the physical browser boundary are scripted. This is not native storage,
 // DOM, installed-provider or delivery acceptance.
 
-// newIngress composes the adapter as boot does, over the system clock.
+// newIngress composes the adapter as boot does, but over a fixed account clock
+// that the start fixture replaces with its own.
 func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*Ingress, error) {
 	starts := start.New(start.Dependencies{
 		Resolver: modelselection.Resolver{Digests: intent.SHA256{}},
