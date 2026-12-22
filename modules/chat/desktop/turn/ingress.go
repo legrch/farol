@@ -52,16 +52,32 @@ func New(c Config) (*Ingress, error) {
 	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[chatport.AccountOwner]bool)}, nil
 }
 
-// Peer is the desktop context every reply of this ingress carries.
-func (s *Ingress) Peer() wire.Context { return s.peer }
+// Peer is the desktop context every reply of this ingress carries. Peer, Owner
+// and Facade of an absent ingress are zero, which no composition accepts.
+func (s *Ingress) Peer() wire.Context {
+	if s == nil {
+		return wire.Context{}
+	}
+	return s.peer
+}
 
 // Owner is the owner identity every admitted conversation is bound to.
-func (s *Ingress) Owner() string { return s.owner }
+func (s *Ingress) Owner() string {
+	if s == nil {
+		return ""
+	}
+	return s.owner
+}
 
 // Facade is the Chat contract the handles belong to. Another join over the same
 // conversations must use this one so that promotion and Follow keep its
 // identity.
-func (s *Ingress) Facade() *conversation.Facade { return s.facade }
+func (s *Ingress) Facade() *conversation.Facade {
+	if s == nil {
+		return nil
+	}
+	return s.facade
+}
 
 // Methods is the conversation method set.
 func (s *Ingress) Methods() map[string]desktop.Method {
