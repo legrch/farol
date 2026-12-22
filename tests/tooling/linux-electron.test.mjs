@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   filterCommands,
   finishLane,
+  KERNEL_ICMPV6,
   laneEnvironment,
   LANES,
   livingProcesses,
+  PROBES,
   proveFilter,
   queryName,
   requireIsolation,
@@ -60,16 +62,12 @@ function namespace(processes) {
         time += ms;
       },
       now: () => time,
-      listings: () => [
-        listing([
-          0,
-          0,
-          processes.filter((entry) => entry.sends && !alive().includes(entry))
-            .length,
-          0,
-        ]),
-        listing([0, 0, 0, 0]),
-      ],
+      listings: () => {
+        const sent = processes.filter(
+          (entry) => entry.sends && !alive().includes(entry),
+        );
+        return [listing([0, 0, sent.length]), listing([0, 0, 0])];
+      },
     },
   };
 }
@@ -162,35 +160,57 @@ describe("Linux Electron lanes", () => {
     expect(NETWORK).toContain("ip -6 route add default dev sink0");
   });
 
-  it("refuses names and everything beyond loopback over both families", () => {
+  it("refuses names and every protocol beyond loopback, in both families", () => {
     const commands = filterCommands();
     for (const table of ["iptables", "ip6tables"])
-      for (const match of [
-        "-p udp --dport 53",
-        "-p tcp --dport 53",
-        "! -o lo -p tcp",
-        "! -o lo -p udp",
-      ])
-        expect(commands).toContain(`${table} -A OUTPUT ${match} -j REJECT`);
-    expect(commands).toHaveLength(2 * REFUSED.length);
+      expect(
+        commands.filter(
+          (line) => line.startsWith(`${table} `) && line.endsWith("-j REJECT"),
+        ),
+      ).toEqual(
+        ["-p udp --dport 53", "-p tcp --dport 53", "! -o lo"].map(
+          (match) => `${table} -A OUTPUT ${match} -j REJECT`,
+        ),
+      );
+    expect(REFUSED).toHaveLength(3);
+  });
+
+  it("lets only the kernel's own ICMPv6 pass, ahead of the refusals", () => {
+    const commands = filterCommands();
+    const accepted = commands.filter((line) => line.endsWith("-j ACCEPT"));
+    // Router and neighbour discovery and listener reports; no echo, no error.
+    expect([...KERNEL_ICMPV6].sort()).toEqual([131, 132, 133, 135, 136, 143]);
+    expect(accepted).toEqual(
+      KERNEL_ICMPV6.map(
+        (type) =>
+          `ip6tables -A OUTPUT -p ipv6-icmp --icmpv6-type ${type} -j ACCEPT`,
+      ),
+    );
+    expect(commands.slice(0, accepted.length)).toEqual(accepted);
   });
 
   it.each([
-    ["a name lookup", [1, 0, 0, 0], { names: 1, outward: 0 }],
-    ["a name lookup over TCP", [0, 2, 0, 0], { names: 2, outward: 0 }],
-    ["a connection", [0, 0, 3, 0], { names: 0, outward: 3 }],
-    ["a datagram", [0, 0, 0, 4], { names: 0, outward: 4 }],
-    ["nothing", [0, 0, 0, 0], { names: 0, outward: 0 }],
+    ["a name lookup", [1, 0, 0], { names: 1, outward: 0 }],
+    ["a name lookup over TCP", [0, 2, 0], { names: 2, outward: 0 }],
+    ["a packet beyond loopback", [0, 0, 3], { names: 0, outward: 3 }],
+    ["nothing", [0, 0, 0], { names: 0, outward: 0 }],
   ])("counts %s in either family", (_name, counts, expected) => {
-    const quiet = listing([0, 0, 0, 0]);
+    const quiet = listing([0, 0, 0]);
     expect(refusedPackets([listing(counts), quiet])).toEqual(expected);
     expect(refusedPackets([quiet, listing(counts)])).toEqual(expected);
   });
 
+  it("does not count what the listing says it accepted", () => {
+    const passed =
+      listing([0, 0, 0]) +
+      "       7      392 ACCEPT     58   --  *      *       ::/0            ::/0\n";
+    expect(refusedPackets([passed])).toEqual({ names: 0, outward: 0 });
+  });
+
   it.each([
     ["an empty listing", ""],
-    ["a missing rule", listing([0, 0, 0])],
-    ["an added rule", listing([0, 0, 0, 0, 0])],
+    ["a missing rule", listing([0, 0])],
+    ["an added rule", listing([0, 0, 0, 0])],
   ])("refuses to read %s as a quiet lane", (_name, text) => {
     expect(() => refusedPackets([text])).toThrow(
       "LINUX_ELECTRON_FILTER_UNREADABLE",
@@ -356,18 +376,15 @@ describe("what a Linux lane leaves in the checkout", () => {
 describe("the proof of the Linux lane filter", () => {
   // A filter that counts a probe under the kind it is told to, if any.
   function filter(counted) {
-    let counts = [0, 0, 0, 0];
+    let counts = [0, 0, 0];
     const sent = [];
     return {
       sent,
       zero: () => {
-        counts = [0, 0, 0, 0];
+        counts = [0, 0, 0];
       },
-      listings: () => [listing(counts), listing([0, 0, 0, 0])],
-      probes: [
-        ["connection", "outward"],
-        ["name", "names"],
-      ].map(([name, kind]) => ({
+      listings: () => [listing(counts), listing([0, 0, 0])],
+      probes: PROBES.map(({ name, kind }) => ({
         name,
         kind,
         send: async () => {
@@ -400,18 +417,26 @@ describe("the proof of the Linux lane filter", () => {
     ]);
   });
 
+  it("sends one packet that is neither TCP nor UDP, a connection and a query", () => {
+    expect(PROBES.map(({ name, kind }) => [name, kind])).toEqual([
+      ["packet", "outward"],
+      ["connection", "outward"],
+      ["name", "names"],
+    ]);
+  });
+
   it("passes when every probe is counted", async () => {
-    const stand = filter(["connection", "name"]);
+    const stand = filter(["packet", "connection", "name"]);
     await proveFilter(stand);
-    expect(stand.sent).toEqual(["connection", "name"]);
+    expect(stand.sent).toEqual(["packet", "connection", "name"]);
     expect(refusedPackets(stand.listings())).toEqual({ names: 0, outward: 0 });
   });
 
-  it.each(["connection", "name"])(
+  it.each(["packet", "connection", "name"])(
     "fails when the %s probe is not counted",
     async (missed) => {
       const stand = filter(
-        ["connection", "name"].filter((name) => name !== missed),
+        ["packet", "connection", "name"].filter((name) => name !== missed),
       );
       await expect(proveFilter(stand)).rejects.toThrow(
         `LINUX_ELECTRON_FILTER_NOT_PROVEN:${missed}`,

@@ -3,10 +3,12 @@
 //   xvfb-run -a node tooling/linux-electron.mjs
 //
 // Each lane runs in its own network and process namespaces. Every TCP or UDP
-// packet towards a name server or anything beyond loopback is refused and
-// counted, and one counted packet fails the lane. Leaving the namespaces ends
-// every process the lane started, and only those. Creating them needs the
-// passwordless sudo of a disposable runner.
+// packet towards a name server, and every packet of any protocol beyond
+// loopback, is refused and counted, and one counted packet fails the lane. Only
+// the ICMPv6 by which the kernel finds neighbours, routers and multicast
+// listeners passes. Leaving the namespaces ends every process the lane started,
+// and only those. Creating them needs the passwordless sudo of a disposable
+// runner.
 import { execFileSync, spawn } from "node:child_process";
 import dns from "node:dns/promises";
 import fs from "node:fs/promises";
@@ -52,20 +54,30 @@ export const NETWORK = Object.freeze([
   "ip -6 route add default dev sink0",
 ]);
 
-// Name lookups go to a resolver on loopback, so they are refused by port. ICMPv6
-// that the interface sends by itself is neither TCP nor UDP.
+// Name lookups go to a resolver on loopback, so they are refused by port.
 export const REFUSED = Object.freeze([
   { kind: "names", match: "-p udp --dport 53" },
   { kind: "names", match: "-p tcp --dport 53" },
-  { kind: "outward", match: "! -o lo -p tcp" },
-  { kind: "outward", match: "! -o lo -p udp" },
+  { kind: "outward", match: "! -o lo" },
 ]);
 const TABLES = ["iptables", "ip6tables"];
+// What the kernel sends by itself once an IPv6 interface is up: router and
+// neighbour solicitation, neighbour advertisement, and the multicast listener
+// report, done and version 2 report.
+export const KERNEL_ICMPV6 = Object.freeze([133, 135, 136, 131, 132, 143]);
 
 export function filterCommands() {
-  return TABLES.flatMap((table) =>
-    REFUSED.map(({ match }) => `${table} -A OUTPUT ${match} -j REJECT`),
+  const accepted = KERNEL_ICMPV6.map(
+    (type) =>
+      `ip6tables -A OUTPUT -p ipv6-icmp --icmpv6-type ${type} -j ACCEPT`,
   );
+  // The acceptances come first: a rule decides for the packet it matches.
+  return [
+    ...accepted,
+    ...TABLES.flatMap((table) =>
+      REFUSED.map(({ match }) => `${table} -A OUTPUT ${match} -j REJECT`),
+    ),
+  ];
 }
 
 // Packet counts from `-nvxL OUTPUT` listings, whose rules keep REFUSED's order.
@@ -201,6 +213,19 @@ const connect = () =>
     socket.once("connect", done).once("error", done).setTimeout(2_000, done);
   });
 
+// Neither TCP nor UDP. `ping` of the base system sends it; it fails when it is
+// refused, and a missing one leaves the probe uncounted.
+const echo = () => {
+  try {
+    execFileSync("ping", ["-c", "1", "-W", "1", "192.0.2.1"], {
+      stdio: "ignore",
+      timeout: 5_000,
+    });
+  } catch {
+    // The count decides.
+  }
+};
+
 // The host's resolver setup may answer without a packet, so the query names its
 // server: a loopback one, which only the refusal by port can catch.
 export async function queryName(Resolver = dns.Resolver) {
@@ -209,7 +234,8 @@ export async function queryName(Resolver = dns.Resolver) {
   await resolver.resolve4("trap.invalid").catch(() => {});
 }
 
-const PROBES = [
+export const PROBES = [
+  { name: "packet", kind: "outward", send: echo },
   { name: "connection", kind: "outward", send: connect },
   { name: "name", kind: "names", send: () => queryName() },
 ];
