@@ -10,18 +10,13 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
-
-type ownerApprovalStore interface {
-	WithOwnerApproval(context.Context, func(accessrepo.Status, *authority.Approval) error) error
-}
 
 // settingsAuthority takes the Settings lease of the requested publication. It
 // needs a native workspace and a Store with the owner approval read.
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
-	if _, ok := s.store.(ownerApprovalStore); !ok || s.native == nil {
+	if _, ok := s.store.(accessrepo.OwnerApprovals); !ok || s.native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	out, err := s.root.Lease(ctx, publication.LeaseQuery{Publication: connectordesktop.PublicationFromWire(requested)})
