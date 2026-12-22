@@ -42,7 +42,7 @@ func (s *Service) BuildRelaunchArguments(ctx context.Context, query BuildRelaunc
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err.Error() == "helper_protocol_size" {
+		if err == port.ErrHelperSize {
 			return nil, failure("launch_hint_bound")
 		}
 		return nil, internal()

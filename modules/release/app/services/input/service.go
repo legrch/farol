@@ -33,6 +33,8 @@ func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
 	return "refused", f.Code, true
 }
 
+var _ port.UpdaterRefusal = (*Failure)(nil)
+
 // ParseQuery carries the raw helper input frame.
 type ParseQuery struct{ Input []byte }
 

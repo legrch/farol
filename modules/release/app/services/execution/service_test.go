@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 )
 
 // These are symbolic policy fixtures. No real parser/admission, filesystem,
@@ -357,4 +358,66 @@ func TestFailureClassifiesForTheUpdater(t *testing.T) {
 			t.Fatalf("%s: unknown %v refusal %q %q %v outcome %q %q %v log %q %v", c.name, c.f.UpdaterUnknown(), phase, code, ok, outcomePhase, outcomeCode, outcome, logged, logs)
 		}
 	}
+}
+
+// The parser's refusal is matched only as the direct value it returns: a
+// wrapped or joined one stays internal. The cause keeps the parser error and
+// a concurrent cancellation, which does not replace the parser's code.
+func TestBindClassifiesTheParserFailure(t *testing.T) {
+	typed := func(code string) error { return &inputapp.Failure{Code: code} }
+	for _, c := range []struct {
+		name     string
+		err      error
+		code     string
+		internal bool
+	}{
+		{"input", typed("input"), "input", false},
+		{"acceptance", typed("acceptance"), "acceptance", false},
+		{"canceled", typed("canceled"), "canceled", false},
+		{"unavailable", typed("unavailable"), "internal", true},
+		{"unknown", typed("private detail"), "internal", true},
+		{"wrapped", fmt.Errorf("private: %w", typed("input")), "internal", true},
+		{"joined", errors.Join(typed("input"), errors.New("private")), "internal", true},
+		{"same input text", errors.New("input"), "internal", true},
+		{"same acceptance text", errors.New("acceptance"), "internal", true},
+		{"same canceled text", errors.New("canceled"), "internal", true},
+		{"declined", declinedRefusal{"refused", false}, "internal", true},
+		{"other phase", declinedRefusal{"applied", true}, "internal", true},
+		{"nil", nil, "", false},
+	} {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			parser := &parserFixture{request: requestFixture("apply"), err: c.err}
+			if canceled {
+				parser.parse = func(context.Context, []byte) { cancel() }
+			}
+			s, err := Bind(ctx, []byte("raw"), parser, newRuntime(parser.request))
+			cancel()
+			if c.err == nil && !canceled {
+				if err != nil || s == nil {
+					t.Fatalf("%s: bound %v %v", c.name, s, err)
+				}
+				continue
+			}
+			code, internal := c.code, c.internal
+			if c.err == nil {
+				code = "canceled"
+			}
+			f := failureFixture(t, err, code, "refused", internal, false)
+			if s != nil || c.err != nil && !errors.Is(f, c.err) || errors.Is(f, context.Canceled) != canceled {
+				t.Fatalf("%s: canceled=%t cause %v", c.name, canceled, f.Cause)
+			}
+		}
+	}
+}
+
+// declinedRefusal names a known code without being a confirmed refusal.
+type declinedRefusal struct {
+	phase string
+	valid bool
+}
+
+func (declinedRefusal) Error() string { return "input" }
+func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
+	return r.phase, "input", r.valid
 }

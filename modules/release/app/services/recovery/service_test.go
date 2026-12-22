@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/release/app/port"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 )
 
 type parserFunc func(context.Context, []byte) (port.HelperRequest, error)
@@ -426,7 +427,7 @@ func TestWrappedUnknownAndConcurrentDeadlineKeepBothCauses(t *testing.T) {
 func TestBindingRetainsDependencyAndConcurrentCancellation(t *testing.T) {
 	for _, code := range []string{"input", "acceptance", "opaque"} {
 		ctx, cancel := context.WithCancel(context.Background())
-		cause := errors.New(code)
+		cause := error(&inputapp.Failure{Code: code})
 		_, err := Bind(ctx, []byte("captured"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
 			cancel()
 			return port.HelperRequest{}, cause
@@ -887,7 +888,7 @@ func TestMalformedDependenciesAndBoundaryErrorsStayClosed(t *testing.T) {
 		requireFailure(t, err, "input", "refused", false, false)
 	}
 	for _, code := range []string{"input", "acceptance", "canceled", "unavailable", "private detail"} {
-		cause := errors.New(code)
+		cause := error(&inputapp.Failure{Code: code})
 		_, err := Bind(context.Background(), []byte("x"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) { return port.HelperRequest{}, cause }), &runtimeFixture{})
 		want, internal := code, false
 		if code == "unavailable" || code == "private detail" {
@@ -1075,4 +1076,67 @@ func reconcile(s *Service, ctx context.Context) (string, error) {
 		return "", err
 	}
 	return result.Phase, nil
+}
+
+// The parser's refusal is matched only as the direct value it returns: a
+// wrapped or joined one stays internal. The cause keeps the parser error and
+// a concurrent cancellation, which does not replace the parser's code.
+func TestBindClassifiesTheParserFailure(t *testing.T) {
+	typed := func(code string) error { return &inputapp.Failure{Code: code} }
+	for _, c := range []struct {
+		name     string
+		err      error
+		code     string
+		internal bool
+	}{
+		{"input", typed("input"), "input", false},
+		{"acceptance", typed("acceptance"), "acceptance", false},
+		{"canceled", typed("canceled"), "canceled", false},
+		{"unavailable", typed("unavailable"), "internal", true},
+		{"unknown", typed("private detail"), "internal", true},
+		{"wrapped", fmt.Errorf("private: %w", typed("input")), "internal", true},
+		{"joined", errors.Join(typed("input"), errors.New("private")), "internal", true},
+		{"same input text", errors.New("input"), "internal", true},
+		{"same acceptance text", errors.New("acceptance"), "internal", true},
+		{"same canceled text", errors.New("canceled"), "internal", true},
+		{"declined", declinedRefusal{"refused", false}, "internal", true},
+		{"other phase", declinedRefusal{"applied", true}, "internal", true},
+		{"nil", nil, "", false},
+	} {
+		for _, canceled := range []bool{false, true} {
+			ctx, cancel := context.WithCancel(context.Background())
+			s, err := Bind(ctx, []byte("raw"), parserFunc(func(context.Context, []byte) (port.HelperRequest, error) {
+				if canceled {
+					cancel()
+				}
+				return requestFixture(), c.err
+			}), &runtimeFixture{})
+			cancel()
+			if c.err == nil && !canceled {
+				if err != nil || s == nil {
+					t.Fatalf("%s: bound %v %v", c.name, s, err)
+				}
+				continue
+			}
+			code, internal := c.code, c.internal
+			if c.err == nil {
+				code = "canceled"
+			}
+			f := requireFailure(t, err, code, "refused", internal, false)
+			if s != nil || c.err != nil && !errors.Is(f, c.err) || errors.Is(f, context.Canceled) != canceled {
+				t.Fatalf("%s: canceled=%t cause %v", c.name, canceled, f.Cause)
+			}
+		}
+	}
+}
+
+// declinedRefusal names a known code without being a confirmed refusal.
+type declinedRefusal struct {
+	phase string
+	valid bool
+}
+
+func (declinedRefusal) Error() string { return "input" }
+func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
+	return r.phase, "input", r.valid
 }

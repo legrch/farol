@@ -15,10 +15,10 @@ var _ port.HelperRelaunchCodec = JSONCodec{}
 func (JSONCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
 	for _, text := range []string{h.OperationID, h.Action, h.Phase, h.BuildID, h.Helper.ProcessStart} {
 		if !utf8.ValidString(text) {
-			return nil, errEncoding
+			return nil, port.ErrHelperEncoding
 		}
 		if len(text) > 2048 {
-			return nil, errSize
+			return nil, port.ErrHelperSize
 		}
 	}
 	wire := struct {
@@ -36,7 +36,7 @@ func (JSONCodec) Relaunch(h port.HelperRelaunchHint) ([]byte, error) {
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
 	if encoder.Encode(wire) != nil {
-		return nil, errEncoding
+		return nil, port.ErrHelperEncoding
 	}
 	data := buffer.String()
 	return pythonASCII(data[:len(data)-1], 2048)
