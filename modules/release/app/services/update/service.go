@@ -73,11 +73,16 @@ func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
 		return out.Rejection
 	}
 	s.state = state
-	if reply, ok := input.(rules.Reply); ok {
-		if bounded(s.issued[reply.Effect].kind) {
+	switch value := input.(type) {
+	case rules.Reply:
+		if bounded(s.issued[value.Effect].kind) {
 			wake(s.changed)
 		}
-		delete(s.issued, reply.Effect)
+		delete(s.issued, value.Effect)
+	case rules.Leaving:
+		if out.Withdrawn {
+			delete(s.issued, value.Effect)
+		}
 	}
 	for _, effect := range out.Effects {
 		if effect.ID != 0 {

@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,4 +182,84 @@ func TestADrainWakesAWaitingConsumer(t *testing.T) {
 	if err := ended(t, done); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
+}
+
+// An unasked download or install can wait for the desktop while the owner
+// changes a choice. It is then withdrawn instead of handed out, and the next
+// queued effect leaves.
+func TestAChoiceChangedBeforeTheHandOutStopsAnUnaskedEffect(t *testing.T) {
+	automatic := func(f *fixture) *pending {
+		return f.call(func(ctx context.Context) error {
+			_, err := f.service.SetAutomatic(ctx, SetAutomaticCommand{})
+			return err
+		})
+	}
+	onQuit := func(f *fixture) *pending {
+		return f.call(func(ctx context.Context) error {
+			_, err := f.service.SetOnQuit(ctx, SetOnQuitCommand{})
+			return err
+		})
+	}
+	for _, tc := range []struct {
+		name     string
+		choice   rules.Preference
+		restored rules.Restored
+		// reach brings the scheduled work to its queued effect.
+		reach   func(*fixture)
+		change  func(*fixture) *pending
+		written rules.EffectKind
+		scope   rules.Scope // the written choice's own
+		view    string
+	}{
+		{"download", confirmed(true, ""), rules.Restored{}, func(f *fixture) {
+			f.reply(rules.Publish, rules.Done{})
+			f.reply(rules.Discover, found)
+			f.reply(rules.Publish, rules.Done{})
+			f.reply(rules.Publish, rules.Done{})
+		}, automatic, rules.WriteAutomatic, "", "available"},
+		// The automatic choice cannot be written while the view is applying.
+		{"install", confirmed(true, rules.DownloadAndInstall), rules.Restored{Retained: true, Package: staged}, func(f *fixture) {
+			f.reply(rules.Publish, rules.Done{})
+		}, onQuit, rules.WriteQuitPreference, rules.OnNormalQuit, "ready"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t, rules.Ports{ReadAutomatic: true, WriteAutomatic: true, WriteOnQuit: true})
+			p := f.call(f.initialize)
+			f.reply(rules.ReadAutomatic, tc.choice)
+			f.reply(rules.RecoverRetained, tc.restored)
+			f.drain()
+			p.succeeds()
+			tick := f.call(func(ctx context.Context) error {
+				_, err := f.service.ScheduledCheck(ctx, ScheduledCheckCommand{})
+				return err
+			})
+			tc.reach(f)
+			changed := tc.change(f)
+			write := f.take(tc.written) // the transfer or apply before it is gone
+			f.drain()
+			tick.succeeds()
+			if got := summary(f.status().View); !strings.HasPrefix(got, tc.view) {
+				t.Fatalf("view %q", got)
+			}
+			if len(f.service.issued) != 1 {
+				t.Fatalf("outstanding %v", f.service.issued)
+			}
+			f.answer(write.ID, confirmed(false, tc.scope))
+			changed.succeeds()
+		})
+	}
+}
+
+// A caller's own command is its own consent.
+func TestAChoiceChangedBeforeTheHandOutLeavesAnAskedEffect(t *testing.T) {
+	f := setup(t, every())
+	f.offered()
+	f.call(f.download)
+	f.reply(rules.Publish, rules.Done{})
+	f.call(func(ctx context.Context) error {
+		_, err := f.service.SetAutomatic(ctx, SetAutomaticCommand{})
+		return err
+	})
+	f.take(rules.Transfer)
+	f.take(rules.WriteAutomatic)
 }

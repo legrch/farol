@@ -47,8 +47,11 @@ func (s *Service) Next(ctx context.Context, _ NextCommand) (*NextResult, error) 
 	}
 }
 
+// take hands out the oldest effect that still may leave. The hand-out is an input
+// of its own, so it reads the clock and asks the rules under the same gate.
 func (s *Service) take(ctx context.Context) (rules.Effect, bool, error) {
 	gaveUp := ctx.Err()
+	now := s.read()
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	switch {
@@ -56,18 +59,26 @@ func (s *Service) take(ctx context.Context) (rules.Effect, bool, error) {
 		return rules.Effect{}, false, gaveUp
 	case s.lost:
 		return rules.Effect{}, false, ErrUnavailable
-	case len(s.outbox) == 0 && s.drained:
+	}
+	for len(s.outbox) > 0 {
+		effect := s.outbox[0]
+		s.outbox = s.outbox[1:]
+		if effect.ID != 0 {
+			// Consent may have changed while it waited.
+			s.reduce(now, rules.Leaving{Effect: effect.ID})
+			held, outstanding := s.issued[effect.ID]
+			if !outstanding {
+				continue
+			}
+			held.taken = true
+			s.issued[effect.ID] = held
+		}
+		return effect, true, nil
+	}
+	if s.drained {
 		return rules.Effect{}, false, ErrClosed
-	case len(s.outbox) == 0:
-		return rules.Effect{}, false, nil
 	}
-	effect := s.outbox[0]
-	s.outbox = s.outbox[1:]
-	if held, ok := s.issued[effect.ID]; ok {
-		held.taken = true
-		s.issued[effect.ID] = held
-	}
-	return effect, true, nil
+	return rules.Effect{}, false, nil
 }
 
 // AnswerCommand answers one effect the consumer took.

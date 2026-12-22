@@ -425,12 +425,11 @@ func TestTheClockIsReadOncePerInput(t *testing.T) {
 	p := f.call(f.initialize)
 	f.reply(rules.RecoverRetained, rules.Restored{})
 	p.succeeds()
-	if f.clock.count() != 2 {
-		t.Fatalf("a command and an answer read %d times", f.clock.count())
+	if f.clock.count() != 3 {
+		t.Fatalf("a command, a hand-out and an answer read %d times", f.clock.count())
 	}
 	f.status()
-	f.nothing()
-	if f.clock.count() != 2 {
+	if f.clock.count() != 3 {
 		t.Fatal("an observation read the clock")
 	}
 }
