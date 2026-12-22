@@ -58,3 +58,27 @@ func TestChatPrepareLostJournalReceiptStaysUnknown(t *testing.T) {
 		t.Fatal("lost receipt caused browser effect or replay")
 	}
 }
+
+func TestChatIngressRefusesADeadlineTheBrowserExchangeCannotHonor(t *testing.T) {
+	f := newChatComputerFixture(t)
+	computer, _, _, _ := f.computer(t)
+	peer := chatComputerWireConnect(t, f, computer)
+	handle := taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
+	far := strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10)
+	for n, request := range []struct {
+		method string
+		body   any
+	}{
+		{"chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: far}},
+		{"chat.conversation.send", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}},
+		{"chat.conversation.observe", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}},
+	} {
+		response := peer.call(request.method, fmt.Sprintf("far-%d", n), chatComputerWireJSON(t, request.body))
+		if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "invalid_ingress_request" {
+			t.Fatal(request.method, "admitted an out-of-range deadline", response)
+		}
+	}
+	if f.count("reserve") != 0 || f.physical.prepares != 0 || f.physical.sends != 0 {
+		t.Fatal("refused deadline reached reservation or the browser")
+	}
+}

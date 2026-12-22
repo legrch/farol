@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	"github.com/legrch/farol/modules/chat/infra/results"
@@ -53,7 +54,7 @@ type NativeLaunch struct {
 }
 type NativeRuntime struct {
 	cancel                   context.CancelFunc
-	browser                  *BrowserExchange
+	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
 	chatComputer             *ChatComputerIngress
 	results                  *results.Native

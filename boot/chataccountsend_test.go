@@ -8,8 +8,8 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
-	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -44,8 +44,8 @@ func attachAccountForTest(t *testing.T, computer *ComputerIngress, a wire.ChatCo
 	captured.account = &capturedChatAccount{grant: grant, approvalID: "explicit-account-approval"}
 	return owner, clock
 }
-func accountSendSnapshot() browser.AccountObservation {
-	return browser.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+func accountSendSnapshot() browserport.AccountObservation {
+	return browserport.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T) {
 	f, computer, admission, relay := readIntentUnapprovedWireFixture(t)
@@ -137,7 +137,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				verified = true
 				switch variant {
 				case "missing":
-					f.physical.account = browser.AccountObservation{}
+					f.physical.account = browserport.AccountObservation{}
 				case "changed":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "revoked":

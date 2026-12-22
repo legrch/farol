@@ -6,11 +6,13 @@ import (
 	"errors"
 	"math"
 	"sync"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -361,3 +363,12 @@ func chatWireFacts(v conversation.SelectionFacts) wire.BrowserSelectionFacts {
 	}
 	return wire.BrowserSelectionFacts{Model: fact(v.Model), Effort: fact(v.Effort), Mode: fact(v.Mode), Connector: fact(v.Connector), ObservedAtMillis: desktop.Decimal(v.ObservedAtMillis)}
 }
+
+// The browser exchange refuses a deadline it could not honor; ingress asks it
+// before any reservation.
+func boundedBrowserDeadline(deadline uint64) (time.Time, error) {
+	return browserdesktop.Deadline(deadline)
+}
+
+// Called only after canonical decimal validation.
+func wireUint(s string) uint64 { return desktop.Uint(s) }
