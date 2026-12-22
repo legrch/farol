@@ -132,6 +132,16 @@ func (r ProfileRead) Seal(ctx context.Context) (port.ProfileSeal, error) {
 	}, nil
 }
 
+// PublishedRead is the read a current publication names. Without a current owner
+// and a grant there is none.
+func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (port.SelectedPublication, error) {
+	if !current || granted == nil {
+		return port.SelectedPublication{}, task.ErrUnavailable
+	}
+	grant := *granted
+	return port.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
+}
+
 // ReadSelection is the published form of one bound thread reference.
 func ReadSelection(b task.Binding, ref controlct.Reference) selectedthread.Selection {
 	root := func(r task.Root) controlct.Root {

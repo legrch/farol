@@ -2,18 +2,16 @@ package boot
 
 import (
 	"context"
-	"encoding/json"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	control "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/contracts/selectedthread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
-	"github.com/legrch/farol/modules/task/domain/task"
+	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -26,101 +24,51 @@ type connectorCodexRead struct {
 	reader selectedthread.Reader
 }
 
-type selectedCodexReadFunc func(context.Context, selectedthread.Request) (*selectedthread.Response, error)
-
-func (f selectedCodexReadFunc) Read(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
-	return f(ctx, in)
-}
+type selectedCodexReadFunc = selectedthread.ReaderFunc
 
 type connectorCodexReadSeal struct {
-	source    connectorCodexRead
-	authority codexclient.AuthoritySnapshot
+	read      *delegation.SealedRead
 	selection wire.TaskSelectedCodexReadSelection
 }
 
-// Captured under the connector owner's existing current-publication gate. This
-// callback only copies values; it performs no IO or Task/Computer reentry.
 func (s *computerConnector) codexReadSeal(slot *connectorSlot) *connectorCodexReadSeal {
-	if s.codexRead == nil || s.codexRead.reader == nil || s.codexRead.hostID != "codex" {
+	if s.codexRead == nil {
 		return nil
 	}
-	var seal *connectorCodexReadSeal
-	err := slot.Attachment().owner.WithCurrent(s.lifetime, func(binding *computerport.TaskBinding) error {
-		p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
-		if binding == nil || p.codex == nil || p.read == nil {
-			return task.ErrUnavailable
-		}
-		a := *p.codex
-		selected := codexclient.ReadSelection(a.Selection.Binding, taskReference(*p.read))
-		selected.Binding.HostID = s.codexRead.hostID
-		value := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(selected.Binding), Reference: *p.read}
-		if desktop.ValidateValue("TaskSelectedCodexReadSelection", value) != nil || value.Binding.Provider != "codex" {
-			return task.ErrUnavailable
-		}
-		seal = &connectorCodexReadSeal{source: *s.codexRead, authority: a, selection: value}
-		return nil
-	})
+	read, err := delegation.SealRead(s.lifetime, s.codexRead.hostID, codexclient.SelectedPort(s.codexRead.reader), s.publishedCodexRead(slot))
 	if err != nil {
 		return nil
 	}
-	return seal
+	return &connectorCodexReadSeal{read: read, selection: read.Selection()}
 }
 
-func taskReference(r wire.TaskCodexReadSelection) control.Reference {
-	return control.Reference{ThreadID: r.ThreadId, TurnID: r.TurnId}
+// publishedCodexRead reads what the current publication names, under the
+// connector owner's existing current-publication gate. The callback only copies
+// values; it performs no IO or Task/Computer reentry.
+func (s *computerConnector) publishedCodexRead(slot *connectorSlot) port.SelectedOwner {
+	return func(ctx context.Context) (out port.SelectedPublication, err error) {
+		err = slot.Attachment().owner.WithCurrent(ctx, func(binding *computerport.TaskBinding) error {
+			p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
+			ref, err := taskpublication.Reference(p.read)
+			if err != nil {
+				return err
+			}
+			out, err = codexclient.PublishedRead(binding != nil, p.codex, ref)
+			return err
+		})
+		return out, err
+	}
 }
 
+// A single existing Computer read lease narrows each socket operation.
 func (s *computerConnector) selectedCodexReadRoute(slot *connectorSlot, seal *connectorCodexReadSeal) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-		if ctx == nil || request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("TaskSelectedCodexReadRequest", request.Body) != nil {
-			return delegation.SelectedOutcome(task.ErrInvalid)
-		}
-		var in wire.TaskSelectedCodexReadRequest
-		if json.Unmarshal(request.Body, &in) != nil {
-			return delegation.SelectedOutcome(task.ErrInvalid)
-		}
-		// A single existing Computer read lease narrows this socket operation.
-		// It does not create a Task or Chat parent, and cannot grow after IO.
+	return seal.read.Method(func(ctx context.Context) (port.SelectedLease, error) {
 		lease, err := slot.Attachment().route.admit(ctx, authority.Read)
 		if err != nil {
-			return delegation.SelectedOutcome(task.ErrUnavailable)
+			return port.SelectedLease{}, err
 		}
-		readCtx, cancel := context.WithDeadline(ctx, lease.Deadline())
-		defer cancel()
-		check := func() error {
-			if err := slot.Attachment().owner.WithCurrent(readCtx, func(binding *computerport.TaskBinding) error {
-				p := selectionOf(s.root.held(publication.HeldQuery{State: true, Known: true}).Known)
-				if binding == nil || p.codex == nil || p.read == nil || *p.codex != seal.authority || *p.read != seal.selection.Reference {
-					return task.ErrUnavailable
-				}
-				return nil
-			}); err != nil {
-				return task.ErrUnavailable
-			}
-			return lease.WithSnapshot(readCtx, lease.Binding().ParticipantID, func(computerport.AccessSnapshot) error { return nil })
-		}
-		if err = check(); err != nil {
-			return delegation.SelectedOutcome(task.ErrUnavailable)
-		}
-		include := in.IncludeResult != nil && *in.IncludeResult
-		out, err := seal.source.reader.Read(readCtx, selectedthread.Request{IncludeResult: include})
-		if err != nil {
-			return delegation.SelectedOutcome(err)
-		}
-		if err = check(); err != nil {
-			return delegation.SelectedOutcome(task.ErrUnavailable)
-		}
-		if out == nil {
-			return delegation.SelectedOutcome(task.ErrUnknown)
-		}
-		selected := wire.TaskSelectedCodexReadSelection{Binding: taskWireBinding(out.Selection.Binding), Reference: wire.TaskCodexReadSelection{ThreadId: out.Selection.Reference.ThreadID, TurnId: out.Selection.Reference.TurnID}}
-		if selected != seal.selection || out.Selection.Reference.SessionID != "" || out.Selection.Reference.InvocationID != "" || out.Retained || (!include && out.Text != "") || (out.Lifecycle != "completed" && (out.Text != "" || out.ResultEvidence != "")) || (out.Lifecycle == "completed" && out.ResultEvidence != "provider_history") {
-			return delegation.SelectedOutcome(task.ErrUnknown)
-		}
-		value := wire.TaskSelectedCodexReadResponse{Selection: selected, Lifecycle: string(out.Lifecycle), Text: out.Text, Source: out.Source, Snapshot: out.Snapshot, Retained: out.Retained, ResultEvidence: out.ResultEvidence}
-		if desktop.ValidateValue("TaskSelectedCodexReadResponse", value) != nil {
-			return delegation.SelectedOutcome(task.ErrUnknown)
-		}
-		return taskWireOutcome("TaskSelectedCodexReadResponse", value)
-	}}
+		return port.SelectedLease{Deadline: lease.Deadline(), Current: func(ctx context.Context) error {
+			return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(computerport.AccessSnapshot) error { return nil })
+		}}, nil
+	})
 }

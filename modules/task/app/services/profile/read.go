@@ -104,3 +104,27 @@ func (s *Service) Claim(ctx context.Context, c ClaimCommand) (*ClaimResult, erro
 	claimed.reader, claimed.err = reader, nil
 	return &ClaimResult{Reader: reader}, nil
 }
+
+// UnattemptedQuery is the outcome of one selected read selection.
+type UnattemptedQuery struct {
+	// Selected says a reader was produced.
+	Selected bool
+	Failure  error
+}
+
+type UnattemptedResult struct{ Unattempted bool }
+
+// Unattempted reports whether a refused selection preceded any provider client
+// attempt. The read slot is claimed BEFORE any client factory or registration,
+// so its absence under the same gate proves none was attempted.
+func (s *Service) Unattempted(_ context.Context, q UnattemptedQuery) (*UnattemptedResult, error) {
+	if s == nil {
+		return nil, task.ErrUnavailable
+	}
+	if q.Selected || q.Failure != task.ErrUnavailable {
+		return &UnattemptedResult{}, nil
+	}
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	return &UnattemptedResult{Unattempted: !s.d.Closed.Load() && s.read == nil && len(s.clients) == 0}, nil
+}

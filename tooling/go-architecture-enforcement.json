@@ -150,11 +150,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/shelllaunchpipe.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/taskclaude.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -214,12 +209,6 @@
       "file": "boot/chatcomputerrelay.go",
       "detail": "conditions other than err != nil",
       "amount": 3
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/codexreadlaunch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 2
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -315,7 +304,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativecodexread.go",
       "detail": "conditions other than err != nil",
-      "amount": 4
+      "amount": 3
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -357,7 +346,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/selectedcodexread.go",
       "detail": "conditions other than err != nil",
-      "amount": 12
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -382,12 +371,6 @@
       "file": "boot/settingsmutation.go",
       "detail": "conditions other than err != nil",
       "amount": 6
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
-      "file": "boot/shelllaunch.go",
-      "detail": "conditions other than err != nil",
-      "amount": 5
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1352,11 +1335,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/shelllaunch.go",
       "detail": "File name outside the admitted vocabulary: shelllaunch"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/shelllaunchpipe.go",
-      "detail": "File name outside the admitted vocabulary: shelllaunchpipe"
     },
     {
       "code": "GO_FILE_WORD",

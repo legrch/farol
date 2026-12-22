@@ -107,3 +107,19 @@ func TestContractClassifiesFailuresAndKeepsAnEmptyAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderFuncPassesTheRequestAndItsAnswerThrough(t *testing.T) {
+	want, broken := &Response{Source: "source"}, errors.New("broken")
+	var reader Reader = ReaderFunc(func(_ context.Context, in Request) (*Response, error) {
+		if !in.IncludeResult {
+			return nil, broken
+		}
+		return want, nil
+	})
+	if out, err := reader.Read(context.Background(), Request{IncludeResult: true}); out != want || err != nil {
+		t.Fatal(out, err)
+	}
+	if out, err := reader.Read(context.Background(), Request{}); out != nil || err != broken {
+		t.Fatal(out, err)
+	}
+}

@@ -165,3 +165,25 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 		t.Fatal("reader without its client", reader, err)
 	}
 }
+
+func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
+	s := testSelection()
+	granted := &AuthoritySnapshot{Selection: s, HostGeneration: 3}
+	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
+	for _, c := range []struct {
+		current bool
+		granted *AuthoritySnapshot
+	}{{false, granted}, {true, nil}} {
+		if out, err := PublishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (port.SelectedPublication{}) {
+			t.Fatal(out, err)
+		}
+	}
+	out, err := PublishedRead(true, granted, ref)
+	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
+		t.Fatal(out, err)
+	}
+	granted.HostGeneration++
+	if out.Authority == any(*granted) {
+		t.Fatal("a later grant compares equal to the published one")
+	}
+}
