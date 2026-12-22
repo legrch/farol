@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
@@ -23,76 +22,17 @@ type ownerApprovalStore interface {
 	WithOwnerApproval(context.Context, func(accessrepo.Status, *authority.Approval) error) error
 }
 
-// One Settings call captures the publication and the store revision at its first
-// authority check. Chat participant admission can precede this call, but cannot
-// change that revision while the native result is being prepared. No Task/Turn
-// is created for a Settings action, and no request path becomes an approval.
-type settingsApproval struct {
-	root     *ComputerIngress
-	store    ownerApprovalStore
-	known    publication.Known
-	revision uint64
-	observed bool
-}
-
-func (a *settingsApproval) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
-	if ctx == nil || ctx.Err() != nil || inspect == nil {
-		return workspacect.StoreUnavailable()
-	}
-	// A renewal publishes to the same Store, then acknowledges its current
-	// projection under this barrier. Never expose an unacknowledged new expiry.
-	a.root.approvalProjection.RLock()
-	defer a.root.approvalProjection.RUnlock()
-	fence, err := strconv.ParseUint(a.known.Publication.Fence, 10, 64)
-	if err != nil || fence == 0 {
-		return workspacect.StoreUnavailable()
-	}
-	published, err := strconv.ParseUint(a.known.Publication.StoreRevision, 10, 64)
-	if err != nil || published == 0 {
-		return workspacect.StoreUnavailable()
-	}
-	return a.store.WithOwnerApproval(ctx, func(status accessrepo.Status, current *authority.Approval) error {
-		// Access owner -> activation -> root state, matching the existing join.
-		return a.root.withCurrent(func(held publication.Current) error {
-			if held.Unknown || held.Exhausted || held.Revision != fence ||
-				held.Known == nil || held.Known.Publication != a.known.Publication ||
-				!status.ApprovalPresent || status.Revision < published || current == nil ||
-				current.OwnerID != a.root.ownerID || current.ComputerID != a.root.computerID ||
-				status.Generation != a.known.Approval.Generation ||
-				!authority.SameApprovalPolicy(*current, a.known.Approval) ||
-				!current.ExpiresAt.Equal(held.Known.CurrentApproval().ExpiresAt) || ctx.Err() != nil {
-				return workspacect.StoreUnavailable()
-			}
-			if status.Revision < held.Known.RefreshCount {
-				return workspacect.StoreUnavailable()
-			}
-			// Only acknowledged expiry-only commits are transparent to a fixed
-			// Settings lease. Every other Store revision still invalidates it.
-			revision := status.Revision - held.Known.RefreshCount
-			if a.observed && a.revision != revision {
-				return workspacect.StoreUnavailable()
-			}
-			a.revision, a.observed = revision, true
-			copy := current.Clone()
-			return inspect(&copy)
-		})
-	})
-}
-
-func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*settingsApproval, error) {
-	if ctx == nil || ctx.Err() != nil || s.native == nil {
+// settingsAuthority takes the Settings lease of the requested publication. It
+// needs a native workspace and a Store with the owner approval read.
+func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+	if _, ok := s.store.(ownerApprovalStore); !ok || s.native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	store, ok := s.store.(ownerApprovalStore)
-	if !ok {
-		return nil, workspacect.StoreUnavailable()
+	out, err := s.root.Lease(ctx, publication.LeaseQuery{Publication: connectordesktop.PublicationFromWire(requested)})
+	if err != nil {
+		return nil, err
 	}
-	snapshot := s.snapshot()
-	p := snapshot.Known
-	if snapshot.Unknown || p == nil || connectordesktop.PublicationToWire(p.Publication) != requested {
-		return nil, workspacect.StoreUnavailable()
-	}
-	return &settingsApproval{root: s, store: store, known: publication.Known{Publication: p.Publication, Approval: p.Approval}}, nil
+	return out.Lease, nil
 }
 
 func (s *ComputerIngress) settingsContract(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
