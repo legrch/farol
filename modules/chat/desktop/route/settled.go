@@ -15,7 +15,7 @@ import (
 var pages = map[string]turn.PageState{"completed": turn.PageCompleted, "not_submitted": turn.PageNotSubmitted, "unknown": turn.PageUnknown}
 
 func (a adapter) settle(ctx context.Context, body wire.ChatRouteSettle) (*desktop.Outcome, error) {
-	page := turn.Page{State: pages[body.State], Matches: body.Matches}
+	page := turn.Page{State: pages[body.Page], Matches: body.Matches}
 	if body.Code != nil {
 		page.Code = turn.Code(*body.Code)
 	}

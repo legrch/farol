@@ -176,7 +176,7 @@ func (h *harness) sent(thread, name string) (wire.ChatRouteReceived, string) {
 	h.t.Helper()
 	got, epoch := h.started(thread, name)
 	grant := decode[wire.ChatRouteGranted](h, "grant", fmt.Sprintf(`{"turn":%q,"epoch":%q}`, got.Turn, epoch))
-	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":%q,"outcome":"pressed"}`, got.Turn, epoch, grant.Grant), `{"accepted":true}`)
+	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":%q,"activation":"pressed"}`, got.Turn, epoch, grant.Grant), `{"accepted":true}`)
 	return got, epoch
 }
 
@@ -283,8 +283,8 @@ var bodies = func() map[string]string {
 		"deliver":    `{"turn":"1","answer":true}`,
 		"break":      `{"turn":"1"}`,
 		"grant":      `{"turn":"1","epoch":"1"}`,
-		"report":     `{"turn":"1","epoch":"1","grant":"3","outcome":"pressed"}`,
-		"settle":     `{"turn":"1","state":"completed","matches":true}`,
+		"report":     `{"turn":"1","epoch":"1","grant":"3","activation":"pressed"}`,
+		"settle":     `{"turn":"1","page":"completed","matches":true}`,
 		"lost":       `{"turn":"1","round":"2"}`,
 		"cancel":     `{"thread":"t","epoch":"1"}`,
 		"summarize":  `{"thread":"t"}`,

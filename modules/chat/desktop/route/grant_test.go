@@ -18,8 +18,8 @@ func TestGrantAndReportUseClosedWords(t *testing.T) {
 	}
 	h.expect("grant", ask, `{"permit":"spent","grant":"0"}`)
 	h.expect("grant", fmt.Sprintf(`{"turn":%q,"epoch":"9"}`, got.Turn), `{"permit":"stale","grant":"0"}`)
-	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":"999","outcome":"pressed"}`, got.Turn, epoch), `{"accepted":false}`)
-	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":%q,"outcome":"withheld"}`, got.Turn, epoch, grant.Grant), `{"accepted":true}`)
+	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":"999","activation":"pressed"}`, got.Turn, epoch), `{"accepted":false}`)
+	h.expect("report", fmt.Sprintf(`{"turn":%q,"epoch":%q,"grant":%q,"activation":"withheld"}`, got.Turn, epoch, grant.Grant), `{"accepted":true}`)
 	h.expect("drain", `{}`, `{}`)
 	h.expect("grant", ask, `{"permit":"drained","grant":"0"}`)
 	h.expect("grant", `{"turn":"99","epoch":"1"}`, `{"permit":"drained","grant":"0"}`)

@@ -160,14 +160,14 @@ const methods: readonly [
   [
     "report",
     (b) => b.report(1, 4, 9, "pressed"),
-    { turn: "1", epoch: "4", grant: "9", outcome: "pressed" },
+    { turn: "1", epoch: "4", grant: "9", activation: "pressed" },
     { accepted: true },
     { accepted: true },
   ],
   [
     "settle",
     (b) => b.settle(1, page),
-    { turn: "1", state: "completed", matches: true },
+    { turn: "1", page: "completed", matches: true },
     { host: "waiting", acknowledge: true },
     { acknowledge: true, host: { kind: "waiting" } },
   ],

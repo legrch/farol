@@ -51,7 +51,7 @@ func TestAnOutputAfterThePageEndedHearsTheVerdict(t *testing.T) {
 	got, _ := h.sent("t", "a")
 	call := h.called(got.Turn, "one", "call")
 	h.expect("finish", fmt.Sprintf(`{"turn":%q,"round":%q}`, got.Turn, got.Round), `{}`)
-	h.expect("settle", fmt.Sprintf(`{"turn":%q,"state":"unknown","code":"CHATGPT_LOST","matches":false}`, got.Turn),
+	h.expect("settle", fmt.Sprintf(`{"turn":%q,"page":"unknown","code":"CHATGPT_LOST","matches":false}`, got.Turn),
 		`{"host":"waiting","acknowledge":false}`)
 	next := decode[wire.ChatRouteOutput](h, "output", output(got.Turn, "t", "a", call, "result"))
 	if next.Host == nil || *next.Host != "failed" || next.Code == nil || *next.Code != "CHATGPT_LOST" {

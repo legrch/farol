@@ -9,11 +9,11 @@ func TestSettleAnswersTheHostAndTheAcknowledgement(t *testing.T) {
 	h := newHarness(t)
 	got, _ := h.sent("t", "a")
 	h.expect("deliver", fmt.Sprintf(`{"turn":%q,"answer":true}`, got.Turn), `{}`)
-	h.expect("settle", fmt.Sprintf(`{"turn":%q,"state":"completed","matches":true}`, got.Turn), `{"host":"completed","acknowledge":true}`)
-	h.expect("settle", fmt.Sprintf(`{"turn":%q,"state":"completed","matches":true}`, got.Turn), "refused FAROL_TURN_STATE_INVALID")
+	h.expect("settle", fmt.Sprintf(`{"turn":%q,"page":"completed","matches":true}`, got.Turn), `{"host":"completed","acknowledge":true}`)
+	h.expect("settle", fmt.Sprintf(`{"turn":%q,"page":"completed","matches":true}`, got.Turn), "refused FAROL_TURN_STATE_INVALID")
 
 	unsent, _ := h.started("u", "a")
-	h.expect("settle", fmt.Sprintf(`{"turn":%q,"state":"not_submitted","code":"CHATGPT_BUSY","matches":false}`, unsent.Turn),
+	h.expect("settle", fmt.Sprintf(`{"turn":%q,"page":"not_submitted","code":"CHATGPT_BUSY","matches":false}`, unsent.Turn),
 		`{"host":"failed","code":"CHATGPT_BUSY","acknowledge":false}`)
 }
 

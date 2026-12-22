@@ -331,7 +331,7 @@ export class RouteTurnBridge {
     turn: number,
     epoch: number,
     grant: number,
-    outcome: ChatRouteReport["outcome"],
+    activation: ChatRouteReport["activation"],
   ): Promise<RouteAnswer<Readonly<{ accepted: boolean }>>> {
     const sent = this.send(
       "chat.route.report",
@@ -340,7 +340,7 @@ export class RouteTurnBridge {
         turn: String(turn),
         epoch: String(epoch),
         grant: String(grant),
-        outcome,
+        activation,
       },
       "ChatRouteReported",
       (data) => ({ accepted: (data as ChatRouteReported).accepted }),
@@ -360,7 +360,7 @@ export class RouteTurnBridge {
         "ChatRouteSettle",
         {
           turn: String(turn),
-          state: page.state,
+          page: page.state,
           ...(page.code === null ? {} : { code: page.code }),
           matches: page.matches,
         },

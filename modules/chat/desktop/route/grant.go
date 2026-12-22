@@ -27,7 +27,7 @@ func (a adapter) grant(ctx context.Context, body wire.ChatRouteGrant) (*desktop.
 
 func (a adapter) report(ctx context.Context, body wire.ChatRouteReport) (*desktop.Outcome, error) {
 	result, err := a.service.Report(ctx, owner.ReportCommand{Turn: number[turn.ID](body.Turn), Epoch: desktop.Uint(body.Epoch),
-		Grant: number[turn.GrantID](body.Grant), Outcome: activations[body.Outcome]})
+		Grant: number[turn.GrantID](body.Grant), Outcome: activations[body.Activation]})
 	if err != nil {
 		return refusal(err)
 	}

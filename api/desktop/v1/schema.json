@@ -6693,7 +6693,7 @@
         "turn": { "type": "decimal" },
         "epoch": { "type": "decimal" },
         "grant": { "type": "decimal" },
-        "outcome": {
+        "activation": {
           "type": "string",
           "values": [
             "nothing",
@@ -6716,7 +6716,7 @@
       "type": "object",
       "fields": {
         "turn": { "type": "decimal" },
-        "state": {
+        "page": {
           "type": "string",
           "values": ["completed", "not_submitted", "unknown"]
         },
