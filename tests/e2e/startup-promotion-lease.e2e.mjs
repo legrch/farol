@@ -14,6 +14,7 @@ import {
   acquirePromotionLease,
   releasePromotionLease,
 } from "../../tooling/promotion-lease.mjs";
+import { createRequire } from "node:module";
 
 assert.deepEqual(process.argv.slice(2), []);
 const root = process.cwd();
@@ -84,10 +85,7 @@ let closed = false;
 try {
   await save();
   child = spawn(
-    path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    createRequire(import.meta.url)("electron"),
     [
       path.join(buildRoot, "main.cjs"),
       `--user-data-dir=${userData}`,

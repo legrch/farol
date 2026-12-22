@@ -52,6 +52,7 @@ import {
   startChatGptFixture,
   stopChatGptFixture,
 } from "./fixtures/chatgpt-site.mjs";
+import { createRequire } from "node:module";
 
 const root = process.cwd();
 // Profile admission and cleanup must use the same physical temporary root.
@@ -187,10 +188,7 @@ const canonicalPackagePath = path.join(
   root,
   `_output/package/${harnessDesktopIdentity("preview", "/").applicationName}.app`,
 );
-const vendorElectron = path.join(
-  root,
-  "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-);
+const vendorElectron = createRequire(import.meta.url)("electron");
 
 function verifyArtifact(candidateMetadataPath, candidateAppPath = null) {
   const arguments_ = [
