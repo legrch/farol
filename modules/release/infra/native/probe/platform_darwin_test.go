@@ -4,11 +4,10 @@ package probe
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"os"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // Darwin is the qualified platform: the constructed probe reaches the fixed
@@ -20,7 +19,7 @@ func TestDarwinProbeObservesTheCurrentProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := p.Observe(ctx, time.Now().Add(3*time.Second))
-	if err != nil || got.Presence != port.ProcessPresent || got.Start == "" {
+	if err != nil || got.Presence != client.ProcessPresent || got.Start == "" {
 		t.Fatalf("observation = %+v, %v", got, err)
 	}
 	if err := p.Join(); err != nil {

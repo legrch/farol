@@ -2,25 +2,26 @@ package updater
 
 import (
 	"context"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/repo"
+	"github.com/legrch/farol/modules/release/app/ports/store"
 	release "github.com/legrch/farol/modules/release/domain"
 	executionnative "github.com/legrch/farol/modules/release/infra/native/execution"
 	"github.com/legrch/farol/modules/release/infra/repos/journal"
 	"github.com/legrch/farol/modules/release/infra/repos/rejection"
+	"time"
 )
 
 // Installation composes the existing journal, rejection and installation
-// runtime owners over borrowed routes (port.UpdaterInstallation). It holds no
+// runtime owners over borrowed routes (client.UpdaterInstallation). It holds no
 // state and never calls the Milestone itself.
 type Installation struct{}
 
-var _ port.UpdaterInstallation = Installation{}
+var _ client.UpdaterInstallation = Installation{}
 
 // Observe is the bounded journal observation and the read-only installation
 // projection. Neither scope executes or repairs anything.
-func (Installation) Observe(ctx context.Context, o port.UpdaterObservation, fn func(port.HelperInstallationObservation) error) error {
+func (Installation) Observe(ctx context.Context, o client.UpdaterObservation, fn func(client.HelperInstallationObservation) error) error {
 	borrowed, err := files(o.Files)
 	if err != nil {
 		return err
@@ -34,7 +35,7 @@ func (Installation) Observe(ctx context.Context, o port.UpdaterObservation, fn f
 }
 
 // OpenJournal opens the existing operation journal under one admission.
-func (Installation) OpenJournal(ctx context.Context, directory string, operation release.Operation, admission port.JournalAdmission) (port.UpdaterJournal, error) {
+func (Installation) OpenJournal(ctx context.Context, directory string, operation release.Operation, admission repo.JournalAdmission) (repo.UpdaterJournal, error) {
 	repository, err := journal.New(ctx, directory, operation, admission)
 	if err != nil {
 		return nil, err
@@ -44,7 +45,7 @@ func (Installation) OpenJournal(ctx context.Context, directory string, operation
 
 // OpenRejection opens the target rejection record over the borrowed operation
 // directory with the same admission.
-func (Installation) OpenRejection(ctx context.Context, f port.UpdaterFiles, binding port.JournalDirectory, operation release.Operation, admission port.JournalAdmission, until time.Time) (port.UpdaterRejection, error) {
+func (Installation) OpenRejection(ctx context.Context, f client.UpdaterFiles, binding release.JournalDirectory, operation release.Operation, admission repo.JournalAdmission, until time.Time) (store.UpdaterRejection, error) {
 	borrowed, err := files(f)
 	if err != nil {
 		return nil, err
@@ -57,7 +58,7 @@ func (Installation) OpenRejection(ctx context.Context, f port.UpdaterFiles, bind
 }
 
 // Install exposes the admitted installation runtime for one execution.
-func (Installation) Install(ctx context.Context, c port.UpdaterConfig, fn func(port.UpdaterRuntime) error) error {
+func (Installation) Install(ctx context.Context, c client.UpdaterConfig, fn func(client.UpdaterRuntime) error) error {
 	borrowed, err := files(c.Files)
 	if err != nil {
 		return err

@@ -2,14 +2,13 @@ package install
 
 import (
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	installdomain "github.com/legrch/farol/modules/release/domain/install"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
 	"syscall"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	installdomain "github.com/legrch/farol/modules/release/domain/install"
-	"golang.org/x/sys/unix"
 )
 
 // custody is the installer custody directory with its exclusive lock held.
@@ -20,7 +19,7 @@ type custody struct {
 
 // OpenCustody creates or reuses the private custody directory and takes its
 // lock without waiting. A held lock is INSTALL_BUSY.
-func (Files) OpenCustody(dir string) (port.InstallCustody, error) {
+func (Files) OpenCustody(dir string) (client.InstallCustody, error) {
 	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, installdomain.New(installdomain.CustodyUnavailable)
 	}

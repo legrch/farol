@@ -7,6 +7,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	"github.com/legrch/farol/modules/release/app/ports/store"
+	inputapp "github.com/legrch/farol/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
+	release "github.com/legrch/farol/modules/release/domain"
+	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
+	"github.com/legrch/farol/modules/release/infra/native/protocol"
+	"github.com/legrch/farol/modules/release/infra/native/slot"
+	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"reflect"
@@ -14,21 +23,13 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	nativeinput "github.com/legrch/farol/modules/release/infra/native/input"
-	"github.com/legrch/farol/modules/release/infra/native/protocol"
-	"github.com/legrch/farol/modules/release/infra/native/slot"
-	"golang.org/x/sys/unix"
 )
 
 func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
-	value := port.HelperSlotBinding{
+	value := client.HelperSlotBinding{
 		OperationID: strings.Repeat("1", 32), InstallLocation: "shared",
-		Source: port.HelperBuild{Digest: strings.Repeat("2", 64), BuildID: strings.Repeat("3", 64), Version: "<>&\x7f\u00e9\U0001f600\n"},
-		Target: port.HelperBuild{Digest: strings.Repeat("4", 64), BuildID: strings.Repeat("5", 64), Version: "1.1"},
+		Source: release.HelperBuild{Digest: strings.Repeat("2", 64), BuildID: strings.Repeat("3", 64), Version: "<>&\x7f\u00e9\U0001f600\n"},
+		Target: release.HelperBuild{Digest: strings.Repeat("4", 64), BuildID: strings.Repeat("5", 64), Version: "1.1"},
 	}
 	build := func(id, digest, version string) string {
 		return `{"buildId":"` + id + `","digest":"` + digest + `","version":"` + version + `"}`
@@ -41,12 +42,12 @@ func TestSlotBindingCodecCanonicalKeyOrderAndASCII(t *testing.T) {
 		t.Fatalf("canonical slot record mismatch: %q, %v", got, err)
 	}
 	value.Source.Version = string([]byte{0xff})
-	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err == nil {
-		t.Fatal("invalid UTF-8 encoded")
+	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err != client.ErrHelperEncoding {
+		t.Fatal("invalid UTF-8 encoded", err)
 	}
 	value.Source.Version = strings.Repeat("x", 8193)
-	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err == nil {
-		t.Fatal("unbounded codec input encoded")
+	if _, err := (protocol.JSONCodec{}).SlotBinding(value); err != client.ErrHelperSize {
+		t.Fatal("unbounded codec input encoded", err)
 	}
 }
 
@@ -74,7 +75,7 @@ func TestSlotBindingRealInputPublicationAndExpectedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := publisher.Publish(ctx, data)
-	if err != nil || result.Decision != port.SlotBindingConfirmed {
+	if err != nil || result.Decision != store.SlotBindingConfirmed {
 		t.Fatal("existing publisher", result, err)
 	}
 	var st unix.Stat_t

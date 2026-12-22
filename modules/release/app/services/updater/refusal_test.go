@@ -5,15 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"testing"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
 	inputapp "github.com/legrch/farol/modules/release/app/services/input"
 	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
 	"github.com/legrch/farol/modules/release/app/services/recovery"
 	"github.com/legrch/farol/modules/release/app/services/wait"
+	release "github.com/legrch/farol/modules/release/domain"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"github.com/legrch/farol/modules/release/infra/native/handoff"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
@@ -21,6 +20,8 @@ import (
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	"github.com/legrch/farol/modules/release/infra/native/route"
 	"github.com/legrch/farol/modules/release/infra/native/slot"
+	"testing"
+	"time"
 )
 
 // The pre-ACK refusal contract (see refusal.go) is asserted for the
@@ -85,12 +86,12 @@ func closedRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, port.UpdaterLease, port.HelperRequest, []byte, time.Time) (port.UpdaterAdmission, error) {
+		deps.admission = func(client.UpdaterFiles, client.UpdaterLease, release.HelperRequest, []byte, time.Time) (client.UpdaterAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -126,12 +127,12 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCheck:
 		f.failCheck, f.checkErr = max(in.boundary, 1), in.err
 	case siteAdmission:
-		deps.admission = func(port.UpdaterFiles, port.HelperRequest, []byte, time.Time) (port.UpdaterLiveAdmission, error) {
+		deps.admission = func(client.UpdaterFiles, release.HelperRequest, []byte, time.Time) (client.UpdaterLiveAdmission, error) {
 			f.event("admission")
 			return nil, in.err
 		}
 	case siteOpen:
-		deps.open = func(context.Context, port.HelperRequest, time.Time) (port.UpdaterRoutes, error) {
+		deps.open = func(context.Context, release.HelperRequest, time.Time) (client.UpdaterRoutes, error) {
 			f.event("open")
 			return nil, in.err
 		}
@@ -142,7 +143,7 @@ func liveRefusalRun(t *testing.T, in refusalInput) refusalRun {
 	case siteCapture:
 		f.captureErr = in.err
 	case siteMilestone:
-		deps.milestone = func(context.Context, port.HelperRequest, ...port.HelperRecoveryPolicies) (port.UpdaterMilestone, error) {
+		deps.milestone = func(context.Context, release.HelperRequest, ...capability.HelperRecoveryPolicies) (capability.UpdaterMilestone, error) {
 			f.event("milestone")
 			return nil, in.err
 		}
@@ -416,8 +417,8 @@ func TestHelperRefusalOfClassifiesEachOwnerDirectly(t *testing.T) {
 		{name: "wait", err: &wait.Failure{Code: "process_identity"}, phase: "refused", code: "process_identity"},
 		{name: "wait-uncertain", err: &wait.Failure{Code: "process_unknown", Uncertain: true}},
 		{name: "wait-typed-nil", err: nilWait},
-		{name: "process-probe", err: &port.ProcessProbeFailure{Kind: port.ProcessProbeInput}},
-		{name: "recovery-port", err: &port.HelperRecoveryFailure{Phase: "refused", Code: "digest"}},
+		{name: "process-probe", err: &release.ProcessProbeFailure{Kind: release.ProcessProbeInput}},
+		{name: "recovery-port", err: &release.HelperRecoveryFailure{Phase: "refused", Code: "digest"}},
 		{name: "nil", err: nil},
 		{name: "opaque", err: errors.New("operation_exists")},
 		{name: "joined", err: errors.Join(clean)},

@@ -1,28 +1,27 @@
-package port_test
+package domain_test
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	release "github.com/legrch/farol/modules/release/domain"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"math/rand/v2"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestHelperRecoveryFailureKind(t *testing.T) {
 	tests := []struct {
 		name string
-		f    *port.HelperRecoveryFailure
+		f    *release.HelperRecoveryFailure
 		want failure.Kind
 	}{
 		{"nil", nil, failure.Unknown},
-		{"uncertain", &port.HelperRecoveryFailure{Code: "native", Phase: "refused", Uncertain: true}, failure.Unknown},
-		{"uncertain internal", &port.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Uncertain: true}, failure.Unknown},
-		{"internal", &port.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true}, failure.Failed},
-		{"refusal", &port.HelperRecoveryFailure{Code: "existing", Phase: "refused"}, failure.Refused},
-		{"phase does not change the kind", &port.HelperRecoveryFailure{Code: "launch_failed", Phase: "launch_requested"}, failure.Refused},
+		{"uncertain", &release.HelperRecoveryFailure{Code: "native", Phase: "refused", Uncertain: true}, failure.Unknown},
+		{"uncertain internal", &release.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Uncertain: true}, failure.Unknown},
+		{"internal", &release.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true}, failure.Failed},
+		{"refusal", &release.HelperRecoveryFailure{Code: "existing", Phase: "refused"}, failure.Refused},
+		{"phase does not change the kind", &release.HelperRecoveryFailure{Code: "launch_failed", Phase: "launch_requested"}, failure.Refused},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,7 +30,7 @@ func TestHelperRecoveryFailureKind(t *testing.T) {
 			}
 		})
 	}
-	var classified failure.Classified = (*port.HelperRecoveryFailure)(nil)
+	var classified failure.Classified = (*release.HelperRecoveryFailure)(nil)
 	if classified.Kind() != failure.Unknown {
 		t.Fatalf("a nil failure must classify as Unknown")
 	}
@@ -50,7 +49,7 @@ func legacyRejection(err error) bool {
 		if e == nil {
 			continue
 		}
-		if f, ok := e.(*port.HelperRecoveryFailure); ok && (f == nil || f.Uncertain) {
+		if f, ok := e.(*release.HelperRecoveryFailure); ok && (f == nil || f.Uncertain) {
 			return true
 		}
 		switch w := e.(type) {
@@ -83,7 +82,7 @@ func legacyRecovery(err error) bool {
 		if current == nil {
 			continue
 		}
-		if f, classified := current.(*port.HelperRecoveryFailure); classified {
+		if f, classified := current.(*release.HelperRecoveryFailure); classified {
 			if f == nil || f.Uncertain {
 				return true
 			}
@@ -115,13 +114,13 @@ func (l *link) Error() string { return "link" }
 func (l *link) Unwrap() error { return l.next }
 
 func certain(cause error) error {
-	return &port.HelperRecoveryFailure{Code: "existing", Phase: "refused", Cause: cause}
+	return &release.HelperRecoveryFailure{Code: "existing", Phase: "refused", Cause: cause}
 }
 func internal(cause error) error {
-	return &port.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Cause: cause}
+	return &release.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Cause: cause}
 }
 func uncertain() error {
-	return &port.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Uncertain: true}
+	return &release.HelperRecoveryFailure{Code: "native", Phase: "refused", Internal: true, Uncertain: true}
 }
 
 // chain returns n entries: n-1 wrappers above last, alternating wrapper types.
@@ -171,7 +170,7 @@ func graph(r *rand.Rand, mark bool, depth int, back *link) error {
 				return certain(nil)
 			}
 			if r.IntN(4) == 0 {
-				return (*port.HelperRecoveryFailure)(nil)
+				return (*release.HelperRecoveryFailure)(nil)
 			}
 			return uncertain()
 		case 3:
@@ -230,7 +229,7 @@ func TestRetiredWalkerParity(t *testing.T) {
 		{"certain", certain(errors.New("syscall"))},
 		{"internal", internal(nil)},
 		{"uncertain", uncertain()},
-		{"typed nil", (*port.HelperRecoveryFailure)(nil)},
+		{"typed nil", (*release.HelperRecoveryFailure)(nil)},
 		{"wrapped uncertain", fmt.Errorf("x: %w", uncertain())},
 		{"uncertain below certain", certain(internal(uncertain()))},
 		{"joined uncertain", errors.Join(errors.New("a"), certain(nil), uncertain())},

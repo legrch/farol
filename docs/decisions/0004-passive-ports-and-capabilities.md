@@ -80,10 +80,16 @@ without Go files and admits five packages. A module creates only those it needs.
 
 A port package holds interfaces, passive structs, defined basic types,
 constants and sentinel errors (`errors.New` with a literal). It declares no
-function, method, function literal or test. Port packages do not import each
-other. A value needed by two of them, a sealed union, and any type with
-behavior, including an error type with an `Error` method, belongs to `domain`.
-A helper that only one service calls belongs to that service.
+function, method, function literal or test.
+
+A port may name a type of a lower kind, in this order only: `repo`, `store`,
+then `peer` and `client`, then `capability`. The opposite direction, and any
+import between `peer` and `client`, is refused: opening an installation returns
+its journal, but a journal never knows who opened it.
+
+A value shared where that order does not allow an import, a sealed union, and any
+type with behavior, including an error type with an `Error` method, belongs to
+`domain`. A helper that only one service calls belongs to that service.
 
 An interface holds the methods its consumer calls. It is split by consumer only
 when the consumers need different rights or methods.
@@ -192,7 +198,7 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | Code                   | Reports                                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `GO_PORT_SHAPE`        | A function, method, function literal, test file, or a package variable other than `errors.New("text")` in a port package. |
-| `GO_PORT_IMPORT`       | One `ports/<kind>` package imports another.                                                                               |
+| `GO_PORT_IMPORT`       | A port package imports a kind that is not below its own, or another module\'s port.                                       |
 | `GO_CAPABILITY_IMPORT` | A service or infrastructure imports a capability.                                                                         |
 | `GO_APP_FORMAT`        | The application layer imports `encoding/json` or declares a `json` struct tag.                                            |
 | `GO_ERROR_TEXT`        | A comparison or a switch on the text of an error.                                                                         |

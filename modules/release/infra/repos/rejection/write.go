@@ -6,18 +6,17 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"io"
-	"os"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	release "github.com/legrch/farol/modules/release/domain"
 	"github.com/legrch/farol/modules/release/infra/repos/codec"
 	kernel "github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
+	"io"
+	"os"
 )
 
 // Record consumes the shared attempt before observing cancellation or doing I/O.
 // Synchronous native work and every owned Close finish before the gate releases.
-func (r *Repository) Record(ctx context.Context, expected port.HelperIdentity) (result error) {
+func (r *Repository) Record(ctx context.Context, expected release.HelperIdentity) (result error) {
 	if r == nil || r.state == nil {
 		return failure("input", false, false, nil)
 	}
@@ -88,7 +87,7 @@ func (s *state) absent(ctx callContext, fd int) error {
 	}
 	return nil
 }
-func (s *state) failed(ctx callContext, fd int, expected port.HelperIdentity) (file *os.File, pin fingerprint, result error) {
+func (s *state) failed(ctx callContext, fd int, expected release.HelperIdentity) (file *os.File, pin fingerprint, result error) {
 	if err := ctx.check(); err != nil {
 		return nil, pin, err
 	}
@@ -141,7 +140,7 @@ func (s *state) syncOwned(file *os.File) error {
 	}
 	return classify(sync(file), false)
 }
-func (s *state) record(ctx callContext, fd int, expected port.HelperIdentity, possible *bool) (result error) {
+func (s *state) record(ctx callContext, fd int, expected release.HelperIdentity, possible *bool) (result error) {
 	if err := s.fence(ctx, fd); err != nil {
 		return err
 	}
@@ -395,6 +394,6 @@ func (s *state) readback(ctx callContext, fd int, complete fingerprint, expected
 	}
 	// Exact encoder bytes exclude duplicate keys, unknown fields and Unicode
 	// substitution, without changing the wider legacy persisted decoder.
-	_, err = codec.DecodeRejectedTarget(data, record(s.operation, port.HelperIdentity{}).Operation)
+	_, err = codec.DecodeRejectedTarget(data, record(s.operation, release.HelperIdentity{}).Operation)
 	return classify(err, false)
 }

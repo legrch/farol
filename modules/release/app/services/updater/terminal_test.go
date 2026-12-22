@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/capability"
+	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
+	release "github.com/legrch/farol/modules/release/domain"
+	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	executionapp "github.com/legrch/farol/modules/release/app/services/execution"
-	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
 )
 
 const closedHelperExecID = "11111111111111111111111111111111"
@@ -33,38 +33,38 @@ func TestClosedHelperTerminalMapping(t *testing.T) {
 	cases := []struct {
 		name   string
 		id     string
-		result *port.UpdaterResult
+		result *capability.UpdaterResult
 		err    error
 		line   string
 		exit   int
 	}{
-		{"verified", id, &port.UpdaterResult{Phase: "verified"}, nil, want("verified", "", true), 0},
-		{"rolled-back", id, &port.UpdaterResult{Phase: "rolled_back"}, nil, want("rolled_back", "", true), 0},
-		{"result-code", id, &port.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, nil, want("rolled_back", "target_verification", true), 70},
+		{"verified", id, &capability.UpdaterResult{Phase: "verified"}, nil, want("verified", "", true), 0},
+		{"rolled-back", id, &capability.UpdaterResult{Phase: "rolled_back"}, nil, want("rolled_back", "", true), 0},
+		{"result-code", id, &capability.UpdaterResult{Phase: "rolled_back", Code: "target_verification"}, nil, want("rolled_back", "target_verification", true), 70},
 		{"failure-refusal", id, nil, failure(executionapp.Failure{Code: "closed_rollback_pair", Phase: "refused"}), want("refused", "closed_rollback_pair", true), 70},
 		{"failure-with-clean-cause", id, nil, failure(executionapp.Failure{Code: "journal_invalid", Phase: "refused", Cause: context.Canceled}), want("refused", "journal_invalid", true), 70},
-		{"failure-beats-result", id, &port.UpdaterResult{Phase: "verified"}, failure(executionapp.Failure{Code: "x", Phase: "refused"}), want("refused", "x", true), 70},
-		{"error-beats-clean-result", id, &port.UpdaterResult{Phase: "verified"}, errors.New("late"), want("unknown", "internal", true), 79},
+		{"failure-beats-result", id, &capability.UpdaterResult{Phase: "verified"}, failure(executionapp.Failure{Code: "x", Phase: "refused"}), want("refused", "x", true), 70},
+		{"error-beats-clean-result", id, &capability.UpdaterResult{Phase: "verified"}, errors.New("late"), want("unknown", "internal", true), 79},
 		{"uncertain", id, nil, failure(executionapp.Failure{Code: "x", Phase: "refused", Uncertain: true}), want("unknown", "internal", true), 79},
 		{"internal", id, nil, failure(executionapp.Failure{Code: "x", Phase: "refused", Internal: true}), want("unknown", "internal", true), 79},
-		{"digest-refusal-with-joined-native-cause", id, nil, &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&port.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}, want("refused", "digest", true), 70},
+		{"digest-refusal-with-joined-native-cause", id, nil, &executionapp.Failure{Code: "digest", Phase: "refused", Cause: errors.Join(&release.HelperRecoveryFailure{Code: "digest", Phase: "refused"}, nil)}, want("refused", "digest", true), 70},
 		{"non-failure", id, nil, errors.New("plain"), want("unknown", "internal", true), 79},
 		{"wrapped-failure", id, nil, fmt.Errorf("w: %w", &executionapp.Failure{Code: "x", Phase: "refused"}), want("unknown", "internal", true), 79},
 		{"scope-failure", id, nil, fail(true, &executionapp.Failure{Code: "x", Phase: "refused"}), want("unknown", "internal", true), 79},
 		{"typed-nil-failure", id, nil, (*executionapp.Failure)(nil), want("unknown", "internal", true), 79},
 		{"nil-nil", id, nil, nil, want("unknown", "internal", true), 79},
-		{"empty-phase", id, &port.UpdaterResult{}, nil, want("unknown", "internal", true), 79},
-		{"bad-phase-uppercase", id, &port.UpdaterResult{Phase: "Verified"}, nil, want("unknown", "internal", true), 79},
-		{"bad-phase-digit", id, &port.UpdaterResult{Phase: "phase2"}, nil, want("unknown", "internal", true), 79},
-		{"bad-phase-quote", id, &port.UpdaterResult{Phase: `a"b`}, nil, want("unknown", "internal", true), 79},
-		{"bad-phase-length", id, &port.UpdaterResult{Phase: strings.Repeat("a", 41)}, nil, want("unknown", "internal", true), 79},
-		{"bad-code-leading-digit", id, &port.UpdaterResult{Phase: "verified", Code: "1x"}, nil, want("unknown", "internal", true), 79},
-		{"bad-code-char", id, &port.UpdaterResult{Phase: "verified", Code: "a-b"}, nil, want("unknown", "internal", true), 79},
-		{"bad-code-length", id, &port.UpdaterResult{Phase: "verified", Code: long}, nil, want("unknown", "internal", true), 79},
+		{"empty-phase", id, &capability.UpdaterResult{}, nil, want("unknown", "internal", true), 79},
+		{"bad-phase-uppercase", id, &capability.UpdaterResult{Phase: "Verified"}, nil, want("unknown", "internal", true), 79},
+		{"bad-phase-digit", id, &capability.UpdaterResult{Phase: "phase2"}, nil, want("unknown", "internal", true), 79},
+		{"bad-phase-quote", id, &capability.UpdaterResult{Phase: `a"b`}, nil, want("unknown", "internal", true), 79},
+		{"bad-phase-length", id, &capability.UpdaterResult{Phase: strings.Repeat("a", 41)}, nil, want("unknown", "internal", true), 79},
+		{"bad-code-leading-digit", id, &capability.UpdaterResult{Phase: "verified", Code: "1x"}, nil, want("unknown", "internal", true), 79},
+		{"bad-code-char", id, &capability.UpdaterResult{Phase: "verified", Code: "a-b"}, nil, want("unknown", "internal", true), 79},
+		{"bad-code-length", id, &capability.UpdaterResult{Phase: "verified", Code: long}, nil, want("unknown", "internal", true), 79},
 		{"failure-bad-phase", id, nil, failure(executionapp.Failure{Code: "x", Phase: "Refused"}), want("unknown", "internal", true), 79},
 		{"failure-empty-code", id, nil, failure(executionapp.Failure{Phase: "refused"}), want("unknown", "internal", true), 79},
-		{"bad-id-short", "abc", &port.UpdaterResult{Phase: "verified"}, nil, want("unknown", "internal", false), 79},
-		{"bad-id-uppercase", strings.ToUpper(id[:31]) + "A", &port.UpdaterResult{Phase: "verified"}, nil, want("unknown", "internal", false), 79},
+		{"bad-id-short", "abc", &capability.UpdaterResult{Phase: "verified"}, nil, want("unknown", "internal", false), 79},
+		{"bad-id-uppercase", strings.ToUpper(id[:31]) + "A", &capability.UpdaterResult{Phase: "verified"}, nil, want("unknown", "internal", false), 79},
 		{"empty-id", "", nil, nil, want("unknown", "internal", false), 79},
 	}
 	for _, c := range cases {
@@ -134,7 +134,7 @@ func TestClosedHelperTerminalMapsASentRefusal(t *testing.T) {
 		{"record-is-not-sent", id, &refusalRecord{phase: "refused", code: "digest"}, unknown(true), 79},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			line, exit := terminalLine(tc.learned, &port.UpdaterResult{Phase: "verified"}, tc.err)
+			line, exit := terminalLine(tc.learned, &capability.UpdaterResult{Phase: "verified"}, tc.err)
 			if exit != tc.exit || string(line) != tc.line {
 				t.Fatalf("got %d %q, want %d %q", exit, line, tc.exit, tc.line)
 			}

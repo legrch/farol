@@ -1,4 +1,4 @@
-package port
+package domain
 
 // HelperRequest describes the existing installed-helper input. Parsing it grants
 // no filesystem, process, lease, journal or installation authority.
@@ -17,16 +17,19 @@ type HelperRequest struct {
 }
 
 type HelperBuild struct{ Digest, Version, BuildID string }
+
 type HelperIdentity struct{ Device, Inode string }
+
 type HelperDrain struct{ Status, AcceptedSource, AcceptedTarget string }
+
 type HelperPredecessor struct {
 	Kind, StartedAt, LastQuitSHA256 string
 	StateIdentity                   HelperIdentity
 }
 
-// HelperInputDecoder is a trusted, bounded structural decoder. Implementations
-// reject ambiguous JSON, unknown/missing keys, nulls and incorrect field types.
-// The composition root supplies a nonnil implementation that does not panic.
-type HelperInputDecoder interface {
-	Decode([]byte) (HelperRequest, error)
+// HelperSelfIdentity is the original helper's own measured identity, supplied
+// by trusted native composition. It is never the parent identity from input.
+type HelperSelfIdentity struct {
+	PID          int64
+	ProcessStart string
 }

@@ -3,23 +3,22 @@ package update
 import (
 	"context"
 	"errors"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
 // Service owns one updater lifetime. Ports own effects; snapshots do not grant
 // filesystem, provider, browser, or install authority. No background timer runs.
 type Service struct {
-	mu        port.StateGate
+	mu        release.StateGate
 	state     release.State
-	runtime   port.Runtime
-	clock     port.Clock
+	runtime   client.Runtime
+	clock     client.Clock
 	drained   chan struct{}
 	cancelled chan struct{}
 }
 
-func New(runtime port.Runtime, clock port.Clock, gate port.StateGate) *Service {
+func New(runtime client.Runtime, clock client.Clock, gate release.StateGate) *Service {
 	drained := make(chan struct{})
 	close(drained)
 	return &Service{mu: gate, runtime: runtime, clock: clock, drained: drained, cancelled: make(chan struct{})}
@@ -62,7 +61,7 @@ func (s *Service) finish(change func()) {
 }
 
 func classified(err error, code string, uncertain bool) release.Failure {
-	var known *port.Failure
+	var known *release.Refusal
 	if errors.As(err, &known) && known != nil && validCode(known.Code) {
 		required := uncertain
 		if known.RecoveryRequired != nil {
@@ -73,14 +72,14 @@ func classified(err error, code string, uncertain bool) release.Failure {
 	return release.Failure{Code: code, RecoveryRequired: uncertain}
 }
 
-func archive(a port.Archive) release.Archive {
+func archive(a client.Archive) release.Archive {
 	return release.Archive{Handle: a.Handle, Version: a.Version, BuildID: a.BuildID, SHA256: a.SHA256}
 }
-func archivePort(a release.Archive) port.Archive {
-	return port.Archive{Handle: a.Handle, Version: a.Version, BuildID: a.BuildID, SHA256: a.SHA256}
+func archivePort(a release.Archive) client.Archive {
+	return client.Archive{Handle: a.Handle, Version: a.Version, BuildID: a.BuildID, SHA256: a.SHA256}
 }
 
-func validArchive(a *port.Archive) bool {
+func validArchive(a *client.Archive) bool {
 	if a == nil || a.Handle == "" || len(a.Handle) > 4096 || a.Version == "" || len(a.Version) > 128 {
 		return false
 	}

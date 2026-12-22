@@ -7,10 +7,9 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
+	"time"
 )
 
 // Timeout bounds one swap. The command creates it when it starts the swap.
@@ -18,10 +17,10 @@ const Timeout = 45 * time.Second
 
 // Dependencies are the swap's effects.
 type Dependencies struct {
-	Host      port.InstallHost
-	Files     port.InstallFiles
-	Profile   port.InstallProfile
-	Processes port.InstallProcesses
+	Host      client.InstallHost
+	Files     client.InstallFiles
+	Profile   client.InstallProfile
+	Processes client.InstallProcesses
 }
 
 // Service runs the install swap.
@@ -198,7 +197,7 @@ func (s *Service) productionStopped(ctx context.Context) error {
 	})
 }
 
-func write(custody port.InstallCustody, record installdomain.Record) error {
+func write(custody client.InstallCustody, record installdomain.Record) error {
 	data, err := installdomain.Encode(record)
 	if err != nil {
 		return err

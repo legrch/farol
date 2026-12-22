@@ -8,14 +8,13 @@ package slot
 import (
 	"context"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/store"
+	slotapp "github.com/legrch/farol/modules/release/app/services/slot"
+	"github.com/legrch/farol/transport/cli"
 	"io"
 	"os"
 	"syscall"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	slotapp "github.com/legrch/farol/modules/release/app/services/slot"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // Name is the exact first argument that selects the command.
@@ -35,11 +34,11 @@ const (
 )
 
 // Dependencies are what the command needs from its caller.
-type Dependencies[P port.SlotBindingPublisher] struct {
+type Dependencies[P store.SlotBindingPublisher] struct {
 	// BuildID is the compiled identity the host must repeat.
 	BuildID string
 	// Open builds the publisher over the borrowed operation directory.
-	Open port.SlotBindingFactory[*os.File, P]
+	Open store.SlotBindingFactory[*os.File, P]
 }
 
 // New returns the publish-installed-slot-binding command. Its one deadline
@@ -48,13 +47,13 @@ type Dependencies[P port.SlotBindingPublisher] struct {
 // publication and the complete SLOT_BINDING_OK line; an unknown publication, a
 // short line or a failed directory close exits 75 and never permits replay;
 // every other refusal exits 70. Standard input is not used.
-func New[P port.SlotBindingPublisher](dependencies Dependencies[P]) cli.Command {
+func New[P store.SlotBindingPublisher](dependencies Dependencies[P]) cli.Command {
 	return cli.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return publish(dependencies, args, inputDescriptor, directoryDescriptor, time.Now().Add(budget), out, diagnostics)
 	}}
 }
 
-func publish[P port.SlotBindingPublisher](dependencies Dependencies[P], args []string, inputFD, directoryFD int, deadline time.Time, out, diagnostics io.Writer) int {
+func publish[P store.SlotBindingPublisher](dependencies Dependencies[P], args []string, inputFD, directoryFD int, deadline time.Time, out, diagnostics io.Writer) int {
 	build := dependencies.BuildID
 	if len(args) != 2 || args[0] != "--build-id" || args[1] != build || !identity(build) {
 		return 2
@@ -75,9 +74,9 @@ func publish[P port.SlotBindingPublisher](dependencies Dependencies[P], args []s
 		publisher, err := dependencies.Open(directory)
 		if err == nil {
 			published, err := slotapp.New(publisher).Publish(ctx, slotapp.PublishCommand{Bytes: data})
-			if err != nil || published == nil || published.Result.Decision == port.SlotBindingUnknown {
+			if err != nil || published == nil || published.Result.Decision == store.SlotBindingUnknown {
 				code = 75
-			} else if published.Result.Decision == port.SlotBindingConfirmed && published.Result.Code == "SLOT_BINDING_OK" {
+			} else if published.Result.Decision == store.SlotBindingConfirmed && published.Result.Code == "SLOT_BINDING_OK" {
 				code = 0
 			}
 		}

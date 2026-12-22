@@ -1,4 +1,10 @@
-package port
+// The install swap places one verified staged bundle into the empty
+// /Applications/Farol.app slot with a single namespace move. The Install
+// interfaces here are its effects; every refusal they return is an
+// installdomain.Error whose text is the code the command writes. None grants a
+// retry of an unknown move.
+
+package client
 
 import (
 	"context"
@@ -6,11 +12,6 @@ import (
 
 	installdomain "github.com/legrch/farol/modules/release/domain/install"
 )
-
-// The install swap places one verified staged bundle into the empty
-// /Applications/Farol.app slot with a single namespace move. These ports are
-// its effects; every refusal they return is an installdomain.Error whose text
-// is the code the command writes. None grants a retry of an unknown move.
 
 // InstallAccount is the current account's home and the fixed installer custody
 // and production profile directories beneath it.

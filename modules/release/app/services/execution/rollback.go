@@ -2,8 +2,7 @@ package execution
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	release "github.com/legrch/farol/modules/release/domain"
 )
 
@@ -17,7 +16,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 // The closed milestone retains its original observation through policy and
 // passes that pair to the existing native identity checks. ReadPhase still
 // seeds the original admitted writer CAS cursor; ReadJournal never replaces it.
-func (s *Service) rollback(ctx context.Context, ready *Readiness, observation port.HelperInstallationObservation) (*RollbackResult, error) {
+func (s *Service) rollback(ctx context.Context, ready *Readiness, observation client.HelperInstallationObservation) (*RollbackResult, error) {
 	o, err := s.operation(ctx, "rollback")
 	if err != nil {
 		return nil, err
@@ -45,10 +44,10 @@ func (s *Service) rollback(ctx context.Context, ready *Readiness, observation po
 	if !owned(e.App) || !owned(e.Previous) || e.Staged.Present || e.Failed.Present || e.RejectedTarget.Present {
 		return nil, o.refuse("rollback_pair")
 	}
-	if err := o.verify(port.App, o.request.Target); err != nil {
+	if err := o.verify(client.EntryApp, o.request.Target); err != nil {
 		return nil, err
 	}
-	if err := o.verify(port.Previous, o.request.Source); err != nil {
+	if err := o.verify(client.EntryPrevious, o.request.Source); err != nil {
 		return nil, err
 	}
 	if ready != nil {
@@ -67,16 +66,16 @@ func (s *Service) rollback(ctx context.Context, ready *Readiness, observation po
 	if err := o.fence(); err != nil {
 		return nil, err
 	}
-	if err := o.exchange(port.App, port.Previous, e.App.Identity, e.Previous.Identity); err != nil {
+	if err := o.exchange(client.EntryApp, client.EntryPrevious, e.App.Identity, e.Previous.Identity); err != nil {
 		return nil, err
 	}
 	if err := o.fence(); err != nil {
 		return nil, err
 	}
-	if err := o.rename(port.Previous, port.Failed, e.App.Identity); err != nil {
+	if err := o.rename(client.EntryPrevious, client.EntryFailed, e.App.Identity); err != nil {
 		return nil, err
 	}
-	if err := o.verify(port.App, o.request.Source); err != nil {
+	if err := o.verify(client.EntryApp, o.request.Source); err != nil {
 		return nil, err
 	}
 	if err := o.write("rolled_back"); err != nil {

@@ -3,17 +3,21 @@ package update
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestCloseRetainsCompletedDownloadAndDrainsOnce(t *testing.T) {
 	s, r, _ := fixture()
 	initialize(t, s)
 	entered, release, retaining, retained, done := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
-	r.download = func(context.Context) (*port.Archive, error) { close(entered); <-release; a := staged(); return &a, nil }
-	r.retain = func(port.Archive) error { close(retaining); <-retained; return nil }
+	r.download = func(context.Context) (*client.Archive, error) {
+		close(entered)
+		<-release
+		a := staged()
+		return &a, nil
+	}
+	r.retain = func(client.Archive) error { close(retaining); <-retained; return nil }
 	go func() { s.Check(context.Background(), CheckCommand{}); close(done) }()
 	wait(t, entered)
 	ctx, cancel := context.WithCancel(context.Background())

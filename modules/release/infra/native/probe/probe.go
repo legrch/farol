@@ -5,10 +5,10 @@ package probe
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"math"
 	"time"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 const (
@@ -27,20 +27,20 @@ type probeState struct {
 	boundary  boundary
 	gate      chan struct{}
 	tainted   bool
-	taintKind port.ProcessProbeFailureKind
+	taintKind release.ProcessProbeFailureKind
 	retained  *observation // accessed only while holding gate; late owner retains itself
 }
 
-var _ port.ProcessProbe = (*Probe)(nil)
+var _ client.ProcessProbe = (*Probe)(nil)
 
 // New has no target-process effects. Production observation is Darwin-only;
 // portable fixtures do not qualify native token or updater behavior.
 func New(pid int) (*Probe, error) {
 	if !validPID(pid) {
-		return nil, failure(port.ProcessProbeInput)
+		return nil, failure(release.ProcessProbeInput)
 	}
 	if !supported() {
-		return nil, failure(port.ProcessProbeUnknown)
+		return nil, failure(release.ProcessProbeUnknown)
 	}
 	return newProbe(pid, nativeBoundary{}), nil
 }
@@ -68,14 +68,14 @@ func (p *Probe) PID() int {
 // A helper must call Join before releasing borrowed routes/lease or exiting.
 func (p *Probe) Join() error {
 	if p == nil || p.probeState == nil || p.gate == nil {
-		return failure(port.ProcessProbeInput)
+		return failure(release.ProcessProbeInput)
 	}
 	<-p.gate
 	defer func() { p.gate <- struct{}{} }()
 	if p.retained != nil {
 		<-p.retained.done
 		if !p.retained.cleanupKnown() {
-			return failure(port.ProcessProbeCleanupUnknown)
+			return failure(release.ProcessProbeCleanupUnknown)
 		}
 	}
 	if p.tainted {
@@ -87,9 +87,9 @@ func (p *Probe) Join() error {
 // Observe preserves until's original absolute deadline, including its monotonic
 // component. Serialization, native observation and result publication share one
 // budget. Cleanup has a separate fixed cap and cannot authorize a late result.
-func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObservation, error) {
+func (p *Probe) Observe(ctx context.Context, until time.Time) (client.ProcessObservation, error) {
 	if p == nil || p.probeState == nil || !validPID(p.pid) || p.gate == nil || p.boundary == nil || ctx == nil || until.IsZero() {
-		return unknown(), failure(port.ProcessProbeInput)
+		return unknown(), failure(release.ProcessProbeInput)
 	}
 	deadline := time.Now().Add(observationCap)
 	if until.Before(deadline) {
@@ -107,7 +107,7 @@ func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObser
 	case <-ctx.Done():
 		return unknown(), budgetFailure(ctx, deadline)
 	case <-timer.C:
-		return unknown(), failure(port.ProcessProbeDeadline)
+		return unknown(), failure(release.ProcessProbeDeadline)
 	case <-p.gate:
 	}
 	defer func() { p.gate <- struct{}{} }()
@@ -120,7 +120,7 @@ func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObser
 	o := newObservation(ctx, deadline, p.pid, p.boundary)
 	p.retained = o
 	go o.run()
-	var frozen port.ProcessProbeFailureKind
+	var frozen release.ProcessProbeFailureKind
 	select {
 	case <-o.done:
 		if err := budgetFailure(ctx, deadline); err != nil {
@@ -140,14 +140,14 @@ func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObser
 		}
 		return result, err
 	case <-ctx.Done():
-		frozen = port.ProcessProbeCanceled
+		frozen = release.ProcessProbeCanceled
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			frozen = port.ProcessProbeDeadline
+			frozen = release.ProcessProbeDeadline
 		}
 	case <-timer.C:
-		frozen = port.ProcessProbeDeadline
+		frozen = release.ProcessProbeDeadline
 	case <-o.overflow:
-		frozen = port.ProcessProbeUnknown
+		frozen = release.ProcessProbeUnknown
 	}
 	// Nothing after this point can publish a successful or absent observation.
 	p.tainted = true
@@ -157,41 +157,43 @@ func (p *Probe) Observe(ctx context.Context, until time.Time) (port.ProcessObser
 	select {
 	case <-o.done:
 		if !o.cleanupKnown() {
-			frozen = port.ProcessProbeCleanupUnknown
+			frozen = release.ProcessProbeCleanupUnknown
 		} else {
 			p.retained = nil
 		}
 	case <-cleanup.C:
 		// The same owner keeps its original child and pending native operations.
 		// No second attempt or replacement cleanup owner is created.
-		frozen = port.ProcessProbeCleanupUnknown
+		frozen = release.ProcessProbeCleanupUnknown
 	}
 	p.taintKind = frozen
 	return unknown(), failure(frozen)
 }
 
-func unknown() port.ProcessObservation { return port.ProcessObservation{Presence: port.ProcessUnknown} }
-func failure(kind port.ProcessProbeFailureKind) error {
-	return &port.ProcessProbeFailure{Kind: kind}
+func unknown() client.ProcessObservation {
+	return client.ProcessObservation{Presence: client.ProcessUnknown}
+}
+func failure(kind release.ProcessProbeFailureKind) error {
+	return &release.ProcessProbeFailure{Kind: kind}
 }
 
-func failureKind(err error) port.ProcessProbeFailureKind {
-	var f *port.ProcessProbeFailure
+func failureKind(err error) release.ProcessProbeFailureKind {
+	var f *release.ProcessProbeFailure
 	if errors.As(err, &f) {
 		return f.Kind
 	}
-	return port.ProcessProbeCleanupUnknown
+	return release.ProcessProbeCleanupUnknown
 }
 
 func budgetFailure(ctx context.Context, deadline time.Time) error {
 	if ctx.Err() != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return failure(port.ProcessProbeDeadline)
+			return failure(release.ProcessProbeDeadline)
 		}
-		return failure(port.ProcessProbeCanceled)
+		return failure(release.ProcessProbeCanceled)
 	}
 	if !time.Now().Before(deadline) {
-		return failure(port.ProcessProbeDeadline)
+		return failure(release.ProcessProbeDeadline)
 	}
 	return nil
 }

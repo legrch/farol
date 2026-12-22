@@ -4,16 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	installdomain "github.com/legrch/farol/modules/release/domain/install"
+	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"syscall"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	installdomain "github.com/legrch/farol/modules/release/domain/install"
-	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // Profile inspects the production profile behind an empty slot. The zero
@@ -35,8 +34,8 @@ type lease struct {
 
 // Acquire takes the promotion lease without waiting. An absent profile has
 // no lease and returns nil.
-func (Profile) Acquire(profile string) (port.InstallLease, error) {
-	refuse := func() (port.InstallLease, error) {
+func (Profile) Acquire(profile string) (client.InstallLease, error) {
+	refuse := func() (client.InstallLease, error) {
 		return nil, installdomain.New(installdomain.FreshStateUnconfirmed)
 	}
 	if pathAbsent(profile) {

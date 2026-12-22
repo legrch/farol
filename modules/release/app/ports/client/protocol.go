@@ -1,16 +1,30 @@
-package port
+package client
+
+import (
+	"errors"
+
+	release "github.com/legrch/farol/modules/release/domain"
+)
+
+// The closed failures of the helper codecs. A consumer matches the returned
+// value itself, not its text, so a codec returns these values unwrapped.
+var (
+	ErrHelperEncoding = errors.New("helper_protocol_encoding")
+	ErrHelperInput    = errors.New("helper_protocol_input")
+	ErrHelperSize     = errors.New("helper_protocol_size")
+)
 
 // HelperCorrelation is the exact existing helper operation binding, not an
 // admission or readiness witness. The application constructs it from the
 // validated HelperRequest and compares every value before accepting continuation.
 type HelperCorrelation struct {
 	OperationID, Action  string
-	Source, Target       HelperBuild
+	Source, Target       release.HelperBuild
 	PID                  int64
 	ProcessStart         string
 	RelaunchPresentation *string
-	Predecessor          *HelperPredecessor
-	LeaseIdentity        *HelperIdentity
+	Predecessor          *release.HelperPredecessor
+	LeaseIdentity        *release.HelperIdentity
 }
 
 type HelperHandoffFrame struct {

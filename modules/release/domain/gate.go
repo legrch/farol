@@ -1,4 +1,4 @@
-package port
+package domain
 
 // StateGate protects one owning application's state transitions. Boot supplies
 // a distinct implementation for each service lifetime. It is a serialization

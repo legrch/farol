@@ -16,7 +16,7 @@ retirement or installed acceptance.
 The owning helper composes Release
 [`wait`](../../../../modules/release/app/services/wait/service.go)
 with its consumer-owned
-[`ProcessProbe` and `ProcessWaitClock` ports](../../../../modules/release/app/port/probe.go).
+[`ProcessProbe` and `ProcessWaitClock` ports](../../../../modules/release/app/ports/client/probe.go).
 The concrete Release
 [`probe`](../../../../modules/release/infra/native/probe/probe.go)
 binds one immutable PID. Root boot composition validates concrete dependencies

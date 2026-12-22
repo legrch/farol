@@ -2,17 +2,17 @@ package execution
 
 import (
 	"context"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	helperprocess "github.com/legrch/farol/modules/release/infra/native/process"
 	"github.com/legrch/farol/modules/release/infra/native/protocol"
 	"os"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	helperprocess "github.com/legrch/farol/modules/release/infra/native/process"
 )
 
-var _ port.HelperRelaunchEffects = (*runtime)(nil)
+var _ client.HelperRelaunchEffects = (*runtime)(nil)
 
-func (r *runtime) SelfIdentity(ctx context.Context) (port.HelperSelfIdentity, error) {
-	var self port.HelperSelfIdentity
+func (r *runtime) SelfIdentity(ctx context.Context) (release.HelperSelfIdentity, error) {
+	var self release.HelperSelfIdentity
 	err := r.invoke(ctx, "launch:self", func(c context.Context) (result error) {
 		if err := r.fence(c); err != nil {
 			return err
@@ -32,12 +32,12 @@ func (r *runtime) SelfIdentity(ctx context.Context) (port.HelperSelfIdentity, er
 		return r.fence(c)
 	})
 	if err != nil {
-		return port.HelperSelfIdentity{}, err
+		return release.HelperSelfIdentity{}, err
 	}
 	return self, nil
 }
 
-func (r *runtime) LaunchTarget(ctx context.Context, self port.HelperSelfIdentity) error {
+func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdentity) error {
 	return r.invoke(ctx, "launch:open", func(c context.Context) error {
 		if self != r.self || self.PID != int64(os.Getpid()) || self.ProcessStart == "" || r.config.RelaunchArguments == nil {
 			return fail("launch_helper_identity", false, false, nil)
@@ -57,12 +57,12 @@ func (r *runtime) LaunchTarget(ctx context.Context, self port.HelperSelfIdentity
 			if view == nil || view.Value == nil || view.Value.Operation != operation(r.config.Request) || view.Value.Phase != "launch_requested" {
 				return fail("launch_phase", false, false, nil)
 			}
-			location, err := r.location(port.App)
+			location, err := r.location(client.EntryApp)
 			if err != nil {
 				return err
 			}
 			// Verify the permanent slot that LaunchServices will actually open.
-			negative, err := r.image(ctx, location, r.config.Request.Target, func(app *os.File, _ port.HelperIdentity) error {
+			negative, err := r.image(ctx, location, r.config.Request.Target, func(app *os.File, _ release.HelperIdentity) error {
 				if !signatures {
 					return nil
 				}
@@ -108,7 +108,7 @@ func (r *runtime) LaunchTarget(ctx context.Context, self port.HelperSelfIdentity
 // cannot redirect the launch to another image.
 // Like the reference helper, the
 // launch is still by pathname; see the release helper-recovery reference.
-func launchBound(request port.HelperRequest, shared bool, arguments []string) bool {
+func launchBound(request release.HelperRequest, shared bool, arguments []string) bool {
 	if !helperprocess.ValidOpenArguments(arguments) || request.Home == "" {
 		return false
 	}
@@ -145,7 +145,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 			if view == nil || view.Value == nil || view.Value.Operation != operation(r.config.Request) || view.Value.Phase != "rollback_launch_requested" {
 				return fail("launch_phase", false, false, nil)
 			}
-			negative, err := r.tree(ctx, port.App, r.config.Request.Source)
+			negative, err := r.tree(ctx, client.EntryApp, r.config.Request.Source)
 			if err != nil {
 				return err
 			}
@@ -157,7 +157,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		if err := verify(c); err != nil {
 			return err
 		}
-		hint, err := (protocol.JSONCodec{}).Relaunch(port.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
+		hint, err := (protocol.JSONCodec{}).Relaunch(client.HelperRelaunchHint{OperationID: r.config.Request.OperationID, Action: r.config.Request.Action, Phase: "rollback_completed", BuildID: r.config.Request.Source.BuildID, Helper: self})
 		if err != nil {
 			return err
 		}

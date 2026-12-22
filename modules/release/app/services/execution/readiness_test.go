@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"strings"
 	"testing"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 func TestReadinessComparesPresentationValuesRatherThanPointers(t *testing.T) {
 	a, b := "sidecar-only", "sidecar-only"
-	left, right := port.HelperRequest{RelaunchPresentation: &a}, port.HelperRequest{RelaunchPresentation: &b}
+	left, right := release.HelperRequest{RelaunchPresentation: &a}, release.HelperRequest{RelaunchPresentation: &b}
 	if !sameHelperRequest(left, right) {
 		t.Fatal("independently owned equal values refused")
 	}
@@ -32,23 +32,27 @@ func TestInstallationReadinessRejectsBeforeAnyEffect(t *testing.T) {
 		change     func(*milestoneRuntime)
 	}{
 		{"existing-journal", "operation_exists", func(r *milestoneRuntime) { r.phase = "prepared" }},
-		{"previous", "operation_exists", func(r *milestoneRuntime) { r.trees[port.Previous] = r.trees[port.App] }},
-		{"failed", "operation_exists", func(r *milestoneRuntime) { r.trees[port.Failed] = r.trees[port.App] }},
+		{"previous", "operation_exists", func(r *milestoneRuntime) { r.trees[client.EntryPrevious] = r.trees[client.EntryApp] }},
+		{"failed", "operation_exists", func(r *milestoneRuntime) { r.trees[client.EntryFailed] = r.trees[client.EntryApp] }},
 		{"rejection", "operation_exists", func(r *milestoneRuntime) { r.reject = true }},
-		{"app-missing", "app_missing", func(r *milestoneRuntime) { delete(r.trees, port.App) }},
-		{"stage-missing", "staged_missing", func(r *milestoneRuntime) { delete(r.trees, port.Staged) }},
+		{"app-missing", "app_missing", func(r *milestoneRuntime) { delete(r.trees, client.EntryApp) }},
+		{"stage-missing", "staged_missing", func(r *milestoneRuntime) { delete(r.trees, client.EntryStaged) }},
 		{"cross-device", "exchange_unsupported", func(r *milestoneRuntime) {
-			v := r.trees[port.Staged]
+			v := r.trees[client.EntryStaged]
 			v.identity.Device = "2"
-			r.trees[port.Staged] = v
+			r.trees[client.EntryStaged] = v
 		}},
-		{"source-mismatch", "tree", func(r *milestoneRuntime) { v := r.trees[port.App]; v.build.Version = "other"; r.trees[port.App] = v }},
+		{"source-mismatch", "tree", func(r *milestoneRuntime) {
+			v := r.trees[client.EntryApp]
+			v.build.Version = "other"
+			r.trees[client.EntryApp] = v
+		}},
 		{"pair-replaced", "readiness_pair_changed", func(r *milestoneRuntime) {
 			r.after = func(s string) {
 				if strings.HasPrefix(s, "verify:1:") {
-					v := r.trees[port.Staged]
+					v := r.trees[client.EntryStaged]
 					v.identity.Inode = "303"
-					r.trees[port.Staged] = v
+					r.trees[client.EntryStaged] = v
 				}
 			}
 		}},
@@ -118,9 +122,9 @@ func TestInstallationReadinessRollbackRefusalPhaseParity(t *testing.T) {
 						code = "closed_rollback_pair"
 					}
 				case "tree":
-					v := r.trees[port.App]
+					v := r.trees[client.EntryApp]
 					v.build.Version = "changed"
-					r.trees[port.App] = v
+					r.trees[client.EntryApp] = v
 					code = "tree"
 				case "pair-change":
 					code = "readiness_pair_changed"
@@ -129,9 +133,9 @@ func TestInstallationReadinessRollbackRefusalPhaseParity(t *testing.T) {
 					}
 					r.after = func(s string) {
 						if strings.HasPrefix(s, "verify:2:") {
-							v := r.trees[port.Previous]
+							v := r.trees[client.EntryPrevious]
 							v.identity.Inode = "303"
-							r.trees[port.Previous] = v
+							r.trees[client.EntryPrevious] = v
 						}
 					}
 				case "journal-change":
@@ -161,7 +165,7 @@ func TestInstallationReadinessOpaqueReadKeepsCauses(t *testing.T) {
 	cause := errors.New("private journal observation failure")
 	r.before = func(name string) error {
 		if name == "observe-journal" {
-			return errors.Join(cause, &port.HelperRecoveryFailure{Code: "journal_mismatch", Phase: "refused"})
+			return errors.Join(cause, &release.HelperRecoveryFailure{Code: "journal_mismatch", Phase: "refused"})
 		}
 		return nil
 	}
@@ -190,7 +194,7 @@ func TestInstallationReadinessDoesNotRereadFailedJournal(t *testing.T) {
 				if code == "opaque" {
 					return cause
 				}
-				return &port.HelperRecoveryFailure{Code: code, Phase: "refused", Uncertain: code == "recovery_attempt_unknown", Cause: cause}
+				return &release.HelperRecoveryFailure{Code: code, Phase: "refused", Uncertain: code == "recovery_attempt_unknown", Cause: cause}
 			}
 			ready, err := InspectInstallation(context.Background(), request, native)
 			if ready != nil || err == nil || calls != 1 || !errors.Is(err, cause) || strings.Contains(err.Error(), cause.Error()) {

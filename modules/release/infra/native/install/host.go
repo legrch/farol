@@ -5,13 +5,12 @@ package install
 
 import (
 	"crypto/rand"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	installdomain "github.com/legrch/farol/modules/release/domain/install"
 	"os"
 	"os/user"
 	"path/filepath"
 	"runtime"
-
-	"github.com/legrch/farol/modules/release/app/port"
-	installdomain "github.com/legrch/farol/modules/release/domain/install"
 )
 
 // Host is this process, its platform and its account.
@@ -27,12 +26,12 @@ func (Host) Platform() error {
 
 // Account is the current account with its fixed installer custody and
 // production profile directories.
-func (Host) Account() (port.InstallAccount, error) {
+func (Host) Account() (client.InstallAccount, error) {
 	account, err := user.Current()
 	if err != nil {
-		return port.InstallAccount{}, err
+		return client.InstallAccount{}, err
 	}
-	return port.InstallAccount{
+	return client.InstallAccount{
 		Home:    account.HomeDir,
 		Custody: filepath.Join(account.HomeDir, "Library", "Application Support", "io.github.legrch.farol-installer"),
 		Profile: filepath.Join(account.HomeDir, "Library", "Application Support", "io.github.legrch.farol"),

@@ -5,12 +5,11 @@ package protocol
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
 	"io"
 	"strconv"
 	"unicode/utf8"
-
-	"github.com/legrch/farol/modules/release/app/port"
 )
 
 // JSONCodec returns only closed error codes: helper_protocol_size for byte-limit
@@ -19,13 +18,7 @@ import (
 // included in errors. These classifications grant no application authority.
 type JSONCodec struct{}
 
-var _ port.HelperProtocolCodec = JSONCodec{}
-
-var (
-	errEncoding = errors.New("helper_protocol_encoding")
-	errInput    = errors.New("helper_protocol_input")
-	errSize     = errors.New("helper_protocol_size")
-)
+var _ client.HelperProtocolCodec = JSONCodec{}
 
 const maxFrame = 4096
 
@@ -65,7 +58,7 @@ type wireHandoff struct {
 	Error                *string          `json:"error,omitempty"`
 }
 
-func (JSONCodec) Handoff(frame port.HelperHandoffFrame) ([]byte, error) {
+func (JSONCodec) Handoff(frame client.HelperHandoffFrame) ([]byte, error) {
 	c := frame.Correlation
 	w := wireHandoff{
 		Schema: frame.Schema, Phase: frame.Phase, OperationID: c.OperationID,
@@ -98,17 +91,17 @@ func (JSONCodec) Handoff(frame port.HelperHandoffFrame) ([]byte, error) {
 	}
 	for _, value := range values {
 		if !utf8.ValidString(value) {
-			return nil, errEncoding
+			return nil, client.ErrHelperEncoding
 		}
 		if len(value) > maxFrame {
-			return nil, errSize
+			return nil, client.ErrHelperSize
 		}
 	}
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
 	if e.Encode(w) != nil {
-		return nil, errEncoding
+		return nil, client.ErrHelperEncoding
 	}
 	// Python ensure_ascii=True also escapes DEL and uses UTF-16 surrogate
 	// pairs for non-BMP characters. Count the expanded bytes, including LF.
@@ -128,7 +121,7 @@ func pythonASCII(text string, limit int) ([]byte, error) {
 			out = appendEscape(out, uint16(0xdc00+(r&0x3ff)))
 		}
 		if len(out) > limit {
-			return nil, errSize
+			return nil, client.ErrHelperSize
 		}
 	}
 	return out, nil
@@ -139,44 +132,44 @@ func appendEscape(out []byte, n uint16) []byte {
 	return append(out, '\\', 'u', hex[n>>12], hex[(n>>8)&15], hex[(n>>4)&15], hex[n&15])
 }
 
-func (JSONCodec) Continue(input []byte) (port.HelperContinueFrame, error) {
+func (JSONCodec) Continue(input []byte) (client.HelperContinueFrame, error) {
 	if len(input) > maxFrame {
-		return port.HelperContinueFrame{}, errSize
+		return client.HelperContinueFrame{}, client.ErrHelperSize
 	}
 	if len(input) < 1 || !utf8.Valid(input) || !safeEscapes(input) {
-		return port.HelperContinueFrame{}, errInput
+		return client.HelperContinueFrame{}, client.ErrHelperInput
 	}
-	var out port.HelperContinueFrame
+	var out client.HelperContinueFrame
 	c := &out.Correlation
 	m, ok := object(input, []string{"schema", "operationId", "action", "source", "target", "pid", "processStart"}, []string{"predecessor", "leaseIdentity", "relaunchPresentation"})
 	if !ok || !texts(m, map[string]*string{"schema": &out.Schema, "operationId": &c.OperationID, "action": &c.Action, "processStart": &c.ProcessStart}) ||
 		!build(m["source"], &c.Source) || !build(m["target"], &c.Target) {
-		return port.HelperContinueFrame{}, errInput
+		return client.HelperContinueFrame{}, client.ErrHelperInput
 	}
 	var err error
 	if raw, present := m["relaunchPresentation"]; present {
 		var v string
 		if !text(raw, &v) {
-			return port.HelperContinueFrame{}, errInput
+			return client.HelperContinueFrame{}, client.ErrHelperInput
 		}
 		c.RelaunchPresentation = &v
 	}
 	c.PID, err = strconv.ParseInt(string(bytes.TrimSpace(m["pid"])), 10, 64)
 	if err != nil {
-		return port.HelperContinueFrame{}, errInput
+		return client.HelperContinueFrame{}, client.ErrHelperInput
 	}
 	if raw, present := m["predecessor"]; present {
-		p := new(port.HelperPredecessor)
+		p := new(release.HelperPredecessor)
 		fields, ok := object(raw, []string{"kind", "startedAt", "lastQuitSha256", "stateIdentity"}, nil)
 		if !ok || !texts(fields, map[string]*string{"kind": &p.Kind, "startedAt": &p.StartedAt, "lastQuitSha256": &p.LastQuitSHA256}) || !identity(fields["stateIdentity"], &p.StateIdentity) {
-			return port.HelperContinueFrame{}, errInput
+			return client.HelperContinueFrame{}, client.ErrHelperInput
 		}
 		c.Predecessor = p
 	}
 	if raw, present := m["leaseIdentity"]; present {
-		p := new(port.HelperIdentity)
+		p := new(release.HelperIdentity)
 		if !identity(raw, p) {
-			return port.HelperContinueFrame{}, errInput
+			return client.HelperContinueFrame{}, client.ErrHelperInput
 		}
 		c.LeaseIdentity = p
 	}
@@ -246,12 +239,12 @@ func texts(m map[string]json.RawMessage, fields map[string]*string) bool {
 	return true
 }
 
-func build(raw []byte, out *port.HelperBuild) bool {
+func build(raw []byte, out *release.HelperBuild) bool {
 	m, ok := object(raw, []string{"digest", "version", "buildId"}, nil)
 	return ok && texts(m, map[string]*string{"digest": &out.Digest, "version": &out.Version, "buildId": &out.BuildID})
 }
 
-func identity(raw []byte, out *port.HelperIdentity) bool {
+func identity(raw []byte, out *release.HelperIdentity) bool {
 	m, ok := object(raw, []string{"device", "inode"}, nil)
 	return ok && texts(m, map[string]*string{"device": &out.Device, "inode": &out.Inode})
 }

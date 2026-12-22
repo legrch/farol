@@ -2,8 +2,7 @@ package protocol
 
 import (
 	"context"
-
-	"github.com/legrch/farol/modules/release/app/port"
+	"github.com/legrch/farol/modules/release/app/ports/client"
 )
 
 type BuildSlotBindingQuery struct{}
@@ -28,13 +27,13 @@ func (s *Service) BuildSlotBinding(ctx context.Context, _ BuildSlotBindingQuery)
 	if s.slot == nil {
 		return nil, internal()
 	}
-	value := port.HelperSlotBinding{OperationID: s.request.OperationID, InstallLocation: *s.request.InstallLocation, Source: s.request.Source, Target: s.request.Target}
+	value := client.HelperSlotBinding{OperationID: s.request.OperationID, InstallLocation: *s.request.InstallLocation, Source: s.request.Source, Target: s.request.Target}
 	data, err := s.slot.SlotBinding(value)
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
 	if err != nil {
-		if err.Error() == "helper_protocol_size" {
+		if err == client.ErrHelperSize {
 			return nil, failure("slot_binding_invalid")
 		}
 		return nil, internal()
