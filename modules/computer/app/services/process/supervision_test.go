@@ -23,7 +23,7 @@ func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T)
 	// Internal retention requires neither renewal nor current READ disclosure.
 	f.clock.now = f.clock.now.Add(time.Minute)
 	f.lease.closed = true
-	result, err := f.s.CaptureOwnedTerminal(context.Background())
+	result, err := f.s.capture(context.Background())
 	if err != nil || ResultState(*result) != Exited || string(result.Observation.Stdout) != "output" ||
 		result.Observation.Supervisor != SupervisorExited || result.Observation.GroupCleanup != CleanupUnverified ||
 		result.Observation.DescendantCleanup != CleanupUnverified || !f.s.terminal {
@@ -61,7 +61,7 @@ func TestSupervisedResultDoesNotClearUnknownOrIncompleteOwnership(t *testing.T) 
 			}
 			if name == "prior-unknown" {
 				f.s.uncertain = true
-				if err := f.s.WaitForCompletion(context.Background()); err == nil {
+				if err := waitOwned(t, context.Background(), f.s); err == nil {
 					t.Fatal("unknown operation regained completion ownership")
 				}
 			} else {

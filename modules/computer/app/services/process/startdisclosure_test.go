@@ -43,7 +43,7 @@ func TestStartedProcessDisclosureFailureIsUnknownAndRetainsOriginal(t *testing.T
 				}
 				accesses := f.lease.accesses
 				completeOwned(t, f)
-				result, err := f.s.CaptureOwnedTerminal(context.Background())
+				result, err := f.s.capture(context.Background())
 				if err != nil || result == nil || string(result.Observation.Stdout) != "retained output" ||
 					f.lease.accesses != accesses || f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 {
 					t.Fatal("acknowledgement loss blocked retention or repeated execution", err)

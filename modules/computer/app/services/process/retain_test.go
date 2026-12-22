@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDoubl
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, []byte("out"), nil, true)
 	completeOwned(t, f)
-	result, err := f.s.CaptureOwnedTerminal(context.Background())
+	result, err := f.s.capture(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,5 +79,21 @@ func TestRetainRefusesAReplacedOrUnreadyAttempt(t *testing.T) {
 	h.d.Publisher = nil
 	if _, err := NewConnector(h.d).Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("no publisher")
+	}
+}
+
+func TestCapturePortReturnsTheOwnedResultOrNone(t *testing.T) {
+	f := newOwnedFixture(t, []byte("port bytes"), nil, true)
+	if out, err := f.s.capture(context.Background()); out != nil || err == nil || err.Error() != "PROCESS_COMPLETION_UNAVAILABLE" {
+		t.Fatal("refusal returned a result", out, err)
+	}
+	completeOwned(t, f)
+	owned, err := f.s.CaptureOwnedTerminal(context.Background(), CaptureOwnedTerminalCommand{})
+	if err != nil || owned == nil {
+		t.Fatal(err)
+	}
+	out, err := f.s.capture(context.Background())
+	if err != nil || out == nil || string(out.Observation.Stdout) != "port bytes" || !reflect.DeepEqual(*out, owned.Terminal) {
+		t.Fatal("port lost the owned result", out, err)
 	}
 }
