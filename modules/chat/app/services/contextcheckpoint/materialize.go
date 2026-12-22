@@ -8,7 +8,7 @@ import (
 )
 
 // Item is an explicit Responses-style history item, not a Browser document.
-// Source event IDs remain in Materialized.Window, since vendors have distinct
+// Source event IDs remain in MaterializeResult.Window, since vendors have distinct
 // ID grammars and callers must not rewrite originals into invented provider IDs.
 type Item struct {
 	Type      string  `json:"type"`

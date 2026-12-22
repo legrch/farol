@@ -11,7 +11,7 @@
     "GO_BOOT_TEST": [],
     "GO_BOOT_FILE": [],
     "GO_BOOT_LOGIC": [],
-    "GO_OPERATION_SHAPE": [],
+    "GO_OPERATION_SHAPE": ["task"],
     "GO_CAPABILITY_DIRECTION": [],
     "GO_INFRA_SERVICE": [],
     "GO_DTO_ALIAS": ["command"]

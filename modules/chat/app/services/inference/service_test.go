@@ -3,6 +3,7 @@ package inference_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -105,10 +106,13 @@ type ledger struct {
 	reserveError, settleError error
 	afterReserve, afterSettle func()
 	stored                    inference.Outcome
+	binding                   inference.Binding
+	digest                    string
 }
 
 func (l *ledger) Reserve(ctx context.Context, b inference.Binding, digest string) (bool, error) {
 	l.reservations++
+	l.binding, l.digest = b, digest
 	if l.reserveError != nil {
 		return false, l.reserveError
 	}
@@ -545,5 +549,9 @@ func TestReservedIntentBytesAreStable(t *testing.T) {
 	const want = `{"Binding":{"OperationID":"operation","ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","Selection":{"Backend":"chatgpt-plan-responses","Account":{"Issuer":"https://auth.openai.com","Subject":"subject","ClientID":"issued-client","HostID":"urn:uuid:11111111-1111-4111-8111-111111111111","Epoch":1},"ConsentID":"consent","ConsentRevision":1,"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1}},"Context":{"CheckpointID":"checkpoint","InputHash":"d67a551c295164c5efddb08fb2b964225f19febe1587b8c6fc2fc3b352091523","EstimatedTokens":10,"TokenLimit":100},"DeadlineMillis":100},"Request":{"Model":{"Slug":"controlled-model","Effort":"high","CapabilityEvidence":"controlled-capability","CatalogueEpoch":1},"Input":[{"Kind":"message","Role":"developer","Content":"Summarize selected text.","CallID":"","Name":"","Arguments":""},{"Kind":"message","Role":"user","Content":"A controlled document.","CallID":"","Name":"","Arguments":""}],"DeadlineMillis":100}}`
 	if string(d.last) != want {
 		t.Fatalf("intent bytes changed: %s", d.last)
+	}
+	digest, err := (intent.SHA256{}).Digest([]byte(want))
+	if err != nil || f.ledger.reservations != 1 || f.ledger.digest != digest || !reflect.DeepEqual(f.ledger.binding, f.binding) {
+		t.Fatal("reservation does not hold the digest of the intent", f.ledger.reservations, f.ledger.digest, err)
 	}
 }
