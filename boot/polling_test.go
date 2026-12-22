@@ -27,7 +27,7 @@ func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 		out, err := method.Handle(context.Background(), desktop.Request{Body: raw, OperationID: op})
 		return out, err
 	}
-	now := s.clock.Now().UnixMilli()
+	now := s.Clock.Now().UnixMilli()
 	last := pollingString(uint64(now - 1000))
 	cycles := "10"
 	query := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: wire.ComputerConnectorPollingSamples{Cycles: &cycles, LastSuccessMillis: &last}}
@@ -94,7 +94,7 @@ func pollingDecimal(value *uint64) *string {
 func TestPollingMapsSamplesToTheWireState(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
-	now := uint64(s.clock.Now().UnixMilli())
+	now := uint64(s.Clock.Now().UnixMilli())
 	for _, test := range []struct {
 		name                string
 		samples             wire.ComputerConnectorPollingSamples
@@ -171,7 +171,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			if err := connectorSlotHandle(t, s).Attachment().owner.Withdraw(context.Background()); err != nil {
+			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -184,7 +184,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.root.mu.Unlock()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.cancel()
+			s.Cancel()
 		}},
 		{"sample past the safe integer", observeOwnerRefused, oversize},
 		{"sample past the safe integer without a slot", observeUnavailable, oversize},
@@ -220,7 +220,7 @@ func TestPollingReadChangesNoConnectorState(t *testing.T) {
 	opened := connectorOpen(t, s, "open", input)
 	before := observeStateOf(s, j, endpoint)
 	for i := 0; i < 2; i++ {
-		pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(3), pollingText(1), pollingText(uint64(s.clock.Now().UnixMilli())-5000))})
+		pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(3), pollingText(1), pollingText(uint64(s.Clock.Now().UnixMilli())-5000))})
 		if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
 			t.Fatalf("polling read changed state: before %+v after %+v", before, after)
 		}
@@ -288,7 +288,7 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s, j, _, endpoint, input := newConnectorFixture(t)
 			first := connectorOpen(t, s, "open", input)
-			samples := pollingSamples(pollingText(4), pollingText(1), pollingText(uint64(s.clock.Now().UnixMilli())-2000))
+			samples := pollingSamples(pollingText(4), pollingText(1), pollingText(uint64(s.Clock.Now().UnixMilli())-2000))
 			old := wire.ComputerConnectorPollingRequest{Binding: first.Endpoint.Binding, Samples: samples}
 			pollingRead(t, s, old)
 			closeRequest := wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}

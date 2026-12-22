@@ -4,16 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	chatport "github.com/legrch/farol/modules/chat/app/port"
+	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/infra/browser"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/modules/chat/infra/results"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/task/contracts/selectedthread"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -209,5 +220,186 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 	if _, err := root.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 0 || operationClaims(root) != 0 {
 		t.Fatal("retired continuity withdrawal read the Store or claimed", err)
+	}
+}
+
+// Both routes await a reciprocal desktop capability, so both stay concurrent. A
+// malformed request or one without an operation identity claims nothing.
+func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
+	runtime := &NativeRuntime{retirement: &nativeRetirement{}}
+	methods := runtime.retirementMethods()
+	if len(methods) != 2 {
+		t.Fatal("retirement routes", len(methods))
+	}
+	for name, body := range map[string]string{
+		"core.retirement.prepare": `{"handoffId":"handoff-1"}`,
+		"core.retirement.ack":     `{"handoffId":"handoff-1","receiptDigest":"` + strings.Repeat("a", 64) + `"}`,
+	} {
+		method := methods[name]
+		if !method.Concurrent {
+			t.Fatal(name, "is serialized")
+		}
+		for _, request := range []desktop.Request{
+			{Body: []byte(body)},
+			{OperationID: "operation", Body: []byte(`{}`)},
+			{OperationID: "operation", Body: []byte(body[:len(body)-1] + `,"handoffId":"handoff-2"}`)},
+			{OperationID: "operation", Body: []byte(body[:len(body)-1] + `,"extra":true}`)},
+		} {
+			out, err := method.Handle(context.Background(), request)
+			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+				t.Fatal(name, string(request.Body), out, err)
+			}
+		}
+	}
+	if runtime.retirement.attempted {
+		t.Fatal("a malformed request claimed the retirement")
+	}
+}
+
+// The status read is serialized and carries no operation. The close claims its
+// one attempt only for a well formed request with an operation identity, and
+// keeps it when the drain is unconfirmed.
+func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
+	runtime := &NativeRuntime{fresh: &fresh.Session{}, historicalProcessUnknown: true}
+	methods := runtime.freshSessionMethods()
+	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]
+	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
+		t.Fatal("fresh routes", len(methods), status.Concurrent, closing.Concurrent)
+	}
+	for _, request := range []desktop.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{"extra":true}`)}} {
+		out, err := status.Handle(context.Background(), request)
+		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatal("status admitted", out, err)
+		}
+	}
+	out, err := status.Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"interruptedCommand":true}` {
+		t.Fatal("status", out, err)
+	}
+	refused := func(request desktop.Request) {
+		t.Helper()
+		out, err := closing.Handle(context.Background(), request)
+		if err != nil || out.Status != "refused" || out.Code != "FRESH_SESSION_CLOSE_REFUSED" || out.Data != nil {
+			t.Fatal("close admitted", string(request.Body), out, err)
+		}
+	}
+	refused(desktop.Request{Body: []byte(`{}`)})
+	refused(desktop.Request{OperationID: "operation", Body: []byte(`{"extra":true}`)})
+	// No claim is held, so the drain stops at its first check.
+	out, err = closing.Handle(context.Background(), desktop.Request{OperationID: "operation", Body: []byte(`{}`)})
+	if err != nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" || out.Data != nil {
+		t.Fatal("unconfirmed drain", out, err)
+	}
+	refused(desktop.Request{OperationID: "later", Body: []byte(`{}`)})
+	refused(desktop.Request{OperationID: "later", Body: []byte(`{}`)})
+	// A new method map is the same one attempt.
+	closing = runtime.freshSessionMethods()["core.fresh.close"]
+	refused(desktop.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
+}
+
+// lostHandoffStore publishes and then loses the reply.
+type lostHandoffStore struct {
+	*nativeReadHandoffStore
+	fences int
+}
+
+func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record chatport.HandoffRecord) (*chatport.HandoffHead, error) {
+	if _, err := s.nativeReadHandoffStore.Publish(ctx, expected, record); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("publication reply lost")
+}
+
+func (s *lostHandoffStore) Fence(context.Context) error {
+	s.fences++
+	return nil
+}
+
+// refusingRetirementJournal loses the retirement publication of the journal.
+type refusingRetirementJournal struct{ *nativeReadRetirementJournal }
+
+func (j refusingRetirementJournal) Retire(context.Context, chatport.RetirementWrite) (*chatport.RetirementReceipt, error) {
+	j.retireCalls++
+	return nil, errors.New("retirement reply lost")
+}
+
+// A publication whose reply is lost is unknown, fenced and never published
+// again: the one prepare stays claimed and nothing can be acknowledged.
+func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	journal, store := nativeReadEmptyRetirement(t, f)
+	lost := &lostHandoffStore{nativeReadHandoffStore: store}
+	service, err := chathandoff.New(lost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run.retirement.service = service
+	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
+	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
+		t.Fatal("lost publication", out)
+	}
+	if f.run.retirement.publication != nil || journal.retireCalls != 1 || store.publishes != 1 || lost.fences != 1 {
+		t.Fatal("lost publication was kept or repeated", journal.retireCalls, store.publishes, lost.fences)
+	}
+	out = retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"})
+	if out.Status != "refused" || out.Code != "CHAT_HANDOFF_REFUSED" {
+		t.Fatal("second prepare", out)
+	}
+	digest := fmt.Sprintf("%x", store.head.Record.Publication.ReceiptDigest)
+	out = retirementCall(t, f.run, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "lost-handoff", ReceiptDigest: digest})
+	if out.Status != "refused" || out.Code != "CHAT_HANDOFF_REFUSED" {
+		t.Fatal("unpublished ACK", out)
+	}
+	if journal.retireCalls != 1 || store.publishes != 1 {
+		t.Fatal("unknown publication was retried", journal.retireCalls, store.publishes)
+	}
+}
+
+// A lost journal retirement ends the sequence before any handoff publication.
+func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	journal, store := nativeReadEmptyRetirement(t, f)
+	peer := f.source.publication.ingress.peer
+	scope := chatport.JournalScope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
+	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retained, err := results.NewMemory(context.Background(), scope, results.TextLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run.chat, err = chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{journal}, Browser: physical, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct{ status, code string }{{"unknown", "NATIVE_RETIREMENT_UNKNOWN"}, {"refused", "CHAT_HANDOFF_REFUSED"}} {
+		out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "journal-handoff"})
+		if out.Status != want.status || out.Code != want.code {
+			t.Fatal("lost journal retirement", out)
+		}
+	}
+	if journal.retireCalls != 1 || store.publishes != 0 || f.run.browser.State().Quiesced {
+		t.Fatal("a later step ran or the retirement was retried", journal.retireCalls, store.publishes)
+	}
+}
+
+// An unknown close of the original reader ends the sequence before the next
+// owner is touched, although every later step would succeed.
+func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.profiles.open = func() (*TaskProfile, error) {
+		f.opens.Add(1)
+		return f.source.publication.f.profile, task.ErrUnknown
+	}
+	out, err := f.run.ReadSelectedCodex(context.Background(), selectedthread.Request{})
+	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	journal, store := nativeReadEmptyRetirement(t, f)
+	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "unknown-reader"})
+	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
+		t.Fatal("unknown reader close", prepared)
+	}
+	if f.run.ingress.rootState().Retiring() || f.run.browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
+		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
 	}
 }

@@ -56,19 +56,6 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 	}
 }
 
-func TestCodexReadLaunchUsesExistingGoSelectionValidation(t *testing.T) {
-	for _, host := range []string{"", "other", "Codex", "codex/other"} {
-		if selected, err := decodeCodexReadLaunch(codexReadLaunchFlag{host, 1}, codexReadLaunchFlag{"/app/tmp", 1}, true); err == nil || selected != nil {
-			t.Fatal("invalid host accepted", host)
-		}
-	}
-	for _, path := range []string{"", "/", "relative", "/app/../tmp", "/app/tmp/", "/app//tmp", "/app/\x00tmp", "/app/\ntmp", "/app/\x7ftmp", "/" + strings.Repeat("x", 256), "/" + strings.Repeat("a/", 2048) + "z", "/app/\xff"} {
-		if selected, err := decodeCodexReadLaunch(codexReadLaunchFlag{"codex", 1}, codexReadLaunchFlag{path, 1}, true); err == nil || selected != nil {
-			t.Fatal("invalid canonical parent accepted")
-		}
-	}
-}
-
 func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codex-read-host", "codex"},

@@ -9,12 +9,14 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/task/app/port"
 	"github.com/legrch/farol/modules/task/app/services/profile"
+	"github.com/legrch/farol/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -133,8 +135,16 @@ func (p *TaskProfile) Close(ctx context.Context) error {
 	return err
 }
 
-// retained is the lifetime's own copy of what it selected.
-func (p *TaskProfile) retained(taskIDs ...string) *profile.RetainedResult {
-	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{TaskIDs: taskIDs})
-	return out
+// NewWorkflow captures a workflow over turns this profile already selected. No
+// production code calls it, and NativeRuntime neither exposes nor activates it.
+func (p *TaskProfile) NewWorkflow(ctx context.Context, in profile.CaptureCommand) (*profile.Workflow, error) {
+	return profile.CaptureWorkflow(ctx, p.service(), profile.WorkflowDependencies{
+		Chats: parentpeer.Entries(func(handle string) (parentpeer.Entry, error) {
+			h, err := p.chat.Get(handle)
+			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
+		}),
+		Stores:   func() (port.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
+		Controls: workflowrt.Controls{},
+		Runners:  workflowrt.Runners(workflow.NewEngine),
+	}, in)
 }

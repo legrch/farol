@@ -26,7 +26,7 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 		return failure()
 	}
 	if ctx.Err() != nil {
-		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
 	// Zero challenge is unsupported, including existing source fixtures. It
 	// cannot expose proof or reserve an attempt and needs no journal observation.
@@ -58,7 +58,7 @@ func (s *Service) withVerificationCurrent(ctx context.Context, inspect func(*por
 				return authority.Fail("AUTHORITY_EXPIRED", "connector-owner")
 			}
 			if ctx.Err() != nil {
-				return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
+				return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 			}
 			return inspect(binding)
 		})

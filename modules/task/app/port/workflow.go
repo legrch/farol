@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
 )
 
@@ -114,3 +115,60 @@ type WorkflowReport struct {
 	Steps      []WorkflowProgress
 	Started    []string
 }
+
+// WorkflowChat is one retained Chat turn as a workflow holds it. Conversation is
+// the actual conversation object, nil without one, so two values are equal only
+// for that object with the same binding.
+type WorkflowChat struct {
+	ID           string
+	Conversation any
+	Binding      ProfileChatBinding
+}
+
+// WorkflowChats reads the registry entry of a handle afresh on every call.
+type WorkflowChats func(handle string) (WorkflowChat, error)
+
+// WorkflowStore is the concrete Task filesystem that takes part in global
+// admission. Implementations are comparable handles of that exact object, never
+// of its path or an ID.
+type WorkflowStore interface {
+	Plan(context.Context, string) (wf.Plan, error)
+	Lookup(context.Context, string) (*Operation, error)
+}
+
+// WorkflowStores reports the journal's store at the time of the call, or false
+// when the journal cannot take part.
+type WorkflowStores func() (WorkflowStore, bool)
+
+// WorkflowControls reads the control facades a lifetime retains as opaque values.
+type WorkflowControls interface {
+	// Facade reports whether a retained value is a control facade.
+	Facade(any) bool
+	// Resolve asks a facade for a selection. It returns the binding the facade
+	// answered for, nil without an answer, beside the answer itself.
+	Resolve(context.Context, any, WorkflowSelection) (*task.Binding, any, error)
+}
+
+// WorkflowRoutes names the captured control facade that serves a call.
+type WorkflowRoutes interface {
+	Selected(ctx context.Context, taskID string) (any, error)
+	Original(ctx context.Context, taskID, operationID string) (any, error)
+	Resolve(context.Context, WorkflowSelection) (any, error)
+}
+
+// WorkflowParents reads the actual initiating parents of the captured turns.
+type WorkflowParents interface {
+	Recheck(context.Context, wf.Parent) error
+}
+
+// WorkflowRunner runs one finite round per call over retained plans.
+type WorkflowRunner interface {
+	Activate(context.Context, wf.Plan, wf.Budget) (WorkflowReport, error)
+	Reconnect(context.Context, string, wf.Budget) (WorkflowReport, error)
+	Cancel(context.Context, string) (WorkflowReport, error)
+	Deliver(context.Context, string) (WorkflowReport, error)
+}
+
+// WorkflowRunners builds the runner of one captured workflow over the store it
+// captured.
+type WorkflowRunners func(WorkflowStore, WorkflowRoutes, WorkflowComposer, WorkflowParents, int) (WorkflowRunner, error)

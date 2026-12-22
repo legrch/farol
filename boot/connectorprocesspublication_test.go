@@ -80,7 +80,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			start := startConnectorProcessFixture(t, s, child)
 			intent, scope := journal.intent, journal.scope
 			child.terminal, child.supervisor = true, processsvc.SupervisorExited
-			guard := connectorSlotHandle(t, s).Attachment().guard
+			guard := connectorSlotHandle(t, s).Attachment().Guard
 			publisher.after = func() {
 				switch change {
 				case "withdrawal":

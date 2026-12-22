@@ -2,11 +2,14 @@ package boot
 
 import (
 	"context"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"testing"
 )
 
 // This exercises the common foreground entry point with the real connector
@@ -46,14 +49,14 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 
 // startQualifiedShell starts one shell process on slot for current outside
 // any self-test run.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectordesktop.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch port.ShellSelection) (*processct.StartResponse, error) {
 	return s.startQualifiedShellForRun(ctx, slot, current, operation, call, request, selectLaunch, nil)
 }
 
 // startQualifiedShellForRun starts one shell process on slot for current as
 // run's check, as the self-test shell check wires it, or outside any run
 // for a nil run.
-func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectorSlot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch connectorShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
+func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot *connectordesktop.Slot, current connectordomain.Execution, operation, call string, request connectorShellRequest, selectLaunch port.ShellSelection, run *selfTestRunLease) (*processct.StartResponse, error) {
 	var owned *processsvc.Run
 	if run != nil {
 		owned = &processsvc.Run{Workspace: run.Workspace(), Owner: run.Owner(), Owns: func() bool {
@@ -61,7 +64,7 @@ func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot 
 			return out.Owns
 		}}
 	}
-	return processct.ConnectorShell(s.processConnector().Shell(ctx, processsvc.ShellCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call, Input: request,
-		Select: shellSelection(selectLaunch), Run: owned,
-		Confirm: func(ctx context.Context) error { return s.checkMutationSlot(ctx, slot, current) }}))
+	return processct.ConnectorShell(s.ProcessConnector().Shell(ctx, processsvc.ShellCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Input: request,
+		Select: connectordesktop.SelectShell(selectLaunch), Run: owned,
+		Confirm: func(ctx context.Context) error { return s.CheckMutationSlot(ctx, slot, current) }}))
 }

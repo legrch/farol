@@ -49,7 +49,8 @@ introduced.
 owner per Task ID, the original lazy clients, the recheck before a dispatch
 writes, the slot of the one selected read, turn selection with completed
 follow-up, and close. It reaches the journal, the client and the Chat parent
-through passive `app/port` values; composition only constructs it.
+through passive `app/port` values; composition only constructs it. It also owns
+the [workflow](infra/workflow.md) captured over turns it already selected.
 
 ## Identity and effects
 

@@ -169,6 +169,10 @@ func TestFreshSessionQuiescesSettingsPollingBeforeDrainReply(t *testing.T) {
 				if closed.Status != "unknown" {
 					t.Fatal("fenced exchange reported drained", closed)
 				}
+				again := nativeSettingsCall(t, r, "core.fresh.close", "close-after-failure", wire.CoreFreshClose{})
+				if again.Status != "refused" || again.Code != "FRESH_SESSION_CLOSE_REFUSED" {
+					t.Fatal("failed drain became retryable", again)
+				}
 				return
 			}
 			if closed.Status != "ok" {
@@ -492,5 +496,48 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 				t.Fatal("contradictory selection reached fresh claim creation", err)
 			}
 		})
+	}
+}
+
+// claimDroppingStore loses the session claim while the drain reads Settings.
+type claimDroppingStore struct {
+	*deliveryStoreFixture
+	drop func()
+}
+
+func (s claimDroppingStore) Load(ctx context.Context) (delivery.Snapshot, error) {
+	s.drop()
+	return s.deliveryStoreFixture.Load(ctx)
+}
+
+// A claim lost while the drain ran leaves the drain unconfirmed: the claim is
+// verified again after the last step, not only before the first.
+func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
+	launch, _, _ := recoveryNativeFixture(t)
+	launch.StartupMode, launch.SettingsMutations = "fresh", true
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-dropped-claim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+	dropped := false
+	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
+		if !dropped {
+			dropped = true
+			if err := os.Rename(claim, claim+".retained"); err != nil {
+				t.Error(err)
+			}
+		}
+	}})
+	// The drain itself, without the method guard that verifies the claim too.
+	out, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "drain-dropped", Body: []byte(`{}`)})
+	if err != nil || !dropped || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
+		t.Fatal("dropped claim reported drained", dropped, out, err)
+	}
+	if !r.browser.State().Quiesced {
+		t.Fatal("the drain did not reach its last step")
+	}
+	if err := r.Close(); err == nil {
+		t.Fatal("lost claim close reported clean")
 	}
 }

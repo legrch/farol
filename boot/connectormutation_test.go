@@ -22,8 +22,8 @@ import (
 type connectorMutationUnsettled = mutationsvc.Unsettled
 type connectorMutationObservation = mutationsvc.Observation
 
-func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
-	return connectordesktop.MutationResult(connectorSlotPort{slot: slot}, call, operation, workspace, path, input, out)
+func connectorMutationWireResult(slot *connectordesktop.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
+	return connectordesktop.MutationResult((*connectordesktop.Connector)(nil).SlotPort(slot), call, operation, workspace, path, input, out)
 }
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
@@ -180,7 +180,7 @@ func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 
 func TestConnectorMutationRootRequiresQualifiedOwnerAndWriteScope(t *testing.T) {
 	s, _, journal, native, _ := connectorMutationFixture(t)
-	connectorSlotHandle(t, s).Attachment().guard.Close()
+	connectorSlotHandle(t, s).Attachment().Guard.Close()
 	if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "refused", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 || s.mutations.freezeForRetirement() != nil {
 		t.Fatal("known pre-admission refusal had an effect or uncertain retirement", out, err)
 	}
@@ -341,11 +341,11 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods and the self-test steps do.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorMutate(s.mutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.processSlot(slot), OperationID: operation, CallID: call,
+func (s *computerConnector) mutate(ctx context.Context, slot *connectordesktop.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorMutate(s.MutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call,
 		Request: mutationct.AppConnectorRequest(request)}))
 }
 
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorObserve(s.mutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.processSlot(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectordesktop.Slot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
+	return mutationct.ConnectorObserve(s.MutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: mutationct.AppConnectorObservation(request)}))
 }

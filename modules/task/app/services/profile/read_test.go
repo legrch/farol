@@ -166,3 +166,46 @@ func TestClaimSealsSourceSnapshotAndReference(t *testing.T) {
 		t.Fatal("changed publication shared the reader", out, err)
 	}
 }
+
+// Unattempted states that no provider client was ever attempted, so it is true
+// only for an unavailable refusal of an open lifetime that holds nothing.
+func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.T) {
+	ctx := context.Background()
+	ask := func(s *Service, q UnattemptedQuery) bool {
+		t.Helper()
+		out, err := s.Unattempted(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Unattempted
+	}
+	refused := UnattemptedQuery{Failure: task.ErrUnavailable}
+	f := newFixture(t)
+	if !ask(f.service, refused) {
+		t.Fatal("untouched lifetime reported an attempt")
+	}
+	for _, q := range []UnattemptedQuery{{}, {Failure: task.ErrUnknown}, {Selected: true, Failure: task.ErrUnavailable}} {
+		if ask(f.service, q) {
+			t.Fatal("unproved refusal reported no attempt", q)
+		}
+	}
+	f.selected(t, f.turn())
+	if ask(f.service, refused) {
+		t.Fatal("owned client reported no attempt")
+	}
+	claimed, source := claimFixture(t)
+	source.reader = errors.New("broken")
+	claimed.open = func(port.ProfileClient) (port.ProfileClient, error) { return nil, nil }
+	if _, err := claimed.service.Claim(ctx, ClaimCommand{Published: true, Source: source}); err != task.ErrUnavailable || ask(claimed.service, refused) {
+		t.Fatal("claimed slot reported no attempt", err)
+	}
+	closed := newFixture(t)
+	closed.closed.Store(true)
+	if ask(closed.service, refused) {
+		t.Fatal("closed lifetime reported no attempt")
+	}
+	var absent *Service
+	if out, err := absent.Unattempted(ctx, refused); out != nil || err != task.ErrUnavailable {
+		t.Fatal(out, err)
+	}
+}

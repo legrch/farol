@@ -33,7 +33,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal("read-only connector failed with installed mutation owner", err)
 	}
-	ceiling, err := connectorSlotHandle(t, s).Attachment().owner.ExecutionCeiling(context.Background())
+	ceiling, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}
@@ -157,8 +157,8 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	start := s.start
-	s.start = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	start := s.Dial
+	s.Dial = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		cancel()
 		return start(lifetime, binding, methods)
 	}
@@ -196,7 +196,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	// An endpoint that fails to start after publication keeps its own cause.
 	failed, journal, _, _, in := newConnectorFixture(t)
 	sentinel := errors.New("endpoint start sentinel")
-	failed.start = func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error) {
+	failed.Dial = func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error) {
 		return nil, sentinel
 	}
 	if body, err = json.Marshal(in); err != nil {
@@ -218,8 +218,8 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	sentinel := errors.New("partial endpoint start sentinel")
-	start := s.start
-	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+	start := s.Dial
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
 		built, err := start(ctx, b, m)
 		if err != nil {
 			t.Fatal("fixture start failed", err)
@@ -327,8 +327,8 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	// The session test TestOpenRunsItsStepsInOrder pins that the publication
 	// runs after its slot is installed, startup uncertain.
 	j.onPublish = func(port.ConnectorLaunch) { p.log = append(p.log, "publish") }
-	start := s.start
-	s.start = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	start := s.Dial
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")
 		if p.beforeStart != nil {
 			p.beforeStart()
@@ -565,7 +565,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			return ctx
 		}, top},
 		{"ended lifetime", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			s.cancel()
+			s.Cancel()
 			return context.Background()
 		}, top},
 		{"invalid request", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {

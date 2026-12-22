@@ -15,6 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	checkadapter "github.com/legrch/farol/modules/computer/desktop/check"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	check "github.com/legrch/farol/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/transport/desktop"
@@ -652,7 +653,7 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 // boot side of that rule.
 func TestVerificationOwnerIsAbsentWithoutTheSlotOwner(t *testing.T) {
 	s, _, _, _, _ := newConnectorFixture(t)
-	if s.VerificationOwner(nil) != nil || s.VerificationOwner(&connectorParts{}) != nil {
+	if s.VerificationOwner(nil) != nil || s.VerificationOwner(&connectordesktop.Parts{}) != nil {
 		t.Fatal("a slot without an owner has a verification owner")
 	}
 }

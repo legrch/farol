@@ -1,17 +1,13 @@
 package boot
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
+	"maps"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/desktop/stop"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -19,35 +15,15 @@ import (
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 	reads := s.settingsReads().Methods()
-	return map[string]desktop.Method{
+	methods := map[string]desktop.Method{
 		"computer.settings.list":     reads["computer.settings.list"],
 		"computer.settings.inspect":  reads["computer.settings.inspect"],
 		"computer.settings.search":   reads["computer.settings.search"],
 		"computer.settings.snapshot": reads["computer.settings.snapshot"],
 		"computer.continuity.status": continuity.ForOwner(s.continuityOwner).Methods()["computer.continuity.status"],
-		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := s.Deactivate(ctx, r.OperationID)
-			return desktop.Result(value, err)
-		}},
-		"computer.authority.publish": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityPublishRequest", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			var body wire.ComputerAuthorityPublishRequest
-			if json.Unmarshal(r.Body, &body) != nil {
-				return desktop.InvalidRequest()
-			}
-			// Reject the closed existing projection before either root claim or native IO.
-			if _, err := settingsdesktop.ParseApproval(body.Approval, s.ownerID, s.computerID); err != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := s.Publish(ctx, r.OperationID, body)
-			return desktop.Result(value, err)
-		}},
 	}
+	maps.Copy(methods, settingsdesktop.Authority{OwnerID: s.ownerID, ComputerID: s.computerID, Deactivate: s.Deactivate, Publish: s.Publish}.Methods())
+	return methods
 }
 
 // Register all methods once before Server.New copies the registry. The holder
@@ -55,30 +31,9 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // body IDs and the presence of a registered read capability create no authority.
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
-	for name, method := range stop.ForOwner(s.stopOwner).Methods() {
-		methods[name] = method
-	}
-	for name, method := range check.ForOwner(s.checkOwner).Methods() {
-		methods[name] = method
-	}
-
-	// Selector closures capture the actual holder, not a nil startup route or a
-	// mutable method map; the selected route itself rechecks its immutable fence.
-	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.readdiagnosticauthorize", "computer.workspace.list", "computer.workspace.search"} {
-		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			selected, err := s.selectedRoute()
-			if err != nil {
-				var failure *workspacect.Failure
-				if errors.As(err, &failure) {
-					return &desktop.Outcome{Status: "unavailable", Code: failure.Code}, nil
-				}
-				return nil, err
-			}
-			return selected.Methods(s.peer)[name].Handle(ctx, r)
-		}}
-	}
-	for name, method := range s.intentDesktop().Methods() {
-		methods[name] = method
-	}
+	maps.Copy(methods, stop.ForOwner(s.stopOwner).Methods())
+	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
+	maps.Copy(methods, connectordesktop.Selected(s.peer, s.selectedRoute))
+	maps.Copy(methods, s.intentDesktop().Methods())
 	return methods
 }

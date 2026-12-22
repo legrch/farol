@@ -43,6 +43,29 @@ func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) er
 
 func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func(*computerConnector, *taskReadSourceFixture, *selectedthread.Response) error) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
+	return selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+		if !selected {
+			return
+		}
+		reader := f.selectReader(t)
+		if len(afterRead) != 0 {
+			original := reader
+			reader = selectedCodexReadFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+				out, err := original.Read(ctx, in)
+				if err == nil {
+					err = afterRead[0](s, f, out)
+				}
+				return out, err
+			})
+		}
+		s.codexRead = &connectorCodexRead{hostID: "codex", reader: reader}
+	})
+}
+
+// selectedReadConnectorWith opens one admitted connector after configure has set
+// its optional read source.
+func selectedReadConnectorWith(t *testing.T, configure func(*computerConnector, *taskReadSourceFixture)) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
+	t.Helper()
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
 	p.ingress.store = readConnectorJournal{p.store}
@@ -58,20 +81,7 @@ func selectedReadConnectorFixture(t *testing.T, selected bool, afterRead ...func
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected {
-		reader := f.selectReader(t)
-		if len(afterRead) != 0 {
-			original := reader
-			reader = selectedCodexReadFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
-				out, err := original.Read(ctx, in)
-				if err == nil {
-					err = afterRead[0](s, f, out)
-				}
-				return out, err
-			})
-		}
-		s.codexRead = &connectorCodexRead{hostID: "codex", reader: reader}
-	}
+	configure(s, f)
 	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}
 	opened, err := s.Open(ctx, "connector-open", in)
 	if err != nil {
@@ -191,7 +201,14 @@ func TestSelectedCodexReadWireSealsOriginalReaderAndRefusesWithdrawnOwnerBeforeI
 }
 
 func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T) {
-	for _, mode := range []string{"withdraw", "reference", "crossed", "retained", "oversize", "lost", "private-error", "lease-expired"} {
+	gone := desktop.Outcome{Status: "unavailable", Code: "TASK_UNAVAILABLE"}
+	unproved := desktop.Outcome{Status: "unknown", Code: "TASK_OBSERVATION_UNKNOWN"}
+	for mode, want := range map[string]desktop.Outcome{
+		"withdraw": gone, "reference": gone, "authority": gone, "lease-expired": gone,
+		"crossed": unproved, "crossed-host": unproved, "session": unproved, "invocation": unproved, "retained": unproved, "oversize": unproved,
+		"running-text": unproved, "running-evidence": unproved, "evidence": unproved, "lost": unproved, "private-error": unproved,
+		"refused": {Status: "refused", Code: "TASK_STATE_REFUSED"},
+	} {
 		t.Run(mode, func(t *testing.T) {
 			_, f, endpoint, _ := selectedReadConnectorFixture(t, true, func(s *computerConnector, f *taskReadSourceFixture, out *selectedthread.Response) error {
 				switch mode {
@@ -201,8 +218,26 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 					s.root.mu.Lock()
 					s.root.task().read.TurnId = "other"
 					s.root.mu.Unlock()
+				case "authority":
+					s.root.mu.Lock()
+					s.root.task().codex.HostGeneration++
+					s.root.mu.Unlock()
 				case "crossed":
 					out.Selection.Reference.TurnID = "other"
+				case "crossed-host":
+					out.Selection.Binding.HostID = "other"
+				case "session":
+					out.Selection.Reference.SessionID = "session"
+				case "invocation":
+					out.Selection.Reference.InvocationID = "invocation"
+				case "running-text":
+					out.Lifecycle, out.ResultEvidence = "running", ""
+				case "running-evidence":
+					out.Lifecycle, out.Text = "running", ""
+				case "evidence":
+					out.ResultEvidence = "retained"
+				case "refused":
+					return task.ErrState
 				case "retained":
 					out.Retained = true
 				case "oversize":
@@ -217,8 +252,90 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 				return nil
 			})
 			out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{"includeResult":true}`)})
-			if err != nil || out.Status == "ok" || len(out.Data) != 0 || strings.Contains(out.Code, "private") || f.factories.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 1 {
+			if err != nil || out.Status != want.Status || out.Code != want.Code || len(out.Data) != 0 || f.factories.Load() != 1 || f.publication.f.task.pipe.launches.Load() != 1 {
 				t.Fatal("late failure disclosed or replaced", out, err)
+			}
+		})
+	}
+}
+
+// The owner is compared whole before the provider is asked, so a changed grant
+// or pair never reaches it.
+func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *testing.T) {
+	for _, mode := range []string{"authority", "reference", "withdraw"} {
+		t.Run(mode, func(t *testing.T) {
+			asked := 0
+			s, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+				original := f.selectReader(t)
+				s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedCodexReadFunc(func(ctx context.Context, in selectedthread.Request) (*selectedthread.Response, error) {
+					asked++
+					if _, bounded := ctx.Deadline(); !bounded {
+						t.Error("read outlives its lease")
+					}
+					return original.Read(ctx, in)
+				})}
+			})
+			read := func() (string, string) {
+				out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out.Status, out.Code
+			}
+			if status, _ := read(); status != "ok" || asked != 1 {
+				t.Fatal("original owner refused", status, asked)
+			}
+			switch mode {
+			case "authority":
+				s.root.mu.Lock()
+				s.root.task().codex.ComputerGeneration++
+				s.root.mu.Unlock()
+			case "reference":
+				s.root.mu.Lock()
+				s.root.task().read.ThreadId = "other"
+				s.root.mu.Unlock()
+			case "withdraw":
+				_, _ = s.root.rootState().Withdraw()
+			}
+			if status, code := read(); status != "unavailable" || code != "TASK_UNAVAILABLE" || asked != 1 {
+				t.Fatal("changed owner reached the reader", status, code, asked)
+			}
+		})
+	}
+}
+
+// A reader that answers nothing proves nothing.
+func TestSelectedCodexReadWireAbsentAnswerStaysUnknown(t *testing.T) {
+	_, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+		f.selectReader(t)
+		s.codexRead = &connectorCodexRead{hostID: "codex", reader: selectedCodexReadFunc(func(context.Context, selectedthread.Request) (*selectedthread.Response, error) {
+			return nil, nil
+		})}
+	})
+	out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	if err != nil || out.Status != "unknown" || out.Code != "TASK_OBSERVATION_UNKNOWN" || len(out.Data) != 0 {
+		t.Fatal("absent answer was settled", out, err)
+	}
+}
+
+func TestSelectedCodexReadWireOnlyTheCodexSlotAdvertisesARead(t *testing.T) {
+	for _, mode := range []string{"other-host", "no-reader", "unpublished"} {
+		t.Run(mode, func(t *testing.T) {
+			_, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+				s.codexRead = &connectorCodexRead{hostID: "codex", reader: f.selectReader(t)}
+				switch mode {
+				case "other-host":
+					s.codexRead.hostID = "other"
+				case "no-reader":
+					s.codexRead.reader = nil
+				case "unpublished":
+					s.root.mu.Lock()
+					s.root.task().read = nil
+					s.root.mu.Unlock()
+				}
+			})
+			if opened.CodexRead != nil || endpoint.methods[selectedCodexReadMethod].Handle != nil {
+				t.Fatal("ineligible read was advertised")
 			}
 		})
 	}

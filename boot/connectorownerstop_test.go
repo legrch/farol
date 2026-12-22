@@ -19,7 +19,7 @@ import (
 func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, wire.ComputerConnectorOpen, wire.ComputerConnectorHealthRequest, *connectorsvc.Service) {
 	t.Helper()
 	s, j, _, _, in := connectorMutationFixture(t)
-	owner := connectorSlotHandle(t, s).Attachment().owner
+	owner := connectorSlotHandle(t, s).Attachment().Owner
 	reason := "owner_stop"
 	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 	closed, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason})
@@ -68,13 +68,13 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "instance":
 				query.ExpectedInstanceId = "foreign"
 			case "snapshot":
-				query.Snapshot = healthWireQuery(uint64(s.clock.Now().UnixMilli()), query.Binding).Snapshot
+				query.Snapshot = healthWireQuery(uint64(s.Clock.Now().UnixMilli()), query.Binding).Snapshot
 			case "settings":
 				_, _ = s.root.rootState().Withdraw()
 			case "expired":
 				j.clock.now = j.clock.now.Add(24 * time.Hour)
 			case "backend-dead":
-				s.cancel()
+				s.Cancel()
 			case "pending-operation":
 				s.mutations.fixture().Put("pending", &settingsMutationOperation{Pending: true})
 			case "unknown-operation":
@@ -144,13 +144,13 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testing.T) {
 	s, j, _, _, _ := connectorMutationFixture(t)
 	slot := connectorSlotHandle(t, s)
-	if slot.Attachment().renewal == nil {
+	if slot.Attachment().Renewal == nil {
 		t.Fatal("fixture lacks original renewal scope")
 	}
 	checked := false
 	connectorEndpointOf(t, s).afterClose = func() {
 		called := false
-		err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().renewal, func() error { called = true; return nil })
+		err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().Renewal, func() error { called = true; return nil })
 		if err == nil || called {
 			t.Fatal("closed guard allowed renewal currentness")
 		}
@@ -168,7 +168,7 @@ func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testi
 	if got.State != "stopped" || got.Reason != "owner_stopped" || got.LocalReady {
 		t.Fatal("original confirmed stop was not observable", got)
 	}
-	if _, err := slot.Attachment().owner.Reconnect(context.Background()); err == nil {
+	if _, err := slot.Attachment().Owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("negative stop revived old admission")
 	}
 }
@@ -190,7 +190,7 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	callCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s.journal = ownerStopCancelWithdrawJournal{connectorJournalFixture: j, cancel: cancel}
+	s.Journal = ownerStopCancelWithdrawJournal{connectorJournalFixture: j, cancel: cancel}
 	opened := connectorOpen(t, s, "open", in)
 	reason := "owner_stop"
 	closed, err := s.Close(callCtx, "close", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding, Reason: &reason})

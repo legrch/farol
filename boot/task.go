@@ -3,7 +3,6 @@ package boot
 import (
 	"errors"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	settingsapp "github.com/legrch/farol/modules/task/app/services/currentsettings"
 	modelapp "github.com/legrch/farol/modules/task/app/services/modelpolicy"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
@@ -59,11 +58,4 @@ func NewTaskIngress(in TaskRuntimeInputs, parent controlct.Parent) (*delegation.
 		return nil, err
 	}
 	return delegation.New(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
-}
-
-// The selected Codex read still answers in the delegation adapter's wire shapes.
-func taskWireBinding(b controlct.Binding) wire.TaskBinding { return delegation.WireBinding(b) }
-
-func taskWireOutcome(shape string, value any) (*desktop.Outcome, error) {
-	return delegation.WireOutcome(shape, value)
 }
