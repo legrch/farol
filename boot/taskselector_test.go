@@ -4,10 +4,12 @@ package boot
 // net.Pipe Codex doubles. This does not qualify saved settings or native startup.
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -152,5 +154,76 @@ func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 	}
 	if count != 1 || len(s.records) != 2 || len(f.profile.routes) != 2 || f.task.pipe.count("turn/start") != 1 {
 		t.Fatal("concurrent selection duplicated a facade or started a turn")
+	}
+}
+
+// The state after parent selection must equal the state the follow-up was
+// selected over; a changed or unreadable journal leaves the outcome unknown.
+type taskSelectorShiftJournal struct {
+	port.AdmissionJournal
+	mode  string
+	armed bool
+	reads int
+}
+
+func (j *taskSelectorShiftJournal) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+	out, err := j.AdmissionJournal.Read(ctx, id)
+	if !j.armed || out == nil {
+		return out, err
+	}
+	if j.reads++; j.reads == 2 {
+		if j.mode == "unreadable" {
+			return nil, task.ErrUnavailable
+		}
+		changed := *out
+		changed.Revision++
+		return &changed, nil
+	}
+	return out, err
+}
+
+func TestTaskSelectorFollowupNeedsTheSameStateAfterSelection(t *testing.T) {
+	for _, mode := range []string{"changed", "unreadable"} {
+		t.Run(mode, func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			ctx := context.Background()
+			journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.store, mode: mode}
+			f.profile.journal = journal
+			surface, err := NewTaskSurface(f.profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := NewTaskSelector(surface)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := f.input
+			h, err := s.BeginCodex(ctx, CodexTaskSource{Selection: in.Selection, Followup: in.Followup, Authority: in.Authority, ChatHandle: in.ChatHandle, Parent: in.Parent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := surface.handles[h.HandleId]
+			if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "completed task"}); err != nil {
+				t.Fatal(err)
+			}
+			f.task.pipe.complete("turn-1")
+			if _, err := g.Observe(ctx); err != nil {
+				t.Fatal(err)
+			}
+			journal.armed = true
+			next, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle)
+			var failure *TaskRuntimeFailure
+			if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
+				t.Fatal("moved state published a follow-up", next, err, journal.reads)
+			}
+			// Nothing advanced: the original address may be selected again.
+			journal.armed = false
+			if next, err = s.ContinueCodex(ctx, *h, "create", in.ChatHandle); err != nil || next == nil {
+				t.Fatal("failed follow-up consumed the original address", err)
+			}
+			if again, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle); err == nil || again != nil {
+				t.Fatal("successful follow-up did not consume the original address")
+			}
+		})
 	}
 }

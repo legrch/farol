@@ -7,6 +7,9 @@ import (
 	"context"
 	"errors"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -390,5 +393,263 @@ func TestTaskProfileDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 				t.Fatal("original intent replaced or made repeatable", op, err)
 			}
 		})
+	}
+}
+
+// The lifetime's critical order is observed at the ports the dispatch recheck
+// crosses: the journal of the retained route, then the selected authority and,
+// last, the initiating parent. None of them is called under the profile lock.
+type taskProfileOrder struct {
+	port.AdmissionJournal
+	port.Authority
+	t                 *testing.T
+	free              func() bool
+	armed             bool
+	calls             []string
+	onRecheck, onRead func()
+}
+
+func (o *taskProfileOrder) log(call string) {
+	if !o.armed {
+		return
+	}
+	if !o.free() {
+		o.t.Error("profile lock held across a port call", call)
+	}
+	o.calls = append(o.calls, call)
+}
+func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*port.Operation, error) {
+	o.log("lookup")
+	return o.AdmissionJournal.Lookup(ctx, id)
+}
+func (o *taskProfileOrder) Read(ctx context.Context, id string) (*port.Snapshot, error) {
+	o.log("read")
+	return o.AdmissionJournal.Read(ctx, id)
+}
+func (o *taskProfileOrder) Recheck(ctx context.Context, b task.Binding) error {
+	o.log("recheck")
+	if o.armed && o.onRecheck != nil {
+		o.onRecheck()
+	}
+	return o.Authority.Recheck(ctx, b)
+}
+func (o *taskProfileOrder) RecheckParent(ctx context.Context, parent task.Parent) error {
+	o.log("parent")
+	if o.armed && o.onRead != nil {
+		o.onRead()
+	}
+	return o.Authority.RecheckParent(ctx, parent)
+}
+
+func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
+	for _, cut := range []string{"create", "message", "fenced-by-authority", "closed-by-parent", "cancelled"} {
+		t.Run(cut, func(t *testing.T) {
+			f := taskProfileTestSetup(t, false)
+			ctx := context.Background()
+			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool {
+				if !f.profile.mu.TryLock() {
+					return false
+				}
+				f.profile.mu.Unlock()
+				return true
+			}}
+			f.profile.journal, f.input.Authority = order, order
+			action := task.Create
+			if cut == "message" {
+				action = task.Message
+			}
+			// The provider client may return before its recheck does.
+			checked := make(chan error, 1)
+			var reached bool
+			factory := f.profile.newClient
+			f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+					if original.Action != action || reached {
+						return dispatch(ctx, original)
+					}
+					reached, order.armed = true, true
+					if cut == "cancelled" {
+						var cancel context.CancelFunc
+						ctx, cancel = context.WithCancel(ctx)
+						cancel()
+					}
+					err := dispatch(ctx, original)
+					order.armed = false
+					checked <- err
+					return err
+				})
+			}
+			g := f.selectTurn(t, 1)
+			switch cut {
+			case "fenced-by-authority":
+				order.onRecheck = func() { f.profile.routes[0].Fence() }
+			case "closed-by-parent":
+				order.onRead = func() {
+					go func() { _ = f.profile.Close(context.Background()) }()
+					for !f.profile.closed.Load() {
+						runtime.Gosched()
+					}
+				}
+			}
+			_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "ordered dispatch"})
+			if cut == "message" {
+				_, _ = g.Message(ctx, "steer", TaskIngressMessageRequest{DispatchID: "create", Message: "ordered steer"})
+			}
+			var result error
+			select {
+			case result = <-checked:
+			case <-time.After(3 * time.Second):
+				t.Fatal("dispatch recheck not reached")
+			}
+			want := map[string]string{"create": "lookup recheck parent", "message": "lookup read recheck parent", "fenced-by-authority": "lookup recheck", "closed-by-parent": "lookup recheck parent", "cancelled": ""}[cut]
+			if got := strings.Join(order.calls, " "); got != want {
+				t.Fatalf("dispatch recheck order %q, want %q", got, want)
+			}
+			switch cut {
+			case "create", "message":
+				if result != nil {
+					t.Fatal(result)
+				}
+			default:
+				// A close that already cancelled the client reaches the parent read first.
+				withdrawn := errors.Is(result, task.ErrUnavailable) || cut == "closed-by-parent" && errors.Is(result, context.Canceled)
+				if !withdrawn || f.task.pipe.count("thread/start") != 0 {
+					t.Fatal("withdrawn lifetime dispatched", result)
+				}
+			}
+		})
+	}
+}
+
+func TestTaskProfileClientIsBuiltAndRegisteredUnderOneLock(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	factory := f.profile.newClient
+	f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		if f.profile.mu.TryLock() {
+			f.profile.mu.Unlock()
+			t.Error("Close can pass between client construction and registration")
+		}
+		return factory(selection, q, grant, dispatch)
+	}
+	_ = f.selectTurn(t, 1)
+	if len(f.profile.clients) != 1 {
+		t.Fatal("client not registered")
+	}
+}
+
+func TestTaskProfileBoundsRoutesAndTasks(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	ctx := context.Background()
+	_ = f.selectTurn(t, 1)
+	refused := func(in CodexTaskTurn, code string) {
+		t.Helper()
+		g, err := f.profile.SelectCodex(ctx, in)
+		var failure *TaskRuntimeFailure
+		if g != nil || !errors.As(err, &failure) || failure.Code != code {
+			t.Fatal("bound not held", g, err, code)
+		}
+	}
+	for n := len(f.profile.tasks); n < 1023; n++ {
+		f.profile.tasks["retained-"+strconv.Itoa(n)] = nil
+	}
+	last := f.input
+	last.Scope.TaskID = "last-task"
+	if _, err := f.profile.SelectCodex(ctx, last); err != nil || len(f.profile.tasks) != 1024 {
+		t.Fatal("last task refused", err, len(f.profile.tasks))
+	}
+	beyond := f.input
+	beyond.Scope.TaskID = "beyond-task"
+	refused(beyond, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	for len(f.profile.routes) < 4095 {
+		f.profile.routes = append(f.profile.routes, f.profile.routes[0])
+	}
+	next := f.input
+	next.Scope.TaskEpoch, next.Scope.TurnID = 2, "task-follow-up"
+	if _, err := f.profile.SelectCodex(ctx, next); err != nil || len(f.profile.routes) != 4096 {
+		t.Fatal("last route refused", err, len(f.profile.routes))
+	}
+	next.Scope.TaskEpoch, next.Scope.TurnID = 3, "task-overflow"
+	refused(next, "TASK_RUNTIME_UNAVAILABLE")
+	if len(f.profile.clients) != 2 {
+		t.Fatal("refused selection built a client", len(f.profile.clients))
+	}
+}
+
+func TestTaskProfileCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	ctx := context.Background()
+	factory := f.profile.newClient
+	var client *codexclient.Client
+	f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		built, err := factory(selection, q, grant, dispatch)
+		client = built
+		return built, err
+	}
+	g := f.selectTurn(t, 1)
+	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "connected client"}); err != nil {
+		t.Fatal(err)
+	}
+	reference := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
+		t.Fatal("connected original not observable", err)
+	}
+	original := errors.New("controlled-journal-close-unknown")
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.profile.closeJournal = func() error {
+		if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
+			t.Error("journal closed before its client")
+		}
+		close(entered)
+		<-release
+		return original
+	}
+	first := make(chan error, 1)
+	go func() { first <- f.profile.Close(ctx) }()
+	<-entered
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := f.profile.Close(cancelled); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("unfinished cleanup was not unknown", err)
+	}
+	close(release)
+	if err := <-first; !errors.Is(err, original) {
+		t.Fatal(err)
+	}
+	for range 20 {
+		if err := f.profile.Close(cancelled); !errors.Is(err, original) {
+			t.Fatal("retained cleanup replaced by cancelled read", err)
+		}
+	}
+}
+
+type taskProfileUnclosedBoundary struct{ codexclient.Boundary }
+type taskProfileUnclosedProcess struct{ codexclient.Process }
+
+func (p taskProfileUnclosedProcess) Close() error {
+	_ = p.Process.Close()
+	return task.ErrUnknown // Controlled missing termination proof.
+}
+func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
+	process, err := b.Boundary.Launch(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return taskProfileUnclosedProcess{process}, nil
+}
+
+func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	ctx := context.Background()
+	f.profile.newClient = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: taskProfileUnclosedBoundary{f.task.pipe}, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+	}
+	g := f.selectTurn(t, 1)
+	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "connected client"}); err != nil {
+		t.Fatal(err)
+	}
+	original := errors.New("controlled-journal-close-unknown")
+	f.profile.closeJournal = func() error { return original }
+	if err := f.profile.Close(ctx); !errors.Is(err, task.ErrUnknown) || !errors.Is(err, original) {
+		t.Fatal("a cleanup failure was dropped", err)
 	}
 }
