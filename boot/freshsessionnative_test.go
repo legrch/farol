@@ -192,6 +192,13 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if r.retirement != nil || r.fresh == nil || r.mutations != nil || r.connector.processes != nil {
 			t.Fatal("fresh run gained previous retirement or unqualified mutation/process authority")
 		}
+		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+		if claimUnlocked(t, claim) {
+			t.Fatal("running session holds no claim")
+		}
+		if entries, err := os.ReadDir(r.fresh.root.Path); err != nil || len(entries) == 0 {
+			t.Fatal("Chat state was not opened under the new session root", err)
+		}
 		methods, err := r.Methods()
 		if err != nil {
 			t.Fatal(err)
@@ -211,6 +218,9 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if err = r.Close(); err != nil {
 			t.Fatal(err)
 		}
+		if !claimUnlocked(t, claim) {
+			t.Fatal("closed runtime retained the claim")
+		}
 		after := recoverySnapshot(t, launch.Profile.Root)
 		for key, value := range before {
 			if after[key] != value {
@@ -226,6 +236,17 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		}
 		t.Fatal("previous retirement guard weakened")
 	}
+}
+
+// claimUnlocked reports whether an independent open file can take the flock.
+func claimUnlocked(t *testing.T, path string) bool {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
 }
 
 func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
@@ -323,6 +344,15 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err != nil || out.Status != "unknown" {
 		t.Fatal(out, err)
 	}
+	// The method guard and the drain each verify the claim on their own.
+	status, err := methods["core.fresh.status"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	if err != nil || status.Status != "unknown" || status.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+		t.Fatal("lost claim still served", status, err)
+	}
+	drain, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
+	if err != nil || drain.Status != "unknown" || drain.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
+		t.Fatal("lost claim drained", drain, err)
+	}
 	if err = r.Close(); err == nil {
 		t.Fatal("lost claim close reported clean")
 	}
@@ -386,6 +416,25 @@ func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 	}
 }
 
+// The runtime holds the generation to the wire "id" rule before it reaches the
+// claim, which is stricter than the opaque identifier rule of the kernel.
+func TestFreshAdmissionRejectsNonWireGenerationBeforeClaim(t *testing.T) {
+	for _, generation := range []string{"", "a b", `a"b`, "-a", "é", strings.Repeat("a", 121)} {
+		launch, _, _ := recoveryNativeFixture(t)
+		launch.StartupMode = "fresh"
+		r, err := NewNativeRuntime(context.Background(), launch, generation)
+		if r != nil || err == nil || err.Error() != profileFailure(ProfileInvalid).Error() {
+			if r != nil {
+				_ = r.Close()
+			}
+			t.Fatal("non-wire generation admitted", generation, err)
+		}
+		if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
+			t.Fatal("non-wire generation reached the claim", err)
+		}
+	}
+}
+
 func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T) {
 	for name, change := range map[string]func(*NativeLaunch){
 		"previous-drain": func(l *NativeLaunch) { l.PreviousHostDrainConfirmed = true },
@@ -416,4 +465,353 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 			}
 		})
 	}
+}
+
+const (
+	freshClaimText = "FRESH_SESSION_CLAIM_UNCONFIRMED"
+	freshInputText = "FRESH_SESSION_INPUT_INVALID"
+)
+
+var freshLegacyClaims = []string{"chat-handoff.claim", "chat-lifecycle.claim", filepath.Join("chat-results", "chat-results.claim")}
+
+func freshClaimRoot(t *testing.T, legacy ...string) NativeRoot {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path = filepath.Join(path, "chat")
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range legacy {
+		p := filepath.Join(path, name)
+		if dir := filepath.Dir(p); dir != path {
+			if err = os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = os.WriteFile(p, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var st unix.Stat_t
+	if err = unix.Lstat(path, &st); err != nil {
+		t.Fatal(err)
+	}
+	return NativeRoot{Path: path, ProfileID: "profile-1", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+}
+
+// freshLockFree reports whether an independent open file can take the flock.
+func freshLockFree(t *testing.T, path string) bool {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
+}
+
+func freshAllFree(t *testing.T, root NativeRoot, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		p := filepath.Join(root.Path, name)
+		if _, err := os.Lstat(p); err == nil && !freshLockFree(t, p) {
+			t.Fatal("claim lock retained", name)
+		}
+	}
+}
+
+func freshAcquireRefused(t *testing.T, root NativeRoot, generation string) {
+	t.Helper()
+	s, err := acquireFreshSession(context.Background(), root, generation)
+	if s != nil || err == nil || err.Error() != freshClaimText {
+		if s != nil {
+			_ = s.close()
+		}
+		t.Fatalf("want refusal %s, got %v", freshClaimText, err)
+	}
+}
+
+func freshNothingCreated(t *testing.T, root NativeRoot) {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(root.Path, "fresh-*", "chat"))
+	if err != nil || len(matches) != 0 {
+		t.Fatal("refused claim created Chat state", matches, err)
+	}
+}
+
+func TestFreshClaimOwnsNewChatRootUntilClose(t *testing.T) {
+	root := freshClaimRoot(t, freshLegacyClaims...)
+	s, err := acquireFreshSession(context.Background(), root, "generation-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	id := sha256.Sum256([]byte("generation-1"))
+	want := filepath.Join(root.Path, "fresh-"+hex.EncodeToString(id[:]), "chat")
+	var st unix.Stat_t
+	if err = unix.Lstat(want, &st); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.root; got != (NativeRoot{Path: want, ProfileID: root.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}) || uint32(st.Mode) != unix.S_IFDIR|0700 {
+		t.Fatal("new root differs from the created directory", got)
+	}
+	claims := append([]string{"fresh-session.claim"}, freshLegacyClaims...)
+	for _, name := range claims {
+		if freshLockFree(t, filepath.Join(root.Path, name)) {
+			t.Fatal("claim not locked", name)
+		}
+	}
+	if err = s.verify(); err != nil {
+		t.Fatal(err)
+	}
+	// A second owner is refused while the claim is held, and takes nothing over.
+	freshAcquireRefused(t, root, "generation-2")
+	if err = s.verify(); err != nil {
+		t.Fatal("refused second owner disturbed the first", err)
+	}
+	if err = s.close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.close(); err != nil {
+		t.Fatal("close is not idempotent", err)
+	}
+	if err = s.verify(); err == nil || err.Error() != freshClaimText {
+		t.Fatal("released claim verified", err)
+	}
+	freshAllFree(t, root, claims...)
+	// Generation names are exclusive for ever; another one is admitted.
+	freshAcquireRefused(t, root, "generation-1")
+	freshAllFree(t, root, claims...)
+	next, err := acquireFreshSession(context.Background(), root, "generation-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = next.close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFreshClaimNilIsUnconfirmedAndClosesClean(t *testing.T) {
+	var s *freshSession
+	if err := s.verify(); err == nil || err.Error() != freshClaimText {
+		t.Fatal("nil claim verified", err)
+	}
+	if err := s.close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFreshClaimRefusesInvalidInputWithoutEffect(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, in := range map[string]struct {
+		ctx        context.Context
+		generation string
+	}{
+		"nil context": {nil, "generation"},
+		"cancelled":   {cancelled, "generation"},
+		"empty":       {context.Background(), ""},
+		"space":       {context.Background(), "a b"},
+		"oversized":   {context.Background(), strings.Repeat("a", 121)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := freshClaimRoot(t)
+			s, err := acquireFreshSession(in.ctx, root, in.generation)
+			if s != nil || err == nil || err.Error() != freshInputText {
+				t.Fatal("invalid input admitted", err)
+			}
+			if _, err = os.Lstat(filepath.Join(root.Path, "fresh-session.claim")); !os.IsNotExist(err) {
+				t.Fatal("invalid input created a claim", err)
+			}
+		})
+	}
+}
+
+func TestFreshClaimReleasesEverythingWhenOneClaimIsBusy(t *testing.T) {
+	for _, busy := range append([]string{"fresh-session.claim"}, freshLegacyClaims...) {
+		t.Run(filepath.Base(busy), func(t *testing.T) {
+			root := freshClaimRoot(t, append([]string{"fresh-session.claim"}, freshLegacyClaims...)...)
+			f, err := os.Open(filepath.Join(root.Path, busy))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				t.Fatal(err)
+			}
+			freshAcquireRefused(t, root, "generation")
+			for _, name := range append([]string{"fresh-session.claim"}, freshLegacyClaims...) {
+				if name != busy && !freshLockFree(t, filepath.Join(root.Path, name)) {
+					t.Fatal("partially acquired claim retained", name)
+				}
+			}
+			freshNothingCreated(t, root)
+		})
+	}
+}
+
+func TestFreshClaimRefusesUnsafeOriginal(t *testing.T) {
+	entry := "fresh-" + strings.Repeat("a", 64)
+	for name, change := range map[string]func(*testing.T, *NativeRoot){
+		"wrong device": func(_ *testing.T, r *NativeRoot) { r.Device++ },
+		"wrong inode":  func(_ *testing.T, r *NativeRoot) { r.Inode++ },
+		"wrong owner":  func(_ *testing.T, r *NativeRoot) { r.OwnerUID++ },
+		"unclean path": func(_ *testing.T, r *NativeRoot) { r.Path += "/" },
+		"linked path": func(t *testing.T, r *NativeRoot) {
+			alias := r.Path + "-alias"
+			if err := os.Symlink(r.Path, alias); err != nil {
+				t.Fatal(err)
+			}
+			r.Path = alias
+		},
+		"open root mode": func(t *testing.T, r *NativeRoot) {
+			if err := os.Chmod(r.Path, 0755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"hard linked claim": func(t *testing.T, r *NativeRoot) {
+			claim := filepath.Join(r.Path, "fresh-session.claim")
+			if err := os.WriteFile(claim, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(claim, r.Path+"-second"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"partial legacy claims": func(t *testing.T, r *NativeRoot) {
+			if err := os.WriteFile(filepath.Join(r.Path, "chat-handoff.claim"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"unexplained entry": func(t *testing.T, r *NativeRoot) {
+			if err := os.WriteFile(filepath.Join(r.Path, "journal"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"short fresh entry": func(t *testing.T, r *NativeRoot) {
+			if err := os.Mkdir(filepath.Join(r.Path, entry[:69]), 0700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"over the entry bound": func(t *testing.T, r *NativeRoot) {
+			freshEntries(t, r.Path, 1024)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := freshClaimRoot(t)
+			original := root
+			change(t, &root)
+			freshAcquireRefused(t, root, "generation")
+			freshAllFree(t, original, "fresh-session.claim", "chat-handoff.claim")
+			freshNothingCreated(t, original)
+		})
+	}
+}
+
+func freshEntries(t *testing.T, path string, n int) {
+	t.Helper()
+	for i := range n {
+		if err := os.Mkdir(filepath.Join(path, fmt.Sprintf("fresh-%064d", i)), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The bound counts the claim itself: 1023 earlier sessions plus it are admitted.
+func TestFreshClaimAdmitsEarlierSessionsUpToTheBound(t *testing.T) {
+	root := freshClaimRoot(t)
+	freshEntries(t, root.Path, 1023)
+	s, err := acquireFreshSession(context.Background(), root, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFreshClaimVerifyDetectsReplacementAndCloseStillReleases(t *testing.T) {
+	move := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Rename(path, path+".retained"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, change := range map[string]func(*testing.T, NativeRoot){
+		"replaced root": func(t *testing.T, r NativeRoot) {
+			move(t, r.Path)
+			if err := os.Mkdir(r.Path, 0700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"re-linked root": func(t *testing.T, r NativeRoot) {
+			move(t, r.Path)
+			if err := os.Symlink(r.Path+".retained", r.Path); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"replaced claim": func(t *testing.T, r NativeRoot) {
+			claim := filepath.Join(r.Path, "fresh-session.claim")
+			move(t, claim)
+			if err := os.WriteFile(claim, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"second link": func(t *testing.T, r NativeRoot) {
+			if err := os.Link(filepath.Join(r.Path, "fresh-session.claim"), r.Path+"-second"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"changed mode": func(t *testing.T, r NativeRoot) {
+			if err := os.Chmod(filepath.Join(r.Path, "chat-lifecycle.claim"), 0640); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := freshClaimRoot(t, freshLegacyClaims...)
+			s, err := acquireFreshSession(context.Background(), root, "generation")
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := append([]*os.File(nil), s.held...)
+			change(t, root)
+			if err = s.verify(); err == nil || err.Error() != freshClaimText {
+				t.Fatal("lost claim verified", err)
+			}
+			first := s.close()
+			if first == nil || first.Error() != freshClaimText {
+				t.Fatal("lost claim closed clean", first)
+			}
+			if again := s.close(); again != first {
+				t.Fatal("close outcome changed", again)
+			}
+			for _, f := range held {
+				if _, err := f.Stat(); err == nil {
+					t.Fatal("descriptor retained", f.Name())
+				}
+			}
+		})
+	}
+}
+
+// The race detector fails this if Verify stops taking the claim's mutex.
+func TestFreshClaimVerifyIsSafeAgainstClose(t *testing.T) {
+	s, err := acquireFreshSession(context.Background(), freshClaimRoot(t), "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for s.verify() == nil {
+		}
+	}()
+	if err = s.close(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
 }
