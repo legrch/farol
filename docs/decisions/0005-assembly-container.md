@@ -1,0 +1,187 @@
+# ADR-0005: Assembly container
+
+Status: Proposed.
+Date: 2026-12-22
+Supersedes: decision 3 of
+[ADR-0002](0002-uniform-names-tests-composition.md) (composition root).
+Goes with [ADR-0004](0004-passive-ports-and-capabilities.md).
+
+## Question
+
+How does the composition root build each role so that a reader finds where a
+component is made, each component is made once, a command opens only what it
+uses, and shutdown keeps its present guarantees?
+
+The owner asked for a container on 2026-12-22. Success is measured by: one place
+of construction per component, a role test that names what each command opens,
+the same start and stop order as before, and no test file in `boot`.
+
+## Facts
+
+Read on `e08982934`.
+
+- `boot` has five files and 1,443 lines. One struct, `NativeRuntime`, holds
+  every owner of `serve`, and `compose*` methods fill it in order.
+- `commandTable` constructs the graph of every command on each start. The chat
+  recovery graph is built seven times and the inspection graph three times. They
+  open nothing until called.
+- Start is not only wiring. It verifies the launch, qualifies the profile, opens
+  stores and journals, claims a fresh session, checks the roots again and starts
+  the connector.
+- `boot` also holds behavior: `ComputerIngress` renews approval and keeps the
+  publication claim, and `TaskProfile` opens and closes a child journal.
+- Shutdown has two protocols, and neither is the reverse of the start order.
+- 146 test files and `testdata` live in `boot`; most reach unexported fields.
+
+## Options
+
+**A. Keep the five files.** No churn. The runtime struct keeps growing with each
+feature, and the tests stay tied to its fields.
+
+**B. A container whose graph closes resources in reverse order of opening.** The
+usual form, with little code. Rejected for `serve`: the reverse order would close
+stores before work that still writes to them is joined, and it has no place for
+errors, for a stop that is separate from its join, or for retirement.
+
+**C. A container with memoized getters and explicit shutdown protocols.**
+Recommended. Construction gets the clear form of B, and shutdown stays written
+out where it can be read and tested.
+
+C can be reverted per area until the last packet, which deletes the old struct.
+
+## Decision
+
+### 1. Layout
+
+```text
+boot/boot.go             build identity, command table, exit code
+boot/container/<area>.go one area: storage, chat, computer, settings, task,
+                         recovery, release
+boot/container/serve.go  the serve root: start order and both shutdown protocols
+pkg/assembly/            Once and Lazy
+```
+
+`boot.BuildID`, `boot.Run` and `boot.NewNativeRuntime` keep their names, because
+the build and other packages refer to them. The limits of ADR-0002 stay for both
+packages: no `switch`, `for`, `select` or `go`, `if` only for `err != nil`, at
+most 400 lines per file, no tests and no `testdata`. A file in `boot/container`
+may declare more than one unexported struct.
+
+`pkg/assembly` is exempt from the rule of two consumers: only a composition root
+may import it.
+
+### 2. Areas and getters
+
+An area is an unexported struct with one typed getter per component. `Once` keeps
+a component that cannot fail; `Lazy` keeps a component or its first failure. A
+component that needs itself while it is built is a programming error and is
+reported with its type.
+
+- A getter wires values. It never opens a resource, starts work, verifies state
+  or makes a decision.
+- Getters run during start, on one goroutine. No getter, area or container is
+  stored in a component or called by a request, a callback or cleanup.
+- A component that is meant to be made on each use, such as the reader of a
+  child journal, stays a factory and is passed as one.
+- There is no lookup by name or reflection, and no package-level instance.
+
+### 3. Roles
+
+Each command has a root that asks only for what it uses, and builds it when the
+command runs. The command table holds names and roots, not built graphs. `serve`
+is one more role.
+
+### 4. The start of `serve`
+
+The root runs three kinds of step, in the present order: open, wire, start. A
+step that opens a resource records its owner immediately, before the next step
+that can fail. The handoff store, for example, belongs to the runtime before it
+is opened.
+
+Late connections between Chat, Computer and Task stay explicit assignments in
+the root. They are listed in one place and are not hidden in getters.
+
+### 5. Shutdown
+
+Both protocols stay explicit in the root and are different on purpose.
+
+|                | Close                                     | Retirement                                                               |
+| -------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| New work       | refused before the first step             | refused step by step                                                     |
+| A failed step  | the later steps still run                 | ends the sequence                                                        |
+| Result         | all failures, in step order               | a clean retirement only when every step succeeded, the last one included |
+| Another caller | waits for the one run and gets its result | is refused by the retirement owner                                       |
+| Claims         | never reported as a clean retirement      | reported by the receipt                                                  |
+
+Retirement runs: Task reads, Computer ingress, history, settings delivery, drain
+of processes, mutations, admission to Chat, retirement of Chat, browser polling,
+settings polling. A fresh session drains the same way and publishes no receipt.
+
+Cleanup reads only recorded owners. It never calls a getter, because that could
+build what start did not reach. An operation with an unknown outcome is not
+repeated.
+
+### 6. Behavior leaves boot
+
+The Computer ingress and the Task profile move to the desktop adapters or
+services of their modules before the area that builds them. The container only
+constructs them.
+
+### 7. Tests
+
+`boot` holds no tests.
+
+- Tests that use only the exported surface, or nothing of `boot`, move to
+  `tests/integration/<area>` first.
+- A test of behavior that belongs to a module moves to that module with it.
+- A test of a whole role builds the role through its public constructor. That
+  constructor may accept replacements for outside boundaries: clock, native
+  process starter, provider and browser transport. It accepts no lock, claim,
+  authority, store or half-built runtime.
+- No field or method is exported for a test. A test that cannot move under these
+  rules is listed, and the owner decides about it.
+
+Every moved test keeps its name, its platform tags and its cases. The count of
+executed tests per platform is compared before and after.
+
+### 8. Checks
+
+The checker refuses an opened resource without a recorded owner where it can see
+one, a getter called outside `boot/container`, a component constructed in two
+places of one role, a container type outside `boot`, and `pkg/assembly` imported
+by anything but the root. Start and stop traces are tests, not checker rules.
+
+## What can go wrong
+
+| Failure                                    | Result without protection                   | Protection                                                            |
+| ------------------------------------------ | ------------------------------------------- | --------------------------------------------------------------------- |
+| Start fails after any opening step         | A claim or descriptor leaks                 | A test fails each step and compares the closed owners with the opened |
+| Cleanup calls a getter                     | A new resource opens while closing          | Cleanup reads recorded owners; the checker refuses getters there      |
+| The order of start changes                 | A lock order reverses, or a check runs late | A trace of the old start, recorded before the move and compared after |
+| A Close step fails                         | Later owners stay open                      | Every step runs once; a test fails each position                      |
+| A retirement step fails, even the last     | A receipt claims a clean stop               | A test fails each position and expects no receipt                     |
+| Two callers close at once                  | A double release                            | One run; the second caller waits and gets the same result             |
+| Two sessions or profiles share a component | State or authority crosses                  | A container per run, no package-level instance; a test with two roles |
+| A one-shot command builds `serve` parts    | It opens a claim it must not hold           | A test of what each command opens                                     |
+
+Stored data does not change, so an upgrade or a restore needs no migration.
+
+## True at merge time
+
+This record changes no code. Each later packet moves one area with its getters,
+removes the old construction in the same change and keeps the five old files
+working for the areas that have not moved. The checker admits
+`boot/container` in the first packet. The old struct is deleted only when
+`serve` builds through the container and the traces match.
+
+## Order
+
+1. The start and stop traces, and the tests that can already move.
+2. `pkg/assembly`, the checker rules, and the Release and recovery roles.
+3. Computer behavior and Task behavior out of `boot`.
+4. Storage, Chat, Computer, settings and Task areas, one after another: they
+   share the start sequence.
+5. The serve root, then removal of the old struct and the last boot tests.
+
+Native retirement and recovery lanes run on an exact committed build before the
+last step is accepted.
