@@ -224,3 +224,33 @@ func TestClosedInspectionNativeHandoffRefusesHiddenStaging(t *testing.T) {
 		t.Fatal("hidden staging accepted", err)
 	}
 }
+
+// The inspection's staging scan reaches the end of the directory, and a scan
+// that cannot reach it is unavailable rather than clean.
+func TestClosedInspectionNativeHandoffStagingScanReadsEveryBatch(t *testing.T) {
+	const staging = ".chat-handoff.staging"
+	roots := nativeRoots(t)
+	writeNamed(t, roots.Chat.Path, claimName, "", 0600)
+	fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
+	d, err := openClosedInspectionDisk(context.Background(), roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := closedInspectionNoStaging(d); err != nil {
+		t.Fatal("unrelated names were refused", err)
+	}
+	d.batch = brokenScan()
+	if err := closedInspectionNoStaging(d); !errors.Is(err, Unavailable) {
+		t.Fatal("a partial scan was trusted", err)
+	}
+	writeNamed(t, roots.Chat.Path, staging, "x", 0600)
+	d.batch = lastBatch(staging)
+	if err := closedInspectionNoStaging(d); !errors.Is(err, Refused) {
+		t.Fatal("hidden staging of a later batch was missed", err)
+	}
+}

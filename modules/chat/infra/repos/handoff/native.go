@@ -24,6 +24,9 @@ import (
 const claimName = "chat-handoff.claim"
 const unknownName = "chat-handoff.unknown"
 
+// scanBatch bounds the memory of a directory scan, not its length.
+const scanBatch = 256
+
 type disk struct {
 	roots                          Roots
 	parent, dir, claim             int
@@ -32,6 +35,9 @@ type disk struct {
 	closeErr                       error
 	poisonAttempted                bool
 	poisonErr                      error
+	// batch returns the next names of a directory scan. Tests replace it to
+	// choose the batch a name arrives in and to fail a scan midway.
+	batch func(*os.File, int) ([]string, error)
 }
 
 func qualified(s unix.Stat_t, r port.JournalRoot) bool {
@@ -48,7 +54,7 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	if err != nil || canonical != roots.Parent.Path {
 		return nil, fail(Refused, false)
 	}
-	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1}
+	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1, batch: (*os.File).Readdirnames}
 	failure := func(c Code) (storage, error) {
 		if d.close() != nil {
 			return nil, fail(Unknown, true)
@@ -392,27 +398,38 @@ func (d *disk) named(name string) bool {
 	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil
 }
 
-// inventory bounds names and refuses gaps, orphan commits, unexpected handoff
-// artifacts, or a removed claim followed by retained evidence. Unrelated Chat
-// files are not decoded, modified or treated as retirement evidence.
+// each visits every name of the open directory, in batches and to its end. The
+// total has no limit: Chat keeps unrelated files, and a limit that counts them
+// fences a healthy store.
+func (d *disk) each(f *os.File, visit func(string) error) error {
+	for {
+		names, err := d.batch(f, scanBatch)
+		for _, name := range names {
+			if err := visit(name); err != nil {
+				return err
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// inventory refuses gaps, orphan commits, unexpected handoff artifacts, or a
+// removed claim followed by retained evidence. Unrelated Chat files are not
+// decoded, modified, counted or treated as retirement evidence.
 func (d *disk) inventory(firstMissing int) error {
 	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fail(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), "chat-handoff-directory")
-	entries, err := f.ReadDir(2*maxSteps + 128)
-	closed := f.Close()
-	if err != nil && err != io.EOF || closed != nil || len(entries) >= 2*maxSteps+128 {
-		return fail(Unknown, true)
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasPrefix(name, "chat-handoff") {
-			continue
-		}
-		if name == claimName {
-			continue
+	err = d.each(f, func(name string) error {
+		if !strings.HasPrefix(name, "chat-handoff") || name == claimName {
+			return nil
 		}
 		if name == unknownName {
 			return fail(Unknown, true)
@@ -426,6 +443,11 @@ func (d *disk) inventory(firstMissing int) error {
 		if err != nil || index < 1 || index > maxSteps || name != stepName(index, parts[1]) || index >= firstMissing {
 			return fail(Unknown, true)
 		}
+		return nil
+	})
+	closed := f.Close()
+	if err != nil || closed != nil {
+		return fail(Unknown, true)
 	}
 	return nil
 }

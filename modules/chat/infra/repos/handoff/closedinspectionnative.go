@@ -5,7 +5,6 @@ package handoff
 import (
 	"context"
 	"crypto/sha256"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +26,7 @@ func openClosedInspectionDisk(ctx context.Context, roots Roots) (*disk, error) {
 	if err != nil || canonical != roots.Parent.Path {
 		return nil, fail(Refused, false)
 	}
-	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1}
+	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1, batch: (*os.File).Readdirnames}
 	failure := func(code Code) (*disk, error) {
 		if d.close() != nil {
 			code = Unavailable
@@ -92,7 +91,7 @@ type closedInspectionStepIdentity struct{ attempt, commit unix.Stat_t }
 
 // The normal inventory validates every canonical handoff entry and gap. Add
 // only the diagnostic's hidden-staging refusal; do not decode unrelated Chat
-// files or interpret them as evidence. Keep its existing directory-name budget.
+// files or interpret them as evidence.
 func closedInspectionNoStaging(d *disk) error {
 	if d.check() != nil {
 		return fail(Unavailable, false)
@@ -103,16 +102,18 @@ func closedInspectionNoStaging(d *disk) error {
 	}
 	f := os.NewFile(uintptr(fd), "chat-handoff-inspection")
 	before, se := descriptor.Stat(fd)
-	entries, readErr := f.ReadDir(2*maxSteps + 128)
+	staged := false
+	readErr := d.each(f, func(name string) error {
+		staged = staged || strings.HasPrefix(name, ".chat-handoff")
+		return nil
+	})
 	after, ae := descriptor.Stat(fd)
 	closed := f.Close()
-	if se != nil || ae != nil || !descriptor.Same(before, d.dirMeta) || !descriptor.Stable(before, after) || readErr != nil && readErr != io.EOF || closed != nil || len(entries) >= 2*maxSteps+128 || d.check() != nil {
+	if se != nil || ae != nil || !descriptor.Same(before, d.dirMeta) || !descriptor.Stable(before, after) || readErr != nil || closed != nil || d.check() != nil {
 		return fail(Unavailable, false)
 	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".chat-handoff") {
-			return fail(Refused, false)
-		}
+	if staged {
+		return fail(Refused, false)
 	}
 	return nil
 }
