@@ -1,7 +1,7 @@
 package catalogue
 
 import (
-	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 	"sync"
 )
 

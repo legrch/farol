@@ -2,7 +2,7 @@ package conversation
 
 import (
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
 )
 
 // Digester hashes the canonical bytes of one configured policy. Composition
@@ -49,9 +49,9 @@ type ModelCapture struct {
 // is the resolver's refusal code.
 func (c *ModelCatalogue) Resolve(requested ModelRequest, accountID string) (*ModelCapture, error) {
 	if c == nil {
-		return nil, modelselection.ConfigInvalid
+		return nil, selection.ConfigInvalid
 	}
-	out, err := modelselection.Resolve(c.digests, c.policy, port.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.RequestedMode}, c.profiles, accountID)
+	out, err := selection.Resolve(c.digests, c.policy, port.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.RequestedMode}, c.profiles, accountID)
 	if err != nil {
 		return nil, err
 	}

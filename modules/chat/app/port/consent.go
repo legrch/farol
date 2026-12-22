@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // AccountGrant is one explicit account approval as its owner retains it. The
@@ -42,7 +42,7 @@ type ModelResolver interface {
 // BrowserModel is one account-scoped model mapping retained from a capture.
 // Recheck judges the same capture and source at a later instant.
 type BrowserModel interface {
-	Resolved() modelselection.Resolved
+	Resolved() selection.Resolved
 	Recheck(nowMillis uint64) error
 }
 

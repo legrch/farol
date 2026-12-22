@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
 	"github.com/legrch/farol/modules/chat/app/services/preservation"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/cli"
@@ -25,15 +25,15 @@ const Timeout = 5 * time.Second
 
 // Inspect runs one empty recovery inspection; it has the signature of
 // emptyrecovery.Service.Inspect.
-type Inspect func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error)
+type Inspect func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error)
 
 // Prepare runs one empty recovery preparation; it has the signature of
 // emptyrecovery.Service.Prepare.
-type Prepare func(context.Context, emptyrecovery.PrepareCommand) (*emptyrecovery.PrepareResult, error)
+type Prepare func(context.Context, recovery.PrepareCommand) (*recovery.PrepareResult, error)
 
 // InspectPrepared runs one prepared recovery inspection; it has the signature
 // of emptyrecovery.Service.InspectPrepared.
-type InspectPrepared func(context.Context, emptyrecovery.InspectPreparedCommand) (*emptyrecovery.InspectPreparedResult, error)
+type InspectPrepared func(context.Context, recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error)
 
 // Observe runs one preserved-profile observation; it has the signature of
 // preservation.Service.Observe.

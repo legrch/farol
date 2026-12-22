@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/port"
-	"github.com/legrch/farol/modules/chat/app/services/emptyrecovery"
+	"github.com/legrch/farol/modules/chat/app/services/recovery"
 )
 
 const (
@@ -32,7 +32,7 @@ func (c *clock) now() time.Time { c.reads++; return c.at }
 func TestInspectRefusesInvalidFlagsAndSelectionsBeforeTheDeadline(t *testing.T) {
 	// The clock must never be read, so its instant is irrelevant.
 	c := &clock{at: time.Now()}
-	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
+	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error) {
 		t.Fatal("refused input reached the service")
 		return nil, nil
 	}}
@@ -59,15 +59,15 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 	// The service runs under a real deadline, so the clock is the real start.
 	start := time.Now()
 	c := &clock{at: start}
-	var got emptyrecovery.InspectCommand
-	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(ctx context.Context, cmd emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
+	var got recovery.InspectCommand
+	d := Dependencies{BuildID: build, Now: c.now, Inspect: func(ctx context.Context, cmd recovery.InspectCommand) (*recovery.InspectResult, error) {
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(start.Add(Timeout)) || c.reads != 1 {
 			t.Fatalf("deadline %v, %v after %d reads", deadline, ok, c.reads)
 		}
 		got = cmd
 		v := port.EmptyRecoveryInspection{HandoffSteps: 2, Access: port.ComputerAccessInspection{Digest: [32]byte{1}}, InterruptedRetained: &port.ComputerInterruptedInspection{Retained: [5]port.ComputerRetainedRecord{{Key: "k", SHA256: "s"}}}}
 		v.Plan.Selection.Current.BackendGeneration = "g"
-		return &emptyrecovery.InspectResult{}, cmd.Visit(v)
+		return &recovery.InspectResult{}, cmd.Visit(v)
 	}}
 	var out, diagnostics bytes.Buffer
 	if code := RunInspect(d, flags(devRoot), bytes.NewBufferString(`{"OwnerID":"owner"}`), &out, &diagnostics); code != 0 || diagnostics.Len() != 0 {
@@ -104,16 +104,16 @@ func TestInspectMapsRefusalsAndDeliveryFailuresToExitOne(t *testing.T) {
 	refused := errors.New("refused")
 	for name, c := range map[string]struct {
 		out     io.Writer
-		inspect func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error)
+		inspect func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error)
 	}{
-		"refused": {&bytes.Buffer{}, func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
+		"refused": {&bytes.Buffer{}, func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error) {
 			return nil, refused
 		}},
-		"short write": {shortWriter{5}, func(_ context.Context, cmd emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
+		"short write": {shortWriter{5}, func(_ context.Context, cmd recovery.InspectCommand) (*recovery.InspectResult, error) {
 			return nil, cmd.Visit(port.EmptyRecoveryInspection{})
 		}},
-		"expired": {&bytes.Buffer{}, func(context.Context, emptyrecovery.InspectCommand) (*emptyrecovery.InspectResult, error) {
-			return &emptyrecovery.InspectResult{}, nil
+		"expired": {&bytes.Buffer{}, func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error) {
+			return &recovery.InspectResult{}, nil
 		}},
 	} {
 		at := time.Now()

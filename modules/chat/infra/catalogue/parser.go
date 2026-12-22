@@ -1,6 +1,6 @@
 package catalogue
 
-import selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+import "github.com/legrch/farol/modules/chat/domain/selection"
 
 type Rows struct {
 	Entries    []selection.Entry

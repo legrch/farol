@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 )
 
 type accountClock struct{ now uint64 }
@@ -67,10 +67,10 @@ func TestAccountRefusalsAreKnown(t *testing.T) {
 	}
 	grant, err := account.Approve(ctx, "approval", 0, seen)
 	var refusal *AccountRefusal
-	if grant != nil || !errors.As(err, &refusal) || refusal.Error() != string(accountapproval.Stale) {
+	if grant != nil || !errors.As(err, &refusal) || refusal.Error() != string(approval.Stale) {
 		t.Fatal(grant, err)
 	}
-	if opened, err := NewAccount(AccountScope{}, &sync.Mutex{}, &accountClock{}); opened != nil || !errors.Is(err, accountapproval.Invalid) {
+	if opened, err := NewAccount(AccountScope{}, &sync.Mutex{}, &accountClock{}); opened != nil || !errors.Is(err, approval.Invalid) {
 		t.Fatal(opened, err)
 	}
 	var missing *Account

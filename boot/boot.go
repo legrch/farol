@@ -25,7 +25,7 @@ import (
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
@@ -131,7 +131,7 @@ type NativeRuntime struct {
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
 	chatComputer             *relaydesktop.Adapter
-	results                  *results.Native
+	results                  *result.Native
 	profile                  *profile.Qualified
 	store                    *accessrepo.Store
 	journal                  *chatrepo.Repository
@@ -291,7 +291,7 @@ func (r *NativeRuntime) release() error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),
-		desktop.Owned(r.results, (*results.Native).Close),
+		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
 		desktop.Owned(r.store, (*accessrepo.Store).Close),
 		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),

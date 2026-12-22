@@ -13,7 +13,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/infra/responses"
+	"github.com/legrch/farol/modules/chat/infra/sse"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -41,7 +41,7 @@ func TestChatDeliveryWireIssuesExactOriginalGroupOnceWithoutReceipt(t *testing.T
 	}
 	var expected strings.Builder
 	for _, frame := range frames {
-		encoded, err := responses.Encode(frame)
+		encoded, err := sse.Encode(frame)
 		if err != nil {
 			t.Fatal(err)
 		}

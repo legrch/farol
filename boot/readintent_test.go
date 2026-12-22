@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
@@ -1090,7 +1090,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := results.NewMemory(ctx, scope, results.TextLimits())
+	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@ package catalogue
 
 import (
 	"context"
-	selection "github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // Transport must use an already-selected account/route. Page.Scope is its

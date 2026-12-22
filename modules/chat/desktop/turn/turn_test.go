@@ -11,16 +11,16 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
-	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/modules/chat/app/services/modelselection"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/modelruntime"
-	"github.com/legrch/farol/modules/chat/infra/results"
+	"github.com/legrch/farol/modules/chat/infra/model"
+	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -33,9 +33,9 @@ import (
 // that the start fixture replaces with its own.
 func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*Ingress, error) {
 	starts := start.New(start.Dependencies{
-		Resolver: modelselection.Resolver{Digests: intent.SHA256{}},
-		Owners:   accountapproval.Owners{Gate: func() chatport.Gate { return gate.New() }},
-		Models:   modelruntime.Browser{},
+		Resolver: selection.Resolver{Digests: intent.SHA256{}},
+		Owners:   approval.Owners{Gate: func() chatport.Gate { return gate.New() }},
+		Models:   model.Browser{},
 		NewID:    desktop.NewID,
 	})
 	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Clock: &accountClock{now: 1}})
@@ -184,7 +184,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner chatport.Gate) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := results.NewMemory(ctx, scope, results.TextLimits())
+	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,17 +420,17 @@ func chatAccountAuthorizationObservation() chatport.AccountObservation {
 	return chatport.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope) (*chatport.ApprovedAccount, *accountapproval.Service, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope chatport.AccountScope) (*chatport.ApprovedAccount, *approval.Service, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
-	owner, err := accountapproval.New(scope, &gate.Mutex{}, clock)
+	owner, err := approval.New(scope, &gate.Mutex{}, clock)
 	if err != nil {
 		t.Fatal("account approval service", err)
 	}
 	// This is the explicit owner approval in trusted test setup. A declared
 	// account ID and browser observation alone do not mint a private Grant.
 	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), accountapproval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
+	grant, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/port"
 	"github.com/legrch/farol/modules/chat/app/services/start"
-	"github.com/legrch/farol/modules/chat/domain/modelselection"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 // steps records the sequence and fails or cancels at one named step.
@@ -85,8 +85,8 @@ func (s *steps) NowMillis() uint64 { return 1 }
 
 type model struct{}
 
-func (model) Resolved() modelselection.Resolved { return modelselection.Resolved{} }
-func (model) Recheck(uint64) error              { return nil }
+func (model) Resolved() selection.Resolved { return selection.Resolved{} }
+func (model) Recheck(uint64) error         { return nil }
 
 func run(s *steps) (*start.StartResult, error) {
 	ctx, cancel := context.WithCancel(context.Background())
