@@ -45,7 +45,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 		},
 		"rename": func() error { _, err := w.s.Edit(background, EditCommand{ID: "t", Label: &label}); return err },
 		"pin":    func() error { _, err := w.s.Edit(background, EditCommand{ID: "t", Pinned: &on}); return err },
-		"close":  func() error { _, err := w.s.Close(background, CloseCommand{ID: "quiet"}); return err },
+		"close":  func() error { _, err := w.s.Remove(background, RemoveCommand{ID: "quiet"}); return err },
 	} {
 		refused(t, call(), ErrDraining)
 		if w.disk.saves != saves || w.lease.count != holds {

@@ -46,7 +46,7 @@ func TestLoadRefusesAnUnsafeFile(t *testing.T) {
 			r, target := profile(t)
 			place(t, target, written(t, 1))
 			spoil(t, target)
-			if _, found, err := r.Load(background); found || !errors.Is(err, repo.ErrRegistryUnsafe) {
+			if _, found, err := load(r, background); found || !errors.Is(err, repo.ErrRegistryUnsafe) {
 				t.Fatal(found, err)
 			}
 		})
@@ -72,10 +72,10 @@ func TestTheDirectoryMustBeTheOwnersDirectory(t *testing.T) {
 			r, target := profile(t)
 			must(t, os.MkdirAll(filepath.Dir(filepath.Dir(target)), 0o700))
 			c.make(t, filepath.Dir(target))
-			if _, found, err := r.Load(background); found || !errors.Is(err, c.want) {
+			if _, found, err := load(r, background); found || !errors.Is(err, c.want) {
 				t.Fatal(found, err)
 			}
-			err := r.Save(background, state(1), stored, nil)
+			err := save(r, background, state(1), stored, nil)
 			check(t, err, notSaved)
 			if !errors.Is(err, c.want) {
 				t.Fatal(err)
@@ -90,7 +90,7 @@ func TestAnOpenDirectoryIsClosedToOthers(t *testing.T) {
 	place(t, target, written(t, 1))
 	directory := filepath.Dir(target)
 	must(t, os.Chmod(directory, 0o755))
-	if _, found, err := r.Load(background); !found || err != nil {
+	if _, found, err := load(r, background); !found || err != nil {
 		t.Fatal(found, err)
 	}
 	if info, err := os.Stat(directory); err != nil || info.Mode() != os.ModeDir|0o700 {
@@ -103,7 +103,7 @@ func TestTheStoredModeIgnoresTheMask(t *testing.T) {
 	r, target := profile(t)
 	must(t, os.MkdirAll(filepath.Dir(target), 0o700))
 	mask := unix.Umask(0o277)
-	err := r.Save(background, state(1), stored, nil)
+	err := save(r, background, state(1), stored, nil)
 	unix.Umask(mask)
 	must(t, err)
 	if info, err := os.Stat(target); err != nil || info.Mode() != 0o600 {
@@ -116,7 +116,7 @@ func TestTheReadBound(t *testing.T) {
 	for size, want := range map[int]error{maxBytes: nil, maxBytes + 1: repo.ErrRegistryCorrupt} {
 		r, target := profile(t)
 		place(t, target, append(bytes.Repeat([]byte{' '}, size-len(data)), data...))
-		if _, found, err := r.Load(background); found != (want == nil) || !errors.Is(err, want) {
+		if _, found, err := load(r, background); found != (want == nil) || !errors.Is(err, want) {
 			t.Fatal(size, found, err)
 		}
 	}

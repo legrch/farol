@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
 )
 
@@ -10,38 +11,64 @@ type OpenCommand struct{}
 
 type OpenResult struct{ State }
 
-// Open takes the stored tasks into this run, the first and only step that may
-// create anything. A turn the file holds as running is unknown now, and that is
-// saved before it is answered; when it cannot be, the service does not open. A
-// second Open answers the current state.
+// Open takes the ownership of the stored tasks and takes them into this run, the
+// first and only step that may create anything. A turn the file holds as running
+// is unknown now, and that is saved before it is answered; when it cannot be,
+// the service does not open, and gives the ownership up. A refused Open may be
+// tried again. A second Open answers the current state.
 func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	switch {
 	case s.opened:
 		return &OpenResult{view(s.state)}, nil
-	case s.fenced:
+	case s.fenced, s.closed:
 		return nil, ErrUnavailable
 	case s.parts.Repository == nil:
 		return nil, ErrUnready
 	}
-	loaded, found, err := s.parts.Repository.Load(ctx)
-	if err != nil {
+	held, busy, err := s.parts.Repository.Own(ctx)
+	if err != nil || busy {
 		return nil, ErrUnready
 	}
+	s.held = held
+	state, err := s.load(ctx)
+	if err != nil {
+		s.held = nil
+		s.giveUp(held)
+		return nil, err
+	}
+	s.state, s.opened = state, true
+	return &OpenResult{view(state)}, nil
+}
+
+// load restores the owned file. What it returns is durably stored.
+func (s *Service) load(ctx context.Context) (registry.Registry, error) {
 	var state registry.Registry
+	loaded, found, err := s.held.Load(ctx)
+	if err != nil {
+		return state, ErrUnready
+	}
 	s.stored = nil
 	if found {
 		if state, err = state.Restore(loaded); err != nil {
-			return nil, ErrUnready
+			return state, ErrUnready
 		}
 		s.stored = &loaded
 	}
 	if restored := state.Stored(); !same(restored, loaded) {
-		if err := s.write(ctx, restored, nil); err != nil {
-			return nil, err
-		}
+		return state, s.write(ctx, restored, nil)
 	}
-	s.state, s.opened = state, true
-	return &OpenResult{view(state)}, nil
+	// What can be read may be what a failed directory sync left.
+	if found && s.held.Confirm(ctx, loaded, nil) != nil {
+		return state, ErrUnready
+	}
+	return state, nil
+}
+
+// giveUp ends an ownership. A failure here changes no answer.
+func (s *Service) giveUp(held repo.Owned) {
+	if err := held.Close(); err != nil {
+		s.parts.Log.Println("live task ownership release failed")
+	}
 }

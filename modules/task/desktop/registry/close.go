@@ -11,7 +11,7 @@ import (
 // remove is task.registry.close.
 func remove(service *owner.Service) desktop.Method {
 	return effect("TaskRegistryClose", func(ctx context.Context, body wire.TaskRegistryClose) (*desktop.Outcome, error) {
-		result, err := service.Close(ctx, owner.CloseCommand{ID: body.TaskId})
+		result, err := service.Remove(ctx, owner.RemoveCommand{ID: body.TaskId})
 		if err != nil {
 			return refusal(err)
 		}

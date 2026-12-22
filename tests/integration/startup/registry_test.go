@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/boot"
+	registryrepo "github.com/legrch/farol/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -58,8 +59,27 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		} else if opened.Status != "unavailable" || opened.Code != "TASK_STATE_UNAVAILABLE" {
 			t.Fatal(opened.Status, opened.Code)
 		}
+		// The end of the run gives the live tasks up to the next one.
+		repository, err := registryrepo.New(filepath.Join(state, "live-tasks"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if named {
+			if _, busy, err := repository.Own(context.Background()); !busy || err != nil {
+				t.Fatal("not owned while open", busy, err)
+			}
+		}
 		if err := runtime.Close(); err != nil {
 			t.Fatal(err)
+		}
+		if named {
+			held, busy, err := repository.Own(context.Background())
+			if err != nil || busy {
+				t.Fatal("still owned after the run ended", busy, err)
+			}
+			if err := held.Close(); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

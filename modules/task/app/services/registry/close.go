@@ -1,23 +1,23 @@
 package registry
 
-import (
-	"context"
+import "context"
 
-	"github.com/legrch/farol/modules/task/domain/registry"
-)
+type CloseCommand struct{}
 
-type CloseCommand struct{ ID string }
+type CloseResult struct{}
 
-// CloseResult has no task: it is gone.
-type CloseResult struct{ Change }
-
-// Close removes a task and frees its place.
-func (s *Service) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
-	next, err := s.apply(ctx, change{transition: func(r registry.Registry) (registry.Registry, error) {
-		return r.Close(cmd.ID)
-	}, committed: func() { delete(s.tickets, cmd.ID) }})
-	if err != nil {
-		return nil, err
+// Close ends the service: it gives up the ownership of the stored tasks, once
+// the running change and its save have ended, and answers nothing afterwards. A
+// second Close does nothing. It removes no task; Remove does.
+func (s *Service) Close(context.Context, CloseCommand) (*CloseResult, error) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	held := s.held
+	s.held, s.opened, s.closed = nil, false, true
+	if held != nil {
+		if err := held.Close(); err != nil {
+			return nil, err
+		}
 	}
-	return &CloseResult{changed(next, cmd.ID)}, nil
+	return &CloseResult{}, nil
 }

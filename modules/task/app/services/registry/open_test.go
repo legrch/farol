@@ -1,16 +1,15 @@
 package registry
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
@@ -73,6 +72,44 @@ func TestOpenIsRefusedWithoutAStateDirectory(t *testing.T) {
 	refused(t, err, ErrUnavailable)
 }
 
+// A refused Open keeps no ownership, so it can be tried again.
+func TestOpenIsRefusedWhileAnotherOwnsTheTasks(t *testing.T) {
+	w := fresh(t)
+	w.disk.put(stored(record("a", registry.Idle)))
+	for _, answer := range []func() (bool, error){
+		func() (bool, error) { return true, nil },
+		func() (bool, error) { return false, repo.ErrRegistryUnsafe },
+	} {
+		w.disk.owning = answer
+		_, err := w.s.Open(background, OpenCommand{})
+		refused(t, err, ErrUnready)
+	}
+	if w.disk.loads != 0 {
+		t.Fatal("read without the ownership")
+	}
+	w.disk.owning = nil
+	if result := must[*OpenResult](t)(w.s.Open(background, OpenCommand{})); len(result.Tasks) != 1 || !w.disk.owned {
+		t.Fatalf("%+v", result.State)
+	}
+}
+
+// What can be read is confirmed before it is published.
+func TestOpenConfirmsWhatItReads(t *testing.T) {
+	w := fresh(t)
+	w.disk.put(stored(record("a", registry.Idle)))
+	w.disk.unsynced = true
+	w.disk.released = errors.New("disk")
+	_, err := w.s.Open(background, OpenCommand{})
+	refused(t, err, ErrUnready)
+	if w.disk.confirms != 1 || w.disk.owned || w.disk.saves != 0 || !slices.Equal(w.log.all, []string{"live task ownership release failed"}) {
+		t.Fatal(w.disk.confirms, w.disk.owned, w.log.all)
+	}
+	_, err = w.s.Read(background, ReadQuery{})
+	refused(t, err, ErrUnavailable)
+	w.disk.unsynced, w.disk.released = false, nil
+	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+}
+
 func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	w := fresh(t)
 	w.disk.after = func() (registry.Stored, bool, error) { return registry.Stored{}, false, repo.ErrRegistryUnsafe }
@@ -83,8 +120,8 @@ func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	w.disk.put(stored(record("a", registry.Idle), record("a", registry.Idle)))
 	_, err = w.s.Open(background, OpenCommand{})
 	refused(t, err, ErrUnready)
-	if w.disk.saves != 0 {
-		t.Fatal(w.disk.saves)
+	if w.disk.saves != 0 || w.disk.owned {
+		t.Fatal(w.disk.saves, w.disk.owned)
 	}
 }
 
@@ -173,6 +210,8 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	url := "https://chatgpt.com/c/1"
 	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: "t", Conversation: &url}))
 
+	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+
 	second, _ := composed(t, directory)
 	restored := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
 	if restored.Revision != admitted.Revision+1 || restored.Tasks[0].Lifecycle != registry.Unknown ||
@@ -181,47 +220,69 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	}
 }
 
-// halted is the real repository with a save that waits.
-type halted struct {
-	repo.Registry
-	during func()
-}
-
-func (h halted) Save(ctx context.Context, state registry.Stored, at time.Time, hold repo.Hold) error {
-	h.during()
-	return h.Registry.Save(ctx, state, at, hold)
-}
-
-func TestTwoServicesOnOneDirectoryExcludeEachOtherAtAdmission(t *testing.T) {
+// One service at a time owns a directory, so that two cannot take the lease one
+// after the other and write over each other's tasks.
+func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.Chmod(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, parts := composed(t, directory)
-	saving, finish := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	parts.Repository = halted{parts.Repository, func() {
-		once.Do(func() {
-			close(saving)
-			<-finish
-		})
-	}}
-	first := New(parts)
+	first, _ := composed(t, directory)
 	second, _ := composed(t, directory)
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
-	must[*OpenResult](t)(second.Open(background, OpenCommand{}))
-	done := make(chan error, 1)
-	go func() {
-		_, err := first.Admit(background, AdmitCommand{Origin: FromOwner})
-		done <- err
-	}()
-	<-saving
-	_, err := second.Admit(background, AdmitCommand{Origin: FromOwner})
-	refused(t, err, ErrExcluded)
-	close(finish)
-	if err := <-done; err != nil {
+	_, err := second.Open(background, OpenCommand{})
+	refused(t, err, ErrUnready)
+	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{Origin: FromOwner}))
+	_, err = second.Admit(background, AdmitCommand{Origin: FromOwner})
+	refused(t, err, ErrUnavailable)
+	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+	opened := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+	if len(opened.Tasks) != 1 || opened.Tasks[0].Label != "ChatGPT task 1" {
+		t.Fatalf("%+v", opened.State)
+	}
+	added := must[*AdmitResult](t)(second.Admit(background, AdmitCommand{Origin: FromOwner}))
+	if added.Task.Label != "ChatGPT task 2" || added.Revision != 2 {
+		t.Fatalf("%+v", added.Change)
+	}
+}
+
+// An update that holds the promotion lease keeps new work out.
+func TestAPromotionExcludesAdmission(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	s, _ := composed(t, directory)
+	must[*OpenResult](t)(s.Open(background, OpenCommand{}))
+	promotion, err := lease.New(directory, "next-build", "promotion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, busy, err := promotion.Acquire(background)
+	if err != nil || busy {
+		t.Fatal(busy, err)
+	}
+	_, err = s.Admit(background, AdmitCommand{Origin: FromOwner})
+	refused(t, err, ErrExcluded)
+	if err := held.Release(); err != nil {
+		t.Fatal(err)
+	}
+	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{Origin: FromOwner}))
+}
+
+// read is what the file holds, as its owner loads it, zero for a refused one.
+func read(t *testing.T, repository repo.Registry) registry.Stored {
+	t.Helper()
+	held, busy, err := repository.Own(background)
+	if err != nil || busy {
+		return registry.Stored{}
+	}
+	defer held.Close()
+	state, _, err := held.Load(background)
+	if err != nil {
+		return registry.Stored{}
+	}
+	return state
 }
 
 // The files the TypeScript readers are held to, opened by the service: what they
@@ -270,7 +331,7 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 			t.Fatal(err)
 		}
 		s, parts := composed(t, directory)
-		file, _, _ := parts.Repository.Load(background)
+		file := read(t, parts.Repository)
 		result, err := s.Open(background, OpenCommand{})
 		left, readErr := os.ReadFile(target)
 		if readErr != nil {

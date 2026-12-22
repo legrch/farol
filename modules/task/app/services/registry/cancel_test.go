@@ -105,7 +105,7 @@ func TestARefusedResultKeepsItsTicket(t *testing.T) {
 func TestTheTicketOfAClosedThreadCannotReachItsNextAdmission(t *testing.T) {
 	w := turn(t)
 	ticket := w.ticket("t", 1)
-	must[*CloseResult](t)(w.s.Close(background, CloseCommand{ID: "t"}))
+	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{ID: "t"}))
 	// The new route counts its epochs from the start again.
 	w.thread("t")
 	w.begin("t", 1)

@@ -14,7 +14,10 @@ import (
 )
 
 // directoryHandle addresses every name through the one directory it opened.
-type directoryHandle struct{ directory *os.File }
+type directoryHandle struct {
+	directory *os.File
+	path      string
+}
 
 // openFolder makes the directory if it is absent, refuses one that is not the
 // owner's own directory and takes back the access of others.
@@ -36,12 +39,41 @@ func openFolder(path string) (folder, error) {
 	if err != nil {
 		return nil, unreadable(err)
 	}
-	return directoryHandle{directory}, nil
+	return directoryHandle{directory, path}, nil
 }
 
 func unreadable(cause error) error { return errors.Join(repo.ErrRegistryUnreadable, cause) }
 
 func (d directoryHandle) descriptor() int { return int(d.directory.Fd()) }
+
+// lock is a kernel lock on the open directory itself. Closing it, or the end of
+// the process, gives it up; a child process does not inherit the descriptor.
+func (d directoryHandle) lock() (bool, error) {
+	err := unix.Flock(d.descriptor(), unix.LOCK_EX|unix.LOCK_NB)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return true, nil
+	}
+	if err != nil {
+		return false, unreadable(err)
+	}
+	return false, nil
+}
+
+// named refuses a directory that its path no longer names: nobody would find
+// what was written into it, and its lock would exclude nobody.
+func (d directoryHandle) named() error {
+	var held, found unix.Stat_t
+	if err := unix.Fstat(d.descriptor(), &held); err != nil {
+		return unreadable(err)
+	}
+	if err := unix.Lstat(d.path, &found); err != nil {
+		return unreadable(err)
+	}
+	if held.Dev != found.Dev || held.Ino != found.Ino {
+		return repo.ErrRegistryUnsafe
+	}
+	return nil
+}
 
 func (d directoryHandle) stat(name string) (entry, error) {
 	var info unix.Stat_t

@@ -95,7 +95,7 @@ func kinds() []kind {
 		{"rename", thread, edit(EditCommand{Label: &label})},
 		{"pin", thread, edit(EditCommand{Pinned: &on})},
 		{"close", thread, func(w *world) error {
-			_, err := w.s.Close(background, CloseCommand{ID: "t"})
+			_, err := w.s.Remove(background, RemoveCommand{ID: "t"})
 			return err
 		}},
 	}
@@ -152,7 +152,7 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				if say.save == nil {
 					w.disk.next = nil
 				}
-				loads := w.disk.loads
+				confirms := w.disk.confirms
 				err := change.make(w)
 				if say.want == nil {
 					if err != nil {
@@ -161,12 +161,12 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				} else {
 					refused(t, err, say.want)
 				}
-				wantLoads := loads
+				asked := 0
 				if errors.Is(say.save, repo.ErrRegistryUnknown) || say.save != nil && !errors.Is(say.save, repo.ErrRegistryUnsaved) {
-					wantLoads++
+					asked = 1
 				}
-				if w.disk.loads != wantLoads {
-					t.Fatal("read back", w.disk.loads-loads, "times")
+				if w.disk.confirms != confirms+asked {
+					t.Fatal("confirmed", w.disk.confirms-confirms, "times")
 				}
 				if w.lease.holding() {
 					t.Fatal("the lease stayed held")
@@ -224,5 +224,35 @@ func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
 	result, err := w.s.Admit(ctx, AdmitCommand{Origin: FromOwner})
 	if err != nil || result.Revision != 1 {
 		t.Fatal(result, err)
+	}
+}
+
+// The new state can be read and its directory never syncs: nothing is published
+// and nothing starts, in this run or in the one that opens what it left.
+func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
+	w := opened(t)
+	w.thread("t")
+	before := w.read()
+	w.disk.unsynced = true
+	_, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	refused(t, err, ErrUnconfirmed)
+	if after := w.read(); after.Revision != before.Revision || len(after.Tasks) != 1 || len(w.disk.held().Tasks) != 2 {
+		t.Fatalf("%+v %+v", after, w.disk.held())
+	}
+	_, err = w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1})
+	refused(t, err, ErrUnavailable)
+	_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
+	refused(t, err, ErrUnavailable)
+	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+
+	// The next run reads the visible state and may not take it either: it has to
+	// save its reconciliation, or confirm what it read.
+	next := New(w.parts())
+	_, err = next.Open(background, OpenCommand{})
+	refused(t, err, ErrUnconfirmed)
+	_, err = next.Read(background, ReadQuery{})
+	refused(t, err, ErrUnavailable)
+	if w.disk.owned {
+		t.Fatal("a refused open kept the ownership")
 	}
 }

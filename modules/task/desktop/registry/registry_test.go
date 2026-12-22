@@ -36,7 +36,16 @@ func (silent) Println(...any) {}
 // lease of a temporary state directory.
 type host struct {
 	t       *testing.T
+	service *owner.Service
 	methods map[string]desktop.Method
+}
+
+// stop ends the service, as the end of the run does.
+func (h host) stop() {
+	h.t.Helper()
+	if _, err := h.service.Close(context.Background(), owner.CloseCommand{}); err != nil {
+		h.t.Fatal(err)
+	}
 }
 
 func serve(t *testing.T, directory string) host {
@@ -49,10 +58,13 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, Methods(owner.New(owner.Dependencies{
+	service := owner.New(owner.Dependencies{
 		Repository: repository, Lease: held, Clock: clock.System{}, IDs: id.Random{}, Log: silent{},
 		Gate: &sync.Mutex{},
-	}))}
+	})
+	h := host{t, service, Methods(service)}
+	t.Cleanup(h.stop)
+	return h
 }
 
 func private(t *testing.T) string {

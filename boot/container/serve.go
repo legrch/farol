@@ -289,6 +289,13 @@ func (r *nativeRuntime) release() error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),
+		// The live tasks are given up once everything that works in this run is
+		// joined, and before the claim and the profile, which a successor takes
+		// first: it then finds them free.
+		desktop.Owned(r.liveTasks, func(s *registry.Service) error {
+			_, err := s.Close(context.Background(), registry.CloseCommand{})
+			return err
+		}),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
 		desktop.Owned(r.store, (*accessrepo.Store).Close),

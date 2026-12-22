@@ -16,39 +16,83 @@ import (
 
 var background = context.Background()
 
-// disk stands for the repository. It keeps the last state a save really wrote.
+// disk stands for the repository. It keeps the state that can be read, which is
+// durable only once it was saved or confirmed without fault.
 type disk struct {
 	mu    sync.Mutex
 	state registry.Stored
 	found bool
-	// saves and loads count the calls; nothing else may touch the disk.
-	saves, loads int
+	// owned is set while an owner holds it; owning answers an Own before that.
+	owned  bool
+	owning func() (bool, error)
+	// saves, loads, confirms and closes count the calls; nothing else may touch
+	// the disk.
+	saves, loads, confirms, closes int
 	// next, if set, answers the next save instead of writing.
 	next func(registry.Stored) error
-	// after, if set, is what every later load answers.
+	// after, if set, is what every later read sees.
 	after func() (registry.Stored, bool, error)
+	// unsynced is a directory whose sync keeps failing.
+	unsynced bool
 	// during runs inside every save, before it writes.
 	during func()
+	// released answers a Close.
+	released error
 }
 
-var _ repo.Registry = (*disk)(nil)
+var (
+	_ repo.Registry = (*disk)(nil)
+	_ repo.Owned    = (*ownership)(nil)
+)
 
-func (d *disk) Load(context.Context) (registry.Stored, bool, error) {
+func (d *disk) Own(context.Context) (repo.Owned, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.loads++
-	if d.after != nil {
-		return d.after()
+	if d.owning != nil {
+		if busy, err := d.owning(); busy || err != nil {
+			return nil, busy, err
+		}
 	}
-	return clone(d.state), d.found, nil
+	if d.owned {
+		return nil, true, nil
+	}
+	d.owned = true
+	return &ownership{d: d}, false, nil
 }
 
-func (d *disk) Save(ctx context.Context, state registry.Stored, _ time.Time, hold repo.Hold) error {
+type ownership struct {
+	d      *disk
+	closed bool
+}
+
+// read is what can be read; the disk's lock is held.
+func (o *ownership) read() (registry.Stored, bool, error) {
+	if o.closed {
+		return registry.Stored{}, false, repo.ErrRegistryUnreadable
+	}
+	if o.d.after != nil {
+		return o.d.after()
+	}
+	return clone(o.d.state), o.d.found, nil
+}
+
+func (o *ownership) Load(context.Context) (registry.Stored, bool, error) {
+	o.d.mu.Lock()
+	defer o.d.mu.Unlock()
+	o.d.loads++
+	return o.read()
+}
+
+func (o *ownership) Save(_ context.Context, state registry.Stored, _ time.Time, hold repo.Hold) error {
+	d := o.d
 	d.mu.Lock()
 	d.saves++
-	during, next := d.during, d.next
+	during, next, closed, unsynced := d.during, d.next, o.closed, d.unsynced
 	d.next = nil
 	d.mu.Unlock()
+	if closed {
+		return repo.ErrRegistryUnsaved
+	}
 	if during != nil {
 		during()
 	}
@@ -61,7 +105,43 @@ func (d *disk) Save(ctx context.Context, state registry.Stored, _ time.Time, hol
 		return next(clone(state))
 	}
 	d.put(state)
+	if unsynced {
+		return repo.ErrRegistryUnknown
+	}
 	return nil
+}
+
+func (o *ownership) Confirm(ctx context.Context, next registry.Stored, previous *registry.Stored) error {
+	o.d.mu.Lock()
+	defer o.d.mu.Unlock()
+	o.d.confirms++
+	if ctx.Err() != nil {
+		return repo.ErrRegistryUnknown
+	}
+	got, found, err := o.read()
+	switch {
+	case err != nil:
+		return errors.Join(repo.ErrRegistryUnknown, err)
+	case found && same(got, next):
+		if o.d.unsynced {
+			return repo.ErrRegistryUnknown
+		}
+		return nil
+	case !found && previous == nil, found && previous != nil && same(got, *previous):
+		return repo.ErrRegistryUnsaved
+	}
+	return repo.ErrRegistryUnknown
+}
+
+func (o *ownership) Close() error {
+	o.d.mu.Lock()
+	defer o.d.mu.Unlock()
+	if o.closed {
+		return nil
+	}
+	o.closed, o.d.owned = true, false
+	o.d.closes++
+	return o.d.released
 }
 
 func (d *disk) put(state registry.Stored) {
@@ -292,7 +372,7 @@ func TestNothingIsTouchedOrAnsweredBeforeOpen(t *testing.T) {
 			return err
 		},
 		"edit":  func() error { _, err := w.s.Edit(background, EditCommand{ID: "t", Label: &label}); return err },
-		"close": func() error { _, err := w.s.Close(background, CloseCommand{ID: "t"}); return err },
+		"close": func() error { _, err := w.s.Remove(background, RemoveCommand{ID: "t"}); return err },
 		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
 	}
 	for name, call := range calls {
@@ -300,7 +380,7 @@ func TestNothingIsTouchedOrAnsweredBeforeOpen(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if w.disk.saves != 0 || w.disk.loads != 0 || w.lease.count != 0 || w.ids.made != 0 {
+	if w.disk.owned || w.disk.saves != 0 || w.disk.loads != 0 || w.disk.confirms != 0 || w.lease.count != 0 || w.ids.made != 0 {
 		t.Fatal(w.disk.saves, w.disk.loads, w.lease.count, w.ids.made)
 	}
 }

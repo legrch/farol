@@ -1,7 +1,8 @@
 // Package registry is the one owner of the live tasks, the ChatGPT tabs. It
 // holds the committed state in memory and applies one change at a time: the
 // domain gives the next state, the repository stores it, and only then is it
-// the state the service answers with. Nothing touches the disk before Open.
+// the state the service answers with. Nothing touches the disk before Open, and
+// from Open to Close the service is the one owner of the stored tasks.
 package registry
 
 import (
@@ -33,10 +34,12 @@ type Dependencies struct {
 // Service owns the live tasks of one run. Its gate guards all of its fields.
 type Service struct {
 	parts Dependencies
+	// held is the ownership of the stored tasks, from Open to Close.
+	held  repo.Owned
 	state registry.Registry
 	// stored is what the file holds, nil while there is none.
-	stored                   *registry.Stored
-	opened, fenced, draining bool
+	stored                           *registry.Stored
+	opened, fenced, draining, closed bool
 	// tickets has the latest Cancel of each task. They are never stored.
 	tickets map[string]issued
 }

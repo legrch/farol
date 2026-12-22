@@ -84,7 +84,7 @@ func (s *Service) release(hold client.Hold) {
 // ErrUnconfirmed only after fencing the service. The gate is held, and hold is
 // nil for a change that takes no lease.
 func (s *Service) write(ctx context.Context, next registry.Stored, hold client.Hold) error {
-	err := s.parts.Repository.Save(ctx, next, s.parts.Clock.Now(), hold)
+	err := s.held.Save(ctx, next, s.parts.Clock.Now(), hold)
 	switch {
 	case err == nil:
 	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
@@ -102,17 +102,16 @@ func (s *Service) write(ctx context.Context, next registry.Stored, hold client.H
 	return nil
 }
 
-// confirm reads the file once after a save of unknown outcome. Only the new or
-// the old state settles it: anything else fences the service.
+// confirm asks the repository once what a save of unknown outcome left. Only a
+// durable new state or the old one settles it: anything else, a new state that
+// is visible and not durable among it, fences the service.
 func (s *Service) confirm(ctx context.Context, next registry.Stored) error {
-	got, found, err := s.parts.Repository.Load(ctx)
-	if err == nil {
-		switch {
-		case found && same(got, next):
-			return nil
-		case !found && s.stored == nil, found && s.stored != nil && same(got, *s.stored):
-			return ErrUnavailable
-		}
+	err := s.held.Confirm(ctx, next, s.stored)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
+		return ErrUnavailable
 	}
 	s.fenced = true
 	return ErrUnconfirmed
