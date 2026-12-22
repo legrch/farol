@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { startMenuBar, type MenuBarPorts } from "./menubar";
+import { attachMenuBar, startMenuBar, type MenuBarPorts } from "./menubar";
 
 function setup(over: Partial<MenuBarPorts> = {}) {
   const calls: string[] = [];
@@ -83,5 +83,23 @@ describe("startup menu bar", () => {
     });
     state = "checking";
     expect(h.status().icon).toBe("hollow");
+  });
+});
+
+describe("attachMenuBar", () => {
+  it("registers the disposer only when an item was created", async () => {
+    const once = vi.fn();
+    const dispose = () => {};
+    expect(
+      await attachMenuBar({ enabled: false } as never, { once }),
+    ).toBeNull();
+    expect(once).not.toHaveBeenCalled();
+    expect(
+      await attachMenuBar(
+        { enabled: true, boundary: async () => dispose } as never,
+        { once },
+      ),
+    ).toBe(dispose);
+    expect(once).toHaveBeenCalledWith("will-quit", dispose);
   });
 });

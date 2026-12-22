@@ -20,10 +20,43 @@ import type {
 import type { ActiveCodexAgentCheck } from "../configuration/host";
 import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
+import type { BrowserWindow, WebContentsView } from "electron";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
+import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
+import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
+import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
+import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
+import type { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
+import type { ClientEventSchema } from "../../../src/modules/chat/contract/client-event";
+import {
+  defaultNavigationShortcuts,
+  type NavigationShortcuts,
+} from "../../../src/pkg/ipc/navigation-shortcuts";
+import type {
+  ShellOverlay,
+  SidebarMode,
+  SurfaceSection,
+} from "../../../src/pkg/ipc/shell-state";
+import type { z } from "zod";
+import { NativeViewVisibility } from "../bridge/native-view-visibility";
+import type {
+  DirectChatStart,
+  GoReadonlyConversation,
+} from "../configuration/chatgpt";
+import type { PendingWorkspacePickValue } from "../configuration/computer";
+import type { DesktopGoCore } from "../go-core-host";
+import type { captureChatStartupProfile } from "../go-chat-startup-profile";
+import type {
+  ProcessAuditCollector,
+  ProcessAuditObserver,
+} from "../operations/process-audit-collector";
+import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
 
 // Mutable host state, one factory per group of values that change together,
-// never one bag for all of them. Main creates a group, hands `set` only to the
+// never one bag for all of them. The composition creates a group, hands `set` only to the
 // group's writers and lends every reader a getter, so a later write is seen at
 // the moment of the read. Nothing here observes, validates or copies a value.
 
@@ -178,5 +211,121 @@ export function authorityCells() {
      */
     transitions: new AuthorityTransitionReservation(),
     activeKind: createCell<ProductConfigurationCommand["kind"] | null>(null),
+  };
+}
+
+/** The one main window and whether its first presentation settled. */
+export function windowCells() {
+  return {
+    window: createCell<BrowserWindow | null>(null),
+    presentationReady: createCell(false),
+  };
+}
+
+/** The preview runtime child as the shell reports it. */
+export function runtimeCells() {
+  return {
+    ready: createCell<RuntimeReady | null>(null),
+    state: createCell<"starting" | "ready" | "offline" | "failed">("starting"),
+    error: createCell<string | null>(null),
+    stopping: createCell(false),
+    /** Runtime children this process owns, each with its owner label. */
+    owned: new Map<LocalRuntimeLifetime, string>(),
+  };
+}
+
+/** What the shell shows: section, selection, sidebar and overlay. */
+export function surfaceCells(selectedTaskId: string) {
+  return {
+    section: createCell<SurfaceSection>("browser"),
+    selectedTaskId: createCell<string>(selectedTaskId),
+    setupOpen: createCell(true),
+    checkFeedbackVisible: createCell(false),
+    sidebarMode: createCell<SidebarMode>("full"),
+    sidebarWidth: createCell<number>(shellGeometry.pageListDefault),
+    overlay: createCell<ShellOverlay>("none"),
+    browserHomeOpen: createCell(false),
+    navigationShortcuts: createCell<NavigationShortcuts>({
+      ...defaultNavigationShortcuts,
+    }),
+  };
+}
+
+/** The task page views and what the window's surfaces still wait for. */
+export function viewCollections() {
+  return {
+    taskViews: new Map<string, WebContentsView>(),
+    taskViewKinds: new Map<string, "runtime" | "chatgpt">(),
+    nativeViewVisibility: new NativeViewVisibility<WebContentsView>(),
+    streamControllers: new Map<string, AbortController>(),
+    taskSurfaceFailures: new Map<string, string>(),
+    pendingComputer: new Map<
+      string,
+      Extract<z.infer<typeof ClientEventSchema>, { kind: "computer.requested" }>
+    >(),
+  };
+}
+
+/** The ChatGPT browser host: its retained route and what a start resolved. */
+export function chatHostCells() {
+  return {
+    route: createCell<ChatGptRoute | null>(null),
+    homeUrl: createCell<string>(CHATGPT_HOME),
+    e2eOrigin: createCell<string | null>(null),
+    startupProfile:
+      createCell<ReturnType<typeof captureChatStartupProfile>>(null),
+    readonlyConversation: createCell<GoReadonlyConversation | null>(null),
+    directStart: createCell<DirectChatStart | null>(null),
+  };
+}
+
+/** The owners startup builds once and Quit or a command reads later. */
+export function desktopCells() {
+  return {
+    goCore: createCell<DesktopGoCore | null>(null),
+    configuration: createCell<ProductConfigurationService | null>(null),
+    modelLifecycle: createSlot<FarolModelLifecycle>(),
+    processAuditCollector: createCell<ProcessAuditCollector | undefined>(
+      undefined,
+    ),
+    processAuditObserver: createCell<ProcessAuditObserver | undefined>(
+      undefined,
+    ),
+  };
+}
+
+/**
+ * The owner's pending workspace choice and edit, and the App Servers a one-off
+ * host check started: the check keeps its client in a local variable, so Quit
+ * can wait for it only through this set.
+ */
+export function workspaceCells() {
+  return {
+    pick: createCell<PendingWorkspacePickValue | null>(null),
+    edit: createCell<PendingWorkspaceEdit | null>(null),
+    hostCheckClients: new Set<
+      Awaited<ReturnType<typeof launchCodexAppServer>>
+    >(),
+  };
+}
+
+/** Every group, built once by the host composition. */
+export function hostCells(selectedTaskId: string) {
+  return {
+    view: windowCells(),
+    run: runtimeCells(),
+    surface: surfaceCells(selectedTaskId),
+    views: viewCollections(),
+    chat: chatHostCells(),
+    desk: desktopCells(),
+    work: workspaceCells(),
+    taskState: taskCells(),
+    agent: agentCells(),
+    chatTask: chatTaskCells(),
+    connector: connectorCells(),
+    authority: authorityCells(),
+    recovery: recoveryCells(),
+    signIn: signInCells(),
+    quit: quitCells(),
   };
 }

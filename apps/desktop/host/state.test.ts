@@ -5,11 +5,15 @@ import {
   authorityCells,
   connectorCells,
   createSlot,
+  hostCells,
   quitCells,
   recoveryCells,
   signInCells,
   taskCells,
 } from "./state";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
+import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/navigation-shortcuts";
 
 describe("quit cells", () => {
   it("starts untraced, in startup and not drained", () => {
@@ -149,5 +153,42 @@ describe("authority cells", () => {
     expect(authority.transitions.tryReserve("connector-start")).toBeTruthy();
     expect(authority.transitions.tryReserve("connector-start")).toBeFalsy();
     expect(authorityCells().transitions.current()).toBeNull();
+  });
+});
+
+describe("host cells", () => {
+  it("starts the shell where a launch starts it", () => {
+    const cells = hostCells("task-1");
+    expect(cells.view.window.get()).toBeNull();
+    expect(cells.view.presentationReady.get()).toBe(false);
+    expect(cells.run.state.get()).toBe("starting");
+    expect(cells.run.stopping.get()).toBe(false);
+    expect(cells.surface.section.get()).toBe("browser");
+    expect(cells.surface.selectedTaskId.get()).toBe("task-1");
+    expect(cells.surface.setupOpen.get()).toBe(true);
+    expect(cells.surface.sidebarMode.get()).toBe("full");
+    expect(cells.surface.sidebarWidth.get()).toBe(
+      shellGeometry.pageListDefault,
+    );
+    expect(cells.surface.overlay.get()).toBe("none");
+    expect(cells.chat.homeUrl.get()).toBe(CHATGPT_HOME);
+    expect(cells.chat.route.get()).toBeNull();
+    expect(cells.desk.configuration.get()).toBeNull();
+    expect(cells.desk.modelLifecycle.take()).toBeNull();
+    expect(cells.work.edit.get()).toBeNull();
+    expect(cells.views.taskViews.size).toBe(0);
+  });
+
+  it("never shares a group or a collection between two hosts", () => {
+    const first = hostCells("a");
+    const second = hostCells("b");
+    first.run.stopping.set(true);
+    first.views.taskViewKinds.set("a", "chatgpt");
+    first.surface.navigationShortcuts.get().browser = 9 as never;
+    expect(second.run.stopping.get()).toBe(false);
+    expect(second.views.taskViewKinds.size).toBe(0);
+    expect(second.surface.navigationShortcuts.get()).toEqual(
+      defaultNavigationShortcuts,
+    );
   });
 });

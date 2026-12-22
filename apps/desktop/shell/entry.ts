@@ -46,3 +46,19 @@ export function startupEntry(ports: StartupEntryPorts): Readonly<{
     sidebarMode: settings ? settings.general.sidebarDefault : null,
   };
 }
+
+/** Moves the shell to its entry state; a null sidebar keeps the current one. */
+export function applyStartupEntry(
+  surface: Readonly<{
+    section: Readonly<{ set: (value: SurfaceSection) => void }>;
+    setupOpen: Readonly<{ set: (value: boolean) => void }>;
+    sidebarMode: Readonly<{
+      set: (value: ProductGeneralSettings["sidebarDefault"]) => void;
+    }>;
+  }>,
+  entry: ReturnType<typeof startupEntry>,
+): void {
+  surface.section.set(entry.section);
+  surface.setupOpen.set(entry.setupOpen);
+  if (entry.sidebarMode !== null) surface.sidebarMode.set(entry.sidebarMode);
+}

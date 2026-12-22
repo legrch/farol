@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { startupEntry } from "./entry";
+import { applyStartupEntry, startupEntry } from "./entry";
 
 const base = {
   environment: "preview",
@@ -46,5 +46,36 @@ describe("startup entry", () => {
         settings: settings(false, "activity", "rail"),
       }),
     ).toEqual({ section: "activity", setupOpen: true, sidebarMode: "rail" });
+  });
+});
+
+describe("applyStartupEntry", () => {
+  it("leaves the sidebar alone without a saved default", () => {
+    const calls: unknown[] = [];
+    const cell = (name: string) => ({
+      set: (value: unknown) => calls.push([name, value]),
+    });
+    const surface = {
+      section: cell("section"),
+      setupOpen: cell("setupOpen"),
+      sidebarMode: cell("sidebarMode"),
+    };
+    applyStartupEntry(surface, {
+      section: "browser",
+      setupOpen: true,
+      sidebarMode: null,
+    });
+    applyStartupEntry(surface, {
+      section: "settings",
+      setupOpen: false,
+      sidebarMode: "compact" as never,
+    });
+    expect(calls).toEqual([
+      ["section", "browser"],
+      ["setupOpen", true],
+      ["section", "settings"],
+      ["setupOpen", false],
+      ["sidebarMode", "compact"],
+    ]);
   });
 });
