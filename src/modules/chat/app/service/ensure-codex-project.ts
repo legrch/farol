@@ -4,7 +4,7 @@ import type {
   ProjectEnsureRequest,
   ProjectEnsureResult,
 } from "../port/codex-project-ensure";
-import type { HandoffWorkspace } from "./persistent-codex-handoff";
+import type { HandoffWorkspace } from "./codex";
 import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
 
 const uuid =

@@ -1,8 +1,8 @@
-import type { CodexThreadRuntime } from "./codex-thread-runtime";
+import type { CodexThreadRuntime } from "./thread";
 import type {
   LatestProjectPreference,
   ProjectPreferenceRecord,
-} from "./codex-project-preference";
+} from "./preference";
 
 export type HandoffModelBinding = Readonly<{
   selection: Readonly<{

@@ -1,14 +1,11 @@
-import type { ProjectPreferenceRecord } from "../../app/port/codex-project-preference";
+import type { ProjectPreferenceRecord } from "../../app/port/preference";
 import { z } from "zod";
 import { constants, linkSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import type {
-  HandoffJournal,
-  HandoffRecord,
-} from "../../app/service/persistent-codex-handoff";
+import type { HandoffJournal, HandoffRecord } from "../../app/service/codex";
 import {
   continuationBindingMatches,
   continuationBroken,

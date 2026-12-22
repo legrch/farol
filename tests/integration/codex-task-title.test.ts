@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   PersistentCodexHandoff,
   type HandoffWorkspace,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/app/service/codex";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 

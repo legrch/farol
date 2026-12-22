@@ -3,7 +3,7 @@ import type {
   ChildCorrelation,
   SpawnLineage,
 } from "../../domain/assignment";
-import type { DelegatedAgentAuthority } from "./execution-authority";
+import type { DelegatedAgentAuthority } from "./authority";
 
 export type AgentAssignmentIntent =
   | Readonly<{ kind: "compatibility" }>

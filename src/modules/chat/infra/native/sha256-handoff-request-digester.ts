@@ -7,7 +7,7 @@ import type {
   HandoffRequest,
   HandoffRequestDigester,
   HandoffTitleRequest,
-} from "../../app/service/persistent-codex-handoff";
+} from "../../app/service/codex";
 
 export class Sha256HandoffRequestDigester implements HandoffRequestDigester {
   digestTitle(request: HandoffTitleRequest): string {

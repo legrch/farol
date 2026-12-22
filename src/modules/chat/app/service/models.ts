@@ -4,7 +4,7 @@ import type {
   CodexModelCatalogueHost,
   CodexModelCatalogueResult,
   CodexModelCheck,
-} from "../port/codex-model-catalogue";
+} from "../port/models";
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;

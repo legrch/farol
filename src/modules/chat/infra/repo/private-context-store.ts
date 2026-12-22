@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { CheckpointStore } from "../../app/port/checkpoint-store";
+import type { CheckpointStore } from "../../app/port/checkpoints";
 import type {
   ContextAdmission,
   ContextAdmissionLease,
   ContextAdmissionResult,
   ContextRepository,
-} from "../../app/port/context-repository";
+} from "../../app/port/context";
 import {
   validateCheckpointContent,
   validateCheckpointEnvelope,

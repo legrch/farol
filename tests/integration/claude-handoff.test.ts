@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
-import type { HandoffMutationGate } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffMutationGate } from "../../src/modules/chat/app/service/codex";
 import { expect, it } from "vitest";
 import { PersistentClaudeHandoff } from "../../src/modules/chat/app/service/persistent-claude-handoff";
 import type {

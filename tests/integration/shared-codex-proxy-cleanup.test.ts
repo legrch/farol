@@ -6,7 +6,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/shared-codex-proxy-host";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 
 // No native child, signal, socket, daemon or owner state is used by this fixture.
 function fixture(kill: (signal?: NodeJS.Signals | number) => boolean) {

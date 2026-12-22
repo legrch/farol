@@ -1,5 +1,5 @@
 import type { AssignmentIdentity } from "../../domain/assignment";
-import type { DelegatedAgentAuthority } from "./execution-authority";
+import type { DelegatedAgentAuthority } from "./authority";
 
 export type AgentWorkspaceProbeRequest = Readonly<{
   identity: AssignmentIdentity;

@@ -8,7 +8,7 @@ import {
   type ChatGptContextSummaryRoute,
 } from "./summary";
 import type { ChatGptReadonlyTaskResult, ChatGptTaskObserver } from "./route";
-import type { ContextSummaryRequest } from "../../../modules/chat/app/port/context-summarizer";
+import type { ContextSummaryRequest } from "../../../modules/chat/app/port/summarizer";
 import type { CheckpointContent } from "../../../modules/chat/domain/checkpoint";
 import type { ContextBinding } from "../../../modules/chat/domain/context-continuity";
 import {

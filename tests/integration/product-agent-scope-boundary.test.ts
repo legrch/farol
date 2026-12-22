@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import { InMemoryAssignments } from "../../src/modules/agent/infra/repo/in-memory-assignments";
 import {
   runProductAgentAssignment,

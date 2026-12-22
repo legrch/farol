@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import type {
   HandoffAuthority,
   HandoffWorkspace,
-} from "../../app/service/persistent-codex-handoff";
+} from "../../app/service/codex";
 
 const execFileAsync = promisify(execFile);
 const GIT = "/usr/bin/git";

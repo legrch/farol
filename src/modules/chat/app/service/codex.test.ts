@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { catalogueModel } from "../fixtures/codex-model-catalogue";
+import { catalogueModel } from "../../../../../tests/fixtures/codex-model-catalogue";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -17,10 +17,10 @@ import {
   type HandoffRequest,
   type HandoffRequestDigester,
   type HandoffWorkspace,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
-import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
+} from "./codex";
+import { Sha256HandoffRequestDigester } from "../../infra/native/sha256-handoff-request-digester";
+import { PrivateCodexHandoffJournal } from "../../infra/repo/private-codex-handoff-journal";
+import { PrivateExecutionFence } from "../../../computer/infra/mcp/execution-fence";
 
 const key = randomUUID();
 const workspace: HandoffWorkspace = {

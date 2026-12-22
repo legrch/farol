@@ -1,8 +1,5 @@
-import type {
-  CodexModelCatalogue,
-  CodexModelCheck,
-} from "../port/codex-model-catalogue";
-import { ReadCodexModelCatalogue } from "./read-codex-model-catalogue";
+import type { CodexModelCatalogue, CodexModelCheck } from "../port/models";
+import { ReadCodexModelCatalogue } from "./models";
 import { readCodexThreadRuntime } from "./read-codex-thread-runtime";
 import type {
   LatestProjectPreference,
@@ -11,18 +8,15 @@ import type {
   ProjectPreferenceRecord,
   ProjectPreferenceRequest,
   ProjectPreferenceResult,
-} from "../port/codex-project-preference";
-import { readCodexProjectTasks } from "./read-codex-project-tasks";
+} from "../port/preference";
+import { readCodexProjectTasks } from "./tasks";
 import type {
   ProjectTaskDiscoveryRequest,
   ProjectTaskDiscoveryResult,
-} from "../port/codex-project-tasks";
-import type { ProjectResolutionResult } from "../port/codex-project-catalogue";
+} from "../port/tasks";
+import type { ProjectResolutionResult } from "../port/projects";
 import { resolveCodexProjectCatalogue } from "./resolve-codex-project-catalogue";
-import type {
-  TaskHistoryRequest,
-  TaskHistoryResult,
-} from "../port/codex-task-history";
+import type { TaskHistoryRequest, TaskHistoryResult } from "../port/history";
 
 import type {
   HandoffRequest,

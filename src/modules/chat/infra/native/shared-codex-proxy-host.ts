@@ -8,7 +8,7 @@ import { CodexProxyWebSocket } from "./codex-proxy-websocket";
 import {
   HandoffNotSubmittedError,
   type HandoffHost,
-} from "../../app/service/persistent-codex-handoff";
+} from "../../app/service/codex";
 
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 const MAX_PENDING = 8;

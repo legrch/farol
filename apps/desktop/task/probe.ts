@@ -2,7 +2,7 @@ import type {
   AgentWorkspaceProbe,
   AgentWorkspaceProbeReceipt,
   AgentWorkspaceProbeRequest,
-} from "../../../src/modules/agent/app/port/workspace-probe";
+} from "../../../src/modules/agent/app/port/probe";
 import type {
   AgentComputer,
   AgentComputerReceipt,

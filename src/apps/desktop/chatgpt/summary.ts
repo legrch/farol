@@ -1,5 +1,5 @@
-import type { ContextSummaryReceipt } from "../../../modules/chat/app/port/context-summarizer";
-import type { SourceRetirementReceipt } from "../../../modules/chat/app/port/context-source-control";
+import type { ContextSummaryReceipt } from "../../../modules/chat/app/port/summarizer";
+import type { SourceRetirementReceipt } from "../../../modules/chat/app/port/source";
 import {
   reconcileCheckpointContent,
   validateCheckpointContent,

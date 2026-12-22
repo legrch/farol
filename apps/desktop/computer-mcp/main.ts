@@ -42,7 +42,7 @@ import { PrivateDevMcpProofRecorder } from "../../../src/modules/computer/infra/
 import { CodexCallerRelayClient } from "./codex-caller-relay-client";
 import { SavedChatBridgeClient } from "./saved-chat-bridge-client";
 import { SandboxedWorkspaceShell } from "../../../src/modules/computer/infra/native/sandboxed-workspace-shell";
-import { PersistentCodexHandoff } from "../../../src/modules/chat/app/service/persistent-codex-handoff";
+import { PersistentCodexHandoff } from "../../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { PhysicalCodexHandoffAuthority } from "../../../src/modules/chat/infra/native/physical-codex-handoff-authority";
 import { Sha256HandoffRequestDigester } from "../../../src/modules/chat/infra/native/sha256-handoff-request-digester";

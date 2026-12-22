@@ -9,8 +9,8 @@ import { CancelAgentAssignment } from "../../modules/agent/app/service/cancel-ag
 import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { PersistentChatGptHandoff } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
-import { exactProject } from "../../modules/chat/app/service/persistent-codex-handoff";
-import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/read-codex-model-catalogue";
+import { exactProject } from "../../modules/chat/app/service/codex";
+import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
 import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/physical-codex-handoff-authority";
 import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-saved-chat-digester";

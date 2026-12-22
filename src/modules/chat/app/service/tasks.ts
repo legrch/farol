@@ -3,7 +3,7 @@ import type {
   ProjectTaskMetadata,
   ProjectTasksRequest,
   ProjectTasksResult,
-} from "../port/codex-project-tasks";
+} from "../port/tasks";
 
 const object = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" && !Array.isArray(value)

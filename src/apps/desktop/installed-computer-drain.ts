@@ -1,6 +1,6 @@
-import type { HandoffStatusResult } from "../../modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffStatusResult } from "../../modules/chat/app/service/codex";
 import path from "node:path";
-import { PersistentCodexHandoff } from "../../modules/chat/app/service/persistent-codex-handoff";
+import { PersistentCodexHandoff } from "../../modules/chat/app/service/codex";
 import { PrivateCodexHandoffJournal } from "../../modules/chat/infra/repo/private-codex-handoff-journal";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/physical-codex-handoff-authority";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/shared-codex-proxy-host";

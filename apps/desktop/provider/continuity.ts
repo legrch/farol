@@ -9,11 +9,11 @@ import {
 import type {
   ContextSummaryReceipt,
   ContextSummaryRequest,
-} from "../../../src/modules/chat/app/port/context-summarizer";
+} from "../../../src/modules/chat/app/port/summarizer";
 import type {
   SourceRetirementReceipt,
   SourceRetirementRequest,
-} from "../../../src/modules/chat/app/port/context-source-control";
+} from "../../../src/modules/chat/app/port/source";
 import { CompactContext } from "../../../src/modules/chat/app/service/compact-context";
 import type { CheckpointEnvelope } from "../../../src/modules/chat/domain/checkpoint";
 import {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CodexAgentWorkspaceProbe } from "../../apps/desktop/task/probe";
-import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/execution-authority";
+import type { DelegatedAgentAuthority } from "../../src/modules/agent/app/port/authority";
 import { ComputerExecutionAuthorityPeer } from "../../src/modules/agent/infra/peer/computer-execution-authority-peer";
 import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
 import { DelegateExecutionAuthority } from "../../src/modules/computer/app/service/delegate-execution-authority";

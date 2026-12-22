@@ -10,7 +10,7 @@ import {
   type AssignmentAuthority,
   type AssignmentIdentity,
   type ChildCorrelation,
-} from "../../src/modules/agent/domain/assignment";
+} from "./assignment";
 
 const identity: AssignmentIdentity = {
   assignmentId: "assignment-a",

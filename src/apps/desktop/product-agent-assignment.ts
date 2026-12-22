@@ -1,8 +1,8 @@
 import { failure, type Result } from "../../pkg/kernel/domain/result";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
 import type { ProductTask } from "../../modules/chat/contract/product-task";
-import type { AgentHost } from "../../modules/agent/app/port/agent-host";
-import type { AssignmentRepository } from "../../modules/agent/app/port/assignment-repository";
+import type { AgentHost } from "../../modules/agent/app/port/host";
+import type { AssignmentRepository } from "../../modules/agent/app/port/assignments";
 import {
   RunAgentAssignment,
   type AgentRunReceipt,

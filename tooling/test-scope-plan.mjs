@@ -80,6 +80,7 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/quit/store.test.ts",
   "apps/desktop/quit/receipt.test.ts",
   "apps/desktop/recovery/fence.test.ts",
+  "src/modules/chat/app/service/codex.test.ts",
 ]);
 export const propertyUnitFiles = Object.freeze([
   "tests/hunt/model.test.ts",
@@ -106,7 +107,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/ipc-registration-contract.test.ts",
   "tests/integration/resource-manifest.test.mjs",
   "tests/integration/route-b-check-admission-contract.test.mjs",
-  "tests/integration/codex-project-task-discovery.test.ts",
   "tests/integration/claude-task-process-peer.test.ts",
   "tests/integration/codex-host-smoke.test.ts",
   "tests/integration/saved-chat-browser.test.ts",

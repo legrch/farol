@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCodexProjectTasks } from "../../src/modules/chat/app/service/read-codex-project-tasks";
+import { readCodexProjectTasks } from "./tasks";
 const id = "019b0000-0000-4000-8000-000000000001";
 const request = { projectId: "project", writerRoot: "/fixture/writer" };
 const row = {

@@ -14,7 +14,7 @@ import {
   PersistentCodexHandoff,
   type HandoffHost,
   type HandoffWorkspace,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";

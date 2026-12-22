@@ -12,7 +12,7 @@ import {
   CodexContextContinuity,
   type CodexContextSummaryDriver,
 } from "./continuity";
-import type { ContextAdmissionLease } from "../../../src/modules/chat/app/port/context-repository";
+import type { ContextAdmissionLease } from "../../../src/modules/chat/app/port/context";
 import type { CheckpointContent } from "../../../src/modules/chat/domain/checkpoint";
 import type {
   ContextBinding,

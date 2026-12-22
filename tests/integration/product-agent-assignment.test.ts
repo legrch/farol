@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

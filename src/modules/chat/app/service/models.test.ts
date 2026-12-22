@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ReadCodexModelCatalogue } from "../../src/modules/chat/app/service/read-codex-model-catalogue";
+import { ReadCodexModelCatalogue } from "./models";
 
 const model = (patch: Record<string, unknown> = {}) => ({
   id: "picker-entry",

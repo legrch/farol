@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { AgentHost } from "../../modules/agent/app/port/agent-host";
-import type { AssignmentRepository } from "../../modules/agent/app/port/assignment-repository";
+import type { AgentHost } from "../../modules/agent/app/port/host";
+import type { AssignmentRepository } from "../../modules/agent/app/port/assignments";
 import { AcknowledgeAgentResult } from "../../modules/agent/app/service/acknowledge-agent-result";
 import { RunAgentAssignment } from "../../modules/agent/app/service/run-agent-assignment";
 import { Sha256AgentCommandDigester } from "../../modules/agent/infra/native/sha256-agent-command-digester";
