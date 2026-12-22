@@ -18,6 +18,7 @@ import {
   type CoreArtifactDeclaration,
 } from "../bridge/attested.ts";
 import type { BrowserDriver } from "../bridge/browser.ts";
+import { startupArguments } from "../bridge/launch.ts";
 import { BridgeError, type Client } from "../bridge/client.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
 import type {
@@ -653,6 +654,31 @@ describe("normal Go host startup", () => {
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(selection);
     expect(start.mock.calls[0]![1]).not.toHaveProperty("codexRead");
+    await host.close();
+  });
+
+  // The product composes no `liveTasks` (core/start.test pins its selection),
+  // so its core is launched with the arguments it had before the option.
+  it("names no live task directory to the core unless it is composed", async () => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    for (const input of [selection, { ...selection, liveTasks: false }]) {
+      start.mockClear();
+      const host = await startDesktopGoCore(input);
+      const native = start.mock.calls[0]![1]!;
+      expect(native).not.toHaveProperty("stateDirectory");
+      expect(startupArguments(native, native.codexRead)).not.toContain(
+        "--state-directory",
+      );
+      await host.close();
+    }
+    start.mockClear();
+    const host = await startDesktopGoCore({ ...selection, liveTasks: true });
+    const native = start.mock.calls[0]![1]!;
+    expect(native.stateDirectory).toBe(selection.stateRoot);
+    expect(startupArguments(native, native.codexRead).join(" ")).toContain(
+      `--state-directory ${selection.stateRoot}`,
+    );
     await host.close();
   });
 
