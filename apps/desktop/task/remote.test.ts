@@ -174,6 +174,49 @@ describe("order and publication", () => {
   });
 });
 
+// A page reports its address four times a second.
+describe("an address Go already holds", () => {
+  const url = "https://chatgpt.com/c/held";
+  const report = (h: Awaited<ReturnType<typeof build>>) =>
+    h.owner.observe(h.ref, { conversation: url });
+
+  it("is answered in its turn without a request", async () => {
+    const h = await build();
+    const release = h.hold();
+    const answers = [report(h), report(h), report(h)];
+    release();
+    for (const answer of await Promise.all(answers)) {
+      expect(answer).toMatchObject({
+        status: "done",
+        value: { taskId: h.ref.taskId },
+      });
+    }
+    expect(h.go.sent).toEqual(["observe"]);
+    // Another admission of the thread is Go's to refuse.
+    await h.owner.observe(
+      { ...h.ref, turnId: "replaced" },
+      { conversation: url },
+    );
+    expect(h.go.sent).toEqual(["observe", "observe"]);
+  });
+
+  it("is still sent while an address is owed", async () => {
+    const h = await build();
+    value(await report(h));
+    h.state.fail = new Error("DISK");
+    await h.owner.observe(h.ref, {
+      conversation: "https://chatgpt.com/c/other",
+    });
+    // The page went back: what is owed is now the address Go holds.
+    await report(h);
+    h.state.fail = null;
+    h.go.sent.length = 0;
+    await expect(h.owner.saved()).resolves.toBe(true);
+    expect(h.go.sent).toEqual(["observe", "read"]);
+    expect(h.go.conversationUrl(h.ref.taskId)).toBe(url);
+  });
+});
+
 type Built = Awaited<ReturnType<typeof build>>;
 type Command = (h: Built) => Promise<unknown>;
 

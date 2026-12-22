@@ -1,4 +1,7 @@
-import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
+import type {
+  ProductTask,
+  ProductTasksState,
+} from "../../../src/modules/chat/contract/product-task";
 import { withinQuitDeadline } from "../quit/drain";
 import type {
   RegistryAnswer,
@@ -235,6 +238,23 @@ export function createRemoteTaskOwner(
       }),
     );
 
+  // A page reports its address four times a second. One Go already holds, with
+  // none owed, is answered here.
+  function heldAddress(
+    task: TaskRef,
+    fact: TaskFact,
+  ): RegistryAnswer<ProductTask> | null {
+    if (!("conversation" in fact)) return null;
+    const current = held()?.tasks.find(
+      (item) => item.taskId === task.taskId && item.turnId === task.turnId,
+    );
+    return current &&
+      !owed.get(task.taskId)?.some((item) => item.report === "conversation") &&
+      ports.registry()?.conversationUrl(task.taskId) === fact.conversation
+      ? { status: "done", value: current }
+      : null;
+  }
+
   function command<T>(
     send: (go: TaskOwner) => Promise<RegistryAnswer<T>>,
     about: About = {},
@@ -374,7 +394,7 @@ export function createRemoteTaskOwner(
     },
     observe: (task, fact: TaskFact) =>
       command(
-        (go) => go.observe(task, fact),
+        async (go) => heldAddress(task, fact) ?? go.observe(task, fact),
         {
           taskId: task.taskId,
           ...("activity" in fact
