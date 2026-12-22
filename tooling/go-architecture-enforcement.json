@@ -197,10 +197,19 @@
       "computer",
       "gen",
       "pkg",
+      "release",
       "task",
       "transport"
     ],
-    "GO_ERROR_INLINE": ["boot", "cmd", "gen", "pkg", "task", "transport"],
+    "GO_ERROR_INLINE": [
+      "boot",
+      "cmd",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
     "GO_CONTRACT_SERVICE": [
       "boot",
       "chat",
@@ -1759,66 +1768,6 @@
       "code": "GO_ERROR_INLINE",
       "file": "modules/computer/infra/repos/mutation/fresh.go",
       "detail": "errors.New(\"FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_binding_invalid\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_binding_noncanonical\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_binding_repeated\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_helper_changed\") #2"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_helper_changed\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_identity_unknown\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_observation_unavailable\")"
-    },
-    {
-      "code": "GO_ERROR_INLINE",
-      "file": "modules/release/infra/native/desktop/lifetime_darwin.go",
-      "detail": "errors.New(\"desktop_launcher_predecessor_changed\")"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/infra/native/lock/failure.go",
-      "detail": "f.Error() != in Failure.UpdaterRefusal"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/infra/native/route/route.go",
-      "detail": "e.Error() != \"helper routes: \" in Error.UpdaterRefusal"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/infra/native/slot/verify.go",
-      "detail": "e.Error() != in VerificationFailure.UpdaterRefusal"
-    },
-    {
-      "code": "GO_ERROR_TEXT",
-      "file": "modules/release/infra/native/slot/verify.go",
-      "detail": "f.Error() != in verificationJoin"
     },
     {
       "code": "GO_INFRA_SERVICE",
