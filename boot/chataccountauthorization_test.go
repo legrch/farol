@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
+	browserport "github.com/legrch/farol/modules/chat/app/port/browser"
 	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/modules/chat/infra/browser"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 )
 
@@ -272,7 +272,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				verified++
 				switch variant {
 				case "missing-observation":
-					f.physical.account = browser.AccountObservation{}
+					f.physical.account = browserport.AccountObservation{}
 				case "unknown-observation":
 					f.physical.account.State = "unknown"
 				case "changed-principal":

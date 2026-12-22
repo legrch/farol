@@ -1,15 +1,19 @@
 # Browser exchange attachment
 
-Source-only Chat adapter. No Root wire/schema/method name is declared here.
+Source-only Chat adapter. No wire/schema/method name is declared here.
 
-Root imports this package and implements the consumer-owned Exchange interface:
+The protocol values and the consumer-owned Exchange interface live in
+`modules/chat/app/port/browser`:
 
     Exchange(context.Context, browser.Command) (browser.Reply, error)
 
-Command and Reply are sealed interfaces with exactly six value variants. The
-published exchange.go is the complete field contract. Use a type switch and map
-fields explicitly to/from canonical generated DTOs; do not JSON-marshal these
-in-process types into a second protocol. No arbitrary invoke/eval/URL/cookies exist.
+Command and Reply are sealed interfaces with exactly six value variants; that
+package is the complete field contract. The Chat desktop adapter
+`modules/chat/desktop/browser` implements the interface: it maps fields
+explicitly to/from canonical generated DTOs behind a type switch, keeps at most
+eight live one-shot calls and serves `chat.browser.next` and
+`chat.browser.reply`. Do not JSON-marshal these in-process types into a second
+protocol. No arbitrary invoke/eval/URL/cookies exist. Root only constructs both.
 
 Construct with New(lifetimeContext, Scope{ProfileID,BackendGeneration}, exchange,
 clock). The lifetime is the exact existing backend; Clock supplies UTC epoch
