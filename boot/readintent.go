@@ -73,7 +73,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 		return nil, readAccountRefusal("read_intent_withdrawn")
 	}
 	if c.account == nil || c.accountRevoked {
-		return nil, errors.New("read_intent_account_not_approved")
+		return nil, readAccountRefusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {
 		return nil, readAccountRefusal("read_intent_selection_not_owned")
@@ -107,6 +107,14 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 	return &out, nil
 }
 
+// readDisclosureSnapshot requires a present participant and approval.
+func readDisclosureSnapshot(snapshot computerport.AccessSnapshot) error {
+	if snapshot.Participant == nil || snapshot.Approval == nil {
+		return errors.New("read_intent_authority_unavailable")
+	}
+	return nil
+}
+
 // Early refusal avoids dispatch IO when the captured route is already revoked.
 // Authorize below independently checks the final physical disclosure boundary.
 func (c *capturedReadIntent) checkDisclosure(ctx context.Context) error {
@@ -122,12 +130,7 @@ func (c *capturedReadIntent) checkDisclosure(ctx context.Context) error {
 	if lease.Binding() != expected {
 		return errors.New("read_intent_authority_crossed")
 	}
-	return lease.WithSnapshot(ctx, b.ParticipantID, func(snapshot computerport.AccessSnapshot) error {
-		if snapshot.Participant == nil || snapshot.Approval == nil {
-			return errors.New("read_intent_authority_unavailable")
-		}
-		return nil
-	})
+	return lease.WithSnapshot(ctx, b.ParticipantID, readDisclosureSnapshot)
 }
 
 // Authorize is required by the actual promoted Chat handle, including callers
@@ -164,12 +167,7 @@ func (c *capturedReadIntent) Authorize(ctx context.Context, current *conversatio
 	if live.TurnID == "" || live != operationBinding(b.OwnerID, b.SessionID, b.TaskID, b.TaskEpoch, b.ParticipantID, live.TurnID) {
 		return errors.New("read_intent_authority_crossed")
 	}
-	return lease.WithSnapshot(ctx, b.ParticipantID, func(snapshot computerport.AccessSnapshot) error {
-		if snapshot.Participant == nil || snapshot.Approval == nil {
-			return errors.New("read_intent_authority_unavailable")
-		}
-		return nil
-	})
+	return lease.WithSnapshot(ctx, b.ParticipantID, readDisclosureSnapshot)
 }
 
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in wire.ChatReadIntentWithdraw) (*wire.ChatReadIntentWithdrawn, error) {

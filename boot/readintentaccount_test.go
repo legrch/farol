@@ -30,6 +30,8 @@ func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	before, claims := len(f.journal.entries), computer.claims().Len()
 	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || computer.claims().Len() != claims {
 		t.Fatal("observation-free intent promoted without approval", h, err)
+	} else if out, mapped := readAccountOutcome("ChatHandle", h, err); mapped != nil || out.Status != "refused" || out.Code != "read_intent_account_not_approved" {
+		t.Fatal("missing approval is not a known refusal", out, mapped)
 	}
 	r := approveReadAccountFixture(t, computer, a)
 	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {

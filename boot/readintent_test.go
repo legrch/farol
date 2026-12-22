@@ -307,8 +307,17 @@ func TestReadIntentCrossedReceiptCannotSelectActualOwner(t *testing.T) {
 func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 	f, computer, a := readIntentFixture(t)
 	f.journal.fail = "promote-conversation"
-	if h, err := computer.promoteRead(context.Background(), "lost-reply", readIntentPromotion(a)); err == nil || h != nil {
+	h, err := computer.promoteRead(context.Background(), "lost-reply", readIntentPromotion(a))
+	if err == nil || h != nil {
 		t.Fatal("uncertain promotion accepted", h, err)
+	}
+	if out, mapped := readAccountOutcome("ChatHandle", h, err); mapped == nil {
+		t.Fatal("uncertain promotion became known", out)
+	}
+	// The Computer root itself is fenced, not only the Chat owner.
+	claims := computer.claims().Len()
+	if computer.claim("unrelated-operation") == nil || computer.claims().Len() != claims {
+		t.Fatal("uncertain promotion left the root open")
 	}
 	before := len(f.journal.entries)
 	f.journal.fail = ""
@@ -367,6 +376,14 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 				out := taskWireTestData[wire.ChatReadIntentWithdrawn](t, peer.call("chat.readintent.withdraw", "wire-discard", chatComputerWireJSON(t, wire.ChatReadIntentWithdraw{Admission: a})), "ChatReadIntentWithdrawn")
 				if out.Admission != a || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 					t.Fatal("withdrawal mapping", out)
+				}
+				claims := computer.claims().Len()
+				late := peer.call("chat.readintent.promote", "wire-late-send", chatComputerWireJSON(t, readIntentPromotion(a)))
+				if late.Result == nil || late.Result.Status != "refused" || late.Result.Code == nil || *late.Result.Code != "read_intent_withdrawn" || computer.claims().Len() != claims {
+					t.Fatal("late framed promotion", late)
+				}
+				if err := computer.claim("unrelated-operation"); err != nil {
+					t.Fatal("late framed promotion closed the root", err)
 				}
 			}
 			if f.physical.sends != 0 {
