@@ -9,8 +9,8 @@ type UpdateClock interface {
 }
 
 // UpdateTimers bounds one effect. The channel fires once after the duration;
-// stop releases a timer that is no longer wanted. No goroutine of the
-// implementation may outlive stop.
+// stop releases a timer that is no longer wanted and returns at once, as
+// stopping a Go timer does. No goroutine of the implementation may outlive stop.
 type UpdateTimers interface {
 	Timer(time.Duration) (<-chan time.Time, func() bool)
 }

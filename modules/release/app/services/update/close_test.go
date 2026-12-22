@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,16 +92,28 @@ func TestACloserThatGaveUpStillCloses(t *testing.T) {
 	f.take(rules.CancelPending)
 }
 
+// The owner is held where it reads the clock to expire an effect that the
+// desktop answers meanwhile, so the updater drains while the owner still runs.
 func TestCloseReturnsOnlyAfterTheTimerOwner(t *testing.T) {
 	f := setup(t, rules.Ports{Notice: true})
 	f.started(rules.Restored{})
-	release := make(chan struct{})
-	f.timers.held = release
-	f.described()
-	f.reply(rules.DescribeNotice, rules.Notice{Key: "noticed"})
+	described := f.described()
+	effect := f.take(rules.DescribeNotice)
+	expiring, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	f.clock.called = func() {
+		if held.CompareAndSwap(false, true) {
+			close(expiring)
+			<-release
+		}
+	}
+	f.timers.all()[0].fired <- time.Time{}
+	<-expiring
+	f.answer(effect.ID, rules.Notice{Key: "noticed"})
 	f.reply(rules.Publish, rules.Done{})
+	described.succeeds()
 
-	// A caller may still give up while the owner stops its timer.
+	// A caller may still give up while the owner has not returned.
 	bounded, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer stop()
 	if err := f.close(bounded); !errors.Is(err, context.DeadlineExceeded) {

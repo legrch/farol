@@ -74,9 +74,8 @@ type timer struct {
 type timers struct {
 	mu   sync.Mutex
 	made []*timer
-	// created runs inside Timer, held is what stop waits for.
+	// created runs inside Timer.
 	created func()
-	held    chan struct{}
 }
 
 func (s *timers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
@@ -87,11 +86,7 @@ func (s *timers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	defer s.mu.Unlock()
 	made := &timer{after: after, fired: make(chan time.Time, 1), stopped: make(chan struct{})}
 	s.made = append(s.made, made)
-	held := s.held
 	return made.fired, func() bool {
-		if held != nil {
-			<-held
-		}
 		close(made.stopped)
 		return true
 	}
