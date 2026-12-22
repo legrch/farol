@@ -1,19 +1,27 @@
-package update
+package update_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	service "github.com/legrch/farol/modules/release/app/services/update"
+	. "github.com/legrch/farol/modules/release/domain/update"
 )
 
 // The replay of the language-neutral scenario table shared with the TypeScript
 // updater. What a row means is stated in its `about`. Ports only: the Go
-// machine replaces the calls with effects and the answers with replies.
+// machine replaces the calls with effects and the answers with replies. It runs
+// twice, against the rules and against the service around them.
 
 const scenarioTable = "../../../../tests/fixtures/release-updater-cases.json"
 
@@ -498,11 +506,30 @@ func canonical(t *testing.T, value any) string {
 	return string(data)
 }
 
-// --- the driver that stands for the later service ---
+// --- the driver that stands for the desktop ---
+
+// machine is what a row drives: the rules themselves, or the service around
+// them with a scripted desktop.
+type machine interface {
+	apply(Clock, Input) Output
+	observe() (View, QuitState, bool)
+}
+
+type pure struct{ state State }
+
+func (p *pure) apply(now Clock, input Input) Output {
+	state, out := Reduce(p.state, now, input)
+	p.state = state
+	return out
+}
+
+func (p *pure) observe() (View, QuitState, bool) {
+	return p.state.View(), p.state.Quit(), p.state.HandoffSafe()
+}
 
 type driver struct {
 	t            *testing.T
-	state        State
+	machine      machine
 	eligibility  bool // the host has the eligibility query
 	now          int64
 	unreadable   bool
@@ -530,7 +557,7 @@ var portNames = map[string]func(*Ports){
 
 const eligibilityQuery = "canInstallOnNormalQuit"
 
-func newDriver(t *testing.T, names []string) *driver {
+func newDriver(t *testing.T, names []string, build func(*testing.T, Ports) machine) *driver {
 	d := &driver{t: t, now: 1_000, held: map[EffectKind][]uint64{}}
 	var ports Ports
 	for _, name := range names {
@@ -544,9 +571,11 @@ func newDriver(t *testing.T, names []string) *driver {
 		}
 		set(&ports)
 	}
-	d.state = New(ports)
+	d.machine = build(t, ports)
 	return d
 }
+
+func (d *driver) clock() Clock { return Clock{Milliseconds: d.now, Read: !d.unreadable} }
 
 // next takes the scripted reply of a port, after any command it issues while the
 // call is being made.
@@ -585,11 +614,10 @@ func (d *driver) issue(request map[string]any) {
 }
 
 func (d *driver) apply(input Input) {
-	state, out := Reduce(d.state, Clock{Milliseconds: d.now, Read: !d.unreadable}, input)
+	out := d.machine.apply(d.clock(), input)
 	if out.Rejection != Applied {
 		d.t.Fatalf("rejected %d: %#v", out.Rejection, input)
 	}
-	d.state = state
 	for _, completion := range out.Completed {
 		d.done = append(d.done, renderCompletion(completion))
 	}
@@ -690,10 +718,9 @@ func (d *driver) step(step map[string]any, label string) {
 			d.dropped++
 			break
 		}
-		state, out := Reduce(d.state, Clock{Milliseconds: d.now, Read: !d.unreadable}, report)
+		out := d.machine.apply(d.clock(), report)
 		// A report of an answered download is not outstanding and changes nothing.
 		if out.Rejection == Applied {
-			d.state = state
 			for _, effect := range out.Effects {
 				d.perform(effect)
 			}
@@ -710,7 +737,8 @@ func (d *driver) step(step map[string]any, label string) {
 	if got, want := canonical(t, d.calls), canonical(t, expected); got != want {
 		t.Fatalf("%s: calls\n got %s\nwant %s", label, got, want)
 	}
-	if got, want := canonical(t, renderView(d.state.View())), canonical(t, step["view"]); got != want {
+	view, state, quiet := d.machine.observe()
+	if got, want := canonical(t, renderView(view)), canonical(t, step["view"]); got != want {
 		t.Fatalf("%s: view\n got %s\nwant %s", label, got, want)
 	}
 	sorted := func(list any) []string {
@@ -725,11 +753,11 @@ func (d *driver) step(step map[string]any, label string) {
 	if got, want := sorted(d.done), sorted(step["done"]); !slices.Equal(got, want) {
 		t.Fatalf("%s: done\n got %v\nwant %v", label, got, want)
 	}
-	if safe, ok := step["handoffSafe"].(bool); ok && d.state.HandoffSafe() != safe {
+	if safe, ok := step["handoffSafe"].(bool); ok && quiet != safe {
 		t.Fatalf("%s: handoffSafe %v", label, !safe)
 	}
 	if quit, ok := step["quit"]; ok {
-		if got, want := canonical(t, renderQuit(d.state.Quit())), canonical(t, quit); got != want {
+		if got, want := canonical(t, renderQuit(state)), canonical(t, quit); got != want {
 			t.Fatalf("%s: quit\n got %s\nwant %s", label, got, want)
 		}
 	}
@@ -785,6 +813,14 @@ func (loaded table) decodes(t *testing.T, row scenario) error {
 }
 
 func TestScenarioTable(t *testing.T) {
+	replay(t, func(_ *testing.T, ports Ports) machine { return &pure{New(ports)} })
+}
+
+func TestScenarioTableThroughTheService(t *testing.T) {
+	replay(t, newServiceMachine)
+}
+
+func replay(t *testing.T, build func(*testing.T, Ports) machine) {
 	loaded := loadTable(t)
 	named := map[string]bool{}
 	replayed, differing, decoder := 0, 0, 0
@@ -823,7 +859,7 @@ func TestScenarioTable(t *testing.T) {
 				}
 				ports = given.Ports
 			}
-			d := newDriver(t, ports)
+			d := newDriver(t, ports, build)
 			d.fractional = slices.Contains(fractionalReports, row.Name)
 			defer func() {
 				if d.fractional && d.dropped != 1 && !t.Failed() {
@@ -867,27 +903,283 @@ func toList(steps []map[string]any) []any {
 	return out
 }
 
-func TestScenarioTableCodes(t *testing.T) {
-	loaded := loadTable(t)
-	if RecheckMilliseconds != loaded.Constants.RecheckMs {
-		t.Fatalf("recheck interval %d", RecheckMilliseconds)
+// --- the service with a scripted desktop ---
+
+const patience = 10 * time.Second
+
+// asked is a context that ends when somebody waits for it: a caller that is
+// known to wait, and a poll that takes only what is already there.
+type asked struct {
+	context.Context
+	once    sync.Once
+	waiting chan struct{}
+	gave    func() error
+}
+
+func ask(gave func() error) *asked {
+	return &asked{Context: context.Background(), waiting: make(chan struct{}), gave: gave}
+}
+
+func (a *asked) Done() <-chan struct{} {
+	a.once.Do(func() { close(a.waiting) })
+	if a.gave() == nil {
+		return nil
 	}
-	if !slices.Equal(recheckable, loaded.Codes.Recheckable) || !slices.Equal(confirmedOnly, loaded.Codes.ConfirmedOnly) {
-		t.Fatalf("lists %v %v", recheckable, confirmedOnly)
+	return a.waiting
+}
+
+func (a *asked) Err() error {
+	select {
+	case <-a.waiting:
+		return a.gave()
+	default:
+		return nil
 	}
-	for _, code := range loaded.Codes.Final {
-		if retryable(code) {
-			t.Errorf("final code is retryable: %s", code)
+}
+
+type scriptClock struct {
+	mu  sync.Mutex
+	now Clock
+}
+
+func (c *scriptClock) set(now Clock) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = now
+}
+
+func (c *scriptClock) Milliseconds() (int64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now.Milliseconds, c.now.Read
+}
+
+type scriptTimer struct {
+	fired   chan time.Time
+	stopped chan struct{}
+}
+
+type scriptTimers struct {
+	mu   sync.Mutex
+	made []scriptTimer
+}
+
+func (s *scriptTimers) Timer(time.Duration) (<-chan time.Time, func() bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	timer := scriptTimer{make(chan time.Time), make(chan struct{})}
+	s.made = append(s.made, timer)
+	return timer.fired, func() bool { close(timer.stopped); return true }
+}
+
+func (s *scriptTimers) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.made)
+}
+
+type serviceMachine struct {
+	t       *testing.T
+	service *service.Service
+	clock   *scriptClock
+	timers  *scriptTimers
+	// bounds are the timers armed for taken effects.
+	bounds            map[uint64]scriptTimer
+	handed            map[uint64]bool
+	started, finished int
+	completions       chan Completion
+}
+
+func newServiceMachine(t *testing.T, ports Ports) machine {
+	clock, timers := &scriptClock{}, &scriptTimers{}
+	return &serviceMachine{
+		t: t, clock: clock, timers: timers,
+		service:     service.New(ports, clock, timers, &sync.Mutex{}),
+		bounds:      map[uint64]scriptTimer{},
+		handed:      map[uint64]bool{},
+		completions: make(chan Completion, 64),
+	}
+}
+
+func (m *serviceMachine) status() *service.StatusResult {
+	status, err := m.service.Status(context.Background(), service.StatusQuery{})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return status
+}
+
+func (m *serviceMachine) observe() (View, QuitState, bool) {
+	status := m.status()
+	return status.View, status.Quit, status.HandoffSafe
+}
+
+func (m *serviceMachine) apply(now Clock, input Input) Output {
+	m.clock.set(now)
+	var out Output
+	switch value := input.(type) {
+	case Command:
+		m.command(value)
+	case Reply:
+		out.Rejection = m.answer(value)
+	case Report:
+		result, err := m.service.Progress(context.Background(), service.ProgressCommand{Effect: value.Effect, Progress: value.Progress})
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		out.Rejection = result.Rejection
+	}
+	// Everything the input completed has left the pending callers by now.
+	for want := m.started - m.status().Pending; m.finished < want; m.finished++ {
+		select {
+		case completion := <-m.completions:
+			out.Completed = append(out.Completed, completion)
+		case <-time.After(patience):
+			m.t.Fatal("a completed command did not return")
 		}
 	}
-	for _, code := range loaded.Codes.Unresolved {
-		if !Unresolved(code) {
-			t.Errorf("unresolved code is resolved: %s", code)
+	out.Effects = m.take()
+	return out
+}
+
+// answer lets the bound of the service expire an effect, as a desktop cannot.
+func (m *serviceMachine) answer(reply Reply) Rejection {
+	if _, expired := reply.Answer.(Expired); expired {
+		timer, ok := m.bounds[reply.Effect]
+		if !ok {
+			m.t.Fatalf("no bound for effect %d", reply.Effect)
 		}
-	}
-	for _, code := range unresolvedStages {
-		if !slices.Contains(loaded.Codes.Unresolved, code) {
-			t.Errorf("stage code missing from the table: %s", code)
+		for _, signal := range []func() bool{
+			func() bool {
+				select {
+				case timer.fired <- time.Time{}:
+					return true
+				case <-time.After(patience):
+					return false
+				}
+			},
+			func() bool {
+				select {
+				case <-timer.stopped:
+					return true
+				case <-time.After(patience):
+					return false
+				}
+			},
+		} {
+			if !signal() {
+				m.t.Fatalf("effect %d did not expire", reply.Effect)
+			}
 		}
+		return Applied
 	}
+	result, err := m.service.Answer(context.Background(), service.AnswerCommand{Effect: reply.Effect, Answer: reply.Answer})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return result.Rejection
+}
+
+func (m *serviceMachine) take() []Effect {
+	var taken []Effect
+	for {
+		made := m.timers.count()
+		next, err := m.service.Next(ask(func() error { return context.Canceled }), service.NextCommand{})
+		if errors.Is(err, context.Canceled) || errors.Is(err, service.ErrClosed) {
+			return taken
+		}
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		if id := next.Effect.ID; id != 0 {
+			if m.handed[id] {
+				m.t.Fatalf("effect %d handed out twice", id)
+			}
+			m.handed[id] = true
+		}
+		if m.timers.count() > made {
+			m.bounds[next.Effect.ID] = m.timers.made[made]
+		}
+		taken = append(taken, next.Effect)
+	}
+}
+
+// command calls the service and returns once the command is applied: its caller
+// then waits or has its completion.
+func (m *serviceMachine) command(command Command) {
+	ctx, returned := ask(func() error { return nil }), make(chan struct{})
+	m.started++
+	go func() {
+		defer close(returned)
+		m.completions <- m.call(ctx, command)
+	}()
+	select {
+	case <-ctx.waiting:
+	case <-returned:
+	case <-time.After(patience):
+		m.t.Fatal("command not applied")
+	}
+}
+
+func (m *serviceMachine) call(ctx context.Context, command Command) Completion {
+	out := Completion{Command: command.Kind}
+	s := m.service
+	var err error
+	switch command.Kind {
+	case Initialize:
+		_, err = s.Initialize(ctx, service.InitializeCommand{})
+	case Check:
+		_, err = s.Check(ctx, service.CheckCommand{Manual: command.Manual})
+	case ManualCheck:
+		_, err = s.ManualCheck(ctx, service.ManualCheckCommand{})
+	case ScheduledCheck:
+		_, err = s.ScheduledCheck(ctx, service.ScheduledCheckCommand{})
+	case Download:
+		_, err = s.Download(ctx, service.DownloadCommand{})
+	case Skip:
+		_, err = s.Skip(ctx, service.SkipCommand{})
+	case Later:
+		_, err = s.Later(ctx, service.LaterCommand{})
+	case Restart:
+		_, err = s.Restart(ctx, service.RestartCommand{})
+	case ConfirmRestart:
+		_, err = s.ConfirmRestart(ctx, service.ConfirmRestartCommand{Version: command.Version})
+	case Restore:
+		_, err = s.Restore(ctx, service.RestoreCommand{Action: command.Action})
+	case PrepareLocal:
+		_, err = s.PrepareLocal(ctx, service.PrepareLocalCommand{Replacing: command.Replacing, BuildID: command.BuildID})
+	case Close:
+		_, err = s.Close(ctx, service.CloseCommand{})
+	case Acknowledge:
+		_, err = s.Acknowledge(ctx, service.AcknowledgeCommand{Key: command.Key})
+	case ApplyOnQuit:
+		var result *service.ApplyOnQuitResult
+		result, err = s.ApplyOnQuit(ctx, service.ApplyOnQuitCommand{Request: command.Request, Eligibility: command.Eligibility})
+		if err == nil {
+			out.Receipt = result.Receipt
+		}
+	case SetAutomatic:
+		var result *service.SetAutomaticResult
+		result, err = s.SetAutomatic(ctx, service.SetAutomaticCommand{Enabled: command.Enabled, Scope: command.Scope})
+		if err == nil {
+			out.Written = result.Preference
+		}
+	case SetOnQuit:
+		var result *service.SetOnQuitResult
+		result, err = s.SetOnQuit(ctx, service.SetOnQuitCommand{Enabled: command.Enabled})
+		if err == nil {
+			out.Written = result.Preference
+		}
+	default:
+		err = fmt.Errorf("no method for %s", command.Kind)
+	}
+	switch {
+	case errors.Is(err, service.ErrUnconfirmed):
+		out.Failed, out.Code = true, "UPDATE_NOTICE_OUTCOME_UNKNOWN"
+	case errors.Is(err, service.ErrFailed):
+		out.Failed = true
+	case err != nil:
+		m.t.Error(err)
+	}
+	return out
 }

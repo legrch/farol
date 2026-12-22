@@ -1,0 +1,51 @@
+package update
+
+import (
+	"context"
+	"testing"
+
+	rules "github.com/legrch/farol/modules/release/domain/update"
+)
+
+func TestRestartHandsTheRetainedPackageToTheHelper(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	f.retained()
+	p := f.call(f.restart)
+	f.reply(rules.Publish, rules.Done{})
+	effect := f.reply(rules.Apply, rules.Handoff{Status: rules.Accepted})
+	if effect.Package != staged || effect.Confirmed != "" {
+		t.Fatalf("applied %+v", effect)
+	}
+	p.succeeds()
+}
+
+func TestConfirmRestartCarriesTheConfirmedVersion(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	f.retained()
+	confirm := func(version string) *pending {
+		return f.call(func(ctx context.Context) error {
+			_, err := f.service.ConfirmRestart(ctx, ConfirmRestartCommand{Version: version})
+			return err
+		})
+	}
+	confirm("1.0.0").succeeds()
+	f.nothing()
+	confirm("2.0.0")
+	f.reply(rules.Publish, rules.Done{})
+	if effect := f.take(rules.Apply); effect.Confirmed != "2.0.0" {
+		t.Fatalf("confirmed %q", effect.Confirmed)
+	}
+}
+
+func TestRestoreNamesTheAction(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	f.started(rules.Restored{RollbackVersion: "1.0.0"})
+	f.call(func(ctx context.Context) error {
+		_, err := f.service.Restore(ctx, RestoreCommand{Action: rules.Rollback})
+		return err
+	})
+	f.reply(rules.Publish, rules.Done{})
+	if effect := f.take(rules.RestorePrevious); effect.Action != rules.Rollback {
+		t.Fatalf("action %q", effect.Action)
+	}
+}

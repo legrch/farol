@@ -1,0 +1,105 @@
+// Package update is the one owner of an installed updater lifetime around the
+// pure rules of domain/update. It applies one input at a time, hands the
+// effects to the desktop in order, takes their answers and completes the
+// commands. It opens no file and no connection. Nothing calls it yet.
+package update
+
+import (
+	"github.com/legrch/farol/modules/release/app/ports/client"
+	release "github.com/legrch/farol/modules/release/domain"
+	rules "github.com/legrch/farol/modules/release/domain/update"
+)
+
+// Service holds one updater state. Everything below gate is guarded by it, and
+// no port is called while it is held.
+type Service struct {
+	clock  client.UpdateClock
+	timers client.UpdateTimers
+	gate   release.StateGate
+
+	state rules.State
+	calls uint64
+	// waiters holds the callers still waiting, so it is bounded by them.
+	waiters map[uint64]chan rules.Completion
+	// outbox holds the effects not handed out yet, in reduction order.
+	outbox []rules.Effect
+	// issued holds every effect still waiting for its answer.
+	issued map[uint64]issued
+	// ready wakes the consumer.
+	ready                  chan struct{}
+	reading, lost, drained bool
+
+	bounds []bound
+	// watching is closed when the timer owner returns; nil while none runs.
+	watching chan struct{}
+	// changed wakes the timer owner.
+	changed chan struct{}
+}
+
+// issued is what the service remembers of an outstanding effect. taken is set
+// under the same lock that removes it from the outbox.
+type issued struct {
+	kind  rules.EffectKind
+	taken bool
+}
+
+// New returns a lifetime that is not initialized. The gate belongs to this
+// service alone.
+func New(ports rules.Ports, clock client.UpdateClock, timers client.UpdateTimers, gate release.StateGate) *Service {
+	return &Service{
+		clock: clock, timers: timers, gate: gate,
+		state:   rules.New(ports),
+		waiters: map[uint64]chan rules.Completion{},
+		issued:  map[uint64]issued{},
+		ready:   make(chan struct{}, 1),
+		changed: make(chan struct{}, 1),
+	}
+}
+
+// read is one clock reading, taken before the gate because it is a port call.
+func (s *Service) read() rules.Clock {
+	milliseconds, ok := s.clock.Milliseconds()
+	if !ok {
+		return rules.Clock{}
+	}
+	return rules.Clock{Milliseconds: milliseconds, Read: true}
+}
+
+// reduce applies one input. The caller holds the gate, so effects are queued and
+// callers released in the order of the reductions.
+func (s *Service) reduce(now rules.Clock, input rules.Input) rules.Rejection {
+	state, out := rules.Reduce(s.state, now, input)
+	if out.Rejection != rules.Applied {
+		return out.Rejection
+	}
+	s.state = state
+	if reply, ok := input.(rules.Reply); ok {
+		if bounded(s.issued[reply.Effect].kind) {
+			wake(s.changed)
+		}
+		delete(s.issued, reply.Effect)
+	}
+	for _, effect := range out.Effects {
+		if effect.ID != 0 {
+			s.issued[effect.ID] = issued{kind: effect.Kind}
+		}
+		s.outbox = append(s.outbox, effect)
+	}
+	for _, completion := range out.Completed {
+		s.drained = s.drained || completion.Command == rules.Close
+		if waiter, ok := s.waiters[completion.Call]; ok {
+			delete(s.waiters, completion.Call)
+			waiter <- completion // one buffered slot, filled once
+		}
+	}
+	wake(s.ready)
+	return rules.Applied
+}
+
+// wake signals without waiting; a pending signal already says to look again.
+func wake(signal chan struct{}) {
+	select {
+	case signal <- struct{}{}:
+	default:
+	}
+}

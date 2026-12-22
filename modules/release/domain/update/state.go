@@ -1,8 +1,8 @@
 // Package update is the installed updater as a pure state machine: one value
 // holds the whole lifetime, one input goes in, and the next value, the port
 // calls to make and the finished commands come out. It has no clock, lock,
-// goroutine or I/O; its owner serializes inputs and performs effects.
-// Nothing calls this package yet.
+// goroutine or I/O; its owner, app/services/update, serializes inputs and has
+// the effects performed.
 package update
 
 import "slices"
