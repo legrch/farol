@@ -22,6 +22,11 @@ func sameObject(t *testing.T, got []byte, want string) bool {
 	return reflect.DeepEqual(left, right)
 }
 
+// storeCode is a classified code of another owner, as a repository's is.
+type storeCode string
+
+func (c storeCode) Error() string { return string(c) }
+
 // Only the handoff owner's own UNKNOWN and every unclassified failure stay
 // unknown; its other codes are refusals. A success that fails its own wire
 // shape is no success.
@@ -37,6 +42,7 @@ func TestOutcomeClassification(t *testing.T) {
 		"wrapped":      {fmt.Errorf("publish: %w", app.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
 		"unknown":      {app.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
 		"wrapped-unkn": {errors.Join(app.Unknown, errors.New("lost")), "unknown", "CHAT_HANDOFF_UNKNOWN"},
+		"foreign-code": {storeCode("CHAT_HANDOFF_STORE_REFUSED"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"unclassified": {errors.New("lost"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"cancel":       {context.Canceled, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 	} {
