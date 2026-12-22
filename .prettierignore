@@ -7,3 +7,5 @@ docs/archive/distribution-20261010/originals/
 modules/release/infra/native/identity/testdata/oracle.json
 # Native-managed nested checkouts are independent candidates, not this source.
 /.claude/worktrees/
+# One step per line: a table for people and two languages, not formatted source.
+tests/fixtures/release-updater-cases.json

@@ -1320,6 +1320,50 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     }
   });
 
+  // KNOWN: the eight-turn limit is read before the durable admission is
+  // awaited and counted after it, so requests that arrive while records are
+  // being written all pass it.
+  it("counts a turn only after its admission, so slow admissions pass the limit of eight", async () => {
+    const waiting: (() => void)[] = [];
+    runtime = await startCodexChatGptProvider({
+      model: "chatgpt",
+      token: "admission-test-token",
+      turns: {
+        admit: () =>
+          new Promise((admitted) => {
+            waiting.push(() => admitted("admitted"));
+          }),
+        release: async () => undefined,
+      },
+      conversation: { run: () => new Promise(() => undefined) },
+    });
+    const responses = Array.from({ length: 10 }, (_, index) =>
+      fetch(`${runtime!.baseUrl}/v1/responses`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer admission-test-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          ...requestBody("chatgpt"),
+          client_metadata: {
+            session_id: "session-limit",
+            thread_id: `thread-${index}`,
+            turn_id: `turn-${index}`,
+            root_turn_id: `turn-${index}`,
+          },
+        }),
+      }),
+    );
+    await vi.waitFor(() => expect(waiting).toHaveLength(10));
+    for (const admit of waiting) admit();
+
+    expect((await Promise.all(responses)).map(({ status }) => status)).toEqual(
+      Array<number>(10).fill(200),
+    );
+    expect(runtime.diagnostics().activeTurns).toBe(10);
+  });
+
   it("refuses unauthenticated and unsupported-model requests before dispatch", async () => {
     const conversation: CodexChatGptConversation = {
       run: vi.fn(),
