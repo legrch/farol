@@ -12,6 +12,7 @@ export const nativeProtocolFiles = Object.freeze([
   "tests/contract/desktop-wire.test.ts",
 ]);
 
+// Every list `go list` compiles into a package, by name.
 const PRODUCT = [
   "GoFiles",
   "CgoFiles",
@@ -19,7 +20,10 @@ const PRODUCT = [
   "CXXFiles",
   "MFiles",
   "HFiles",
+  "FFiles",
   "SFiles",
+  "SwigFiles",
+  "SwigCXXFiles",
   "SysoFiles",
   "EmbedFiles",
 ];

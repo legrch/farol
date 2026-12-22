@@ -1,5 +1,6 @@
 // Which Go packages the Mac tests. The fixture trees are real modules listed by
 // the real `go list`, which only reads files: no dependency and no network.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -184,6 +185,77 @@ describe("Darwin Go package selection", () => {
       "CORE_NATIVE_REQUIRED_PACKAGE_MISSING",
     );
   });
+});
+
+describe("Go file lists", () => {
+  const product = [
+    "GoFiles",
+    "CgoFiles",
+    "CFiles",
+    "CXXFiles",
+    "MFiles",
+    "HFiles",
+    "FFiles",
+    "SFiles",
+    "SwigFiles",
+    "SwigCXXFiles",
+    "SysoFiles",
+    "EmbedFiles",
+  ];
+  const tests = [
+    "TestGoFiles",
+    "XTestGoFiles",
+    "TestEmbedFiles",
+    "XTestEmbedFiles",
+  ];
+  // A package whose list differs, its importer and the importer's importer.
+  const selection = (key) => {
+    const listing = (files) =>
+      [
+        { ImportPath: "changed", [key]: files },
+        { ImportPath: "importer", Imports: ["changed"] },
+        { ImportPath: "indirect", Imports: ["importer"] },
+      ].map((pkg) => ({ ...pkg, Rel: pkg.ImportPath }));
+    const [root] = summary(
+      planNativeCore({
+        modules: [
+          {
+            dir: ".",
+            darwin: listing(["host"]),
+            linux: listing([]),
+            sources: [],
+          },
+        ],
+        always: [],
+        read: () => "",
+      }),
+    );
+    return root.selected;
+  };
+
+  it.each(product)("selects the package and its direct importer: %s", (key) => {
+    expect(selection(key)).toEqual({ changed: "files", importer: "imports" });
+  });
+
+  it.each(tests)("selects the package alone: %s", (key) => {
+    expect(selection(key)).toEqual({ changed: "tests" });
+  });
+
+  it(
+    "leaves no list of the installed go unclassified",
+    () => {
+      const help = execFileSync("go", ["help", "list"], { encoding: "utf8" });
+      const lists = [...help.matchAll(/^\s+(\w*Files)\s+\[\]string/gmu)].map(
+        ([, name]) => name,
+      );
+      // Not sources of a platform: compiler output and excluded files.
+      const other = ["CompiledGoFiles", "IgnoredGoFiles", "IgnoredOtherFiles"];
+      expect(lists.filter((name) => !other.includes(name)).sort()).toEqual(
+        [...product, ...tests].sort(),
+      );
+    },
+    TIMEOUT,
+  );
 });
 
 describe("Darwin core steps", () => {
