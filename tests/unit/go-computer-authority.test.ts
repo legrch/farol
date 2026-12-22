@@ -556,6 +556,53 @@ describe("Go Computer host authority mapping", () => {
     },
   );
 
+  // Go answers a read that starts just after a withdrawal with a refusal: it
+  // claimed nothing, so the next publication and read must still work. An
+  // unknown outcome of the same read keeps blocking.
+  it.each(["refused", "unknown"] as const)(
+    "publishes and reads again after a withdrawn read that is %s",
+    async (status) => {
+      const f = await fixture();
+      const added = await f.add();
+      if (!added.ok || added.snapshot.status !== "ready")
+        throw Error("fixture");
+      const settings = added.snapshot.settings;
+      const { generation, workspaces } = settings.computer;
+      const read = () =>
+        f.bridge.listSettings(generation, workspaces[0]!.workspaceId, ".");
+      const original = f.request.getMockImplementation()!;
+      let withdrawn:
+        Awaited<ReturnType<GoComputerAuthority["withdraw"]>> | undefined;
+      f.request.mockImplementation(async (method, body, options) => {
+        const result = await original(method, body, options);
+        if (method !== "computer.settings.list" || withdrawn) return result;
+        withdrawn = await f.bridge.withdraw();
+        const { data: _, ...outcome } = result;
+        return {
+          ...outcome,
+          status,
+          code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+        };
+      });
+
+      await expect(read()).rejects.toMatchObject({
+        state: status,
+        code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+      });
+      if (status === "unknown") {
+        await expect(withdrawn!.publish(settings)).rejects.toMatchObject({
+          code: "computer_publication_consumed",
+        });
+        await expect(read()).rejects.toMatchObject({
+          code: "computer_publication_unavailable",
+        });
+        return;
+      }
+      await withdrawn!.publish(settings);
+      await expect(read()).resolves.toMatchObject({ relativePath: "." });
+    },
+  );
+
   it("discards a completed listing if host withdrawal crossed its response", async () => {
     const f = await fixture();
     const added = await f.add();

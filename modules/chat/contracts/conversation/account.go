@@ -1,0 +1,85 @@
+package conversation
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"github.com/legrch/farol/modules/chat/app/services/accountapproval"
+)
+
+// AccountScope names the one conversation an account approval belongs to.
+type AccountScope struct{ ProfileID, BackendGeneration, OwnerID, SessionID string }
+
+// AccountGate serializes one approval owner. Composition supplies it.
+type AccountGate interface {
+	Lock()
+	Unlock()
+}
+
+// AccountClock reads wall-clock milliseconds.
+type AccountClock interface{ NowMillis() uint64 }
+
+// AccountRefusal is a known policy refusal of an approval: no grant exists.
+type AccountRefusal struct{ Code string }
+
+func (r *AccountRefusal) Error() string { return r.Code }
+
+// Account is one private, in-memory explicit account approval owner. Trusted
+// composition opens it only for an explicit owner confirmation.
+type Account struct{ owner *accountapproval.Service }
+
+// NewAccount opens an owner without a grant.
+func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Account, error) {
+	owner, err := accountapproval.New(toScope(scope), gate, clock)
+	if err != nil {
+		return nil, err
+	}
+	return &Account{owner: owner}, nil
+}
+
+// AccountGrant is one approval's private live grant. It has no fields a
+// consumer can read and cannot be rebuilt from identifiers.
+type AccountGrant struct{ grant *accountapproval.Grant }
+
+// Approve grants the observed principal at the expected revision.
+func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
+	if a == nil {
+		return nil, accountapproval.Invalid
+	}
+	grant, err := a.owner.Approve(ctx, approvalID, expectedRevision, toObservation(observation))
+	if err != nil {
+		var code accountapproval.Code
+		if errors.As(err, &code) {
+			return nil, &AccountRefusal{Code: string(code)}
+		}
+		return nil, err
+	}
+	return &AccountGrant{grant: grant}, nil
+}
+
+// Revoke withdraws the current grant and returns the new revision.
+func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
+	if a == nil {
+		return 0, accountapproval.Invalid
+	}
+	return a.owner.Revoke(ctx, expectedRevision)
+}
+
+// WithCurrent runs inspect while this exact grant is current for the scope, the
+// selected approval and the fresh observation. inspect performs no IO and does
+// not reenter the owner.
+func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, approvalID string, observation AccountSnapshot, inspect func() error) error {
+	if g == nil || inspect == nil {
+		return accountapproval.Invalid
+	}
+	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(port.AccountApproval) error { return inspect() })
+}
+
+func toScope(s AccountScope) port.AccountScope {
+	return port.AccountScope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
+}
+
+func toObservation(o AccountSnapshot) port.AccountObservation {
+	return port.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
+}

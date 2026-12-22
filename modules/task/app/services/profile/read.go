@@ -1,0 +1,106 @@
+package profile
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+// selectedRead marks the read's client among the owned ones.
+const selectedRead = "selected-read"
+
+// slot seals the source and exact reference for the lifetime. Its client is
+// owned by the same map and Close, a failed selection included.
+type slot struct {
+	source, snapshot, selected, reader any
+	err                                error
+}
+
+// ClaimCommand selects one published read. Published states that the source is
+// this lifetime's own owner and backend.
+type ClaimCommand struct {
+	Published bool
+	Source    port.ProfileSource
+}
+
+type ClaimResult struct{ Reader any }
+
+// Claim retains one lazy original client, with no Task owner, journal admission
+// or Chat parent selection. Exact duplicates share the reader; failure, changed
+// selection and unknown transport never replace the lifetime.
+func (s *Service) Claim(ctx context.Context, c ClaimCommand) (*ClaimResult, error) {
+	if err := s.available(ctx); err != nil {
+		return nil, err
+	}
+	if !c.Published {
+		return nil, task.ErrIdentity
+	}
+	seal, err := c.Source.Seal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if seal.Selection.Binding().ProfileID != s.d.ProfileID {
+		return nil, task.ErrIdentity
+	}
+	check, err := seal.Authority(s.available)
+	if err != nil {
+		return nil, err
+	}
+	grant := func(ctx context.Context, binding task.Binding) error {
+		if err := s.available(ctx); err != nil {
+			return err
+		}
+		if err := check(ctx, binding); err != nil {
+			return err
+		}
+		return s.available(ctx)
+	}
+
+	// Only inert construction and registration run under the gate: no clock,
+	// Verifier, authority callback or provider work. Close cannot snapshot clients
+	// between the claim and registration. A claimed failure remains terminal.
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	if err := s.available(ctx); err != nil {
+		return nil, err
+	}
+	if s.d.Clients == nil {
+		return nil, task.ErrUnavailable
+	}
+	if retained := s.read; retained != nil {
+		if retained.source != seal.Source || retained.snapshot != seal.Snapshot || retained.selected != seal.Selected {
+			return nil, task.ErrIdentity
+		}
+		if retained.err != nil {
+			return nil, retained.err
+		}
+		return &ClaimResult{Reader: retained.reader}, nil
+	}
+	claimed := &slot{source: seal.Source, snapshot: seal.Snapshot, selected: seal.Selected, err: task.ErrUnavailable}
+	s.read = claimed
+	client, err := s.d.Clients.Open(seal.Selection, grant, func(context.Context, task.Intent) error {
+		return task.ErrUnsupported // Permanently read-only; no Task dispatch authority.
+	})
+	if client != nil {
+		if _, taken := s.clients[client]; taken {
+			return nil, claimed.err
+		}
+		// Register even a client returned alongside an error before any fallible
+		// reader composition. The original Close path owns all such clients.
+		s.clients[client] = selectedRead
+	}
+	if err != nil || client == nil {
+		if errors.Is(err, task.ErrUnknown) {
+			claimed.err = task.ErrUnknown
+		}
+		return nil, claimed.err
+	}
+	reader, err := seal.Reader(client, grant)
+	if err != nil {
+		return nil, claimed.err
+	}
+	claimed.reader, claimed.err = reader, nil
+	return &ClaimResult{Reader: reader}, nil
+}

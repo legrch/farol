@@ -13,10 +13,20 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// taskProfileTestSame reports that the original owner and client are still the
+// retained ones.
+func taskProfileTestSame(p *TaskProfile, id string, owned *profile.RetainedTask, client port.ProfileClient) bool {
+	now := p.retained(id).Selected[id]
+	return now != nil && now.Owner == owned.Owner && now.Client == client
+}
 
 func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.T) {
 	p := newTaskPublicationFixture(t)
@@ -31,12 +41,12 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 		t.Fatal(err)
 	}
 	s := p.selector.surface
-	record := p.selector.records[h.HandleId]
+	record := taskSelectorTurns(t, p.selector)[h.HandleId]
 	first := s.handles[h.HandleId]
-	scope := record.input.Scope
-	owned := p.f.profile.tasks[scope.TaskID]
-	client := owned.client
-	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || record.input.Selection != before.Selection || record.input.Parent != p.input.Parent || owned.turns[scope].route != record.route || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
+	scope := record.Turn.Scope
+	owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
+	client := owned.Client
+	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.retained().Clients) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
@@ -54,7 +64,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	_ = taskWireTestData[wire.TaskStatus](t, peer.call("task.observe", "", taskSurfaceBody(t, h, nil)), "TaskStatus")
 	p.publish(t, &p.metadata)
 	after, err := p.read()
-	if err != nil || after != before || s.handles[h.HandleId] != first || p.f.profile.tasks[scope.TaskID] != owned || owned.client != client {
+	if err != nil || after != before || s.handles[h.HandleId] != first || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) {
 		t.Fatal("identical publication replaced the original facade/client", err)
 	}
 	p.f.chat.finish(t, p.f.parent)
@@ -65,11 +75,11 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextScope := p.selector.records[next.HandleId].input.Scope
+	nextScope := taskSelectorTurns(t, p.selector)[next.HandleId].Turn.Scope
 	expectedScope := scope
 	expectedScope.TaskEpoch = 2
 	expectedScope.TurnID = nextScope.TurnID
-	if next.HandleId == h.HandleId || nextScope != expectedScope || nextScope.TurnID == scope.TurnID || p.f.profile.tasks[scope.TaskID] != owned || owned.client != client || len(p.f.profile.clients) != 1 {
+	if next.HandleId == h.HandleId || nextScope != expectedScope || nextScope.TurnID == scope.TurnID || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.retained().Clients) != 1 {
 		t.Fatal("follow-up replaced the selected owner/client or epoch")
 	}
 	follow := taskWireTestData[wire.TaskMutation](t, peer.call("task.continue", "published-follow", taskSurfaceBody(t, next, wire.TaskContinue{DispatchId: "published-create", Message: "same published task"})), "TaskMutation")
@@ -175,9 +185,9 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 			}
 			s := p.selector.surface
 			first := s.handles[h.HandleId]
-			scope := p.selector.records[h.HandleId].input.Scope
-			owned := p.f.profile.tasks[scope.TaskID]
-			client := owned.client
+			scope := taskSelectorTurns(t, p.selector)[h.HandleId].Turn.Scope
+			owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
+			client := owned.Client
 			methods := s.Methods()
 			original := methods["task.create"]
 			prepared, delivered := make(chan *desktop.Outcome, 1), make(chan bool, 1)
@@ -241,7 +251,7 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				}
 			}
 			after, err := p.f.task.store.Lookup(context.Background(), operation)
-			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || p.f.profile.tasks[scope.TaskID] != owned || owned.client != client || len(p.f.profile.clients) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
+			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.retained().Clients) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("operation read changed original scope/client/journal or replayed effect", err)
 			}
 		})

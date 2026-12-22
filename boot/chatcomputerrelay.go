@@ -50,12 +50,9 @@ func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*Chat
 	}
 	// Trusted composition shares the same facade before the first read admission.
 	// Promotion and subsequent Follow must retain the original facade identity.
-	computer.effects.Lock()
-	defer computer.effects.Unlock()
-	if len(computer.readIntents) != 0 || computer.conversations != nil {
-		return nil, workspacect.StoreUnavailable()
+	if err := computer.shareChat(chat); err != nil {
+		return nil, err
 	}
-	computer.readFacade, computer.conversations = chat.Facade(), chat
 	return &ChatComputerIngress{chat: chat, computer: computer, calls: make(map[chatComputerKey]*chatComputerReturn), turns: make(map[*conversation.Handle]*chatComputerTurn)}, nil
 }
 

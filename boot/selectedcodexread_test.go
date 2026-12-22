@@ -150,7 +150,7 @@ func TestSelectedCodexReadWireOriginalReaderAndCapability(t *testing.T) {
 				}
 			}
 			p := f.publication
-			if f.factories.Load() != 1 || p.f.task.pipe.launches.Load() != 1 || len(p.f.profile.tasks) != 0 || len(p.f.task.store.ops) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 || p.f.chat.journal.revision != f.chatRevision || p.store.admits != 1 {
+			if f.factories.Load() != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.profile.retained().Tasks != 0 || len(p.f.task.store.ops) != 0 || p.f.task.pipe.count("thread/start") != 0 || p.f.task.pipe.count("turn/start") != 0 || p.f.chat.journal.revision != f.chatRevision || p.store.admits != 1 {
 				t.Fatal("read created Task/Chat admission, replay or replacement")
 			}
 		})

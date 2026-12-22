@@ -1122,6 +1122,14 @@ the existing unknown outcome and lease behavior. No external caller tool is
 executed by this attachment; an internal Go Computer read remains a distinct
 selected path and never produces another executable external function call.
 
+When the private relay can no longer obtain that receipt, it tells the owned
+result once, with a content-free code: the output was refused or could not be
+sent, the native callback failed, the receipt was invalid or expired, or the
+relay turn closed. The Responses adapter then withdraws that exact connection,
+which ends the waiting response. The ticket stays spent and unsettled: no
+return, reissue, second Send or retry follows. A receipt that already arrived
+wins, and a later failure is ignored.
+
 `chat.caller.check` reads the current state of the same already-claimed call
 under the actual Go owner gate. It issues no claim, write permit, execution,
 journal entry or acknowledgement. Cancellation or freeze can occur after the

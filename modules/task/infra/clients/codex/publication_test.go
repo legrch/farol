@@ -54,10 +54,18 @@ func TestWithRouteRebindsHostScratchAndFollowupTogether(t *testing.T) {
 	if got != want || original.Selection.ScratchRoot != "" {
 		t.Fatalf("route %+v", got)
 	}
-	// Any non-zero witness moves with the selection, even one bound elsewhere.
-	original.Followup.Selection = Selection{}
-	if got = original.WithRoute("host", "/scratch"); got != want {
-		t.Fatalf("unbound witness %+v", got)
+	// A witness bound to another selection is never repaired by the route.
+	for name, cross := range map[string]func(*Selection){
+		"unbound": func(s *Selection) { *s = Selection{} },
+		"socket":  func(s *Selection) { s.SocketPath = "/run/other" },
+		"model":   func(s *Selection) { s.Binding.Model = "other" },
+		"grant":   func(s *Selection) { s.GrantedAt = s.GrantedAt.Add(time.Second) },
+	} {
+		crossed := original
+		cross(&crossed.Followup.Selection)
+		if got = crossed.WithRoute("host", "/scratch"); got.Followup != crossed.Followup || got.Selection != want.Selection {
+			t.Fatalf("%s witness %+v", name, got)
+		}
 	}
 	original.Followup = FollowupQualification{}
 	if got = original.WithRoute("host", "/scratch"); got.Followup != (FollowupQualification{}) {

@@ -567,3 +567,54 @@ func TestRefreshRecordsTheRenewalUnderTheRootGates(t *testing.T) {
 		})
 	}
 }
+
+// A refresh refused before its claim is typed as one, keeping its cause; after
+// the claim, on an unknown root or over an unknown effect it is not.
+func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
+	taken := errors.New("claim taken")
+	unconfirmed := authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner")
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	withdraw := func(h *harness) {
+		if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			panic(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		edit    func(*harness)
+		ctx     context.Context
+		cause   error
+		typed   bool
+		claimed int
+	}{
+		"ended context":    {ctx: dead, cause: errUnavailable, typed: true},
+		"retiring":         {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
+		"withdrawn":        {edit: withdraw, cause: errUnavailable, typed: true},
+		"not renewable":    {edit: func(h *harness) { h.notRenewable = true }, cause: errUnavailable, typed: true},
+		"claim refused":    {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
+		"unknown root":     {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable},
+		"unknown effect":   {edit: func(h *harness) { h.refuse = unconfirmed }, cause: unconfirmed},
+		"crossed at write": {edit: func(h *harness) { h.afterClaim = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1},
+		"failed write":     {edit: func(h *harness) { h.renewErr = errStatus }, cause: errStatus, claimed: 1},
+		"crossed after":    {edit: func(h *harness) { h.afterRenew = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			if tc.edit != nil {
+				tc.edit(h)
+			}
+			ctx := tc.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			out, err := h.svc.Refresh(ctx, RefreshCommand{})
+			var refusal *Refusal
+			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed {
+				t.Fatal(out, err, h.claimed)
+			}
+			if tc.typed && (refusal.Error() != tc.cause.Error() || refusal.Unwrap() != tc.cause) {
+				t.Fatal("cause changed", refusal.Error())
+			}
+		})
+	}
+}

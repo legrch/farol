@@ -37,7 +37,7 @@ func TestTaskMessagePublicationTransportPreservesOriginalDispatchAndNonterminalA
 		t.Fatal("framed steer invented a new target or completion", ack)
 	}
 	snapshot, err := p.f.task.store.Read(context.Background(), created.TaskId)
-	if err != nil || snapshot.Task.DispatchID != "create" || snapshot.Pending != "" || len(p.f.profile.clients) != 1 || p.f.task.pipe.count("turn/start") != 1 || p.f.task.pipe.count("turn/steer") != 1 || p.f.task.pipe.launches.Load() != 1 {
+	if err != nil || snapshot.Task.DispatchID != "create" || snapshot.Pending != "" || len(p.f.profile.retained().Clients) != 1 || p.f.task.pipe.count("turn/start") != 1 || p.f.task.pipe.count("turn/steer") != 1 || p.f.task.pipe.launches.Load() != 1 {
 		t.Fatal("framed Message replaced original owner/dispatch", snapshot, err)
 	}
 	p.f.task.pipe.complete(*created.Receipt.Reference.TurnId)

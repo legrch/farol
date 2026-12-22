@@ -74,6 +74,18 @@ export function quitCollect(
         close: () => ports.installedUpdates.close(),
       },
     ];
+    // A synchronous teardown that throws must not lose the closers of the
+    // other owners. It becomes one rejecting closer, so the drain stays
+    // unconfirmed and every remaining child still gets its close request.
+    const step = (name: string, run: () => void): void => {
+      try {
+        run();
+      } catch (error) {
+        const failure =
+          error instanceof Error ? error : new Error("quit_teardown_failed");
+        closers.push({ name, close: () => Promise.reject(failure) });
+      }
+    };
     const attachmentTask = ports.takeAttachmentTask();
     if (attachmentTask) {
       void discardChatGptAttachments(
@@ -82,8 +94,10 @@ export function quitCollect(
       );
     }
     const agentCheck = ports.takeAgentCheck();
-    agentCheck?.host.dispose();
     if (agentCheck) {
+      step("agent-check-host", () => {
+        agentCheck.host.dispose();
+      });
       closers.push({
         name: "agent-check",
         close: () => agentCheck.client.close(),
@@ -93,8 +107,10 @@ export function quitCollect(
     const persistedExpiry = ports.takePersistedProductAgentExpiry();
     if (persistedExpiry) clearTimeout(persistedExpiry.timer);
     if (productAgent?.expiryTimer) clearTimeout(productAgent.expiryTimer);
-    productAgent?.host.dispose();
     if (productAgent) {
+      step("product-agent-host", () => {
+        productAgent.host.dispose();
+      });
       closers.push({
         name: "product-agent",
         close: () => productAgent.client.close(),
@@ -174,12 +190,12 @@ export function quitCollect(
     const relay = ports.takeRelay();
     if (relay)
       closers.push({ name: "caller-relay", close: () => relay.close() });
-    ports.disposeChatGptRoutes();
-    ports.disposeRuntimeTaskViews();
+    step("chat-routes", ports.disposeChatGptRoutes);
+    step("task-views", ports.disposeRuntimeTaskViews);
     for (const [lifetime, name] of ports.ownedLocalRuntimes) {
       closers.push({ name, close: () => lifetime.close() });
     }
-    ports.stopRuntime();
+    step("runtime-stop", ports.stopRuntime);
     return closers;
   };
 }

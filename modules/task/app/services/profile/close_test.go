@@ -1,0 +1,85 @@
+package profile
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T) {
+	f := newFixture(t)
+	first := f.turn()
+	f.selected(t, first)
+	second := first
+	second.Scope.TaskID = "other"
+	f.selected(t, second)
+	clientErr, journalErr := errors.New("client unknown"), errors.New("journal unknown")
+	f.opened[0].err, f.journalErr = clientErr, journalErr
+	ctx := context.Background()
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.onJournal = func() {
+		if !f.gate.TryLock() {
+			t.Error("cleanup held the lifetime gate")
+		} else {
+			f.gate.Unlock()
+		}
+		close(entered)
+		<-release
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.service.Close(ctx, CloseCommand{})
+		done <- err
+	}()
+	<-entered
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if out, err := f.service.Close(cancelled, CloseCommand{}); out != nil || err != task.ErrUnknown {
+		t.Fatal("unfinished cleanup was not unknown", out, err)
+	}
+	close(release)
+	err := <-done
+	if !errors.Is(err, clientErr) || !errors.Is(err, journalErr) {
+		t.Fatal("a cleanup failure was dropped", err)
+	}
+	if got := strings.Join(f.events, " "); got != "fence fence client client journal" {
+		t.Fatal("close order", got)
+	}
+	for range 20 {
+		if out, again := f.service.Close(cancelled, CloseCommand{}); out != nil || again != err {
+			t.Fatal("retained cleanup replaced", out, again)
+		}
+	}
+	if len(f.events) != 5 {
+		t.Fatal("cleanup repeated", f.events)
+	}
+}
+
+func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.open = func(c port.ProfileClient) (port.ProfileClient, error) { return c, nil }
+	f.selected(t, f.turn())
+	var absent *Service
+	for name, refused := range map[string]func() (*CloseResult, error){
+		"absent":  func() (*CloseResult, error) { return absent.Close(ctx, CloseCommand{}) },
+		"context": func() (*CloseResult, error) { return f.service.Close(nil, CloseCommand{}) },
+		"unbuilt": func() (*CloseResult, error) { return (&Service{}).Close(ctx, CloseCommand{}) },
+	} {
+		if out, err := refused(); out != nil || err != task.ErrUnavailable {
+			t.Fatal(name, out, err)
+		}
+	}
+	for range 2 {
+		if out, err := f.service.Close(ctx, CloseCommand{}); out == nil || err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	if got := strings.Join(f.events, " "); got != "fence client journal" || !f.closed.Load() {
+		t.Fatal(got)
+	}
+}

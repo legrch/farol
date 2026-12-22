@@ -74,6 +74,10 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	if republished {
 		return nil, s.unavailable()
 	}
+	// Preparation can wait on other owners: an ended context spends no claim.
+	if ctx.Err() != nil {
+		return nil, s.unavailable()
+	}
 	if err := s.claims.Claim(cmd.OperationID); err != nil {
 		return nil, err
 	}

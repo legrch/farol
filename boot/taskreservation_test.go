@@ -215,6 +215,12 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 		}
 		runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNKNOWN")
 	}
+	var absent *taskProcessReservation
+	receipt, err := absent.Reserve(context.Background(), taskReservationOriginal(j.last))
+	if receipt != nil {
+		t.Fatal("absent adapter published", receipt)
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNKNOWN")
 	// The retained intent is echoed with the caller's own deadline value.
 	original := taskReservationOriginal(j.last)
 	out, err := adapter.Reserve(context.Background(), original)

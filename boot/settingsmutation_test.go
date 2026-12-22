@@ -57,7 +57,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	if err != nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Replacements != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
-	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 || s.computer.chat != nil || len(s.computer.tasks) != 0 || len(s.computer.turns) != 0 {
+	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 || s.computer.reads().Chat() != nil || s.computer.consumed() != 0 {
 		t.Fatal("wrong composition or duplicate effect")
 	}
 	for key, record := range j.records {
@@ -398,6 +398,10 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.root = service
+	root.intents, err = computerIntents(root)
+	if err != nil {
+		panic(err)
+	}
 	return root
 }
 

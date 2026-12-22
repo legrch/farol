@@ -1,0 +1,72 @@
+package parent
+
+import (
+	"errors"
+	"testing"
+
+	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
+	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+func TestChatsProjectsTheRetainedTurnAndDefersItsOwner(t *testing.T) {
+	binding := conversationct.Binding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	missing, broken := errors.New("unknown handle"), errors.New("owner unavailable")
+	admissions := 0
+	var admissionErr error
+	chats := Chats(func(handle string) (Turn, error) {
+		if handle != "handle" {
+			return Turn{}, missing
+		}
+		return Turn{Binding: binding, Admission: func() (*chatct.Current, error) {
+			admissions++
+			return nil, admissionErr
+		}}, nil
+	})
+	if _, err := chats("other"); err != missing {
+		t.Fatal(err)
+	}
+	chat, err := chats("handle")
+	want := port.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
+	if err != nil || chat.Binding != want || admissions != 0 {
+		t.Fatal("lookup composed the owner", chat.Binding, err)
+	}
+	admissionErr = broken
+	if peer, err := chat.Admission(); peer != nil || err != broken {
+		t.Fatal(err)
+	}
+	admissionErr = nil
+	join, err := chat.Admission()
+	if err != nil || admissions != 2 {
+		t.Fatal(err)
+	}
+	// No owner means no parent handle at all, not a typed nil one.
+	if peer, err := join(task.Parent{ThreadID: "thread", TurnID: "parent-turn"}); peer != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal(peer, err)
+	}
+	owner := &chatct.Current{}
+	present := Chats(func(string) (Turn, error) {
+		return Turn{Binding: binding, Admission: func() (*chatct.Current, error) { return owner, nil }}, nil
+	})
+	chat, err = present("handle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	join, err = chat.Admission()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if peer, err := join(task.Parent{}); peer != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatal(peer, err)
+	}
+	selected := task.Parent{ThreadID: "thread", TurnID: "parent-turn"}
+	handle, err := join(selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, ok := handle.(*Peer)
+	if !ok || peer.selected != (Selection{Parent: selected, Binding: Binding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn"}}) {
+		t.Fatal("parent selected over another turn", handle)
+	}
+}

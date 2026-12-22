@@ -58,6 +58,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 	failed := errors.New("prepare")
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
+	during, stop := context.WithCancel(context.Background())
 	for name, tc := range map[string]struct {
 		ctx     context.Context
 		edit    func(*harness)
@@ -76,10 +77,11 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 		"nil prepared": {prepare: func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) {
 			return func(context.Context) (*Prepared, error) { return nil, nil }
 		}, want: unavailable, called: true},
-		"fence":         {prepare: edit(func(p *Prepared) { p.Fence = "x" }), want: syntax, called: true},
-		"revision":      {prepare: edit(func(p *Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
-		"not withdrawn": {prepare: edit(func(p *Prepared) { p.Fence = "2" }), want: unavailable, called: true},
-		"active":        {edit: func(h *harness) { h.svc.active = true }, want: unavailable, called: true},
+		"cancelled in prepare": {ctx: during, prepare: edit(func(*Prepared) { stop() }), want: unavailable, called: true},
+		"fence":                {prepare: edit(func(p *Prepared) { p.Fence = "x" }), want: syntax, called: true},
+		"revision":             {prepare: edit(func(p *Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
+		"not withdrawn":        {prepare: edit(func(p *Prepared) { p.Fence = "2" }), want: unavailable, called: true},
+		"active":               {edit: func(h *harness) { h.svc.active = true }, want: unavailable, called: true},
 		"republished": {edit: func(h *harness) { h.svc.known = &Known{Publication: connector.Publication{Fence: "1"}} },
 			want: unavailable, called: true},
 		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
