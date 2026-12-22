@@ -91,12 +91,14 @@ func (t *turn) restored(answer Answer) {
 			view.BlockedBy = handoff.Code
 		}
 		t.present(view, published)
+	case Accepted:
+		// The view stays applying until the application quits.
+		t.finish(false)
 	case Unknown:
 		t.present(failedView(handoff.Code, true), published)
 	default:
-		// Accepted, or an answer not understood: the view stays applying, which
-		// admits no further command.
-		t.finish(false)
+		// The helper may already have accepted the handoff.
+		t.present(failedView(handoffUnknown, true), published)
 	}
 }
 
@@ -104,11 +106,12 @@ func (t *turn) restored(answer Answer) {
 // installing. It repeats only blocks that precede installer dispatch; unknown
 // handoff and release states are never repeated by the timer.
 func (t *turn) installWhenIdle() {
-	if t.deferredByUser || t.write.wait.ID != 0 || t.lane.busy || t.closing() || !t.automaticEnabled() ||
-		t.automatic.Scope != DownloadAndInstall || t.view.Phase != Ready ||
+	if t.deferredByUser || t.lane.busy || t.closing() || !t.mayInstall() || t.view.Phase != Ready ||
 		t.view.BlockedBy != "" && !retryable(t.view.BlockedBy) {
 		return
 	}
+	blocked := t.view.BlockedBy
 	t.view.BlockedBy = ""
 	t.restart(internal(Restart), false, "")
+	t.lane.blocked = blocked
 }

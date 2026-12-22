@@ -51,10 +51,15 @@ func wellFormed(code string) bool {
 	return strings.Trim(code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == ""
 }
 
-// fenced is whether a refusal from discovery, download or retention requires
-// recovery: it says so, or its own code leaves the outcome unknown.
+// fenced is whether a refusal requires recovery: it says so, or its own code
+// leaves the outcome unknown, which no flag lifts.
 func fenced(refusal Refused) bool {
 	return refusal.Recovery == Required || Unresolved(refusal.Code)
+}
+
+// fencedUnlessCleared is fenced for the ports whose silence means recovery.
+func fencedUnlessCleared(refusal Refused) bool {
+	return refusal.Recovery != NotRequired || Unresolved(refusal.Code)
 }
 
 func failedView(code string, recoveryRequired bool) View {

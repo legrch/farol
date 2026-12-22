@@ -27,19 +27,30 @@ func TestRestartReadsOnlyAnExactAnswer(t *testing.T) {
 	}
 }
 
-// Carried over from TypeScript: restore does not fence an answer it cannot read,
-// it stays applying, which admits nothing.
-func TestAnUnreadableRestoreAnswerStaysApplying(t *testing.T) {
-	for _, answer := range []Handoff{{Status: "lost"}, {Status: Blocked}} {
-		h := initialized(t, off, Restored{RecoveryVersion: "2.0.0"})
-		h.do(Command{Kind: Restore, Action: Recover})
-		h.answer(RestorePrevious, answer)
-		if view := h.state.View(); view.Phase != Applying {
-			t.Fatalf("%+v", view)
+func TestAnUnreadableRestoreAnswerIsUnknown(t *testing.T) {
+	for _, answer := range []Handoff{{Status: "lost"}, {}, {Status: Blocked}, {Status: Unknown}} {
+		for action, restored := range map[Action]Restored{
+			Recover: {RecoveryVersion: "2.0.0"}, Rollback: {RollbackVersion: "1.0.0"},
+		} {
+			h := initialized(t, off, restored)
+			h.do(Command{Kind: Restore, Action: action})
+			h.answer(RestorePrevious, answer)
+			if view := h.state.View(); view.Phase != Failed || view.Code != handoffUnknown || !view.RecoveryRequired {
+				t.Fatalf("%s %+v: %+v", action, answer, view)
+			}
+			h.sendsNothingAgain()
 		}
-		h.do(Command{Kind: Restore, Action: Recover})
-		h.sent()
 	}
+}
+
+func TestAnAcceptedRestoreStaysApplying(t *testing.T) {
+	h := initialized(t, off, Restored{RecoveryVersion: "2.0.0"})
+	h.do(Command{Kind: Restore, Action: Recover})
+	h.answer(RestorePrevious, Handoff{Status: Accepted})
+	if view := h.state.View(); view.Phase != Applying {
+		t.Fatalf("%+v", view)
+	}
+	h.sendsNothingAgain()
 }
 
 func TestAConfirmationBindsTheShownVersion(t *testing.T) {

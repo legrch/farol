@@ -1,7 +1,41 @@
 package update
 
+// consented is whether the operation may still send its effect. A caller's own
+// command stands; work the machine started needs its consent at this moment,
+// because a choice may have changed while the announcement was out.
+func (t *turn) consented() bool {
+	if t.lane.ticket.call != 0 {
+		return true
+	}
+	switch t.lane.op {
+	case downloading:
+		return t.mayDownload()
+	case restarting:
+		return t.mayInstall()
+	default:
+		return true
+	}
+}
+
+// withdraw returns an unasked operation to where it started. Nothing left, so
+// its chain ends without an error.
+func (t *turn) withdraw() {
+	view := t.lane.previous
+	switch t.lane.op {
+	case downloading:
+		t.available = t.lane.expected
+	case restarting:
+		view.BlockedBy = t.lane.blocked
+	}
+	t.present(view, withdrawn)
+}
+
 // dispatch sends the operation's effect after its announcement.
 func (t *turn) dispatch() {
+	if !t.consented() {
+		t.withdraw()
+		return
+	}
 	t.lane.sent = true
 	switch t.lane.op {
 	case checking:

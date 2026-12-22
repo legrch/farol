@@ -108,7 +108,7 @@ func (t *turn) endSchedule(failed bool) {
 
 // prepareCandidate starts the download the existing opt-in asks for.
 func (t *turn) prepareCandidate() bool {
-	if t.available.serial == 0 || !t.canPrepare() || t.write.wait.ID != 0 || !t.automaticEnabled() ||
+	if t.available.serial == 0 || !t.canPrepare() || !t.mayDownload() ||
 		t.view.Phase != Available || t.view.Deferred || t.view.Version != t.available.version {
 		return false
 	}
@@ -119,7 +119,7 @@ func (t *turn) prepareCandidate() bool {
 // prepare downloads a candidate for an opted-in owner. A download starts from
 // an existing opt-in or the explicit command and nowhere else.
 func (t *turn) prepare(chosen candidate) {
-	if chosen.serial == 0 || t.closing() || t.write.wait.ID != 0 || !t.automaticEnabled() ||
+	if chosen.serial == 0 || t.closing() || !t.mayDownload() ||
 		t.available != chosen || t.view.Phase != Available || t.view.Deferred {
 		return
 	}

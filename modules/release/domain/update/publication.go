@@ -8,12 +8,16 @@ type phaseAfter uint8
 const (
 	// announced precedes the operation's effect.
 	announced phaseAfter = iota + 1
-	// published follows the effect's result; a failure makes it unknown.
+	// published follows the effect's result; a failure makes an unfenced result
+	// unknown and leaves a fenced one as it is.
 	published
 	// handled is the last publication; a failure is the caller's.
 	handled
 	// recorded is startup truth, which a failed publication cannot replace.
 	recorded
+	// withdrawn restores the view an unasked operation left. Nothing was sent,
+	// so no failure of it fails the command.
+	withdrawn
 )
 
 // seen is the outstanding notice acknowledgement.
@@ -132,15 +136,23 @@ func (t *turn) presented(ok bool) {
 			t.dispatch()
 		}
 	case published:
-		if ok {
+		switch {
+		case ok:
 			t.finish(false)
-		} else {
+		case t.view.Phase == Failed && t.view.RecoveryRequired:
+			// The result is classified and fenced, so nothing replaces it. Only
+			// its publication is sent again.
+			t.lane.after = handled
+			t.publish()
+		default:
 			t.thrown()
 		}
 	case handled:
 		t.finish(!ok)
 	case recorded:
 		t.initializedNow()
+	case withdrawn:
+		t.finish(false)
 	}
 }
 

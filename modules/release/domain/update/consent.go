@@ -1,5 +1,16 @@
 package update
 
+// mayDownload is the present consent for a download nobody asked for: a
+// confirmed opt-in and no choice still being written.
+func (t *turn) mayDownload() bool {
+	return t.write.wait.ID == 0 && t.automaticEnabled()
+}
+
+// mayInstall is the same for installing when idle.
+func (t *turn) mayInstall() bool {
+	return t.mayDownload() && t.automatic.Scope == DownloadAndInstall
+}
+
 // write is the one outstanding preference write of either choice.
 type write struct {
 	wait   Effect

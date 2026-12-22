@@ -125,6 +125,9 @@ type lane struct {
 	staged    Package
 	action    Action
 	confirmed string
+	// blocked is the block an install when idle passed, restored if its consent
+	// is withdrawn.
+	blocked   string
 	checkedAt int64
 	transfer  transfer
 }

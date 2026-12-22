@@ -25,7 +25,7 @@ func (t *turn) skipped(answer Answer) {
 		}
 		t.present(View{Phase: Idle, Checked: true, CheckedAt: t.now.Milliseconds}, published)
 	case Refused:
-		t.present(failedView(value.Code, value.Recovery != NotRequired), published)
+		t.present(failedView(value.Code, fencedUnlessCleared(value)), published)
 	default:
 		t.thrown()
 	}
@@ -63,7 +63,7 @@ func (t *turn) postponed(answer Answer) {
 		view.Deferred = true
 		t.present(view, published)
 	case Refused:
-		t.present(failedView(value.Code, value.Recovery != NotRequired), published)
+		t.present(failedView(value.Code, fencedUnlessCleared(value)), published)
 	default:
 		t.thrown()
 	}

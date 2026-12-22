@@ -9,8 +9,9 @@ func (t *turn) retain(staged Package) {
 
 // refuseStaging reports a producer refusal before retention. Only a known one
 // can keep the admitted package of a replacement.
-func (t *turn) refuseStaging(refusal Refused, recoveryRequired bool) {
-	if t.lane.replacing && !recoveryRequired && !Unresolved(refusal.Code) {
+func (t *turn) refuseStaging(refusal Refused) {
+	recoveryRequired := fenced(refusal)
+	if t.lane.replacing && !recoveryRequired {
 		view := t.lane.previous
 		view.BlockedBy = refusal.Code
 		t.present(view, published)

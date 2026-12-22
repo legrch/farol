@@ -56,7 +56,7 @@ func (t *turn) recovered(answer Answer) {
 	view := failedView("UPDATE_RECOVERY_UNAVAILABLE", true)
 	switch value := answer.(type) {
 	case Refused:
-		view = failedView(value.Code, value.Recovery != NotRequired)
+		view = failedView(value.Code, fencedUnlessCleared(value))
 	case Restored:
 		switch {
 		case value.RecoveryVersion != "":

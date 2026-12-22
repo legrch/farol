@@ -50,7 +50,7 @@ func (t *turn) imported(answer Answer) {
 		}
 		t.retain(value.Package)
 	case Refused:
-		t.refuseStaging(value, value.Recovery == Required)
+		t.refuseStaging(value)
 	default:
 		t.thrown()
 	}

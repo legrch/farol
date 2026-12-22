@@ -17,6 +17,7 @@ type harness struct {
 	effects []Effect // since the last clear
 	held    []Effect
 	done    []Completion
+	holding bool // publications wait to be answered like any other effect
 }
 
 func allPorts() Ports {
@@ -39,7 +40,7 @@ func (h *harness) apply(input Input) Output {
 		h.effects = append(h.effects, effect)
 		switch {
 		case effect.ID == 0:
-		case effect.Kind == Publish:
+		case effect.Kind == Publish && !h.holding:
 			h.apply(Reply{effect.ID, Done{}})
 		default:
 			h.held = append(h.held, effect)
@@ -302,9 +303,7 @@ func leavesUnknown(kind EffectKind, answer Answer) bool {
 	case Handoff:
 		return value.Status != Accepted && value.Status != Blocked || value.Code == "" && value.Status == Blocked
 	case Refused:
-		// Discovery is a read and stages nothing: its fence is a view, which
-		// TestDiscoveryFenceIsOnlyAsGoodAsItsPublication pins.
-		return (kind == Transfer || kind == Retain) && Unresolved(value.Code)
+		return (kind == RecoverRetained || slices.Contains(work, kind)) && Unresolved(value.Code)
 	default:
 		return false
 	}
@@ -334,6 +333,8 @@ type world struct {
 	unknown     bool
 	lost        map[EffectKind]bool
 	seen        map[EffectKind]int
+	asked       map[uint64]bool // calls of the commands that ask for a download or restart
+	withdrawn   map[EffectKind]int
 	history     []State
 	copies      []State
 }
@@ -362,6 +363,18 @@ func (w *world) apply(input Input) {
 	command, isCommand := input.(Command)
 	if isCommand {
 		w.calls[command.Call] += 0
+		switch command.Kind {
+		case Download, Restart, ConfirmRestart:
+			w.asked[command.Call] = true
+		}
+	}
+	// A fenced result is never replaced, by a weaker view or any other.
+	if held := before.view; held.Phase == Failed && held.RecoveryRequired &&
+		(state.view.Phase != Failed || !state.view.RecoveryRequired || state.view.Code != held.Code) {
+		w.t.Fatalf("fenced %s became %+v on %#v", held.Code, state.view, input)
+	}
+	if state.lane.after == withdrawn && before.lane.after != withdrawn {
+		w.withdrawn[map[operation]EffectKind{downloading: Transfer, restarting: Apply}[state.lane.op]]++
 	}
 	if reply, ok := input.(Reply); ok {
 		index := slices.IndexFunc(w.outstanding, func(effect Effect) bool { return effect.ID == reply.Effect })
@@ -396,6 +409,7 @@ func (w *world) apply(input Input) {
 			}
 			continue
 		}
+		w.consented(effect, input)
 		if wasClosing && !(before.lane.busy && (effect.Kind == Retain || effect.Kind == ReadAutomatic || effect.Kind == RecoverRetained)) {
 			w.t.Fatalf("new effect after close: %s on %#v", effect.Kind, input)
 		}
@@ -426,6 +440,30 @@ func (w *world) apply(input Input) {
 	}
 }
 
+// consented fails when a transfer or an apply leaves without consent at that
+// moment. A caller's command is its own consent; work the machine starts needs a
+// confirmed opt-in and no write outstanding.
+func (w *world) consented(effect Effect, input Input) {
+	if effect.Kind != Transfer && effect.Kind != Apply && effect.Kind != ApplyQuitting {
+		return
+	}
+	if effect.Kind != ApplyQuitting && w.asked[w.state.lane.ticket.call] {
+		return
+	}
+	writing := slices.ContainsFunc(w.outstanding, func(held Effect) bool { return exclusive(held.Kind) == "write" })
+	choice := w.state.AutomaticPreference()
+	confirmed := choice.Status == Confirmed && choice.Enabled
+	switch effect.Kind {
+	case Apply:
+		confirmed = confirmed && choice.Scope == DownloadAndInstall
+	case ApplyQuitting:
+		confirmed = (&turn{State: w.state}).consent().Status == ""
+	}
+	if writing || !confirmed {
+		w.t.Fatalf("%s without consent (write outstanding %t, %+v) on %#v", effect.Kind, writing, choice, input)
+	}
+}
+
 func (w *world) reply() {
 	effect := w.outstanding[w.chaos.rng.IntN(len(w.outstanding))]
 	w.apply(Reply{effect.ID, w.chaos.answer(effect)})
@@ -451,12 +489,16 @@ func (w *world) step() {
 	if w.state.view.Phase == Ready && w.chaos.rng.IntN(12) == 0 {
 		command = Command{Kind: ApplyOnQuit, Request: QuitRequest{OrdinaryQuit, 1 << 40}, Eligibility: Eligible}
 	}
+	// So is a choice written while an unasked effect is being announced.
+	if w.state.lane.after == announced && w.state.lane.ticket.call == 0 && w.chaos.rng.IntN(3) == 0 {
+		command = Command{Kind: pick(w.chaos, SetAutomatic, SetOnQuit), Enabled: w.chaos.rng.IntN(2) == 0}
+	}
 	command.Call = uint64(len(w.calls) + 1)
 	w.apply(command)
 }
 
 func TestPropertiesUnderRandomInputs(t *testing.T) {
-	seen := map[EffectKind]int{}
+	seen, withdrawals := map[EffectKind]int{}, map[EffectKind]int{}
 	for seed := range uint64(700) {
 		c := chaos{rand.New(rand.NewPCG(seed, 2026))}
 		ports := allPorts()
@@ -465,6 +507,7 @@ func TestPropertiesUnderRandomInputs(t *testing.T) {
 		w := &world{
 			t: t, chaos: c, state: New(ports), now: Clock{Milliseconds: 1_000, Read: true},
 			calls: map[uint64]int{}, lost: map[EffectKind]bool{}, seen: seen,
+			asked: map[uint64]bool{}, withdrawn: withdrawals,
 		}
 		w.apply(Command{Call: 1, Kind: Initialize})
 		for range 150 {
@@ -499,4 +542,10 @@ func TestPropertiesUnderRandomInputs(t *testing.T) {
 			t.Errorf("the random runs barely reach %s: %d", kind, seen[kind])
 		}
 	}
+	for _, kind := range []EffectKind{Transfer, Apply} {
+		if withdrawals[kind] == 0 {
+			t.Errorf("the random runs never withdraw an announced %s", kind)
+		}
+	}
+	t.Log("withdrawn", withdrawals)
 }

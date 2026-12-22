@@ -39,7 +39,7 @@ func (t *turn) downloaded(answer Answer) {
 		}
 		t.retain(value.Package)
 	case Refused:
-		t.refuseStaging(value, fenced(value))
+		t.refuseStaging(value)
 	default:
 		t.thrown()
 	}
