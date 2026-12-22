@@ -3,7 +3,6 @@ package registry
 import (
 	"bytes"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,13 +12,16 @@ import (
 )
 
 // widest is the largest state the domain can hold: every text at its limit, in
-// the characters that cost the most bytes in the file.
+// the characters that cost the most bytes in the file, and every word the
+// longest of its kind.
 func widest() registry.Stored {
 	// A lone surrogate and a control character are both six bytes written.
 	text := func(n int) string { return strings.Repeat("\xed\xa0\x80", n) }
 	state := registry.Stored{Revision: maxInteger}
 	for i := range registry.Capacity {
-		id := text(119) + strconv.Itoa(i)
+		// Identifiers must differ, and a control character written as an escape
+		// costs as much as a surrogate.
+		id := text(119) + string(rune(1+i))
 		state.Tasks = append(state.Tasks, registry.Task{
 			ID: id, SessionID: id, TurnID: id, Label: text(80),
 			RequestedModel: text(120), ObservedModel: text(120), RequestedMode: text(120), ObservedMode: text(120),
@@ -43,11 +45,13 @@ func widest() registry.Stored {
 // The domain's limits keep every legal state under the bound of the readers, so
 // a save has no size to refuse.
 func TestTheLargestLegalStateIsUnderTheReadBound(t *testing.T) {
-	data, err := encode(widest(), time.Date(2026, 9, 18, 16, 0, 0, 0, time.UTC))
+	// The last time a Date holds has a sign and a year of six digits, which is
+	// the longest spelling.
+	data, err := encode(widest(), time.UnixMilli(stampRange))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data) != 101_775 || len(data) >= maxBytes {
+	if len(data) != 101_853 || len(data) >= maxBytes {
 		t.Fatalf("%d bytes of %d", len(data), maxBytes)
 	}
 	back, err := decode(data)
