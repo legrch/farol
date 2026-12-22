@@ -118,7 +118,9 @@ jobs:
       - name: Require the checked-out candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       # Ubuntu restricts unprivileged user namespaces, so Chromium needs its
-      # set-user-ID helper. The sandbox stays on.
+      # set-user-ID helper. No lane runs with --no-sandbox; the IPC-order
+      # fixture's own window has always had `sandbox: false` and Node
+      # integration.
       - name: Give the Chromium sandbox helper its owner and mode
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox

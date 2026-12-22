@@ -191,21 +191,31 @@ lanes still run on the Mac; the required checks have not moved.
   requires both to match the lock and the `checksums.json` of the locked
   package, so an Electron update changes all of them together. No other job
   downloads it.
-- **Sandbox.** The Chromium sandbox stays on. Ubuntu 24.04 restricts
-  unprivileged user namespaces, so the job gives the unpacked `chrome-sandbox`
-  helper owner `root` and mode `4755`. No runner-wide setting changes, and
-  `--no-sandbox` is not used.
+- **Sandbox.** The Chromium sandbox is on for the application: no lane is
+  started with `--no-sandbox`. One window is outside it, on the Mac as on Linux:
+  the IPC-order fixture has always opened its own window with `sandbox: false`,
+  `nodeIntegration: true` and `contextIsolation: false`, on a `data:` page.
+  Ubuntu 24.04 restricts unprivileged user namespaces, so the job gives the
+  unpacked `chrome-sandbox` helper owner `root` and mode `4755`. No runner-wide
+  setting changes.
 - **Network.** Each lane runs in its own network and process namespaces. The
-  default routes lead to a dummy interface, and every TCP or UDP packet to port
-  53 or to anything beyond loopback is refused and counted. Before each lane,
-  one address and one name must be refused and counted; after it, any counted
-  packet fails the lane and prints the rule counters. A name lookup that a host
-  service answers over a Unix socket is not a packet and is not counted; a
-  connection to its result is.
+  default routes lead to a dummy interface. Every TCP or UDP packet to port 53,
+  and every packet of any protocol to anything beyond loopback, is refused and
+  counted. Only the ICMPv6 that the kernel sends by itself passes: router and
+  neighbour solicitations, neighbour advertisements and multicast listener
+  reports. Before each lane, an echo request, a connection and a query to a
+  named loopback name server must each be refused and counted; after it, any
+  counted packet fails the lane and prints the rule counters. A name lookup that
+  a host service answers over a Unix socket is not a packet and is not counted;
+  a connection to its result is.
 - **Cleanup.** A lane gets a disposable `HOME` and `TMPDIR` and only the display
-  from the runner's environment. Ending its process namespace ends what it
-  started. A cancelled lane first gets `SIGTERM`, stops its own Electron and
-  removes its fixture.
+  from the runner's environment. A cancelled lane gets `SIGTERM`, stops its own
+  Electron and removes its fixture, and no further lane starts. A lane must not
+  leave processes behind: when it has exited, the rest of its namespace gets five
+  seconds to end. What is still running then is ended and fails the lane as
+  `LINUX_ELECTRON_PROCESS_LEFT`, and only then are the packets counted. What a
+  lane added under `_output/tmp` is removed after its namespace has ended, also
+  when it was ended by force.
 - **Logs.** The output of a failed lane is printed and kept for three days as
   the `linux-electron-logs` artifact. It comes from fixtures only.
 
