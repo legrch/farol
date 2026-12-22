@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -60,7 +60,7 @@ type scratchFileCustody struct {
 	closeErr error
 }
 
-func (darwinMutation) holdScratchFile(fd int, v fileVersion) (store.ScratchFileCustody, error) {
+func (nativeMutation) holdScratchFile(fd int, v fileVersion) (store.ScratchFileCustody, error) {
 	if !v.regular() || v.ino == 0 {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}

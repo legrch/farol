@@ -423,7 +423,7 @@ func TestOwnerInspectionPureInvalidPublicInputs(t *testing.T) {
 	if out, err := InspectOwnerCompleted(ownerTestContext(t), root, s, expected, nil); err == nil || out != nil {
 		t.Fatal("nil visitor accepted")
 	}
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		if out, err := InspectOwnerCompleted(ownerTestContext(t), root, s, expected, func(OwnerInspection) error { t.Fatal("unsupported native visitor"); return nil }); err == nil || out != nil {
 			t.Fatal("unsupported platform accepted")
 		}

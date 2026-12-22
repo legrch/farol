@@ -206,11 +206,11 @@ func TestInspectorRefusesExactlyLikeTheStore(t *testing.T) {
 	}
 }
 
-// Real closed empty store on Darwin: both inspections hand over every field of
+// Real closed empty store: both inspections hand over every field of
 // the store's own value, and the visitor's error comes back unchanged.
 func TestInspectorEmptyRoundTrip(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("closed empty inspection is Darwin-only")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("closed empty inspection needs Darwin or Linux descriptors")
 	}
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -259,10 +259,16 @@ func TestInspectorEmptyRoundTrip(t *testing.T) {
 // session pinned as the before-session it refuses as an unverified restart,
 // unlike the ordinary preserved inspection given the same input.
 func TestInspectorRestartReachesTheRestartInspection(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the machine-restart inspection is Darwin-only")
+	var raw []byte
+	var err error
+	switch runtime.GOOS {
+	case "darwin":
+		raw, err = exec.Command("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid").Output()
+	case "linux":
+		raw, err = os.ReadFile("/proc/sys/kernel/random/boot_id")
+	default:
+		t.Skip("the machine-restart inspection needs a Darwin or Linux boot session")
 	}
-	raw, err := exec.Command("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package mutation
 
@@ -233,12 +233,12 @@ func (d *disk) checkStage(s staged) error {
 	}
 	return nil
 }
-func (d *disk) removeStage(s staged, links uint16) error {
+func (d *disk) removeStage(s staged, links uint64) error {
 	if d.check() != nil {
 		return unknown()
 	}
 	var named unix.Stat_t
-	if unix.Fstatat(d.dir, s.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(s.version, named) || named.Mode != s.version.Mode || named.Uid != s.version.Uid || named.Size != s.version.Size || named.Mtim != s.version.Mtim || named.Nlink != links {
+	if unix.Fstatat(d.dir, s.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(s.version, named) || named.Mode != s.version.Mode || named.Uid != s.version.Uid || named.Size != s.version.Size || named.Mtim != s.version.Mtim || uint64(named.Nlink) != links {
 		return unknown()
 	}
 	if unix.Unlinkat(d.dir, s.name, 0) != nil {

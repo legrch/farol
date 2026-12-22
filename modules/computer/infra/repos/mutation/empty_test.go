@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package mutation_test
 
@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// These checks use real Darwin locks and disposable directories only. They do
+// These checks use real locks and disposable directories only. They do
 // not qualify installed-profile maintenance, recovery, providers or execution.
 func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 	t.Helper()
@@ -33,6 +33,14 @@ func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 	if err := os.WriteFile(filepath.Join(path, ".mutation-writer.lock"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	// An entry added and removed again shows only in its directory's times. Linux
+	// stamps them coarsely, so both start in the past and any later change moves them.
+	past := time.Now().Add(-time.Hour)
+	for _, directory := range []string{path, filepath.Join(path, "mutations")} {
+		if err := os.Chtimes(directory, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var root unix.Stat_t
 	if err := unix.Lstat(path, &root); err != nil {
 		t.Fatal(err)
@@ -41,11 +49,9 @@ func closedEmptyFixture(t *testing.T) (repository.Root, string) {
 }
 
 type closedInspectionVersion struct {
-	device            int32
-	inode             uint64
-	mode              uint16
-	uid, gid          uint32
-	links             uint16
+	device, inode     uint64
+	mode, uid, gid    uint32
+	links             uint64
 	size              int64
 	modified, changed unix.Timespec
 }
@@ -63,7 +69,7 @@ func closedInspectionSnapshot(t *testing.T, base string) map[string]closedInspec
 		if err := unix.Lstat(path, &s); err != nil {
 			return err
 		}
-		versions[path] = closedInspectionVersion{s.Dev, s.Ino, s.Mode, s.Uid, s.Gid, s.Nlink, s.Size, s.Mtim, s.Ctim}
+		versions[path] = closedInspectionVersion{uint64(s.Dev), s.Ino, uint32(s.Mode), s.Uid, s.Gid, uint64(s.Nlink), s.Size, s.Mtim, s.Ctim}
 		return nil
 	})
 	if err != nil {

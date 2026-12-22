@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -17,7 +17,7 @@ import (
 // This private native
 // primitive neither admits nor records an operation; the caller retains the
 // original journal, whole-run fence and current owner throughout its use.
-// A same-UID process outside those owners can race pathname checks on macOS.
+// A same-UID process outside those owners can race pathname checks.
 func (m *Mutable) RemoveEmptyScratch(ctx context.Context, in store.ScratchCleanupRequest) (err error) {
 	attempted := false
 	defer func() {

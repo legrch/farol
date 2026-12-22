@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package mutation_test
 
@@ -26,7 +26,7 @@ import (
 	repository "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 )
 
-// These tests exercise only disposable Darwin filesystem storage. The reused
+// These tests exercise only disposable filesystem storage. The reused
 // fixture supplies explicit host, authorization and execution-scope identities;
 // terminal observations below are values, never observations of a real child.
 // Known Close/reopen is not app, authority, execution, external-effect, recovery
@@ -322,7 +322,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 	}
 }
 
-// Real disposable Darwin storage only. Host/consent/execution identities are
+// Real disposable storage only. Host/consent/execution identities are
 // fixtures; no child process, shell, app, provider or execution permission exists.
 // A second Repository lifetime follows a known Close, not recovery from a crash.
 func nativeProcessFixture(t *testing.T) (repository.Root, processsvc.ConnectorReservationScope, processsvc.Intent) {

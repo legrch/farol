@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package filesystem
 
@@ -107,7 +107,7 @@ func (m *Mutable) CreateStagedScratch(ctx context.Context, r store.MutationReque
 		if unix.Fstat(child, &pinned) != nil || unix.Fstatat(stageFD, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || pinned.Dev != created.Dev || pinned.Ino != created.Ino || current.Dev != created.Dev || current.Ino != created.Ino || current.Mode != created.Mode || current.Uid != created.Uid {
 			return mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
-		return unix.RenameatxNp(stageFD, name, destination, op.Path(), unix.RENAME_EXCL|unix.RENAME_NOFOLLOW_ANY)
+		return renameExclusive(stageFD, name, destination, op.Path())
 	})
 	if uncertain || err != nil {
 		return receipt, mutationError("MUTATION_OUTCOME_UNKNOWN")
