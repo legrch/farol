@@ -1468,6 +1468,7 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
 		// The lost write fences the owner: a replay stays unknown, not softened.
+		// This pins the earlier fence; the refused queueing itself is tested below.
 		writes := j.count()
 		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != Unsettled || j.count() != writes {
 			t.Fatal("lost queueing became known on replay", again, err)
