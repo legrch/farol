@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -30,17 +31,25 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
+	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/modules/chat/infra/browser"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/intent"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/modules/task/contracts/thread"
+	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
@@ -1856,6 +1865,220 @@ func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRu
 		t.Fatal("nothing was published to acknowledge", ack)
 	}
 	requireHandoffNames(t, launch, 0, "")
+}
+
+// settingsPollingQuiesced offers the exchange one command and one poll: only a
+// quiesced exchange answers the poll without it.
+func settingsPollingQuiesced(t *testing.T, runtime *NativeRuntime) bool {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = runtime.settingsStore.Load(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	out, err := settingsStoreNext(context.Background(), runtime)
+	if err != nil || out.Status != "ok" {
+		t.Fatal("poll", out, err)
+	}
+	return string(out.Data) == "{}"
+}
+
+// A failure at each position of the freeze sequence ends it there: the steps
+// before it ran, none after it did, the Chat journal is retired only by a
+// failure after its retirement, nothing is published and no successor is
+// admitted. Step 7, the freeze of Chat admissions, fails only where step 8
+// would fail too, so it leaves no trace of its own.
+func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
+	seed := startTraceSeed(t)
+	const none = 11
+	type owners struct {
+		launch  NativeLaunch
+		runtime *NativeRuntime
+		reader  *nativeCodexReadFixture
+		store   *deliveryStoreFixture
+	}
+	for name, row := range map[string]struct {
+		failed int
+		fault  func(*testing.T, *owners)
+	}{
+		"none": {failed: none},
+		"task-reads": {failed: 1, fault: func(t *testing.T, o *owners) {
+			o.reader.profiles.open = func() (*TaskProfile, error) {
+				o.reader.opens.Add(1)
+				return o.reader.source.publication.f.profile, task.ErrUnknown
+			}
+			out, err := o.runtime.ReadSelectedCodex(context.Background(), thread.Request{})
+			nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+		}},
+		"computer-ingress": {failed: 2, fault: func(_ *testing.T, o *owners) {
+			o.runtime.ingress.guard.mu.Lock()
+			defer o.runtime.ingress.guard.mu.Unlock()
+			o.runtime.ingress.rootState().SetRevision(math.MaxUint64)
+		}},
+		"settings-delivery": {failed: 4, fault: func(t *testing.T, o *owners) {
+			withDeliveryStore(t, o.runtime, deliveryLoadFault{o.store, errors.New("controlled unsettled Settings snapshot")})
+		}},
+		"process-drain": {failed: 5, fault: func(_ *testing.T, o *owners) {
+			ledger := viewMutations(o.runtime.mutations)
+			// An attempt without a collector cannot be joined.
+			underLedgerGate(ledger, func() {
+				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: processsvc.Fixture{}.Attempt()})
+			})
+		}},
+		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {
+			parent := viewMutations(o.runtime.mutations).selftest
+			if !beginParent(parent, "unknown-parent", func() {}) {
+				t.Fatal("parent refused")
+			}
+			finishParent(parent, true)
+		}},
+		"chat-admissions": {failed: 7, fault: func(t *testing.T, o *owners) {
+			reader := newNativeCodexReadFixture(t)
+			lost, _ := nativeReadEmptyRetirement(t, reader)
+			peer := reader.source.publication.ingress.peer
+			scope := journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
+			physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			unsettled, err := chatlifecycle.New(context.Background(), scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: refusingRetirementJournal{lost}, Browser: physical, Results: memory, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := retired(unsettled, context.Background()); err == nil {
+				t.Fatal("retirement settled")
+			}
+			if _, err := unsettled.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err == nil {
+				t.Fatal("unsettled admissions froze")
+			}
+			o.runtime.chat = unsettled
+		}},
+		"chat-retirement": {failed: 8, fault: func(t *testing.T, o *owners) {
+			chat := filepath.Join(o.launch.Profile.Root, "chat")
+			var st unix.Stat_t
+			if err := unix.Lstat(chat, &st); err != nil {
+				t.Fatal(err)
+			}
+			restore := func() {
+				if err := unix.Chflags(chat, int(st.Flags)); err != nil {
+					t.Error("restore Chat directory flags:", err)
+				}
+			}
+			t.Cleanup(restore)
+			if err := unix.Chflags(chat, int(st.Flags)|unix.UF_IMMUTABLE); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"browser-polling": {failed: 9, fault: func(t *testing.T, o *owners) {
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			t.Cleanup(func() { cancel(); <-done })
+			lease := bridge.Lease{Identity: bridge.Identity{ProfileID: o.launch.Profile.ProfileID, OwnerID: o.launch.OwnerID, SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}, BackendGeneration: "generation-1", SlotOrdinal: 1, SlotGeneration: 1}
+			var refused error
+			go func() {
+				defer close(done)
+				_, refused = o.runtime.browser.Exchange(ctx, bridge.DisposeCommand{Lease: lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
+			}()
+			deadline := time.Now().Add(5 * time.Second)
+			for o.runtime.browser.State().Live == 0 {
+				select {
+				case <-done:
+					t.Fatal("browser call refused", refused)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("browser call never registered")
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}},
+		"settings-polling": {failed: 10, fault: func(t *testing.T, o *owners) {
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			t.Cleanup(func() { cancel(); <-done })
+			go func() {
+				defer close(done)
+				_, _ = o.runtime.settingsStore.Load(ctx)
+			}()
+			// A read the host took and has not answered is still live.
+			out, err := settingsStoreNext(context.Background(), o.runtime)
+			if err != nil || out.Status != "ok" || string(out.Data) == "{}" {
+				t.Fatal("host did not take the read", out, err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Composed here: an injected fault may also fail Close.
+			launch := emptyProfileLaunch(t, seed)
+			before := openDescriptors()
+			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = runtime.Close() })
+			o := &owners{launch: launch, runtime: runtime, reader: newNativeCodexReadFixture(t), store: currentDeliveryStore(launch)}
+			runtime.codexRead = o.reader.run.codexRead
+			withDeliveryStore(t, runtime, o.store)
+			journal := chatJournalBytes(t, launch)
+			if row.fault != nil {
+				row.fault(t, o)
+			}
+			opened := o.reader.opens.Load()
+			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
+			status, code := "unknown", "NATIVE_RETIREMENT_UNKNOWN"
+			if row.failed == none {
+				status, code = "ok", ""
+			}
+			if out.Status != status || out.Code != code {
+				t.Errorf("answer %q %q", out.Status, out.Code)
+			}
+			ledger := viewMutations(runtime.mutations)
+			ran := map[int]bool{}
+			ran[2] = runtime.ingress.rootState().Retiring()
+			_, admitted := runtime.historyAuthority.AdmitHistoryRead(context.Background())
+			ran[3] = admitted != nil
+			ran[4] = o.store.reads > 0
+			ran[5] = ledger.fixture().State().Draining
+			// A drained or frozen ledger refuses a parent by itself; without
+			// those marks only the retired parent does.
+			underLedgerGate(ledger, func() {
+				state := ledger.fixture().State()
+				state.Draining, state.Frozen, state.Retired = false, false, nil
+			})
+			ran[6] = !beginParent(ledger.selftest, "probe", func() {})
+			finishParent(ledger.selftest, false)
+			ran[8] = !bytes.Equal(journal, chatJournalBytes(t, launch))
+			ran[9] = runtime.browser.State().Quiesced
+			if row.failed != 10 {
+				ran[10] = settingsPollingQuiesced(t, runtime)
+			}
+			if row.failed != 1 {
+				_, _ = runtime.ReadSelectedCodex(context.Background(), thread.Request{})
+				ran[1] = o.reader.opens.Load() == opened
+			}
+			for step, got := range ran {
+				if step != row.failed && got != (step < row.failed) {
+					t.Errorf("step %d ran: %v", step, got)
+				}
+			}
+			if row.failed == none {
+				requireHandoffNames(t, launch, 1, "")
+				return
+			}
+			requireSpentRetirement(t, launch, runtime)
+			_ = runtime.Close()
+			if after := openDescriptors(); after != before {
+				t.Errorf("descriptors %d -> %d", before, after)
+			}
+			requireNoSuccessor(t, launch)
+		})
+	}
 }
 
 // Close takes no part in the retirement gate: it finishes while a prepare is
