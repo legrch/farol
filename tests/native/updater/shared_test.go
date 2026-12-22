@@ -216,7 +216,7 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 	request["target"] = map[string]any{"digest": artifact.Digest, "version": artifact.Version, "buildId": artifact.BuildID}
 	request["drain"] = map[string]any{"status": "reconciled", "acceptedSource": identity.BuildID, "acceptedTarget": artifact.BuildID}
 	input := closedHelperJSON(t, request)
-	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func sharedReadOnlyProbe(t *testing.T, allowPrepared bool) {
 	service := updaterapp.New(updaterapp.Dependencies{
 		Custody:      sharedProbeCustody{Custody: updaternative.Custody{Waits: processwait.Waits{}}, input: sharedProbeInput(input), ack: channel},
 		Installation: installation, Clock: updaternative.Clock{}, Gates: updaternative.Gates{},
-		Protocols:  protocolapp.Binder{Parser: inputapp.New(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
+		Protocols:  protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
 		Milestones: executionapp.Milestones{}, Recovery: helperrecovery.Policies{}, Waits: processwait.Waits{},
 	})
 	// Emit ends only the test-owned cat after real pre-ACK readiness. Neither

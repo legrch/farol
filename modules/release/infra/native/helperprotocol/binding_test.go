@@ -161,7 +161,7 @@ func TestSlotBindingOriginalPythonASTGolden(t *testing.T) {
 	}
 	for _, c := range fixture.Cases {
 		t.Run("input/"+c.Name, func(t *testing.T) {
-			s, err := protocolapp.Bind(context.Background(), []byte(c.Request), inputapp.New(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
+			s, err := protocolapp.Bind(context.Background(), []byte(c.Request), inputapp.NewRequests(nativeinput.JSONDecoder{}), helperprotocol.JSONCodec{})
 			if c.GoError != "" {
 				compositionAppFailure(t, err, c.GoError)
 				if s != nil {

@@ -427,7 +427,7 @@ func TestClosedHelperNativeInheritedCustody(t *testing.T) {
 			request["predecessor"] = map[string]any{"kind": "confirmed_closed", "startedAt": startedAt, "lastQuitSha256": hex.EncodeToString(digest[:]), "stateIdentity": stateID}
 			request["leaseIdentity"] = leaseID
 			requestBytes := closedHelperJSON(t, request)
-			protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+			protocol, err := protocolapp.Bind(context.Background(), requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
 			if err != nil {
 				t.Fatal(err)
 			}

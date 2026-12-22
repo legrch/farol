@@ -52,7 +52,7 @@ func TestRelaunchComposesActualInputPolicyAndCodecAgainstOriginalPython(t *testi
 	}
 	for _, c := range fixture.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			api, err := protocolapp.Bind(context.Background(), c.Request, inputapp.New(nativeinput.JSONDecoder{}), nativeprotocol.JSONCodec{})
+			api, err := protocolapp.Bind(context.Background(), c.Request, inputapp.NewRequests(nativeinput.JSONDecoder{}), nativeprotocol.JSONCodec{})
 			if err != nil {
 				t.Fatalf("real input parser refused oracle request: %v", err)
 			}

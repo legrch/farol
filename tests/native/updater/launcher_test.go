@@ -163,7 +163,7 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	request := f.request("apply", true)
 	request["target"].(map[string]any)["digest"] = targetDigest
 	request["waitSeconds"] = 90
-	protocol, err := protocolapp.Bind(context.Background(), closedHelperJSON(t, request), inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Bind(context.Background(), closedHelperJSON(t, request), inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
 	if err != nil {
 		t.Fatal(err)
 	}

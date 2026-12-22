@@ -18,7 +18,7 @@ import (
 func TestActualInputOwnerBindsRecoveryWithoutStartingPreparedExchange(t *testing.T) {
 	ctx := context.Background()
 	input := recoveryWireInput(t)
-	parser := inputapp.New(inputnative.JSONDecoder{})
+	parser := inputapp.NewRequests(inputnative.JSONDecoder{})
 	request, err := parser.Parse(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestActualInputRefusalCannotReachRecoveryRuntime(t *testing.T) {
 				t.Fatal("invalid fixture did not change input")
 			}
 			runtime := newRuntime(t, requestFixture(), "prepared", "st--")
-			s, err := Bind(context.Background(), []byte(tc.input), inputapp.New(inputnative.JSONDecoder{}), runtime)
+			s, err := Bind(context.Background(), []byte(tc.input), inputapp.NewRequests(inputnative.JSONDecoder{}), runtime)
 			requireFailure(t, err, tc.code, "refused", false, false)
 			if s != nil || len(runtime.trace) != 0 {
 				t.Fatal("refused native input reached recovery runtime")

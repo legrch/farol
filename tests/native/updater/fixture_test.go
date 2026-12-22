@@ -221,7 +221,7 @@ func closedHelperNativeContention(path string) error {
 // wantRefusedFrame is the exact frame the existing protocol owner builds.
 func wantRefusedFrame(t *testing.T, input []byte, code string) []byte {
 	t.Helper()
-	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.New(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
+	protocol, err := protocolapp.Bind(context.Background(), input, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolnative.JSONCodec{})
 	if err != nil {
 		t.Fatal(err)
 	}
