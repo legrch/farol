@@ -13,6 +13,8 @@ const world = vi.hoisted(() => ({
   ids: new Map<string, string>(),
   root: "",
   renameFails: false,
+  openFails: false,
+  idleOnOpen: false,
   // The registry's file of each root.
   files: new Map<string, import("../support/tasks").TestRegistry["held"]>(),
   lease: "free" as "free" | "busy" | "lost",
@@ -101,7 +103,9 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
     private epoch = 0;
     private readonly name: string;
+    private readonly idle: (state: string) => void;
     constructor(options: Record<string, unknown>) {
+      this.idle = options.onTaskActivityChanged as (state: string) => void;
       this.name = String(options.title).split(" · ")[0]!;
       world.routes.push({ name: this.name, options });
       world.log(`route new ${this.name}`);
@@ -129,7 +133,11 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     }
     async open() {
       world.log(`route open ${this.name}`);
-      return { status: "opened" };
+      if (world.idleOnOpen) {
+        world.log(`page idle ${this.name}`);
+        this.idle("idle");
+      }
+      return { status: world.openFails ? "failed" : "opened" };
     }
     dispose() {
       world.log(`route dispose ${this.name}`);
@@ -321,6 +329,8 @@ beforeEach(() => {
     lines: [],
     ids: new Map(),
     renameFails: false,
+    openFails: false,
+    idleOnOpen: false,
     files: new Map(),
     lease: "free",
     click: "cancelled",
@@ -1048,6 +1058,38 @@ describe("the order of effects of the task state", () => {
       route end-admission Codex task 1
       publish r12 Codex1:idle ChatGPT1:outcome_unknown"
     `);
+  });
+
+  it("does not complete a turn an idle page reports before it ended", async () => {
+    const root = temporaryRoot();
+    const before = main(root);
+    await before.start();
+    // The route's own report, between the admission and the launch: its page
+    // loads idle before the prompt is sent.
+    world.idleOnOpen = true;
+    await before.turn("thread");
+    expect(world.lines).toContain("page idle Codex task 1");
+    await before.event("Codex task 1", "onTaskActivityChanged", "idle");
+    const task = () => before.tasks.taskOwner.state!.tasks[0]!;
+    expect(task()).toMatchObject({ lifecycle: "running", turnInFlight: true });
+
+    // The crash: the next run reads what was stored.
+    const next = main(root);
+    await next.start();
+    expect(next.tasks.taskOwner.state!.tasks[0]?.lifecycle).toBe(
+      "outcome_unknown",
+    );
+  });
+
+  it("ends the turn of a first admission whose surface would not open", async () => {
+    const h = main(temporaryRoot());
+    await h.start();
+    world.openFails = true;
+    await expect(h.turn("thread")).resolves.toMatchObject({
+      ok: false,
+      code: "TASK_SURFACE_UNREACHABLE",
+    });
+    expect(h.tasks.taskOwner.state!.tasks[0]?.lifecycle).toBe("idle");
   });
 
   it("holds when Quit finds the last save failed, or gives up on it", async () => {

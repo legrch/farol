@@ -401,9 +401,8 @@ describe.each(points)("a change whose save is %s", (point) => {
     const h = await started([task("a")]);
     await h.owner.begin(h.owner.ref("a")!, 1);
     h.fail(point);
-    // The activity report that ends a running task's turn.
     await expect(
-      h.owner.observe(h.owner.ref("a")!, { activity: "idle" }),
+      h.owner.settle(h.owner.ref("a")!, 1, "completed"),
     ).resolves.toMatchObject({ code: code(point) });
     expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
     expect(await h.disk()).toEqual([["a", "running"]]);

@@ -298,7 +298,9 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   const mine = owner.ref(first!.taskId)!;
   const other = owner.ref(second!.taskId)!;
   await step("begin", owner.begin(mine, 1));
+  await step("idle admitted", owner.observe(mine, { activity: "idle" }));
   await step("launch", owner.launch(mine, 1));
+  await step("idle in flight", owner.observe(mine, { activity: "idle" }));
   await step("settle", owner.settle(mine, 1, "completed"));
   await step("begin again", owner.begin(mine, 2));
   await step("launch again", owner.launch(mine, 2));

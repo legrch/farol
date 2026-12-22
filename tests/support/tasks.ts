@@ -398,8 +398,11 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         )
           move(draft, index, "failed");
       } else if ("activity" in fact) {
+        const turn = turnOf(draft, ref.taskId);
+        const open = turn.opened && !turn.settled && !turn.cancelled;
         if (fact.activity !== "idle") move(draft, index, fact.activity);
-        else if (lifecycle === "running") move(draft, index, "completed");
+        else if (!open && lifecycle === "running")
+          move(draft, index, "completed");
       } else if ("conversation" in fact) {
         draft.urls.set(ref.taskId, fact.conversation);
       } else if ("agentStart" in fact) {

@@ -247,15 +247,37 @@ func TestAnAdmissionThatFailsAfterItsMarkStaysRunning(t *testing.T) {
 func TestLaunchWritesNoLifecycle(t *testing.T) {
 	for _, from := range lifecycles {
 		marked := ok(t)(at(t, from).Open("task-1", 1))
-		for _, fact := range []Activity{ActivityIdle, ActivityUnknown} {
-			before := ok(t)(marked.Observe("task-1", fact))
-			want, _ := before.Task("task-1")
-			next := ok(t)(before.Launch("task-1", 1))
-			if task, _ := next.Task("task-1"); task.Lifecycle != want.Lifecycle || !task.TurnInFlight || next.Revision() != before.Revision()+1 {
-				t.Errorf("%s: %+v at %d", from, task, next.Revision())
-			}
+		before := ok(t)(marked.Observe("task-1", ActivityUnknown))
+		want, _ := before.Task("task-1")
+		next := ok(t)(before.Launch("task-1", 1))
+		if task, _ := next.Task("task-1"); task.Lifecycle != want.Lifecycle || !task.TurnInFlight || next.Revision() != before.Revision()+1 {
+			t.Errorf("%s: %+v at %d", from, task, next.Revision())
 		}
 	}
+}
+
+// An idle page says nothing of a turn that has not ended: its prompt may have
+// been sent, so completed would be read after a crash as done.
+func TestAnIdlePageEndsNoOpenTurn(t *testing.T) {
+	admitted := ok(t)(running(t).Open("t", 1))
+	flying := ok(t)(admitted.Launch("t", 1))
+	for _, open := range []Registry{admitted, flying} {
+		idle := ok(t)(open.Observe("t", ActivityIdle))
+		if idle.Revision() != open.Revision() {
+			t.Fatal(idle.Revision())
+		}
+		is(t, idle, Running)
+	}
+	// The crash after it: what was stored is read as unknown.
+	stored := ok(t)(ok(t)(admitted.Observe("t", ActivityIdle)).Launch("t", 1)).Stored()
+	is(t, ok(t)(Registry{}.Restore(stored)), Unknown)
+	// A turn that ended leaves the page's rule as it was.
+	ended := ok(t)(flying.Settle("t", 1, TurnCompleted))
+	is(t, ok(t)(ok(t)(ended.Observe("t", ActivityRunning)).Observe("t", ActivityIdle)), Completed)
+	stopped := ok(t)(flying.FinishCancel(cancel(t, flying, 1), 1, CancelConfirmed))
+	is(t, ok(t)(ok(t)(stopped.Observe("t", ActivityRunning)).Observe("t", ActivityIdle)), Completed)
+	// So does a task with no turn of Farol's.
+	is(t, ok(t)(running(t).Observe("t", ActivityIdle)), Completed)
 }
 
 // A flight starts only from an open mark: not from nothing, not from an epoch
