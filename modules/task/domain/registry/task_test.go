@@ -169,3 +169,28 @@ func TestAddressKeepsTheTextAndRefusesWhatNoBrowserParses(t *testing.T) {
 		}
 	}
 }
+
+// Half a surrogate pair is storable and not portable in an identity; a label may
+// keep it, as it is only shown.
+func TestOnlyIdentitiesAndTheAddressHaveToBePortable(t *testing.T) {
+	const half = "a\xed\xa0\x80"
+	whole := owned(1)
+	whole.Label = half
+	whole.Agent = summary(AgentRunning, DeliveryNone)
+	if _, err := whole.normalized(); err != nil || !whole.Portable() {
+		t.Fatal(err)
+	}
+	for name, spoil := range map[string]func(*Task){
+		"task":      func(t *Task) { t.ID = half },
+		"session":   func(t *Task) { t.SessionID = half },
+		"turn":      func(t *Task) { t.TurnID = half },
+		"workspace": func(t *Task) { t.Agent.WorkspaceID = half },
+		"address":   func(t *Task) { t.ConversationURL = "https://chatgpt.com/c/" + half },
+	} {
+		task := whole
+		spoil(&task)
+		if _, err := task.normalized(); err != nil || task.Portable() {
+			t.Error(name, err)
+		}
+	}
+}
