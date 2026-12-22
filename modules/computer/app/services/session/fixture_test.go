@@ -117,6 +117,10 @@ func TestFixtureRecoveryStepsAreTheServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "approval 1", "reserve runtime", "approval 1", "check 1 runtime")
+	if got := f.RecoveryDisposition(context.Background(), origin); got != "unavailable" {
+		t.Fatal("an unreserved view of a reserved ledger", got)
+	}
+	h.ports.ledger.ReleaseRecovery()
 	if got := f.RecoveryDisposition(context.Background(), origin); got != "settled" {
 		t.Fatal(got)
 	}

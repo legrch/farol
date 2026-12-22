@@ -236,8 +236,13 @@ type ledgerDouble struct {
 	p           *openPorts
 	disposition ledger.Disposition
 	err         error
-	// onDisposition runs inside each unreserved disposition, before it answers.
+	// reserved is the reservation a recovery Open holds. A query from the other
+	// view is unavailable, as in ledger.Dispose.
+	reserved bool
+	// onDisposition runs inside each unreserved disposition, before it answers,
+	// and onCheck inside each reserved one.
 	onDisposition func()
+	onCheck       func(check int)
 }
 
 func (l *ledgerDouble) called() {
@@ -255,20 +260,36 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 		if err := l.p.checkErr[l.p.checks]; err != nil {
 			return "", err
 		}
+		if l.onCheck != nil {
+			l.onCheck(l.p.checks)
+		}
+		if !l.reserved {
+			return ledger.Unavailable, l.err
+		}
 		return ledger.SettledLedger, l.err
 	}
 	l.p.step("disposition %s", closed.Attachment.name)
 	if l.onDisposition != nil {
 		l.onDisposition()
 	}
+	if l.reserved {
+		return ledger.Unavailable, l.err
+	}
 	return l.disposition, l.err
 }
 func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
 	l.called()
 	l.p.step("reserve %s", l.p.service.closed.Binding.RuntimeID)
-	return !l.p.unreserved, l.p.reserveErr
+	if l.p.reserveErr != nil || l.p.unreserved || l.reserved {
+		return false, l.p.reserveErr
+	}
+	l.reserved = true
+	return true, nil
 }
-func (l *ledgerDouble) ReleaseRecovery() { l.p.calls.add("release recovery") }
+func (l *ledgerDouble) ReleaseRecovery() {
+	l.reserved = false
+	l.p.calls.add("release recovery")
+}
 
 func challengeOf(b byte) *string {
 	text := strings.Repeat(fmt.Sprintf("%02x", b), 32)
@@ -746,6 +767,33 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "gate free")
+}
+
+// The final ledger wait ignores cancellation: a Shutdown or a lost request that
+// overtakes it leaves an unknown startup, never an opened slot.
+func TestOpenRecoveryEndedDuringTheFinalLedgerWaitNeverSucceeds(t *testing.T) {
+	for _, ended := range []string{"lifetime", "request"} {
+		h := newHarness(t)
+		h.closeForRecovery()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		h.ports.ledger.onCheck = func(check int) {
+			// Without a launch file the third check is the last.
+			if check == 3 && ended == "lifetime" {
+				h.service.cancel()
+			} else if check == 3 {
+				cancel()
+			}
+		}
+		out, err := h.service.Open(ctx, h.recoveryCommand())
+		log := h.calls.take()
+		if out != nil || !errors.Is(err, context.Canceled) || !unknownPublication(err) || countOf(log, "release recovery") != 1 || countOf(log, "attach renewal opened*") != 0 {
+			t.Fatal(ended, out, err, log)
+		}
+		if slot := h.service.current; slot == nil || !slot.startupUncertain {
+			t.Fatal(ended, "the interrupted startup was forgotten", slot)
+		}
+	}
 }
 
 // A manual Open retires the closed origin only once its owner is constructed

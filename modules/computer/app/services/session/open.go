@@ -310,6 +310,11 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		return connector.Opened{}, err
 	}
+	// The ledger wait ignores cancellation, so an Open the caller or a Shutdown
+	// ended meanwhile must not report success.
+	if err = errors.Join(ctx.Err(), s.lifetime.Err()); err != nil {
+		return connector.Opened{}, err
+	}
 	slot.startupUncertain = false
 	slot.participant = &Participant{Generation: cmd.ConnectorGeneration, Publication: slot.publication,
 		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()}

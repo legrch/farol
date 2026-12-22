@@ -12,7 +12,9 @@ import (
 // while it is settled and reports whether it did. ReleaseRecovery ends the
 // reservation an Open took on it; the exact ledger the Close named stays the
 // owner even if composition changes. Each call takes the ledger's own gate, so
-// its caller holds none of the authority gates.
+// its caller holds none of the approval projection, access Store, host guard,
+// F or R. A recovery Open does hold the session admission and the effects gate,
+// which come before the ledger in the lock order.
 type ConnectorLedger interface {
 	RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error)
 	ReserveRecovery(context.Context) (bool, error)

@@ -21,9 +21,11 @@ type VerifyResult struct{ port.VerificationInspected }
 // that was not inspected.
 func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, error) {
 	e := q.Execution
-	// A malformed number is zero here; the lease's binding then refuses it.
-	epoch, _ := strconv.ParseUint(e.TaskEpoch, 10, 64)
-	generation, _ := strconv.ParseUint(e.Generation, 10, 64)
+	epoch, epochErr := strconv.ParseUint(e.TaskEpoch, 10, 64)
+	generation, generationErr := strconv.ParseUint(e.Generation, 10, 64)
+	if epochErr != nil || generationErr != nil || s.selected == nil || e.TurnID != s.selected.TurnID {
+		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
+	}
 	if q.Catalogue {
 		in := CatalogueRequest{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch,
 			ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: q.CallID}

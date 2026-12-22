@@ -36,8 +36,8 @@ func TestVerifyInspectsTheWorkspaceOrTheEmptyCatalogue(t *testing.T) {
 	}
 }
 
-// The inspection's own failures pass through classified, and a malformed epoch
-// is refused by the lease binding before any native effect.
+// The inspection's own failures pass through classified, and a malformed or
+// crossed execution is refused before any native effect.
 func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
 	n.list = func(port.ListRequest) (*port.ListResponse, error) {
@@ -49,10 +49,21 @@ func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 	}
 	expectFailure(t, err, "WORKSPACE_RACE_DETECTED", "native-workspace")
 	n.lists = nil
-	query := verifyQuery(r, "work")
-	query.Execution.TaskEpoch = "x"
-	if out, err = s.Verify(context.Background(), query); out != nil || err == nil || len(n.lists) != 0 {
-		t.Fatal("a malformed epoch passed", out, err, n.lists)
+	for name, crossed := range map[string]func(*connector.Execution){
+		"malformed epoch":        func(e *connector.Execution) { e.TaskEpoch = "x" },
+		"malformed generation":   func(e *connector.Execution) { e.Generation = "x" },
+		"overflowing generation": func(e *connector.Execution) { e.Generation = "18446744073709551616" },
+		"another turn":           func(e *connector.Execution) { e.TurnID = "other" },
+	} {
+		for _, workspaceID := range []string{"work", ""} {
+			query := verifyQuery(r, workspaceID)
+			crossed(&query.Execution)
+			out, err = s.Verify(context.Background(), query)
+			if out != nil || len(n.lists) != 0 {
+				t.Fatal(name, "passed", out, n.lists)
+			}
+			expectFailure(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
+		}
 	}
 }
 
