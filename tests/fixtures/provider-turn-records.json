@@ -1,0 +1,565 @@
+{
+  "note": "The durable provider-turns records as the TypeScript provider writes and reads them today. A later owner must write the same bytes and classify the same files. key and intent are canonical JSON; file is sha256(key).json; content is the whole file, with no newline. Failure steps describe what an interrupted write leaves and what a repeat of the same key then hears; the interrupted call itself fails and nothing is submitted.",
+  "record": {
+    "schema": 1,
+    "fileMode": "0600",
+    "directoryMode": "0700",
+    "maximumBytes": 256
+  },
+  "vectors": [
+    {
+      "name": "plain ASCII identity and one user message",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Say hello"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "client_metadata": {
+          "session_id": "session-1",
+          "thread_id": "thread-1",
+          "turn_id": "turn-1",
+          "root_turn_id": "turn-1"
+        }
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-1",
+        "rootTurnId": "turn-1"
+      },
+      "key": "{\"rootTurnId\":\"turn-1\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"}",
+      "file": "ae15c6e97b7165a09560f83109a05ea6742d95c6cf9e74a4dc1ffb59132a0657.json",
+      "turnTag": "ae15c6e97b7165a0",
+      "intent": "{\"input\":[{\"content\":[{\"text\":\"Say hello\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "19688caaca534af5d31e6cdaf607e3fbff4939721433c9012fe753d669a025c0",
+      "content": "{\"schema\":1,\"intentSha256\":\"19688caaca534af5d31e6cdaf607e3fbff4939721433c9012fe753d669a025c0\"}"
+    },
+    {
+      "name": "fields outside model, input, tools and the four identity fields change nothing",
+      "sameAs": "plain ASCII identity and one user message",
+      "request": {
+        "reasoning": {
+          "effort": "high"
+        },
+        "client_metadata": {
+          "extra": "ignored",
+          "root_turn_id": "turn-1",
+          "turn_id": "turn-1",
+          "thread_id": "thread-1",
+          "session_id": "session-1"
+        },
+        "previous_response_id": null,
+        "instructions": "Not part of the intent.",
+        "store": false,
+        "tools": [],
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Say hello",
+                "type": "input_text"
+              }
+            ],
+            "role": "user",
+            "type": "message"
+          }
+        ],
+        "stream": true,
+        "model": "chatgpt"
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-1",
+        "rootTurnId": "turn-1"
+      },
+      "key": "{\"rootTurnId\":\"turn-1\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"}",
+      "file": "ae15c6e97b7165a09560f83109a05ea6742d95c6cf9e74a4dc1ffb59132a0657.json",
+      "turnTag": "ae15c6e97b7165a0",
+      "intent": "{\"input\":[{\"content\":[{\"text\":\"Say hello\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "19688caaca534af5d31e6cdaf607e3fbff4939721433c9012fe753d669a025c0",
+      "content": "{\"schema\":1,\"intentSha256\":\"19688caaca534af5d31e6cdaf607e3fbff4939721433c9012fe753d669a025c0\"}"
+    },
+    {
+      "name": "Unicode identity and text: only quote, backslash and control characters are escaped",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "quote \" backslash \\ newline \n tab \t nul-adjacent \u0001 del  <&>     é é 🚀 /"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "client_metadata": {
+          "session_id": "сессия-é",
+          "thread_id": "thread-🚀",
+          "turn_id": "turn- - -<&>",
+          "root_turn_id": "root-\"\\\n"
+        }
+      },
+      "identity": {
+        "sessionId": "сессия-é",
+        "threadId": "thread-🚀",
+        "turnId": "turn- - -<&>",
+        "rootTurnId": "root-\"\\\n"
+      },
+      "key": "{\"rootTurnId\":\"root-\\\"\\\\\\n\",\"sessionId\":\"сессия-é\",\"threadId\":\"thread-🚀\",\"turnId\":\"turn- - -<&>\"}",
+      "file": "25ba269affc42e4426a1983f2f20677029f8aca28eb13e8df737fd5d10cf4643.json",
+      "turnTag": "25ba269affc42e44",
+      "intent": "{\"input\":[{\"content\":[{\"text\":\"quote \\\" backslash \\\\ newline \\n tab \\t nul-adjacent \\u0001 del  <&>     é é 🚀 /\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "88a0d7d2aedf7ef07b5ef00f0ead0e3d73b9b2c146c0f259be7af9aeaad1772d",
+      "content": "{\"schema\":1,\"intentSha256\":\"88a0d7d2aedf7ef07b5ef00f0ead0e3d73b9b2c146c0f259be7af9aeaad1772d\"}"
+    },
+    {
+      "name": "object keys are ordered by UTF-16 code unit, not by UTF-8 byte; arrays keep their order",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": [
+          {
+            "9": "nine",
+            "10": "ten",
+            "zeta": 1,
+            "｡": "after the pair below in UTF-16 order",
+            "😀": "a surrogate pair sorts first",
+            "a": true,
+            "Z": false,
+            "": null,
+            "type": "note"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Order"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "client_metadata": {
+          "session_id": "session-1",
+          "thread_id": "thread-1",
+          "turn_id": "turn-1",
+          "root_turn_id": "turn-1"
+        }
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-1",
+        "rootTurnId": "turn-1"
+      },
+      "key": "{\"rootTurnId\":\"turn-1\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"}",
+      "file": "ae15c6e97b7165a09560f83109a05ea6742d95c6cf9e74a4dc1ffb59132a0657.json",
+      "turnTag": "ae15c6e97b7165a0",
+      "intent": "{\"input\":[{\"\":null,\"10\":\"ten\",\"9\":\"nine\",\"Z\":false,\"a\":true,\"type\":\"note\",\"zeta\":1,\"😀\":\"a surrogate pair sorts first\",\"｡\":\"after the pair below in UTF-16 order\"},{\"content\":[{\"text\":\"Order\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "6930f7cc7113ebf8175da9a3a960fa9e4ef8fbeb8c8563a76e1db92b7e81edf5",
+      "content": "{\"schema\":1,\"intentSha256\":\"6930f7cc7113ebf8175da9a3a960fa9e4ef8fbeb8c8563a76e1db92b7e81edf5\"}"
+    },
+    {
+      "name": "absent optional fields: a string input and no tools",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": "Say hello",
+        "tools": [],
+        "client_metadata": {
+          "session_id": "session-1",
+          "thread_id": "thread-1",
+          "turn_id": "turn-absent",
+          "root_turn_id": "turn-absent"
+        }
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-absent",
+        "rootTurnId": "turn-absent"
+      },
+      "key": "{\"rootTurnId\":\"turn-absent\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-absent\"}",
+      "file": "68e41c5cf1f84e10fc83ca670fcb82359fcffeae0df47187b5e6d677bf393ef6.json",
+      "turnTag": "68e41c5cf1f84e10",
+      "intent": "{\"input\":\"Say hello\",\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "b4e5474b1888a7e63f7d6e38e38f365e5707ec505f2810e2154245a4cacecada",
+      "content": "{\"schema\":1,\"intentSha256\":\"b4e5474b1888a7e63f7d6e38e38f365e5707ec505f2810e2154245a4cacecada\"}"
+    },
+    {
+      "name": "numbers are written as ECMAScript writes them",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": [
+          {
+            "type": "note",
+            "values": [
+              0, -1, 1.5, 100, 1e21, 1e-7, 123456789012345680000, 0.000001
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Numbers"
+              }
+            ]
+          }
+        ],
+        "tools": [],
+        "client_metadata": {
+          "session_id": "session-1",
+          "thread_id": "thread-1",
+          "turn_id": "turn-numbers",
+          "root_turn_id": "turn-numbers"
+        }
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-numbers",
+        "rootTurnId": "turn-numbers"
+      },
+      "key": "{\"rootTurnId\":\"turn-numbers\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-numbers\"}",
+      "file": "3f44ed16ca2a181d995f926586dcfeeec84afd57d8a3ed2d24b12898d529bf94.json",
+      "turnTag": "3f44ed16ca2a181d",
+      "intent": "{\"input\":[{\"type\":\"note\",\"values\":[0,-1,1.5,100,1e+21,1e-7,123456789012345680000,0.000001]},{\"content\":[{\"text\":\"Numbers\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[]}",
+      "intentSha256": "6c201bbc39f5637997b1621cbddeabf0ec4a53186ccedd69a78b117b97d1f607",
+      "content": "{\"schema\":1,\"intentSha256\":\"6c201bbc39f5637997b1621cbddeabf0ec4a53186ccedd69a78b117b97d1f607\"}"
+    },
+    {
+      "name": "the tool catalogue is part of the intent",
+      "request": {
+        "model": "chatgpt",
+        "stream": true,
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Say hello"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "name": "exec_command",
+            "description": "Run one command.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "cmd": {
+                  "type": "string"
+                }
+              },
+              "required": ["cmd"],
+              "additionalProperties": false
+            },
+            "strict": true
+          }
+        ],
+        "client_metadata": {
+          "session_id": "session-1",
+          "thread_id": "thread-1",
+          "turn_id": "turn-tools",
+          "root_turn_id": "turn-tools"
+        }
+      },
+      "identity": {
+        "sessionId": "session-1",
+        "threadId": "thread-1",
+        "turnId": "turn-tools",
+        "rootTurnId": "turn-tools"
+      },
+      "key": "{\"rootTurnId\":\"turn-tools\",\"sessionId\":\"session-1\",\"threadId\":\"thread-1\",\"turnId\":\"turn-tools\"}",
+      "file": "b0823f16817f502cb00bca0d60da2aad298cde8881ee31ce53ecb1b0934fa5a2.json",
+      "turnTag": "b0823f16817f502c",
+      "intent": "{\"input\":[{\"content\":[{\"text\":\"Say hello\",\"type\":\"input_text\"}],\"role\":\"user\",\"type\":\"message\"}],\"model\":\"chatgpt\",\"tools\":[{\"description\":\"Run one command.\",\"name\":\"exec_command\",\"parameters\":{\"additionalProperties\":false,\"properties\":{\"cmd\":{\"type\":\"string\"}},\"required\":[\"cmd\"],\"type\":\"object\"},\"strict\":true,\"type\":\"function\"}]}",
+      "intentSha256": "bd81add23f39a1352959c5da4c0e7391591d88921a3979972ddfe997b344cb09",
+      "content": "{\"schema\":1,\"intentSha256\":\"bd81add23f39a1352959c5da4c0e7391591d88921a3979972ddfe997b344cb09\"}"
+    }
+  ],
+  "reading": {
+    "intentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cases": [
+      {
+        "name": "the bytes the writer produces",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "another intent",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+        "mode": "0600",
+        "expect": "conflict"
+      },
+      {
+        "name": "trailing newline",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "spaces between the tokens",
+        "kind": "file",
+        "content": "{ \"schema\": 1, \"intentSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" }",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "keys in the other order",
+        "kind": "file",
+        "content": "{\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"schema\":1}",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "an extra key",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"extra\":true}",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "exactly 256 bytes",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}                                                                                                                                                                  ",
+        "mode": "0600",
+        "expect": "replayed"
+      },
+      {
+        "name": "257 bytes",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}                                                                                                                                                                   ",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "empty",
+        "kind": "file",
+        "content": "",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "truncated",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaa",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "a byte order mark before the object",
+        "kind": "file",
+        "content": "﻿{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "schema 2",
+        "kind": "file",
+        "content": "{\"schema\":2,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "schema as a string",
+        "kind": "file",
+        "content": "{\"schema\":\"1\",\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "no schema",
+        "kind": "file",
+        "content": "{\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "no digest",
+        "kind": "file",
+        "content": "{\"schema\":1}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "a numeric digest",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":7}",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "null",
+        "kind": "file",
+        "content": "null",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "an array",
+        "kind": "file",
+        "content": "[{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+        "mode": "0600",
+        "expect": "unknown"
+      },
+      {
+        "name": "a digest of another shape is compared, not validated",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+        "mode": "0600",
+        "expect": "conflict"
+      },
+      {
+        "name": "mode 0644: the mode is not checked",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0644",
+        "expect": "replayed"
+      },
+      {
+        "name": "mode 0666: the mode is not checked",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0666",
+        "expect": "replayed"
+      },
+      {
+        "name": "mode 0400: the mode is not checked",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0400",
+        "expect": "replayed"
+      },
+      {
+        "name": "mode 0000 cannot be opened",
+        "kind": "file",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "mode": "0000",
+        "expect": "unknown"
+      },
+      {
+        "name": "a symbolic link to a valid record",
+        "kind": "symlink",
+        "content": "{\"schema\":1,\"intentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "expect": "unknown"
+      },
+      {
+        "name": "a symbolic link to nothing",
+        "kind": "symlink",
+        "content": null,
+        "expect": "unknown"
+      },
+      {
+        "name": "a directory",
+        "kind": "directory",
+        "expect": "unknown"
+      }
+    ]
+  },
+  "retention": {
+    "milliseconds": 2592000000,
+    "cases": [
+      {
+        "name": "one millisecond younger than the window",
+        "ageMilliseconds": 2591999999,
+        "expect": "kept"
+      },
+      {
+        "name": "exactly as old as the window",
+        "ageMilliseconds": 2592000000,
+        "expect": "kept"
+      },
+      {
+        "name": "one millisecond older than the window",
+        "ageMilliseconds": 2592000001,
+        "expect": "removed"
+      }
+    ]
+  },
+  "writeFailures": [
+    {
+      "step": "open",
+      "disk": "absent",
+      "repeat": "admitted"
+    },
+    {
+      "step": "write",
+      "disk": "empty",
+      "repeat": "unknown"
+    },
+    {
+      "step": "writePart",
+      "disk": "partial",
+      "repeat": "unknown"
+    },
+    {
+      "step": "fileSync",
+      "disk": "complete",
+      "repeat": "replayed"
+    },
+    {
+      "step": "fileClose",
+      "disk": "complete",
+      "repeat": "replayed"
+    },
+    {
+      "step": "directoryOpen",
+      "disk": "complete",
+      "repeat": "replayed"
+    },
+    {
+      "step": "directorySync",
+      "disk": "complete",
+      "repeat": "replayed"
+    }
+  ],
+  "releaseFailures": [
+    {
+      "step": "unlink",
+      "disk": "complete",
+      "repeat": "replayed"
+    },
+    {
+      "step": "directoryOpen",
+      "disk": "absent",
+      "repeat": "admitted"
+    },
+    {
+      "step": "directorySync",
+      "disk": "absent",
+      "repeat": "admitted"
+    }
+  ]
+}
