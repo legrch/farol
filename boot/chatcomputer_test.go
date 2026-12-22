@@ -594,6 +594,22 @@ func TestChatComputerChangeDuringStatusReadStopsBeforeTheClaim(t *testing.T) {
 	}
 }
 
+// The relay reads the root's clock at the attachment, not at construction.
+func TestChatComputerWireAttachmentReadsTheCurrentClock(t *testing.T) {
+	f := newChatComputerFixture(t)
+	h := f.start(t, "late-clock", chatComputerInput(true))
+	ingress, store, native, clock := f.computer(t)
+	relay, err := NewChatComputerIngress(f.ingress, ingress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress.clock = &computerClockFixture{now: clock.Now().Add(2 * time.Hour)}
+	out, err := relay.Read(context.Background(), "late-read", chatComputerWireInput(h))
+	if out != nil || err == nil || store.admits != 0 || native.calls != 0 || operationClaimed(ingress, "late-read") {
+		t.Fatal("the clock of construction was used", err, store.admits)
+	}
+}
+
 // Large text is bounded twice before the transport writes: the nested output by
 // itself, then the whole frame with its second escaping. Neither leaves a
 // receipt behind.

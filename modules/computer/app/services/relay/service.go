@@ -26,9 +26,9 @@ type Gate interface {
 
 // Dependencies are the Service's ports. Table is the Service's own gate;
 // Effects and State are the root's gates, Root its publication state and Claim
-// its one claim set. Identity is read when used. Narrow is the read grant of a
-// published approval over the named workspaces. Same compares the admitted
-// participant with the derived one. Invalid builds the refusal of a mutation
+// its one claim set. Identity and Clock are read when used. Narrow is the
+// read grant of a published approval over the named workspaces. Same compares
+// the admitted participant with the derived one. Invalid builds the refusal of a mutation
 // request. Routes selects the route of one attachment. Mutations is empty
 // unless composition selected a write owner.
 type Dependencies struct {
@@ -38,7 +38,7 @@ type Dependencies struct {
 	Claim          func(string) error
 	Store          port.RelayStore
 	Identity       func() port.PublicationIdentity
-	Clock          port.Clock
+	Clock          func() port.Clock
 	Narrow         func(authority.Approval, []string, func(string) bool, func() error) (authority.Policy, error)
 	Same           func(any, any) bool
 	NewID          func() (string, error)
