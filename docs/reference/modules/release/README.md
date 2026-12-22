@@ -96,6 +96,10 @@ nothing is sent without present consent.
   installing scope for an install) and that no preference write is outstanding.
   Otherwise nothing is sent, the previous view returns and the command completes
   without an error. An explicit download or restart is its own consent.
+- The service asks the same question once more as it hands the transfer or apply
+  out (the rules' `Leaving` input), because the effect may have waited for the
+  desktop. The automatic choice cannot be written while the view is `applying`,
+  so under a queued install only the on-quit write can change the answer.
 
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. The table is also replayed through the service, with the
@@ -122,33 +126,41 @@ input; a failed read is the rules' unreadable clock.
   happened.
 - A notice effect (`notice`, `noticeSeen`, `noticeFailureResolved`) has five
   seconds from the hand-out. Then it expires and a later answer is refused. Only
-  the service expires an effect.
+  the service abandons an effect: at this bound or with the channel.
+- An abandoned notice or preference write may still land. From then on every
+  `Close` is unconfirmed and the hand-off is not safe. A failure the desktop
+  reports is over and sets no such mark.
 - `Close` follows the rules: it waits for the issued operation, the preference
-  write and the notice write, and every caller gets the same answer. The
-  consumer ends with `ErrClosed` once the drained outbox is empty.
+  write and the notice write, and every caller gets the same answer. Callers of a
+  running `Close` or normal Quit share one call of the rules, so those that give
+  up leave nothing behind. The consumer ends with `ErrClosed` once the drained
+  outbox is empty.
 - `Lose` is the end of the desktop channel. It answers every outstanding effect,
   oldest first, and everything those answers issue. New commands are then refused
   as unavailable until a new service is built; `Close` and `Status` still serve.
 
-What `Lose` answers. A taken effect may have happened, so it is always `Lost`.
-A queued one certainly never left, so it gets the answer of the rules that says
-it did not happen:
+What `Lose` answers. A taken effect may have happened, so it is `Lost`, or
+abandoned when it is a write. A queued one certainly never left, so it gets the
+answer of the rules that says it did not happen, with recovery when an earlier
+effect of its chain left something that only this one was to finish:
 
-| Effect                                | Never handed out                                           | Handed out: what `Lost` leaves                         |
-| ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
-| `publish`                             | done, so a confirmed result stays                          | an announcement is abandoned; a result becomes unknown |
-| `recover`                             | refused `UPDATE_RECOVERY_UNAVAILABLE`, recovery required   | `UPDATE_RECOVERY_UNAVAILABLE`, recovery                |
-| `discover`                            | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_CHECK_FAILED`, no recovery                     |
-| `download`                            | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_STAGING_OUTCOME_UNKNOWN`                       |
-| `prepareLocal`                        | refused `UPDATE_LOCAL_IMPORT_UNAVAILABLE`, no recovery     | `UPDATE_LOCAL_IMPORT_UNKNOWN`                          |
-| `retain`                              | refused `UPDATE_INTERRUPTED`; a replacement still recovers | `UPDATE_STAGING_OUTCOME_UNKNOWN`                       |
-| `skip`, `defer`                       | refused `UPDATE_INTERRUPTED`, no recovery                  | `UPDATE_SKIP_`/`LATER_OUTCOME_UNKNOWN`                 |
-| `restart`, `restore`                  | blocked `UPDATE_HELPER_NOT_STARTED`                        | `UPDATE_HANDOFF_UNKNOWN`                               |
-| `applyOnQuit`                         | blocked `UPDATE_QUIT_OWNER_UNAVAILABLE`                    | unknown `UPDATE_HANDOFF_UNKNOWN`                       |
-| `notice`                              | notices blocked `UPDATE_INTERRUPTED`                       | `UPDATE_NOTICE_OUTCOME_UNKNOWN`                        |
-| `noticeSeen`, `noticeFailureResolved` | refused `UPDATE_INTERRUPTED`                               | `UPDATE_NOTICE_OUTCOME_UNKNOWN`                        |
-| reading a preference                  | blocked `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE`  | `..._PREFERENCE_UNREADABLE`                            |
-| writing a preference                  | refused `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE`  | unknown `..._PREFERENCE_OUTCOME_UNKNOWN`               |
+| Effect                  | Left behind for it to finish                                                   | Never handed out                                          | Handed out                                               |
+| ----------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- | -------------------------------------------------------- |
+| `publish`               | nothing; the result it shows stands without it                                 | done, so a confirmed result stays                         | an announcement is abandoned; a result becomes unknown   |
+| `recover`               | whatever an earlier lifetime left                                              | refused `UPDATE_RECOVERY_UNAVAILABLE`, recovery           | `UPDATE_RECOVERY_UNAVAILABLE`, recovery                  |
+| `discover`              | nothing                                                                        | refused `UPDATE_INTERRUPTED`, no recovery                 | `UPDATE_CHECK_FAILED`, no recovery                       |
+| `download`              | nothing; it is the first to write                                              | refused `UPDATE_INTERRUPTED`, no recovery                 | `UPDATE_STAGING_OUTCOME_UNKNOWN`                         |
+| `prepareLocal`          | nothing; a replaced package stays admitted                                     | refused `UPDATE_LOCAL_IMPORT_UNAVAILABLE`, no recovery    | `UPDATE_LOCAL_IMPORT_UNKNOWN`                            |
+| `retain`                | **the intent and extracted files of the staging**                              | refused `UPDATE_INTERRUPTED`, **recovery**                | `UPDATE_STAGING_OUTCOME_UNKNOWN`                         |
+| `skip`, `defer`         | nothing; the first effect of its command                                       | refused `UPDATE_INTERRUPTED`, no recovery                 | `UPDATE_SKIP_`/`LATER_OUTCOME_UNKNOWN`                   |
+| `restart`               | nothing; the announcement only shows and the retained package is meant to stay | blocked `UPDATE_HELPER_NOT_STARTED`                       | `UPDATE_HANDOFF_UNKNOWN`                                 |
+| `restore`               | for recover, the interrupted operation, which the `recovery` view keeps        | blocked `UPDATE_HELPER_NOT_STARTED`                       | `UPDATE_HANDOFF_UNKNOWN`                                 |
+| `applyOnQuit`           | nothing                                                                        | blocked `UPDATE_QUIT_OWNER_UNAVAILABLE`                   | unknown `UPDATE_HANDOFF_UNKNOWN`                         |
+| `notice`                | nothing; the result it labels stands without it                                | notices blocked `UPDATE_INTERRUPTED`                      | `UPDATE_NOTICE_OUTCOME_UNKNOWN`, may still land          |
+| `noticeSeen`            | nothing                                                                        | refused `UPDATE_INTERRUPTED`                              | `UPDATE_NOTICE_OUTCOME_UNKNOWN`, may still land          |
+| `noticeFailureResolved` | nothing of this chain; an earlier failure's notice stays unresolved            | refused `UPDATE_INTERRUPTED`                              | `UPDATE_NOTICE_OUTCOME_UNKNOWN`, may still land          |
+| reading a preference    | nothing                                                                        | blocked `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE` | `..._PREFERENCE_UNREADABLE`                              |
+| writing a preference    | nothing                                                                        | refused `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE` | unknown `..._PREFERENCE_OUTCOME_UNKNOWN`, may still land |
 
 The codes are existing ones. The rules decide what follows: for example a lost
 publication of a confirmed retention makes it unknown.
