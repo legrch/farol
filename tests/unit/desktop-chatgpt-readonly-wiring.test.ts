@@ -10,6 +10,10 @@ import { describe, expect, it } from "vitest";
 // or a port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -96,7 +100,11 @@ describe("ChatGPT read-only host wiring in main", () => {
       flat(source).match(/new WeakMap< PendingChatGptReadonlyTask,/g),
     ).toHaveLength(2);
     // The configuration ports are lent the same confirmations, by the same name.
-    expect(source).toContain("\n    readonlyAccountConfirmations,\n");
+    const configured = source.indexOf("assembleConfiguration({");
+    expect(configured).toBeGreaterThanOrEqual(0);
+    expect(
+      source.slice(configured, source.indexOf("\n});\n", configured)),
+    ).toContain("\n  readonlyAccountConfirmations,\n");
     // Main only declares it and lends it: only the host reads or writes it.
     expect(source.match(/readonlyDiscardAttempts/g)).toHaveLength(2);
   });
@@ -161,8 +169,16 @@ describe("ChatGPT read-only host wiring in main", () => {
       "discardPreparedReadonlyTask,",
       "withdrawGoReadonlyAdmission,",
       "verificationWorkspaceAction,",
-    ])
-      expect(source).toContain(`\n    ${port}\n`);
+    ]) {
+      expect(source).toContain(`\n  ${port}\n`);
+      const lent = port.slice(0, -1);
+      expect(
+        (await readFile(configurationAssemblySource, "utf8")).replace(
+          /\s+/g,
+          " ",
+        ),
+      ).toContain(` ${lent}: ports.${lent},`);
+    }
   });
 
   it("leaves none of the moved bodies behind", async () => {

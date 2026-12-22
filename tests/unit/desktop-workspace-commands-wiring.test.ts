@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 // names, so a swapped getter or a port left on a stale copy would pass every
 // other test. This asserts the wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -115,21 +119,35 @@ describe("workspace commands wiring in main", () => {
 
   it("still lends the wrappers to every consumer by their old names", async () => {
     const { flat: text } = await read();
-    // The Computer step takes all of them.
-    expect(text).toContain(
-      " selectedWorkspace, measuredRootIdentity, inspectOwnerWorkspace, buildIdentity: () => buildIdentity, workspaceReadFailure,",
-    );
-    expect(text).toContain(
-      " verifiedProductWorkspace, listOwnerWorkspace, desktopGoCore: () => desktopGoCore, compiledGoCore: () => compiledGoCore, discoverWorkspaceGitMetadata, verificationWorkspaceAction,",
-    );
-    expect(text).toContain(
-      " selectedWorkspaceFile, goWorkspaceEditResult, statePaths, workspaceMutationFailure, workspaceCommandFailure, }));",
-    );
-    // The Codex host check lists through the Go-aware selection.
-    expect(text).toContain(" codexAgentCheckWorkspace, tempPath:");
-    // The ChatGPT task step reads the picked file and its failures.
-    expect(text).toContain(
-      " selectedChatGptAttachmentPaths, selectedWorkspaceFile, workspaceReadFailure,",
+    // The Computer step takes all of them: main lends each to the
+    // configuration assembly, which hands it on under the same name.
+    const configuration = (
+      await readFile(configurationAssemblySource, "utf8")
+    ).replace(/\s+/g, " ");
+    const lent = text.slice(text.indexOf(" = assembleConfiguration({"));
+    for (const name of [
+      "selectedWorkspace",
+      "measuredRootIdentity",
+      "inspectOwnerWorkspace",
+      "workspaceReadFailure",
+      "verifiedProductWorkspace",
+      "listOwnerWorkspace",
+      "verificationWorkspaceAction",
+      "selectedWorkspaceFile",
+      "goWorkspaceEditResult",
+      "workspaceMutationFailure",
+      "workspaceCommandFailure",
+      "codexAgentCheckWorkspace",
+      "selectedChatGptAttachmentPaths",
+    ]) {
+      expect(lent).toContain(` ${name},`);
+      expect(configuration).toContain(` ${name}: ports.${name},`);
+    }
+    expect(lent).toContain(" discoverWorkspaceGitMetadata,");
+    expect(lent).toContain(" compiledGoCore: () => compiledGoCore,");
+    expect(lent).toContain(" desktopGoCore: () => desktopGoCore,");
+    expect(configuration).toContain(
+      " selectedWorkspace: ports.selectedWorkspace, measuredRootIdentity: ports.measuredRootIdentity, inspectOwnerWorkspace: ports.inspectOwnerWorkspace, buildIdentity, workspaceReadFailure: ports.workspaceReadFailure,",
     );
   });
 });

@@ -17,6 +17,10 @@ const quitSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/quit.ts",
 );
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -199,7 +203,10 @@ describe("relay and saved-chat bridge wiring in main", () => {
   it("lends the bridge to the configuration drain as a getter on its cell", async () => {
     const { source } = await read();
     expect(source).toContain(
-      "    savedChatBridgeRuntime: () => bridge.saved.get(),",
+      "\n  savedChatBridgeRuntime: () => bridge.saved.get(),\n",
+    );
+    expect(await readFile(configurationAssemblySource, "utf8")).toContain(
+      "savedChatBridgeRuntime: ports.savedChatBridgeRuntime,",
     );
   });
 });

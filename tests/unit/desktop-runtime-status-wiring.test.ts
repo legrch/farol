@@ -9,6 +9,10 @@ import { describe, expect, it } from "vitest";
 // port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from main.ts.
 
+const configurationAssemblySource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/configuration/assembly.ts",
+);
 const mainSource = path.resolve(
   import.meta.dirname,
   "../../src/apps/desktop/main.ts",
@@ -55,7 +59,16 @@ describe("runtime status wiring in main", () => {
       " liveTaskRoutes, recoverableChatGptTask: recovery.task.get, chatGptSignInOutcome: signIn.outcome.get, chatGptSignInBlocked, nativeImage,",
     );
     expect(body).toContain(
-      " directory, env: process.env, versions: process.versions, productName, bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState, currentConnectionStatus, chatGptConversationState, productAgentCapabilityAvailable, currentWindowState, credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null, }",
+      " directory, env: process.env, versions: process.versions, productName, bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState, currentConnectionStatus, chatGptConversationState, productAgentCapabilityAvailable, currentWindowState, credentialRecovery: () => configurationHosts.credentialRecovery(), }",
+    );
+    // Nothing is retained before the connector step exists.
+    expect(
+      (await readFile(configurationAssemblySource, "utf8")).replace(
+        /\s+/g,
+        " ",
+      ),
+    ).toContain(
+      "credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null,",
     );
     for (const owner of [
       "chatGptSignInBlocked",
@@ -87,7 +100,7 @@ describe("runtime status wiring in main", () => {
     expect(source).toMatch(/\nconst \{[^}]*\bcurrentWindowState,/);
     // The environment guard stays the module's own, never a copy in main.
     expect(source).toContain(
-      'import {\n  WORKSPACE_EDIT_ACK_HOLD_ENV,\n  WORKSPACE_EDIT_ACK_HOLD_INVALID,\n  createConfigurationReplyFault,\n  e2eBudget,\n} from "./configuration-reply-fault";',
+      'import {\n  WORKSPACE_EDIT_ACK_HOLD_ENV,\n  WORKSPACE_EDIT_ACK_HOLD_INVALID,\n  e2eBudget,\n} from "./configuration-reply-fault";',
     );
   });
 

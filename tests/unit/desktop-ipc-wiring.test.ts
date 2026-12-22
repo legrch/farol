@@ -31,10 +31,14 @@ async function wrapper(): Promise<{ source: string; body: string }> {
 describe("IPC table wiring in main", () => {
   it("lends each main let as a late getter and keeps every let declared", async () => {
     const { source, body } = await wrapper();
+    // The launch check's presentation is a host cell: only its getter is lent.
+    expect(body).toContain(
+      " startupConnectionChecking: connectorState.startupChecking.get,",
+    );
+    expect(source).toContain("\nconst connectorState = connectorCells();\n");
     for (const name of [
       "window",
       "configuration",
-      "startupConnectionChecking",
       "desktopGoCore",
       "runtime",
       "section",

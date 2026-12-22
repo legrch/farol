@@ -39,8 +39,6 @@ import { guardDiagnosticPipes } from "./diagnostic-pipes";
 import { openStartupSplash } from "./startup-splash";
 import { preventEmbeddedWindowDrag } from "./embedded-web-drag";
 import { refuseProfileNewerThanBuild } from "../../../apps/desktop/bridge/profile-storage";
-import { prepareConnectorCheckDocument } from "../../../apps/desktop/bridge/connector-check-readiness";
-import type { SeparateAppVerificationScope } from "../../pkg/product-settings/contract";
 import {
   recordedModelTurn,
   recordedCompaction,
@@ -52,11 +50,7 @@ import type {
 import { startProcessAudit } from "../../../apps/desktop/operations/audit";
 
 import { UPDATES_PANEL_SIZE } from "../../../apps/desktop/updates-panel";
-import { connectorRuntimeUncertain } from "../../pkg/product-settings/connector-uncertainty";
 
-import { connectorWorkspaceSelection } from "../../pkg/product-settings/connector-workspace-selection";
-import { connectorVerificationProof } from "./connector-verification-proof";
-import { ConnectorSetupReplies } from "../../../apps/desktop/connector-setup-host";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
@@ -78,32 +72,22 @@ import { assembleQuit } from "../../../apps/desktop/host/quit";
 import {
   agentCells,
   chatTaskCells,
+  authorityCells,
+  connectorCells,
   quitCells,
   recoveryCells,
   taskCells,
   signInCells,
 } from "../../../apps/desktop/host/state";
-import {
-  connectorAppBindingCurrent,
-  createConnectorCheck,
-} from "../../../apps/desktop/connector/check";
-import {
-  createConnectorStart,
-  reportConnectorTransport,
-} from "../../../apps/desktop/connector/start";
 import { startConnectorResume } from "../../../apps/desktop/connector/resume";
-import { createConnectorStop } from "../../../apps/desktop/connector/stop";
-import { createConnectorVerify } from "../../../apps/desktop/connector/verify";
 import { createShellWorkspace } from "../../../apps/desktop/shell/workspace";
 import { createExecutableHost } from "../../../apps/desktop/host/executable";
-import { connectorSupervisor } from "../../../apps/desktop/connector/supervisor";
 import { createCoreReporters } from "../../../apps/desktop/core/report";
 import { createCoreBrowser } from "../../../apps/desktop/core/browser";
 import { startGoCore } from "../../../apps/desktop/core/start";
 import { createDesktopChatBrowser } from "../../../apps/desktop/go-chat-host";
 import { GoChatBrowserDriver } from "../../../apps/desktop/go-chat-browser";
 import { captureChatStartupProfile } from "../../../apps/desktop/go-chat-startup-profile";
-import { ReadConversationClient } from "../../../apps/desktop/bridge/read-conversation";
 import { readChatHistoryView } from "../../../apps/desktop/chat-history-view";
 import { runSelfTestCommand } from "../../../apps/desktop/self-test-ipc";
 import { recoverDeepTestAttempts } from "./deep-test-recovery";
@@ -111,11 +95,12 @@ import { readRetiredRepliesView } from "../../../apps/desktop/retired-replies-vi
 import { NativeViewVisibility } from "../../../apps/desktop/bridge/native-view-visibility";
 
 import { ReadAccountConfirmation } from "../../../apps/desktop/read-account-confirmation";
-import { AccountObservationConfirmation } from "../../../apps/desktop/account-observation-confirmation";
 import { ReadAccountCommands } from "../../../apps/desktop/read-account-commands";
 import { createMenuBar } from "./menu-bar";
 import { createBridge } from "../../../apps/desktop/runtime/bridge";
 import { assembleModelHost } from "../../../apps/desktop/model/assembly";
+import { assembleConnector } from "../../../apps/desktop/connector/assembly";
+import { assembleConfiguration } from "../../../apps/desktop/configuration/assembly";
 import { createRuntimeStatus } from "../../../apps/desktop/runtime/status";
 import { createContextFixture } from "../../../apps/desktop/dev/fixture";
 import { startupEntry } from "../../../apps/desktop/shell/entry";
@@ -135,7 +120,6 @@ import {
   waitForInstalledUpdateRelaunch,
 } from "./installed-update-runtime";
 import { InstalledUpdateCommandSchema } from "../../modules/release/contract/installed-update";
-import { selectedConnectorApp } from "../../pkg/product-settings/connector-app-selection";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/read-codex-model-catalogue";
 import {
   app,
@@ -150,7 +134,6 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import type { LocalRuntimeLifetime } from "./local-runtime-lifetime";
 import os from "node:os";
@@ -167,7 +150,6 @@ import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-
 import { ClientEventSchema } from "../../modules/chat/contract/client-event";
 import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";
 import { journalUnderPromotionLease } from "./chatgpt-journal-lease";
-import { workspaceDescriptor } from "./workspace-descriptor";
 import { channels } from "../../pkg/ipc/channels";
 import {
   defaultNavigationShortcuts,
@@ -175,7 +157,6 @@ import {
 } from "../../pkg/ipc/navigation-shortcuts";
 import {
   ProductConfigurationResultSchema,
-  type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../pkg/product-settings/contract";
 import {
@@ -199,10 +180,6 @@ import {
 } from "./single-instance";
 import { PrimaryStartup } from "./primary-startup";
 import {
-  currentConnectorAttachment,
-  waitForConnectorAppReceipt,
-} from "./connector-app-receipt-wait";
-import {
   ProductConfigurationService,
   workspaceCheckEvidence,
 } from "./product-configuration";
@@ -220,37 +197,17 @@ import { ChatGptRoute, ChatGptSignInBlockLedger } from "./chatgpt-route";
 import { startSavedChatBridge } from "./saved-chat-bridge";
 import { createVerificationWorkspaceAction } from "./verification";
 import { startCodexCallerRelay } from "./codex-caller-relay";
-import { configurationAdmission } from "./configuration-admission";
 import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/owner-computer-consent";
 import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/connector-verification-receipt";
-import { createConfigurationPipeline } from "../../../apps/desktop/configuration/pipeline";
-import { createConfigurationObserved } from "../../../apps/desktop/configuration/observed";
-import { createConfigurationDrain } from "../../../apps/desktop/configuration/drain";
-import { createConfigurationConnector } from "../../../apps/desktop/configuration/connector";
-import { createConfigurationHost } from "../../../apps/desktop/configuration/host";
-import { createConfigurationComputer } from "../../../apps/desktop/configuration/computer";
-import { createConfigurationModel } from "../../../apps/desktop/configuration/model";
-import { createConfigurationSupport } from "../../../apps/desktop/configuration/support";
-import { createConfigurationDeep } from "../../../apps/desktop/configuration/deep";
-import { createConfigurationDispatch } from "../../../apps/desktop/configuration/dispatch";
-import { createDevProof } from "../../../apps/desktop/dev/proof";
 import {
-  createConfigurationChatgpt,
   type DirectChatStart,
   type GoReadonlyConversation,
   type PendingChatGptReadonlyTask,
 } from "../../../apps/desktop/configuration/chatgpt";
 import type { PendingWorkspacePickValue } from "../../../apps/desktop/configuration/computer";
-import { type WorkspaceConfigurationCommand } from "./workspace-configuration-drain";
-import {
-  confirmSeparateAppVerificationAttempt,
-  connectorAppVerificationAttemptExists,
-  prepareConnectorAppVerificationAttempt,
-} from "./connector-app-verification-attempt";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
-  createConfigurationReplyFault,
   e2eBudget,
 } from "./configuration-reply-fault";
 import {
@@ -258,18 +215,9 @@ import {
   type GracefulQuitSignals,
 } from "./quit-signal";
 import { createQuitTrace } from "../../../apps/desktop/quit/trace";
-import { computerConnectorAdmission } from "./summary-fence-recovery";
-import { runCodexChatGptHostRoute } from "./codex-chatgpt-host-route";
-import { runRouteBHostCheck } from "./route-b-host-check";
 import { ROUTE_B_MODEL } from "./route-b-runtime";
 import { type PendingWorkspaceEdit } from "./workspace-edit";
-import { writeSupportExport } from "./support-export";
-import {
-  cleanupChatGptAttachmentStaging,
-  discardChatGptAttachments,
-  stageChatGptAttachments,
-  verifyStagedChatGptAttachments,
-} from "./chatgpt-attachment-staging";
+import { cleanupChatGptAttachmentStaging } from "./chatgpt-attachment-staging";
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
@@ -282,9 +230,6 @@ import {
 import { probeCodexHost } from "./codex-host-probe";
 import { discoverExecutables } from "./executable-discovery";
 import { launchCodexAppServer } from "./codex-app-server-process";
-import { runCodexHostSmoke } from "./codex-host-smoke";
-import { runCodexNativeAgentCheck } from "./codex-native-agent-check";
-import { CodexAgentWorkspaceProbe } from "./codex-agent-workspace-probe";
 import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { PrivateProductAgentStore } from "./product-agent-store";
@@ -294,21 +239,9 @@ import {
   routeBModelCompactionHandler,
   routeBModelTurnHandler,
 } from "./farol-model-endpoint";
-import {
-  applyFarolModelConfigBlock,
-  applyFarolModelProviderSelection,
-  previewFarolModelConfigBlock,
-  previewFarolModelProviderSelection,
-  rollbackFarolModelConfigBlock,
-  rollbackFarolModelProviderSelection,
-} from "./farol-model-config-block";
 import { FAROL_MODEL_ENABLED } from "./foundation-feature-gates";
-import {
-  probeTunnelClient,
-  verifySelectedTunnelClient,
-} from "./tunnel-client-probe";
+import { probeTunnelClient } from "./tunnel-client-probe";
 import { resumeComputerConnector } from "./connector-resume-policy";
-import { AuthorityTransitionReservation } from "./authority-transition";
 import { SecureMcpConnectorRuntime } from "./secure-mcp-connector-runtime";
 import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/connector-verification-receipt";
 import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/private-mcp-lifecycle";
@@ -321,7 +254,6 @@ import {
   readDevMcpProofReceipt,
   writeDevMcpProofPreparation,
 } from "../../modules/computer/infra/mcp/dev-mcp-proof";
-import { isolatedDevMcpProofAllowed } from "./desktop-environment";
 import { runDesktopStartupBoundary } from "./desktop-startup-failure";
 import { observeRendererLifecycle } from "../../../apps/desktop/renderer-lifecycle-observation";
 
@@ -475,7 +407,7 @@ const {
   authorityTransitions: () => authorityTransitions,
   desktopAdmission: () => desktopAdmission,
   codexAgentOperationActive,
-  secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+  secureMcpConnectorRuntime: () => connectorState.runtime.get(),
   workspaceCheckEvidence,
   desktopGoCore: () => desktopGoCore,
   compiledGoCore: () => compiledGoCore,
@@ -567,8 +499,6 @@ let navigationShortcuts: NavigationShortcuts = {
   ...defaultNavigationShortcuts,
 };
 let configuration: ProductConfigurationService | null = null;
-let connectorCredentialStore: PrivateConnectorKeyStore | null = null;
-let secureMcpConnectorRuntime: SecureMcpConnectorRuntime | null = null;
 let modelLifecycle: FarolModelLifecycle | null = null;
 // Pending owners are read lazily; construction does not observe later state.
 const desktopAdmission = new DesktopAdmission({
@@ -579,71 +509,59 @@ const desktopAdmission = new DesktopAdmission({
   computer: () => pendingComputer.size > 0,
   codexAgent: () => codexAgentOperationActive(),
   hostCheck: () => hostCheckClients.size > 0,
-  connectorStart: () => connectorStartInFlight !== null,
+  connectorStart: () => connectorState.startInFlight.get() !== null,
 });
-// Presentation spans workspace admission, tunnel startup and the app check.
-// It conveys no authority and is never restored from Activity or saved settings.
-let startupConnectionChecking = true;
-let connectorStartInFlight: Promise<void> | null = null;
-let connectorStartCancellation: AbortController | null = null;
-let startupConnectorResumeCancelled = false;
-// Connector supervision reads each owner below when a predicate runs. It is
-// built where its status tracker always was; see apps/desktop/connector.
+const connectorState = connectorCells();
+const authority = authorityCells();
+const authorityTransitions = authority.transitions;
+// The connector host; see apps/desktop/connector/assembly. Supervision is built
+// here, where its status tracker always was, and reads each owner below when a
+// predicate runs.
+const connectorHost = assembleConnector({
+  state: connectorState,
+  configuration: () => configuration,
+  desktopGoCore: () => desktopGoCore,
+  window: () => window,
+  selectedTaskId: () => selectedTaskId,
+  chatGptRoute: () => chatGptRoute,
+  liveTaskRoutes: () => liveTaskRoutes,
+  summaryFenceRecovery: () => contextHost.recovery.get(),
+  installedUpdates: () => installedUpdates,
+  savedChatBridge: () => bridge.saved,
+  powerMonitor: () => powerMonitor,
+  desktopAdmission,
+  authorityTransitions,
+  buildIdentity,
+  directory,
+  runtimeEnvironment,
+  isolatedE2EHome,
+  statePaths,
+  operationsStore,
+  codexAgentOperationActive,
+  configurationFailure,
+  transitionRefusal,
+  e2eTunnelClientExecutable,
+  verifyTunnelClientExecutable,
+  embeddedBrowserEnabled,
+  chatGptTaskAdmissionReady,
+  showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
+  createLifecycle: (secureMcpLaunch) =>
+    new PrivateMcpLifecycle(secureMcpLaunch),
+  clearConnectorVerificationReceipt,
+});
 const {
-  connectorAttemptGeneration,
-  captureConnectorStop,
-  ownerStoppedCurrent,
-  completedOwnerStop,
   connectionAdmissionInProgress,
   connectorConnection,
   captureConnectionStatus,
   connectionStatusCurrent,
   currentConnectionStatus,
-  observedConnectorHealth,
   connectorTransportWatch,
   connectorTransportTimer,
   connectorStatusTimer,
   startConnectorTransportWatch,
-} = connectorSupervisor({
-  configuration: () => configuration,
-  secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-  desktopGoCore: () => desktopGoCore,
-  window: () => window,
-  quitInProgress: () => desktopAdmission.quitInProgress,
-  installedUpdateAdmission: () => desktopAdmission.installedUpdateAdmission,
-  connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
-  reserveConnectorTask: () =>
-    desktopAdmission.reserveAdmitted("connector-task"),
-  connectorTaskAdmissionPurpose: () =>
-    desktopAdmission.connectorTaskAdmissionPurpose,
-  connectorStartInFlight: () => connectorStartInFlight,
-  configurationRequests: () => desktopAdmission.configurationRequests,
-  summaryFenceRecovery: () => contextHost.recovery.get(),
-  workspaceMutationAdmission: () =>
-    desktopAdmission.occupied("workspace-mutation"),
-  codexAgentOperationActive,
-  authorityTransitions: () => authorityTransitions,
-  operationsStore,
-  buildId: buildIdentity.buildId,
-  isolatedE2EHome,
-  powerMonitor: () => powerMonitor,
-  computerMcpLifecycle,
-  stopAndConfirmComputerMcp,
-  observeConnectorStart: (work) => connectorStart().observeConnectorStart(work),
-  startAdmittedSecureMcpConnector: (...args) =>
-    connectorStart().startAdmittedSecureMcpConnector(...args),
-  recordConnectorRuntime: (...args) =>
-    connectorStart().recordConnectorRuntime(...args),
-  reportConnectorTransport,
-  transitionRefusal,
-  configurationFailure,
-});
+} = connectorHost;
+const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connectorHost;
 
-// F3-1b: one authority transition at a time. A command that changes Computer
-// authority holds it through its commit; a connector start and an Agent
-// admission hold it from reading the settings until they run, so neither can
-// start with authority that a concurrent change is about to replace.
-const authorityTransitions = new AuthorityTransitionReservation();
 const installedUpdates = createInstalledUpdateHost({
   buildEnvironment,
   sidecarOnly:
@@ -682,7 +600,7 @@ const installedUpdates = createInstalledUpdateHost({
   configuration: () => configuration,
   authorityTransitions,
   taskMutations: () => taskMutations,
-  connector: () => secureMcpConnectorRuntime,
+  connector: connectorState.runtime.get,
   routes: () => [
     ...managedChatGptRoutes,
     ...(chatGptRoute ? [chatGptRoute] : []),
@@ -691,13 +609,10 @@ const installedUpdates = createInstalledUpdateHost({
   launchRoot: () => statePaths().secureMcpLaunch,
   stopConnector: stopAndConfirmComputerMcp,
   startConnector: (...args) =>
-    connectorStart().startSecureMcpConnector(...args),
+    connectorHost.start().startSecureMcpConnector(...args),
   stage: startupStage,
   applyLayout: () => applyLayout(),
 });
-let activeAuthorityChangeKind: ProductConfigurationCommand["kind"] | null =
-  null;
-
 // Whichever of an authority change, a connector start or an Agent admission
 // holds the reservation, the loser is told that a transition is in progress
 // and to retry: "stop the connector" or "stop the Agent task" would name an
@@ -1078,8 +993,7 @@ function runtimeStatus() {
     chatGptConversationState,
     productAgentCapabilityAvailable,
     currentWindowState,
-    credentialRecovery: () =>
-      configurationConnectorCache?.credentialRecovery() ?? null,
+    credentialRecovery: () => configurationHosts.credentialRecovery(),
   }));
 }
 let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;
@@ -1151,18 +1065,6 @@ const {
   farolModelCodexHostPresence,
 } = modelHost;
 
-function computerMcpLifecycle(): PrivateMcpLifecycle {
-  return connectorStop().computerMcpLifecycle();
-}
-
-async function stopAndConfirmComputerMcp(
-  ...args: Parameters<
-    ReturnType<typeof connectorStop>["stopAndConfirmComputerMcp"]
-  >
-): Promise<void> {
-  return connectorStop().stopAndConfirmComputerMcp(...args);
-}
-
 async function codexHostRuntimeRoot(): Promise<string> {
   return modelHost.codexHostRuntimeRoot();
 }
@@ -1228,66 +1130,10 @@ function verifyTunnelClientExecutable(
 const { reportQualificationObservation, reportOwnedBackendLifecycle } =
   createCoreReporters({ runtimeEnvironment, buildIdentity, operationsStore });
 
-function verifySecureMcpApp(
-  separate?: SeparateAppVerificationScope,
-): Promise<ProductConfigurationResult> {
-  return connectorVerify().verifySecureMcpApp(separate);
-}
-
-function connectorStart() {
-  return (connectorStartCache ??= createConnectorStart({
-    configuration: () => configuration,
-    connectorCredentialStore: () => connectorCredentialStore,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    summaryFenceRecovery: () => contextHost.recovery.get(),
-    connectorStartCancellation: () => connectorStartCancellation,
-    setConnectorStartCancellation: (value) => {
-      connectorStartCancellation = value;
-    },
-    setConnectorStartInFlight: (value) => {
-      connectorStartInFlight = value;
-    },
-    desktopAdmission,
-    authorityTransitions,
-    buildIdentity,
-    randomUUID,
-    directory,
-    installedUpdates,
-    operationsStore,
-    statePaths,
-    configurationFailure,
-    transitionRefusal,
-    stopAndConfirmComputerMcp,
-    computerMcpLifecycle,
-    e2eTunnelClientExecutable,
-    verifyTunnelClientExecutable,
-    verifySelectedTunnelClient,
-    clearConnectorVerificationReceipt,
-    connectorAttemptGeneration,
-  }));
-}
-let connectorStartCache: ReturnType<typeof createConnectorStart> | null = null;
-
-function connectorStop() {
-  return (connectorStopCache ??= createConnectorStop({
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    saved: bridge.saved,
-    operationsStore,
-    statePaths,
-    createLifecycle: (secureMcpLaunch) =>
-      new PrivateMcpLifecycle(secureMcpLaunch),
-  }));
-}
-let connectorStopCache: ReturnType<
-  typeof createConnectorStop<PrivateMcpLifecycle>
-> | null = null;
-
 function executableHost() {
   return (executableHostCache ??= createExecutableHost({
     configuration: () => configuration,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+    secureMcpConnectorRuntime: connectorState.runtime.get,
     window: () => window,
     showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
     statePaths,
@@ -1301,559 +1147,175 @@ function executableHost() {
 }
 let executableHostCache: ReturnType<typeof createExecutableHost> | null = null;
 
-function connectorCheck() {
-  return (connectorCheckCache ??= createConnectorCheck({
-    configuration: () => configuration,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    chatGptRoute: () => chatGptRoute,
-    window: () => window,
-    selectedTaskId: () => selectedTaskId,
-    liveTaskRoutes,
-    desktopAdmission,
-    buildIdentity,
-    randomUUID,
-    connectorVerificationProof,
-    statePaths,
-    configurationFailure,
-    embeddedBrowserEnabled,
-    connectorAppVerificationAttemptExists,
-    connectorConnection,
-    currentConnectionStatus,
-  }));
-}
-let connectorCheckCache: ReturnType<typeof createConnectorCheck> | null = null;
-
-function connectorVerify() {
-  return (connectorVerifyCache ??= createConnectorVerify({
-    configuration: () => configuration,
-    chatGptRoute: () => chatGptRoute,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    window: () => window,
-    selectedTaskId: () => selectedTaskId,
-    desktopAdmission,
-    buildIdentity,
-    runtimeEnvironment,
-    randomUUID,
-    statePaths,
-    configurationFailure,
-    embeddedBrowserEnabled,
-    chatGptTaskAdmissionReady,
-    showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
-    connectorCheck,
-    connectorConnection,
-    currentConnectionStatus,
-    connectorVerificationProof,
-    connectorAppVerificationAttemptExists,
-    confirmSeparateAppVerificationAttempt,
-    prepareConnectorAppVerificationAttempt,
-    prepareConnectorCheckDocument,
-    waitForConnectorAppReceipt,
-  }));
-}
-let connectorVerifyCache: ReturnType<typeof createConnectorVerify> | null =
-  null;
-
-function devProof() {
-  return (devProofCache ??= createDevProof({
-    buildEnvironment,
-    runtimeEnvironment,
-    isolatedDevMcpProofAllowed,
-    configuration: () => configuration,
-    chatGptRoute: () => chatGptRoute,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    runtime: () => runtime,
-    desktopAdmission,
-    buildIdentity,
-    statePaths,
-    configurationFailure,
-    configurationAdmission,
-    codexAgentOperationActive,
-    chatGptTaskAdmissionReady,
-    measuredRootIdentity,
-    workspaceDescriptor,
-    nativeWorkspace,
-    DEV_MCP_PROOF_ALLOWED_PATH,
-    DEV_MCP_PROOF_DENIED_PATH,
-    readDevMcpProofPreparation,
-    writeDevMcpProofPreparation,
-    createDevMcpProofFixture,
-    claimDevMcpProofAttempt,
-    readDevMcpProofReceipt,
-  }));
-}
-let devProofCache: ReturnType<typeof createDevProof> | null = null;
-
-const connectorSetupReplies = new ConnectorSetupReplies();
-
 let processAuditCollector: ProcessAuditCollector | undefined;
 let processAuditObserver: ProcessAuditObserver | undefined;
-function configureProduct(value: unknown): Promise<ProductConfigurationResult> {
-  return configurationDispatch().configureProduct(value);
-}
-
-function configurationPipeline() {
-  return (configurationPipelineCache ??= createConfigurationPipeline({
-    configuration: () => configuration,
-    desktopGoCore: () => desktopGoCore,
-    connectorRunning: () => secureMcpConnectorRuntime?.isRunning() === true,
-    connectorStartInFlight: () => connectorStartInFlight,
-    desktopAdmission,
-    authorityTransitions,
-    activeAuthorityChangeKind: () => activeAuthorityChangeKind,
-    setActiveAuthorityChangeKind: (value) => {
-      activeAuthorityChangeKind = value;
+// The configuration host; see apps/desktop/configuration/assembly. Every owner
+// it reads is declared above, and it starts nothing.
+const configurationHosts = assembleConfiguration({
+  connector: connectorHost,
+  connectorState,
+  authority,
+  recovery,
+  signIn,
+  env: process.env,
+  configuration: () => configuration,
+  desktopGoCore: () => desktopGoCore,
+  compiledGoCore: () => compiledGoCore,
+  window: () => window,
+  runtime: () => runtime,
+  runtimeState: () => runtimeState,
+  runtimeError: () => runtimeError,
+  taskCountsBeforeRuntimeExit: taskState.countsBeforeRuntimeExit.get,
+  section: () => section,
+  shellOverlay: () => shellOverlay,
+  selectedTaskId: () => selectedTaskId,
+  browserHomeSurfaceOpen: () => browserHomeSurfaceOpen,
+  setBrowserHomeSurfaceOpen: (value) => {
+    browserHomeSurfaceOpen = value;
+  },
+  chatGptRoute: () => chatGptRoute,
+  chatGptE2eOrigin: () => chatGptE2eOrigin,
+  chatGptTaskJournal: chatTask.journal.get,
+  goChatStartupProfile: () => goChatStartupProfile,
+  directChatStart: () => directChatStart,
+  setDirectChatStart: (value) => {
+    directChatStart = value;
+  },
+  goReadonlyConversation: () => goReadonlyConversation,
+  setGoReadonlyConversation: (value) => {
+    goReadonlyConversation = value;
+  },
+  pendingChatGptReadonlyTask: chatTask.readonlyTask.get,
+  setPendingChatGptReadonlyTask: chatTask.readonlyTask.set,
+  pendingChatGptAttachmentTask: chatTask.attachmentTask.get,
+  setPendingChatGptAttachmentTask: chatTask.attachmentTask.set,
+  attachmentStagingReady: chatTask.stagingReady.get,
+  setAttachmentStagingReady: chatTask.stagingReady.set,
+  getPendingWorkspacePick: () => pendingWorkspacePick,
+  setPendingWorkspacePick: (value) => {
+    pendingWorkspacePick = value;
+  },
+  getPendingWorkspaceEdit: () => pendingWorkspaceEdit,
+  setPendingWorkspaceEdit: (value) => {
+    pendingWorkspaceEdit = value;
+  },
+  activeCodexAgentCheck: agent.check.get,
+  setActiveCodexAgentCheck: agent.check.set,
+  activeProductAgentSession: agent.session.get,
+  modelLifecycle: () => modelLifecycle,
+  summaryFenceRecovery: () => contextHost.recovery.get(),
+  routeBRuntime: () => contextHost.routeB.get(),
+  savedChatBridgeRuntime: () => bridge.saved.get(),
+  openExternal: (url) => shell.openExternal(url),
+  tempPath: () => app.getPath("temp"),
+  writeStderr: (text) => {
+    process.stderr.write(text);
+  },
+  desktopAdmission,
+  buildIdentity,
+  buildEnvironment,
+  runtimeEnvironment,
+  activeDesktopIdentity,
+  SIGN_IN_WINDOW_TITLE,
+  directory,
+  statePaths,
+  operationsStore,
+  nativeWorkspace,
+  chatGptWorkspace: {
+    execute: async (request) => {
+      const result = await nativeWorkspace.execute(request);
+      if (!result.ok) return { ok: false, error: { code: result.error.code } };
+      return result.value.kind === "workspace.text"
+        ? {
+            ok: true,
+            value: {
+              kind: "workspace.text",
+              text: result.value.text,
+              bytes: result.value.bytes,
+            },
+          }
+        : { ok: true, value: { kind: "workspace.other" } };
     },
-    codexAgentOperationActive,
-    configurationFailure,
-    computerMcpLifecycle,
-    configureDrainedWorkspaceChange,
-    deliverConfigurationReply,
-    configureAdmittedProduct,
-    transitionRefusal,
-  }));
-}
-let configurationPipelineCache: ReturnType<
-  typeof createConfigurationPipeline
-> | null = null;
-
-function configurationDrain() {
-  return (configurationDrainCache ??= createConfigurationDrain({
-    configuration: () => configuration,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    desktopAdmission,
-    connectorStartInFlight: () => connectorStartInFlight,
-    transitionRefusal,
-    configurationFailure,
-    authorityTransitions,
-    activeAuthorityChangeKind: () => activeAuthorityChangeKind,
-    setActiveAuthorityChangeKind: (value) => {
-      activeAuthorityChangeKind = value;
-    },
-    codexAgentOperationActive,
-    computerMcpLifecycle,
-    stopAndConfirmComputerMcp,
-    savedChatBridgeRuntime: () => bridge.saved.get(),
-    statePaths,
-    configureAdmittedProduct,
-    ownerComputerConsentDigest,
-    connectorRuntimeUncertain,
-    clearAndConfirmOriginalConnectorVerificationReceipt,
-  }));
-}
-let configurationDrainCache: ReturnType<
-  typeof createConfigurationDrain
-> | null = null;
-
-function configurationComputer() {
-  return (configurationComputerCache ??= createConfigurationComputer({
-    configuration: () => configuration,
-    codexAgentOperationActive,
-    configurationFailure,
-    getPendingWorkspacePick: () => pendingWorkspacePick,
-    setPendingWorkspacePick: (value) => {
-      pendingWorkspacePick = value;
-    },
-    selectedWorkspace,
-    measuredRootIdentity,
-    inspectOwnerWorkspace,
-    buildIdentity: () => buildIdentity,
-    workspaceReadFailure,
-    desktopAdmission,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    runtime: () => runtime,
-    verifiedProductWorkspace,
-    listOwnerWorkspace,
-    desktopGoCore: () => desktopGoCore,
-    compiledGoCore: () => compiledGoCore,
-    discoverWorkspaceGitMetadata,
-    verificationWorkspaceAction,
-    getPendingWorkspaceEdit: () => pendingWorkspaceEdit,
-    setPendingWorkspaceEdit: (value) => {
-      pendingWorkspaceEdit = value;
-    },
-    selectedWorkspaceFile,
-    goWorkspaceEditResult,
-    statePaths,
-    workspaceMutationFailure,
-    workspaceCommandFailure,
-  }));
-}
-let configurationComputerCache: ReturnType<
-  typeof createConfigurationComputer
-> | null = null;
-
-function configurationConnector() {
-  return (configurationConnectorCache ??= createConfigurationConnector({
-    authorityTransitions,
-    setActiveAuthorityChangeKind: (value) => {
-      activeAuthorityChangeKind = value;
-    },
-    observeConnectorStart: (work) =>
-      connectorStart().observeConnectorStart(work),
-    startAdmittedSecureMcpConnector: (...args) =>
-      connectorStart().startAdmittedSecureMcpConnector(...args),
-    configureAdmittedProduct,
-    deliverConfigurationReply,
-    configuration: () => configuration,
-    connectorCredentialStore: () => connectorCredentialStore,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    desktopGoCore: () => desktopGoCore,
-    buildIdentity: () => buildIdentity,
-    desktopAdmission,
-    configurationFailure,
-    selectedTunnelClientExecutable,
-    e2eTunnelClientExecutable,
-    directory,
-    verifyTunnelClientExecutable,
-    startSecureMcpConnector: (...args) =>
-      connectorStart().startSecureMcpConnector(...args),
-    checkSecureMcpAttachment: (...args) =>
-      connectorCheck().checkSecureMcpAttachment(...args),
-    verifySecureMcpApp,
-    recordConnectorRuntime: (...args) =>
-      connectorStart().recordConnectorRuntime(...args),
-    stopAndConfirmComputerMcp,
-    statePaths,
-    clearConnectorVerificationReceipt,
-    captureConnectorStop,
-    ownerStoppedCurrent,
-    completedOwnerStop,
-    observedConnectorHealth,
-    connectorConnection,
-    currentConnectionStatus,
-    // The retained recovery changed or was dropped: the window re-reads it.
-    credentialRecoveryChanged: () => {
-      if (window && !window.isDestroyed())
-        window.webContents.send(channels.configurationChanged);
-    },
-  }));
-}
-let configurationConnectorCache: ReturnType<
-  typeof createConfigurationConnector
-> | null = null;
-
-function configurationHost() {
-  return (configurationHostCache ??= createConfigurationHost({
-    configuration: () => configuration,
-    desktopGoCore: () => desktopGoCore,
-    compiledGoCore: () => compiledGoCore,
-    routeBRuntime: () => contextHost.routeB.get(),
-    activeCodexAgentCheck: agent.check.get,
-    setActiveCodexAgentCheck: agent.check.set,
-    activeProductAgentSession: agent.session.get,
-    pendingProductAgentTaskId,
-    hostCheckClients,
-    buildIdentity: () => buildIdentity,
-    desktopAdmission,
-    authorityTransitions,
-    configurationFailure,
-    transitionRefusal,
-    codexAgentOperationActive,
-    selectedCodexExecutable,
-    e2eCodexExecutable,
-    verifyCodexExecutable,
-    reverifyDiscoveredCandidate,
-    discoverExecutables,
-    probeCodexHost,
-    statePaths,
-    chatGptTaskAdmissionReady,
-    runRouteBHostCheck,
-    runCodexChatGptHostRoute,
-    runCodexHostSmoke,
-    runCodexNativeAgentCheck,
-    launchCodexAppServer,
-    codexHostRuntimeRoot,
-    codexHostProcessHomePath,
-    codexHostHomeOption,
-    codexAgentCheckWorkspace,
-    tempPath: () => app.getPath("temp"),
-    ROUTE_B_MODEL,
-    SharedCodexProxyHost,
-    ReadCodexModelCatalogue,
-    PhysicalCodexHandoffAuthority,
-    exactProject,
-    CodexNativeAgentHost,
-    CodexAgentWorkspaceProbe,
-    PrivateAssignmentStore,
-    fileSystem: { chmod, lstat, mkdtemp, realpath, rm },
-    writeStderr: (text) => {
-      process.stderr.write(text);
-    },
-  }));
-}
-let configurationHostCache: ReturnType<typeof createConfigurationHost> | null =
-  null;
-
-function configurationModel() {
-  return (configurationModelCache ??= createConfigurationModel({
-    configuration: () => configuration,
-    modelLifecycle: () => modelLifecycle,
-    configurationFailure,
-    farolModelProviderSpec,
-    farolModelCodexConfigPath,
-    farolModelCodexHostPresence,
-    previewFarolModelConfigBlock,
-    previewFarolModelProviderSelection,
-    applyFarolModelConfigBlock,
-    applyFarolModelProviderSelection,
-    rollbackFarolModelConfigBlock,
-    rollbackFarolModelProviderSelection,
-  }));
-}
-let configurationModelCache: ReturnType<
-  typeof createConfigurationModel
-> | null = null;
-
-function configurationSupport() {
-  return (configurationSupportCache ??= createConfigurationSupport({
-    configuration: () => configuration,
-    configurationFailure,
-    openExternal: (url) => shell.openExternal(url),
-    selectedSupportExportTarget,
-    productTasksState,
-    operationsStore,
-    writeSupportExport,
-    buildIdentity,
-    runtimeState: () => runtimeState,
-    runtimeError: () => runtimeError,
-    runtime: () => runtime,
-    productAgentCapabilityAvailable,
-    routeBRuntime: () => contextHost.routeB.get(),
-    taskCountsBeforeRuntimeExit: taskState.countsBeforeRuntimeExit.get,
-    streamControllers,
-    pendingComputer,
-    taskSurfaceFailures,
-    chatGptRoute: () => chatGptRoute,
-    setupSignInCheck: signIn.check.get,
-    desktopAdmission,
-    activeAuthorityChangeKind: () => activeAuthorityChangeKind,
-  }));
-}
-let configurationSupportCache: ReturnType<
-  typeof createConfigurationSupport
-> | null = null;
-
-function configurationDeep() {
-  return (configurationDeepCache ??= createConfigurationDeep({
-    configuration: () => configuration,
-    desktopGoCore: () => desktopGoCore,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
-    chatGptRoute: () => chatGptRoute,
-    liveTaskRoutes,
-    selectedTaskId: () => selectedTaskId,
-    section: () => section,
-    shellOverlay: () => shellOverlay,
-    browserHomeSurfaceOpen: () => browserHomeSurfaceOpen,
-    setBrowserHomeSurfaceOpen: (value) => {
-      browserHomeSurfaceOpen = value;
-    },
-    deepTestRecoveryReady: recovery.deepTestsReady.get,
-    setDeepTestRecoveryReady: recovery.deepTestsReady.set,
-    recoverableDeepTests: recovery.deepTests.get,
-    setRecoverableDeepTests: recovery.deepTests.set,
-    pendingChatGptReadonlyTask: chatTask.readonlyTask.get,
-    pendingChatGptAttachmentTask: chatTask.attachmentTask.get,
-    recoverableChatGptTask: recovery.task.get,
-    connectorStartInFlight: () => connectorStartInFlight,
-    summaryFenceRecovery: () => contextHost.recovery.get(),
-    desktopAdmission,
-    liveTaskRegistry,
-    buildIdentity,
-    statePaths,
-    configurationFailure,
-    chatGptConversationAdmissionFailure,
-    currentSurfaceLayout,
-    connectorRuntimeUncertain,
-    computerConnectorAdmission,
-    currentConnectorAttachment,
-    selectedConnectorApp,
-    connectorWorkspaceSelection,
-    connectorAppBindingCurrent,
-  }));
-}
-let configurationDeepCache: ReturnType<typeof createConfigurationDeep> | null =
-  null;
-
-function configurationChatgpt() {
-  return (configurationChatgptCache ??= createConfigurationChatgpt({
-    configuration: () => configuration,
-    chatGptRoute: () => chatGptRoute,
-    chatGptE2eOrigin: () => chatGptE2eOrigin,
-    desktopGoCore: () => desktopGoCore,
-    goChatStartupProfile: () => goChatStartupProfile,
-    directChatStart: () => directChatStart,
-    setDirectChatStart: (value) => {
-      directChatStart = value;
-    },
-    goReadonlyConversation: () => goReadonlyConversation,
-    setGoReadonlyConversation: (value) => {
-      goReadonlyConversation = value;
-    },
-    pendingChatGptReadonlyTask: chatTask.readonlyTask.get,
-    setPendingChatGptReadonlyTask: chatTask.readonlyTask.set,
-    pendingChatGptAttachmentTask: chatTask.attachmentTask.get,
-    setPendingChatGptAttachmentTask: chatTask.attachmentTask.set,
-    recoverableChatGptTask: recovery.task.get,
-    setRecoverableChatGptTask: recovery.task.set,
-    recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
-    setRecoverableChatGptObservationPersisted:
-      recovery.observationPersisted.set,
-    chatGptConversationStore: recovery.conversationStore.get,
-    setChatGptConversation: recovery.conversation.set,
-    chatGptTaskJournal: chatTask.journal.get,
-    chatGptSignInGeneration: signIn.generation.get,
-    setChatGptSignInGeneration: signIn.generation.set,
-    chatGptSignInOpenGeneration: signIn.openGeneration.get,
-    setChatGptSignInOpenGeneration: signIn.openGeneration.set,
-    setChatGptSignInOutcome: signIn.outcome.set,
-    selectedTaskId: () => selectedTaskId,
-    browserHomeSurfaceOpen: () => browserHomeSurfaceOpen,
-    setBrowserHomeSurfaceOpen: (value) => {
-      browserHomeSurfaceOpen = value;
-    },
-    setSetupSignInCheck: signIn.check.set,
-    attachmentStagingReady: chatTask.stagingReady.get,
-    setAttachmentStagingReady: chatTask.stagingReady.set,
-    desktopAdmission,
-    chatGptSignInBlocked,
-    liveTaskRoutes,
-    liveTaskRegistry,
-    readonlyAccountConfirmations,
-    buildIdentity,
-    activeDesktopIdentity,
-    runtimeEnvironment,
-    compiledGoCore,
-    nativeWorkspace: {
-      execute: async (request) => {
-        const result = await nativeWorkspace.execute(request);
-        if (!result.ok)
-          return { ok: false, error: { code: result.error.code } };
-        return result.value.kind === "workspace.text"
-          ? {
-              ok: true,
-              value: {
-                kind: "workspace.text",
-                text: result.value.text,
-                bytes: result.value.bytes,
-              },
-            }
-          : { ok: true, value: { kind: "workspace.other" } };
-      },
-    },
-    SIGN_IN_WINDOW_TITLE,
-    statePaths,
-    configurationFailure,
-    embeddedBrowserEnabled,
-    applyLayout,
-    chatGptConversationContinuity,
-    chatGptConversationAdmissionFailure,
-    retainChatGptConversation,
-    chatGptJournalObservation,
-    chatGptAppPreSubmitObservation,
-    chatGptAttachmentTaskPreview,
-    chatGptReadonlyTaskPreview,
-    attachmentStagingFailure,
-    discardPreparedChatGptTask,
-    discardPreparedReadonlyTask,
-    withdrawGoReadonlyAdmission,
-    readonlyAccountCurrent,
-    selectedChatGptAttachmentPaths,
-    selectedWorkspaceFile,
-    workspaceReadFailure,
-    captureChatStartupProfile,
-    stageChatGptAttachments,
-    verifyStagedChatGptAttachments,
-    discardChatGptAttachments,
-    ReadConversationClient,
-    AccountObservationConfirmation,
-    ReadAccountConfirmation,
-  }));
-}
-let configurationChatgptCache: ReturnType<
-  typeof createConfigurationChatgpt
-> | null = null;
-
-function configurationObserved() {
-  return (configurationObservedCache ??= createConfigurationObserved({
-    deepTestAcknowledgements,
-    deepTestRequests,
-    configureNewProductRequest,
-    configurationFailure,
-    cancelStartupConnectorResume: () => {
-      startupConnectorResumeCancelled = true;
-    },
-    suppressConnectorTransportCurrent: () =>
-      connectorTransportWatch.current?.suppressCurrent(),
-    invalidateConnectorTransport: () =>
-      connectorTransportWatch.current?.invalidate(),
-    connectorSetupReplies,
-    configureSaveAndConnect: (command) =>
-      configurationConnector().configureSaveAndConnect(command),
-    connectorSetupRefusal: (command, code) =>
-      configurationConnector().connectorSetupRefusal(command, code),
-    directChatStart: () => directChatStart,
-    goReadonlyConversation: () => goReadonlyConversation,
-    readonlyAccountCommands,
-  }));
-}
-let configurationObservedCache: ReturnType<
-  typeof createConfigurationObserved
-> | null = null;
-
-async function configureDrainedWorkspaceChange(
-  command: WorkspaceConfigurationCommand,
-): Promise<ProductConfigurationResult> {
-  return configurationDrain().configureDrainedWorkspaceChange(command);
-}
-
-async function configureNewProductRequest(
-  value: unknown,
-): Promise<ProductConfigurationResult> {
-  return configurationPipeline().configureNewProductRequest(value);
-}
-
-// The E2E reply fault: one process-wide budget of dropped replies, built once
-// from the environment and lent to the dispatch by reference.
-const configurationReplyFault = createConfigurationReplyFault(process.env);
-
-function deliverConfigurationReply(
-  commandKind: string,
-  result: ProductConfigurationResult,
-): ProductConfigurationResult | Promise<ProductConfigurationResult> {
-  return configurationDispatch().deliverConfigurationReply(commandKind, result);
-}
-
-async function configureAdmittedProduct(
-  command: ProductConfigurationCommand,
-): Promise<ProductConfigurationResult> {
-  return configurationDispatch().configureAdmittedProduct(command);
-}
-
-function configurationDispatch() {
-  return (configurationDispatchCache ??= createConfigurationDispatch({
-    configuration: () => configuration,
-    configurationFailure,
-    configureProductObserved: (value) =>
-      configurationObserved().configureProductObserved(value),
-    operationsStore,
-    configurationReplyFault,
-    connectorCheck: () => connectorCheck(),
-    configurationDeep: () => configurationDeep(),
-    configurationComputer: () => configurationComputer(),
-    configurationChatgpt: () => configurationChatgpt(),
-    configurationSupport: () => configurationSupport(),
-    configurationConnector: () => configurationConnector(),
-    devProof: () => devProof(),
-    configurationHost: () => configurationHost(),
-    configurationModel: () => configurationModel(),
-  }));
-}
-let configurationDispatchCache: ReturnType<
-  typeof createConfigurationDispatch
-> | null = null;
+  },
+  verificationWorkspaceAction,
+  liveTaskRegistry,
+  liveTaskRoutes,
+  streamControllers,
+  pendingComputer,
+  taskSurfaceFailures,
+  hostCheckClients,
+  chatGptSignInBlocked,
+  readonlyAccountCommands,
+  readonlyAccountConfirmations,
+  deepTestAcknowledgements,
+  deepTestRequests,
+  configurationFailure,
+  transitionRefusal,
+  codexAgentOperationActive,
+  pendingProductAgentTaskId,
+  productAgentCapabilityAvailable,
+  productTasksState,
+  chatGptTaskAdmissionReady,
+  embeddedBrowserEnabled,
+  applyLayout,
+  currentSurfaceLayout,
+  selectedWorkspace,
+  measuredRootIdentity,
+  inspectOwnerWorkspace,
+  verifiedProductWorkspace,
+  listOwnerWorkspace,
+  selectedWorkspaceFile,
+  goWorkspaceEditResult,
+  workspaceReadFailure,
+  workspaceMutationFailure,
+  workspaceCommandFailure,
+  reverifyDiscoveredCandidate,
+  codexAgentCheckWorkspace,
+  selectedSupportExportTarget,
+  farolModelProviderSpec,
+  farolModelCodexConfigPath,
+  farolModelCodexHostPresence,
+  codexHostRuntimeRoot,
+  codexHostProcessHomePath,
+  codexHostHomeOption,
+  selectedCodexExecutable,
+  e2eCodexExecutable,
+  verifyCodexExecutable,
+  selectedTunnelClientExecutable,
+  e2eTunnelClientExecutable,
+  verifyTunnelClientExecutable,
+  chatGptConversationContinuity,
+  chatGptConversationAdmissionFailure,
+  retainChatGptConversation,
+  chatGptJournalObservation,
+  chatGptAppPreSubmitObservation,
+  chatGptAttachmentTaskPreview,
+  chatGptReadonlyTaskPreview,
+  attachmentStagingFailure,
+  discardPreparedChatGptTask,
+  discardPreparedReadonlyTask,
+  withdrawGoReadonlyAdmission,
+  readonlyAccountCurrent,
+  selectedChatGptAttachmentPaths,
+  clearConnectorVerificationReceipt,
+  ownerComputerConsentDigest,
+  clearAndConfirmOriginalConnectorVerificationReceipt,
+  discoverWorkspaceGitMetadata,
+  SharedCodexProxyHost,
+  ReadCodexModelCatalogue,
+  PhysicalCodexHandoffAuthority,
+  exactProject,
+  CodexNativeAgentHost,
+  PrivateAssignmentStore,
+  DEV_MCP_PROOF_ALLOWED_PATH,
+  DEV_MCP_PROOF_DENIED_PATH,
+  readDevMcpProofPreparation,
+  writeDevMcpProofPreparation,
+  createDevMcpProofFixture,
+  claimDevMcpProofAttempt,
+  readDevMcpProofReceipt,
+});
+const { configureProduct } = configurationHosts;
 
 function publishRuntimeStatus(): void {
   runtimeStatus().publishRuntimeStatus();
@@ -1907,7 +1369,7 @@ function installIpc(): void {
     selectedVisibleTestPlacement,
     configuration: () => configuration,
     operationsStore,
-    startupConnectionChecking: () => startupConnectionChecking,
+    startupConnectionChecking: connectorState.startupChecking.get,
     connectionAdmissionInProgress,
     runSelfTestCommand,
     desktopGoCore: () => desktopGoCore,
@@ -2153,10 +1615,11 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       root: statePaths().productAgentInputs,
     }),
   );
-  connectorCredentialStore = new PrivateConnectorKeyStore({
+  const credentialStore = new PrivateConnectorKeyStore({
     root: statePaths().secureMcpCredential,
   });
-  secureMcpConnectorRuntime = new SecureMcpConnectorRuntime(
+  connectorState.credentialStore.set(credentialStore);
+  const connectorRuntime = new SecureMcpConnectorRuntime(
     {
       root: statePaths().secureMcpConnector,
       homePath: await codexHostProcessHomePath(),
@@ -2166,6 +1629,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     },
     { onLifecycleObservation: reportOwnedBackendLifecycle },
   );
+  connectorState.runtime.set(connectorRuntime);
   // Starts with the app, on the persisted port, and never autospawns a
   // host: see Decisions.md N04, item 1. The real chat-turn route (packet
   // N04c) is the already-running Route B provider: `routeBModelTurnHandler`
@@ -2203,7 +1667,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
   // the start still sees and closes it.
   if (modelLifecycle) await startModelEndpoint(modelLifecycle);
   try {
-    const credential = await connectorCredentialStore.status();
+    const credential = await credentialStore.status();
     const snapshot = configuration.snapshot();
     if (
       snapshot.status === "ready" &&
@@ -2212,7 +1676,7 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
       await configuration.recordSecureMcpCredential(credential);
     }
   } catch {
-    connectorCredentialStore = null;
+    connectorState.credentialStore.set(null);
   }
   // Assigned once at startup, so the narrowed value is safe to keep.
   const startupConfiguration = configuration;
@@ -2395,9 +1859,9 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     disposeMenuBar: () => disposeMenuBarOnQuit?.(),
     desktopAdmission,
     cancelConnectorResume: () => {
-      startupConnectorResumeCancelled = true;
+      connectorState.startupResumeCancelled.set(true);
     },
-    connectorStartCancellation: () => connectorStartCancellation,
+    connectorStartCancellation: connectorState.startCancellation.get,
     processAuditObserver: () => processAuditObserver,
     connectorTransportWatch,
     connectorTransportTimer,
@@ -2412,11 +1876,11 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     takeProductAgent: agent.session.take,
     takePersistedProductAgentExpiry: agent.expiry.take,
     hostCheckClients,
-    secureMcpConnectorRuntime: () => secureMcpConnectorRuntime,
+    secureMcpConnectorRuntime: connectorState.runtime.get,
     desktopGoCore: () => desktopGoCore,
     savedBridge: bridge.saved,
-    connectorStartInFlight: () => connectorStartInFlight,
-    startupConnectionChecking: () => startupConnectionChecking,
+    connectorStartInFlight: connectorState.startInFlight.get,
+    startupConnectionChecking: connectorState.startupChecking.get,
     stopAndConfirmComputerMcp,
     operationsStore,
     takeModelLifecycle: () => {
@@ -2452,16 +1916,16 @@ async function main(quitSignals: GracefulQuitSignals): Promise<void> {
     },
     driftSettled,
     snapshot: () => configuration!.snapshot(),
-    cancelled: () => startupConnectorResumeCancelled,
+    cancelled: connectorState.startupResumeCancelled.get,
     desktopAdmission,
     verifyWorkspace: (workspaceId) =>
       configureProduct({ kind: "computer.verify-workspace", workspaceId }),
-    start: () => connectorStart().startSecureMcpConnector(false, true),
+    start: () => connectorHost.start().startSecureMcpConnector(false, true),
     startupStage,
     window: () => window,
     startConnectorTransportWatch,
     finishConnectionCheck: () => {
-      startupConnectionChecking = false;
+      connectorState.startupChecking.set(false);
     },
   });
 }
