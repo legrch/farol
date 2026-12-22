@@ -70,11 +70,6 @@
     },
     {
       "code": "GO_BOOT_FILE",
-      "file": "boot/freshsession.go",
-      "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
-    },
-    {
-      "code": "GO_BOOT_FILE",
       "file": "boot/nativecodexread.go",
       "detail": "Boot holds only boot.go, chat.go, computer.go, release.go, task.go"
     },
@@ -235,12 +230,6 @@
     },
     {
       "code": "GO_BOOT_LOGIC",
-      "file": "boot/freshsession.go",
-      "detail": "conditions other than err != nil",
-      "amount": 8
-    },
-    {
-      "code": "GO_BOOT_LOGIC",
       "file": "boot/nativecodexread.go",
       "detail": "conditions other than err != nil",
       "amount": 4
@@ -255,7 +244,7 @@
       "code": "GO_BOOT_LOGIC",
       "file": "boot/nativeretirement.go",
       "detail": "conditions other than err != nil",
-      "amount": 13
+      "amount": 1
     },
     {
       "code": "GO_BOOT_LOGIC",
@@ -1227,11 +1216,6 @@
       "code": "GO_FILE_WORD",
       "file": "boot/computersettings.go",
       "detail": "File name outside the admitted vocabulary: computersettings"
-    },
-    {
-      "code": "GO_FILE_WORD",
-      "file": "boot/freshsession.go",
-      "detail": "File name outside the admitted vocabulary: freshsession"
     },
     {
       "code": "GO_FILE_WORD",
