@@ -336,12 +336,15 @@ const PAGE_CALL_TIMED_OUT = Symbol("page-call-timed-out");
  * `outcome_unknown`; a bind that does is a refusal.
  * Cancel is single-flight per epoch: a second call for the same turn while one
  * runs is that one's result, and a call after another turn was admitted is its
- * own attempt.
+ * own attempt. A caller that took its ticket earlier names the epoch it took it
+ * for: at another epoch the call is `page_changed`, with nothing touched.
  */
 export function createTaskCanceller<
   Contents extends TaskCancelContents,
   Surface extends TaskCancelSurface<Contents>,
->(ports: TaskCancelPorts<Contents, Surface>): () => Promise<TaskCancelOutcome> {
+>(
+  ports: TaskCancelPorts<Contents, Surface>,
+): (expectedEpoch?: number) => Promise<TaskCancelOutcome> {
   const run = async (): Promise<TaskCancelOutcome> => {
     // The start of this Cancel. Nothing is awaited before it is captured.
     const startGeneration = ports.observation();
@@ -593,8 +596,12 @@ export function createTaskCanceller<
   // refused and it ends without a click, a supersede or a record; waiting for
   // it would only delay the Cancel of the turn that now runs.
   const inFlight = new Map<number, Promise<TaskCancelOutcome>>();
-  return () => {
+  return (expectedEpoch) => {
     const epoch = ports.epoch();
+    // Compared in the tick that captures: every click is then checked against
+    // the very epoch the caller named.
+    if (expectedEpoch !== undefined && expectedEpoch !== epoch)
+      return Promise.resolve("page_changed");
     const held = inFlight.get(epoch);
     if (held !== undefined) return held;
     const started = run().finally(() => {

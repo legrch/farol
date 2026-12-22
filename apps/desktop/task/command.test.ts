@@ -1306,7 +1306,7 @@ describe("task.cancel", () => {
       const releases: ((result: "cancelled" | "outcome_unknown") => void)[] =
         [];
       const cancelActiveTask = vi.fn(
-        () =>
+        (_expectedEpoch?: number) =>
           new Promise<"cancelled" | "outcome_unknown">((resolve) => {
             releases.push(resolve);
           }),
@@ -1320,6 +1320,14 @@ describe("task.cancel", () => {
       const command = { kind: "task.cancel", taskId: only.taskId };
       return { h, only, releases, cancelActiveTask, command };
     }
+
+    it("names the ticket's epoch to the route", async () => {
+      const { h, cancelActiveTask, command, releases } = await twoTurns();
+      const first = h.run(command);
+      expect(cancelActiveTask).toHaveBeenCalledExactlyOnceWith(1);
+      releases[0]!("cancelled");
+      await first;
+    });
 
     it("refuses a second Cancel of the same turn without a second attempt", async () => {
       const { h, only, cancelActiveTask, command, releases } = await twoTurns();

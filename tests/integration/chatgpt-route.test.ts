@@ -11420,6 +11420,25 @@ describe("ChatGPT route cancellation binding", () => {
     };
   }
 
+  it("touches nothing for a Cancel that names an epoch another turn replaced", async () => {
+    const h = await turnInFlight(true);
+    const ticket = h.candidate.pageTurnEpoch();
+    const seen = h.execute.mock.calls.length;
+    expect(await h.candidate.cancelActiveTask(ticket - 1)).toBe("page_changed");
+    expect(h.bindScripts()).toEqual([]);
+    expect(
+      h.execute.mock.calls
+        .slice(seen)
+        .filter(([script]) => (script as string).includes("stop.click()")),
+    ).toEqual([]);
+    expect(Reflect.get(h.candidate, "activeTurn")).not.toBeNull();
+    // The epoch it was taken for reaches the page as ever.
+    await h.candidate.cancelActiveTask(ticket);
+    expect(h.bindScripts()).toHaveLength(1);
+    outliveTaskDeadline();
+    await h.turn;
+  });
+
   it("binds a Route B turn's cancel to the conversation the turn pinned", async () => {
     const h = await turnInFlight(true);
     await h.moveTo(PINNED);
