@@ -156,3 +156,15 @@ func requireFailure(t *testing.T, err error, code string) {
 		t.Fatal("unclassified or unsafe failure", err)
 	}
 }
+
+func TestTypedNilServiceIsRefused(t *testing.T) {
+	var missing *admissionsvc.Service
+	err := admissionct.New(missing).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error {
+		t.Fatal("missing service inspected")
+		return nil
+	})
+	var failure *admissionct.Failure
+	if !errors.As(err, &failure) || failure.Code != string(admissionsvc.Invalid) || failure.Retry != "never" {
+		t.Fatal(err)
+	}
+}

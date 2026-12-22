@@ -513,3 +513,34 @@ func TestFacadeFollowReturnsTheHandleOfAnUnqueuedTurn(t *testing.T) {
 	}
 	assertConversationFailure(t, err, "CHAT_LIFECYCLE_UNSETTLED")
 }
+
+func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
+	var missing *lifecycle.Service
+	f, ctx := conversation.New(missing), context.Background()
+	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
+	for name, call := range map[string]func() error{
+		"create":  func() error { _, err := f.Create(ctx, conversation.Input{}); return err },
+		"follow":  func() error { _, err := f.Follow(ctx, nil, conversation.Input{}); return err },
+		"prepare": func() error { _, err := f.PrepareNext(ctx, 1); return err },
+		"guarded": func() error { _, err := f.CreateAuthorized(ctx, conversation.Input{}, authorization); return err },
+		"staged": func() error {
+			_, err := f.StageReadIntent(ctx, &conversation.ReadIntent{}, conversation.Input{}, authorization)
+			return err
+		},
+		"retained": func() error {
+			_, err := f.ContinueRetainedAuthorized(ctx, nil, "conversation", conversation.Input{}, authorization)
+			return err
+		},
+		"admit": func() error { _, err := f.AdmitReadIntent(ctx, conversation.Binding{}, "digest"); return err },
+		"promote": func() error {
+			_, err := f.PromoteReadIntent(ctx, &conversation.ReadIntent{}, conversation.Input{})
+			return err
+		},
+		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
+	} {
+		var failure *conversation.Failure
+		if err := call(); !errors.As(err, &failure) || failure.Code != string(lifecycle.Invalid) || failure.Source != "chat-conversation" {
+			t.Fatal(name, err)
+		}
+	}
+}
