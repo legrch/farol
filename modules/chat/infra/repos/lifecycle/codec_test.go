@@ -300,3 +300,196 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 		t.Fatal("unknown acceptance lost fence", err)
 	}
 }
+
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, port.ConversationInput) {
+	t.Helper()
+	p := &physicalFixture{}
+	r, err := claimFixture(t, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	h, err := admitOn(s, context.Background(), i.Binding, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, p, s, h, i
+}
+
+func TestReadIntentCodecPromotionRoundtripAndOriginalAdmission(t *testing.T) {
+	r, p, s, h, i := readIntentCodecOwner(t)
+	ctx := context.Background()
+	admitted := codecRoundtrip(t, r, p).Writes[0]
+	c, err := promoteOn(s, ctx, h, i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := codecRoundtrip(t, r, p)
+	if stored.Version != 3 || len(stored.Writes) != 2 || stored.Writes[0] != admitted || stored.Writes[1].Entry.Kind != "promote-conversation" || stored.Writes[1].Entry.IntentDigest == digest || stored.Writes[1].Entry.Binding != admitted.Entry.Binding || stored.Writes[1].Entry.Before.Phase != turn.Admitted || stored.Writes[1].Entry.After.Phase != turn.Pending {
+		t.Fatal("promotion rewrote admission/storage version")
+	}
+	raw := append([]byte(nil), p.raw...)
+	if duplicate, err := promoteOn(s, ctx, h, i); err != nil || duplicate != c || !bytes.Equal(p.raw, raw) {
+		t.Fatal("duplicate wrote journal", err)
+	}
+	if _, err := prepareOn(s, ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	completeCodecConversation(t, c)
+	codecRoundtrip(t, r, p)
+}
+
+func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
+	r, p, s, h, i := readIntentCodecOwner(t)
+	if _, err := promoteOn(s, context.Background(), h, i); err != nil {
+		t.Fatal(err)
+	}
+	stored := codecRoundtrip(t, r, p)
+	for _, scenario := range []string{"duplicate", "duplicate changed digest", "pending before", "wrong after", "invalid digest", "missing digest", "closed", "effect", "foreign binding", "admission reinterpreted"} {
+		t.Run(scenario, func(t *testing.T) {
+			bad := stored
+			bad.Writes = append([]port.JournalWrite(nil), stored.Writes...)
+			e := &bad.Writes[1].Entry
+			switch scenario {
+			case "duplicate", "duplicate changed digest":
+				duplicate := bad.Writes[1]
+				duplicate.PreviousRevision, duplicate.Revision = 2, 3
+				duplicate.Entry.Before = duplicate.Entry.After
+				if scenario == "duplicate changed digest" {
+					duplicate.Entry.IntentDigest = digest
+				}
+				bad.Writes = append(bad.Writes, duplicate)
+			case "pending before":
+				e.Before.Phase = turn.Pending
+			case "wrong after":
+				e.After.Phase = turn.Admitted
+			case "invalid digest":
+				e.IntentDigest = "not-a-digest"
+			case "missing digest":
+				e.IntentDigest = ""
+			case "closed":
+				e.Closed = true
+			case "effect":
+				e.Effect = "send"
+			case "foreign binding":
+				e.Binding.ParticipantID = "other"
+			case "admission reinterpreted":
+				e.Kind = "enqueue"
+			}
+			if _, err := encode(bad, r.owner.limits); err == nil {
+				t.Fatal("invalid promotion record accepted")
+			}
+		})
+	}
+}
+
+func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
+	r, p, s, h, _ := readIntentCodecOwner(t)
+	admitted := codecRoundtrip(t, r, p)
+	if err := withdrawOn(s, context.Background(), h); err != nil {
+		t.Fatal(err)
+	}
+	stored := codecRoundtrip(t, r, p)
+	if stored.Version != 3 || len(stored.Writes) != 3 || stored.Writes[0] != admitted.Writes[0] || stored.Writes[1].Entry.Kind != "cancel" || stored.Writes[2].Entry.Kind != "acknowledge" || !stored.Writes[2].Entry.After.DeliveryAcknowledged {
+		t.Fatal("withdrawal changed codec contract")
+	}
+	raw := append([]byte(nil), p.raw...)
+	if err := withdrawOn(s, context.Background(), h); err != nil || !bytes.Equal(raw, p.raw) {
+		t.Fatal("withdrawal duplicate rewrote storage", err)
+	}
+	// The preexisting admission + enqueue representation still has no promotion
+	// digest. Validation does not infer a conversation from this old record.
+	old := admitted
+	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
+	before, _ := q.Admit(identity(binding()), digest)
+	after, _ := q.Enqueue(identity(binding()))
+	old.Writes = append(old.Writes, port.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: port.JournalEntry{Binding: binding(), Kind: "enqueue", Before: before, After: after}})
+	encoded, err := encode(old, r.owner.limits)
+	if err != nil {
+		t.Fatal("old record rejected", err)
+	}
+	decoded, err := decode(encoded, r.owner.limits)
+	if err != nil || decoded.Writes[1].Entry.Kind != "enqueue" || decoded.Writes[1].Entry.IntentDigest != "" {
+		t.Fatal("old enqueue reinterpreted", err)
+	}
+}
+
+func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing.T) {
+	r, p, s, _ := liveFixture(t, true)
+	if _, err := s.Retire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	original, err := decode(p.raw, r.owner.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publication := port.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: port.JournalRoot{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
+	var terminal int
+	for n, write := range original.Writes {
+		if write.Entry.Kind == "finish" {
+			terminal = n
+		}
+	}
+	// This constructed codec vector is not live origin/retirement authority.
+	original.Writes[terminal].Entry.ResultPublication = publication
+	original.Retirement.Turns[0].ResultPublication = publication
+	raw, err := encode(original, r.owner.limits)
+	if err != nil {
+		t.Fatal("closed reference rejected", err)
+	}
+	for name, mutate := range map[string]func(*record){
+		"removed-terminal":   func(x *record) { x.Writes[terminal].Entry.ResultPublication = port.ResultPublication{} },
+		"removed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication = port.ResultPublication{} },
+		"crossed-retirement": func(x *record) { x.Retirement.Turns[0].ResultPublication.Digest[0]++ },
+		"wrong-root": func(x *record) {
+			x.Writes[terminal].Entry.ResultPublication.Root.Inode++
+			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
+		},
+		"missing-storage-root": func(x *record) {
+			x.Writes[terminal].Entry.ResultPublication.StorageRoot = port.JournalRoot{}
+			x.Retirement.Turns[0].ResultPublication = x.Writes[terminal].Entry.ResultPublication
+		},
+		"not-terminal": func(x *record) { x.Writes[0].Entry.ResultPublication = publication },
+		"old-format":   func(x *record) { x.Version = 2 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed, err := decode(raw, r.owner.limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mutate(&changed)
+			if _, err := encode(changed, r.owner.limits); err == nil {
+				t.Fatal("unjoined publication accepted")
+			}
+		})
+	}
+}
+
+func TestVersionTwoWithoutPublicationsKeepsCanonicalMeaning(t *testing.T) {
+	r, p, _, _ := liveFixture(t, false)
+	stored, err := decode(p.raw, r.owner.limits)
+	if err != nil || stored.Version != 3 {
+		t.Fatal(err)
+	}
+	stored.Version = 2
+	raw, err := encode(stored, r.owner.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := decode(raw, r.owner.limits)
+	if err != nil || old.Version != 2 || len(old.Writes) != len(stored.Writes) {
+		t.Fatal("legacy metadata was upgraded or reinterpreted", err)
+	}
+	for _, w := range old.Writes {
+		if w.Entry.ResultPublication != (port.ResultPublication{}) {
+			t.Fatal("invented durable result")
+		}
+	}
+}
