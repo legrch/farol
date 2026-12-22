@@ -1170,6 +1170,10 @@ func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
 			p.publish(t, &p.metadata)
 			p.ingress.ownerID = "other"
 		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		"other-backend": {func(p *taskPublicationFixture, _ *PublishedCodexTaskSource) {
+			p.publish(t, &p.metadata)
+			p.ingress.peer.BackendGeneration = "restarted"
+		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
 		"route": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
 			p.publish(t, &p.metadata)
 			in.ScratchRoot = "relative"

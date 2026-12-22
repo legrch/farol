@@ -702,3 +702,30 @@ func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
 		t.Fatal("refusal consumed the read", err)
 	}
 }
+
+// The publication a read is claimed over is part of the claim: another root of
+// the same backend and owner, holding the same record at the same fence, is
+// another source and never shares the retained reader.
+func TestTaskReadClaimOverAnotherRootIsAnotherSource(t *testing.T) {
+	f := newTaskReadSourceFixture(t)
+	f.selectReader(t)
+	current := f.input.Current
+	other := withClaims(&ComputerIngress{peer: current.peer, ownerID: current.ownerID})
+	other.setKnown(current.known())
+	other.rootState().SetRevision(current.rootState().Revision())
+	input := f.input
+	input.Current = other
+	profile := f.publication.f.profile
+	a, ref, err := current.currentCodexReadAuthority(context.Background(), input.HostID, input.ScratchRoot)
+	b, same, otherErr := other.currentCodexReadAuthority(context.Background(), input.HostID, input.ScratchRoot)
+	if err != nil || otherErr != nil || a != b || ref != same {
+		t.Fatal("the other root does not hold the same publication", err, otherErr)
+	}
+	if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); reader != nil || err != task.ErrIdentity {
+		t.Fatal("another root shared the claimed read", err)
+	}
+	input.Current = current
+	if reader, err := profile.SelectPublishedCodexRead(context.Background(), input); err != nil || reader == nil || f.factories.Load() != 1 {
+		t.Fatal("the original root lost its read", err)
+	}
+}
