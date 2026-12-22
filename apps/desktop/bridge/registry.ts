@@ -422,19 +422,23 @@ export class TaskRegistryBridge {
   private async written(
     ...request: Parameters<Client["request"]>
   ): ReturnType<Client["request"]> {
-    const until = Date.now() + pipeWaitMs;
+    // Monotonic: a wait that ends late must not send after its time.
+    const until = performance.now() + pipeWaitMs;
     for (;;) {
       try {
         return await this.client.request(...request);
       } catch (error) {
         if (
           !(error instanceof RequestNotSentError) ||
-          error.code !== "backpressure" ||
-          Date.now() >= until
+          error.code !== "backpressure"
         )
           throw error;
+        const left = until - performance.now();
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(pipePollMs, left)),
+        );
+        if (performance.now() >= until) throw error;
       }
-      await new Promise((resolve) => setTimeout(resolve, pipePollMs));
     }
   }
 

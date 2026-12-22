@@ -425,6 +425,26 @@ describe("task registry bridge", () => {
     }
   });
 
+  it("asks no more when its wait ends after the two seconds", async () => {
+    const o = await opened();
+    o.fake.on("settle", full(), settled);
+    let now = 0;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      let answer: unknown;
+      void settle(o).then((value) => (answer = value));
+      await vi.advanceTimersByTimeAsync(0);
+      now = 2_500;
+      await vi.advanceTimersByTimeAsync(10);
+      expect(answer).toEqual({ status: "unavailable", code: "backpressure" });
+      expect(o.fake.calls).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("sends nothing without a verified backend", async () => {
     const o = await opened();
     o.fake.lose(new BridgeError("unavailable", "handshake_required"));
