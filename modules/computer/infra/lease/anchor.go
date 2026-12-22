@@ -36,7 +36,7 @@ type item struct {
 }
 type chain []item
 
-func refusal(code string) error { return &port.Failure{Code: code} }
+func refusal(code string) error { return &domain.Failure{Code: code} }
 func checkContext(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
 		return refusal("WORKSPACE_ANCHOR_CANCELLED")

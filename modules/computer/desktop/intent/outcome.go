@@ -3,14 +3,14 @@ package intent
 import (
 	"errors"
 
-	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // Outcome classifies only explicit known refusals. Post-grant cancellation,
 // late withdrawal, a poisoned root and unexpected errors remain unknown.
 func Outcome(shape string, value any, err error) (*desktop.Outcome, error) {
-	var refusal port.IntentRefusal
+	var refusal intentdomain.Refusal
 	if errors.As(err, &refusal) {
 		return &desktop.Outcome{Status: "refused", Code: refusal.Error()}, nil
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/process"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 )
 
@@ -20,7 +21,7 @@ type Fixture struct {
 	ProtectedState *nativeprocess.ProtectedBundle
 	Scratch        func(context.Context) (Scratch, error)
 	RootIdentity   func(string) (authority.RootIdentity, error)
-	Prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, port.Invocation) (port.Selected, error)
+	Prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation) (port.Selected, error)
 }
 
 // Factory returns a Factory with exactly the fixture's steps.

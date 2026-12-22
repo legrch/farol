@@ -3,7 +3,7 @@ package lease_test
 import (
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port/lease"
+	"github.com/legrch/farol/modules/computer/domain/lease"
 )
 
 func TestFailureReportsItsCodeAndForbidsRetry(t *testing.T) {

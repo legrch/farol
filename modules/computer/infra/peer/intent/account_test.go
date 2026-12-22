@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 type clock struct{}
@@ -96,7 +97,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 	stale := seen
 	stale.ExpiresAtMillis = 1
 	err := account.Approve(ctx, "approval", 0, stale)
-	var refusal port.IntentRefusal
+	var refusal intentdomain.Refusal
 	if !errors.As(err, &refusal) || refusal.Error() == "" {
 		t.Fatal(err)
 	}

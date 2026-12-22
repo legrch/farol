@@ -1,32 +1,5 @@
 package port
 
-// SelfTestCode is one code a self-test effect's failure carries, with its
-// retry disposition.
-type SelfTestCode struct{ Code, Retry string }
-
-// SelfTestFailure is one self-test effect's error, classified at its bridge:
-// whether it is an unsettled connector mutation, and the mutation and
-// workspace failures it carries, each nil when it carries none. The
-// self-test service decides what each means for its step.
-type SelfTestFailure struct {
-	Unsettled           bool
-	Mutation, Workspace *SelfTestCode
-}
-
-func (f *SelfTestFailure) Error() string {
-	switch {
-	case f == nil:
-		return "self-test effect failed"
-	case f.Unsettled:
-		return "self-test effect unsettled"
-	case f.Mutation != nil:
-		return f.Mutation.Code
-	case f.Workspace != nil:
-		return f.Workspace.Code
-	}
-	return "self-test effect failed"
-}
-
 // SelfTestOutcome is the durable outcome of one self-test effect on a
 // scratch fixture: its operation, phase, publication and path, whether it
 // has a receipt with the receipt's kind and after digest, and the code of
@@ -139,13 +112,3 @@ type SelfTestShellRead struct {
 
 // SelfTestShellCancelled is a check process cancellation's acknowledgement.
 type SelfTestShellCancelled struct{ Status SelfTestCancelStatus }
-
-// SelfTestShellFailure is a classified failure of one check process call:
-// its code, and whether the call was refused before any effect. Any other
-// error is an unknown outcome.
-type SelfTestShellFailure struct {
-	Code    string
-	Refused bool
-}
-
-func (f *SelfTestShellFailure) Error() string { return f.Code }

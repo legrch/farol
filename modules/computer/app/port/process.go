@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/process"
 )
 
 // The process launch port: what a trusted native producer of one selected
@@ -104,28 +105,13 @@ type Child interface {
 	Cancel(context.Context) (*CancelReceipt, error)
 }
 
-// Invocation is the exact consumer-selected CLI input. AdmissionID must match
-// the selected lease's existing Grant.AuthorityID. Session/model are exact opaque
-// provider correlation, not entitlement, permission or latest-session lookup.
-type Invocation struct {
-	RuntimeID, SessionID, ModelID, AdmissionID string
-	Arguments                                  []string
-	Input                                      []byte
-}
-
-func (v Invocation) Clone() Invocation {
-	v.Arguments = append([]string(nil), v.Arguments...)
-	v.Input = append([]byte(nil), v.Input...)
-	return v
-}
-
 // Selected binds the prepared seal to an independent exact invocation copy.
 // Seal/Invocation/Scope are pure immutable value observations, never native IO.
 // Its digest covers runtime/session/model/admission, args/stdin and trusted
 // executable/environment/root policy. It never persists command text itself.
 type Selected interface {
 	Prepared
-	Invocation() Invocation
+	Invocation() process.Invocation
 }
 
 // PolicyBound is a pure comparison with the SAME current coherent authority

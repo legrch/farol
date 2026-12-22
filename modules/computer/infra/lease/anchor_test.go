@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	port "github.com/legrch/farol/modules/computer/app/port/lease"
 	domain "github.com/legrch/farol/modules/computer/domain/lease"
 )
 
@@ -130,7 +129,7 @@ func anchorCode(err error) string {
 	if err == nil {
 		return ""
 	}
-	var f *port.Failure
+	var f *domain.Failure
 	if errors.As(err, &f) {
 		return f.Code
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/port"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // ShellStart starts one check's foreground process with input.
@@ -142,13 +143,13 @@ func (s Shell) Cancel(ctx context.Context) (*port.SelfTestShellCancelled, error)
 func shellFailure(err error) error {
 	var failure *processct.Failure
 	if errors.As(err, &failure) {
-		return &port.SelfTestShellFailure{Code: failure.Code, Refused: failure.Outcome != "outcome_unknown"}
+		return &mutation.SelfTestShellFailure{Code: failure.Code, Refused: failure.Outcome != "outcome_unknown"}
 	}
 	var denied *authority.Failure
 	if errors.As(err, &denied) {
-		return &port.SelfTestShellFailure{Code: denied.Code, Refused: true}
+		return &mutation.SelfTestShellFailure{Code: denied.Code, Refused: true}
 	}
-	return &port.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}
+	return &mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}
 }
 
 func shellRead(out *processct.ReadResponse) *port.SelfTestShellRead {

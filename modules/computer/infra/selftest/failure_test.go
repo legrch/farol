@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port"
 	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
-func classified(t *testing.T, err error) *port.SelfTestFailure {
+func classified(t *testing.T, err error) *mutation.SelfTestFailure {
 	t.Helper()
-	var f *port.SelfTestFailure
+	var f *mutation.SelfTestFailure
 	if !errors.As(Failure(err), &f) || f == nil {
 		t.Fatal("not classified", err)
 	}
@@ -32,11 +32,11 @@ func TestFailureKeepsEveryContractFact(t *testing.T) {
 		t.Fatal("authority refusal gained a fact", f)
 	}
 	f := classified(t, &mutationsvc.Unsettled{Cause: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}})
-	if !f.Unsettled || f.Mutation == nil || *f.Mutation != (port.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}) {
+	if !f.Unsettled || f.Mutation == nil || *f.Mutation != (mutation.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}) {
 		t.Fatal("unsettled", f)
 	}
 	f = classified(t, workspacect.StoreUnavailable())
-	if f.Unsettled || f.Mutation != nil || f.Workspace == nil || *f.Workspace != (port.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}) {
+	if f.Unsettled || f.Mutation != nil || f.Workspace == nil || *f.Workspace != (mutation.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}) {
 		t.Fatal("workspace", f)
 	}
 	f = classified(t, errors.Join(&mutationct.Failure{Code: "M", Retry: "later"}, fmt.Errorf("wrapped: %w", &workspacect.Failure{Code: "W", Retry: "never"})))

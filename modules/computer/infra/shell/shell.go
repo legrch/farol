@@ -18,6 +18,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/process"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -51,7 +52,7 @@ type Factory struct {
 	protectedState *nativeprocess.ProtectedBundle
 	scratch        func(context.Context) (Scratch, error)
 	rootIdentity   func(string) (authority.RootIdentity, error)
-	prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, port.Invocation) (port.Selected, error)
+	prepare        func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation) (port.Selected, error)
 }
 
 func validProtectedState(state port.Root) bool {
@@ -93,7 +94,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 		return nil, ErrUnavailable
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: nativeprocess.LiveRootIdentity}
-	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation port.Invocation) (port.Selected, error) {
+	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (port.Selected, error) {
 		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, config.Watchdog, f.lifetime, clock)
 		if err != nil {
 			return nil, err
@@ -232,7 +233,7 @@ func (f *Factory) Select(ctx context.Context, lease port.Execution, request port
 		ProtectedImages:     []nativeprocess.ExecutablePin{f.config.Support.Backend, f.config.Support.Watchdog},
 		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: nativeprocess.RootScopedGit,
 		UserGitSettings: workspace.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
-	invocation := port.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
+	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
 		AdmissionID: snapshot.Participant.Grant.AuthorityID, Arguments: []string{"--noprofile", "--norc", "-c", request.Command}, Input: []byte(request.Stdin)}
 	selected, err := f.prepare(preparation, command, policy, invocation)
 	if err != nil {

@@ -3,7 +3,7 @@ package observation_test
 import (
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/port/observation"
+	"github.com/legrch/farol/modules/computer/domain/observation"
 )
 
 func TestFailureReportsItsCodeAndForbidsRetry(t *testing.T) {

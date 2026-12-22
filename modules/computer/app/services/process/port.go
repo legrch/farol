@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
 // The launch types live in the process launch port; these names stay for the
@@ -31,7 +32,7 @@ type (
 	CancelStatus    = port.CancelStatus
 	CancelReceipt   = port.CancelReceipt
 	Child           = port.Child
-	Invocation      = port.Invocation
+	Invocation      = processdomain.Invocation
 	Selected        = port.Selected
 	PolicyBound     = port.PolicyBound
 )

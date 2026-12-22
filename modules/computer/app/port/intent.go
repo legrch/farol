@@ -74,12 +74,6 @@ type IntentObservation struct {
 	ObservedAtMillis, ExpiresAtMillis uint64
 }
 
-// IntentRefusal is a known refusal: nothing was granted, sent or changed. Every
-// other error of a read intent leaves its outcome unknown.
-type IntentRefusal string
-
-func (r IntentRefusal) Error() string { return string(r) }
-
 // IntentClock reads wall-clock milliseconds for account approvals.
 type IntentClock interface{ NowMillis() uint64 }
 
@@ -102,7 +96,7 @@ type IntentOwner interface {
 	Account(IntentClock) (IntentAccount, error)
 	// Promote turns the preview into a staged turn whose every Send is
 	// authorized by the callback. It returns no turn with an error, and an
-	// IntentRefusal when Chat stayed busy, so that nothing was captured.
+	// intent.Refusal when Chat stayed busy, so that nothing was captured.
 	Promote(context.Context, IntentPromotion, func(context.Context, IntentSend) error) (IntentTurn, error)
 	Withdraw(context.Context) error
 }

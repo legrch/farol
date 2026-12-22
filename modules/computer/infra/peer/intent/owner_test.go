@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
@@ -185,7 +186,7 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 	}
 	stop()
 	got, err := owner.Promote(ctx, port.IntentPromotion{}, nil)
-	if got != nil || err != port.IntentRefusal(conversation.BusyCode) || facade.stages != 1 {
+	if got != nil || err != intentdomain.Refusal(conversation.BusyCode) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}
 	staged := &turn{queue: &queueDouble{busy: 1}}

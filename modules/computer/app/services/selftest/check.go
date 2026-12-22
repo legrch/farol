@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
 // shellPoll paces a shell check's reads of a running process.
@@ -77,7 +78,7 @@ type ShellCancelled = port.SelfTestShellCancelled
 // ShellFailure is a classified failure of a ShellProcess call: its code, and
 // whether the call was refused before any effect. Any other error is an
 // unknown outcome.
-type ShellFailure = port.SelfTestShellFailure
+type ShellFailure = mutation.SelfTestShellFailure
 
 // ShellInput is the read-only foreground command of one check of kind in
 // workspace: a fixed output, a 30 s sleep to cancel, or the Git version.

@@ -13,13 +13,6 @@ type Probe interface {
 	Observe(context.Context, string) (identity.Observation, error)
 }
 
-type Failure struct{ Code string }
-
-func (f *Failure) Error() string { return f.Code }
-
-// Retry is fixed, not chosen by a caller or native error.
-func (f *Failure) Retry() string { return "never" }
-
 // HeldObservation retains its original directory-descriptor chain until Close.
 // Snapshot returns a value copy, not a fresh authority or an open filesystem
 // capability. The owner must Requalify at every future publication boundary.

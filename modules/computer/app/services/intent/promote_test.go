@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 func promoteCommand(r port.IntentReceipt) intentsvc.PromoteCommand {
@@ -80,7 +81,7 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 		"id":        {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["id"] = failure }, "failure", true, false},
 		"chat":      {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) { w.fail["chat-promote"] = failure }, "read_intent_promotion_unconfirmed", true, true},
 		"chat busy": {func(w *world, _ *intentsvc.PromoteCommand, _ context.CancelFunc) {
-			w.fail["chat-promote"] = port.IntentRefusal("busy")
+			w.fail["chat-promote"] = intent.Refusal("busy")
 		}, "refused busy", true, false},
 		"chat cancelled": {func(w *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { w.hooks["chat-promote"] = stop }, "read_intent_promotion_unconfirmed", true, true},
 	} {
@@ -119,7 +120,7 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 func TestPromoteRefusedByABusyChatCanBeRepeated(t *testing.T) {
 	ctx := context.Background()
 	w, receipt, _ := resolvedWorld(t)
-	w.fail["chat-promote"] = port.IntentRefusal("busy")
+	w.fail["chat-promote"] = intent.Refusal("busy")
 	if out, err := w.service.Promote(ctx, promoteCommand(receipt)); out != nil || outcome(err) != "refused busy" {
 		t.Fatal(out, err)
 	}

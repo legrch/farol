@@ -187,7 +187,7 @@ func (h *heldObservation) Requalify(ctx context.Context) error {
 		// Only a classified cancellation may leave the holder reusable.
 		// If a native race/refusal and cancellation coincide, the observed
 		// unsafe result must remain an irreversible fence.
-		var f *port.Failure
+		var f *identity.Failure
 		if !errors.As(err, &f) || f.Code != "WORKSPACE_REQUEST_CANCELLED" {
 			h.poisoned = err
 		}

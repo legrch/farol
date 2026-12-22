@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
+	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 var confirmation = intentsvc.Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
@@ -83,7 +84,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 			w.fail["claim"] = failure
 		}, "failure", true, false},
 		"policy": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			w.fail["approve-0"] = port.IntentRefusal("POLICY")
+			w.fail["approve-0"] = intent.Refusal("POLICY")
 		}, "refused POLICY", true, false},
 		"late cancel": {func(w *world, _ *intentsvc.ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop

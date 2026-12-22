@@ -5,7 +5,6 @@ package observation
 import (
 	"context"
 	"errors"
-	identityport "github.com/legrch/farol/modules/computer/app/port/observation"
 	identitysvc "github.com/legrch/farol/modules/computer/app/services/observation"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 )
@@ -52,7 +51,7 @@ func (c *Contract) Assess(ctx context.Context, request Request) (*Response, erro
 	}
 	result, err := c.service.Assess(ctx, identitysvc.AssessQuery{Saved: saved, Settlement: identity.Settlement(request.Settlement)})
 	if err != nil {
-		var failure *identityport.Failure
+		var failure *identity.Failure
 		if errors.As(err, &failure) && failure != nil {
 			switch failure.Code {
 			case "WORKSPACE_REQUEST_CANCELLED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_IDENTITY_UNSUPPORTED", "WORKSPACE_IDENTITY_UNAVAILABLE", "WORKSPACE_IDENTITY_INVALID":

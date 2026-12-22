@@ -9,7 +9,7 @@ import (
 )
 
 // Steps are the effects of one plan on the live connector slot it was
-// selected on. Each returns its error classified as a *port.SelfTestFailure
+// selected on. Each returns its error classified as a *mutation.SelfTestFailure
 // or a *ShellFailure; any other error is an unknown outcome. None decides
 // a step's status: the plan owner does.
 type Steps interface {
@@ -87,7 +87,7 @@ func (p *planOwner) IDs() IDs { return p.ids }
 // effect.
 func failed(name, operation string, err error) Step {
 	step := Step{Name: name, Status: "unknown", Operation: operation}
-	var f *port.SelfTestFailure
+	var f *mutation.SelfTestFailure
 	if !errors.As(err, &f) || f == nil || f.Unsettled {
 		return step
 	}
@@ -237,7 +237,7 @@ func (p *planOwner) Shell(ctx context.Context, kind ShellKind) Step {
 // file fails with its code; anything else is unknown.
 func readFailed(name, operation string, err error) Step {
 	step := Step{Name: name, Operation: operation, Status: "unknown"}
-	var f *port.SelfTestFailure
+	var f *mutation.SelfTestFailure
 	if errors.As(err, &f) && f != nil && f.Workspace != nil && f.Workspace.Retry == "never" {
 		switch f.Workspace.Code {
 		case "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_TEXT":

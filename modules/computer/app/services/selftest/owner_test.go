@@ -26,7 +26,7 @@ type stepsDouble struct {
 	requests                      []port.SelfTestCheckInput
 }
 
-var unavailable = &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}}
+var unavailable = &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}}
 
 func (s *stepsDouble) Selected() bool { return !s.unselected }
 func (s *stepsDouble) Routed() bool   { return !s.unrouted }
@@ -69,14 +69,14 @@ func TestFailedClassifiesEachEffectError(t *testing.T) {
 		status, code string
 	}{
 		{"unclassified", errors.New("lost"), "unknown", ""},
-		{"unsettled", &port.SelfTestFailure{Unsettled: true, Mutation: &port.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}, "unknown", ""},
-		{"refused mutation", &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}, "fail", "AUTHORITY_PATH_DENIED"},
-		{"unknown mutation", &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Retry: "never"}}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		{"retryable mutation", &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "X", Retry: "later"}}, "unknown", "X"},
-		{"mutation before workspace", &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "M", Retry: "never"}, Workspace: &port.SelfTestCode{Code: "W", Retry: "never"}}, "fail", "M"},
+		{"unsettled", &mutation.SelfTestFailure{Unsettled: true, Mutation: &mutation.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}, "unknown", ""},
+		{"refused mutation", &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}, "fail", "AUTHORITY_PATH_DENIED"},
+		{"unknown mutation", &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Retry: "never"}}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
+		{"retryable mutation", &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "X", Retry: "later"}}, "unknown", "X"},
+		{"mutation before workspace", &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "M", Retry: "never"}, Workspace: &mutation.SelfTestCode{Code: "W", Retry: "never"}}, "fail", "M"},
 		// A workspace failure also follows a possible effect without custody.
 		{"workspace", unavailable, "unknown", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"empty", &port.SelfTestFailure{}, "unknown", ""},
+		{"empty", &mutation.SelfTestFailure{}, "unknown", ""},
 	} {
 		out := failed("step", "op", c.err)
 		if out.Status != c.status || out.Code != c.code || out.Name != "step" || out.Operation != "op" {
@@ -87,14 +87,14 @@ func TestFailedClassifiesEachEffectError(t *testing.T) {
 
 func TestReadFailedFailsOnlyKnownRefusals(t *testing.T) {
 	for _, code := range []string{"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_TEXT"} {
-		if out := readFailed("read", "op", &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: code, Retry: "never"}}); out.Status != "fail" || out.Code != code {
+		if out := readFailed("read", "op", &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: code, Retry: "never"}}); out.Status != "fail" || out.Code != code {
 			t.Fatal(code, out)
 		}
-		if out := readFailed("read", "op", &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: code, Retry: "later"}}); out.Status != "unknown" || out.Code != "" {
+		if out := readFailed("read", "op", &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: code, Retry: "later"}}); out.Status != "unknown" || out.Code != "" {
 			t.Fatal(code, out)
 		}
 	}
-	for _, err := range []error{unavailable, errors.New("lost"), &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "WORKSPACE_NOT_FOUND", Retry: "never"}}} {
+	for _, err := range []error{unavailable, errors.New("lost"), &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "WORKSPACE_NOT_FOUND", Retry: "never"}}} {
 		if out := readFailed("read", "op", err); out.Status != "unknown" || out.Code != "" {
 			t.Fatal(err, out)
 		}
@@ -112,7 +112,7 @@ func planIDs(t *testing.T, version uint8) IDs {
 
 func TestCreateOpensOneRunAndAbandonsItOnAnEffectError(t *testing.T) {
 	h := newHarness(t, context.Background())
-	steps := &stepsDouble{createErr: &port.SelfTestFailure{Mutation: &port.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}}
+	steps := &stepsDouble{createErr: &mutation.SelfTestFailure{Mutation: &mutation.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}}
 	owner := PlanOwnerFixture{IDs: planIDs(t, 4), Workspace: "work", Steps: steps}.Owner(h.v)
 	out := owner.Create(context.Background())
 	if out.Status != "fail" || out.Code != "AUTHORITY_PATH_DENIED" || out.Name != "scratch" || out.Operation != original {
@@ -256,7 +256,7 @@ func TestWorkspaceChecksDecideFromTheirFacts(t *testing.T) {
 		{"bootstrap", &port.SelfTestCheck{Complete: true, WorkspaceID: "other", RelativeDirectory: "."}, nil, "fail", mismatch, port.SelfTestBootstrap, "."},
 		{"list", &port.SelfTestCheck{Entries: []string{"check.txt"}}, nil, "pass", "", port.SelfTestList, leaf},
 		{"list", &port.SelfTestCheck{Entries: []string{"check.txt"}, Truncated: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", port.SelfTestList, leaf},
-		{"list", nil, &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", port.SelfTestList, leaf},
+		{"list", nil, &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", port.SelfTestList, leaf},
 		{"search", &port.SelfTestCheck{Matches: []port.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", port.SelfTestSearch, leaf + "/check.txt"},
 		{"directory search", &port.SelfTestCheck{Matches: []port.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", port.SelfTestSearch, leaf},
 		{"search", &port.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", port.SelfTestSearch, leaf + "/check.txt"},
@@ -295,7 +295,7 @@ func TestWorkspaceChecksRefuseBeforeTheirCall(t *testing.T) {
 		{"list", &stepsDouble{}, ""},
 		{"unknown name", &stepsDouble{}, "call"},
 		{"read", &stepsDouble{unbound: true}, "call"},
-		{"list", &stepsDouble{confirmErr: &port.SelfTestFailure{Workspace: &port.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}}, "call"},
+		{"list", &stepsDouble{confirmErr: &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_PATH_DENIED", Retry: "never"}}}, "call"},
 	} {
 		owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: c.steps, Run: run}.Owner(h.v)
 		out := owner.WorkspaceCheck(context.Background(), c.name, c.call)
@@ -338,7 +338,7 @@ func TestStepsNeverRepeatAnEffectAfterAnUnknownOutcome(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	ids := planIDs(t, 1)
-	lost := &port.SelfTestFailure{Unsettled: true}
+	lost := &mutation.SelfTestFailure{Unsettled: true}
 	steps := &stepsDouble{mutateErr: lost, observeErr: lost, cleanupErr: lost}
 	owner := PlanOwnerFixture{IDs: ids, Workspace: "work", Steps: steps, Run: run}.Owner(h.v)
 	for _, out := range []Step{owner.Write(context.Background()), owner.Edit(context.Background()), owner.Observe(context.Background()), owner.Cleanup(context.Background())} {

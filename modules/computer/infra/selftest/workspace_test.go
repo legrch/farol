@@ -121,7 +121,7 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 			t.Fatal("bound workspace unbound", kind)
 		}
 		_, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: kind})
-		var f *port.SelfTestFailure
+		var f *mutation.SelfTestFailure
 		if !errors.As(err, &f) || f.Mutation != nil || f.Workspace != nil {
 			t.Fatal("selection refusal", kind, err)
 		}
@@ -134,7 +134,7 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 	execution.TaskEpoch = "01"
 	for _, kind := range []port.SelfTestCheckKind{port.SelfTestRead, port.SelfTestList} {
 		_, err := w.Check(context.Background(), port.SelfTestCheckInput{Kind: kind})
-		var f *port.SelfTestFailure
+		var f *mutation.SelfTestFailure
 		if kind == port.SelfTestRead && (!errors.As(err, &f) || f.Workspace == nil || f.Workspace.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") || kind != port.SelfTestRead && !errors.Is(err, errUnknown) {
 			t.Fatal("unparsed execution", kind, err)
 		}

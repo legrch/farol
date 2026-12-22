@@ -3,7 +3,6 @@ package observation
 import (
 	"context"
 	"errors"
-	port "github.com/legrch/farol/modules/computer/app/port/observation"
 	svc "github.com/legrch/farol/modules/computer/app/services/observation"
 	domain "github.com/legrch/farol/modules/computer/domain/observation"
 	"testing"
@@ -52,7 +51,7 @@ func TestDTOClosedStatesAndNoAuthority(t *testing.T) {
 func TestErrorsAreSanitizedAndNeverRetry(t *testing.T) {
 	raw, _ := domain.EncodeEvidence(evidence())
 	req := Request{Root: "/approved/work", Device: "1", Inode: "2", Settlement: "settled", EvidenceJSON: raw}
-	for _, input := range []error{errors.New("private native path /secret"), &port.Failure{Code: "PRIVATE_UNKNOWN"}, &port.Failure{Code: "WORKSPACE_PATH_REFUSED"}} {
+	for _, input := range []error{errors.New("private native path /secret"), &domain.Failure{Code: "PRIVATE_UNKNOWN"}, &domain.Failure{Code: "WORKSPACE_PATH_REFUSED"}} {
 		p := &fakeProbe{fail: input}
 		response, err := New(svc.New(p)).Assess(context.Background(), req)
 		var f *Failure

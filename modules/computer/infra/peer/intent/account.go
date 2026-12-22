@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 // account keeps the private grant of one explicit approval. A legacy
@@ -23,7 +24,7 @@ func (a *account) Approve(ctx context.Context, approvalID string, revision uint6
 	if err != nil {
 		var refusal *conversation.AccountRefusal
 		if errors.As(err, &refusal) {
-			return port.IntentRefusal(refusal.Code)
+			return intentdomain.Refusal(refusal.Code)
 		}
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 // PromoteCommand is the explicit Send of a preview.
@@ -43,13 +44,13 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return &PromoteResult{Handle: *c.promoted}, nil
 	}
 	if c.withdrawn {
-		return nil, port.IntentRefusal("read_intent_withdrawn")
+		return nil, intentdomain.Refusal("read_intent_withdrawn")
 	}
 	if c.account == nil || c.accountRevoked {
-		return nil, port.IntentRefusal("read_intent_account_not_approved")
+		return nil, intentdomain.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {
-		return nil, port.IntentRefusal("read_intent_selection_not_owned")
+		return nil, intentdomain.Refusal("read_intent_selection_not_owned")
 	}
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	}
 	turn, err := c.owner.Promote(ctx, in, c.authorize)
 	// A refusal captured nothing: the preview may still be promoted.
-	var refused port.IntentRefusal
+	var refused intentdomain.Refusal
 	if errors.As(err, &refused) {
 		return nil, refused
 	}

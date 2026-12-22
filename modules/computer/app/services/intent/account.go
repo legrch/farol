@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 // Approval is an explicit owner confirmation of one retained account
@@ -38,26 +39,26 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	defer s.deps.Effects.Unlock()
 	in := cmd.Approval
 	if ctx == nil || ctx.Err() != nil || cmd.Invalid || in.ConfirmedPrincipalKey != in.PrincipalKey {
-		return nil, port.IntentRefusal("read_intent_account_invalid")
+		return nil, intentdomain.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.withdrawn || c.accountRevoked {
-		return nil, port.IntentRefusal("read_intent_account_retired")
+		return nil, intentdomain.Refusal("read_intent_account_retired")
 	}
 	if c.accountReceipt != nil {
 		if c.accountInput == nil || *c.accountInput != in {
-			return nil, port.IntentRefusal("read_intent_account_conflict")
+			return nil, intentdomain.Refusal("read_intent_account_conflict")
 		}
 		return &ApproveResult{Approved: *c.accountReceipt}, nil
 	}
 	if c.promoted != nil || c.account != nil {
-		return nil, port.IntentRefusal("read_intent_account_already_selected")
+		return nil, intentdomain.Refusal("read_intent_account_already_selected")
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, port.IntentRefusal("read_intent_authority_withdrawn")
+		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
 	}
 	account, err := c.owner.Account(s.approvals)
 	if err != nil {
@@ -108,14 +109,14 @@ func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult,
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
-		return nil, port.IntentRefusal("read_intent_account_invalid")
+		return nil, intentdomain.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.account == nil || c.accountReceipt == nil || c.accountReceipt.ApprovalID != cmd.ApprovalID {
-		return nil, port.IntentRefusal("read_intent_account_not_owned")
+		return nil, intentdomain.Refusal("read_intent_account_not_owned")
 	}
 	if c.accountRevoked {
 		return &RevokeResult{}, nil

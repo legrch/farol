@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	identityport "github.com/legrch/farol/modules/computer/app/port/observation"
 	identity "github.com/legrch/farol/modules/computer/domain/observation"
 	"strconv"
 	"testing"
@@ -100,7 +99,7 @@ func (o *fakeOperations) facts(ctx context.Context, fd int) (identity.Evidence, 
 	return e, o.failFacts
 }
 func code(err error) string {
-	var f *identityport.Failure
+	var f *identity.Failure
 	if errors.As(err, &f) {
 		return f.Code
 	}

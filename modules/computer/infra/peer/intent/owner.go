@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/port"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 	"github.com/legrch/farol/modules/computer/infra/peer/admission"
 )
 
@@ -62,7 +63,7 @@ func (o *owner) Promote(ctx context.Context, in port.IntentPromotion, authorize 
 	})
 	if busy(err) {
 		// Busy precedes any capture, so the preview is as it was.
-		return nil, port.IntentRefusal(conversation.BusyCode)
+		return nil, intentdomain.Refusal(conversation.BusyCode)
 	}
 	if err != nil || h == nil {
 		return nil, err

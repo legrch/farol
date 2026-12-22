@@ -21,8 +21,3 @@ type Anchor interface {
 type Acquirer interface {
 	Acquire(context.Context) (Anchor, error)
 }
-
-type Failure struct{ Code string }
-
-func (f *Failure) Error() string { return f.Code }
-func (*Failure) Retry() string   { return "never" }

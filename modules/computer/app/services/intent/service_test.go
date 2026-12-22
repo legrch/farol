@@ -14,6 +14,7 @@ import (
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/intent"
 )
 
 // world is every port of one Service. Each port call is logged, and then runs
@@ -374,7 +375,7 @@ func (w *world) order(t *testing.T, names ...string) {
 
 // outcome is the error text, marking a known refusal.
 func outcome(err error) string {
-	var refusal port.IntentRefusal
+	var refusal intent.Refusal
 	switch {
 	case err == nil:
 		return "ok"

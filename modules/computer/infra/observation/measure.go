@@ -37,7 +37,7 @@ type heldDirectory struct {
 }
 type chain []heldDirectory
 
-func fail(code string) error { return &identityport.Failure{Code: code} }
+func fail(code string) error { return &identity.Failure{Code: code} }
 func cancelled(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("WORKSPACE_REQUEST_CANCELLED")
