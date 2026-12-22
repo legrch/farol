@@ -30,6 +30,23 @@ func (t *turn) withdraw() {
 	t.present(view, withdrawn)
 }
 
+// leaving is the last consent check. An unasked transfer or apply may have
+// waited for its performer while the choice changed; it is then withdrawn as at
+// dispatch. Everything else is already committed and still leaves.
+func (t *turn) leaving(input Leaving) Rejection {
+	lane := input.Effect == t.lane.wait.ID
+	if input.Effect == 0 || !lane && input.Effect != t.write.wait.ID && input.Effect != t.seen.wait.ID {
+		return NotOutstanding
+	}
+	if !lane || t.lane.wait.Kind != Transfer && t.lane.wait.Kind != Apply || t.consented() {
+		return Applied
+	}
+	t.lane.wait, t.lane.sent = Effect{}, false
+	t.out.Withdrawn = true
+	t.withdraw()
+	return Applied
+}
+
 // dispatch sends the operation's effect after its announcement.
 func (t *turn) dispatch() {
 	if !t.consented() {

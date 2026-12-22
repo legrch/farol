@@ -172,6 +172,8 @@ func Reduce(state State, now Clock, input Input) (State, Output) {
 		rejection = t.reply(value)
 	case Report:
 		rejection = t.report(value)
+	case Leaving:
+		rejection = t.leaving(value)
 	default:
 		rejection = Unsupported
 	}

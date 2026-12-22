@@ -6,7 +6,7 @@ type Clock struct {
 	Read         bool
 }
 
-// Input is a Command, a Reply to an effect, or a transfer Report.
+// Input is a Command, a Reply to an effect, a transfer Report or a Leaving.
 type Input interface{ input() }
 
 type CommandKind string
@@ -105,9 +105,14 @@ type Report struct {
 	Progress Progress
 }
 
+// Leaving asks, as the owner is about to hand an effect to its performer,
+// whether it may still go. Output.Withdrawn says that it may not.
+type Leaving struct{ Effect uint64 }
+
 func (Command) input() {}
 func (Reply) input()   {}
 func (Report) input()  {}
+func (Leaving) input() {}
 
 // Answer is a closed set; each effect kind accepts some of it.
 type Answer interface{ answer() }

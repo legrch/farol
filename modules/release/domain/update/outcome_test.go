@@ -1,6 +1,9 @@
 package update
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestALostAnswerIsUnknownAndNeverSentAgain(t *testing.T) {
 	cases := map[string]struct {
@@ -209,6 +212,102 @@ func TestAnUnknownCodeFencesWhateverTheFlagSays(t *testing.T) {
 				t.Fatalf("%s, flag %d: %+v", name, recovery, view)
 			}
 			h.sendsNothingAgain()
+		}
+	}
+}
+
+// unaskedDownload is an unasked transfer that waits for its performer.
+func unaskedDownload(t *testing.T) *harness {
+	t.Helper()
+	h := initialized(t, auto, Restored{})
+	h.do(Command{Kind: ScheduledCheck})
+	h.answer(Discover, foundA())
+	return h
+}
+
+// unaskedInstall is an unasked apply that waits for its performer, over a package
+// an earlier one found blocked.
+func unaskedInstall(t *testing.T) *harness {
+	t.Helper()
+	h := ready(t, full)
+	h.do(Command{Kind: ScheduledCheck})
+	h.answer(Apply, Handoff{Blocked, "UPDATE_WORK_PENDING"})
+	h.do(Command{Kind: ScheduledCheck})
+	return h
+}
+
+func TestAWithdrawnChoiceStopsAnUnaskedEffectAsItLeaves(t *testing.T) {
+	for name, tc := range map[string]struct {
+		machine func(*testing.T) *harness
+		kind    EffectKind
+		writing CommandKind
+		phase   Phase
+		blocked string
+	}{
+		"download":                  {unaskedDownload, Transfer, SetAutomatic, Available, ""},
+		"download, the Quit choice": {unaskedDownload, Transfer, SetOnQuit, Available, ""},
+		// The automatic choice cannot be written while the view is applying.
+		"install": {unaskedInstall, Apply, SetOnQuit, Ready, "UPDATE_WORK_PENDING"},
+	} {
+		h := tc.machine(t)
+		effect := h.waiting(tc.kind)
+		if out := h.apply(Leaving{effect.ID}); out.Withdrawn || out.Rejection != Applied || len(out.Effects) != 0 {
+			t.Fatalf("%s: stopped with its consent: %+v", name, out)
+		}
+		h.do(Command{Kind: tc.writing})
+		if out := h.apply(Leaving{effect.ID}); !out.Withdrawn || out.Rejection != Applied {
+			t.Fatalf("%s: %+v", name, out)
+		}
+		if view := h.state.View(); view.Phase != tc.phase || view.BlockedBy != tc.blocked || h.state.lane.busy {
+			t.Errorf("%s: %+v", name, view)
+		}
+		for _, completion := range h.done {
+			if completion.Failed {
+				t.Errorf("%s: a withdrawal failed %s", name, completion.Command)
+			}
+		}
+		if _, out := Reduce(h.state, h.now, Reply{effect.ID, Lost{}}); out.Rejection != NotOutstanding {
+			t.Errorf("%s: a withdrawn effect is still outstanding", name)
+		}
+	}
+}
+
+func TestOnlyAnUnaskedTransferOrApplyIsWithdrawn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		machine func() *harness
+		kind    EffectKind
+	}{
+		"asked download": {func() *harness {
+			h := available(t, auto)
+			h.do(Command{Kind: Download})
+			return h
+		}, Transfer},
+		"asked restart": {func() *harness {
+			h := ready(t, full)
+			h.do(Command{Kind: Restart})
+			return h
+		}, Apply},
+		"retention": {func() *harness {
+			h := unaskedDownload(t)
+			h.answer(Transfer, Staged{packageA})
+			return h
+		}, Retain},
+	} {
+		h := tc.machine()
+		effect := h.waiting(tc.kind)
+		h.do(Command{Kind: SetOnQuit})
+		write := h.waiting(WriteQuitPreference)
+		for _, id := range []uint64{effect.ID, write.ID} {
+			before := h.state
+			state, out := Reduce(before, h.now, Leaving{id})
+			if out.Withdrawn || out.Rejection != Applied || len(out.Effects) != 0 || !reflect.DeepEqual(state, before) {
+				t.Errorf("%s: %+v", name, out)
+			}
+		}
+		for _, id := range []uint64{0, write.ID + 100} {
+			if _, out := Reduce(h.state, h.now, Leaving{id}); out.Rejection != NotOutstanding || out.Withdrawn {
+				t.Errorf("%s: %d: %+v", name, id, out)
+			}
 		}
 	}
 }
