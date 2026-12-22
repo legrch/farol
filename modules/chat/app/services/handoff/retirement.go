@@ -1,0 +1,85 @@
+package handoff
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
+)
+
+// RetirementDependencies are one backend's handoff owner and the parts of its
+// lifetime. The lifetime owns the gate and both cells, so the one claim and its
+// publication outlive any route built over them.
+type RetirementDependencies struct {
+	Gate        port.Gate
+	Attempted   *bool
+	Publication **port.HandoffPublication
+	Owner       *Service
+	Binding     port.HandoffBinding
+	// Freeze joins and freezes every owner of the lifetime in its order and
+	// returns the clean retirement of the retiring one.
+	Freeze func(context.Context) (port.CleanRetirement, error)
+	// Release joins the original reader; an unknown close forbids an ACK.
+	Release func() error
+}
+
+// Retirement is the one retirement of a backend generation: at most one
+// prepare, and the ACK of exactly what that prepare published. It publishes
+// through the handoff owner and judges no journal or store state itself.
+type Retirement struct{ deps RetirementDependencies }
+
+func NewRetirement(deps RetirementDependencies) *Retirement { return &Retirement{deps: deps} }
+
+type PrepareCommand struct{ HandoffID string }
+
+type PrepareResult struct{ Publication port.HandoffPublication }
+
+// Prepare claims the one attempt before the first freeze step, so no failure
+// makes it available again.
+func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+	d := r.deps
+	d.Gate.Lock()
+	defer d.Gate.Unlock()
+	if *d.Attempted {
+		return nil, Refused
+	}
+	*d.Attempted = true
+	origin, err := d.Freeze(ctx)
+	if err != nil {
+		return nil, err
+	}
+	publication, err := d.Owner.Capture(ctx, d.Binding, cmd.HandoffID, origin)
+	if err != nil {
+		return nil, err
+	}
+	*d.Publication = publication
+	return &PrepareResult{Publication: *publication}, nil
+}
+
+// AcknowledgeCommand names the publication as the host received it: the digest
+// is its lowercase hex.
+type AcknowledgeCommand struct{ HandoffID, ReceiptDigest string }
+
+type AcknowledgeResult struct{ Digest [32]byte }
+
+// Acknowledge records the host's ACK of this lifetime's own publication only.
+func (r *Retirement) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
+	d := r.deps
+	d.Gate.Lock()
+	defer d.Gate.Unlock()
+	digest, err := domainhandoff.Digest(cmd.ReceiptDigest)
+	published := *d.Publication
+	if err != nil || published == nil || published.HandoffID != cmd.HandoffID || published.ReceiptDigest != digest {
+		return nil, Refused
+	}
+	// Missing/unknown cleanup never becomes an ACK, including when a late
+	// original process supplies exit proof after the first deadline.
+	if err := d.Release(); err != nil {
+		return nil, err
+	}
+	ack, err := d.Owner.Acknowledge(ctx, port.HandoffACK{Publication: *published})
+	if err != nil {
+		return nil, err
+	}
+	return &AcknowledgeResult{Digest: ack}, nil
+}

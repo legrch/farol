@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
-	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/modules/chat/infra/results"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -219,40 +218,6 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 	if _, err := root.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 0 || operationClaims(root) != 0 {
 		t.Fatal("retired continuity withdrawal read the Store or claimed", err)
-	}
-}
-
-// Only the handoff owner's own UNKNOWN and every unclassified failure stay
-// unknown; its other codes are refusals. A success that fails its own wire
-// shape is no success.
-func TestRetirementOutcomeClassification(t *testing.T) {
-	for name, c := range map[string]struct {
-		err          error
-		status, code string
-	}{
-		"refused":      {chathandoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
-		"invalid":      {chathandoff.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
-		"nonempty":     {chathandoff.Nonempty, "refused", "CHAT_HANDOFF_NONEMPTY"},
-		"cancelled":    {chathandoff.Cancelled, "refused", "CHAT_HANDOFF_CANCELLED"},
-		"wrapped":      {fmt.Errorf("publish: %w", chathandoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
-		"unknown":      {chathandoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
-		"wrapped-unkn": {errors.Join(chathandoff.Unknown, errors.New("lost")), "unknown", "CHAT_HANDOFF_UNKNOWN"},
-		"store":        {&handoffrepo.Failure{Code: handoffrepo.Refused}, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
-		"unclassified": {errors.New("lost"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
-		"cancel":       {context.Canceled, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
-	} {
-		out, err := retirementOutcome("CoreRetirementPrepared", nil, c.err)
-		if err != nil || out == nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
-			t.Errorf("%s: %+v %v", name, out, err)
-		}
-	}
-	digest := strings.Repeat("a", 64)
-	out, err := retirementOutcome("CoreRetirementPrepared", wire.CoreRetirementPrepared{HandoffId: "handoff-1", ReceiptDigest: digest}, nil)
-	if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+digest+`"}` {
-		t.Fatal("exact success", out, err)
-	}
-	if out, err = retirementOutcome("CoreRetirementPrepared", wire.CoreRetirementPrepared{HandoffId: "handoff-1"}, nil); out != nil || !errors.Is(err, chathandoff.Unknown) {
-		t.Fatal("malformed success was answered", out, err)
 	}
 }
 

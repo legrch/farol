@@ -77,6 +77,9 @@ export const refusedCodes = [
   // a platform without the claim opens nothing.
   "FRESH_SESSION_INPUT_INVALID",
   "FRESH_SESSION_UNSUPPORTED",
+  // A refused fresh-session close starts no drain: it was malformed or the one
+  // attempt is already claimed.
+  "FRESH_SESSION_CLOSE_REFUSED",
   // The native state and terminated-profile inspections only observe; invalid
   // input or a refusal changes nothing.
   "NATIVE_STATE_INSPECTION_INPUT_INVALID",

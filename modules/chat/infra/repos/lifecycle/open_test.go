@@ -1,0 +1,72 @@
+//go:build darwin || linux
+
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/port"
+	"golang.org/x/sys/unix"
+)
+
+type knownRetirement struct{ receipt port.RetirementReceipt }
+
+func (k knownRetirement) WithRetirement(_ context.Context, inspect func(*port.RetirementReceipt) error) error {
+	r := k.receipt
+	return inspect(&r)
+}
+
+func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
+	ctx := context.Background()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil {
+		t.Fatal(err)
+	}
+	root := Root{Path: path, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}
+	limits := Limits{Bytes: 1048576, Records: 4096}
+
+	refused := &Opening{Root: root, Limits: limits}
+	if err := refused.Succeed(ctx, port.JournalScope{ProfileID: "profile", BackendGeneration: "two"}, nil); !errors.Is(err, Invalid) || refused.Journal != nil {
+		t.Fatal("succeeded without proof", err)
+	}
+
+	first := &Opening{Root: root, Limits: limits}
+	if err := first.Create(ctx); err != nil || first.Journal == nil {
+		t.Fatal("create", err)
+	}
+	scope := port.JournalScope{ProfileID: "profile", BackendGeneration: "one"}
+	if _, err := first.Journal.OpenFresh(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := first.Journal.Retire(ctx, port.RetirementWrite{Scope: scope, Root: root.identity(), Revision: 1, Turns: []port.RetirementTurn{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := &Opening{Root: root, Limits: limits}
+	if err := second.Create(ctx); err == nil || second.Journal != nil {
+		t.Fatal("created over a claimed journal", err)
+	}
+	next := port.JournalScope{ProfileID: "profile", BackendGeneration: "two"}
+	if err := second.Succeed(ctx, next, knownRetirement{*receipt}); err != nil || second.Journal == nil {
+		t.Fatal("succeed", err)
+	}
+	head, err := second.Journal.OpenFresh(ctx, next)
+	if err != nil || head.Scope != next || head.Revision != 0 {
+		t.Fatal("successor scope", head, err)
+	}
+	if err := second.Journal.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
