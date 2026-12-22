@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, lends } from "../support/composition";
 
 // The ChatGPT read-only and attachment pending-task helpers live in
 // apps/desktop/chat/readonly.ts and are tested there with injected ports.
@@ -8,15 +9,11 @@ import { describe, expect, it } from "vitest";
 // the one WeakMap of confirmations is still shared rather than copied, or that
 // every consumer still gets the helpers by their old names, so a swapped getter
 // or a port left on a stale copy would pass every other test. This asserts the
-// wiring as text; it executes nothing from main.ts.
+// composition as text; it executes nothing from it.
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
-);
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
 );
 const assemblySource = path.resolve(
   import.meta.dirname,
@@ -31,36 +28,31 @@ function flat(text: string): string {
   return text.replace(/\s+/g, " ");
 }
 
-// `source` is main, `owner` the assembly, `body` the builder there and `lent`
-// what main hands the assembly.
+// `source` is the chat step, `owner` the assembly, `body` the builder there and
+// `lent` what the step hands the assembly.
 async function factoryBody() {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("chat");
   const owner = await readFile(assemblySource, "utf8");
   const begin = owner.indexOf("function readonlyHost() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = flat(owner.slice(begin, owner.indexOf("\n  }\n", begin) + 4));
-  const from = source.indexOf("} = assembleChatTasks({");
+  const from = source.indexOf("const chatTasks = assembleChatTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
   const lent = flat(source.slice(from, source.indexOf("\n});\n", from) + 4));
   return { source, owner, body, lent };
 }
 
 describe("ChatGPT read-only host wiring in main", () => {
-  it("lends each main-process let as a late getter and keeps it declared", async () => {
-    const { source, owner, body, lent } = await factoryBody();
-    for (const name of ["goChatStartupProfile", "desktopGoCore"]) {
+  it("lends each cell as a late getter", async () => {
+    const { owner, body, lent } = await factoryBody();
+    for (const name of ["goChatStartupProfile", "desktopGoCore"] as const) {
       expect(body).toContain(`${name}: ports.${name},`);
-      expect(lent).toContain(` ${name}: () => ${name},`);
+      expect(lent).toContain(lends(name));
     }
     expect(body).toContain(
       "pendingChatGptReadonlyTask: chatTask.readonlyTask.get,",
     );
-    // The lets stay declared in main: their other readers are untouched.
-    expect(source).toContain(
-      "let goChatStartupProfile: ReturnType<typeof captureChatStartupProfile> = null;",
-    );
-    expect(source).toMatch(/\nlet desktopGoCore\b/);
-    expect(source).toContain("const chatTask = chatTaskCells();");
+    expect(lent).toContain(" chatTask: cells.chatTask,");
     expect(owner).toContain("let readonlyHostCache");
   });
 
@@ -100,12 +92,11 @@ describe("ChatGPT read-only host wiring in main", () => {
       flat(source).match(/new WeakMap< PendingChatGptReadonlyTask,/g),
     ).toHaveLength(2);
     // The configuration ports are lent the same confirmations, by the same name.
-    const configured = source.indexOf("assembleConfiguration({");
-    expect(configured).toBeGreaterThanOrEqual(0);
-    expect(
-      source.slice(configured, source.indexOf("\n});\n", configured)),
-    ).toContain("\n  readonlyAccountConfirmations,\n");
-    // Main only declares it and lends it: only the host reads or writes it.
+    expect(composition("configuration")).toContain(
+      "readonlyAccountConfirmations: done.readonlyAccountConfirmations,\n",
+    );
+    // The step only declares it, lends it and returns it: only the host reads
+    // or writes it.
     expect(source.match(/readonlyDiscardAttempts/g)).toHaveLength(2);
   });
 
@@ -114,7 +105,7 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(body).toContain(" discardPreparedChatGptTask, }");
     expect(owner).toMatch(/\n  function discardPreparedChatGptTask\(/);
     // The host holds no authority port: the read-only verification authority is
-    // built by the desktop composition (verification.ts, wired from main),
+    // built by the desktop composition (verification.ts, wired in the tasks step),
     // against the real authority types.
     for (const name of [
       "nativeWorkspace",
@@ -126,7 +117,7 @@ describe("ChatGPT read-only host wiring in main", () => {
     ])
       expect(owner).not.toContain(name);
     const authority = await readFile(verificationSource, "utf8");
-    expect(source).toContain(
+    expect(composition("tasks")).toContain(
       "createVerificationWorkspaceAction(nativeWorkspace);",
     );
     expect(authority).toContain(
@@ -138,7 +129,7 @@ describe("ChatGPT read-only host wiring in main", () => {
       "const grant = deriveTaskGrant(approval, admission, Date.now());",
     );
     expect(source).toContain(
-      'import { assembleChatTasks } from "../../../apps/desktop/chat/assembly";',
+      'import { assembleChatTasks } from "../chat/assembly";',
     );
     expect(owner).toContain(
       'import { createReadonlyHost, type ReadonlyHostPorts } from "./readonly";',
@@ -146,7 +137,7 @@ describe("ChatGPT read-only host wiring in main", () => {
   });
 
   it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
     const text = flat(owner);
     for (const [name, parameter] of [
       ["chatGptReadonlyTaskPreview", "pending"],
@@ -162,16 +153,17 @@ describe("ChatGPT read-only host wiring in main", () => {
       );
     }
     // The consumers still reach them by the same names: the configuration
-    // ports and the workspace ports are given the main bindings.
-    for (const port of [
-      "chatGptAttachmentTaskPreview,",
-      "chatGptReadonlyTaskPreview,",
-      "discardPreparedReadonlyTask,",
-      "withdrawGoReadonlyAdmission,",
-      "verificationWorkspaceAction,",
+    // ports are given the composed bindings.
+    for (const lent of [
+      "chatGptAttachmentTaskPreview",
+      "chatGptReadonlyTaskPreview",
+      "discardPreparedReadonlyTask",
+      "withdrawGoReadonlyAdmission",
+      "verificationWorkspaceAction",
     ]) {
-      expect(source).toContain(`\n  ${port}\n`);
-      const lent = port.slice(0, -1);
+      expect(composition("configuration")).toContain(
+        `\n  ${lent}: done.${lent},\n`,
+      );
       expect(
         (await readFile(configurationAssemblySource, "utf8")).replace(
           /\s+/g,
@@ -194,13 +186,15 @@ describe("ChatGPT read-only host wiring in main", () => {
 
   it("clears the pending read-only task only through the two setter ports", async () => {
     const { source, owner } = await factoryBody();
+    const configuration = composition("configuration");
     // The host's setter and the configuration setter are the cell's only
     // writers; nothing assigns or sets it directly.
-    expect(source + owner).not.toMatch(/pendingChatGptReadonlyTask = /);
-    expect(source + owner).not.toMatch(/readonlyTask\.set\(/);
+    const everywhere = source + owner + configuration;
+    expect(everywhere).not.toMatch(/pendingChatGptReadonlyTask = /);
+    expect(everywhere).not.toMatch(/readonlyTask\.set\(/);
     expect(
-      source.match(
-        /setPendingChatGptReadonlyTask: chatTask\.readonlyTask\.set,/g,
+      configuration.match(
+        /setPendingChatGptReadonlyTask: cells\.chatTask\.readonlyTask\.set,/g,
       ),
     ).toHaveLength(1);
     expect(

@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, entry, everyStep } from "../support/composition";
 
 // The Route B and context host lives in apps/desktop/task/context.ts and is
 // tested there with injected ports. Nothing else checks which main-process
 // state each port reads, or that every reader in main still reads the owner's
 // cell at the place it always did, so a swapped getter or a reader left on a
 // stale copy would pass every other test. This asserts the wiring as text; it
-// executes nothing from main.ts.
+// executes nothing from the composition.
 
 const collectSource = path.resolve(
   import.meta.dirname,
@@ -24,10 +25,6 @@ const connectorAssemblySource = path.resolve(
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
-);
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
 );
 
 const threadSource = path.resolve(
@@ -46,7 +43,7 @@ const fixtureSource = path.resolve(
 // `block` is the context host's construction in the thread assembly, `flat` all
 // of main and the two assemblies, `source` main alone.
 async function read() {
-  const source = await readFile(mainSource, "utf8");
+  const source = everyStep();
   const thread = await readFile(threadSource, "utf8");
   const assembly = await readFile(assemblySource, "utf8");
   const begin = thread.indexOf("\n  const contextHost = createContextHost({");
@@ -67,14 +64,14 @@ async function read() {
 
 describe("Route B and context host wiring in main", () => {
   it("lends each task cell and the relay as a late getter", async () => {
-    const { source, block, flat } = await read();
+    const { block, flat } = await read();
     expect(block).toContain(" liveTaskStore: taskState.store.get,");
     expect(block).toContain(
       " liveTaskRegistryRestored: taskState.registryRestored.get,",
     );
     expect(block).toContain(" callerRelay: ports.callerRelay,");
-    expect(flat).toContain(" callerRelay: () => bridge.relay.get(),");
-    expect(source).toContain("const taskState = taskCells();");
+    expect(flat).toContain(" callerRelay: () => services.bridge.relay.get(),");
+    expect(composition("tasks")).toContain("taskState: cells.taskState,");
   });
 
   it("shares each const owner, main helper and constructor by reference, assigning nothing back", async () => {
@@ -100,11 +97,13 @@ describe("Route B and context host wiring in main", () => {
       expect(block).toContain(` ${name},`);
       expect(thread).not.toMatch(new RegExp(`\\blet ${name}\\b`));
     }
-    const { flat } = await read();
     expect(block).toContain(
       " createExecutionFence: ports.createExecutionFence,",
     );
-    expect(flat).toContain(
+    expect(composition("tasks")).toContain(
+      "createExecutionFence: parts.createExecutionFence,",
+    );
+    expect(entry().replace(/\s+/g, " ")).toContain(
       " createExecutionFence: (root) => new PrivateExecutionFence({ root }),",
     );
     expect(block).not.toMatch(/\(value\) =>/);
@@ -158,7 +157,7 @@ describe("Route B and context host wiring in main", () => {
   });
 
   it("builds the owner after the Route B surfaces, at module level and before main", async () => {
-    const { source, thread, assembly } = await read();
+    const { thread, assembly } = await read();
     const created = thread.indexOf(
       "\n  const contextHost = createContextHost({",
     );
@@ -179,15 +178,19 @@ describe("Route B and context host wiring in main", () => {
         at,
       );
     }
-    const assembled = source.indexOf("} = assembleTasks({");
-    expect(assembled).toBeGreaterThanOrEqual(0);
-    expect(assembled).toBeLessThan(source.indexOf("\nasync function main("));
+    // The task step is composed before any startup step can run.
+    expect(composition("tasks")).toContain("const tasks = assembleTasks({");
+    const host = composition("host");
+    expect(host.indexOf("composeTasks(base, {")).toBeGreaterThanOrEqual(0);
+    expect(host.indexOf("composeTasks(base, {")).toBeLessThan(
+      host.indexOf("startDesktop("),
+    );
   });
 
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "await contextHost.initializeCodexContextController(); await contextHost.reconcileContextAfterRestart(); await bridge.initializeCallerRelay(); await bridge.initializeSavedChatBridge(); await contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); await done.contextHost.reconcileContextAfterRestart(); await done.bridge.initializeCallerRelay(); await done.bridge.initializeSavedChatBridge(); await done.contextHost.initializeRouteBRuntime(); });",
     );
     for (const call of [
       "initializeCodexContextController",
@@ -195,7 +198,7 @@ describe("Route B and context host wiring in main", () => {
       "initializeRouteBRuntime",
     ])
       expect(
-        flat.match(new RegExp(`await contextHost\\.${call}\\(`, "g")),
+        flat.match(new RegExp(`await done\\.contextHost\\.${call}\\(`, "g")),
       ).toHaveLength(1);
   });
 
@@ -213,13 +216,15 @@ describe("Route B and context host wiring in main", () => {
     const { source } = await read();
     expect(
       source.match(
-        /summaryFenceRecovery: \(\) => contextHost\.recovery\.get\(\),/g,
+        /summaryFenceRecovery: \(\) => done\.contextHost\.recovery\.get\(\),/g,
       ),
     ).toHaveLength(2);
     expect(
-      source.match(/routeBRuntime: \(\) => contextHost\.routeB\.get\(\),/g),
+      source.match(
+        /routeBRuntime: \(\) => done\.contextHost\.routeB\.get\(\),/g,
+      ),
     ).toHaveLength(1);
-    // Each assembly hands main's getter on to every owner that reads it.
+    // Each assembly hands the composition's getter on to every owner that reads it.
     const connector = await readFile(connectorAssemblySource, "utf8");
     const configuration = await readFile(configurationAssemblySource, "utf8");
     expect(
@@ -231,7 +236,7 @@ describe("Route B and context host wiring in main", () => {
       configuration.match(/routeBRuntime: ports\.routeBRuntime,/g),
     ).toHaveLength(2);
     expect(source).toContain(
-      "  summaryExecutionFence: () => contextHost.fence.get(),",
+      "  summaryExecutionFence: () => done.contextHost.fence.get(),",
     );
   });
 
@@ -244,7 +249,7 @@ describe("Route B and context host wiring in main", () => {
       " ",
     );
     expect(flat).toContain(
-      " liveTaskRegistry, contextHost, contextBinding, contextModel, buildHostCompactionHandoff, }",
+      " liveTaskRegistry: done.liveTaskRegistry, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
     );
     expect(fixture).toContain(
       'const task = liveTaskRegistry.get(taskId); const controller = contextHost.controller.get(); if (!task || task.provider !== "chatgpt" || !controller) { return { error: "CONTEXT_FIXTURE_UNAVAILABLE" }; } const binding = contextBinding(taskId);',
@@ -254,16 +259,18 @@ describe("Route B and context host wiring in main", () => {
   it("serves the model endpoint from the runtime read at call time", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "routeBTurn: () => routeBModelTurnHandler(() => contextHost.routeB.get()?.endpoint ?? null),",
+      "routeBTurn: () => routeBModelTurnHandler( () => done.contextHost.routeB.get()?.endpoint ?? null, ),",
     );
     expect(flat).toContain(
-      "routeBCompaction: () => routeBModelCompactionHandler( () => contextHost.routeB.get()?.endpoint ?? null, ),",
+      "routeBCompaction: () => routeBModelCompactionHandler( () => done.contextHost.routeB.get()?.endpoint ?? null, ),",
     );
   });
 
   it("takes the runtime once at Quit, clears it, and closes it before the relay", async () => {
     const { flat } = await read();
-    expect(flat).toContain(" routeB: contextHost.routeB, relay: bridge.relay,");
+    expect(flat).toContain(
+      " routeB: done.contextHost.routeB, relay: done.bridge.relay,",
+    );
     expect((await readFile(quitSource, "utf8")).replace(/\s+/g, " ")).toContain(
       "takeRouteB: () => { const routeB = ports.routeB.get(); ports.routeB.set(null); return routeB; },",
     );

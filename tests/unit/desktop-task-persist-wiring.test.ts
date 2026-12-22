@@ -1,16 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The live-task persistence lives in apps/desktop/task/persist.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads or writes, so a swapped getter or setter would pass every other
-// test. This asserts the wiring as text; it executes nothing from main.ts.
+// test. This asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const assemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/assembly.ts",
@@ -19,14 +16,14 @@ const assemblySource = path.resolve(
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`
 // what main hands the assembly.
 async function factoryBody() {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("tasks");
   const owner = await readFile(assemblySource, "utf8");
   const begin = owner.indexOf("function taskPersist() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = owner
     .slice(begin, owner.indexOf("\n  }\n", begin) + 4)
     .replace(/\s+/g, " ");
-  const from = source.indexOf("} = assembleTasks({");
+  const from = source.indexOf("const tasks = assembleTasks({");
   expect(from).toBeGreaterThanOrEqual(0);
   const lent = source
     .slice(from, source.indexOf("\n});\n", from) + 4)
@@ -34,9 +31,14 @@ async function factoryBody() {
   return { source, owner, body, lent };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("task persist wiring in main", () => {
-  it("lends each task cell and main let as a late getter and a setter", async () => {
-    const { source, owner, body, lent } = await factoryBody();
+  it("lends each task cell as a late getter and a setter", async () => {
+    const { owner, body, lent } = await factoryBody();
     for (const [port, member] of Object.entries({
       liveTaskStore: "taskState.store.get",
       setLiveTaskStore: "taskState.store.set",
@@ -47,18 +49,22 @@ describe("task persist wiring in main", () => {
     }))
       expect(body).toContain(`${port}: ${member},`);
     expect(body).toContain(" chatGptHomeUrl,");
-    expect(lent).toContain(" chatGptHomeUrl: () => chatGptHomeUrl,");
+    expect(lent).toContain(lends("chatGptHomeUrl"));
     expect(lent).toContain(
-      "setSelectedTaskId: (value) => { selectedTaskId = value; },",
+      "setSelectedTaskId: cells.surface.selectedTaskId.set,",
     );
-    expect(source).toContain("const taskState = taskCells();");
+    expect(lent).toContain(" taskState: cells.taskState,");
+    const state = await readFile(stateSource, "utf8");
     for (const declaration of [
-      "let selectedTaskId: string",
-      "let chatGptHomeUrl",
+      "taskState: taskCells(),",
+      "selectedTaskId: createCell<string>(selectedTaskId),",
+      "homeUrl: createCell<string>(CHATGPT_HOME),",
     ])
-      expect(source).toContain(declaration);
+      expect(state).toContain(declaration);
     // Installed updates wait on the same write chain.
-    expect(source).toContain("persistence: () => taskState.persistence.get()");
+    expect(composition("services")).toContain(
+      "persistence: () => cells.taskState.persistence.get()",
+    );
     expect(owner).toContain("let taskPersistCache");
   });
 
@@ -82,7 +88,8 @@ describe("task persist wiring in main", () => {
   });
 
   it("keeps only thin wrappers, reaching the one lazily built instance", async () => {
-    const { source, owner } = await factoryBody();
+    const { owner } = await factoryBody();
+    const source = everyStep();
     const wrapper = (header: string, call: string) => {
       const text = `${header}\n  ${call};\n}\n`.replace(/^(?=.)/gm, "  ");
       expect(owner, header).toContain(text);

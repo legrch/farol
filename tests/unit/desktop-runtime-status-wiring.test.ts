@@ -1,25 +1,22 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, entry, everyStep, lends } from "../support/composition";
 
 // The runtime status lives in apps/desktop/runtime/status.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, that the wrappers main keeps still reach the one owner, or that
 // every consumer still gets them by their old names, so a swapped getter or a
 // port left on a stale copy would pass every other test. This asserts the
-// wiring as text; it executes nothing from main.ts.
+// wiring as text; it executes nothing from the composition.
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
 );
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("status");
   const begin = source.indexOf("function runtimeStatus() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
@@ -28,9 +25,14 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
+const stateSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/host/state.ts",
+);
+
 describe("runtime status wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await read();
+  it("lends each cell as a late getter", async () => {
+    const { body } = await read();
     for (const name of [
       "runtime",
       "runtimeState",
@@ -40,26 +42,27 @@ describe("runtime status wiring in main", () => {
       "configuration",
       "selectedTaskId",
       "chatGptRoute",
-    ]) {
-      expect(body).toContain(`${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+    ] as const)
+      expect(body).toContain(lends(name));
     // The recovered task and the sign-in outcome are host cells: only their
     // getters are lent.
-    expect(body).toContain("recoverableChatGptTask: recovery.task.get,");
-    expect(source).toContain("\nconst recovery = recoveryCells();\n");
-    expect(body).toContain("chatGptSignInOutcome: signIn.outcome.get,");
-    expect(source).toContain("\nconst signIn = signInCells();\n");
+    const state = await readFile(stateSource, "utf8");
+    expect(body).toContain("recoverableChatGptTask: cells.recovery.task.get,");
+    expect(state).toContain("recovery: recoveryCells(),");
+    expect(body).toContain("chatGptSignInOutcome: cells.signIn.outcome.get,");
+    expect(state).toContain("signIn: signInCells(),");
   });
 
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " liveTaskRoutes, recoverableChatGptTask: recovery.task.get, chatGptSignInOutcome: signIn.outcome.get, chatGptSignInBlocked, nativeImage,",
+      " liveTaskRoutes: done.liveTaskRoutes, recoverableChatGptTask: cells.recovery.task.get, chatGptSignInOutcome: cells.signIn.outcome.get, chatGptSignInBlocked: done.chatGptSignInBlocked, nativeImage,",
     );
     expect(body).toContain(
-      " directory, env: process.env, versions: process.versions, productName, bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState, currentConnectionStatus, chatGptConversationState, productAgentCapabilityAvailable, currentWindowState, credentialRecovery: () => configurationHosts.credentialRecovery(), }",
+      " directory, env: process.env, versions: process.versions, productName: base.productName, bundleId: base.bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState: done.productTasksState, currentConnectionStatus: connectorHost.currentConnectionStatus, chatGptConversationState: done.chatGptConversationState, productAgentCapabilityAvailable: done.productAgentCapabilityAvailable, currentWindowState: done.currentWindowState, credentialRecovery: later.credentialRecovery, }",
+    );
+    expect(composition("host").replace(/\s+/g, " ")).toContain(
+      "credentialRecovery: () => configuration.credentialRecovery(),",
     );
     // Nothing is retained before the connector step exists.
     expect(
@@ -70,37 +73,28 @@ describe("runtime status wiring in main", () => {
     ).toContain(
       "credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null,",
     );
-    for (const owner of [
-      "chatGptSignInBlocked",
-      "directory",
-      "productName",
-      "bundleId",
-    ])
-      expect(source).toMatch(new RegExp(`\\nconst ${owner}\\b`));
-    expect(source).toMatch(
-      /\nconst \{[^}]*\bliveTaskRoutes,[^}]*\} = assembleTasks\(/,
+    expect(composition("services")).toContain(
+      "const chatGptSignInBlocked = new ChatGptSignInBlockLedger();",
     );
-    expect(source).toMatch(/\nconst \{\n  buildIdentity,/);
-    expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
+    const base = composition("base");
+    expect(base).toContain("productName: buildIdentity.product,");
+    expect(base).toContain("bundleId: buildIdentity.bundleId,");
     // The launch flags are read once, at import time, by the launch host.
-    expect(source).toMatch(
-      /\nconst \{[^}]*\bdemoMode,[^}]*\blegacySetupTestMode,[^}]*\} = readDesktopEnvironment\(\{ directory, app, process \}\);/,
+    expect(entry()).toContain(
+      "\nconst environment = readDesktopEnvironment({ directory, app, process });\n",
     );
-    // Each comes from the assembly that owns it, declared once.
-    for (const [fn, assembly] of [
-      ["productTasksState", "assembleTasks"],
-      ["chatGptConversationState", "assembleChatTasks"],
-      ["productAgentCapabilityAvailable", "assembleTasks"],
-    ])
-      expect(source).toMatch(
-        new RegExp(`\\nconst \\{[^}]*\\b${fn},[^}]*\\} = ${assembly}\\(`),
-      );
-    // The settled-at-load owners come from their own declarations.
-    expect(source).toMatch(/\nconst \{[^}]*\bcurrentConnectionStatus,/);
-    expect(source).toMatch(/\nconst \{[^}]*\bcurrentWindowState,/);
-    // The environment guard stays the module's own, never a copy in main.
+    expect(source).toMatch(
+      /\n {2}demoMode,\n {2}legacySetupTestMode,\n[^}]*\} = base\.environment;/,
+    );
+    // Each comes from the step that owns it, spread from its one assembly.
+    expect(composition("tasks")).toContain("...tasks,");
+    expect(composition("chat")).toContain("...chatTasks,");
+    expect(composition("services")).toContain(
+      "const connectorHost = assembleConnector({",
+    );
+    // The environment guard stays the module's own, never a copy.
     expect(source).toContain(
-      'import {\n  WORKSPACE_EDIT_ACK_HOLD_ENV,\n  WORKSPACE_EDIT_ACK_HOLD_INVALID,\n  e2eBudget,\n} from "./configuration-reply-fault";',
+      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../../../src/apps/desktop/configuration-reply-fault";',
     );
   });
 
@@ -128,7 +122,7 @@ describe("runtime status wiring in main", () => {
   });
 
   it("no longer owns the payload, the status event, the mark or the runtime call", async () => {
-    const { source } = await read();
+    const source = everyStep();
     for (const moved of [
       "schema: 3,",
       "e2eWorkspaceEditAckHold",
@@ -145,21 +139,33 @@ describe("runtime status wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    const { flat } = await read();
+    const flat = (step: string) => composition(step).replace(/\s+/g, " ");
     // The task surfaces take the base address.
-    expect(flat).toContain(
-      " runtimePartition: activeDesktopIdentity.runtimePartition, signInSurfaceId: SIGN_IN_SURFACE_ID, session, runtimeBase,",
+    expect(flat("views")).toContain(
+      " runtimePartition: activeDesktopIdentity.runtimePartition, signInSurfaceId: base.signInSurfaceId, session, runtimeBase: later.runtimeBase,",
     );
     // The preview runtime publishes the status event.
-    expect(flat).toContain(" publishRuntimeStatus,");
-    // The IPC table takes the payload and the runtime call.
-    expect(flat).toContain(" bootstrap, runtimeJson, configureProduct,");
-    // The About panel, the Dock and the splash take the mark, the first and
-    // last through the window chrome, which main lends the one status.
-    expect(flat).toContain(
-      "brandImage: () => runtimeStatus().desktopBrandImage(),",
+    expect(flat("views")).toContain(
+      " publishRuntimeStatus: later.publishRuntimeStatus,",
     );
-    expect(flat).toContain("app.dock?.setIcon(desktopBrandImage());");
+    const host = flat("host");
+    expect(host).toContain("runtimeBase: () => status.runtimeBase(),");
+    expect(host).toContain(
+      "publishRuntimeStatus: () => status.publishRuntimeStatus(),",
+    );
+    // The IPC table takes the payload and the runtime call.
+    expect(flat("status")).toContain(
+      " bootstrap, runtimeJson, configureProduct: later.configureProduct,",
+    );
+    // The About panel, the Dock and the splash take the mark, the first and
+    // last through the window chrome, which the host lends the one status.
+    expect(host).toContain("brandImage: () => status.brandImage(),");
+    expect(flat("status")).toContain(
+      "function brandImage() { return runtimeStatus().desktopBrandImage(); }",
+    );
+    expect(flat("startup")).toContain(
+      "app.dock?.setIcon(done.desktopBrandImage());",
+    );
     const chrome = (
       await readFile(
         path.resolve(import.meta.dirname, "../../apps/desktop/shell/chrome.ts"),

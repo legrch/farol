@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BridgeError } from "../bridge/client";
-import { chatStartupProfile } from "./profile";
+import { readySettings, chatStartupProfile } from "./profile";
 
 const base = {
   environment: "dev",
@@ -65,5 +65,16 @@ describe("Chat startup profile", () => {
         capture: () => "p",
       }),
     ).toThrow("defect");
+  });
+});
+
+describe("readySettings", () => {
+  it("answers settings only for a ready snapshot", () => {
+    expect(
+      readySettings({
+        snapshot: () => ({ status: "ready", settings: { tasks: 1 } }),
+      }),
+    ).toEqual({ tasks: 1 });
+    expect(readySettings({ snapshot: () => ({ status: "error" }) })).toBeNull();
   });
 });

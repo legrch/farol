@@ -16,10 +16,10 @@ import {
 } from "../../src/apps/desktop/product-configuration.ts";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
-// Actual main composition, service, pump and connector bridge; only persistence,
+// Actual desktop composition, service, pump and connector bridge; only persistence,
 // terminal peer replies and the Electron notification sink are controlled.
 // Seeding the original validated Open ACK is not launch/native authority proof.
-const source = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
+const source = fs.readFileSync("apps/desktop/boot/owners.ts", "utf8");
 const ast = parse(source, { sourceType: "module", plugins: ["typescript"] });
 const callbacks: string[] = [];
 function visit(value: unknown): void {
@@ -47,15 +47,15 @@ function visit(value: unknown): void {
 visit(ast);
 if (callbacks.length !== 1)
   throw Error("GO_SETTINGS_COMPOSITION_SOURCE_MISSING");
-// Main hands the boundary exactly these late getters; the test supplies the
+// The startup step hands the boundary exactly these late getters; the test supplies the
 // same owners through a mutable scope so identity checks run at call time.
 const wiring = callbacks[0]!.replace(/\s+/g, " ");
 for (const part of [
   "connectGoSettings({",
-  "configuration: () => configuration,",
-  "core: () => desktopGoCore,",
-  "window: () => window,",
-  "admissionClosed: () => desktopAdmission.closed(),",
+  "configuration: cells.desk.configuration.get,",
+  "core: cells.desk.goCore.get,",
+  "window: cells.view.window.get,",
+  "admissionClosed: () => done.desktopAdmission.closed(),",
   'ownerId: "owner-desktop",',
   "configurationChanged: channels.configurationChanged,",
 ])

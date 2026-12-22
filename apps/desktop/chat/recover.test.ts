@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  publishDeepTests,
   recoverChatGptConversation,
   recoverChatGptTaskJournal,
   recoverDeepTests,
@@ -358,5 +359,18 @@ describe("conversation recovery", () => {
       retainedUrl: null,
     });
     expect(h.events).toEqual(["store:null", "conversation:null"]);
+  });
+});
+
+describe("publishDeepTests", () => {
+  it("publishes attempts only from a whole scan", () => {
+    const calls: unknown[] = [];
+    const ports = {
+      setTests: (tests: readonly string[]) => calls.push(tests),
+      setReady: (ready: boolean) => calls.push(ready),
+    };
+    publishDeepTests({ ready: true, tests: ["a"] }, ports);
+    publishDeepTests({ ready: false }, ports);
+    expect(calls).toEqual([["a"], true, false]);
   });
 });

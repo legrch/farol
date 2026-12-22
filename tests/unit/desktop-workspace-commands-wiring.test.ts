@@ -1,21 +1,18 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The owner-workspace commands live in apps/desktop/configuration/files.ts and
 // are composed by apps/desktop/shell/workspace.ts, each tested there with
 // injected ports. Nothing else checks which main-process state each port reads
 // or that every configuration factory still gets the commands by their old
 // names, so a swapped getter or a port left on a stale copy would pass every
-// other test. This asserts the wiring as text; it executes nothing from main.ts.
+// other test. This asserts the wiring as text; it executes nothing from the composition.
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
-);
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
 );
 
 function flat(text: string): string {
@@ -23,8 +20,8 @@ function flat(text: string): string {
 }
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = await readFile(mainSource, "utf8");
-  const begin = source.indexOf("} = createShellWorkspace({");
+  const source = composition("tasks");
+  const begin = source.indexOf("const workspaces = createShellWorkspace({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = flat(source.slice(begin, source.indexOf("\n});\n", begin) + 4));
   return { source, flat: flat(source), body };
@@ -43,27 +40,26 @@ const wrapped = [
 ] as const;
 
 describe("workspace commands wiring in main", () => {
-  it("lends each main let as a late getter and keeps every let declared", async () => {
-    const { source, body } = await read();
-    for (const name of ["configuration", "desktopGoCore", "window"]) {
-      expect(body).toContain(`${name}: () => ${name},`);
-      // A lent variable stays a `let` main owns, not a copy taken at creation.
-      expect(source).toMatch(new RegExp(`\\nlet ${name}\\b`));
-    }
+  it("lends each cell as a late getter", async () => {
+    const { body } = await read();
+    for (const name of ["configuration", "desktopGoCore", "window"] as const)
+      expect(body).toContain(lends(name).trim());
   });
 
   it("lends the compiled declaration as a getter and keeps it a const", async () => {
-    const { source, body } = await read();
-    expect(body).toContain("compiledGoCore: () => compiledGoCore,");
-    expect(source).toMatch(/\nconst \{ compiledGoCore,[^}]*\} =/);
+    const { body } = await read();
+    expect(body).toContain(
+      "compiledGoCore: () => base.declarations.compiledGoCore,",
+    );
   });
 
   it("shares the const owners and the function port by reference", async () => {
     const { source, body } = await read();
-    expect(body).toContain(" configurationFailure, ");
+    expect(body).toContain(
+      " configurationFailure: base.configurationFailure, ",
+    );
     expect(body).toContain(" nativeWorkspace, ");
     expect(source).toMatch(/\nconst nativeWorkspace\b/);
-    expect(source).toMatch(/\nfunction configurationFailure\(/);
   });
 
   it("lends main's own dialog module and the live environment", async () => {
@@ -75,13 +71,16 @@ describe("workspace commands wiring in main", () => {
 
   it("takes each command from the composition under its old name", async () => {
     const { source } = await read();
-    const taken = source.slice(0, source.indexOf("} = createShellWorkspace({"));
-    const names = taken.slice(taken.lastIndexOf("const {"));
-    for (const name of wrapped) expect(names).toContain(`\n  ${name},\n`);
+    // The step hands the whole composition on; the configuration step takes
+    // each by the same name.
+    expect(source).toContain("...workspaces,");
+    const configuration = composition("configuration");
+    for (const name of wrapped)
+      expect(configuration).toContain(`${name}: done.${name},`);
   });
 
   it("no longer owns the bodies it moved", async () => {
-    const { source } = await read();
+    const source = everyStep();
     for (const moved of [
       "FAROL_E2E_WORKSPACE_FILE",
       "securityScopedBookmarks",
@@ -100,7 +99,7 @@ describe("workspace commands wiring in main", () => {
       expect(source).not.toContain(moved);
   });
 
-  it("builds the verification authority in the desktop composition and wires it from main", async () => {
+  it("builds the verification authority in the task step and lends it on", async () => {
     const { source } = await read();
     expect(source).toContain(
       "const verificationWorkspaceAction =\n  createVerificationWorkspaceAction(nativeWorkspace);",
@@ -118,13 +117,12 @@ describe("workspace commands wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    const { flat: text } = await read();
-    // The Computer step takes all of them: main lends each to the
+    // The Computer step takes all of them: the composition lends each to the
     // configuration assembly, which hands it on under the same name.
     const configuration = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
-    const lent = text.slice(text.indexOf(" = assembleConfiguration({"));
+    const lent = flat(composition("configuration"));
     for (const name of [
       "selectedWorkspace",
       "measuredRootIdentity",
@@ -140,12 +138,16 @@ describe("workspace commands wiring in main", () => {
       "codexAgentCheckWorkspace",
       "selectedChatGptAttachmentPaths",
     ]) {
-      expect(lent).toContain(` ${name},`);
+      expect(lent).toContain(` ${name}: done.${name},`);
       expect(configuration).toContain(` ${name}: ports.${name},`);
     }
-    expect(lent).toContain(" discoverWorkspaceGitMetadata,");
-    expect(lent).toContain(" compiledGoCore: () => compiledGoCore,");
-    expect(lent).toContain(" desktopGoCore: () => desktopGoCore,");
+    expect(lent).toContain(
+      " discoverWorkspaceGitMetadata: parts.discoverWorkspaceGitMetadata,",
+    );
+    expect(lent).toContain(
+      " compiledGoCore: () => base.declarations.compiledGoCore,",
+    );
+    expect(lent).toContain(lends("desktopGoCore"));
     expect(configuration).toContain(
       " selectedWorkspace: ports.selectedWorkspace, measuredRootIdentity: ports.measuredRootIdentity, inspectOwnerWorkspace: ports.inspectOwnerWorkspace, buildIdentity, workspaceReadFailure: ports.workspaceReadFailure,",
     );

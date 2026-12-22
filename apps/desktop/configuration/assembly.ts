@@ -87,11 +87,11 @@ type Observed = PortsOf<typeof createConfigurationObserved>;
 type Support = PortsOf<typeof createConfigurationSupport>;
 
 /** Named as members: a quoted constant name reads as a produced outcome code. */
-type Constants = {
-  SIGN_IN_WINDOW_TITLE: string;
+export type ProofPaths = {
   DEV_MCP_PROOF_ALLOWED_PATH: "sentinel.txt";
   DEV_MCP_PROOF_DENIED_PATH: "outside-link.txt";
 };
+type Constants = ProofPaths & { SIGN_IN_WINDOW_TITLE: string };
 
 export type ConfigurationAssemblyPorts = Readonly<
   Constants &

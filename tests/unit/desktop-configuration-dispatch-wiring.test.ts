@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The product configuration dispatch lives in
 // apps/desktop/configuration/dispatch.ts and is tested there with injected
@@ -8,12 +9,8 @@ import { describe, expect, it } from "vitest";
 // the E2E reply fault is still the one process-wide budget, or that every
 // consumer still reaches the dispatch through main's old names, so a swapped
 // accessor or a port left on a stale copy would pass every other test. This
-// asserts the wiring as text; it executes nothing from main.ts.
+// asserts the wiring as text; it executes nothing from the composition.
 
-const mainSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
-);
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/configuration/assembly.ts",
@@ -36,7 +33,7 @@ async function factoryBody(): Promise<{ source: string; body: string }> {
 }
 
 async function lentTo(assembly: string): Promise<string> {
-  const source = await readFile(mainSource, "utf8");
+  const source = composition("configuration");
   const begin = source.indexOf(` = ${assembly}({`);
   expect(begin).toBeGreaterThanOrEqual(0);
   return source
@@ -49,9 +46,11 @@ describe("configuration dispatch wiring in main", () => {
     const { source, body } = await factoryBody();
     expect(body).toContain("({ configuration, configurationFailure,");
     expect(await lentTo("assembleConfiguration")).toContain(
-      " configuration: () => configuration,",
+      lends("configuration"),
     );
-    expect(await readFile(mainSource, "utf8")).toMatch(/\nlet configuration\b/);
+    expect(composition("startup")).toContain(
+      "cells.desk.configuration.set(configuration);",
+    );
     expect(source).toContain("let configurationDispatchCache");
   });
 
@@ -90,7 +89,7 @@ describe("configuration dispatch wiring in main", () => {
       ),
     ).toHaveLength(1);
     expect(source.match(/createConfigurationReplyFault\(/g)).toHaveLength(1);
-    const main = await readFile(mainSource, "utf8");
+    const main = everyStep();
     expect(main.match(/assembleConfiguration\(\{/g)).toHaveLength(1);
     expect(main).not.toContain("createConfigurationReplyFault(");
     expect(await lentTo("assembleConfiguration")).toContain(
@@ -106,20 +105,24 @@ describe("configuration dispatch wiring in main", () => {
       "async function configureAdmittedProduct( command: ProductConfigurationCommand, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureAdmittedProduct(command); }",
     ])
       expect(flat(source)).toContain(wrapper);
-    // Each consumer still receives the wrapper, not a dispatch member.
-    const main = await readFile(mainSource, "utf8");
-    expect(main).toContain(
-      "\nconst { configureProduct } = configurationHosts;\n",
+    // Each consumer still receives the wrapper, not a dispatch member: the
+    // IPC table through the host, the launch resume from the composed steps.
+    expect(composition("host")).toContain(
+      "configureProduct: (value) => configuration.configureProduct(value),",
     );
-    expect(main).toContain("\n    configureProduct,\n");
+    expect(composition("status")).toContain(
+      "configureProduct: later.configureProduct,",
+    );
+    expect(composition("quit")).toContain(
+      'done.configureProduct({ kind: "computer.verify-workspace", workspaceId })',
+    );
     expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(3);
     expect(source.match(/\n {6}deliverConfigurationReply,\n/g)).toHaveLength(2);
   });
 
   it("no longer holds the dispatch's own bodies", async () => {
     const source =
-      (await readFile(mainSource, "utf8")) +
-      (await readFile(configurationAssemblySource, "utf8"));
+      everyStep() + (await readFile(configurationAssemblySource, "utf8"));
     for (const gone of [
       "farol-e2e:reply-dropped",
       "CODEX_HOST_MODEL_UNAVAILABLE",
