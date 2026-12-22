@@ -10,9 +10,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errReplyInvalid = errors.New("browser_reply_invalid")
+
 func decodeReply(kind string, raw json.RawMessage) (bridge.Reply, error) {
 	if len(raw) > ipc.MaxFrameBytes/2 || ipc.ValidateJSON(raw) != nil {
-		return nil, errors.New("browser_reply_invalid")
+		return nil, errReplyInvalid
 	}
 	decode := func(name string, out any) error {
 		if err := wire.Validate(name, raw); err != nil {
@@ -62,7 +64,7 @@ func decodeReply(kind string, raw json.RawMessage) (bridge.Reply, error) {
 		}
 		return bridge.DisposedReply{Lease: fromLease(v.Lease), Confirmed: v.Confirmed, Code: v.Code}, nil
 	}
-	return nil, errors.New("browser_reply_invalid")
+	return nil, errReplyInvalid
 }
 
 func fromObservation(v wire.BrowserObservation) bridge.Observation {

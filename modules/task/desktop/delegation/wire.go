@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errResponseInvalid = errors.New("task_response_invalid")
+
 // Methods binds one already selected Task/turn facade. Root owns selection and
 // lifetime; these bodies cannot supply an Owner, route, epoch, model or grant.
 // This is not NativeRuntime registration or native provider qualification.
@@ -186,7 +188,7 @@ func SelectedOutcome(err error) (*desktop.Outcome, error) {
 func WireOutcome(shape string, value any) (*desktop.Outcome, error) {
 	raw, err := json.Marshal(value)
 	if err != nil || ipc.ValidateJSON(raw) != nil || wire.Validate(shape, raw) != nil {
-		return nil, errors.New("task_response_invalid")
+		return nil, errResponseInvalid
 	}
 	return &desktop.Outcome{Status: "ok", Data: raw}, nil
 }

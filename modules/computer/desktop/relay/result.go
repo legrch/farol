@@ -10,11 +10,13 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errResultCrossed = errors.New("chat_computer_mutation_result_crossed")
+
 // mutationResult maps the response of one attempt to the wire and refuses one
 // that does not answer that attempt's own request.
 func mutationResult(attempted capability.RelayOperation, outcome capability.RelayOutcome) (*wire.ComputerMutationResponse, error) {
 	invalid := func() (*wire.ComputerMutationResponse, error) {
-		return nil, errors.New("chat_computer_mutation_result_crossed")
+		return nil, errResultCrossed
 	}
 	operation, _ := attempted.(*Operation)
 	answered, _ := outcome.(Outcome)

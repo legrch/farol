@@ -70,7 +70,7 @@ func (e *Error) UpdaterUnknown() bool { return e == nil || e.Internal }
 // UpdaterRefusal is an inspected refusal whose code is its own canonical text
 // (updaterdomain.ClassifiedRefusal).
 func (e *Error) UpdaterRefusal() (phase, code string, ok bool) {
-	if e == nil || e.Internal || e.Error() != "helper routes: "+string(e.Code) {
+	if e == nil || e.Internal || !closedCode(e.Code) {
 		return "", "", false
 	}
 	return "refused", string(e.Code), true

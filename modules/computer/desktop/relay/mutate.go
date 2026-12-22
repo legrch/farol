@@ -12,6 +12,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errReceiptInvalid = errors.New("chat_computer_receipt_invalid")
+
 func (a *Adapter) writing() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var input wire.ChatComputerWrite
@@ -69,7 +71,7 @@ func (a *Adapter) Mutate(ctx context.Context, operation string, input wire.ChatC
 			}
 			out := issue(id, input, raw)
 			if desktop.ValidateValue("ChatComputerReceipt", out.Receipt) != nil {
-				return capability.RelayReceipt{}, errors.New("chat_computer_receipt_invalid")
+				return capability.RelayReceipt{}, errReceiptInvalid
 			}
 			sealed = out
 			return receipt(out.Receipt), nil

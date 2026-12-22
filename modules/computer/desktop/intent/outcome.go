@@ -7,6 +7,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errUnavailable = errors.New("read_intent_unavailable")
+
 // Outcome classifies only explicit known refusals. Post-grant cancellation,
 // late withdrawal, a poisoned root and unexpected errors remain unknown.
 func Outcome(shape string, value any, err error) (*desktop.Outcome, error) {
@@ -18,4 +20,4 @@ func Outcome(shape string, value any, err error) (*desktop.Outcome, error) {
 }
 
 // unavailable is the refusal to look a preview up without an owner.
-func unavailable() error { return errors.New("read_intent_unavailable") }
+func unavailable() error { return errUnavailable }

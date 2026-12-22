@@ -11,6 +11,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var (
+	errByteLimit  = errors.New("mutation byte limit")
+	errShortWrite = errors.New("mutation short write")
+)
+
 type darwinMutation struct{}
 
 func nativeMutationFS() mutationFS { return darwinMutation{} }
@@ -50,7 +55,7 @@ func (darwinMutation) read(fd int, limit int) ([]byte, error) {
 			return data, nil
 		}
 		if len(data)+n > limit {
-			return nil, errors.New("mutation byte limit")
+			return nil, errByteLimit
 		}
 		data = append(data, buffer[:n]...)
 	}
@@ -62,7 +67,7 @@ func (darwinMutation) write(fd int, data []byte) error {
 			return err
 		}
 		if n <= 0 {
-			return errors.New("mutation short write")
+			return errShortWrite
 		}
 		data = data[n:]
 	}

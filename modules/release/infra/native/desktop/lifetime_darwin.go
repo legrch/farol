@@ -22,6 +22,16 @@ import (
 	"time"
 )
 
+var (
+	errIdentityUnknown        = errors.New("desktop_launcher_identity_unknown")
+	errObservationUnavailable = errors.New("desktop_launcher_observation_unavailable")
+	errBindingInvalid         = errors.New("desktop_launcher_binding_invalid")
+	errBindingNoncanonical    = errors.New("desktop_launcher_binding_noncanonical")
+	errBindingRepeated        = errors.New("desktop_launcher_binding_repeated")
+	errPredecessorChanged     = errors.New("desktop_launcher_predecessor_changed")
+	errHelperChanged          = errors.New("desktop_launcher_helper_changed")
+)
+
 const frameLimit = 4096
 const bindingLimit = 64
 
@@ -44,7 +54,7 @@ type identity struct {
 func snapshot(pid int) (identity, error) {
 	p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if err != nil || p == nil || int(p.Proc.P_pid) != pid {
-		return identity{}, errors.New("desktop_launcher_identity_unknown")
+		return identity{}, errIdentityUnknown
 	}
 	return identity{pid: pid, parent: int(p.Eproc.Ppid), seconds: p.Proc.P_starttime.Sec, micros: p.Proc.P_starttime.Usec}, nil
 }
@@ -63,7 +73,7 @@ func arm(queue, pid int) error {
 	var receipt [1]unix.Kevent_t
 	n, err := unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
 	if err != nil || n != 1 || receipt[0].Ident != uint64(pid) || receipt[0].Filter != unix.EVFILT_PROC || receipt[0].Flags&unix.EV_ERROR == 0 || receipt[0].Data != 0 {
-		return errors.New("desktop_launcher_observation_unavailable")
+		return errObservationUnavailable
 	}
 	return nil
 }
@@ -73,13 +83,13 @@ func parse(line []byte, desktop int, now int64, validate func(client.DesktopLife
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
 	if validate == nil || len(line) > frameLimit || d.Decode(&b) != nil || !validate(b, desktop, now) {
-		return b, errors.New("desktop_launcher_binding_invalid")
+		return b, errBindingInvalid
 	}
 	// One canonical frame excludes duplicate keys, trailing values and silent
 	// field normalization. The inherited channel is never renderer-controlled.
 	canonical, err := json.Marshal(b)
 	if err != nil || !bytes.Equal(line, canonical) {
-		return b, errors.New("desktop_launcher_binding_noncanonical")
+		return b, errBindingNoncanonical
 	}
 	return b, nil
 }
@@ -87,11 +97,11 @@ func parse(line []byte, desktop int, now int64, validate func(client.DesktopLife
 func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error {
 	current, err := snapshot(desktop.pid)
 	if err != nil || current != desktop || b.Predecessor.Start != desktop.start() {
-		return errors.New("desktop_launcher_predecessor_changed")
+		return errPredecessorChanged
 	}
 	helper, err := snapshot(b.Helper.PID)
 	if err != nil || helper.parent != desktop.pid || helper.start() != b.Helper.Start {
-		return errors.New("desktop_launcher_helper_changed")
+		return errHelperChanged
 	}
 	if err := arm(queue, helper.pid); err != nil {
 		return err
@@ -100,7 +110,7 @@ func enroll(queue int, desktop identity, b client.DesktopLifetimeBinding) error 
 	// An exit/reuse during registration cannot acquire observation custody.
 	current, err = snapshot(helper.pid)
 	if err != nil || current != helper || time.Now().UnixMilli() >= b.Deadline {
-		return errors.New("desktop_launcher_helper_changed")
+		return errHelperChanged
 	}
 	return nil
 }
@@ -258,7 +268,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata, ack *os.File
 			}
 			b, err := parse(line, desktop.pid, time.Now().UnixMilli(), validate)
 			if err == nil && (exited || len(seen) >= bindingLimit || seen[b.OperationID] || helpers[b.Helper.PID] != "") {
-				err = errors.New("desktop_launcher_binding_repeated")
+				err = errBindingRepeated
 			}
 			if err == nil {
 				err = enroll(queue, desktop, b)

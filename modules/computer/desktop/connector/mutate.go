@@ -23,6 +23,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errResultCrossed = errors.New("connector_mutation_result_crossed")
+
 // Mutation is the connector mutation socket methods of one live slot.
 type Mutation struct {
 	// Connector returns the mutation operations over the root's current
@@ -54,7 +56,7 @@ func mutationTarget(op mutationct.Operation) (string, state.Kind) {
 // request; a result crossed with its request is an error.
 func MutationResult(slot capability.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
 	invalid := func() (*wire.ComputerConnectorMutationResponse, error) {
-		return nil, errors.New("connector_mutation_result_crossed")
+		return nil, errResultCrossed
 	}
 	if slot == nil || out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.RelativePath != path || out.ComputerGeneration > state.MaxSafeInteger {
 		return invalid()

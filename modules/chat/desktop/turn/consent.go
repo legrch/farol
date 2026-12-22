@@ -12,6 +12,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errAccountUnavailable = errors.New("chat_account_unavailable")
+
 // errAuthorizationInvalid refuses an account authorization that is malformed or
 // that would leave a Send unchecked.
 var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
@@ -46,7 +48,7 @@ type sendCurrent struct{ live *conversation.SendCurrent }
 func (c sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
 	v, err := c.live.AccountSnapshot(ctx)
 	if err != nil || v == nil {
-		return approval.AccountObservation{}, errors.New("chat_account_unavailable")
+		return approval.AccountObservation{}, errAccountUnavailable
 	}
 	return approval.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
 }

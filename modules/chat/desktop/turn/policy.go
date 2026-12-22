@@ -9,6 +9,8 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
+var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
+
 // CataloguePolicy is ModelPolicy in the terms of the published model catalogue.
 func CataloguePolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserModelProfile) (conversation.ModelPolicy, []conversation.BrowserModelProfile, error) {
 	mapped, profiles, err := ModelPolicy(policy, sourceProfiles)
@@ -44,19 +46,18 @@ func CataloguePolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrow
 // keep generated boundaries closed; duplicate names are refused here so that
 // last-wins can never change their meaning.
 func ModelPolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
-	invalid := errors.New("chat_model_selection_invalid")
 	p := client.ModelPolicy{DefaultHarness: policy.DefaultHarness, Harnesses: make(map[string]client.ModelHarnessPolicy)}
 	if len(policy.Harnesses) < 1 || len(policy.Harnesses) > 16 || len(sourceProfiles) < 1 || len(sourceProfiles) > 128 {
-		return p, nil, invalid
+		return p, nil, errModelSelectionInvalid
 	}
 	for _, h := range policy.Harnesses {
 		if _, exists := p.Harnesses[h.Name]; exists || len(h.Models) < 1 || len(h.Models) > 64 {
-			return p, nil, invalid
+			return p, nil, errModelSelectionInvalid
 		}
 		mapped := client.ModelHarnessPolicy{DefaultModel: h.DefaultModel, Models: make(map[string]client.ConfiguredModel)}
 		for _, m := range h.Models {
 			if _, exists := mapped.Models[m.Alias]; exists {
-				return p, nil, invalid
+				return p, nil, errModelSelectionInvalid
 			}
 			mapped.Models[m.Alias] = client.ConfiguredModel{Model: m.Model, DefaultEffort: m.DefaultEffort}
 		}
@@ -65,7 +66,7 @@ func ModelPolicy(policy wire.ChatModelPolicy, sourceProfiles []wire.ChatBrowserM
 	profiles := make([]client.BrowserModelProfile, 0, len(sourceProfiles))
 	for _, profile := range sourceProfiles {
 		if len(profile.Efforts) < 1 || len(profile.Efforts) > 32 {
-			return p, nil, invalid
+			return p, nil, errModelSelectionInvalid
 		}
 		pairs := make([]client.BrowserModelEffort, 0, len(profile.Efforts))
 		for _, pair := range profile.Efforts {
