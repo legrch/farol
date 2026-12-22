@@ -10,18 +10,18 @@ import (
 // These value fixtures exercise policy only, never native or provider behavior.
 func connectionFixture() (ConnectionContext, *ConnectionHealthSnapshot) {
 	return ConnectionContext{
-			NowMillis: 200_000, Current: true, ExpectedInstanceID: "runtime_1-A",
-		}, &ConnectionHealthSnapshot{
-			SnapshotAtMillis: 200_000, RuntimeInstanceID: "runtime_1-A",
-			RuntimeStartedAtMillis: 1_000, RuntimeLifecycle: "running", Live: true, Ready: true,
-			ControlPlane: &ControlPlaneHealth{
-				Status: "ok", State: "idle", ObservedAtMillis: connectionTestMillis(200_000),
-				Details: &ControlPlaneHealthDetails{
-					LastAttemptMillis: connectionTestMillis(199_000), LastSuccessMillis: connectionTestMillis(199_000),
-					ConfiguredWaitSeconds: 30, EffectiveWaitSeconds: 30, DeadlineSeconds: 60,
-				},
+		NowMillis: 200_000, Current: true, ExpectedInstanceID: "runtime_1-A",
+	}, &ConnectionHealthSnapshot{
+		SnapshotAtMillis: 200_000, RuntimeInstanceID: "runtime_1-A",
+		RuntimeStartedAtMillis: 1_000, RuntimeLifecycle: "running", Live: true, Ready: true,
+		ControlPlane: &ControlPlaneHealth{
+			Status: "ok", State: "idle", ObservedAtMillis: connectionTestMillis(200_000),
+			Details: &ControlPlaneHealthDetails{
+				LastAttemptMillis: connectionTestMillis(199_000), LastSuccessMillis: connectionTestMillis(199_000),
+				ConfiguredWaitSeconds: 30, EffectiveWaitSeconds: 30, DeadlineSeconds: 60,
 			},
-		}
+		},
+	}
 }
 
 func connectionTestMillis(value uint64) *uint64 { return &value }
@@ -949,5 +949,23 @@ func TestObserveConnectionProducerConcurrentPollAge(t *testing.T) {
 				connectionAssertMillis(t, got.ValidUntilMillis, 245_000)
 			}
 		})
+	}
+}
+
+func TestOwnerStoppedObservationHasOnlyBoundedPresentationTime(t *testing.T) {
+	const now uint64 = 1700000000000
+	got := ObserveOwnerStoppedConnection(now)
+	if got.State != ConnectionStateStopped || got.Reason != ConnectionReasonOwnerStopped || got.LocalReady || got.ObservedAtMillis == nil || *got.ObservedAtMillis != now || got.ValidUntilMillis == nil || *got.ValidUntilMillis != now+45000 || got.LastPollSuccessMillis != nil || got.LastResponseAcceptedMillis != nil || got.NextRetryMillis != nil {
+		t.Fatalf("unexpected stopped presentation: %+v", got)
+	}
+	*got.ObservedAtMillis = 1
+	if other := ObserveOwnerStoppedConnection(now); other.ObservedAtMillis == nil || *other.ObservedAtMillis != now {
+		t.Fatal("observation shares mutable time")
+	}
+	for _, now := range []uint64{0, 1 << 53, (1<<53 - 1) - 44999} {
+		got := ObserveOwnerStoppedConnection(now)
+		if got.State != ConnectionStateUnobserved || got.ObservedAtMillis != nil || got.ValidUntilMillis != nil || got.LocalReady {
+			t.Fatalf("invalid clock %d retained stop: %+v", now, got)
+		}
 	}
 }
