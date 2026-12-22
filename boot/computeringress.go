@@ -215,12 +215,8 @@ func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, err
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
 	return intentsvc.New(intentsvc.Dependencies{Effects: &root.effects, State: &root.mu, Root: publication.Borrow(root.root), Claim: root.claim,
-		Store: rootStore{root: root}, Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: browserClock{},
+		Store: heldStore(root), Identity: root.publicationIdentity, Clock: accessrepo.Clock{}, Approvals: browserClock{},
 		NewID: desktop.NewID, ValidID: desktop.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue, Route: root.intentRoute})
-}
-
-func (r rootStore) Admit(ctx context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
-	return r.root.store.Admit(ctx, revision, admission, participant)
 }
 
 // intentRoute selects the native route of one admission; Install publishes it

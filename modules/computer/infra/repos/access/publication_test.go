@@ -25,6 +25,13 @@ func (s *wholeStore) Status(context.Context) (Status, error) {
 	s.reached = append(s.reached, "status")
 	return Status{Revision: 7, Generation: 3, ApprovalPresent: true}, s.failure
 }
+func (s *wholeStore) Admit(_ context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
+	s.reached = append(s.reached, "admit")
+	if revision != 7 || admission.AuthorityID != "authority" {
+		return nil, errors.New("changed admission")
+	}
+	return &authority.Participant{ParticipantID: participant.ParticipantID}, s.failure
+}
 func (s *wholeStore) WithOwnerApproval(_ context.Context, inspect func(Status, *authority.Approval) error) error {
 	s.reached = append(s.reached, "owner")
 	return inspect(Status{Revision: 8, Generation: 4, ApprovalPresent: true}, &authority.Approval{OwnerID: "owner"})
@@ -82,7 +89,10 @@ func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
 	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (port.ApprovalStatus{Revision: 9, Generation: 5}) || err != failure {
 		t.Fatal(got, err)
 	}
-	if strings.Join(store.reached, ",") != "status,owner,renew,transition" {
+	if got, err := held.Admit(ctx, 7, authority.Admission{AuthorityID: "authority"}, authority.ParticipantAdmission{ParticipantID: "participant"}); got == nil || got.ParticipantID != "participant" || err != failure {
+		t.Fatal(got, err)
+	}
+	if strings.Join(store.reached, ",") != "status,owner,renew,transition,admit" {
 		t.Fatal(store.reached)
 	}
 	if held.OutcomeUnknown(failure) || !held.OutcomeUnknown(&CommitFailure{Unknown: true}) {
