@@ -35,7 +35,11 @@ func (s *computerConnector) retainProcess(ctx context.Context, slot *connectorde
 	}
 	service, workspace := snapshot.Service, snapshot.Workspace
 	return s.retainProcessResult(ctx, operation, record, func(ctx context.Context) (*processsvc.TerminalResult, error) {
-		return service.CaptureTerminal(ctx, current, workspace)
+		out, err := service.CaptureTerminal(ctx, processsvc.CaptureTerminalCommand{Current: current, Workspace: workspace})
+		if err != nil {
+			return nil, err
+		}
+		return &out.Terminal, nil
 	})
 }
 

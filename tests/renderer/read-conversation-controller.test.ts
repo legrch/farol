@@ -3,6 +3,7 @@ import { WindowController } from "../../src/ui/renderer/controller";
 import type { ReadConversationView } from "../../src/pkg/product-settings/chat-conversation";
 import { fixture, bootstrap, deferred } from "./fixture";
 const operationId = "44444444-4444-4444-8444-444444444444",
+  attemptId = "99999999-9999-4999-8999-999999999999",
   workspaceId = "22222222-2222-4222-8222-222222222222",
   confirmationId = "77777777-7777-4777-8777-777777777777";
 const binding = {
@@ -92,6 +93,7 @@ describe("renderer adoption of exact Go conversation replies", () => {
       const command = {
         kind: "chatgpt.submit-readonly-task" as const,
         operationId,
+        attemptId,
       };
       respond(base);
       expect((await c.configure(command, "send")).state).toBe("applied");
@@ -215,7 +217,7 @@ describe("renderer adoption of exact Go conversation replies", () => {
       return held.promise;
     });
     const pending = c.configure(
-      { kind: "chatgpt.submit-readonly-task", operationId },
+      { kind: "chatgpt.submit-readonly-task", operationId, attemptId },
       "send",
     );
     await entered.promise;
@@ -237,7 +239,7 @@ describe("renderer adoption of exact Go conversation replies", () => {
       return held.promise;
     });
     const pending = c.configure(
-      { kind: "chatgpt.submit-readonly-task", operationId },
+      { kind: "chatgpt.submit-readonly-task", operationId, attemptId },
       "send",
     );
     await entered.promise;
@@ -254,7 +256,11 @@ describe("renderer adoption of exact Go conversation replies", () => {
     const { f, c, reply } = await setup();
     const held = deferred<unknown>();
     vi.mocked(f.api.configure).mockReturnValueOnce(held.promise);
-    const cmd = { kind: "chatgpt.submit-readonly-task" as const, operationId };
+    const cmd = {
+      kind: "chatgpt.submit-readonly-task" as const,
+      operationId,
+      attemptId,
+    };
     const a = c.configure(cmd, "send"),
       b = c.configure(cmd, "send");
     await Promise.resolve();
@@ -282,7 +288,7 @@ describe("renderer adoption of exact Go conversation replies", () => {
     expect(
       (
         await c.configure(
-          { kind: "chatgpt.submit-readonly-task", operationId },
+          { kind: "chatgpt.submit-readonly-task", operationId, attemptId },
           "send",
         )
       ).state,

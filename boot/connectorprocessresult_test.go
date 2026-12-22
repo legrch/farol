@@ -58,10 +58,11 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 		t.Fatal(err)
 	}
 	_, snapshot := processSnapshot(original, start.OperationID)
-	value, err := snapshot.Service.CaptureTerminal(context.Background(), current, child)
+	captured, err := snapshot.Service.CaptureTerminal(context.Background(), processsvc.CaptureTerminalCommand{Current: current, Workspace: child})
 	if err != nil {
 		t.Fatal(err)
 	}
+	value := &captured.Terminal
 	s, access, journal, physical, input := connectorProcessFixture(t)
 	access.clock.now = access.clock.now.Add(16 * time.Second)
 	input.RuntimeId, input.ConnectorGeneration = "successor-runtime", "9007199254740994"

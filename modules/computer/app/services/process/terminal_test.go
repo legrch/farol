@@ -68,6 +68,15 @@ func (p *terminalLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child
 	return p.child, nil
 }
 
+// captureTerminal unwraps the operation so each case states only its witnesses.
+func captureTerminal(ctx context.Context, s *Service, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*TerminalResult, error) {
+	out, err := s.CaptureTerminal(ctx, CaptureTerminalCommand{Current: current, Workspace: workspace})
+	if out == nil {
+		return nil, err
+	}
+	return &out.Terminal, err
+}
+
 func terminalCaptureFixture(t *testing.T, stdout, stderr []byte) (*Service, *terminalLaunchDouble, *connectorReadDouble, *execution, *observedWorkspace, *clock, *reservation) {
 	t.Helper()
 	_, clock, original, r, p := setup(t)
@@ -88,7 +97,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			stdout, stderr := bytes.Repeat([]byte{0xff}, size/2), bytes.Repeat([]byte{0}, size-size/2)
 			s, p, current, read, workspace, clock, r := terminalCaptureFixture(t, stdout, stderr)
 			intent, scope := s.intent, *s.connector
-			out, err := s.CaptureTerminal(context.Background(), current, workspace)
+			out, err := captureTerminal(context.Background(), s, current, workspace)
 			if err != nil || out == nil || !ValidTerminalResult(*out) || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != intent || out.Scope != scope {
 				t.Fatal("complete original result missing", err)
 			}
@@ -102,7 +111,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 				}
 			}
 			clock.now = read.deadline
-			if out, err := s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil {
+			if out, err := captureTerminal(context.Background(), s, current, workspace); out != nil || err == nil {
 				t.Fatal("capture renewed expired READ")
 			}
 		})
@@ -153,13 +162,13 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 					}
 				}
 			}
-			out, err := s.CaptureTerminal(context.Background(), current, workspace)
+			out, err := captureTerminal(context.Background(), s, current, workspace)
 			if out != nil || err == nil || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 || p.child.reads > 2 {
 				t.Fatalf("partial/changed/denied result: returned=%t error=%v spawn=%d reserve=%d cancel=%d reads=%d", out != nil, err, p.calls, r.calls, p.child.cancels, p.child.reads)
 			}
 			if fault == "zero-progress" || fault == "changed-exit" || fault == "changed-size" || fault == "changed-flags" {
 				p.child.mutate = nil
-				if out, err := s.CaptureTerminal(context.Background(), current, workspace); out != nil || err == nil || !s.uncertain {
+				if out, err := captureTerminal(context.Background(), s, current, workspace); out != nil || err == nil || !s.uncertain {
 					t.Fatal("incoherent terminal result lost sticky uncertainty")
 				}
 			}
@@ -170,8 +179,27 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 func TestCaptureTerminalBoundsValidTinyWindowsWithoutRenewal(t *testing.T) {
 	s, p, current, _, workspace, _, _ := terminalCaptureFixture(t, bytes.Repeat([]byte("x"), maximumTerminalPages+1), nil)
 	p.child.pageBytes = 1
-	out, err := s.CaptureTerminal(context.Background(), current, workspace)
+	out, err := captureTerminal(context.Background(), s, current, workspace)
 	if out != nil || err == nil || err.Error() != "PROCESS_RESULT_WINDOW_LIMIT" || p.child.reads != maximumTerminalPages || p.calls != 1 || p.child.cancels != 0 {
 		t.Fatalf("tiny windows exceeded bounded work: returned=%t error=%v reads=%d", out != nil, err, p.child.reads)
+	}
+}
+
+// The READ witness and the physical workspace observer are never optional.
+func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
+	s, p, current, _, workspace, _, _ := terminalCaptureFixture(t, []byte("x"), nil)
+	for name, call := range map[string]func() (*TerminalResult, error){
+		"context": func() (*TerminalResult, error) { return captureTerminal(nil, s, current, workspace) },
+		"current": func() (*TerminalResult, error) { return captureTerminal(context.Background(), s, nil, workspace) },
+		"workspace": func() (*TerminalResult, error) {
+			return captureTerminal(context.Background(), s, current, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := call()
+			if out != nil || err == nil || err.Error() != "PROCESS_INPUT_INVALID" || p.child.reads != 0 || workspace.calls != 0 || s.uncertain {
+				t.Fatalf("absent witness: returned=%t error=%v reads=%d", out != nil, err, p.child.reads)
+			}
+		})
 	}
 }

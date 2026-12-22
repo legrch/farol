@@ -31,7 +31,7 @@ func (s *Service) ObserveHealth(ctx context.Context, query ObserveHealthQuery) (
 		return nil, failure()
 	}
 	var result *ObserveHealthResult
-	err := s.WithCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(binding *port.TaskBinding) error {
 		if binding == nil {
 			return failure()
 		}
