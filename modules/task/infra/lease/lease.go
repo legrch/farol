@@ -28,9 +28,11 @@ var (
 
 const (
 	fileName = "promotion.lease"
-	// A shared-lock probe holds the file for a moment; a few short attempts
-	// pass it without ever waiting long for a real holder.
-	attempts        = 4
+	// A lock that was just released can still look taken while a child that its
+	// holder is starting keeps a copy of the descriptor: up to 35 ms, measured.
+	// A tenth of a second of short attempts passes that, and a real holder is
+	// still answered busy soon.
+	attempts        = 21
 	pause           = 5 * time.Millisecond
 	generationLimit = 200
 )

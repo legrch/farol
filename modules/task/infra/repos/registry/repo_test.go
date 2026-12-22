@@ -341,7 +341,7 @@ func TestABusyDirectoryIsAskedAFewTimes(t *testing.T) {
 	r, _ := profile(t)
 	asked, closed := locked(r, attempts-1, nil)
 	held := own(t, r)
-	if *asked != attempts || *closed != 0 || attempts != 4 {
+	if *asked != attempts || *closed != 0 || attempts != 21 {
 		t.Fatal(*asked, *closed)
 	}
 	held.Close()

@@ -10,6 +10,10 @@ import { PrivateExecutionFence } from "./fence";
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =
   (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
+// A lock that was just released can look taken for up to 35 ms (measured) while
+// a child this process is starting holds a copy of the descriptor, so a caller
+// that waits for nobody still asks again for a tenth of a second.
+const RELEASED_LOCK_MS = 100;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const PREPARED = /^prepared-([a-f0-9]{64})$/u;
 const INSTANCE = /^active-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -77,7 +81,7 @@ export class PrivateMcpLifecycle {
 
   private async lock(exclusive: boolean, timeoutMs: number) {
     await this.ensure();
-    const deadline = Date.now() + timeoutMs;
+    const deadline = Date.now() + Math.max(timeoutMs, RELEASED_LOCK_MS);
     for (;;) {
       try {
         const handle = await openLock(

@@ -231,6 +231,17 @@ describe("private execution fence", () => {
     }
   });
 
+  it("takes a lock that still looks held for a moment after its release", async () => {
+    root = await makeRoot();
+    const fence = new PrivateExecutionFence({ root });
+    const held = await fence.acquireAdmission();
+    if (!held.admitted) throw new Error(held.code);
+    const raised = fence.raise({ operationId: "summary", taskId: "task-a" });
+    setTimeout(() => void held.release(), 40);
+    await raised;
+    await fence.lower("summary");
+  });
+
   it("refuses summary raise while a separate process holds admission", async () => {
     root = await makeRoot();
     const desktop = new PrivateExecutionFence({ root });

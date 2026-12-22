@@ -43,11 +43,12 @@ import { lockSupported, openLock } from "../src/pkg/lock/open.ts";
 export const PROMOTION_LEASE_SCHEMA = "farol.promotion-lease/1";
 
 const FILE_NAME = "promotion.lease";
-// A shared-lock probe (`isPromotionLeaseHeld`) holds the inode for a few
-// microseconds and would make a genuine acquire arriving in that instant see
-// EAGAIN; a handful of short retries absorbs that without ever waiting on a
-// real holder for long.
-const ACQUIRE_ATTEMPTS = 4;
+// A lock that was just released can still look taken: a child this process is
+// starting holds a copy of the descriptor until it runs its own program, which
+// was measured to last up to 35 ms. A shared-lock probe holds the inode for a
+// moment as well. A tenth of a second of short retries absorbs both, and a
+// real holder is still refused soon.
+const ACQUIRE_ATTEMPTS = 21;
 const ACQUIRE_RETRY_MS = 5;
 const ROLES = new Set(["promotion", "admission"]);
 

@@ -117,20 +117,20 @@ func TestAFailedReleaseStillGivesTheLockUp(t *testing.T) {
 	taken(t, l)
 }
 
-func TestTheWaitIsFourAttemptsFiveMillisecondsApart(t *testing.T) {
+func TestTheWaitIsATenthOfASecondInFiveMillisecondSteps(t *testing.T) {
 	directory, _ := state(t)
 	held := taken(t, opened(t, directory, "promotion"))
 	l := opened(t, directory, "admission")
 	var waited []time.Duration
 	l.wait = func(_ <-chan struct{}, d time.Duration) { waited = append(waited, d) }
 	busyNow(t, l)
-	if !slices.Equal(waited, []time.Duration{pause, pause, pause}) || pause != 5*time.Millisecond {
+	if !slices.Equal(waited, slices.Repeat([]time.Duration{pause}, 20)) || pause != 5*time.Millisecond {
 		t.Fatal(waited)
 	}
 	// The last attempt still takes a lease given up just before it.
 	waited = nil
 	l.wait = func(<-chan struct{}, time.Duration) {
-		if waited = append(waited, pause); len(waited) == 3 {
+		if waited = append(waited, pause); len(waited) == 20 {
 			must(t, held.Release())
 		}
 	}
