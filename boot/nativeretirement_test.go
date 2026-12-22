@@ -32,6 +32,7 @@ import (
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -1137,6 +1138,18 @@ func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
 		// The mutations directory is never provisioned: everything up to the
 		// connector is built before this constructor refuses.
 		"mutation-store": {"COMPUTER_MUTATION_STORE_UNAVAILABLE", func(_ *testing.T, launch *NativeLaunch) { launch.SettingsMutations = true }},
+		// A fresh start reads retained process history before any method exists;
+		// an unreadable record refuses the whole composition.
+		"fresh-process-history": {"FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\nCOMPUTER_MUTATION_STORE_NOT_PRESERVED", func(t *testing.T, launch *NativeLaunch) {
+			launch.StartupMode, launch.SettingsMutations = "fresh", true
+			mutations := filepath.Join(launch.Profile.Root, "computer", "mutations")
+			if err := os.Mkdir(mutations, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(mutations, strings.Repeat("a", 64)+".json"), []byte("{}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			seed, runtime := retirementFixture(t)
@@ -1179,5 +1192,150 @@ func TestNativeRuntimeFailedCompositionReleasesEverythingBuilt(t *testing.T) {
 				t.Fatalf("descriptors %d -> %d after %v", before, after, err)
 			}
 		})
+	}
+}
+
+// A failed step in the middle of the freeze sequence ends it: no later owner is
+// frozen, nothing is published and Close still releases every resource. The
+// retirement and the fresh-session close share that sequence. The Settings
+// freeze is its middle step, failed here by a store that cannot be read.
+func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEverything(t *testing.T) {
+	// The first composition of a process may keep descriptors of its own.
+	_, warm := retirementStorageFixture(t, true)
+	if err := warm.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct {
+		name, method, code string
+		fresh              bool
+	}{
+		{name: "retirement", method: "core.retirement.prepare", code: "NATIVE_RETIREMENT_UNKNOWN"},
+		{name: "fresh-close", method: "core.fresh.close", code: "FRESH_SESSION_DRAIN_UNCONFIRMED", fresh: true},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			var launch NativeLaunch
+			if route.fresh {
+				seed, seeded := retirementStorageFixture(t, true)
+				if err := seeded.Close(); err != nil {
+					t.Fatal(err)
+				}
+				launch = seed
+				launch.StartupMode, launch.StoreMode = "fresh", "open"
+			}
+			before := openDescriptors()
+			var runtime *NativeRuntime
+			if route.fresh {
+				composed, err := NewNativeRuntime(context.Background(), launch, "generation-fresh")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer composed.Close()
+				runtime = composed
+			} else {
+				launch, runtime = retirementStorageFixture(t, true)
+			}
+			withDeliveryStore(t, runtime, deliveryLoadFault{&deliveryStoreFixture{}, errors.New("controlled unsettled Settings snapshot")})
+			chat := filepath.Join(launch.Profile.Root, "chat")
+			if route.fresh {
+				chat = runtime.fresh.Root().Path
+			}
+			journal, err := os.ReadFile(filepath.Join(chat, "chat-lifecycle.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			methods, err := runtime.Methods()
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := []byte(`{}`)
+			if !route.fresh {
+				body = []byte(`{"handoffId":"failed-middle-step"}`)
+			}
+			out, err := methods[route.method].Handle(context.Background(), desktop.Request{OperationID: "failed-step", Body: body})
+			if err != nil || out == nil || out.Status != "unknown" || out.Code != route.code || out.Data != nil {
+				t.Fatal("failed step answer", out, err)
+			}
+			// The steps before the failed one ran.
+			if !runtime.ingress.rootState().Retiring() || runtime.ingress.rootState().Active() {
+				t.Fatal("publication was not frozen")
+			}
+			if _, err := runtime.historyAuthority.AdmitHistoryRead(context.Background()); err == nil {
+				t.Fatal("history reader stayed open")
+			}
+			// No step after it ran.
+			if viewMutations(runtime.mutations).fixture().State().Frozen {
+				t.Fatal("the mutation ledger was retired")
+			}
+			if runtime.browser.State().Quiesced {
+				t.Fatal("browser polling was quiesced")
+			}
+			if after, err := os.ReadFile(filepath.Join(chat, "chat-lifecycle.json")); err != nil || !bytes.Equal(journal, after) {
+				t.Fatal("the Chat journal was retired", err)
+			}
+			if !route.fresh {
+				head, err := runtime.handoffRepo.Load(context.Background())
+				if err != nil || head == nil || head.Record != nil {
+					t.Fatal("a clean receipt was published", head, err)
+				}
+				ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "failed-middle-step", ReceiptDigest: strings.Repeat("a", 64)})
+				if ack.Status != "refused" || ack.Code != "CHAT_HANDOFF_REFUSED" {
+					t.Fatal("nothing was published to acknowledge", ack)
+				}
+			}
+			if err := runtime.Close(); err != nil {
+				t.Fatal("close after the failed step", err)
+			}
+			if after := openDescriptors(); after != before {
+				t.Fatalf("descriptors %d -> %d", before, after)
+			}
+		})
+	}
+}
+
+// A launch without a host lifetime opens only the strict journal: it has no
+// handoff, no retirement, no history and no archive.
+func TestNativeLaunchWithoutHostLifetimeHasNoHandoffOrHistory(t *testing.T) {
+	launch, seeded := retirementFixture(t)
+	if err := seeded.Close(); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(filepath.Dir(launch.Profile.Root), "retirement-legacy-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, child := range []string{"computer", "chat", "task"} {
+		if err := os.Mkdir(filepath.Join(root, child), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(root, &st); err != nil {
+		t.Fatal(err)
+	}
+	launch.Profile.Root, launch.Home, launch.Profile.Device, launch.Profile.Inode = root, root, uint64(st.Dev), st.Ino
+	launch.HostLifetimeID, launch.ChildLaunchID = "", ""
+	runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	if runtime.journal == nil || runtime.handoffRepo != nil || runtime.retirement != nil || runtime.history != nil || runtime.retiredArchive != nil {
+		t.Fatal("legacy launch gained a handoff")
+	}
+	methods, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range methods {
+		if strings.HasPrefix(name, "core.") || strings.HasPrefix(name, "chat.history.") || strings.HasPrefix(name, "chat.archive.") {
+			t.Fatal("legacy launch serves", name)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(root, "chat", "chat-handoff.claim")); !os.IsNotExist(err) {
+		t.Fatal("legacy launch claimed the handoff", err)
 	}
 }

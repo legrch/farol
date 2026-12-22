@@ -708,6 +708,7 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, rt := range map[string]*NativeRuntime{
+		"absent":          nil,
 		"zero":            {},
 		"no ingress":      {conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}},
 		"no browser":      {conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}},
@@ -717,6 +718,10 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
 			t.Fatal(name, len(methods), err)
 		}
+	}
+	var absent *NativeRuntime
+	if err := absent.Close(); err != nil {
+		t.Fatal("an absent runtime has nothing to release", err)
 	}
 }
 
