@@ -79,12 +79,31 @@ actual pre/post digest and final observation.
 
 ## Native publication and ownership limits
 
-The Darwin producer uses descriptor-relative no-follow traversal and approved
+The native producer uses descriptor-relative no-follow traversal and approved
 ancestor device/inode verification. It pins the root/parent chain and rechecks
 physical name bindings, modes and owners before effects. Root must have current
 UID and no group/other write bits. Symlinks, hardlinks, FIFO/nonregular files,
 credential exclusions, Git metadata and write-denied paths are refused. There is
-no non-Darwin implementation or plain-rename fallback.
+no plain-rename fallback on any platform.
+
+Darwin is the product platform. Linux is a
+[test target](../../../development/ci.md#linux-go-adapters): the file producer and
+the [mutation repository](infra/repos/mutation.md) are built for it so their tests
+run in hosted Linux, and nothing ships from that build. Other platforms refuse.
+The producers share their code except where this table says otherwise.
+
+| Platform row              | Darwin                                                                | Linux (tests only)                                                                                 |
+| ------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Move without replacement  | `RenameatxNp` with `RENAME_EXCL` and `RENAME_NOFOLLOW_ANY`            | `renameat2` with `RENAME_NOREPLACE`, only one-component names against pinned directory descriptors |
+| Exchange                  | `RenameatxNp` with `RENAME_SWAP`                                      | `renameat2` with `RENAME_EXCHANGE`, same names rule                                                |
+| Kernel or volume lacks it | The existing errno classification                                     | `ENOSYS`, `EINVAL` or `EOPNOTSUPP` is a refusal with no rename effect; never two renames           |
+| Boot session              | `kern.bootsessionuuid`                                                | `/proc/sys/kernel/random/boot_id`                                                                  |
+| Alias spellings           | `.git` and other spellings refused; tests see a case-insensitive disk | Same rules, but no evidence for a case-insensitive disk                                            |
+
+A green Linux run says nothing about the Darwin rename calls or about APFS
+aliases; a change to these adapters still needs their tests on a Mac. The staged
+scratch publication keeps its own rule on both: after its staging mkdir, any
+rename failure, including an unsupported one, is unknown.
 
 Writes may create absent parents. Each visible workspace-parent mkdir uses the
 same request owner gate as final file publication: current authority and pinned
