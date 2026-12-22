@@ -1,19 +1,8 @@
 package boot
 
 import (
-	"context"
-	"errors"
-	"reflect"
-	"time"
-
 	computerprocess "github.com/legrch/farol/modules/computer/contracts/process"
-	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/port"
-	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
-	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	observationct "github.com/legrch/farol/modules/task/contracts/observation"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claudeclient "github.com/legrch/farol/modules/task/infra/clients/claude"
@@ -48,59 +37,18 @@ type ClaudeTaskInputs struct {
 // caller unchanged.
 type TaskRuntimeFailure = delegation.Failure
 
-type TaskRuntime struct {
-	service     *tasksvc.Service
-	control     *controlct.Contract
-	observation *observationct.Contract
-	admission   *admissionct.Contract
-}
+// TaskRuntime is one turn's contracts over one owned Task service.
+type TaskRuntime = delegation.Runtime
 
 func taskRuntimeUnavailable(code string) error { return &TaskRuntimeFailure{Code: code} }
-func taskRuntimeError(err error) error {
-	code := "TASK_RUNTIME_UNAVAILABLE"
-	switch {
-	case errors.Is(err, task.ErrInvalid):
-		code = "TASK_RUNTIME_INPUT_INVALID"
-	case errors.Is(err, task.ErrIdentity):
-		code = "TASK_RUNTIME_IDENTITY_MISMATCH"
-	case errors.Is(err, task.ErrUnknown):
-		code = "TASK_RUNTIME_OUTCOME_UNKNOWN"
-	case errors.Is(err, task.ErrUnsupported):
-		code = "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"
-	}
-	return taskRuntimeUnavailable(code)
-}
-func taskRuntimeMissing(v any) bool {
-	if v == nil {
-		return true
-	}
-	r := reflect.ValueOf(v)
-	switch r.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
-		return r.IsNil()
-	}
-	return false
-}
-func taskRuntimeValidate(in TaskRuntimeInputs) error {
-	if in.Route == nil {
-		return taskRuntimeUnavailable("TASK_RUNTIME_OWNER_UNAVAILABLE")
-	}
-	b := in.Route.Selection()
-	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	if !scope.Valid() || !in.Binding.Valid() {
-		return taskRuntimeUnavailable("TASK_RUNTIME_INPUT_INVALID")
-	}
-	if taskRuntimeMissing(in.Authority) {
-		return taskRuntimeUnavailable("TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
-	}
-	return nil
-}
+func taskRuntimeError(err error) error         { return delegation.RuntimeFailure(err) }
+func taskRuntimeMissing(v any) bool            { return delegation.Missing(v) }
 
 // NewTaskRuntime performs only source composition. It never opens storage,
 // resolves settings, probes a provider, prepares/spawns a process or changes
 // admission. Existing Service/Owner behavior owns every later effect/reconnect.
 func NewTaskRuntime(in TaskRuntimeInputs) (*TaskRuntime, error) {
-	if err := taskRuntimeValidate(in); err != nil {
+	if err := delegation.CheckRuntime(in.Route, in.Binding, in.Authority); err != nil {
 		return nil, err
 	}
 	switch in.Binding.Provider {
@@ -116,10 +64,8 @@ func NewTaskRuntime(in TaskRuntimeInputs) (*TaskRuntime, error) {
 			return nil, taskRuntimeUnavailable("TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
 		}
 		q := in.Claude.Selection
-		b := in.Route.Selection()
-		scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-		if q.Binding != in.Binding || q.Scope != scope {
-			return nil, taskRuntimeUnavailable("TASK_RUNTIME_IDENTITY_MISMATCH")
+		if err := delegation.CheckSelection(in.Route, in.Binding, q.Binding, q.Scope); err != nil {
+			return nil, err
 		}
 		selected, err := claudeclient.NewSelection(q)
 		if err != nil {
@@ -166,76 +112,5 @@ func NewTaskRuntime(in TaskRuntimeInputs) (*TaskRuntime, error) {
 // deferred Claude/Computer composition; it accepts no caller-selected Provider
 // map and keeps missing native qualification unavailable.
 func taskRuntime(in TaskRuntimeInputs, provider port.Provider) (*TaskRuntime, error) {
-	if err := taskRuntimeValidate(in); err != nil {
-		return nil, err
-	}
-	if taskRuntimeMissing(provider) {
-		return nil, taskRuntimeUnavailable("TASK_RUNTIME_PROVIDER_UNAVAILABLE")
-	}
-	delivery := in.Delivery
-	if taskRuntimeMissing(delivery) {
-		delivery = nil
-	}
-	service, err := tasksvc.NewOwned(in.Route, taskRuntimeAuthority{selected: in.Binding, delegate: in.Authority}, map[task.Provider]port.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(provider)}, delivery, intent.Fingerprint, progress.NewProgress)
-	if err != nil {
-		return nil, taskRuntimeError(err)
-	}
-	controller, err := admissioncap.New(in.Route, in.Route.Selection())
-	if err != nil {
-		return nil, taskRuntimeError(err)
-	}
-	control, err := controlct.New(service)
-	if err != nil {
-		return nil, taskRuntimeError(err)
-	}
-	observation, err := observationct.New(service)
-	if err != nil {
-		return nil, taskRuntimeError(err)
-	}
-	return &TaskRuntime{service: service, control: control, observation: observation, admission: admissionct.New(controller)}, nil
-}
-
-// Root captures one already selected route. Delegate still owns fresh physical,
-// account/model/parent authority; a changed resolver cannot substitute a model.
-type taskRuntimeAuthority struct {
-	selected task.Binding
-	delegate port.Authority
-}
-
-func (a taskRuntimeAuthority) Resolve(ctx context.Context, q port.Selection) (task.Binding, error) {
-	b, err := a.delegate.Resolve(ctx, q)
-	if err != nil {
-		return task.Binding{}, err
-	}
-	if b != a.selected {
-		return task.Binding{}, task.ErrIdentity
-	}
-	return b, nil
-}
-func (a taskRuntimeAuthority) Recheck(ctx context.Context, b task.Binding) error {
-	if b != a.selected {
-		return task.ErrIdentity
-	}
-	return a.delegate.Recheck(ctx, b)
-}
-func (a taskRuntimeAuthority) RecheckParent(ctx context.Context, p task.Parent) error {
-	return a.delegate.RecheckParent(ctx, p)
-}
-func (r *TaskRuntime) Control() *controlct.Contract {
-	if r == nil {
-		return nil
-	}
-	return r.control
-}
-func (r *TaskRuntime) Observation() *observationct.Contract {
-	if r == nil {
-		return nil
-	}
-	return r.observation
-}
-func (r *TaskRuntime) Admission() *admissionct.Contract {
-	if r == nil {
-		return nil
-	}
-	return r.admission
+	return delegation.Compose(delegation.Composition{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Delivery: in.Delivery, Provider: provider, Fingerprint: intent.Fingerprint, Progress: progress.NewProgress})
 }

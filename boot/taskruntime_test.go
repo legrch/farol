@@ -301,7 +301,7 @@ func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 		f.t.Fatal(err)
 	}
 	f.provider.admission = f.runtime.Admission()
-	f.service = f.runtime.service
+	f.service = f.runtime.Service()
 	f.facade = f.runtime.Control()
 }
 func (f *taskRuntimeTestFixture) createRequest() control.CreateRequest {
@@ -607,92 +607,6 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	var absent *TaskRuntime
 	if absent.Control() != nil || absent.Admission() != nil || absent.Observation() != nil {
 		t.Fatal("nil runtime fabricated a facade")
-	}
-}
-
-// pinnedRuntimeAuthority is the one construction the authority pins below use.
-func pinnedRuntimeAuthority(selected task.Binding, delegate port.Authority) port.Authority {
-	return taskRuntimeAuthority{selected: selected, delegate: delegate}
-}
-
-type pinnedAuthority struct {
-	binding         task.Binding
-	err             error
-	rechecks        int
-	parent          task.Parent
-	resolveRequests int
-}
-
-func (a *pinnedAuthority) Resolve(context.Context, port.Selection) (task.Binding, error) {
-	a.resolveRequests++
-	return a.binding, a.err
-}
-func (a *pinnedAuthority) Recheck(context.Context, task.Binding) error { a.rechecks++; return a.err }
-func (a *pinnedAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	a.parent = p
-	return a.err
-}
-
-func TestTaskRuntimeAuthorityPinsTheSelectedBinding(t *testing.T) {
-	selected := taskRuntimeTestNewFixture(t, task.Codex).taskRuntimeTestAuthority.binding
-	other := selected
-	other.Model = "other-model"
-	delegate := &pinnedAuthority{binding: selected}
-	a := pinnedRuntimeAuthority(selected, delegate)
-	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); err != nil || got != selected {
-		t.Fatal(got, err)
-	}
-	delegate.binding = other
-	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); !errors.Is(err, task.ErrIdentity) || got != (task.Binding{}) {
-		t.Fatal("changed resolver substituted a model", got, err)
-	}
-	if err := a.Recheck(taskRuntimeTestCtx, other); !errors.Is(err, task.ErrIdentity) || delegate.rechecks != 0 {
-		t.Fatal("foreign binding reached the delegate", err)
-	}
-	if err := a.Recheck(taskRuntimeTestCtx, selected); err != nil || delegate.rechecks != 1 {
-		t.Fatal(err)
-	}
-	parent := task.Parent{ThreadID: "parent", TurnID: "turn"}
-	if err := a.RecheckParent(taskRuntimeTestCtx, parent); err != nil || delegate.parent != parent {
-		t.Fatal(err)
-	}
-	delegate.err = task.ErrUnknown
-	if got, err := a.Resolve(taskRuntimeTestCtx, port.Selection{}); !errors.Is(err, task.ErrUnknown) || got != (task.Binding{}) {
-		t.Fatal("delegate failure replaced", got, err)
-	}
-	if err := a.Recheck(taskRuntimeTestCtx, selected); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal(err)
-	}
-	if err := a.RecheckParent(taskRuntimeTestCtx, parent); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal(err)
-	}
-}
-
-func TestTaskRuntimeRefusalCodesStayExact(t *testing.T) {
-	for _, c := range []struct {
-		err  error
-		code string
-	}{
-		{task.ErrInvalid, "TASK_RUNTIME_INPUT_INVALID"},
-		{task.ErrIdentity, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
-		{task.ErrUnsupported, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
-		{task.ErrState, "TASK_RUNTIME_UNAVAILABLE"},
-		{errors.New("private"), "TASK_RUNTIME_UNAVAILABLE"},
-		{errors.Join(errors.New("private"), task.ErrUnknown), "TASK_RUNTIME_OUTCOME_UNKNOWN"},
-	} {
-		runtimeFailure(t, taskRuntimeError(c.err), c.code)
-	}
-	var typedNil *taskRuntimeTestAuthority
-	var nilMap map[string]int
-	var nilFunc func()
-	for _, v := range []any{nil, typedNil, nilMap, nilFunc, []int(nil), (chan int)(nil)} {
-		if !taskRuntimeMissing(v) {
-			t.Fatalf("missing value %#v admitted", v)
-		}
-	}
-	if taskRuntimeMissing(0) || taskRuntimeMissing(&taskRuntimeTestAuthority{}) {
-		t.Fatal("present value refused")
 	}
 }
 
