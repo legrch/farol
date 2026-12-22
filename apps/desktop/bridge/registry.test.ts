@@ -1,0 +1,777 @@
+import { describe, expect, it } from "vitest";
+import { BridgeError, type Client, RequestNotSentError } from "./client.ts";
+import { TaskRegistryBridge, type RegistryAnswer } from "./registry.ts";
+import type { Json, Outcome, TaskRegistryTask } from "./wire.ts";
+
+// The client over a scripted core: each method answers what the test queued
+// for it, and every request is kept. No process or file is involved; the same
+// client runs against the real Go service in tests/contract.
+
+const context = { profileId: "profile", backendGeneration: "1" };
+
+type Reply = Partial<Outcome> | Error;
+type Call = Readonly<{
+  method: string;
+  body: Json;
+  id: string;
+  operationId: string | undefined;
+}>;
+
+function core() {
+  const calls: Call[] = [];
+  const queued = new Map<string, Reply[]>();
+  let lost: BridgeError | undefined;
+  const client: Pick<Client, "request" | "verifiedContext"> = {
+    get verifiedContext() {
+      if (lost) throw lost;
+      return context;
+    },
+    async request(method, body, options = {}) {
+      calls.push({
+        method,
+        body,
+        id: options.id!,
+        operationId: options.operationId,
+      });
+      const reply = queued.get(method)?.shift();
+      if (reply === undefined) throw new Error(`unscripted ${method}`);
+      if (reply instanceof Error) throw reply;
+      return {
+        status: "ok",
+        requestId: options.id!,
+        context,
+        ...(options.operationId === undefined
+          ? {}
+          : { operationId: options.operationId }),
+        ...reply,
+      };
+    },
+  };
+  return {
+    calls,
+    client,
+    methods: () => calls.map((call) => call.method.slice(14)),
+    lose(error: BridgeError) {
+      lost = error;
+    },
+    on(method: string, ...replies: Reply[]) {
+      const list = queued.get(`task.registry.${method}`) ?? [];
+      queued.set(`task.registry.${method}`, [...list, ...replies]);
+    },
+  };
+}
+
+function wire(
+  taskId: string,
+  fields: Partial<TaskRegistryTask> = {},
+): TaskRegistryTask {
+  return {
+    taskId,
+    sessionId: `${taskId}-session`,
+    turnId: `${taskId}-turn`,
+    label: `Task ${taskId}`,
+    hasComputer: false,
+    pinned: false,
+    lifecycle: "idle",
+    turnInFlight: false,
+    ...fields,
+  };
+}
+
+function shaped(taskId: string, fields: Record<string, unknown> = {}) {
+  return {
+    taskId,
+    sessionId: `${taskId}-session`,
+    turnId: `${taskId}-turn`,
+    label: `Task ${taskId}`,
+    provider: "chatgpt",
+    requestedModel: null,
+    observedModel: null,
+    requestedMode: null,
+    observedMode: null,
+    hasComputer: false,
+    pinned: false,
+    lifecycle: "idle",
+    ...fields,
+  };
+}
+
+const state = (revision: number, ...tasks: TaskRegistryTask[]): Reply => ({
+  data: { revision: String(revision), tasks } as unknown as Json,
+});
+const change = (revision: number, task?: TaskRegistryTask): Reply => ({
+  data: {
+    revision: String(revision),
+    ...(task ? { task } : {}),
+  } as unknown as Json,
+});
+const lostAnswer = () => new BridgeError("unknown", "response_timeout");
+
+// A client that holds tasks "a" and "b" at revision 10.
+async function opened() {
+  const fake = core();
+  const bridge = new TaskRegistryBridge(fake.client);
+  fake.on("open", state(10, wire("a"), wire("b")));
+  await bridge.open();
+  fake.calls.length = 0;
+  return { fake, bridge, a: bridge.ref("a")!, b: bridge.ref("b")! };
+}
+
+type Opened = Awaited<ReturnType<typeof opened>>;
+
+const agent = {
+  phase: "running",
+  workspaceId: "workspace",
+  parentDelivery: "pending",
+  workspaceEnforcement: "verified",
+  resultAvailable: false,
+} as const;
+
+// Every command of the client with the body it must send and an answer it
+// takes from the state above.
+const commands: readonly Readonly<{
+  name: string;
+  method: string;
+  run: (o: Opened) => Promise<RegistryAnswer<unknown>>;
+  body: Json;
+  reply: Reply;
+}>[] = [
+  {
+    name: "open",
+    method: "open",
+    run: (o) => o.bridge.open(),
+    body: {},
+    reply: state(10, wire("a"), wire("b")),
+  },
+  {
+    name: "read",
+    method: "read",
+    run: (o) => o.bridge.read(),
+    body: {},
+    reply: state(10, wire("a"), wire("b")),
+  },
+  {
+    name: "admit by the owner",
+    method: "admit",
+    run: (o) => o.bridge.admit({ origin: "owner" }),
+    body: { origin: "owner" },
+    reply: change(11, wire("c")),
+  },
+  {
+    name: "admit by a thread",
+    method: "admit",
+    run: (o) =>
+      o.bridge.admit({ origin: "thread", threadId: "thread-1", epoch: 4 }),
+    body: { origin: "thread", threadId: "thread-1", epoch: "4" },
+    reply: change(12, wire("thread-1", { lifecycle: "running" })),
+  },
+  {
+    name: "begin",
+    method: "begin",
+    run: (o) => o.bridge.begin(o.a, 2),
+    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
+    reply: change(11, wire("a", { lifecycle: "running" })),
+  },
+  {
+    name: "launch",
+    method: "launch",
+    run: (o) => o.bridge.launch(o.a, 2),
+    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
+    reply: change(11, wire("a", { turnInFlight: true })),
+  },
+  {
+    name: "settle",
+    method: "settle",
+    run: (o) => o.bridge.settle(o.a, 2, "outcome_unknown"),
+    body: {
+      taskId: "a",
+      turnId: "a-turn",
+      epoch: "2",
+      result: "outcome_unknown",
+    },
+    reply: change(12, wire("a", { lifecycle: "outcome_unknown" })),
+  },
+  {
+    name: "cancel",
+    method: "cancel",
+    run: (o) => o.bridge.cancel(o.a, 2),
+    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
+    reply: { data: { revision: "10", ticket: "ticket-1" } },
+  },
+  {
+    name: "cancelled",
+    method: "cancelled",
+    run: (o) => o.bridge.cancelled("ticket-1", 2, "cancelled"),
+    body: { ticket: "ticket-1", epoch: "2", result: "cancelled" },
+    reply: change(11, wire("a", { lifecycle: "cancelled" })),
+  },
+  {
+    name: "observe",
+    method: "observe",
+    run: (o) => o.bridge.observe(o.a, { window: "opened" }),
+    body: { taskId: "a", turnId: "a-turn", window: "opened" },
+    reply: change(10, wire("a")),
+  },
+  {
+    name: "edit",
+    method: "edit",
+    run: (o) => o.bridge.edit(o.a, { label: "New name" }),
+    body: { taskId: "a", turnId: "a-turn", label: "New name" },
+    reply: change(11, wire("a", { label: "New name" })),
+  },
+  {
+    name: "close",
+    method: "close",
+    run: (o) => o.bridge.close(o.a),
+    body: { taskId: "a", turnId: "a-turn" },
+    reply: change(11),
+  },
+  {
+    name: "drain",
+    method: "drain",
+    run: (o) => o.bridge.drain(),
+    body: {},
+    reply: { data: { revision: "10", running: [] } },
+  },
+];
+
+// Every way a request can end other than done, with the answer it must be.
+const endings: readonly Readonly<{
+  name: string;
+  reply: Reply;
+  status: "refused" | "unavailable" | "unknown";
+  code: string;
+}>[] = [
+  {
+    name: "the owner refuses",
+    reply: { status: "refused", code: "TASK_TURN_STALE" },
+    status: "refused",
+    code: "TASK_TURN_STALE",
+  },
+  {
+    name: "the server refuses before any owner",
+    reply: new BridgeError("refused", "stale backend context"),
+    status: "refused",
+    code: "stale backend context",
+  },
+  {
+    name: "the owner is unavailable",
+    reply: { status: "unavailable", code: "TASK_STATE_UNAVAILABLE" },
+    status: "unavailable",
+    code: "TASK_STATE_UNAVAILABLE",
+  },
+  {
+    name: "the method is unsupported",
+    reply: { status: "unsupported", code: "capability_unsupported" },
+    status: "unavailable",
+    code: "capability_unsupported",
+  },
+  {
+    name: "the pipe is full",
+    reply: new RequestNotSentError(),
+    status: "unavailable",
+    code: "backpressure",
+  },
+  {
+    name: "the deadline passed before the write",
+    reply: new RequestNotSentError("request_deadline_expired"),
+    status: "unavailable",
+    code: "request_deadline_expired",
+  },
+  {
+    name: "the client refuses to frame it",
+    reply: new BridgeError("refused", "oversized_request"),
+    status: "unavailable",
+    code: "oversized_request",
+  },
+  {
+    name: "there is no backend",
+    reply: new BridgeError("unavailable", "backend_unavailable"),
+    status: "unavailable",
+    code: "backend_unavailable",
+  },
+  {
+    name: "the answer times out",
+    reply: lostAnswer(),
+    status: "unknown",
+    code: "response_timeout",
+  },
+  {
+    name: "the connection is lost",
+    reply: new BridgeError("unknown", "backend_exited"),
+    status: "unknown",
+    code: "backend_exited",
+  },
+  {
+    name: "the request fails in no known way",
+    reply: new Error("broken"),
+    status: "unknown",
+    code: "task_registry_request_failed",
+  },
+  {
+    name: "the owner does not know",
+    reply: { status: "unknown", code: "TASK_STATE_UNCONFIRMED" },
+    status: "unknown",
+    code: "TASK_STATE_UNCONFIRMED",
+  },
+  {
+    name: "the answer has another request's id",
+    reply: { requestId: "other" },
+    status: "unknown",
+    code: "task_registry_answer_crossed",
+  },
+  {
+    name: "the answer comes from another backend",
+    reply: { context: { profileId: "profile", backendGeneration: "2" } },
+    status: "unknown",
+    code: "task_registry_answer_crossed",
+  },
+  {
+    name: "the answer is unreadable",
+    reply: { data: { revision: "eleven" } },
+    status: "unknown",
+    code: "task_registry_answer_unreadable",
+  },
+  {
+    name: "the answer is done and carries a code",
+    reply: { code: "TASK_NOT_FOUND" },
+    status: "unknown",
+    code: "task_registry_answer_unreadable",
+  },
+];
+
+describe("task registry bridge", () => {
+  describe.each(commands)("$name", ({ method, run, body, reply }) => {
+    it("sends one request of this shape and takes the answer", async () => {
+      const o = await opened();
+      o.fake.on(method, reply);
+      expect((await run(o)).status).toBe("done");
+      expect(o.fake.calls.map((call) => call.method)).toEqual([
+        `task.registry.${method}`,
+      ]);
+      const [call] = o.fake.calls;
+      expect(call!.body).toEqual(body);
+      // Only a read takes no operation identity.
+      expect(call!.operationId === undefined).toBe(method === "read");
+    });
+
+    it.each(endings)(
+      "answers once and repeats nothing when $name",
+      async (ending) => {
+        const o = await opened();
+        const failed =
+          ending.reply instanceof Error
+            ? ending.reply
+            : // A crossed or unreadable answer keeps the command's own data.
+              { ...reply, ...ending.reply };
+        o.fake.on(method, failed);
+        const read = state(10, wire("a"), wire("b"));
+        const looks = ending.status === "unknown" && method !== "read";
+        if (looks) o.fake.on("read", read);
+        const answer = await run(o);
+        expect(answer).toMatchObject({
+          status: ending.status,
+          code: ending.code,
+        });
+        expect(o.fake.methods()).toEqual(looks ? [method, "read"] : [method]);
+        if (answer.status === "unknown")
+          expect(answer.seen).toEqual(
+            looks ? { revision: 10, tasks: [shaped("a"), shaped("b")] } : null,
+          );
+        expect(o.bridge.state).toEqual({
+          revision: 10,
+          tasks: [shaped("a"), shaped("b")],
+        });
+      },
+    );
+  });
+
+  it("sends nothing without a verified backend", async () => {
+    const o = await opened();
+    o.fake.lose(new BridgeError("unavailable", "handshake_required"));
+    for (const command of commands)
+      expect(await command.run(o)).toEqual({
+        status: "unavailable",
+        code: "handshake_required",
+      });
+    expect(o.fake.calls).toEqual([]);
+  });
+
+  it("hands out today's shape in today's order, and keeps what a command needs", async () => {
+    const fake = core();
+    const bridge = new TaskRegistryBridge(fake.client);
+    expect(bridge.state).toBeNull();
+    expect(bridge.ref("a")).toBeNull();
+    fake.on(
+      "open",
+      state(
+        7,
+        wire("b", {
+          pinned: true,
+          requestedModel: "Account default",
+          turnInFlight: true,
+          lifecycle: "running",
+          conversationUrl: "https://chatgpt.com/c/b",
+          agent: { ...agent, observation: "current" },
+          context: { epoch: "3", phase: "active" },
+        }),
+        wire("a", {
+          context: {
+            epoch: "4",
+            phase: "blocked",
+            source: "retained_agent",
+            code: "quota",
+          },
+        }),
+      ),
+    );
+    const answer = await bridge.open();
+    const expected = {
+      revision: 7,
+      tasks: [
+        shaped("b", {
+          pinned: true,
+          requestedModel: "Account default",
+          turnInFlight: true,
+          lifecycle: "running",
+          agent: { ...agent, observation: "current" },
+          context: { epoch: 3, phase: "active", source: null, code: null },
+        }),
+        shaped("a", {
+          context: {
+            epoch: 4,
+            phase: "blocked",
+            source: "retained_agent",
+            code: "quota",
+          },
+        }),
+      ],
+    };
+    expect(answer).toEqual({ status: "done", value: expected });
+    expect(bridge.state).toEqual(expected);
+    expect(bridge.ref("b")).toEqual({ taskId: "b", turnId: "b-turn" });
+    expect(bridge.conversationUrl("b")).toBe("https://chatgpt.com/c/b");
+    expect(bridge.conversationUrl("a")).toBeNull();
+    // A reader cannot change what the client holds.
+    bridge.state!.tasks.length = 0;
+    expect(bridge.state).toEqual(expected);
+  });
+
+  it.each([
+    ["a task the parsers refuse", wire("a", { label: "x".repeat(81) })],
+    [
+      "an address the URL parser refuses",
+      wire("a", { conversationUrl: "not a url" }),
+    ],
+    [
+      "a context epoch no number holds",
+      wire("a", {
+        context: { epoch: "18446744073709551615", phase: "active" },
+      }),
+    ],
+  ])("calls %s unreadable", async (_name, task) => {
+    const fake = core();
+    const bridge = new TaskRegistryBridge(fake.client);
+    fake.on("read", state(1, task));
+    expect(await bridge.read()).toEqual({
+      status: "unknown",
+      code: "task_registry_answer_unreadable",
+      seen: null,
+    });
+    expect(bridge.state).toBeNull();
+  });
+
+  it("calls an answer about another task or admission unreadable", async () => {
+    for (const answered of [wire("b"), wire("a", { turnId: "later-turn" })]) {
+      const o = await opened();
+      o.fake.on("begin", change(11, answered));
+      o.fake.on("read", state(10, wire("a"), wire("b")));
+      expect(await o.bridge.begin(o.a, 2)).toMatchObject({
+        status: "unknown",
+        code: "task_registry_answer_unreadable",
+      });
+    }
+    const o = await opened();
+    o.fake.on("admit", change(12, wire("another")));
+    o.fake.on("read", state(10, wire("a"), wire("b")));
+    expect(
+      await o.bridge.admit({ origin: "thread", threadId: "mine", epoch: 1 }),
+    ).toMatchObject({ status: "unknown" });
+    // A close answers no task, and every other change answers one.
+    o.fake.on("close", change(11, wire("a")));
+    o.fake.on("edit", change(11));
+    o.fake.on(
+      "read",
+      state(10, wire("a"), wire("b")),
+      state(10, wire("a"), wire("b")),
+    );
+    expect((await o.bridge.close(o.a)).status).toBe("unknown");
+    expect((await o.bridge.edit(o.a, { pinned: true })).status).toBe("unknown");
+  });
+
+  it("sends the admission the caller captured, so a late command of a closed one is refused", async () => {
+    const o = await opened();
+    // The thread was closed and admitted again: the same identity, a new turn.
+    o.fake.on("read", state(12, wire("a", { turnId: "second" }), wire("b")));
+    await o.bridge.read();
+    expect(o.bridge.ref("a")).toEqual({ taskId: "a", turnId: "second" });
+    o.fake.on("settle", { status: "refused", code: "TASK_TURN_STALE" });
+    expect(await o.bridge.settle(o.a, 1, "completed")).toEqual({
+      status: "refused",
+      code: "TASK_TURN_STALE",
+    });
+    expect(o.fake.calls.at(-1)!.body).toMatchObject({ turnId: "a-turn" });
+  });
+
+  it("ignores a revision that goes backwards, in a change and in a read", async () => {
+    const o = await opened();
+    o.fake.on("edit", change(11, wire("a", { label: "Newer" })));
+    await o.bridge.edit(o.a, { label: "Newer" });
+    const held = o.bridge.state;
+    // A late answer of an earlier change, and a read behind the held state.
+    o.fake.on("begin", change(10, wire("a", { lifecycle: "running" })));
+    const late = await o.bridge.begin(o.a, 2);
+    expect(late).toMatchObject({
+      status: "done",
+      value: { lifecycle: "running" },
+    });
+    o.fake.on("read", state(9, wire("a")));
+    expect(await o.bridge.read()).toEqual({ status: "done", value: held });
+    expect(o.bridge.state).toEqual(held);
+    expect(o.fake.methods()).toEqual(["edit", "begin", "read"]);
+  });
+
+  it.each([
+    [
+      "settle, two steps",
+      (o: Opened) => o.bridge.settle(o.a, 2, "completed"),
+      "settle",
+      12,
+    ],
+    ["begin", (o: Opened) => o.bridge.begin(o.a, 2), "begin", 11],
+  ])(
+    "applies %s without a read and reads once past that",
+    async (_name, run, method, most) => {
+      const within = await opened();
+      within.fake.on(method, change(most, wire("a")));
+      await run(within);
+      expect(within.fake.methods()).toEqual([method]);
+      expect(within.bridge.state!.revision).toBe(most);
+
+      const past = await opened();
+      past.fake.on(method, change(most + 1, wire("a")));
+      past.fake.on("read", state(most + 1, wire("b"), wire("a")));
+      await run(past);
+      expect(past.fake.methods()).toEqual([method, "read"]);
+      expect(past.bridge.state).toEqual({
+        revision: most + 1,
+        tasks: [shaped("b"), shaped("a")],
+      });
+    },
+  );
+
+  it("counts an owner's admission as one step and a thread's as two", async () => {
+    for (const [request, task, most] of [
+      [{ origin: "owner" } as const, wire("c"), 11],
+      [{ origin: "thread", threadId: "c", epoch: 1 } as const, wire("c"), 12],
+    ] as const) {
+      const within = await opened();
+      within.fake.on("admit", change(most, task));
+      await within.bridge.admit(request);
+      expect(within.fake.methods()).toEqual(["admit"]);
+      expect(within.bridge.state!.tasks.map((item) => item.taskId)).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
+      const past = await opened();
+      past.fake.on("admit", change(most + 1, task));
+      past.fake.on("read", state(most + 1, wire("c")));
+      await past.bridge.admit(request);
+      expect(past.fake.methods()).toEqual(["admit", "read"]);
+    }
+  });
+
+  it("reads when a ticket or a drain shows a state it has not seen", async () => {
+    for (const [method, run, data] of [
+      [
+        "cancel",
+        (o: Opened) => o.bridge.cancel(o.a, 1),
+        { revision: "11", ticket: "ticket" },
+      ],
+      [
+        "drain",
+        (o: Opened) => o.bridge.drain(),
+        {
+          revision: "11",
+          running: [wire("a", { lifecycle: "running" })],
+        } as unknown as Json,
+      ],
+    ] as const) {
+      const o = await opened();
+      o.fake.on(method, { data });
+      o.fake.on("read", state(11, wire("a")));
+      expect((await run(o)).status).toBe("done");
+      expect(o.fake.methods()).toEqual([method, "read"]);
+      expect(o.bridge.state!.revision).toBe(11);
+    }
+    const o = await opened();
+    o.fake.on("drain", {
+      data: {
+        revision: "10",
+        running: [wire("b", { lifecycle: "running" })],
+      } as unknown as Json,
+    });
+    expect(await o.bridge.drain()).toEqual({
+      status: "done",
+      value: {
+        revision: 10,
+        running: [shaped("b", { lifecycle: "running" })],
+      },
+    });
+  });
+
+  it("reads before it applies anything after an unknown it could not look past", async () => {
+    const o = await opened();
+    o.fake.on("edit", lostAnswer());
+    o.fake.on("read", new RequestNotSentError());
+    expect(await o.bridge.edit(o.a, { pinned: true })).toEqual({
+      status: "unknown",
+      code: "response_timeout",
+      seen: null,
+    });
+    o.fake.calls.length = 0;
+    // One step on from the held revision, which the lost change may have taken.
+    o.fake.on("begin", change(11, wire("b", { lifecycle: "running" })));
+    o.fake.on("read", state(11, wire("b"), wire("a")));
+    await o.bridge.begin(o.b, 1);
+    expect(o.fake.methods()).toEqual(["begin", "read"]);
+    expect(o.bridge.state!.tasks.map((task) => task.taskId)).toEqual([
+      "b",
+      "a",
+    ]);
+  });
+
+  it("keeps the registry's order through a pin, an admission and a close", async () => {
+    const o = await opened();
+    o.fake.on("edit", change(11, wire("b", { pinned: true })));
+    await o.bridge.edit(o.b, { pinned: true });
+    o.fake.on("admit", change(12, wire("c")));
+    await o.bridge.admit({ origin: "owner" });
+    const order = () => o.bridge.state!.tasks.map((task) => task.taskId);
+    expect(order()).toEqual(["b", "a", "c"]);
+    o.fake.on("edit", change(13, wire("c", { pinned: true })));
+    await o.bridge.edit(o.bridge.ref("c")!, { pinned: true });
+    expect(order()).toEqual(["b", "c", "a"]);
+    o.fake.on("edit", change(14, wire("b")));
+    await o.bridge.edit(o.b, { pinned: false });
+    expect(order()).toEqual(["c", "b", "a"]);
+    // A rename moves nothing.
+    o.fake.on("edit", change(15, wire("a", { label: "Renamed" })));
+    await o.bridge.edit(o.a, { label: "Renamed" });
+    expect(order()).toEqual(["c", "b", "a"]);
+    o.fake.on("close", change(16));
+    expect(await o.bridge.close(o.b)).toEqual({ status: "done", value: null });
+    expect(order()).toEqual(["c", "a"]);
+    expect(o.bridge.ref("b")).toBeNull();
+    expect(o.fake.methods()).not.toContain("read");
+  });
+
+  it("sends only an address the URL parser accepted", async () => {
+    const o = await opened();
+    o.fake.on(
+      "observe",
+      change(10, wire("a", { conversationUrl: "https://chatgpt.com/c/1" })),
+      change(10, wire("a")),
+    );
+    await o.bridge.observe(o.a, {
+      conversation: " https://chatgpt.com/c/1\n",
+    });
+    expect(o.fake.calls[0]!.body).toEqual({
+      taskId: "a",
+      turnId: "a-turn",
+      conversation: { url: "https://chatgpt.com/c/1" },
+    });
+    expect(o.bridge.conversationUrl("a")).toBe("https://chatgpt.com/c/1");
+    await o.bridge.observe(o.a, { conversation: null });
+    expect(o.fake.calls[1]!.body).toMatchObject({ conversation: {} });
+    expect(o.bridge.conversationUrl("a")).toBeNull();
+    o.fake.calls.length = 0;
+    for (const conversation of [
+      "chatgpt.com/c/1",
+      "https://exa mple.com/",
+      `https://chatgpt.com/${"a".repeat(2_048)}`,
+    ])
+      expect(await o.bridge.observe(o.a, { conversation })).toEqual({
+        status: "refused",
+        code: "TASK_COMMAND_INVALID",
+      });
+    expect(o.fake.calls).toEqual([]);
+  });
+
+  it("refuses half of a surrogate pair in an identity before sending", async () => {
+    const o = await opened();
+    const half = "x\ud800";
+    for (const answer of [
+      await o.bridge.begin({ taskId: half, turnId: "t" }, 1),
+      await o.bridge.close({ taskId: "a", turnId: half }),
+      await o.bridge.admit({ origin: "thread", threadId: half, epoch: 1 }),
+      await o.bridge.cancel({ taskId: half, turnId: "t" }, 1),
+      await o.bridge.cancelled(half, 1, "cancelled"),
+      await o.bridge.observe(o.a, {
+        conversation: `https://chatgpt.com/c/${half}`,
+      }),
+      await o.bridge.observe(o.a, {
+        agentStart: { ...agent, workspaceId: half },
+      }),
+      await o.bridge.observe(o.a, { agent: { ...agent, workspaceId: half } }),
+    ])
+      expect(answer).toEqual({
+        status: "refused",
+        code: "TASK_IDENTITY_INVALID",
+      });
+    expect(o.fake.calls).toEqual([]);
+  });
+
+  it("refuses a command the wire cannot carry before sending", async () => {
+    const o = await opened();
+    for (const answer of [
+      await o.bridge.begin(o.a, -1),
+      await o.bridge.launch(o.a, 1.5),
+      await o.bridge.admit({ origin: "thread", threadId: "", epoch: 1 }),
+    ])
+      expect(answer).toEqual({
+        status: "refused",
+        code: "TASK_COMMAND_INVALID",
+      });
+    expect(o.fake.calls).toEqual([]);
+  });
+
+  it("sends each observed fact as the wire has it", async () => {
+    const o = await opened();
+    const facts = [
+      [{ window: "failed" }, { window: "failed" }],
+      [{ activity: "running" }, { activity: "running" }],
+      [{ agentStart: agent }, { agentStart: agent }],
+      [
+        { agent: { ...agent, assignmentBindingSha256: undefined } },
+        { agent: { summary: agent } },
+      ],
+      [{ agent: null }, { agent: {} }],
+      [
+        { context: { epoch: 3, phase: "active", source: null, code: null } },
+        { context: { summary: { epoch: "3", phase: "active" } } },
+      ],
+      [{ context: null }, { context: {} }],
+    ] as const;
+    for (const [fact, body] of facts) {
+      o.fake.on("observe", change(10, wire("a")));
+      expect((await o.bridge.observe(o.a, fact)).status).toBe("done");
+      expect(o.fake.calls.at(-1)!.body).toEqual({
+        taskId: "a",
+        turnId: "a-turn",
+        ...body,
+      });
+    }
+  });
+});
