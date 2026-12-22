@@ -13,7 +13,6 @@ import (
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/computer/app/port"
-	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
@@ -32,7 +31,7 @@ type ComputerRoute = connectordesktop.Route
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -45,7 +44,7 @@ func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal exec
 
 // ComputerForTask selects the exact delegated task facade once, independently
 // of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal execution.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}

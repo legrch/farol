@@ -14,6 +14,7 @@ import (
 	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/ledger"
 )
 
 type ownerRoot struct{ name string }
@@ -62,8 +63,15 @@ func composedOwner(t *testing.T) *Owner {
 
 func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	for name, edit := range map[string]func(*OwnerDependencies){
-		"root":     func(d *OwnerDependencies) { d.Root = nil },
-		"identity": func(d *OwnerDependencies) { d.Identity = nil },
+		"root":         func(d *OwnerDependencies) { d.Root = nil },
+		"typed nil":    func(d *OwnerDependencies) { d.Root = (*ownerRoot)(nil) },
+		"value root":   func(d *OwnerDependencies) { d.Root = ownerRoot{"root"} },
+		"uncomparable": func(d *OwnerDependencies) { d.Root = []string{"root"} },
+		"identity":     func(d *OwnerDependencies) { d.Identity = nil },
+		"renew":        func(d *OwnerDependencies) { d.Renew = nil },
+		"authority":    func(d *OwnerDependencies) { d.Authority = nil },
+		"clock":        func(d *OwnerDependencies) { d.Clock = nil },
+		"fallback":     func(d *OwnerDependencies) { d.Fallback = nil },
 		"profile": func(d *OwnerDependencies) {
 			d.Identity = func() port.PublicationIdentity {
 				return port.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
@@ -182,13 +190,20 @@ type exchangeStore struct{ delivery.Store }
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	owner := composedOwner(t)
-	for name, step := range map[string]func() error{"stop": owner.StopSelfTest, "join": owner.JoinSelfTest, "collectors": owner.JoinCollectors, "retire": owner.Retire} {
+	for i, step := range []func() error{owner.StopSelfTest, owner.JoinSelfTest, owner.JoinCollectors} {
 		if err := step(); err != nil {
-			t.Fatal(name, err)
+			t.Fatal("close step", i, err)
 		}
 	}
-	if _, err := owner.Edit(context.Background(), "op", wire.ComputerSettingsEditRequest{}); err == nil {
-		t.Fatal("a retired owner edited")
+	retired := composedOwner(t)
+	if refusal, _, err := composedOwner(t).AdmitEdit(context.Background(), "edit", ledger.Edit{}); refusal != ledger.Admitted || err != nil {
+		t.Fatal("an active owner admits no edit", refusal, err)
+	}
+	if err := retired.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	if refusal, _, err := retired.AdmitEdit(context.Background(), "edit", ledger.Edit{}); refusal != ledger.Frozen || err != nil {
+		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 	d := ownerDependencies(t)
 	d.Identity = func() port.PublicationIdentity {
