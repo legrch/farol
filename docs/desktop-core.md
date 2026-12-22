@@ -1112,7 +1112,8 @@ The next round has distinct response/message IDs and only the new text suffix;
 the retained conversation result still contains the full answer.
 
 Output acceptance does not settle the tool. Only the original private relay
-parser receipt can return the captured Root receipt through `chat.caller.return`.
+parser receipt can return the receipt the Chat turn adapter minted and kept,
+through `chat.caller.return`.
 That receipt binds a fresh receipt ID, original ticket/relay/call correlation and
 normalized UTF-8 output digest/length. Unknown publication, dispatch or settlement
 cannot mint another ticket or retry through another method. Cancellation keeps
