@@ -20,7 +20,7 @@ const (
 
 // Dependencies are the lifetime's ports and the trusted identity it serves.
 type Dependencies struct {
-	OwnerID, ProfileID string
+	OwnerID, ProfileID, BackendGeneration string
 	// Bound reports that composition still joins this owner, backend and Chat.
 	Bound   func() bool
 	Journal repo.ProfileJournal
@@ -69,6 +69,11 @@ type turn struct {
 // New is inert: it opens no journal, client or Chat turn.
 func New(d Dependencies) *Service {
 	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]string), closeDone: make(chan struct{})}
+}
+
+// own reports that a publication of this origin belongs to this lifetime.
+func (s *Service) own(origin clientport.ProfileOrigin) bool {
+	return origin != (clientport.ProfileOrigin{}) && origin == clientport.ProfileOrigin{ProfileID: s.d.ProfileID, BackendGeneration: s.d.BackendGeneration, OwnerID: s.d.OwnerID}
 }
 
 type AvailableQuery struct{}

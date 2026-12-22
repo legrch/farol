@@ -185,7 +185,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal 
 		}
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
-	p.lifetime = profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId,
+	p.lifetime = profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return delegation.Bound(p.peer, p.owner, p.chat) },
 		Journal: p.journal, Clients: p.clients, Chats: chats, Gate: &p.gate, Closed: &p.closed,
 		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
@@ -241,25 +241,18 @@ func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
 	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
 }
 
-// backend is what a publication must belong to; a missing profile is none.
-func (p *TaskProfile) backend() *publicationpeer.Backend {
-	return delegation.Held(p, func(p *TaskProfile) *publicationpeer.Backend {
-		return &publicationpeer.Backend{ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration, OwnerID: p.owner}
-	})
-}
-
-// PublishedCodexTurn names the publication a Task turn is selected over. Whether
-// it belongs to this backend and owner is derived here, never supplied. No
-// production code selects a turn yet.
+// PublishedCodexTurn names the publication a Task turn is selected over. Its
+// origin is read from the publication, never supplied; the lifetime that receives
+// the command compares it with its own. No production code selects a turn yet.
 func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
 	published := current.taskPublication()
-	return profilesvc.PublishedCommand{Published: published.Belongs(p.backend()), Source: published.Turn(turn)}
+	return profilesvc.PublishedCommand{Origin: published.Origin(), Source: published.Turn(turn)}
 }
 
 // claimRead names the publication the lifetime's one read is claimed over.
 func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
 	published := current.taskPublication()
-	return profilesvc.ClaimCommand{Published: published.Belongs(p.backend()), Source: published.Read(read)}
+	return profilesvc.ClaimCommand{Origin: published.Origin(), Source: published.Read(read)}
 }
 
 // newTaskReads joins the selected read to the lifetime open returns and to this

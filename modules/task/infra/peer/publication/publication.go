@@ -1,6 +1,6 @@
 // Package publication adapts Computer's published publication to Task: the
 // current selection of one host and scratch, the exact read of the same visit,
-// and whether the publication belongs to a Task backend. It keeps none of them.
+// and the origin of the publication. It keeps none of them.
 package publication
 
 import (
@@ -8,16 +8,12 @@ import (
 	"errors"
 
 	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
+	"github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 )
-
-// Backend is the backend context and owner one Task lifetime was opened for.
-type Backend struct {
-	ProfileID, BackendGeneration, OwnerID string
-}
 
 // contract is Computer's published publication of one root. Its one value per
 // root is comparable and names that root.
@@ -39,14 +35,17 @@ func New(published contract, valid func(string) bool) Publication {
 	return Publication{published: published, valid: valid}
 }
 
-// Belongs reports that the publication is of this backend and owner, comparing
-// both identities as they are now.
-func (p Publication) Belongs(backend *Backend) bool {
+// Origin names the profile, backend and owner of the publication as they are
+// now. An absent publication has none.
+func (p Publication) Origin() client.ProfileOrigin {
 	if p.published == nil {
-		return false
+		return client.ProfileOrigin{}
 	}
 	served, ok := p.published.Identity(context.Background())
-	return ok && backend != nil && served == publicationct.Identity{ProfileID: backend.ProfileID, BackendGeneration: backend.BackendGeneration, OwnerID: backend.OwnerID}
+	if !ok {
+		return client.ProfileOrigin{}
+	}
+	return client.ProfileOrigin{ProfileID: served.ProfileID, BackendGeneration: served.BackendGeneration, OwnerID: served.OwnerID}
 }
 
 // Current copies the selection and the exact read in ONE visit of the
