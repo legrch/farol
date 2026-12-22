@@ -523,3 +523,50 @@ func TestDenseUnknownHistoryRecoversWithinExactEncodedBudget(t *testing.T) {
 		t.Fatal("valid exact-budget checkpoint rejected", err)
 	}
 }
+
+type capturedDigests struct{ inputs []string }
+
+func (d *capturedDigests) Digest(raw []byte) (string, error) {
+	d.inputs = append(d.inputs, string(raw))
+	return intent.SHA256{}.Digest(raw)
+}
+
+// goldenComposition is one short exchange with an unknown outcome, over a
+// service whose hashed inputs are recorded.
+func goldenComposition(t *testing.T) (*fixture, *capturedDigests, *cp.Prepared) {
+	t.Helper()
+	f := compose(t, 1)
+	for i, e := range f.original.snapshot.Source.Events {
+		switch e.Kind {
+		case cb.User:
+			f.original.snapshot.Source.Events[i].Text = "a<b>&c\u2028ж"
+		case cb.Result:
+			f.original.snapshot.Source.Events[i].Text = "<&>"
+			f.original.snapshot.Source.Events[i].Outcome = cb.Unknown
+		}
+	}
+	d := &capturedDigests{}
+	f.deps.Digests = d
+	service, err := cp.New(f.deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service = service
+	return f, d, prepare(t, f)
+}
+
+// Publication hashes the source on preparation and then the exact checkpoint.
+func TestPublicationDigestInputBytes(t *testing.T) {
+	f, d, p := goldenComposition(t)
+	if _, err := publishOn(f.service, context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	for n, tc := range []struct{ name, want string }{
+		{"PublishSource", `{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","AccountID":"account","Provider":"farol","ModelID":"model","Effort":"high","CapabilityEpoch":"epoch-1"},"Revision":7,"Events":[{"ID":"instruction","Sequence":1,"Turn":{"SessionID":"","TaskID":"","ParticipantID":"","TurnID":"","OperationID":"","TaskEpoch":0,"TurnGeneration":0},"Kind":"instruction","Text":"Preserve permissions and observe unknown operations.","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"event-0-0","Sequence":2,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"user","Text":"a\u003cb\u003e\u0026c\u2028ж","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"event-0-1","Sequence":3,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"function_call","Text":"{\"path\":\"synthetic\"}","CallID":"call-0","ToolOperationID":"tool-0","Name":"observe","Outcome":""},{"ID":"event-0-2","Sequence":4,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"function_result","Text":"\u003c\u0026\u003e","CallID":"call-0","ToolOperationID":"tool-0","Name":"","Outcome":"UNKNOWN"},{"ID":"event-0-3","Sequence":5,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"assistant","Text":"Original retained answer answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; ","CallID":"","ToolOperationID":"","Name":"","Outcome":""}]}`},
+		{"PublishCheckpoint", `{"Version":1,"ID":"checkpoint","OperationID":"checkpoint-operation","Window":{"Source":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","AccountID":"account","Provider":"farol","ModelID":"model","Effort":"high","CapabilityEpoch":"epoch-1"},"Revision":7,"FirstSequence":1,"LastSequence":5,"FirstEventID":"instruction","LastEventID":"event-0-3","SHA256":"540765643e41c0c320aa257bdaf9f30078c619b0d710a87c26b466d4ff0b4760"},"Events":[{"ID":"instruction","Sequence":1,"Turn":{"SessionID":"","TaskID":"","ParticipantID":"","TurnID":"","OperationID":"","TaskEpoch":0,"TurnGeneration":0},"Kind":"instruction","Text":"Preserve permissions and observe unknown operations.","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"event-0-0","Sequence":2,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"user","Text":"a\u003cb\u003e\u0026c\u2028ж","CallID":"","ToolOperationID":"","Name":"","Outcome":""},{"ID":"event-0-1","Sequence":3,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"function_call","Text":"{\"path\":\"synthetic\"}","CallID":"call-0","ToolOperationID":"tool-0","Name":"observe","Outcome":""},{"ID":"event-0-2","Sequence":4,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"function_result","Text":"\u003c\u0026\u003e","CallID":"call-0","ToolOperationID":"tool-0","Name":"","Outcome":"UNKNOWN"},{"ID":"event-0-3","Sequence":5,"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"Kind":"assistant","Text":"Original retained answer answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; ","CallID":"","ToolOperationID":"","Name":"","Outcome":""}],"Unresolved":[{"Turn":{"SessionID":"session","TaskID":"task","ParticipantID":"participant","TurnID":"turn-0","OperationID":"root-0","TaskEpoch":1,"TurnGeneration":1},"CallID":"call-0","ToolOperationID":"tool-0","CallEventID":"event-0-1","ResultEventID":"event-0-2","Outcome":"UNKNOWN"}],"Summary":null,"Usage":{"Bytes":1756,"CodePoints":1695,"EstimatedTokens":567},"OmittedEvents":0}}`},
+	} {
+		if len(d.inputs) != 2 || d.inputs[n] != tc.want {
+			t.Errorf("GOLDEN %s %s GOLDEND %d", tc.name, d.inputs[n], len(d.inputs))
+		}
+	}
+}

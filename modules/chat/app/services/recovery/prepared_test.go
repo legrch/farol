@@ -2,6 +2,9 @@ package recovery
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -137,5 +140,33 @@ func TestSameFilesIsDeepEqual(t *testing.T) {
 		if got := sameFiles(c.a, c.b); got != c.want {
 			t.Errorf("%s: sameFiles = %v", name, got)
 		}
+	}
+}
+
+// The observation accepts a head only when its digest is that of these record
+// bytes, and reports the digest of these archive bytes, names sorted.
+func TestPreparedObservationHashInputBytes(t *testing.T) {
+	const record, archive = `{"Version":1,"Stage":"HOST_ACKNOWLEDGED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host2","ChildLaunchID":"child2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":6,"OwnerUID":501}},"HandoffID":"0123abcd-4567-89ab-cdef-0123456789ab","ReceiptDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"p1","BackendGeneration":"next"},"Root":{"Device":1,"Inode":6,"OwnerUID":501},"PreviousRevision":0,"Revision":1,"Turns":[]},"PublicationDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":{"Publication":{"Binding":{"ProfileID":"p1","BackendGeneration":"next","BuildID":"build","HostLifetimeID":"host2","ChildLaunchID":"child2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":6,"OwnerUID":501}},"HandoffID":"0123abcd-4567-89ab-cdef-0123456789ab","ReceiptDigest":[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"Terminal":null,"Consumption":null}`, `{"a":{"Device":0,"Inode":0,"Mode":0,"OwnerUID":0,"SHA256":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"b\u003c\u0026\u003e":{"Device":18446744073709551615,"Inode":2,"Mode":384,"OwnerUID":501,"SHA256":[255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}`
+	in := preparedInput()
+	s := in.Original.Selection
+	root := port.JournalRoot{Device: newChatRoot.Device, Inode: newChatRoot.Inode, OwnerUID: newChatRoot.OwnerUID}
+	binding := port.HandoffBinding{ProfileID: "p1", BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
+	publication := port.HandoffPublication{Binding: binding, HandoffID: s.OperationID, ReceiptDigest: [32]byte{7}}
+	value := &port.HandoffRecord{Version: 1, Stage: port.HandoffAcknowledged, Origin: port.HandoffLiveOwner, Publication: publication,
+		Receipt: port.RetirementReceipt{PublicationDigest: [32]byte{7}, Write: port.RetirementWrite{Scope: s.Next, Root: root, Revision: 1, Turns: []port.RetirementTurn{}}},
+		ACK:     &port.HandoffACK{Publication: publication}}
+	head := &port.HandoffHead{Record: value, Digest: sha256.Sum256([]byte(record)), EmptyRetirementChain: true}
+	life := &port.RecoveryLifecycleInspection{Scope: s.Next, Root: root, Incarnations: []string{s.Next.BackendGeneration}, SnapshotDigest: [32]byte{7},
+		Retirement: &port.RecoveryLifecycleRetirement{Revision: 1}}
+	storage := root
+	storage.Inode++
+	results := port.RecoveryResultsObservation{Scope: s.Next, Root: root, StorageRoot: storage, ClaimDigest: [32]byte{1}}
+	files := map[string]port.RecoveryFile{"b<&>": {Device: 18446744073709551615, Inode: 2, Mode: 0600, OwnerUID: 501, SHA256: [32]byte{255}}, "a": {}}
+	got, err := PreparedObservation(in, newChatRoot, head, life, results, files, &harness{}, "observer")
+	sum := sha256.Sum256([]byte(archive))
+	if err != nil || got.ArchiveDigest != hex.EncodeToString(sum[:]) {
+		a, _ := json.Marshal(value)
+		b, _ := json.Marshal(files)
+		t.Fatalf("GOLDEN PreparedRecord %s GOLDEND\nGOLDEN PreparedArchive %s GOLDEND %v", a, b, err)
 	}
 }

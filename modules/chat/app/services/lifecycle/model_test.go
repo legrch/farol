@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/port"
@@ -44,5 +45,68 @@ func TestRefusalAfterDeltaRetainsIncompleteMessage(t *testing.T) {
 	}
 	if len(b.sent) != 1 {
 		t.Fatal("refusal resent")
+	}
+}
+
+func frameLines(t *testing.T, c *Conversation) string {
+	t.Helper()
+	frames, err := c.Events(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make([]string, len(frames))
+	for i, f := range frames {
+		lines[i] = string(f.Data)
+	}
+	return strings.Join(lines, "~")
+}
+
+// The Responses frames sent for a completed answer and for a refusal, one per
+// "~".
+func TestResponseFrameGoldenBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		kind port.ObservationKind
+		want string
+	}{
+		{"FramesCompleted", port.Completed, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"content_index":0,"item_id":"reply-1","output_index":0,"sequence_number":5,"text":"a\u003cb\u003e\u0026c\u2028ж","type":"response.output_text.done"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"},"sequence_number":6,"type":"response.content_part.done"}~{"item":{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}~{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"completed","type":"message"}],"status":"completed"},"sequence_number":8,"type":"response.completed"}`},
+		{"FramesRefused", port.Refused, `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"reply-1","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"reply-1","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"a\u003cb\u003e\u0026c\u2028ж","item_id":"reply-1","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"response":{"error":{"code":"PROVIDER_REFUSED","message":"PROVIDER_REFUSED"},"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"a\u003cb\u003e\u0026c\u2028ж","type":"output_text"}],"id":"reply-1","role":"assistant","status":"incomplete","type":"message"}],"status":"failed"},"sequence_number":5,"type":"response.failed"}`},
+	} {
+		s, b, _, _ := conversationOwner(t)
+		c, _ := createPrepared(t, s)
+		events := observations("user-1", "reply-1", "a<b>&c\u2028ж")
+		events[2].Kind = tc.kind
+		b.events = events
+		if err := c.Send(context.Background(), 100); err != nil {
+			t.Fatal(err)
+		}
+		observeOK(t, c)
+		observeOK(t, c)
+		observeOK(t, c)
+		if got := frameLines(t, c); got != tc.want {
+			t.Errorf("GOLDEN %s %s GOLDEND", tc.name, got)
+		}
+	}
+}
+
+// The frames of one external tool round and the continuation it opens.
+func TestCallerFrameGoldenBytes(t *testing.T) {
+	const want = `{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.created"}~{"item":{"content":[],"id":"fixture-reply","role":"assistant","status":"in_progress","type":"message"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}~{"content_index":0,"item_id":"fixture-reply","output_index":0,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":3,"type":"response.content_part.added"}~{"content_index":0,"delta":"useful before tool; ","item_id":"fixture-reply","output_index":0,"sequence_number":4,"type":"response.output_text.delta"}~{"content_index":0,"item_id":"fixture-reply","output_index":0,"sequence_number":5,"text":"useful before tool; ","type":"response.output_text.done"}~{"content_index":0,"item_id":"fixture-reply","output_index":0,"part":{"annotations":[],"text":"useful before tool; ","type":"output_text"},"sequence_number":6,"type":"response.content_part.done"}~{"item":{"content":[{"annotations":[],"text":"useful before tool; ","type":"output_text"}],"id":"fixture-reply","role":"assistant","status":"completed","type":"message"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}~{"item":{"arguments":"","call_id":"farol_call_6c1ff16c1610f3ed0123456789abcdef","id":"fc-fixture","name":"exec_command","namespace":"functions","type":"function_call"},"output_index":1,"sequence_number":8,"type":"response.output_item.added"}~{"delta":"{\"cmd\":\"\u003c\u0026\u003e ж\"}","item_id":"fc-fixture","output_index":1,"sequence_number":9,"type":"response.function_call_arguments.delta"}~{"arguments":"{\"cmd\":\"\u003c\u0026\u003e ж\"}","item_id":"fc-fixture","output_index":1,"sequence_number":10,"type":"response.function_call_arguments.done"}~{"item":{"arguments":"{\"cmd\":\"\u003c\u0026\u003e ж\"}","call_id":"farol_call_6c1ff16c1610f3ed0123456789abcdef","id":"fc-fixture","name":"exec_command","namespace":"functions","status":"completed","type":"function_call"},"output_index":1,"sequence_number":11,"type":"response.output_item.done"}~{"response":{"id":"resp-operation-1","model":"chatgpt","object":"response","output":[{"content":[{"annotations":[],"text":"useful before tool; ","type":"output_text"}],"id":"fixture-reply","role":"assistant","status":"completed","type":"message"},{"arguments":"{\"cmd\":\"\u003c\u0026\u003e ж\"}","call_id":"farol_call_6c1ff16c1610f3ed0123456789abcdef","id":"fc-fixture","name":"exec_command","namespace":"functions","status":"completed","type":"function_call"}],"status":"completed"},"sequence_number":12,"type":"response.completed"}~{"response":{"id":"resp-operation-1-1","model":"chatgpt","object":"response","output":[],"status":"in_progress"},"sequence_number":13,"type":"response.created"}`
+	s, c, _, _, _, scope := relayRunning(t)
+	r := callerRequest(t, s, scope)
+	namespace := "functions"
+	r.Call.Namespace, r.Call.Arguments = &namespace, `{"cmd":"<&> ж"}`
+	call, err := c.BeginCallerTool(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call.ClaimDispatch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call.AcceptOutput(context.Background(), callerInput(r, `"done"`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := frameLines(t, c); got != want {
+		t.Fatalf("GOLDEN FramesCaller %s GOLDEND", got)
 	}
 }

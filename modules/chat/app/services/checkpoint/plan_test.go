@@ -292,3 +292,21 @@ func TestLegacyMaterializedMutationCannotChangeCheckpointOrPlan(t *testing.T) {
 		t.Fatal("raw mutation changed checkpoint receipt or repeated IO", err)
 	}
 }
+
+// The plan sends the provider bytes and hashes the items, the provider request
+// and the receipt. Provider input is the same items in the wire spelling.
+func TestPlanGoldenBytes(t *testing.T) {
+	f, d, p := goldenComposition(t)
+	_, v := planView(t, f, p)
+	const items, provider, receipt = `[{"Kind":"message","Role":"developer","Content":"Preserve permissions and observe unknown operations.","CallID":"","Name":"","Arguments":""},{"Kind":"message","Role":"user","Content":"a\u003cb\u003e\u0026c\u2028ж","CallID":"","Name":"","Arguments":""},{"Kind":"function_call","Role":"","Content":"","CallID":"call-0","Name":"observe","Arguments":"{\"path\":\"synthetic\"}"},{"Kind":"function_call_output","Role":"","Content":"{\"source_outcome\":\"UNKNOWN\",\"tool_operation_id\":\"tool-0\",\"result_event_id\":\"event-0-2\",\"original_turn\":{\"SessionID\":\"session\",\"TaskID\":\"task\",\"ParticipantID\":\"participant\",\"TurnID\":\"turn-0\",\"OperationID\":\"root-0\",\"TaskEpoch\":1,\"TurnGeneration\":1},\"original_text\":\"\\u003c\\u0026\\u003e\"}","CallID":"call-0","Name":"","Arguments":""},{"Kind":"message","Role":"assistant","Content":"Original retained answer answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; ","CallID":"","Name":"","Arguments":""}]`, `{"model":"model","input":[{"type":"message","role":"developer","content":"Preserve permissions and observe unknown operations."},{"type":"message","role":"user","content":"a\u003cb\u003e\u0026c\u2028ж"},{"type":"function_call","call_id":"call-0","name":"observe","arguments":"{\"path\":\"synthetic\"}"},{"type":"function_call_output","call_id":"call-0","output":"{\"source_outcome\":\"UNKNOWN\",\"tool_operation_id\":\"tool-0\",\"result_event_id\":\"event-0-2\",\"original_turn\":{\"SessionID\":\"session\",\"TaskID\":\"task\",\"ParticipantID\":\"participant\",\"TurnID\":\"turn-0\",\"OperationID\":\"root-0\",\"TaskEpoch\":1,\"TurnGeneration\":1},\"original_text\":\"\\u003c\\u0026\\u003e\"}"},{"type":"message","role":"assistant","content":"Original retained answer answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; answer 🙂; "}],"store":false,"stream":true,"reasoning":{"effort":"high"}}`, `{"CheckpointID":"checkpoint","OperationID":"checkpoint-operation","Source":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","AccountID":"account","Provider":"farol","ModelID":"model","Effort":"high","CapabilityEpoch":"epoch-1"},"Revision":7,"FirstSequence":1,"LastSequence":5,"FirstEventID":"instruction","LastEventID":"event-0-3","SHA256":"540765643e41c0c320aa257bdaf9f30078c619b0d710a87c26b466d4ff0b4760"},"Policy":{"Limit":{"Bytes":40000,"CodePoints":35000,"EstimatedTokens":14000},"Reserve":{"Bytes":4096,"CodePoints":4096,"EstimatedTokens":2048}},"InputHash":"6f29dfa93126b7e9cb6f22235c2929bd585b8a89c75e1f93ae92a9f8d229493c","ProviderHash":"9849e2040bff4fe318a8f4c707a55cfd8e0634823732210386ecd7de0313caf9","IdentityHash":"","Usage":{"Bytes":1091,"CodePoints":1030,"EstimatedTokens":344},"InputUsage":{"Bytes":1175,"CodePoints":1114,"EstimatedTokens":372},"EstimatedTokens":372,"TokenLimit":11952}`
+	if string(v.InputJSON) != items {
+		t.Errorf("GOLDEN PlanItems %s GOLDEND", v.InputJSON)
+	}
+	if string(v.ProviderJSON) != provider {
+		t.Errorf("GOLDEN PlanProvider %s GOLDEND", v.ProviderJSON)
+	}
+	// The source on preparation, then items, provider request and receipt.
+	if len(d.inputs) != 4 || d.inputs[1] != items || d.inputs[2] != provider || d.inputs[3] != receipt {
+		t.Errorf("GOLDEN PlanReceipt %s GOLDEND %d", d.inputs[len(d.inputs)-1], len(d.inputs))
+	}
+}

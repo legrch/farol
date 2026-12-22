@@ -3,6 +3,7 @@ package result
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -126,5 +127,20 @@ func TestResultCodecMaximumMetadataBoundAndInvalidRequests(t *testing.T) {
 	bad, _ := json.Marshal(object)
 	if _, err := decodeResult(bad); err == nil {
 		t.Fatal("missing schema field accepted")
+	}
+}
+
+// The stored result record: payload as base64, digests as number lists.
+func TestResultRecordGoldenBytes(t *testing.T) {
+	const want = `{"Version":1,"Root":{"Device":1,"Inode":2,"OwnerUID":3},"StorageRoot":{"Device":1,"Inode":4,"OwnerUID":3},"Request":{"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":11,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":9007199254740993},"Result":{"ID":"result","Outcome":"completed","Code":"COMPLETED"},"Payload":"YTxiPiZj4oCo0LYA","Conversation":{"ProviderConversationID":"conversation","ProviderUserTurnID":"user","ProviderReplyID":"reply","Requested":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Observed":{"Model":{"Value":"model","Literal":"Model","Source":"public-control"},"Effort":{"Value":"","Literal":"","Source":"unknown"},"Mode":{"Value":"","Literal":"","Source":"unknown"},"Connector":{"Value":"","Literal":"","Source":"unknown"},"ObservedAtMillis":1},"Evidence":{"Requested":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""},"ResolutionSource":"unknown","Admitted":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"AdmissionSource":"chat-policy","Observed":{"Model":{"Value":"model","Literal":"Model","Source":"public-control"},"Effort":{"Value":"","Literal":"","Source":"unknown"},"Mode":{"Value":"","Literal":"","Source":"unknown"},"Connector":{"Value":"","Literal":"","Source":"unknown"},"ObservedAtMillis":1},"PinnedSource":"configured-pinned-scope","ObservationSource":"field-facts","EvidenceID":"evidence"},"Complete":true}}}`
+	value := codecResultFixture()
+	value.Request.Payload = []byte("a<b>&c\u2028ж\x00")
+	got, err := encodeResult(value)
+	if err != nil || string(got) != want {
+		t.Errorf("GOLDEN Result %s GOLDEND %v", got, err)
+	}
+	read, err := decodeResult([]byte(want))
+	if err != nil || !reflect.DeepEqual(read, value) {
+		t.Fatal("record written today no longer reads", err)
 	}
 }
