@@ -48,7 +48,7 @@ func (s *Service) ObservePolling(ctx context.Context, query ObservePollingQuery)
 		}
 	}
 	var result *ObservePollingResult
-	err := s.WithCurrent(ctx, func(binding *port.TaskBinding) error {
+	err := s.withCurrent(ctx, func(binding *port.TaskBinding) error {
 		if binding == nil {
 			return failure()
 		}
