@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package cli
 
@@ -14,7 +14,9 @@ import (
 // register with the Go poller. Own duplicates of ONLY pipe/socket streams in
 // this private child. The original handles remain owned by the caller; no
 // descriptors or process identities are borrowed from another lifetime. The
-// returned func closes the duplicates only.
+// returned func closes the duplicates only. Darwin and Linux give the same
+// guarantees: a duplicate shares the open stream, and the Go poller honours a
+// deadline on a nonblocking pipe or socket.
 func DeadlineStreams(in io.Reader, out io.Writer) (io.Reader, io.Writer, func() error, error) {
 	var owned []*os.File
 	closeOwned := func() error {
