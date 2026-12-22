@@ -1,0 +1,96 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+func publicationFixture() (wire.TaskCodexSource, port.TaskGrant) {
+	granted := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	effort := "high"
+	root := wire.TaskSourceRoot{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
+	project := wire.TaskSourceRoot{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}
+	source := wire.TaskCodexSource{
+		ProjectId: "project", WorkspaceId: "workspace", Project: project, Writer: root,
+		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: strings.Repeat("c", 64),
+		ExecutablePath: "/bin/codex", ExecutableSha256: strings.Repeat("a", 64), Protocol: "codex-app-server/v2",
+		BaseSchemaSha256: strings.Repeat("e", 64), HandoffSchemaSha256: strings.Repeat("b", 64),
+		Followup:   &wire.TaskSourceFollowup{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSha256: strings.Repeat("b", 64), SchemaSha256: strings.Repeat("d", 64)},
+		SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex", Sandbox: "workspace-write", ApprovalPolicy: "on-request",
+		GrantedAt: granted.Format(time.RFC3339Nano), ExpiresAt: granted.Add(time.Hour).Format(time.RFC3339Nano),
+		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
+		VerifiedWorkspaceId: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
+	}
+	grant := port.TaskGrant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []port.TaskGrantWorkspace{
+		{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
+	}}
+	return source, grant
+}
+
+func TestJoinMapsTheWireSourceAndCopiesTheReadPair(t *testing.T) {
+	source, grant := publicationFixture()
+	read := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+	got, exact, err := Join(context.Background(), &source, &read, "profile", grant)
+	if err != nil || got == nil || exact == nil || exact == &read || *exact != read {
+		t.Fatal(got, exact, err)
+	}
+	b := got.Binding
+	if b.Provider != task.Codex || b.ProfileID != "profile" || b.ProjectID != "project" || b.WorkspaceID != "workspace" ||
+		b.Project != (task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}) ||
+		b.Writer != (task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}) ||
+		b.ModelAlias != "alias" || b.Model != "model" || b.Effort != "high" || b.ConfigDigest != source.ConfigDigest ||
+		got.ExecutablePath != source.ExecutablePath || got.ExecutableSHA256 != source.ExecutableSha256 ||
+		got.SocketPath != source.SocketPath || got.ExpectedCodexHome != source.ExpectedCodexHome || got.Protocol != source.Protocol ||
+		got.SchemaSHA256 != source.HandoffSchemaSha256 || got.Sandbox != source.Sandbox || got.ApprovalPolicy != source.ApprovalPolicy ||
+		got.ExpiresAt.Sub(got.GrantedAt) != time.Hour || got.HostGeneration != 3 || got.ComputerGeneration != 7 ||
+		got.VerifiedWorkspaceID != "workspace" || got.Access != "write" || got.Followup == nil ||
+		*got.Followup != (port.TaskPublicationFollowup{Kind: source.Followup.Kind, Protocol: source.Followup.Protocol, BaseSchemaSHA256: source.Followup.BaseSchemaSha256, SchemaSHA256: source.Followup.SchemaSha256}) {
+		t.Fatalf("joined %+v", got)
+	}
+	source.Effort, source.Followup = nil, nil
+	got, exact, err = Join(context.Background(), &source, nil, "profile", grant)
+	if err != nil || exact != nil || got.Binding.Effort != "" || got.Followup != nil {
+		t.Fatal("absent values were invented", got, exact, err)
+	}
+	got, exact, err = Join(context.Background(), nil, nil, "profile", grant)
+	if err != nil || got != nil || exact != nil {
+		t.Fatal("absent metadata was joined", got, exact, err)
+	}
+}
+
+func TestJoinRefusesInvalidWireAndUnjoinedRead(t *testing.T) {
+	source, grant := publicationFixture()
+	read := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+	// The offset spelling passes the join's own parse; only the wire refuses it.
+	offset := source
+	offset.GrantedAt = "2030-01-02T04:04:05+01:00"
+	unnamed := source
+	unnamed.ProjectId = ""
+	crossed := grant
+	crossed.Generation = 8
+	for name, call := range map[string]func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error){
+		"offset instant": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+			return Join(context.Background(), &offset, nil, "profile", grant)
+		},
+		"invalid id": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+			return Join(context.Background(), &unnamed, nil, "profile", grant)
+		},
+		"owner refusal": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+			return Join(context.Background(), &source, &read, "profile", crossed)
+		},
+		"read without source": func() (*port.TaskPublication, *wire.TaskCodexReadSelection, error) {
+			return Join(context.Background(), nil, &read, "profile", grant)
+		},
+	} {
+		if got, exact, err := call(); !errors.Is(err, task.ErrUnavailable) || got != nil || exact != nil {
+			t.Fatal(name, got, exact, err)
+		}
+	}
+}

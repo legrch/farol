@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/modules/task/app/port"
 	controlct "github.com/legrch/farol/modules/task/contracts/control"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
@@ -345,5 +346,164 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 				t.Fatal("qualification failure reached Computer")
 			}
 		})
+	}
+}
+
+func taskClaudeDispatch(f *taskClaudeFixture) port.Dispatch {
+	q := f.inputs.Claude.Selection
+	return port.Dispatch{Message: "initial", Intent: task.Intent{OperationID: "create-1", TaskID: q.Scope.TaskID, Digest: "digest", Action: task.Create, Binding: q.Binding, Admission: q.Scope}}
+}
+func taskClaudeProgress(task.Reference) error { return nil }
+
+func TestTaskClaudeProviderRefusesBeforeSelectingAHost(t *testing.T) {
+	f := taskClaudeSetup(t)
+	ctx := context.Background()
+	p, err := newTaskClaudeProvider(f.inputs.Claude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := f.inputs.Claude.Selection.Binding
+	other.Model = "other"
+	if _, err = p.Supports(ctx, other); !errors.Is(err, task.ErrIdentity) || f.qualificationCalls != 0 {
+		t.Fatal("foreign binding qualified", err)
+	}
+	// Qualification never admits a shell, and no active control survives it.
+	caps, err := p.Supports(ctx, f.inputs.Claude.Selection.Binding)
+	if err != nil || caps != (task.Capabilities{Create: true, Resume: true}) || f.access.calls != 0 || f.qualificationCalls != 1 {
+		t.Fatal("qualification admitted or widened", caps, err, f.access.calls)
+	}
+	if _, err = p.Observe(ctx, f.inputs.Claude.Selection.Binding, task.Reference{}); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("observed without a host", err)
+	}
+	refused := func(code string, r task.Receipt, err error) {
+		t.Helper()
+		if err != nil || r != (task.Receipt{State: task.Rejected, Code: code}) {
+			t.Fatal(r, err, "want", code)
+		}
+	}
+	d := taskClaudeDispatch(f)
+	r, err := p.Dispatch(ctx, d, nil)
+	refused("CLAUDE_TASK_IDENTITY_MISMATCH", r, err)
+	foreign := d
+	foreign.Intent.OperationID = "other"
+	r, err = p.Dispatch(ctx, foreign, taskClaudeProgress)
+	refused("CLAUDE_TASK_IDENTITY_MISMATCH", r, err)
+	empty := d
+	empty.Message = " "
+	r, err = p.Dispatch(ctx, empty, taskClaudeProgress)
+	refused("CLAUDE_TASK_SELECTION_REFUSED", r, err)
+	r, err = p.DispatchObserved(ctx, d, taskClaudeProgress, nil)
+	refused("CLAUDE_TASK_INVALID", r, err)
+	if f.access.calls != 0 || f.native.prepares != 0 || f.qualificationCalls != 1 {
+		t.Fatal("refusal reached qualification or Computer", f.access.calls)
+	}
+}
+
+// Dispatch marks itself attempted and pending, then releases its mutex for the
+// lease and the host. Everything that arrives meanwhile is unknown at once.
+func TestTaskClaudeProviderIsUnknownWhileItsHostIsSelected(t *testing.T) {
+	f := taskClaudeSetup(t)
+	ctx := context.Background()
+	entered, release := make(chan struct{}), make(chan struct{})
+	calls := 0
+	in := *f.inputs.Claude
+	process := *in.Process
+	process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
+		calls++
+		close(entered)
+		<-release
+		return task.Capabilities{}, task.ErrUnavailable
+	}
+	in.Process = &process
+	p, err := newTaskClaudeProvider(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := taskClaudeDispatch(f)
+	type outcome struct {
+		r   task.Receipt
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := p.Dispatch(ctx, d, taskClaudeProgress)
+		done <- outcome{r, err}
+	}()
+	<-entered
+	unknown := func(r task.Receipt, err error) {
+		t.Helper()
+		if !errors.Is(err, task.ErrUnknown) || r != (task.Receipt{State: task.Uncertain}) {
+			t.Fatal("not unknown", r, err)
+		}
+	}
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		if _, err := p.Supports(ctx, d.Intent.Binding); !errors.Is(err, task.ErrUnknown) {
+			t.Error("pending selection qualified", err)
+		}
+		if _, err := p.Observe(ctx, d.Intent.Binding, task.Reference{}); !errors.Is(err, task.ErrUnknown) {
+			t.Error("pending selection observed", err)
+		}
+		if r, err := p.Dispatch(ctx, d, taskClaudeProgress); !errors.Is(err, task.ErrUnknown) || r.State != task.Uncertain {
+			t.Error("pending selection dispatched", r, err)
+		}
+	}()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("selection held the provider mutex")
+	}
+	close(release)
+	first := <-done
+	unknown(first.r, first.err)
+	// The failure is sticky: no second selection, lease or host.
+	unknown(p.Dispatch(ctx, d, taskClaudeProgress))
+	if _, err := p.Supports(ctx, d.Intent.Binding); !errors.Is(err, task.ErrUnknown) || calls != 1 || f.access.calls != 0 {
+		t.Fatal("failed selection was retried", err, calls)
+	}
+}
+
+func TestTaskClaudeProviderKeepsPanicsUnknown(t *testing.T) {
+	f := taskClaudeSetup(t)
+	ctx := context.Background()
+	in := *f.inputs.Claude
+	process := *in.Process
+	process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) { panic("qualifier") }
+	in.Process = &process
+	p, err := newTaskClaudeProvider(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if caps, err := p.Supports(ctx, in.Selection.Binding); !errors.Is(err, task.ErrUnknown) || caps != (task.Capabilities{}) {
+		t.Fatal(caps, err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, c := range []context.Context{nil, canceled} {
+		if _, err := p.Supports(c, in.Selection.Binding); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("dead context qualified", err)
+		}
+	}
+	// A dispatch whose qualification panics selects nothing and stays unknown.
+	if r, err := p.Dispatch(ctx, taskClaudeDispatch(f), taskClaudeProgress); !errors.Is(err, task.ErrUnknown) || r.State != task.Uncertain || f.access.calls != 0 {
+		t.Fatal(r, err)
+	}
+}
+
+func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T) {
+	f := taskClaudeSetup(t)
+	f.inputs.Claude.Selection.AdmissionID = "other-authority"
+	f.inputs.Claude.Process.Recheck = func(context.Context, claude.Selection) (task.Capabilities, error) {
+		return task.Capabilities{Create: true}, nil
+	}
+	ingress, err := NewTaskIngress(f.inputs, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := taskWireTestConnect(t, ingress).call("task.create", "create-1", `{"message":"initial"}`)
+	if r.Result == nil || r.Result.Status == "ok" || f.access.calls == 0 || f.native.prepares != 0 || f.native.starts != 0 {
+		t.Fatal("foreign lease prepared an invocation", r)
 	}
 }

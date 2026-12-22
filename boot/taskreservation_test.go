@@ -190,3 +190,41 @@ func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.
 		t.Fatal("validation touched storage/effect")
 	}
 }
+
+func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
+	for _, route := range []*taskrepo.Route{nil, {}} {
+		adapter, err := newTaskProcessReservation(route)
+		if err == nil || err.Error() != "TASK_RUNTIME_RESERVATION_UNAVAILABLE" {
+			t.Fatal("unselected route published", adapter, err)
+		}
+		runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNAVAILABLE")
+	}
+	f, j := taskReservationSetup(t)
+	p := taskWireTestConnect(t, f.ingress)
+	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	adapter, err := newTaskProcessReservation(f.task.route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, ctx := range []context.Context{nil, canceled} {
+		out, err := adapter.Reserve(ctx, taskReservationOriginal(j.last))
+		if out != nil {
+			t.Fatal("dead context published", out)
+		}
+		runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNKNOWN")
+	}
+	var absent *taskProcessReservation
+	receipt, err := absent.Reserve(context.Background(), taskReservationOriginal(j.last))
+	if receipt != nil {
+		t.Fatal("absent adapter published", receipt)
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_RESERVATION_UNKNOWN")
+	// The retained intent is echoed with the caller's own deadline value.
+	original := taskReservationOriginal(j.last)
+	out, err := adapter.Reserve(context.Background(), original)
+	if err != nil || out.Status != processsvc.Existing || out.Intent != original {
+		t.Fatal("echo changed the intent", out, err)
+	}
+}

@@ -1,0 +1,167 @@
+package delegation
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"time"
+
+	admissioncap "github.com/legrch/farol/modules/task/app/capabilities/admission"
+	"github.com/legrch/farol/modules/task/app/capabilities/binding"
+	"github.com/legrch/farol/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/modules/task/app/port"
+	tasksvc "github.com/legrch/farol/modules/task/app/services/task"
+	admissionct "github.com/legrch/farol/modules/task/contracts/admission"
+	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	observationct "github.com/legrch/farol/modules/task/contracts/observation"
+	"github.com/legrch/farol/modules/task/domain/task"
+)
+
+// RuntimeFailure is the composition refusal of a Task error.
+func RuntimeFailure(err error) error {
+	code := "TASK_RUNTIME_UNAVAILABLE"
+	switch {
+	case errors.Is(err, task.ErrInvalid):
+		code = "TASK_RUNTIME_INPUT_INVALID"
+	case errors.Is(err, task.ErrIdentity):
+		code = "TASK_RUNTIME_IDENTITY_MISMATCH"
+	case errors.Is(err, task.ErrUnknown):
+		code = "TASK_RUNTIME_OUTCOME_UNKNOWN"
+	case errors.Is(err, task.ErrUnsupported):
+		code = "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"
+	}
+	return &Failure{code}
+}
+
+// Missing reports an absent port, including a typed nil inside an interface.
+func Missing(v any) bool {
+	if v == nil {
+		return true
+	}
+	r := reflect.ValueOf(v)
+	switch r.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
+		return r.IsNil()
+	}
+	return false
+}
+
+func admissionScope(b port.CurrentBinding) task.AdmissionBinding {
+	return task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+}
+
+// CheckRuntime refuses a turn without its owning route, exact selection or
+// authority, before any provider is built.
+func CheckRuntime(route port.SelectedJournal, selected task.Binding, authority port.Authority) error {
+	if Missing(route) {
+		return &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+	}
+	if !admissionScope(route.Selection()).Valid() || !selected.Valid() {
+		return &Failure{"TASK_RUNTIME_INPUT_INVALID"}
+	}
+	if Missing(authority) {
+		return &Failure{"TASK_RUNTIME_AUTHORITY_UNAVAILABLE"}
+	}
+	return nil
+}
+
+// CheckSelection holds a deferred invocation to the turn's own binding and
+// admission scope.
+func CheckSelection(route port.SelectedJournal, selected, invocation task.Binding, scope task.AdmissionBinding) error {
+	if invocation != selected || scope != admissionScope(route.Selection()) {
+		return &Failure{"TASK_RUNTIME_IDENTITY_MISMATCH"}
+	}
+	return nil
+}
+
+// CheckHost refuses a deferred native host with any prerequisite absent.
+func CheckHost(prerequisites ...any) error {
+	for _, v := range prerequisites {
+		if Missing(v) {
+			return &Failure{"TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
+		}
+	}
+	return nil
+}
+
+// Composition is what trusted composition chose to build one turn's runtime.
+// Route is the ONE existing qualified journal route: Task state and current
+// admission are the same object.
+type Composition struct {
+	Route       port.SelectedJournal
+	Binding     task.Binding
+	Authority   port.Authority
+	Delivery    port.Delivery
+	Provider    port.Provider
+	Fingerprint port.Fingerprint
+	Progress    port.ProgressFactory
+}
+
+// Runtime is one turn's contracts over one owned Task service.
+type Runtime struct {
+	service     *tasksvc.Service
+	control     *controlct.Contract
+	observation *observationct.Contract
+	admission   *admissionct.Contract
+}
+
+// Compose performs only source composition. It never opens storage, resolves
+// settings, probes a provider, prepares or spawns a process or changes
+// admission; the service and route own every later effect and reconnect.
+func Compose(in Composition) (*Runtime, error) {
+	if err := CheckRuntime(in.Route, in.Binding, in.Authority); err != nil {
+		return nil, err
+	}
+	if Missing(in.Provider) {
+		return nil, &Failure{"TASK_RUNTIME_PROVIDER_UNAVAILABLE"}
+	}
+	delivery := in.Delivery
+	if Missing(delivery) {
+		delivery = nil
+	}
+	providers := map[task.Provider]port.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(in.Provider)}
+	service, err := tasksvc.NewOwned(in.Route, binding.Pin(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
+	if err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	controller, err := admissioncap.New(in.Route, in.Route.Selection())
+	if err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	control, err := controlct.New(service)
+	if err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	observation, err := observationct.New(service)
+	if err != nil {
+		return nil, RuntimeFailure(err)
+	}
+	return &Runtime{service: service, control: control, observation: observation, admission: admissionct.New(controller)}, nil
+}
+
+// Service is the owned Task service behind the contracts, for trusted
+// composition that recomposes a facade over the same owner.
+func (r *Runtime) Service() *tasksvc.Service {
+	if r == nil {
+		return nil
+	}
+	return r.service
+}
+func (r *Runtime) Control() *controlct.Contract {
+	if r == nil {
+		return nil
+	}
+	return r.control
+}
+func (r *Runtime) Observation() *observationct.Contract {
+	if r == nil {
+		return nil
+	}
+	return r.observation
+}
+func (r *Runtime) Admission() *admissionct.Contract {
+	if r == nil {
+		return nil
+	}
+	return r.admission
+}
