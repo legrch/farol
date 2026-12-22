@@ -13,7 +13,17 @@ import (
 
 // Disposable files only: the measurement opens read-only and runs nothing.
 func TestMeasuredFileRefusesWritableParentsSymlinksAndBadSizes(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
+	// Every ancestor must be protected, which an inherited TMPDIR does not promise.
+	caches, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(caches, "farol-measured-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	root, err = filepath.EvalSymlinks(root)
 	if err != nil {
 		t.Fatal(err)
 	}

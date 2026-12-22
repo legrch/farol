@@ -1741,7 +1741,17 @@
     },
     {
       "code": "GO_INFRA_SERVICE",
+      "file": "modules/computer/infra/repos/mutation/preserved.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
       "file": "modules/computer/infra/repos/mutation/process.go",
+      "detail": "github.com/legrch/farol/modules/computer/app/services/process"
+    },
+    {
+      "code": "GO_INFRA_SERVICE",
+      "file": "modules/computer/infra/repos/mutation/result.go",
       "detail": "github.com/legrch/farol/modules/computer/app/services/process"
     },
     {
