@@ -13,13 +13,14 @@ type key struct{}
 // deadline, keeps the parent's values and joins its watcher on stop.
 func TestBoundExpiresByTheInjectedTimer(t *testing.T) {
 	h := newHarness(t)
+	h.now = renewalNow
 	parent := context.WithValue(context.Background(), key{}, "value")
 	ctx, stop := h.svc.bound(parent, 7*time.Second)
 	if ctx.Err() != nil || ctx.Value(key{}) != "value" || len(h.timers.bounds) != 1 || h.timers.bounds[0] != 7*time.Second {
 		t.Fatal(ctx.Err(), h.timers.bounds)
 	}
-	if _, ok := ctx.Deadline(); ok {
-		t.Fatal("bound invented a wall deadline")
+	if until, ok := ctx.Deadline(); !ok || !until.Equal(renewalNow.Add(7*time.Second)) {
+		t.Fatal("bound does not report its deadline", until, ok)
 	}
 	h.timers.expire()
 	<-ctx.Done()
@@ -60,19 +61,47 @@ func TestBoundStopJoinsTheWatcher(t *testing.T) {
 	}
 }
 
-// A bound of an ended parent is ended at once, as a WithTimeout child is.
+// A bound of an ended parent is ended at once, as a WithTimeout child is:
+// Done is closed on return, before anything asks for the error.
 func TestBoundOfAnEndedParentIsEnded(t *testing.T) {
 	h := newHarness(t)
 	parent, cancel := context.WithCancel(context.Background())
 	cancel()
-	ctx, stop := h.svc.bound(parent, time.Second)
-	defer stop()
-	if !errors.Is(ctx.Err(), context.Canceled) {
-		t.Fatal(ctx.Err())
+	for range 100 {
+		ctx, stop := h.svc.bound(parent, time.Second)
+		select {
+		case <-ctx.Done():
+		default:
+			t.Fatal("ended bound not done")
+		}
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			t.Fatal(ctx.Err())
+		}
+		stop()
 	}
-	select {
-	case <-ctx.Done():
-	default:
-		t.Fatal("ended bound not done")
+}
+
+// bounds is a parent that carries a deadline without ever ending.
+type bounds struct {
+	context.Context
+	until time.Time
+}
+
+func (b bounds) Deadline() (time.Time, bool) { return b.until, true }
+
+// The reported deadline is the earlier of the parent's and the bound's, as
+// WithTimeout reports it.
+func TestBoundReportsTheEarlierDeadline(t *testing.T) {
+	h := newHarness(t)
+	h.now = renewalNow
+	for name, tc := range map[string]struct{ parent, want time.Time }{
+		"parent first": {renewalNow.Add(time.Second), renewalNow.Add(time.Second)},
+		"bound first":  {renewalNow.Add(time.Hour), renewalNow.Add(time.Minute)},
+	} {
+		ctx, stop := h.svc.bound(bounds{context.Background(), tc.parent}, time.Minute)
+		if until, ok := ctx.Deadline(); !ok || !until.Equal(tc.want) {
+			t.Fatal(name, until, ok)
+		}
+		stop()
 	}
 }
