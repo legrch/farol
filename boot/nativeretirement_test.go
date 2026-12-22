@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -36,7 +37,10 @@ import (
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/modules/chat/infra/result"
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
@@ -1373,6 +1377,8 @@ var startSteps = map[string]string{
 	"mutation store":   "modules/computer/infra/repos/mutation.New",
 	"mutation history": "modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	"staging baseline": "modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
+	// Only a retirement replaces a journal; no start reaches it.
+	"journal replacement": "modules/chat/infra/repos/lifecycle.(*disk).replace",
 }
 
 func newStartProbe(root string) *startProbe {
@@ -1706,4 +1712,264 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 			}
 		})
 	}
+}
+
+// ownDescriptor is the one descriptor of this process that refers to path.
+func ownDescriptor(t *testing.T, path string) int {
+	t.Helper()
+	var named, held unix.Stat_t
+	if err := unix.Lstat(path, &named); err != nil {
+		t.Fatal(err)
+	}
+	var found []int
+	for fd := 0; fd < 1024; fd++ {
+		if unix.Fstat(fd, &held) == nil && held.Dev == named.Dev && held.Ino == named.Ino {
+			found = append(found, fd)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatal("descriptors of", path, found)
+	}
+	return found[0]
+}
+
+// Every owner of a composed runtime whose release can fail is made to fail, by
+// losing its own descriptor beneath it. Each later owner is still released and
+// Close reports every failure in the order of the steps, which is therefore
+// the release order: stage, self-test custody, ingress withdrawal, results,
+// journal, access store, mutation store, handoff store or fresh claim, profile.
+func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
+	seed := startTraceSeed(t)
+	// The stage owner and the profile report the same lost close.
+	const profileClose, custodyClose = "PROFILE_CLEANUP_UNKNOWN", "custody close unconfirmed"
+	stores := []string{profileClose, custodyClose, "CHAT_RESULT_STORAGE_UNKNOWN", "CHAT_JOURNAL_UNAVAILABLE",
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)", "COMPUTER_MUTATION_STORE_UNAVAILABLE"}
+	for name, want := range map[string][]string{
+		"host":  append(slices.Clone(stores), "CHAT_HANDOFF_STORE_UNKNOWN", profileClose),
+		"fresh": append(slices.Clone(stores), "FRESH_SESSION_CLAIM_UNCONFIRMED", "close fresh-session-claim: bad file descriptor", profileClose),
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := emptyProfileLaunch(t, seed)
+			if name == "fresh" {
+				launch.StartupMode = "fresh"
+			}
+			before := openDescriptors()
+			composed, err := NewNativeRuntime(context.Background(), launch, "generation-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := launch.Profile.Root
+			chat := filepath.Join(root, "chat")
+			custody := filepath.Join(chat, "chat-handoff.claim")
+			if composed.fresh != nil {
+				chat, custody = composed.fresh.Root().Path, filepath.Join(chat, "fresh-session.claim")
+			}
+			// The stage owner keeps the close failure of a descriptor it lent.
+			if err := composed.stageOwner.Run(context.Background(), func(_ context.Context, fd int, _ port.Root) error {
+				return unix.Close(fd)
+			}); err == nil {
+				t.Fatal("lost stage descriptor accepted")
+			}
+			ledger := viewMutations(composed.mutations)
+			underLedgerGate(ledger, func() {
+				held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() {})
+				editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
+				ledger.staging().SetRun(held)
+			})
+			var owned []int
+			for _, path := range []string{
+				filepath.Join(chat, "chat-results", "chat-results.claim"),
+				filepath.Join(chat, "chat-lifecycle.claim"),
+				filepath.Join(root, "computer", "computer-access.lock"),
+				filepath.Join(root, "computer", ".mutation-writer.lock"),
+				custody,
+				filepath.Join(root, "task"),
+			} {
+				owned = append(owned, ownDescriptor(t, path))
+			}
+			for _, fd := range owned {
+				if err := unix.Close(fd); err != nil {
+					t.Fatal(err)
+				}
+			}
+			closed := composed.Close()
+			if closed == nil || closed.Error() != strings.Join(want, "\n") {
+				t.Errorf("close failures:\n%q", strings.Split(fmt.Sprint(closed), "\n"))
+			}
+			if after := openDescriptors(); after != before {
+				t.Fatalf("descriptors %d -> %d", before, after)
+			}
+		})
+	}
+}
+
+// gatedDeliveryStore holds the Settings freeze's read until release and then
+// answers it, so the freeze itself does not fail.
+type gatedDeliveryStore struct {
+	*deliveryStoreFixture
+	entered, release chan struct{}
+}
+
+func (s gatedDeliveryStore) Load(ctx context.Context) (delivery.Snapshot, error) {
+	close(s.entered)
+	<-s.release
+	return s.deliveryStoreFixture.Load(ctx)
+}
+
+func currentDeliveryStore(launch NativeLaunch) *deliveryStoreFixture {
+	return &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+}
+
+func chatJournalBytes(t *testing.T, launch NativeLaunch) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// requireNoSuccessor requires that the closed runtime's profile admits no next
+// generation, even with the previous host's drain confirmed.
+func requireNoSuccessor(t *testing.T, launch NativeLaunch) {
+	t.Helper()
+	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2")
+	if next != nil {
+		_ = next.Close()
+		t.Fatal("a successor was admitted without a handoff")
+	}
+	if err == nil {
+		t.Fatal("missing refusal")
+	}
+}
+
+// requireSpentRetirement requires the one attempt to stay claimed with nothing
+// to acknowledge and no handoff step on disk.
+func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *NativeRuntime) {
+	t.Helper()
+	if again := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "second-handoff"}); again.Status != "refused" || again.Code != "CHAT_HANDOFF_REFUSED" {
+		t.Fatal("second prepare", again)
+	}
+	ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-1", ReceiptDigest: strings.Repeat("a", 64)})
+	if ack.Status != "refused" || ack.Code != "CHAT_HANDOFF_REFUSED" {
+		t.Fatal("nothing was published to acknowledge", ack)
+	}
+	requireHandoffNames(t, launch, 0, "")
+}
+
+// Close takes no part in the retirement gate: it finishes while a prepare is
+// blocked in Settings delivery. Releasing that freeze afterwards, even with a
+// successful read, publishes nothing and starts no second attempt.
+func TestNativeRuntimeCloseDuringABlockedSettingsFreezePublishesNothing(t *testing.T) {
+	launch, runtime := retirementStorageFixtureAt(t, true, false)
+	store := gatedDeliveryStore{currentDeliveryStore(launch), make(chan struct{}), make(chan struct{})}
+	release := sync.OnceFunc(func() { close(store.release) })
+	defer release()
+	withDeliveryStore(t, runtime, store)
+	journal := chatJournalBytes(t, launch)
+	handle := runtime.retirementMethods()["core.retirement.prepare"].Handle
+	prepared := make(chan *desktop.Outcome, 1)
+	go func() {
+		out, err := handle(context.Background(), desktop.Request{OperationID: "pending-prepare", Body: []byte(`{"handoffId":"handoff-1"}`)})
+		if err != nil {
+			t.Error(err)
+		}
+		prepared <- out
+	}()
+	select {
+	case <-store.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("prepare did not reach its freeze")
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- runtime.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("close waited for the pending prepare")
+	}
+	release()
+	if out := <-prepared; out == nil || out.Status != "unknown" || out.Data != nil {
+		t.Fatal("freeze released after close", out)
+	}
+	if !bytes.Equal(journal, chatJournalBytes(t, launch)) {
+		t.Fatal("the Chat journal changed after close")
+	}
+	requireSpentRetirement(t, launch, runtime)
+	requireNoSuccessor(t, launch)
+}
+
+// Close cannot release the journal that the Chat retirement is replacing: it
+// waits for the replacement, which then stays durable, while the handoff of
+// the closed runtime is never published.
+func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
+	launch, runtime := retirementStorageFixtureAt(t, true, false)
+	journal := chatJournalBytes(t, launch)
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(proceed) })
+	defer release()
+	probe := newStartProbe(launch.Profile.Root)
+	probe.ignore(t)
+	probe.on, probe.act = "journal replacement", func() { close(entered); <-proceed }
+	handle := runtime.retirementMethods()["core.retirement.prepare"].Handle
+	prepared := make(chan *desktop.Outcome, 1)
+	go func() {
+		out, err := handle(probe, desktop.Request{OperationID: "pending-prepare", Body: []byte(`{"handoffId":"handoff-1"}`)})
+		if err != nil {
+			t.Error(err)
+		}
+		prepared <- out
+	}()
+	select {
+	case <-entered:
+	case out := <-prepared:
+		t.Fatal("prepare ended before the replacement", out)
+	case <-time.After(5 * time.Second):
+		t.Fatal("prepare did not reach the replacement")
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- runtime.Close() }()
+	// The result store closes in the step before the journal.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := runtime.results.Read(context.Background(), store.ResultRead{}); errors.Is(err, result.Unavailable) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("close did not reach the journal")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case err := <-closed:
+		t.Fatal("close passed a journal that is being replaced", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if claimUnlocked(t, filepath.Join(launch.Profile.Root, "computer", "computer-access.lock")) {
+		t.Fatal("an owner after the journal was released first")
+	}
+	if !bytes.Equal(journal, chatJournalBytes(t, launch)) {
+		t.Fatal("the journal was replaced before the release")
+	}
+	release()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("close did not finish")
+	}
+	if out := <-prepared; out == nil || out.Status != "unknown" || out.Data != nil {
+		t.Fatal("prepare across close", out)
+	}
+	if bytes.Equal(journal, chatJournalBytes(t, launch)) {
+		t.Fatal("the durable retirement was lost")
+	}
+	requireSpentRetirement(t, launch, runtime)
+	requireNoSuccessor(t, launch)
 }
