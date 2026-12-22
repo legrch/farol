@@ -150,7 +150,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					lease, err := issuer.Admit(ctx, authority.Write)
+					lease, err := admitLease(ctx, issuer, authority.Write)
 					if err != nil {
 						t.Fatal(err)
 					}

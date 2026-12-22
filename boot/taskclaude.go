@@ -46,15 +46,15 @@ func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation strin
 	}
 	provider, err := claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: h.Recheck, Output: h.Output, Clock: h.Clock.Now,
 		Admit: func(ctx context.Context) (processpeer.Lease, error) {
-			lease, err := h.Issuer.Admit(ctx, authority.Shell)
+			admitted, err := h.Issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
 			if err != nil {
 				return processpeer.Lease{}, err
 			}
-			b := lease.Binding()
-			return processpeer.Lease{AuthorityID: lease.Participant().Grant.AuthorityID,
+			b := admitted.Lease.Binding()
+			return processpeer.Lease{AuthorityID: admitted.Lease.Participant().Grant.AuthorityID,
 				Scope: task.AdmissionBinding{OwnerID: b.Identity.OwnerID, SessionID: b.Identity.SessionID, TaskID: b.Identity.TaskID, TaskEpoch: b.Identity.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID},
 				Open: func() (*processct.Contract, error) {
-					service, err := processsvc.NewForInvocation(operation, lease, h.Preparer, reservations, &sync.Mutex{}, h.Clock)
+					service, err := processsvc.NewForInvocation(operation, admitted.Lease, h.Preparer, reservations, &sync.Mutex{}, h.Clock)
 					if err != nil {
 						return nil, err
 					}

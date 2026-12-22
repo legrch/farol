@@ -207,7 +207,7 @@ func TestProcessBudgetCurrentRevocationAndGenerationRefuseShell(t *testing.T) {
 			if called || !l.Deadline().Equal(deadline) {
 				t.Fatal("current-owner refusal disclosed or changed the fixed Shell deadline")
 			}
-			out, err := f.service.Admit(context.Background(), authority.Shell)
+			out, err := admitLease(context.Background(), f.service, authority.Shell)
 			if out != nil {
 				t.Fatal("current-owner refusal issued a new Shell lease")
 			}

@@ -82,7 +82,7 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := issuer.Admit(context.Background(), authority.Read)
+	lease, err := admitLease(context.Background(), issuer, authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

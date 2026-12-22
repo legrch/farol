@@ -470,7 +470,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial, err := issuer.Admit(context.Background(), authority.Shell)
+	initial, err := admitLease(context.Background(), issuer, authority.Shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if out, err := s.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("original execution lease still disclosed", out, err)
 	}
-	read, err := issuer.Admit(context.Background(), authority.Read)
+	read, err := admitLease(context.Background(), issuer, authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,4 +504,13 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if out, err := o.Read(context.Background(), ReadRequest{Handle: "owned-child"}); out != nil || err == nil || p.calls != 1 || r.calls != 1 {
 		t.Fatal("issuer withdrawal failed to fence retained disclosure", out, err)
 	}
+}
+
+// admitLease is one Admit of kind; a refusal returns no lease.
+func admitLease(ctx context.Context, s *executionsvc.Service, kind authority.Capability) (*executionsvc.Lease, error) {
+	out, err := s.Admit(ctx, executionsvc.AdmitQuery{Kind: kind})
+	if err != nil {
+		return nil, err
+	}
+	return out.Lease, nil
 }

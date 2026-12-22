@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
@@ -112,7 +113,7 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("unqualified method exposed", name)
 		}
 	}
-	if _, err := connectorSlotHandle(t, s).Attachment().Route.Issuer.Admit(context.Background(), "shell"); err == nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Route.Issuer.Admit(context.Background(), execution.AdmitQuery{Kind: "shell"}); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
 }
