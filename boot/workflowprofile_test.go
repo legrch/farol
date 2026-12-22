@@ -9,15 +9,24 @@ package boot
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/port"
+	"github.com/legrch/farol/modules/task/app/services/profile"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 	wf "github.com/legrch/farol/modules/task/domain/workflow"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"golang.org/x/sys/unix"
 )
@@ -34,11 +43,17 @@ func (c *workflowProfileComposer) Compose(context.Context, wf.Step, map[string]s
 	return c.selection, "controlled finite child", nil
 }
 
-type workflowProfileDelivery struct{ calls atomic.Int32 }
+type workflowProfileDelivery struct {
+	calls  atomic.Int32
+	before func()
+}
 
 func (d *workflowProfileDelivery) Send(_ context.Context, p task.Parent, operationID string, ref task.Reference, result string) (task.Receipt, error) {
 	if p != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) || operationID != "workflow-deliver" || result != "retained turn-1" {
 		return task.Receipt{}, task.ErrIdentity
+	}
+	if d.before != nil {
+		d.before()
 	}
 	d.calls.Add(1)
 	return task.Receipt{State: task.Known, Reference: ref}, nil
@@ -490,5 +505,327 @@ func TestWorkflowProfileFullCapturedBindingAndCloseDuringComposeFenceEffects(t *
 				t.Fatal("late identity/close consumed callback", reservation, err)
 			}
 		})
+	}
+}
+
+// A withdrawal during a round is reported instead of what the engine answered,
+// and a withdrawal before it keeps the engine from starting.
+func TestWorkflowProfileWithdrawalWinsAroundEveryRound(t *testing.T) {
+	for _, operation := range []string{"activate", "reconnect", "cancel", "deliver"} {
+		for _, when := range []string{"before", "during"} {
+			t.Run(operation+"/"+when, func(t *testing.T) {
+				f := workflowProfileSetup(t, false, 1)
+				ctx := context.Background()
+				if operation != "activate" {
+					if _, err := f.workflow.Activate(ctx, workflowProfilePlan(), workflowProfileBudget()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if operation == "deliver" {
+					f.task.pipe.complete("turn-1")
+					if _, err := f.workflow.Reconnect(ctx, "workflow", workflowProfileBudget()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var reached atomic.Bool
+				withdraw := func() {
+					if !reached.Swap(true) {
+						f.profile.journal.Journal = f.task.store
+					}
+				}
+				sent := f.task.pipe.methods()
+				if when == "before" {
+					withdraw()
+				} else {
+					switch operation {
+					case "activate":
+						f.composer.before = withdraw
+					case "deliver":
+						f.delivery.before = withdraw
+					default:
+						f.task.pipe.notifications = func(taskIngressTestRPC) [][]byte {
+							withdraw()
+							return nil
+						}
+					}
+				}
+				var report port.WorkflowReport
+				var err error
+				switch operation {
+				case "activate":
+					report, err = f.workflow.Activate(ctx, workflowProfilePlan(), workflowProfileBudget())
+				case "reconnect":
+					report, err = f.workflow.Reconnect(ctx, "workflow", workflowProfileBudget())
+				case "cancel":
+					report, err = f.workflow.Cancel(ctx, "workflow")
+				case "deliver":
+					report, err = f.workflow.Deliver(ctx, "workflow")
+				}
+				if !reached.Load() || err != port.ErrWorkflowIdentity || report.WorkflowID != "" || report.Steps != nil || report.Started != nil {
+					t.Fatal("engine result outlived the withdrawn owner", reached.Load(), report, err)
+				}
+				if when != "before" {
+					return
+				}
+				if !slices.Equal(sent, f.task.pipe.methods()) || f.delivery.calls.Load() != 0 {
+					t.Fatal("round started over a withdrawn owner", f.task.pipe.methods())
+				}
+				if operation == "activate" {
+					if _, err := f.store.ReadWorkflow(ctx, "workflow"); !errors.Is(err, task.ErrNotFound) {
+						t.Fatal("withdrawn activation persisted its plan", err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestWorkflowProfileReplacedChatTurnIsRefused(t *testing.T) {
+	for _, change := range []string{"conversation", "binding"} {
+		t.Run(change, func(t *testing.T) {
+			f := workflowProfileSetup(t, false, 1)
+			held, err := f.chat.ingress.Get(f.input.ChatHandle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			binding, live := held.Binding, held.Conversation
+			if change == "binding" {
+				binding.TurnGeneration++
+			} else {
+				other := *live
+				live = &other
+			}
+			f.chat.ingress.Retain(held.ID, binding, live, nil)
+			if _, err := (workflowProfileRoutes{f.workflow}).Selected(context.Background(), "task"); err != port.ErrWorkflowIdentity {
+				t.Fatal("replaced chat turn kept its workflow", err)
+			}
+		})
+	}
+}
+
+// workflowProfileParents records every parent read in the order it was asked.
+type workflowProfileParents struct {
+	admitted int
+	shared   *workflowProfileParentPeer
+	share    bool
+	calls    []int
+	during   func()
+}
+
+type workflowProfileParentPeer struct {
+	port.ProfileParent
+	log   *workflowProfileParents
+	label int
+}
+
+func (p *workflowProfileParentPeer) RecheckParent(ctx context.Context, parent task.Parent) error {
+	p.log.calls = append(p.log.calls, p.label)
+	err := p.ProfileParent.RecheckParent(ctx, parent)
+	if p.log.during != nil {
+		p.log.during()
+	}
+	return err
+}
+
+// observe rebuilds the profile's lifetime over the same collaborators with every
+// admitted parent wrapped.
+func (log *workflowProfileParents) observe(p *TaskProfile) {
+	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
+		h, err := p.chat.Get(handle)
+		if err != nil {
+			return parentpeer.Turn{}, err
+		}
+		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
+	})
+	p.lifetime = profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId,
+		Bound:   func() bool { return taskProfileIdentity(p.peer, p.owner, p.chat) },
+		Journal: p.journal, Clients: p.clients, Gate: &p.gate, Closed: &p.closed,
+		Missing: delegation.Missing, Refuse: taskRuntimeUnavailable, Classify: taskRuntimeError,
+		Chats: func(handle string) (port.ProfileChat, error) {
+			chat, err := chats(handle)
+			if err != nil {
+				return port.ProfileChat{}, err
+			}
+			admission := chat.Admission
+			chat.Admission = func() (func(task.Parent) (port.ProfileParent, error), error) {
+				selector, err := admission()
+				if err != nil {
+					return nil, err
+				}
+				return func(parent task.Parent) (port.ProfileParent, error) {
+					peer, err := selector(parent)
+					if err != nil {
+						return nil, err
+					}
+					if log.share && log.shared != nil {
+						return log.shared, nil
+					}
+					log.admitted++
+					wrapped := &workflowProfileParentPeer{ProfileParent: peer, log: log, label: log.admitted}
+					log.shared = wrapped
+					return wrapped, nil
+				}, nil
+			}
+			return chat, nil
+		}})
+}
+
+// workflowProfilePair selects "task" and then "another" and captures both in the
+// reverse order, over a durable journal.
+type workflowProfilePair struct {
+	*taskProfileTestFixture
+	composer *workflowProfileComposer
+	workflow *WorkflowProfile
+}
+
+func workflowProfilePairSetup(t *testing.T, log *workflowProfileParents, change func(*CodexTaskTurn)) *workflowProfilePair {
+	t.Helper()
+	f := taskProfileTestSetup(t, false)
+	if log != nil {
+		log.observe(f.profile)
+	}
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err = unix.Lstat(path, &st); err != nil {
+		t.Fatal(err)
+	}
+	store, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{ProfileID: f.profile.peer.ProfileId, Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.profile.journal.Journal, f.profile.journal.Retire = store, store.Close
+	f.selectTurn(t, 1)
+	second := f.input
+	second.Scope.TaskID = "another"
+	if change != nil {
+		change(&second)
+	}
+	if _, err = f.profile.SelectCodex(context.Background(), second); err != nil {
+		t.Fatal(err)
+	}
+	b := f.input.Selection.Binding
+	x := &workflowProfilePair{taskProfileTestFixture: f, composer: &workflowProfileComposer{selection: port.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}}
+	x.workflow, err = f.profile.NewWorkflow(context.Background(), WorkflowProfileInput{Scope: []port.CurrentBinding{second.Scope, f.input.Scope}, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent, Capacity: 1, Composer: x.composer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func TestWorkflowProfileParentRecheckAsksEachDistinctParentOnceInCaptureOrder(t *testing.T) {
+	ctx := context.Background()
+	parent := wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}
+	for _, share := range []bool{false, true} {
+		t.Run(map[bool]string{false: "distinct", true: "shared"}[share], func(t *testing.T) {
+			log := &workflowProfileParents{share: share}
+			f := workflowProfilePairSetup(t, log, nil)
+			log.calls = nil
+			if err := (workflowProfileParent{f.workflow}).Recheck(ctx, parent); err != nil {
+				t.Fatal(err)
+			}
+			want := []int{2, 1}
+			if share {
+				want = []int{1}
+			}
+			if !slices.Equal(log.calls, want) {
+				t.Fatal("parents asked", log.calls, "want", want)
+			}
+			log.calls = nil
+			if err := (workflowProfileParent{f.workflow}).Recheck(ctx, wf.Parent{ThreadID: "other", TurnID: "parent-turn"}); err != port.ErrWorkflowIdentity || log.calls != nil {
+				t.Fatal("foreign parent reached a peer", err, log.calls)
+			}
+			log.during = func() { f.profile.journal.Journal = f.task.store }
+			if err := (workflowProfileParent{f.workflow}).Recheck(ctx, parent); err != port.ErrWorkflowIdentity {
+				t.Fatal("owner withdrawn during the parent reads was accepted", err)
+			}
+		})
+	}
+}
+
+func TestWorkflowProfileSelectionMatchingTwoCapturedTasks(t *testing.T) {
+	ctx := context.Background()
+	t.Run("different-bindings", func(t *testing.T) {
+		f := workflowProfilePairSetup(t, nil, func(in *CodexTaskTurn) {
+			in.Selection.Binding.ConfigDigest = strings.Repeat("b", 64)
+			in.Followup = codexclient.FollowupQualification{}
+		})
+		before := f.task.authority.resolves
+		if out, err := (workflowProfileRoutes{f.workflow}).Resolve(ctx, f.composer.selection); out != nil || err != port.ErrWorkflowIdentity || f.task.authority.resolves != before {
+			t.Fatal("ambiguous selection was resolved", out, err)
+		}
+	})
+	t.Run("one-binding", func(t *testing.T) {
+		var own *taskRuntimeTestAuthority
+		f := workflowProfilePairSetup(t, nil, func(in *CodexTaskTurn) {
+			own = &taskRuntimeTestAuthority{binding: in.Selection.Binding}
+			in.Authority = own
+		})
+		before := f.task.authority.resolves
+		// The last capture answers: "task" follows "another" in the scope.
+		if out, err := (workflowProfileRoutes{f.workflow}).Resolve(ctx, f.composer.selection); out == nil || err != nil || f.task.authority.resolves != before+1 || own.resolves != 0 {
+			t.Fatal("equal bindings changed the answering control", out, err, own.resolves)
+		}
+	})
+}
+
+func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T) {
+	f := workflowProfileSetup(t, false, 1)
+	ctx := context.Background()
+	if _, err := f.workflow.Activate(ctx, workflowProfilePlan(), workflowProfileBudget()); err != nil {
+		t.Fatal(err)
+	}
+	f.task.pipe.complete("turn-1")
+	if _, err := f.workflow.Reconnect(ctx, "workflow", workflowProfileBudget()); err != nil {
+		t.Fatal(err)
+	}
+	f.chat.finish(t, f.parent)
+	next := chatComputerInput(true)
+	next.PreviousHandle = &f.parent.ID
+	f.input.ChatHandle = f.chat.start(t, "next-parent", next).ID
+	f.selected = f.selectTurn(t, 2)
+	current, err := f.profile.NewWorkflow(ctx, f.inputForWorkflow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if control, err := (workflowProfileRoutes{current}).Original(ctx, "task", "workflow-create"); control != nil || err != port.ErrWorkflowIdentity {
+		t.Fatal("control of another chat handle was adopted", control, err)
+	}
+}
+
+// Nothing in production composes a workflow yet; wiring one is a separate
+// decision with its own qualification.
+func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
+	calls := 0
+	for _, root := range []string{".", "../modules", "../cmd", "../transport", "../pkg"} {
+		if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				if call, ok := node.(*ast.CallExpr); ok {
+					if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "NewWorkflow" {
+						calls++
+						t.Log(path)
+					}
+				}
+				return true
+			})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 0 {
+		t.Fatal("a production caller composes a workflow", calls)
 	}
 }
