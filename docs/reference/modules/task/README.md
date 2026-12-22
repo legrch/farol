@@ -321,8 +321,8 @@ Claude waits again after this check (lease and preparation) and is covered there
 by its native reservation on the route. Delivery to the parent
 (`app/services/task/deliver.go`) asks the route the same way after its own parent
 wait: the admission of a finished turn is already closed, which does not withhold
-its result. A caller that cancelled before the delivery started is refused and
-nothing is sent; the recorded intention is not settled and replays as unknown.
+its result. A caller that left before the delivery started gets the same unknown
+outcome: nothing is sent and the recorded intention is not settled.
 
 A journal that failed a read also refuses every further profile selection of a
 turn (`app/services/profile` `Select`, and a `Selector` follow-up) with

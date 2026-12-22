@@ -215,12 +215,8 @@ func TestNoDeliveryAfterAParentWaitThatOutlivedIt(t *testing.T) {
 			if delivery.calls != 0 {
 				t.Fatal("the parent was sent the result", delivery.calls)
 			}
-			if window == "journal-broken" {
-				if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) {
-					t.Fatalf("broken journal: out=%+v err=%v", out, err)
-				}
-			} else if out != nil || !errors.Is(err, context.Canceled) {
-				t.Fatalf("cancelled caller: out=%+v err=%v", out, err)
+			if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) {
+				t.Fatalf("out=%+v err=%v", out, err)
 			}
 			if op, err := j.Lookup(ctx, "delivery"); err != nil || op == nil || op.Settled {
 				t.Fatal("the unsent intention was settled", op, err)
