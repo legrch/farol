@@ -157,3 +157,42 @@ func TestSealedPolicyComparisonsCloneAllNestedValues(t *testing.T) {
 		t.Fatal("lineage ignored")
 	}
 }
+
+// Portable pure-domain clock-property regression; no host clock manipulation.
+
+func TestExecutionLeaseRetainsMonotonicDeadlineAtPersistedOwnerCeiling(t *testing.T) {
+	at := time.Now()
+	if at == at.Round(0) {
+		t.Fatal("native clock sample lacks monotonic reading")
+	}
+	p := Participant{ParticipantID: "controlled-original-participant", Grant: Grant{
+		ComputerID: "controlled-computer", ComputerGeneration: 1,
+		Policy: Policy{FilePolicy: RootScopedFiles, ExpiresAt: at.Add(time.Hour)},
+	}}
+	for _, tc := range []struct {
+		name      string
+		remaining time.Duration
+	}{
+		{"uncapped-control", time.Hour}, {"persisted-owner-ceiling", 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ownerExpiry := at.Add(tc.remaining).Round(0)
+			a := Approval{ComputerID: "controlled-computer", Generation: 1,
+				FilePolicy: RootScopedFiles, ExpiresAt: ownerExpiry}
+			lease, err := Lease(p, a, at, VerificationExecutionLifetime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			deadline := lease.Deadline()
+			if tc.remaining < VerificationExecutionLifetime && !deadline.Equal(ownerExpiry) {
+				t.Fatal("lease lost original owner expiry ceiling")
+			}
+			if lease.Check(deadline) == nil {
+				t.Fatal("exact fixed deadline admitted")
+			}
+			if deadline == deadline.Round(0) {
+				t.Fatal("persisted wall expiry discarded the operation's monotonic deadline")
+			}
+		})
+	}
+}
