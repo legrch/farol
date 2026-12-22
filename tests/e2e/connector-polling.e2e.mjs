@@ -31,6 +31,7 @@ import {
 import { startControlledChatGptSite } from "./fixtures/chatgpt-controlled-site.mjs";
 import { waitForReactShell } from "./current-react-setup.mjs";
 import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
+import { createRequire } from "node:module";
 
 const args = process.argv.slice(2);
 assert.ok(
@@ -290,10 +291,7 @@ async function launch(ordinal) {
   await save();
   activeRun = run;
   const options = {
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
       HOME: home,

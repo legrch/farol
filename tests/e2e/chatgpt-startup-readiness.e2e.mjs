@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { buildSync } from "esbuild";
 import { OWNER_FILE, writeOwner } from "../../tooling/owned-scratch.mjs";
 import { observeProcesses } from "../../tooling/output-retention.mjs";
+import { cancellable, displayEnvironment } from "../support/electron.mjs";
 
 // Real hidden Electron with a loopback DOM and deliberately unfinished image.
 // Exercises the full connector caller with one synthetic Send; no provider, owner profile or OTA.
@@ -20,6 +21,7 @@ assert.ok(
   arguments_.length === 0 || cleanupFailureFixture,
   "Unknown fixture selection",
 );
+const cancellation = cancellable();
 const scratchParent = path.join(root, "_output", "tmp");
 await fs.mkdir(scratchParent, { recursive: true });
 const scratch = await fs.mkdtemp(
@@ -65,7 +67,10 @@ import http from 'node:http';
 import { app, BrowserWindow } from 'electron';
 import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
 import { prepareConnectorCheckDocument } from './apps/desktop/bridge/readiness.ts';
+import { keepDictionaryLocal } from './tests/support/electron.mjs';
+keepDictionaryLocal(app);
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});
+// The Dock exists only on macOS.
 app.dock?.hide();
 let route;
 const held = new Set();
@@ -188,9 +193,11 @@ app.whenReady().then(async () => {
       HOME: os.homedir(),
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
       TMPDIR: os.tmpdir(),
+      ...displayEnvironment(),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  cancellation.own(child);
   issued = true;
   let stdout = "",
     stderr = "";
@@ -233,8 +240,13 @@ app.whenReady().then(async () => {
       () => {
         const tables = [];
         const observation = observeProcesses((command, args, options) => {
-          const result = spawnSync(command, args, options);
-          tables.push({ command, result });
+          // Linux installs lsof in /usr/bin, macOS in /usr/sbin.
+          const executable =
+            process.platform === "linux" && command === "/usr/sbin/lsof"
+              ? "/usr/bin/lsof"
+              : command;
+          const result = spawnSync(executable, args, options);
+          tables.push({ command: executable, result });
           return result;
         });
         return {

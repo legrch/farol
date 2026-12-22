@@ -16,6 +16,7 @@ import {
   beginQuitObservation,
   assertFreshQuit,
 } from "./lib/native-quit-observation.mjs";
+import { createRequire } from "node:module";
 const root = process.cwd(),
   output = path.join(root, "_output/shell-screens");
 await fs.mkdir(output, { recursive: true });
@@ -68,10 +69,7 @@ const env = {
 let application, page, activeInstance;
 async function launch() {
   application = await _electron.launch({
-    executablePath: path.join(
-      root,
-      "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-    ),
+    executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env,
     timeout: 20000,

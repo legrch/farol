@@ -6,10 +6,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { buildSync } from "esbuild";
 import { productName } from "../../tooling/harness-identity.ts";
+import { cancellable, displayEnvironment } from "../support/electron.mjs";
 
 // Hidden disposable Electron; synthetic app and connector. This proves IPC
 // scheduling and the real host function, not provider/native/install behavior.
 const root = path.resolve(import.meta.dirname, "../..");
+const cancellation = cancellable();
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "farol-deep-ipc-"));
 const entry = path.join(scratch, "entry.cjs");
 let child;
@@ -30,7 +32,10 @@ import { desktopStatePaths } from './apps/desktop/host/paths.ts';
 import { DesktopAdmission } from './apps/desktop/host/admission.ts';
 import { createConfigurationDeep } from './apps/desktop/configuration/deep.ts';
 import { fixtureBuildId, guidedSettingsFixture } from './tests/fixtures/guided-onboarding.ts';
+import { keepDictionaryLocal } from './tests/support/electron.mjs';
+keepDictionaryLocal(app);
 const root = ${JSON.stringify(scratch)};
+// The Dock exists only on macOS.
 app.setPath('userData', root); app.dock?.hide();
 const statePaths = () => desktopStatePaths({ userData: app.getPath('userData'), tmpdir: os.tmpdir() });
 const binding = { buildId:fixtureBuildId, connectorGeneration:'1' };
@@ -103,9 +108,11 @@ app.whenReady().then(async()=>{
       TMPDIR: scratch,
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
       LANG: "en_US.UTF-8",
+      ...displayEnvironment(),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  cancellation.own(child);
   let output = "";
   child.stdout.on("data", (data) => {
     output += data;

@@ -45,6 +45,7 @@ import {
   assertFreshReady,
   assertPreservedEntries,
 } from "./fixtures/fresh-startup-witness.ts";
+import { createRequire } from "node:module";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -695,10 +696,7 @@ async function scenario({
     launch.namespacesBefore = await freshChatNamespaces(stateRoot);
     app = child = ended = page = undefined;
     app = await electron.launch({
-      executablePath: path.join(
-        root,
-        "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-      ),
+      executablePath: createRequire(import.meta.url)("electron"),
       args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
       timeout: 15000,
       env: {
