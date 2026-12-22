@@ -1446,6 +1446,156 @@
       }
     },
     {
+      "name": "url with a host ending in a number that is no IPv4 address",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.999/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with that number before a trailing dot",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.999./\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with a host ending in a hexadecimal prefix",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.0x/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with an IPv4 part over 255",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://256.0.0.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with five numbers for a host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://1.2.3.4.5/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with an IPv4 host of one number past four bytes",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://4294967296/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with a digit that is not octal in an IPv4 host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://09.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with a short IPv4 host in hexadecimal and octal",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://0x7f.010.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://0x7f.010.1/\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
+      },
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
+      "name": "url with the largest IPv4 host of one number",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://4294967295./\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://4294967295./\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
+      },
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
+      "name": "url with a number before the end of a name",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://999.example/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://999.example/\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
+      },
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
+      "name": "url with a replacement character in the host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat�gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with a lone surrogate in the host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat\\ud800gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with an encoded byte that is not UTF-8 in the host",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat%ffgpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "refused": "LIVE_TASK_STATE_CORRUPT"
+      },
+      "obligations": {
+        "refused": "MALFORMED"
+      }
+    },
+    {
+      "name": "url with a replacement character in the path",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/�\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/�\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
+      },
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
+      "name": "url of another scheme with surrogate halves kept apart by a tab",
+      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"note:\\ud800\\t\\udc00\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
+      "store": {
+        "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"note:𐀀\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
+      },
+      "obligations": {
+        "owes": []
+      }
+    },
+    {
       "name": "updatedAt \"2026-09-18T16:00:00Z\"",
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00Z\"}",
       "store": {

@@ -91,7 +91,7 @@ func corpus(t *testing.T) []verdict {
 	if err := json.Unmarshal(data, &read); err != nil {
 		t.Fatal(err)
 	}
-	if len(read.Cases) != 188 {
+	if len(read.Cases) != 203 {
 		t.Fatalf("%d cases", len(read.Cases))
 	}
 	return read.Cases
