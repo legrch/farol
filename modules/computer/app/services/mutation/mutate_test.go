@@ -256,3 +256,29 @@ func TestMutateRequestGoldenBytes(t *testing.T) {
 		}
 	}
 }
+
+// An edit is measured by the same limit, its text escaped the same way.
+func TestMutateRequestLimitCountsEncodedEditBytes(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	frame := `{"WorkspaceID":"work","Operation":{"RelativePath":"note.md","Edits":[{"OldText":"a","NewText":""}],"ExpectedSHA256":"` + hash + `"}}`
+	room := 512*1024 - len(frame)
+	content := strings.Repeat("<", room/6) + strings.Repeat("x", room%6)
+	h := newMutationHarness(t)
+	edit := func(text string) Edit {
+		return Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "a", NewText: text}}, ExpectedSHA256: hash}
+	}
+	over := h.command("over")
+	over.Request.Operation = edit(content + "x")
+	_, err := h.c.Mutate(context.Background(), over)
+	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
+	if len(h.l.claims) != 0 {
+		t.Fatal("a refused request claimed its ID")
+	}
+	exact := h.command("exact")
+	exact.Request.Operation = edit(content)
+	// The route denies after admission, so the double never runs the edit.
+	h.slot.denied = errors.New("route")
+	if _, err := h.c.Mutate(context.Background(), exact); err != h.slot.denied || len(h.l.claims) != 1 {
+		t.Fatal("the exact limit was refused", err)
+	}
+}
