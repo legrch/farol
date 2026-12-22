@@ -12,6 +12,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var (
+	errIssueUnavailable = errors.New("chat_caller_issue_unavailable")
+	errIssueInvalid     = errors.New("chat_caller_issue_invalid")
+	errIssueCrossed     = errors.New("chat_caller_issue_crossed")
+	errIssueGap         = errors.New("chat_caller_issue_gap")
+	errIssueBound       = errors.New("chat_caller_issue_bound")
+)
+
 // The table binds one actual-owner issuance to exact encoded bytes. Neither
 // reading Events nor a successful socket write can mint this ticket or
 // acknowledge it.
@@ -24,7 +32,7 @@ func (s *Caller) issue(ctx context.Context, token wire.ChatCallerHandle) (*wire.
 	}
 	if !record.claimKnown || record.issueAttempted {
 		s.mu.Unlock()
-		return nil, errors.New("chat_caller_issue_unavailable")
+		return nil, errIssueUnavailable
 	}
 	record.issueAttempted = true
 	s.mu.Unlock()
@@ -44,7 +52,7 @@ func (s *Caller) issue(ctx context.Context, token wire.ChatCallerHandle) (*wire.
 	sum := sha256.Sum256(data)
 	out := &wire.ChatCallerDelivery{IssuanceId: id, Handle: token, FirstSequence: desktop.Decimal(issued.FirstSequence), LastSequence: desktop.Decimal(issued.LastSequence), Data: string(data), DataSHA256: hex.EncodeToString(sum[:]), DataBytes: desktop.Decimal(uint64(len(data)))}
 	if desktop.ValidateValue("ChatCallerDelivery", out) != nil {
-		return nil, errors.New("chat_caller_issue_invalid")
+		return nil, errIssueInvalid
 	}
 	return out, nil
 }
@@ -53,12 +61,12 @@ func (s *Caller) issue(ctx context.Context, token wire.ChatCallerHandle) (*wire.
 // frames and 512 KiB once encoded. Anything else publishes nothing.
 func (s *Caller) group(correlation conversation.ComputerContext, token wire.ChatCallerHandle, issued *conversation.CallerDelivery) ([]byte, error) {
 	if issued == nil || issued.Context != correlation || issued.ProducerOperationID != token.ProducerOperationId || issued.Call.CallID != token.CallId || issued.FirstSequence == 0 || issued.LastSequence < issued.FirstSequence || issued.LastSequence-issued.FirstSequence >= 128 || uint64(len(issued.Frames)) != issued.LastSequence-issued.FirstSequence+1 {
-		return nil, errors.New("chat_caller_issue_crossed")
+		return nil, errIssueCrossed
 	}
 	var data []byte
 	for n, frame := range issued.Frames {
 		if frame.Sequence != issued.FirstSequence+uint64(n) {
-			return nil, errors.New("chat_caller_issue_gap")
+			return nil, errIssueGap
 		}
 		encoded, err := s.encode(frame)
 		if err != nil {
@@ -67,10 +75,10 @@ func (s *Caller) group(correlation conversation.ComputerContext, token wire.Chat
 		// A frame with no bytes would leave a hole the receiver's range check
 		// cannot see, and invalid UTF-8 would change under JSON after the digest.
 		if len(encoded) == 0 || !utf8.Valid(encoded) {
-			return nil, errors.New("chat_caller_issue_invalid")
+			return nil, errIssueInvalid
 		}
 		if len(data)+len(encoded) > 512*1024 {
-			return nil, errors.New("chat_caller_issue_bound")
+			return nil, errIssueBound
 		}
 		data = append(data, encoded...)
 	}

@@ -10,9 +10,22 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-type Contract struct{ service *mutationsvc.Service }
+// mutator is what this contract asks of the mutation service.
+type mutator interface {
+	Check(context.Context, mutationsvc.CheckQuery) (*mutationsvc.CheckResult, error)
+	Execute(context.Context, mutationsvc.ExecuteCommand) (*mutationsvc.ExecuteResult, error)
+	Read(context.Context, mutationsvc.ReadQuery) (*mutationsvc.ReadResult, error)
+}
 
-func New(service *mutationsvc.Service) *Contract { return &Contract{service: service} }
+type Contract struct{ service mutator }
+
+func New(service mutator) *Contract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*mutationsvc.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
 
 type Operation interface{ operation() }
 type Write struct {

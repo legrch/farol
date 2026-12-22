@@ -34,7 +34,7 @@ type SearchResponse struct {
 }
 
 func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchResponse, error) {
-	out, err := c.service.Search(ctx, workspacesvc.SearchQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Pattern: request.Pattern})
+	out, err := c.app().Search(ctx, workspacesvc.SearchQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Pattern: request.Pattern})
 	if err != nil {
 		// Search adds the active helper's timeout classification without
 		// widening the shared Read/List error allowlist.

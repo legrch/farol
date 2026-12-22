@@ -9,8 +9,8 @@ import {
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration.ts";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval.ts";
+} from "../../apps/desktop/configuration/product.ts";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings.ts";
 
 describe("package Git witness original admission evidence", () => {
   for (const [status, code, state] of [

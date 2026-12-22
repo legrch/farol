@@ -1,8 +1,8 @@
 import { admissionFixture } from "../support/desktop-admission";
 import { expect, it, vi } from "vitest";
 import { connectorTransport } from "../../apps/desktop/connector/supervisor.ts";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
-import { ConnectorTransportWatch } from "../../apps/desktop/connector-transport-watch.ts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
+import { ConnectorTransportWatch } from "../../apps/desktop/connector/watch.ts";
 import { createConnectorStart } from "../../apps/desktop/connector/start.ts";
 import { connectorHost } from "../support/connector-host.ts";
 import { connectorStartHost } from "../support/connector-start-ports.ts";
@@ -15,14 +15,11 @@ vi.mock("../../src/pkg/product-settings/contract.ts", async (original) => ({
   ...(await original()),
   ProductConfigurationResultSchema: { parse: (result) => result },
 }));
-vi.mock(
-  "../../src/apps/desktop/summary-fence-recovery.ts",
-  async (original) => ({
-    ...(await original()),
-    computerConnectorAdmission: (...values) =>
-      admission.computerConnectorAdmission(...values),
-  }),
-);
+vi.mock("../../apps/desktop/recovery/fence.ts", async (original) => ({
+  ...(await original()),
+  computerConnectorAdmission: (...values) =>
+    admission.computerConnectorAdmission(...values),
+}));
 const { ProductConfigurationResultSchema } = await vi.importActual(
   "../../src/pkg/product-settings/contract.ts",
 );

@@ -11,6 +11,11 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
+var (
+	errChatAdmissionUnknown = errors.New("CHAT_ADMISSION_UNKNOWN")
+	errAdmissionUnknown     = errors.New("COMPUTER_ADMISSION_UNKNOWN")
+)
+
 // AdmitCommand asks for one preview of a fresh Task and Turn. Invalid reports a
 // request the wire refused; Digest is that of the whole request.
 type AdmitCommand struct {
@@ -90,7 +95,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	owner, err := chat.Admit(ctx, binding, cmd.Digest)
 	if err != nil || owner == nil || !s.deps.Root.Inactive(fence) || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("CHAT_ADMISSION_UNKNOWN")
+		return nil, errChatAdmissionUnknown
 	}
 	// Retain the actual owner before further Computer IO. An uncertain later
 	// boundary remains captured and poisoned; it cannot become a fresh admission.
@@ -104,7 +109,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	participant, err := s.deps.Store.Admit(ctx, revision, admission, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
 	if err != nil || participant == nil || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
 	route, err := s.deps.Route(s.deps.Root.Admission(fence, admitted), *participant, approval)
 	if err != nil {
@@ -114,7 +119,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	after, err := s.deps.Store.Status(ctx)
 	if err != nil || revision == math.MaxUint64 || after.Revision != revision+1 || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
 	receipt := peer.IntentReceipt{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: "1", ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: "1", OperationID: cmd.OperationID, StoreRevision: strconv.FormatUint(after.Revision, 10)}
 	// The route and the retained capture are installed with the fence held,
@@ -128,7 +133,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		c.seal = seal{participant: participant.Clone(), approval: approval.Clone()}
 	})
 	if err != nil {
-		return nil, errors.New("COMPUTER_ADMISSION_UNKNOWN")
+		return nil, errAdmissionUnknown
 	}
 	return &AdmitResult{Receipt: receipt}, nil
 }

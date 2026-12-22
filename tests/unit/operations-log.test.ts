@@ -887,7 +887,7 @@ it.each([
     applyOnQuit: effect,
     restore: effect,
     recover: effect,
-  } as unknown as import("../../src/modules/release/app/installed-updater").InstalledUpdaterPorts);
+  } as unknown as import("../../src/modules/release/app/installed").InstalledUpdaterPorts);
   const update = {} as Parameters<typeof ports.restart>[0];
   if (kind === "check") await ports.discover();
   else if (kind === "download") await ports.download();
@@ -2658,7 +2658,7 @@ it.each(["sync", "reject", "success"])(
     });
     const ports = recordedUpdaterPorts(store, {
       discover,
-    } as unknown as import("../../src/modules/release/app/installed-updater").InstalledUpdaterPorts);
+    } as unknown as import("../../src/modules/release/app/installed").InstalledUpdaterPorts);
     if (settlement === "sync") {
       try {
         ports.discover();

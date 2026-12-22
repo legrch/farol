@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatGptAccountObservationSchema } from "../chatgpt-account-probe";
+import { ChatGptAccountObservationSchema } from "../chat/account";
 
 /** Main-process request and evidence shapes accepted by the physical adapter. */
 export const id = z

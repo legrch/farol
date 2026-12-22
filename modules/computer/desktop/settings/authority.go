@@ -19,6 +19,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
+
 // Authority is the desktop route of the owner's authority publication and its
 // deactivation. It creates no Chat, mutation, process, connector or Task
 // capability.
@@ -109,7 +111,7 @@ func (p Publisher) prepare(ctx context.Context, in wire.ComputerAuthorityPublish
 
 // PublicationUnknown is the outcome of a publication whose Store effect may
 // have happened.
-func PublicationUnknown() error { return errors.New("COMPUTER_PUBLICATION_UNKNOWN") }
+func PublicationUnknown() error { return errPublicationUnknown }
 
 // Source is the Settings authority of one root's current publication, as the
 // root holds its parts when a call reads it.

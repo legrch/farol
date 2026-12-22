@@ -3,16 +3,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/execution-fence";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
+import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
-import type { HandoffRecord } from "../../src/modules/chat/app/service/persistent-codex-handoff";
-import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/workspace-mutation-repository";
+import type { HandoffRecord } from "../../src/modules/chat/app/service/codex";
+import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/mutations";
 import {
   drainInstalledComputerWork,
   type ComputerUpdateDrainPorts,
 } from "../../src/apps/desktop/installed-computer-drain";
-import type { HandoffStatusResult } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffStatusResult } from "../../src/modules/chat/app/service/codex";
 
 const settled: HandoffStatusResult = {
   status: "known",

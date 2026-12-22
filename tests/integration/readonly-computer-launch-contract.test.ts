@@ -12,7 +12,7 @@ import {
   serializeReadonlyComputerLaunchContract,
   type ReadonlyComputerLaunchContract,
 } from "../../src/modules/computer/infra/mcp/launch-contract";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
 import { rootIdentityOf } from "../fixtures/root-identity";
 
 const workspaceRoot = "/Users/example/workspace";

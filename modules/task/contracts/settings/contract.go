@@ -13,9 +13,20 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
-type Contract struct{ service *app.Service }
+// comparer is what this contract asks of the settings service.
+type comparer interface {
+	Compare(context.Context, app.CompareQuery) (*app.CompareResult, error)
+}
 
-func New(service *app.Service) *Contract { return &Contract{service: service} }
+type Contract struct{ service comparer }
+
+func New(service comparer) *Contract {
+	// A nil service must stay absent so that Compare refuses it.
+	if service == (*app.Service)(nil) {
+		return &Contract{}
+	}
+	return &Contract{service: service}
+}
 
 func (c *Contract) Compare(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {

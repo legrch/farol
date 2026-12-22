@@ -8,6 +8,8 @@ import (
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
+var errProcessSafetyUnconfirmed = errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED")
+
 // FreshHistory is what a fresh start learns from retained processes before any
 // method is exposed: whether an earlier write may still be running. A start that
 // is not fresh inspects nothing. An unreadable history refuses the start.
@@ -17,7 +19,7 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 	}
 	unknown, err := r.InspectFreshProcesses(ctx, selection)
 	if err != nil {
-		return false, errors.Join(errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED"), err)
+		return false, errors.Join(errProcessSafetyUnconfirmed, err)
 	}
 	return unknown, nil
 }

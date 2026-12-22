@@ -16,6 +16,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var (
+	errUnexplainedEntry = errors.New("unexplained entry")
+	errInputInvalid     = errors.New("FRESH_SESSION_INPUT_INVALID")
+	errClaimUnsafe      = errors.New("unsafe claim")
+	errClaimBusy        = errors.New("busy claim")
+)
+
 // scanBatch bounds the names held at once while the root is listed.
 const scanBatch = 128
 
@@ -37,7 +44,7 @@ func scan(ctx context.Context, root *os.File, unused bool) error {
 		names, err := listing.Readdirnames(scanBatch)
 		for _, name := range names {
 			if unused && name != "fresh-session.claim" && !(len(name) == 70 && name[:6] == "fresh-") {
-				return errors.New("unexplained entry")
+				return errUnexplainedEntry
 			}
 		}
 		if errors.Is(err, io.EOF) {
@@ -54,11 +61,11 @@ func scan(ctx context.Context, root *os.File, unused bool) error {
 // wire "id" rule; the check here is only the floor of an opaque identifier.
 func Acquire(ctx context.Context, original profile.Root, generation string) (*Session, error) {
 	if ctx == nil || ctx.Err() != nil || !id.Valid(generation) {
-		return nil, errors.New("FRESH_SESSION_INPUT_INVALID")
+		return nil, errInputInvalid
 	}
 	s := &Session{}
 	fail := func() (*Session, error) {
-		return nil, errors.Join(errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED"), s.Close())
+		return nil, errors.Join(errClaimUnconfirmed, s.Close())
 	}
 	hold := func(name string, create bool, directory bool) error {
 		flags := unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK
@@ -80,11 +87,11 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		}
 		if unix.Fstat(fd, &st) != nil || uint32(st.Mode) != mode || st.Uid != original.OwnerUID || (!directory && st.Nlink != 1) {
 			_ = f.Close()
-			return errors.New("unsafe claim")
+			return errClaimUnsafe
 		}
 		if !directory && unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
 			_ = f.Close()
-			return errors.New("busy claim")
+			return errClaimBusy
 		}
 		s.held = append(s.held, f)
 		s.names = append(s.names, name)

@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import {
   ApprovedProductWorkspaceSchema,
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 
 // Synthetic approval only: no real workspace, provider, native picker or Go
 // transition is involved. A parsed record remains untrusted persisted data.

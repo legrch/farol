@@ -1,6 +1,6 @@
 import path from "node:path";
 import { containsLexically } from "../../../../pkg/kernel/domain/within";
-import type { AgentSpawnRequest } from "../../app/port/agent-host";
+import type { AgentSpawnRequest } from "../../app/port/host";
 
 export function validDuration(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;

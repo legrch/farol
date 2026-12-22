@@ -1,9 +1,9 @@
 import { app } from "electron";
 import { promises as rawFs } from "original-fs";
-import { cleanupChatGptAttachmentStaging } from "../../../src/apps/desktop/chatgpt-attachment-staging";
-import { runDesktopStartupBoundary } from "../../../src/apps/desktop/desktop-startup-failure";
-import { waitForInstalledUpdateRelaunch } from "../../../src/apps/desktop/installed-update-runtime";
-import type { GracefulQuitSignals } from "../../../src/apps/desktop/quit-signal";
+import { cleanupChatGptAttachmentStaging } from "../../../src/apps/desktop/chatgpt/staging";
+import { runDesktopStartupBoundary } from "../host/reason";
+import { waitForInstalledUpdateRelaunch } from "../update/runtime";
+import type { GracefulQuitSignals } from "../quit/signal";
 import { settleAttachmentStaging } from "../chat/staging";
 import { createConfigurationService } from "../configuration/service";
 import { admissionLease } from "../host/lease";

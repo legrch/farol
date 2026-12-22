@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sync"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -106,18 +108,54 @@ func TestOwnedNeedsEveryOwner(t *testing.T) {
 	}
 }
 
-// An unknown root serves no route even while one is installed.
-func TestUsableServesOnlyAKnownInstalledRoute(t *testing.T) {
-	installed := &Route{}
-	if out, err := Usable(false, installed); out != installed || err != nil {
-		t.Fatal(out, err)
-	}
-	for name, call := range map[string]struct {
-		unknown bool
-		route   *Route
-	}{"unknown": {true, installed}, "none": {false, nil}} {
-		if out, err := Usable(call.unknown, call.route); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-			t.Fatal(name, out, err)
+// An unknown root serves no route even while one is installed. The route and the
+// uncertainty are read under the root's state gate, so a poison and a selection
+// are one serialized decision; Install runs with it already held.
+func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
+	var gate sync.Mutex
+	unknown, held := false, false
+	holder := NewHolder(&gate, func() bool {
+		held = !gate.TryLock()
+		return unknown
+	})
+	refused := func(step string) {
+		t.Helper()
+		if out, err := holder.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(step, out, err)
 		}
+	}
+	refused("none")
+	first, second := &Route{}, &Route{}
+	for _, installed := range []*Route{first, second} {
+		gate.Lock()
+		holder.Install(installed)
+		kept := holder.route
+		gate.Unlock()
+		if out, err := holder.Selected(); out != installed || kept != installed || err != nil || !held {
+			t.Fatal(out, err, held)
+		}
+	}
+	unknown = true
+	refused("unknown")
+	if holder.route != second {
+		t.Fatal("a refusal dropped the route")
+	}
+	// A selection waits while the gate is held, as during a commit.
+	unknown = false
+	gate.Lock()
+	selected := make(chan *Route, 1)
+	go func() {
+		out, _ := holder.Selected()
+		selected <- out
+	}()
+	select {
+	case <-selected:
+		t.Fatal("selected without the state gate")
+	case <-time.After(50 * time.Millisecond):
+	}
+	holder.Install(first)
+	gate.Unlock()
+	if out := <-selected; out != first {
+		t.Fatal("selection missed the committed route", out)
 	}
 }

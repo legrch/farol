@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errRevokeUnconfirmed = errors.New("chat_account_revoke_unconfirmed")
+
 func (s *Ingress) serveRevoke(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	var in wire.ChatHandleRequest
 	if r.OperationID == "" || desktop.DecodeBody(r, "ChatHandleRequest", &in) != nil {
@@ -43,7 +45,7 @@ func (s *Ingress) revokeAccount(ctx context.Context, operation string, in wire.C
 		return err
 	}
 	if _, err = h.account.Revoke(withdrawal, revision); err != nil || ctx.Err() != nil {
-		return errors.New("chat_account_revoke_unconfirmed")
+		return errRevokeUnconfirmed
 	}
 	return nil
 }

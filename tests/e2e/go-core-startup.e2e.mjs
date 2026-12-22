@@ -578,7 +578,7 @@ async function attest(selected) {
   if (selected.readAccount) {
     readAccountInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/chatgpt-route.ts",
+      "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "src/ui/renderer/readonly.tsx",
       "src/ui/renderer/controller.ts",
@@ -601,13 +601,13 @@ async function attest(selected) {
     editSnapshotInputs = [
       "src/apps/desktop/main.ts",
       "src/apps/desktop/workspace-edit.ts",
-      "apps/desktop/go-workspace-snapshot.ts",
-      "apps/desktop/go-core-host.ts",
-      "apps/desktop/go-computer-authority.ts",
+      "apps/desktop/core/workspace.ts",
+      "apps/desktop/core/host.ts",
+      "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/delivery.ts",
       "apps/desktop/bridge/settings.ts",
-      "apps/desktop/settings-store-document.ts",
-      "src/modules/computer/infra/repo/owner-settings-computer-approval.ts",
+      "apps/desktop/configuration/document.ts",
+      "src/modules/computer/infra/repo/settings.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -632,14 +632,14 @@ async function attest(selected) {
     );
     mutationInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/product-configuration.ts",
+      "apps/desktop/configuration/product.ts",
       "src/apps/desktop/settings/rules.ts",
       "src/ui/renderer/settings.tsx",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "src/ui/renderer/shell.tsx",
-      "apps/desktop/go-core-host.ts",
-      "apps/desktop/go-computer-authority.ts",
+      "apps/desktop/core/host.ts",
+      "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/storage.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -656,8 +656,8 @@ async function attest(selected) {
   if (selected.chatTwoTurn) {
     conversationInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/chatgpt-readonly-task.ts",
-      "src/apps/desktop/chatgpt-route.ts",
+      "src/apps/desktop/chatgpt/readonly.ts",
+      "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "src/ui/renderer/readonly.tsx",
       "src/ui/renderer/reading.tsx",
@@ -665,11 +665,11 @@ async function attest(selected) {
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "src/pkg/product-settings/chat-conversation.ts",
-      "apps/desktop/go-chat-startup-profile.ts",
-      "apps/desktop/go-chat-model-snapshot.ts",
-      "apps/desktop/go-chat-browser.ts",
-      "apps/desktop/chatgpt-physical.ts",
-      "src/apps/desktop/chatgpt-physical-page-scripts.ts",
+      "apps/desktop/chat/startup.ts",
+      "apps/desktop/chat/model.ts",
+      "apps/desktop/browser/chat.ts",
+      "apps/desktop/physical/chatgpt.ts",
+      "src/apps/desktop/chatgpt/page.ts",
       "apps/desktop/read-conversation-projection.ts",
       "apps/desktop/bridge/read-conversation.ts",
       ...(selected.chatTyped
@@ -680,9 +680,9 @@ async function attest(selected) {
             "src/ui/renderer/conversation-draft.ts",
             "src/ui/renderer/shell.tsx",
             "src/pkg/product-settings/contract.ts",
-            "apps/desktop/account-observation-confirmation.ts",
-            "apps/desktop/chatgpt-account-observation.ts",
-            "apps/desktop/chatgpt-account-probe.ts",
+            "apps/desktop/chat/confirmation.ts",
+            "apps/desktop/chat/observation.ts",
+            "apps/desktop/chat/account.ts",
             "apps/desktop/bridge/chat.ts",
           ]
         : []),
@@ -690,9 +690,9 @@ async function attest(selected) {
         ? [
             "src/ui/renderer/history.tsx",
             "src/pkg/ipc/chat-history.ts",
-            "apps/desktop/chat-history-view.ts",
+            "apps/desktop/chat/history.ts",
             "apps/desktop/bridge/chat-history.ts",
-            "apps/desktop/go-core-host.ts",
+            "apps/desktop/core/host.ts",
             "src/apps/desktop/preload.ts",
           ]
         : []),

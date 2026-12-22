@@ -1,7 +1,7 @@
-import { desktopIdentity } from "../src/apps/desktop/desktop-environment.ts";
+import { desktopIdentity } from "../apps/desktop/host/settings.ts";
 
 // One import surface for test/launcher identities. Values stay product-owned.
-export * from "../src/apps/desktop/desktop-environment.ts";
+export * from "../apps/desktop/host/settings.ts";
 export * from "../src/apps/desktop/dev-profile-directory.ts";
 
 const product = desktopIdentity("preview", "/");

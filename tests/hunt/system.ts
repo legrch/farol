@@ -17,7 +17,7 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import {
   admitWork,
   createReleaseState,

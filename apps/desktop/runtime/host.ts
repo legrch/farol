@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import type { LocalRuntimeLifetime } from "../../../src/apps/desktop/local-runtime-lifetime";
+import type { LocalRuntimeLifetime } from "./lifetime";
 import type { DesktopAdmission } from "../host/admission";
 
 // The local in-memory preview runtime child: its start through the private

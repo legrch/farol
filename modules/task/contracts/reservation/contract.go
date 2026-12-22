@@ -43,12 +43,18 @@ type Failure struct{ Code string }
 
 func (f *Failure) Error() string { return f.Code }
 
+// reservations is what this contract asks of the selected route's owner.
+type reservations interface {
+	Selection() task.CurrentBinding
+	ReserveNative(context.Context, task.NativeReservation) (*repo.ReservationReceipt, error)
+}
+
 type Contract struct {
-	owner    repo.SelectedReservation
+	owner    reservations
 	selected task.AdmissionBinding
 }
 
-func New(owner repo.SelectedReservation) (contract *Contract, err error) {
+func New(owner reservations) (contract *Contract, err error) {
 	// Selection is a pure application port. A typed-nil route cannot supply a
 	// binding; reject its dereference without reflection or diagnostic disclosure.
 	defer func() {

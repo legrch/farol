@@ -1,4 +1,4 @@
-import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
+import { ROUTE_B_MODEL } from "../runtime/route";
 import { embeddedBrowserSelected } from "../../../src/pkg/product-settings/browser";
 import { chatGptAdmissionReady } from "../chat/outcome";
 import type {

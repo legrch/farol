@@ -3,7 +3,7 @@ import {
   PersistentCodexHandoff,
   type HandoffJournal,
   type HandoffWorkspace,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/app/service/codex";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 
 const threadId = "019b0000-0000-4000-8000-000000000001";

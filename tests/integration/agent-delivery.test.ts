@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignment-repository";
+import type { AssignmentRepository } from "../../src/modules/agent/app/port/assignments";
 import {
   AcknowledgeAgentResult,
   type AgentResultDeliveryAcknowledgement,

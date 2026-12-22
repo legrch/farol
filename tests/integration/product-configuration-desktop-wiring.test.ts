@@ -7,11 +7,11 @@ import {
   ProductSettingsStore,
   type WorkspaceEditLeaseGuard,
   type SettingsDeliveryStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import {
   acquirePromotionLease,
   releasePromotionLease,
-} from "../../src/apps/desktop/promotion-lease";
+} from "../../apps/desktop/update/lease";
 import { admissionLease } from "../../apps/desktop/host/lease";
 import { withSettingsEditLease } from "../../apps/desktop/with-settings-edit-lease";
 import type { PendingWorkspaceEditDelivery } from "../../src/pkg/product-settings/contract";

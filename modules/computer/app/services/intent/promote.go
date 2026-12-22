@@ -8,6 +8,12 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
+var (
+	errConflict             = errors.New("read_intent_conflict")
+	errAuthorityWithdrawn   = errors.New("read_intent_authority_withdrawn")
+	errPromotionUnconfirmed = errors.New("read_intent_promotion_unconfirmed")
+)
+
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
@@ -30,7 +36,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
-		return nil, errors.New("read_intent_invalid")
+		return nil, errInvalid
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
@@ -39,7 +45,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	in := cmd.Promotion
 	if c.promoted != nil {
 		if c.promoteInput == nil || *c.promoteInput != in {
-			return nil, errors.New("read_intent_conflict")
+			return nil, errConflict
 		}
 		return &PromoteResult{Handle: *c.promoted}, nil
 	}
@@ -56,7 +62,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return nil, err
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, errors.New("read_intent_authority_withdrawn")
+		return nil, errAuthorityWithdrawn
 	}
 	id, err := s.deps.NewID()
 	if err != nil {
@@ -72,7 +78,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		// An uncertain promotion is never repaired by a second admission, a
 		// different host route or a fresh prompt. The owning service retains it.
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_promotion_unconfirmed")
+		return nil, errPromotionUnconfirmed
 	}
 	handle := turn.Retain(id, c.checkDisclosure)
 	// Registering may have waited past the caller or past the authority. The
@@ -93,7 +99,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	}
 	if !s.live(ctx, c) || turn.Confirm(ctx, check) != nil || !held {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_promotion_unconfirmed")
+		return nil, errPromotionUnconfirmed
 	}
 	return &PromoteResult{Handle: handle}, nil
 }

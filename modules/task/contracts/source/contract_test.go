@@ -104,3 +104,9 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 		t.Fatal("invented optional fields")
 	}
 }
+
+func TestContractRefusesTypedNilService(t *testing.T) {
+	var missing *app.Service
+	out, err := New(missing).Resolve(context.Background(), Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1})
+	checkFailure(t, out, err, app.Unavailable)
+}

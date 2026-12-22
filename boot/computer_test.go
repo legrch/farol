@@ -379,17 +379,36 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.selectedRoute(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}
 	refused("no route")
-	root.route = route
-	if out, err := root.selectedRoute(); out != route || err != nil {
+	root.route.Install(route)
+	if out, err := root.route.Selected(); out != route || err != nil {
 		t.Fatal(out, err)
 	}
 	root.poison()
 	refused("unknown root")
+}
+
+// A route is selected under the root state lock, the one its admission installs
+// it under, so a selection waits for a commit in progress.
+func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
+	root := withClaims(&ComputerIngress{})
+	root.mu.Lock()
+	selected := make(chan struct{})
+	go func() {
+		_, _ = root.route.Selected()
+		close(selected)
+	}()
+	select {
+	case <-selected:
+		t.Fatal("selected without the state lock")
+	case <-time.After(50 * time.Millisecond):
+	}
+	root.mu.Unlock()
+	<-selected
 }
 
 // A runtime without a root has no publication to close and says so.

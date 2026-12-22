@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ChatGptAccountObservationSchema } from "../chatgpt-account-probe";
-import { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt-public-turn";
+import { ChatGptAccountObservationSchema } from "../chat/account";
+import { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt/turn";
 import {
   bindingSchema,
   code,

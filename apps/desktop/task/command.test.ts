@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
+import { PrivateLiveTaskStore } from "./store";
 import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
   type ProductAgentInput,
-} from "../../../src/apps/desktop/product-agent-store";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+} from "./inputs";
+import { TaskMutationGate } from "./gate";
 import type {
   ShellOverlay,
   SurfaceSection,

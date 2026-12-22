@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { SandboxedWorkspaceShell } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
-import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/shell-watchdog-source";
+import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 
 // Pure VM: synthetic IPC, child, clock and self-group signals. This proves no
 // native sandbox, actual Node IPC, filesystem, fork or cleanup qualification.

@@ -920,9 +920,9 @@ try {
       import path from 'node:path';
       import { createHash } from 'node:crypto';
       import { taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
-      import { publicMarkdownBlock } from './src/apps/desktop/chatgpt-public-markdown.ts';
-      import { publicContentVisible, ChatGptPublicTurn } from './src/apps/desktop/chatgpt-public-turn.ts';
-      import { physicalComposerDraft } from './src/apps/desktop/chatgpt-physical-page-scripts.ts';
+      import { publicMarkdownBlock } from './src/apps/desktop/chatgpt/markdown.ts';
+      import { publicContentVisible, ChatGptPublicTurn } from './src/apps/desktop/chatgpt/turn.ts';
+      import { physicalComposerDraft } from './src/apps/desktop/chatgpt/page.ts';
       (${childMain.toString()})({ app, BrowserWindow, session, assert, fs, path,
         hash: bytes => createHash('sha256').update(bytes).digest('hex'),
         taskProbeScript, publicMarkdownBlock, publicContentVisible, ChatGptPublicTurn, physicalComposerDraft,

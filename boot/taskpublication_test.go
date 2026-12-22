@@ -23,6 +23,7 @@ import (
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
+	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -35,6 +36,8 @@ import (
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -464,7 +467,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	digest := sha256.Sum256(raw)
 	want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: "2", SettingsRevision: "5", Generation: "7", ApprovalDigest: hex.EncodeToString(digest[:]), PublishOperationId: "publish-receipt"}
 	if *out != want || p.ingress.receipt() != want || !published.Renewable || published.Current != nil || published.RefreshCount != 0 ||
-		taskpublication.Carried[codexclient.AuthoritySnapshot](published.Carried()) != (taskSelection{}) || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
+		publicationpeer.Selected(published.Carried()) != (taskSelection{}) || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
 		!p.ingress.rootState().Inactive(2) || p.ingress.rootState().Unknown() {
 		t.Fatalf("receipt or retained publication: %+v %+v", *out, p.ingress.receipt())
 	}
@@ -551,7 +554,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if out, err := p.ingress.Publish(ctx, "publish-poisoned", wire.ComputerAuthorityPublishRequest{Fence: "4", ExpectedStoreRevision: "3", SettingsRevision: "3", Approval: p.approval}); out != nil || err == nil || p.store.updates != 2 {
 		t.Fatal("poisoned publication wrote", out, err)
 	}
-	if route, err := p.ingress.selectedRoute(); route != nil || err == nil {
+	if route, err := p.ingress.route.Selected(); route != nil || err == nil {
 		t.Fatal("poisoned route selected")
 	}
 	if err := p.ingress.withRenewalCurrent(ctx, nil, func() error { return nil }); err == nil {
@@ -651,7 +654,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
 		func() error { _, _ = root.settingsAuthority(ctx, *receipt); return nil },
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
-		func() error { _, _ = root.selectedRoute(); return nil },
+		func() error { _, _ = root.route.Selected(); return nil },
 		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
 		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
 		func() error { return root.claim("gate-claim") },
@@ -800,6 +803,16 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 	})
 }
 
+// heldRoute is the route a root holds even while the root is unknown, when
+// Selected refuses it. The root is as unknown afterwards as before.
+func heldRoute(s *ComputerIngress) *connectordesktop.Route {
+	unknown := s.rootState().Unknown()
+	s.rootState().SetUnknown(false)
+	defer s.rootState().SetUnknown(unknown)
+	route, _ := s.route.Selected()
+	return route
+}
+
 // A withdrawal that lands after the Store inserted the participant crosses
 // the admission's commit boundary. The admission is unknown: no receipt, no
 // installed route and no usable captured admission. The root stays unknown,
@@ -813,7 +826,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := p.ingress.route
+	route := heldRoute(p.ingress)
 	withdrawals := 0
 	p.store.afterAdmit = func() {
 		withdrawals++
@@ -828,14 +841,12 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
-	p.ingress.mu.Lock()
-	installed := p.ingress.route
-	p.ingress.mu.Unlock()
+	installed := heldRoute(p.ingress)
 	captured, found := p.ingress.reads().Lookup("admit-crossed")
 	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
 		t.Fatal("crossed admission installed a route or a usable capture")
 	}
-	if selected, err := p.ingress.selectedRoute(); err == nil || selected != nil {
+	if selected, err := p.ingress.route.Selected(); err == nil || selected != nil {
 		t.Fatal("unknown root selected a route", selected)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Active() || p.ingress.rootState().Exhausted() || p.ingress.rootState().Revision() != fence+1 {
@@ -1170,6 +1181,10 @@ func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
 			p.publish(t, &p.metadata)
 			p.ingress.ownerID = "other"
 		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		"other-backend": {func(p *taskPublicationFixture, _ *PublishedCodexTaskSource) {
+			p.publish(t, &p.metadata)
+			p.ingress.peer.BackendGeneration = "restarted"
+		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
 		"route": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
 			p.publish(t, &p.metadata)
 			in.ScratchRoot = "relative"
@@ -1243,6 +1258,12 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
 	return a, err
+}
+
+// publishedGrant is the grant a publication's join is given: Task's mapping of
+// Computer's projection of one approval.
+func publishedGrant(approval authority.Approval) peer.TaskGrant {
+	return approvalpeer.Grant(approvalct.Project(approval))
 }
 
 // PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire

@@ -42,7 +42,7 @@ import {
 } from "../../tooling/build-identity-contract.mjs";
 import { parseOwnerLaunchResult } from "../../tooling/owner-launch-result.mjs";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { parseQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import { runBoundedProcess } from "./bounded-process.mjs";
 import { qualifyGoBuild } from "./qualified-go-build.mjs";
 import { predecessorPackagePaths } from "./predecessor-package-path.mjs";
@@ -4016,7 +4016,7 @@ async function completeSetup(
     phases.note("completeSetup.step", stepId);
     assert.equal(await dialog.getAttribute("data-step-id"), stepId);
     // One sample per step, not only around the sign-in window. The ChatGPT
-    // route window is exonerated by A's read of chatgpt-route.ts — it is
+    // route window is exonerated by A's read of chatgpt/route.ts — it is
     // created hidden and revealed with showInactive() in this mode — so the
     // activation comes from something else, and the first step that reports
     // an active app names where to look.
@@ -13006,7 +13006,7 @@ n10ComputerPanelSegment: {
     // The row above restores a record the product had already written and
     // cleared, so everything it proves happens AFTER a lost reply; the loss
     // itself was not exercised, because nothing in the product could lose
-    // one. `configuration-reply-fault.ts` is that seam, and it is the only
+    // one. `configuration/fault.ts` is that seam, and it is the only
     // thing this instance does differently: a budget of zero delivered
     // guarded-edit replies, armed at launch exactly as the live-task save
     // fault is. The production handler is untouched — it records the pending
@@ -13338,7 +13338,7 @@ n10ComputerPanelSegment: {
         null,
         "an observed outcome clears the undelivered-result record exactly once",
       );
-      // Disk is not yet the service's answer. `product-configuration.ts`
+      // Disk is not yet the service's answer. `configuration/product.ts`
       // commits by `save(candidate)` then `load()` then assigning the
       // read-back, so there is a real window in which the FILE already shows
       // `pendingEdit: null` while the in-memory snapshot still holds the
@@ -13665,7 +13665,7 @@ n10ComputerPanelSegment: {
         null,
         "the acknowledgement that finally landed clears the record exactly once",
       );
-      // Disk is not yet the service's answer. `product-configuration.ts`
+      // Disk is not yet the service's answer. `configuration/product.ts`
       // commits by `save(candidate)` then `load()` then assigning the
       // read-back, so there is a real window in which the FILE already shows
       // `pendingEdit: null` while the in-memory snapshot still holds the

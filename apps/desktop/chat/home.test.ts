@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt-page-policy";
+import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import { selectChatGptHome } from "./home";
 
 describe("ChatGPT home", () => {

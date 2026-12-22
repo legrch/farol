@@ -502,3 +502,68 @@ func TestVerificationFailureClassifiesForTheUpdater(t *testing.T) {
 		}
 	}
 }
+
+var verificationCodes = []string{"slot_binding_invalid", "slot_binding_directory", "slot_binding_missing", "slot_binding_type", "slot_binding_changed", "slot_binding_mismatch", "slot_binding_canceled", "slot_binding_deadline", "slot_binding_internal"}
+
+var unlistedVerificationCodes = []string{"", "slot_binding_other", "SLOT_BINDING_CHANGED", "slot_binding_changed "}
+
+// Every text a verification failure can carry, with the classification the
+// updater reads from it. The list is written out so that a change fails here.
+func TestEveryCodeKeepsItsUpdaterClassification(t *testing.T) {
+	check := func(f *VerificationFailure, text string, refused bool) {
+		t.Helper()
+		phase, code, ok := f.UpdaterRefusal()
+		wantPhase, wantCode := "", ""
+		if refused {
+			wantPhase, wantCode = "refused", f.Code
+		}
+		if f.Error() != text || f.UpdaterUnknown() != f.Internal || ok != refused || phase != wantPhase || code != wantCode {
+			t.Fatalf("%+v: %q unknown %v refusal %q %q %v", *f, f.Error(), f.UpdaterUnknown(), phase, code, ok)
+		}
+	}
+	for _, internal := range []bool{false, true} {
+		for _, c := range verificationCodes {
+			check(&VerificationFailure{Code: c, Internal: internal}, c, c != "slot_binding_internal" && !internal)
+		}
+		for _, c := range unlistedVerificationCodes {
+			check(&VerificationFailure{Code: c, Internal: internal}, "slot_binding_internal", false)
+		}
+	}
+}
+
+// A join keeps the first listed code unless a later one is flagged internal; a
+// cause without a listed code makes the join internal.
+func TestEveryCodeKeepsItsJoinClassification(t *testing.T) {
+	var none *VerificationFailure
+	opaque := []error{errors.New("private"), none, context.Canceled}
+	for _, c := range unlistedVerificationCodes {
+		opaque = append(opaque, &VerificationFailure{Code: c})
+	}
+	check := func(first, second error, code string, internal bool) {
+		t.Helper()
+		joined := verificationJoin(first, second)
+		f, ok := joined.(*VerificationFailure)
+		if !ok || f.Code != code || f.Internal != internal || !errors.Is(joined, first) || !errors.Is(joined, second) {
+			t.Fatalf("%v + %v: %#v", first, second, joined)
+		}
+	}
+	for _, c := range verificationCodes {
+		known := &VerificationFailure{Code: c}
+		for _, other := range opaque {
+			check(known, other, c, true)
+			check(other, known, c, true)
+		}
+		second := &VerificationFailure{Code: "slot_binding_type"}
+		first := c
+		if c == "slot_binding_internal" {
+			first = "slot_binding_type"
+		}
+		check(known, second, first, false)
+		check(second, &VerificationFailure{Code: c, Internal: true}, c, true)
+	}
+	for _, first := range opaque {
+		for _, second := range opaque {
+			check(first, second, "slot_binding_internal", true)
+		}
+	}
+}

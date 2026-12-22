@@ -1,4 +1,4 @@
-import { canonicalJson } from "../../../src/apps/desktop/codex-native-tool-registry";
+import { canonicalJson } from "./registry";
 import { currentCallEntry, outputText, turnKey } from "./identity";
 import {
   bindingFingerprint,

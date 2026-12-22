@@ -3,7 +3,7 @@ import type { DeferredGate } from "../../../../pkg/async/deferred-gate";
 import type {
   ReadonlyWorkspace,
   ReadonlyWorkspaceRequest,
-} from "../../app/port/readonly-workspace";
+} from "../../app/port/readonly";
 
 export const FIXTURE_WORKSPACE_ID = "preview-fixture";
 export const FIXTURE_WORKSPACE_ROOT = "/farol/fixture";

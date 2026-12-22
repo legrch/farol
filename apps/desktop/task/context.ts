@@ -2,42 +2,36 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   CodexContextController,
   createCodexContextController,
-} from "../../../src/apps/desktop/codex-context-runtime";
-import {
-  reconcileTaskContexts,
-  toProductTaskContext,
-} from "../../../src/apps/desktop/context-task-state";
+} from "../provider/context";
+import { reconcileTaskContexts, toProductTaskContext } from "./state";
 import type {
   LiveTaskAdmission,
   LiveTaskRegistry,
 } from "../../../src/apps/desktop/live-task-registry";
-import type { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
+import type { PrivateLiveTaskStore } from "./store";
 import type {
   RouteBRuntime,
   RouteBSurfaceAdmission,
   RouteBTaskSurfaces,
   RouteBToolRelay,
   startRouteBRuntime,
-} from "../../../src/apps/desktop/route-b-runtime";
+} from "../runtime/route";
 import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import {
   recoverSummaryExecutionFence,
   type SummaryFenceRecovery,
   type SummaryFenceRecoveryPorts,
-} from "../../../src/apps/desktop/summary-fence-recovery";
+} from "../recovery/fence";
 import {
   sweepOrphanTaskContexts,
   type deleteTaskContext,
   type TaskExecutionFence,
-} from "../../../src/apps/desktop/task-context-cleanup";
-import {
-  underTaskMutation,
-  type TaskMutationGate,
-} from "../../../src/apps/desktop/task-mutation-gate";
+} from "./cleanup";
+import { underTaskMutation, type TaskMutationGate } from "./gate";
 import { createCell } from "../host/cell";
 
 // The Route B and context-controller host: the first-turn admission of a Codex

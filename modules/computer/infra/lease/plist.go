@@ -10,6 +10,14 @@ import (
 	domain "github.com/legrch/farol/modules/computer/domain/lease"
 )
 
+var (
+	errTokenLimit     = errors.New("xml token limit")
+	errMalformed      = errors.New("malformed plist")
+	errStringMissing  = errors.New("missing string")
+	errStringInvalid  = errors.New("invalid string")
+	errBooleanMissing = errors.New("missing boolean")
+)
+
 const maxPlistBytes = 65536
 const maxPlistDepth = 10
 const maxPlistItems = 2048
@@ -32,7 +40,7 @@ func parsePlist(raw []byte) (map[string]value, error) {
 	next := func() (xml.Token, error) {
 		n++
 		if n > maxPlistItems {
-			return nil, errors.New("xml token limit")
+			return nil, errTokenLimit
 		}
 		return d.Token()
 	}
@@ -122,13 +130,12 @@ func parsePlist(raw []byte) (map[string]value, error) {
 	}
 }
 func readValue(d *xml.Decoder, start xml.StartElement, depth int, count *int) (value, error) {
-	bad := errors.New("malformed plist")
 	if depth > maxPlistDepth || start.Name.Space != "" || len(start.Attr) != 0 {
-		return value{}, bad
+		return value{}, errMalformed
 	}
 	typ := start.Name.Local
 	if typ != "dict" && typ != "array" && typ != "key" && typ != "string" && typ != "integer" && typ != "data" && typ != "date" && typ != "real" && typ != "true" && typ != "false" {
-		return value{}, bad
+		return value{}, errMalformed
 	}
 	out := value{kind: typ}
 	if typ == "dict" {
@@ -139,16 +146,16 @@ func readValue(d *xml.Decoder, start xml.StartElement, depth int, count *int) (v
 	for {
 		*count = *count + 1
 		if *count > maxPlistItems {
-			return value{}, bad
+			return value{}, errMalformed
 		}
 		tok, e := d.Token()
 		if e != nil {
-			return value{}, bad
+			return value{}, errMalformed
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
 			if typ != "dict" && typ != "array" {
-				return value{}, bad
+				return value{}, errMalformed
 			}
 			v, e := readValue(d, t, depth+1, count)
 			if e != nil {
@@ -159,43 +166,43 @@ func readValue(d *xml.Decoder, start xml.StartElement, depth int, count *int) (v
 			}
 			if !hasPending {
 				if v.kind != "key" || v.text == "" {
-					return value{}, bad
+					return value{}, errMalformed
 				}
 				pending = v.text
 				hasPending = true
 				continue
 			}
 			if v.kind == "key" {
-				return value{}, bad
+				return value{}, errMalformed
 			}
 			if _, present := out.entries[pending]; present {
-				return value{}, bad
+				return value{}, errMalformed
 			}
 			out.entries[pending] = v
 			hasPending = false
 		case xml.CharData:
 			if typ == "dict" || typ == "array" || typ == "true" || typ == "false" {
 				if len(bytes.TrimSpace(t)) != 0 {
-					return value{}, bad
+					return value{}, errMalformed
 				}
 				continue
 			}
 			out.text += string(t)
 			if len(out.text) > 4096 {
-				return value{}, bad
+				return value{}, errMalformed
 			}
 		case xml.EndElement:
 			if t.Name != start.Name || hasPending {
-				return value{}, bad
+				return value{}, errMalformed
 			}
 			if typ == "true" || typ == "false" {
 				if strings.TrimSpace(out.text) != "" {
-					return value{}, bad
+					return value{}, errMalformed
 				}
 			}
 			return out, nil
 		default:
-			return value{}, bad
+			return value{}, errMalformed
 		}
 	}
 }
@@ -208,17 +215,17 @@ func decodeMetadata(raw []byte, point string) (domain.Metadata, error) {
 	str := func(key string) (string, error) {
 		entry, ok := v[key]
 		if !ok || entry.kind != "string" {
-			return "", errors.New("missing string")
+			return "", errStringMissing
 		}
 		if entry.text != strings.TrimSpace(entry.text) || entry.text == "" {
-			return "", errors.New("invalid string")
+			return "", errStringInvalid
 		}
 		return entry.text, nil
 	}
 	boolean := func(key string) (bool, error) {
 		entry, ok := v[key]
 		if !ok || (entry.kind != "true" && entry.kind != "false") {
-			return false, errors.New("missing boolean")
+			return false, errBooleanMissing
 		}
 		return entry.kind == "true", nil
 	}

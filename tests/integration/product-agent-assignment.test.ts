@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AgentHost,
   AgentSpawnRequest,
-} from "../../src/modules/agent/app/port/agent-host";
+} from "../../src/modules/agent/app/port/host";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +15,7 @@ import {
   type ProductAgentAssignmentDependencies,
 } from "../../src/apps/desktop/product-agent-assignment";
 import { productAgentApproval } from "../../src/apps/desktop/product-agent-approval";
-import type { ProductAgentInput } from "../../src/apps/desktop/product-agent-store";
+import type { ProductAgentInput } from "../../apps/desktop/task/inputs";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task";
 

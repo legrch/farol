@@ -6,7 +6,7 @@ import {
   CONNECTOR_VERIFICATION_RECEIPT_BASENAME,
   clearAndConfirmOriginalConnectorVerificationReceipt,
   readConnectorVerificationReceipt,
-} from "../../src/modules/computer/infra/mcp/connector-verification-receipt";
+} from "../../src/modules/computer/infra/mcp/receipt";
 
 const parents = [
   "11111111-1111-4111-8111-111111111111",

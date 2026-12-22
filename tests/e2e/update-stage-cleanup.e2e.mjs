@@ -66,10 +66,7 @@ try {
   const verifier = path.join(scratch, "verifier.cjs");
   buildSync({
     entryPoints: [
-      path.join(
-        root,
-        "src/modules/release/infra/native/update-package-verifier.ts",
-      ),
+      path.join(root, "src/modules/release/infra/native/verifier.ts"),
     ],
     outfile: verifier,
     bundle: true,

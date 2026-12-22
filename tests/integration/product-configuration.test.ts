@@ -15,8 +15,8 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
   workspaceCheckEvidence,
-} from "../../src/apps/desktop/product-configuration";
-import { PrivateConnectorKeyStore } from "../../src/apps/desktop/connector-key-store";
+} from "../../apps/desktop/configuration/product";
+import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -24,15 +24,15 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/owner-computer-consent";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
   resumeComputerConnector,
   shouldResumeComputerConnector,
-} from "../../src/apps/desktop/connector-resume-policy";
+} from "../../apps/desktop/connector/resumption";
 import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
 import { GuidedWorkspaceAccess } from "../../src/ui/workspace";

@@ -734,7 +734,7 @@ try {
       sourcefile: "clipboard-fixture-entry.mjs",
       contents: `
       import { app, BrowserWindow, WebContentsView, session, clipboard } from 'electron';
-      import { ChatGptRoute } from './src/apps/desktop/chatgpt-route.ts';
+      import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
       import assert from 'node:assert/strict'; import fs from 'node:fs';
       (${childMain.toString()})({ app, BrowserWindow, WebContentsView, session, clipboard, ChatGptRoute, assert, fs, config: ${JSON.stringify(config)} });`,
     },

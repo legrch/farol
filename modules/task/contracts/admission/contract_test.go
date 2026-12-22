@@ -186,3 +186,27 @@ func TestBrokenOwnerAndCancelledCallerFailClosed(t *testing.T) {
 		t.Fatal("invalid selection admitted")
 	}
 }
+
+func TestTypedNilOwnerIsRefusedLikeAMissingOne(t *testing.T) {
+	var missing *admissioncap.Controller
+	failure(t, New(missing).WithCurrent(context.Background(), func(*Binding) error { t.Fatal("missing owner inspected"); return nil }), "TASK_UNAVAILABLE")
+}
+
+// The contract itself accepts only one completed inspection the consumer
+// agreed to, whatever owner composition gives it.
+func TestAnOwnerWithoutItsControllerFailsClosed(t *testing.T) {
+	for _, calls := range []int{0, 2} {
+		for _, ignore := range []bool{false, true} {
+			actual := 0
+			err := New(brokenOwner{calls: calls, ignoreError: ignore}).WithCurrent(context.Background(), func(*Binding) error { actual++; return nil })
+			failure(t, err, "TASK_UNAVAILABLE")
+			if actual > 1 {
+				t.Fatalf("consumer called %d times", actual)
+			}
+		}
+	}
+	refused := errors.New("consumer refused")
+	if err := New(brokenOwner{calls: 1, ignoreError: true}).WithCurrent(context.Background(), func(*Binding) error { return refused }); err != refused {
+		t.Fatal("the owner swallowed the refusal", err)
+	}
+}

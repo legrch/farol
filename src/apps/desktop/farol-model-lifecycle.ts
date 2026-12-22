@@ -11,7 +11,7 @@ import type {
   FarolModelConfigApplyResult,
   FarolModelConfigPreview,
   FarolModelProviderSpec,
-} from "./farol-model-config-block";
+} from "../../../apps/desktop/model/block";
 import { FarolModelRuntimeState } from "./farol-model-runtime-state";
 
 // Owns the Farol Model endpoint's app-level lifecycle. See Decisions.md

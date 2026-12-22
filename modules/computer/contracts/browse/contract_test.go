@@ -82,3 +82,19 @@ func TestNilContract(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedNilServiceIsRefusedByEveryOperation(t *testing.T) {
+	var missing *app.Service
+	c, ctx := New(missing), context.Background()
+	for name, call := range map[string]func() error{
+		"inspect":  func() error { _, err := c.Inspect(ctx, InspectRequest{}); return err },
+		"list":     func() error { _, err := c.List(ctx, ListRequest{}); return err },
+		"search":   func() error { _, err := c.Search(ctx, SearchRequest{}); return err },
+		"snapshot": func() error { _, err := c.Snapshot(ctx, SnapshotRequest{}); return err },
+	} {
+		var f *Failure
+		if err := call(); !errors.As(err, &f) || f.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || f.Source != "authority-store" || f.Retry != "never" {
+			t.Fatal(name, err)
+		}
+	}
+}

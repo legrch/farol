@@ -1,5 +1,5 @@
 import type { Stats } from "node:fs";
-import type { HandoffRecord } from "../../app/service/persistent-codex-handoff";
+import type { HandoffRecord } from "../../app/service/codex";
 import { isRecordObject } from "./journalrecords";
 
 type FileFacts = Pick<

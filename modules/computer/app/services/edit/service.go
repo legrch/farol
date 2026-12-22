@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
 
+var errAttemptConsumed = errors.New("settings_mutation_attempt_consumed")
+
 // Dependencies are the edit's ports.
 type Dependencies struct {
 	Ledger repo.SettingsLedger
@@ -32,7 +34,7 @@ func New(d Dependencies) *Service { return &Service{d: d} }
 
 // consumed is every refusal to start an attempt. It is deliberately
 // unclassified, so no adapter reads it as a refusal that may be retried.
-func consumed() error { return errors.New("settings_mutation_attempt_consumed") }
+func consumed() error { return errAttemptConsumed }
 
 // settled reports a durable terminal, the only outcome that lets a record
 // retire.

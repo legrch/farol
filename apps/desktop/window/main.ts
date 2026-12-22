@@ -6,18 +6,18 @@ import type {
 } from "electron";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
-import type { ChatGptWindowPresentation } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptWindowPresentation } from "../../../src/apps/desktop/chatgpt/route";
 import {
   containWindowOpenFailure,
   presentationAction,
   type WindowOpenCoordinator,
-} from "../../../src/apps/desktop/lifecycle-policy";
+} from "./policy";
 import {
   selectDevWindowPlacement,
   selectPreviewWindowPlacement,
-} from "../../../src/apps/desktop/window-placement";
-import type { DesktopEnvironment } from "../../../src/apps/desktop/desktop-environment";
-import type { observeRendererLifecycle } from "../renderer-lifecycle-observation";
+} from "./placement";
+import type { DesktopEnvironment } from "../host/settings";
+import type { observeRendererLifecycle } from "./lifecycle";
 import type { SurfaceRuntime, TaskSurfaceActions } from "./surface";
 
 export type WindowAdmissionState = {

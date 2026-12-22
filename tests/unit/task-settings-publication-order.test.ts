@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract";
 import {
   ProductSettingsSchema,
   type CodexTaskSource,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import { taskPolicy } from "../fixtures/task-policy";
 import type { TaskSettingsComparator } from "../../apps/desktop/bridge/current.ts";
 

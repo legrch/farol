@@ -6,7 +6,7 @@ import path from "node:path";
 import net from "node:net";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { observeLocalRuntime } from "../../src/apps/desktop/local-runtime-lifetime";
+import { observeLocalRuntime } from "../../apps/desktop/runtime/lifetime";
 
 // Actual source bundled for a disposable Node/IPC/server fixture. This is not
 // packaged Electron, an installed profile, arbitrary descendants or provider use.

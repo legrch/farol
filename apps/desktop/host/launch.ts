@@ -5,8 +5,8 @@ import {
   parsePreviewWindowMode,
   parsePreviewWindowSize,
   parseSidecarDisplayOnly,
-} from "../../../src/apps/desktop/window-placement";
-import { previewStartupDelay } from "../../../src/apps/desktop/primary-startup";
+} from "../window/placement";
+import { previewStartupDelay } from "./single";
 
 // Launch arguments: what this process was asked to be by its command line and
 // environment, read once at import time. Pure: it reads only the values it is

@@ -109,3 +109,9 @@ func TestContractRefusesWithoutResponse(t *testing.T) {
 	d = &decoder{err: errors.New("private settings path")}
 	failure(t, contract.New(app.New(d, model())), context.Background(), in, app.Invalid)
 }
+
+func TestContractRefusesTypedNilService(t *testing.T) {
+	var missing *app.Service
+	raw := []byte(`{"status":"settings-invalid"}`)
+	failure(t, contract.New(missing), context.Background(), contract.Request{Before: raw, Candidate: raw}, app.Unavailable)
+}

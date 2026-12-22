@@ -10,6 +10,11 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 )
 
+var (
+	errCommandInvalid = errors.New("browser_command_invalid")
+	errCommandBound   = errors.New("browser_command_bound")
+)
+
 func commandLease(command bridge.Command) (bridge.Lease, bool) {
 	switch c := command.(type) {
 	case bridge.PrepareCommand:
@@ -44,7 +49,7 @@ func encodeCommand(command bridge.Command) (string, json.RawMessage, uint64, err
 		value = wire.BrowserSend{Binding: toBinding(c.Binding), Verification: toVerification(c.Verification), IntentDigest: c.IntentDigest, Prompt: c.Prompt, DeadlineMillis: strconv.FormatUint(deadline, 10)}
 	case bridge.ObserveCommand:
 		if c.Limit < 1 || c.Limit > 128 {
-			return "", nil, 0, errors.New("browser_command_invalid")
+			return "", nil, 0, errCommandInvalid
 		}
 		kind, name, deadline = "observe", "BrowserObserve", c.DeadlineMillis
 		value = wire.BrowserObserve{Binding: toBinding(c.Binding), AfterSequence: strconv.FormatUint(c.AfterSequence, 10), Limit: uint32(c.Limit), DeadlineMillis: strconv.FormatUint(deadline, 10)}
@@ -55,7 +60,7 @@ func encodeCommand(command bridge.Command) (string, json.RawMessage, uint64, err
 		kind, name, deadline = "dispose", "BrowserDispose", c.DeadlineMillis
 		value = wire.BrowserDispose{Lease: toLease(c.Lease), DeadlineMillis: strconv.FormatUint(deadline, 10)}
 	default:
-		return "", nil, 0, errors.New("browser_command_invalid")
+		return "", nil, 0, errCommandInvalid
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -65,7 +70,7 @@ func encodeCommand(command bridge.Command) (string, json.RawMessage, uint64, err
 		return "", nil, 0, err
 	}
 	if len(raw) > ipc.MaxFrameBytes/2 {
-		return "", nil, 0, errors.New("browser_command_bound")
+		return "", nil, 0, errCommandBound
 	}
 	return kind, raw, deadline, nil
 }

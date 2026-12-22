@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { CodexTaskRoute } from "../../src/modules/chat/contract/codex-task-route";
-import type { HandoffRequest } from "../../src/modules/chat/app/service/persistent-codex-handoff";
+import type { HandoffRequest } from "../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { taskGrantPolicy } from "../fixtures/task-policy";
 

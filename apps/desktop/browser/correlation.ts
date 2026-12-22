@@ -1,4 +1,4 @@
-import type { PhysicalBinding } from "../chatgpt-physical-api.ts";
+import type { PhysicalBinding } from "../physical/api.ts";
 import { fail, validId } from "./check.ts";
 
 export type Turn = Readonly<{

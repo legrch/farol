@@ -2,8 +2,8 @@ import { admissionFixture } from "../support/desktop-admission";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition.ts";
-import { ConnectorTransportWatch } from "../../apps/desktop/connector-transport-watch.ts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
+import { ConnectorTransportWatch } from "../../apps/desktop/connector/watch.ts";
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host.ts";
 import { TUNNEL_CLIENT } from "../../apps/desktop/tunnel-client-contract.ts";
 import { createConnectorStart } from "../../apps/desktop/connector/start.ts";
@@ -18,14 +18,11 @@ vi.mock("../../src/pkg/product-settings/contract.ts", async (original) => ({
   ...(await original()),
   ProductConfigurationResultSchema: { parse: (result) => result },
 }));
-vi.mock(
-  "../../src/apps/desktop/summary-fence-recovery.ts",
-  async (original) => ({
-    ...(await original()),
-    computerConnectorAdmission: (...values) =>
-      admission.computerConnectorAdmission(...values),
-  }),
-);
+vi.mock("../../apps/desktop/recovery/fence.ts", async (original) => ({
+  ...(await original()),
+  computerConnectorAdmission: (...values) =>
+    admission.computerConnectorAdmission(...values),
+}));
 
 // Source-level host sequencing only. The imported start joins the imported
 // supervisor recovery; IO ports and Settings publications are controlled

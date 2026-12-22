@@ -13,6 +13,12 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var (
+	errPreviousAccountRefused = errors.New("chat_previous_account_refused")
+	errPreviousHandleRefused  = errors.New("chat_previous_handle_refused")
+	errAdmissionUnknown       = errors.New("chat_admission_unknown")
+)
+
 func (s *Ingress) serveCreate(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	var in wire.ChatCreate
 	if r.OperationID == "" || desktop.DecodeBody(r, "ChatCreate", &in) != nil {
@@ -60,11 +66,11 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	var model capability.CapturedModel
 	if input.PreviousHandle != nil {
 		if account != nil {
-			return nil, errors.New("chat_previous_account_refused")
+			return nil, errPreviousAccountRefused
 		}
 		old, ok := s.handles[*input.PreviousHandle]
 		if !ok || old.Binding.SessionID != input.SessionId || old.Binding.TurnGeneration == math.MaxUint64 {
-			return nil, errors.New("chat_previous_handle_refused")
+			return nil, errPreviousHandleRefused
 		}
 		binding = old.Binding
 		binding.TurnID = turn
@@ -104,7 +110,7 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 		return nil, err
 	}
 	if handle == nil {
-		return nil, errors.New("chat_admission_unknown")
+		return nil, errAdmissionUnknown
 	}
 	out := s.handles[id].Wire()
 	return &out, nil

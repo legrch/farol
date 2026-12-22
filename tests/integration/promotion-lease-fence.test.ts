@@ -15,13 +15,13 @@ import {
   promotionLeasePath,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../src/apps/desktop/promotion-lease";
+} from "../../apps/desktop/update/lease";
 import {
   journalUnderPromotionLease,
   PromotionPendingRefusal,
 } from "../../src/apps/desktop/chatgpt-journal-lease";
 import { desktopStatePaths } from "../../apps/desktop/host/paths";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt-task-journal";
+import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal";
 import type {
   ProductTask,
   ProductTaskAgent,
@@ -36,7 +36,7 @@ import type {
 // The adversary here is real on both sides: a real lease file on a real
 // private state directory, and a real second process — the same
 // `fixtures/promotion-lease-child.mjs` in `hold` mode that
-// `promotion-lease.test.ts` uses — holding the replacement inode. The only
+// `update/lease.test.ts` uses — holding the replacement inode. The only
 // fixture is the instant at which it strikes: `racingLeaseGuard` fires it
 // once, after the entry check has already passed and before the durable
 // write's own fence, which is exactly the gap the old code left open.

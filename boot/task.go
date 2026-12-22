@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -44,9 +45,9 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/modules/task/infra/intent"
-	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/modules/task/infra/peer/process"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	modelnative "github.com/legrch/farol/modules/task/infra/policy"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/modules/task/infra/scratch"
@@ -63,7 +64,7 @@ func taskMethods() (map[string]desktop.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
 	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(service)))
-	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(service, decoder)), settings.Methods(current))
+	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder))), settings.Methods(current))
 	if err != nil {
 		return nil, errors.New("task_method_conflict")
 	}
@@ -86,26 +87,15 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]desktop.Method, *connectordomain.CodexRead) {
 	parts := slot.Attachment()
 	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
-		carried := taskpublication.Carried[codexclient.AuthoritySnapshot](s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
-		ref, err := taskpublication.Reference(carried.Read)
-		return carried.Codex, ref, err
+		return publicationpeer.Named(s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
 	}), parts.ReadLease)
 	return methods, connectordesktop.SelectedRead(selected)
 }
 
-// publishedSelection is the Task selection one publication carries: the current
-// source joined with the grant of the same approval. The value spans Task and
-// Computer, so it is mapped here.
+// publishedSelection is what one publication carries for Task, from the request's
+// saved facts and Computer's projection of the approval published with them.
 func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	source, read, err := taskpublication.Derive(ctx, s.taskCurrentSource, in.TaskCurrentSettings)
-	if err != nil {
-		return nil, err
-	}
-	joined, currentTaskRead, err := taskpublication.Join(ctx, source, read, s.peer.ProfileId, publishedGrant(approval))
-	if err != nil {
-		return nil, err
-	}
-	return &taskpublication.Selection[codexclient.AuthoritySnapshot]{Codex: codexclient.Published(joined), Read: currentTaskRead}, nil
+	return publicationpeer.Carry(ctx, taskpublication.Joined(s.taskCurrentSource, s.peer.ProfileId), in.TaskCurrentSettings, approvalct.Project(approval))
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -149,40 +139,6 @@ func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 		return nil, err
 	}
 	return processct.NewReservation(published), nil
-}
-
-// publishedGrant is the grant a Task source is joined with, out of the approval
-// of the same publication.
-func publishedGrant(approval authority.Approval) peerport.TaskGrant {
-	return approvalpeer.Grant(approvalct.Project(approval))
-}
-
-// currentCodexPublication reads both projections of this root's publication in
-// one visit for Task.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *wire.TaskCodexReadSelection, error) {
-	return taskpublication.Current(ctx, s != nil, hostID, scratch, func(inspect func(taskpublication.Found[codexclient.AuthoritySnapshot]) error) error {
-		return s.withCurrent(func(held publication.Current) error {
-			selected := taskpublication.Carried[codexclient.AuthoritySnapshot](held.Known.Carried())
-			fence, published := held.Known.Fence()
-			return inspect(taskpublication.Found[codexclient.AuthoritySnapshot]{Snapshot: selected.Codex, Read: selected.Read,
-				Visit: taskpublication.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Published: published, Fence: fence, Revision: held.Revision}})
-		})
-	})
-}
-
-// currentCodexReadAuthority returns only the exact pair in the same guarded
-// publication as the snapshot. This metadata does not prove native/provider
-// membership or authority and activates no external read route.
-func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
-	a, read, err := s.currentCodexPublication(ctx, hostID, scratch)
-	if err != nil {
-		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
-	}
-	ref, err := taskpublication.Reference(read)
-	if err != nil {
-		return codexclient.AuthoritySnapshot{}, controlct.Reference{}, err
-	}
-	return a, ref, nil
 }
 
 // TaskProfile joins one backend's trusted values to Task's profile lifetime,
@@ -271,27 +227,31 @@ func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profil
 	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
 }
 
-// publishes reports that a publication belongs to this backend and owner.
-func (p *TaskProfile) publishes(s *ComputerIngress) bool {
-	return p != nil && s != nil && s.peer == p.peer && s.ownerID == p.owner
+// taskPublication is Task's view of this root's publication; a missing root has
+// none.
+func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
+	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), desktop.ValidID)
+}
+
+// backend is what a publication must belong to; a missing profile is none.
+func (p *TaskProfile) backend() *publicationpeer.Backend {
+	return delegation.Held(p, func(p *TaskProfile) *publicationpeer.Backend {
+		return &publicationpeer.Backend{ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration, OwnerID: p.owner}
+	})
 }
 
 // PublishedCodexTurn names the publication a Task turn is selected over. Whether
 // it belongs to this backend and owner is derived here, never supplied. No
 // production code selects a turn yet.
 func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
-	turn.Current = func(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
-		snapshot, _, err := current.currentCodexPublication(ctx, hostID, scratch)
-		return snapshot, err
-	}
-	return profilesvc.PublishedCommand{Published: p.publishes(current), Source: turn}
+	published := current.taskPublication()
+	return profilesvc.PublishedCommand{Published: published.Belongs(p.backend()), Source: published.Turn(turn)}
 }
 
-// claimRead names the publication the lifetime's one read is claimed over. The
-// publication is a prerequisite, not native qualification.
+// claimRead names the publication the lifetime's one read is claimed over.
 func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
-	read.Source, read.Current = current, current.currentCodexReadAuthority
-	return profilesvc.ClaimCommand{Published: p.publishes(current), Source: read}
+	published := current.taskPublication()
+	return profilesvc.ClaimCommand{Published: published.Belongs(p.backend()), Source: published.Read(read)}
 }
 
 // newTaskReads joins the selected read to the lifetime open returns and to this

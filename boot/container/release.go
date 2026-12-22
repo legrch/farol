@@ -1,0 +1,78 @@
+// Package container builds the dependencies of each one-shot command, one area
+// per file (ADR-0005). An exported function is a role: every call assembles a
+// fresh area and asks it for what that role uses, so a role builds nothing
+// another one needs. Building opens nothing and starts nothing.
+package container
+
+import (
+	"os"
+	"time"
+
+	"github.com/legrch/farol/modules/release/app/services/execution"
+	"github.com/legrch/farol/modules/release/app/services/input"
+	installapp "github.com/legrch/farol/modules/release/app/services/install"
+	"github.com/legrch/farol/modules/release/app/services/protocol"
+	"github.com/legrch/farol/modules/release/app/services/recovery"
+	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
+	"github.com/legrch/farol/modules/release/app/services/wait"
+	installcommand "github.com/legrch/farol/modules/release/command/install"
+	"github.com/legrch/farol/modules/release/command/launcher"
+	slotcommand "github.com/legrch/farol/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
+	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
+	installnative "github.com/legrch/farol/modules/release/infra/native/install"
+	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
+	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
+	"github.com/legrch/farol/pkg/assembly"
+)
+
+// releaseArea is what Release's commands are built from.
+type releaseArea struct {
+	updaterService assembly.Once[*updaterapp.Service]
+}
+
+// ReleaseLauncher is the role of the desktop launcher command.
+func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher() }
+
+// ReleaseClosedHelper is the role of the closed updater helper.
+func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
+
+// ReleaseLiveHelper is the role of the live updater helper.
+func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
+
+// ReleaseSlot is the role of the slot publication command; buildID is the
+// compiled identity the host must repeat.
+func ReleaseSlot(buildID string) slotcommand.Dependencies[*slotnative.Publisher] {
+	return new(releaseArea).slot(buildID)
+}
+
+// ReleaseInstall is the role of the install swap command.
+func ReleaseInstall() installcommand.Dependencies { return new(releaseArea).install() }
+
+func (a *releaseArea) launcher() launcher.Dependencies {
+	return launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}
+}
+
+func (a *releaseArea) updater() *updaterapp.Service {
+	return a.updaterService.Get(func() *updaterapp.Service {
+		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
+	})
+}
+
+func (a *releaseArea) closedHelper() updatercommand.Dependencies {
+	return updatercommand.Dependencies{Closed: a.updater().Closed, Now: time.Now}
+}
+
+func (a *releaseArea) liveHelper() updatercommand.Dependencies {
+	return updatercommand.Dependencies{Live: a.updater().Live, Now: time.Now}
+}
+
+func (a *releaseArea) slot(buildID string) slotcommand.Dependencies[*slotnative.Publisher] {
+	return slotcommand.Dependencies[*slotnative.Publisher]{BuildID: buildID, Open: slotnative.New}
+}
+
+func (a *releaseArea) install() installcommand.Dependencies {
+	return installcommand.Dependencies{Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: installnative.Files{}, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}
+}

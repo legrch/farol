@@ -6,8 +6,8 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../../src/apps/desktop/product-configuration";
-import { createSecureMcpLaunchContract } from "../../src/apps/desktop/secure-mcp-launch-contract";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { createSecureMcpLaunchContract } from "../../apps/desktop/connector/contract";
 import {
   ProductSettingsSchema,
   type ProductSettings,
@@ -21,15 +21,15 @@ import {
 } from "../../src/modules/computer/infra/mcp/renewing-computer-contracts";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { MutableComputerContractHandler } from "../../src/modules/computer/infra/mutable-contract-handler";
-import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../src/modules/computer/app/service/readonly";
 import { RunMutableComputerAction } from "../../src/modules/computer/app/service/run-mutable-computer-action";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/in-memory-computer-approvals";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import { Sha256WorkspaceMutationDigester } from "../../src/modules/computer/infra/native/sha256-workspace-mutation-digester";
-import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly-workspace";
-import type { MutableWorkspace } from "../../src/modules/computer/app/port/mutable-workspace";
+import type { ReadonlyWorkspace } from "../../src/modules/computer/app/port/readonly";
+import type { MutableWorkspace } from "../../src/modules/computer/app/port/mutable";
 
 // Real MCP framing and disposable owner configuration/journals. Workspace and
 // process effects are ports here, not native or live ChatGPT qualification.

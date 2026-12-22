@@ -9,6 +9,11 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
+var (
+	errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
+	errRevokeUnconfirmed  = errors.New("read_intent_account_revoke_unconfirmed")
+)
+
 // Approval is an explicit owner confirmation of one retained account
 // observation, kept exactly as it was sent so that a replay compares exactly.
 type Approval struct {
@@ -84,7 +89,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	active := s.deps.Root.Active(c.fence)
 	if ctx.Err() != nil || !active {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_account_unconfirmed")
+		return nil, errAccountUnconfirmed
 	}
 	approved := Approved{ApprovalID: id, PrincipalKey: in.ConfirmedPrincipalKey}
 	retained := approved
@@ -128,7 +133,7 @@ func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult,
 	revision, err := c.account.Revoke(ctx, 1)
 	if err != nil || revision != 2 || ctx.Err() != nil {
 		s.deps.Root.Poison()
-		return nil, errors.New("read_intent_account_revoke_unconfirmed")
+		return nil, errRevokeUnconfirmed
 	}
 	c.accountRevoked = true
 	return &RevokeResult{}, nil

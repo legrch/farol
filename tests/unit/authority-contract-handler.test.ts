@@ -6,7 +6,7 @@ import {
   type ComputerApproval,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../src/modules/computer/domain/execution-authority";
+} from "../../src/modules/computer/domain/authority";
 import { ExecutionAuthorityDelegationResponseSchema } from "../../src/modules/computer/contract/execution-authority-contract";
 import { ExecutionAuthorityContractHandler } from "../../src/modules/computer/infra/authority-contract-handler";
 import { DelegateExecutionAuthority } from "../../src/modules/computer/app/service/delegate-execution-authority";

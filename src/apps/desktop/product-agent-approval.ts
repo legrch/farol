@@ -1,6 +1,6 @@
-import type { ComputerApproval } from "../../modules/computer/domain/execution-authority";
+import type { ComputerApproval } from "../../modules/computer/domain/authority";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { identityBoundWorkspaces } from "./identity-bound-workspaces";
+import { identityBoundWorkspaces } from "../../../apps/desktop/host/workspaces";
 
 export type ProductAgentApprovalGrant = Readonly<{
   ownerId: string;

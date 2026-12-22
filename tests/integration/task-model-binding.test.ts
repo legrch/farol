@@ -8,16 +8,16 @@ import { describe, expect, it } from "vitest";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
-import { resolveOwnerTaskModel } from "../../src/apps/desktop/owner-config";
+} from "../../apps/desktop/configuration/product";
+import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner";
 import {
   PersistentCodexHandoff,
   type HandoffHost,
   type HandoffWorkspace,
-} from "../../src/modules/chat/app/service/persistent-codex-handoff";
+} from "../../src/modules/chat/app/service/codex";
 import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
-import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/private-codex-handoff-journal";
+import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { taskPolicy } from "../fixtures/task-policy";
 import { catalogueModel } from "../fixtures/codex-model-catalogue";

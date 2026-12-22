@@ -14,6 +14,17 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var (
+	errExchangeInvalid      = errors.New("browser_exchange_invalid")
+	errExchangeNotQuiescent = errors.New("browser_exchange_not_quiescent")
+	errExchangeUnavailable  = errors.New("browser_exchange_unavailable")
+	errExchangeIdentity     = errors.New("browser_exchange_identity")
+	errExchangeQuiesced     = errors.New("browser_exchange_quiesced")
+	errExchangeSaturated    = errors.New("browser_exchange_saturated")
+	errReplyKindMismatch    = errors.New("browser_reply_kind_mismatch")
+	errReplyNotCurrent      = errors.New("browser_reply_not_current")
+)
+
 // liveCalls bounds the reciprocal calls one exchange retains.
 const liveCalls = 8
 
@@ -33,11 +44,11 @@ var _ client.Exchange = (*Exchange)(nil)
 
 func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
-		return nil, errors.New("browser_exchange_invalid")
+		return nil, errExchangeInvalid
 	}
 	queue, err := exchange.New[bridge.Reply](ctx, liveCalls)
 	if err != nil {
-		return nil, errors.New("browser_exchange_invalid")
+		return nil, errExchangeInvalid
 	}
 	return &Exchange{ctx: ctx, peer: peer, queue: queue}, nil
 }
@@ -48,7 +59,7 @@ func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 // provider cleanup or retirement proof and cannot be reversed.
 func (b *Exchange) QuiescePolling() error {
 	if b.queue.Quiesce() != nil {
-		return errors.New("browser_exchange_not_quiescent")
+		return errExchangeNotQuiescent
 	}
 	return nil
 }
@@ -58,11 +69,11 @@ func (b *Exchange) State() exchange.State { return b.queue.State() }
 
 func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
-		return nil, errors.New("browser_exchange_unavailable")
+		return nil, errExchangeUnavailable
 	}
 	lease, ok := commandLease(command)
 	if !ok || lease.Identity.ProfileID != b.peer.ProfileId || lease.BackendGeneration != b.peer.BackendGeneration {
-		return nil, errors.New("browser_exchange_identity")
+		return nil, errExchangeIdentity
 	}
 	kind, body, deadline, err := encodeCommand(command)
 	if err != nil {
@@ -86,12 +97,12 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 
 func submitError(err error) error {
 	if errors.Is(err, exchange.ErrQuiesced) {
-		return errors.New("browser_exchange_quiesced")
+		return errExchangeQuiesced
 	}
 	if errors.Is(err, exchange.ErrSaturated) {
-		return errors.New("browser_exchange_saturated")
+		return errExchangeSaturated
 	}
-	return errors.New("browser_exchange_unavailable")
+	return errExchangeUnavailable
 }
 
 func (b *Exchange) next(ctx context.Context, deadline uint64) (*wire.BrowserCommand, error) {
@@ -112,12 +123,12 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 	// request with the same call ID.
 	err := b.queue.Complete(reply.CommandId, func(sent exchange.Command) (bridge.Reply, error) {
 		if reply.Kind != sent.Kind {
-			return nil, errors.New("browser_reply_kind_mismatch")
+			return nil, errReplyKindMismatch
 		}
 		return decodeReply(reply.Kind, reply.Body)
 	})
 	if errors.Is(err, exchange.ErrNotCurrent) {
-		return errors.New("browser_reply_not_current")
+		return errReplyNotCurrent
 	}
 	return err
 }
@@ -126,7 +137,7 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 // later reply can answer it. It reports whether there was such a command.
 func (b *Exchange) discard(id string) bool {
 	err := b.queue.Complete(id, func(exchange.Command) (bridge.Reply, error) {
-		return nil, errors.New("browser_reply_invalid")
+		return nil, errReplyInvalid
 	})
 	return !errors.Is(err, exchange.ErrNotCurrent)
 }

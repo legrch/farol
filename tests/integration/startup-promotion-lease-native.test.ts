@@ -12,8 +12,8 @@ import {
   releasePromotionLease,
   verifyPromotionLease,
   type PromotionLeaseHandle,
-} from "../../src/apps/desktop/promotion-lease";
-import { withStartupPromotionLease } from "../../src/apps/desktop/startup-promotion-lease";
+} from "../../apps/desktop/update/lease";
+import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -196,7 +196,7 @@ describe("startup and updater use the same native exclusion", () => {
       mode: 0o600,
     });
     const leaseModule = new URL(
-      "../../src/apps/desktop/promotion-lease.ts",
+      "../../apps/desktop/update/lease.ts",
       import.meta.url,
     ).href;
     const program = `import { acquirePromotionLease } from ${JSON.stringify(leaseModule)}; const lease = await acquirePromotionLease(${JSON.stringify(userData)}, 'fixture-maintenance', 'promotion'); if (!lease) throw Error('FIXTURE_BUSY'); process.stdout.write('HELD\\n'); setInterval(() => {}, 1000);`;

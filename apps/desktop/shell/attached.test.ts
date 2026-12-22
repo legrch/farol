@@ -6,7 +6,7 @@ const gates = vi.hoisted(() => ({ uncertain: false, attachment: true }));
 vi.mock("../../../src/pkg/product-settings/connector-uncertainty", () => ({
   connectorRuntimeUncertain: () => gates.uncertain,
 }));
-vi.mock("../../../src/apps/desktop/connector-app-receipt-wait", () => ({
+vi.mock("../connector/wait", () => ({
   currentConnectorAttachment: () => (gates.attachment ? {} : null),
 }));
 

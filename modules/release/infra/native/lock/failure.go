@@ -38,7 +38,7 @@ func (f *Failure) UpdaterUnknown() bool { return f == nil || f.Uncertain || f.In
 // UpdaterRefusal is an inspected refusal whose code is its own canonical
 // text, never lock_io (updaterdomain.ClassifiedRefusal).
 func (f *Failure) UpdaterRefusal() (phase, code string, ok bool) {
-	if f == nil || f.Internal || f.Uncertain || f.Error() != f.Code || f.Code == "lock_io" {
+	if f == nil || f.Internal || f.Uncertain || !closedCode(f.Code) || f.Code == "lock_io" {
 		return "", "", false
 	}
 	return "refused", f.Code, true

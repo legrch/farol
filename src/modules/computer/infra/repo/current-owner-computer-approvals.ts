@@ -3,8 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { ProductSettingsSchema } from "../../../../pkg/product-settings/contract";
-import type { ComputerApprovalRepository } from "../../app/port/computer-approval-repository";
-import { ownerSettingsComputerApproval } from "./owner-settings-computer-approval";
+import type { ComputerApprovalRepository } from "../../app/port/approvals";
+import { ownerSettingsComputerApproval } from "./settings";
 
 // The path is sealed by the desktop in the launch contract, never supplied by
 // a connector caller. This reads the one existing owner approval source; it

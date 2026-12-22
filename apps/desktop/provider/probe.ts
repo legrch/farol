@@ -1,0 +1,354 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import {
+  inspectCodexHostContract,
+  inspectCodexHandoffHostContract,
+  inspectCodexFollowupHostContract,
+  type CodexHostContract,
+  type CodexHandoffHostContract,
+  type CodexFollowupSchemaWitness,
+} from "./contract";
+
+const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
+const CLOSE_ON_EXEC =
+  (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
+// Real Codex binaries run 210-224 MiB on disk; Legacy's own dependency scan
+// already treats 512 MiB as the ceiling for a trusted executable, so this
+// probe matches it instead of refusing a genuine Codex install.
+const MAX_EXECUTABLE_BYTES = 512 * 1_024 * 1_024;
+const VERSION_TIMEOUT_MS = 5_000;
+const SCHEMA_TIMEOUT_MS = 15_000;
+const MAX_OUTPUT_BYTES = 256 * 1_024;
+const SAFE_PATH = [
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/usr/bin",
+  "/bin",
+  "/usr/sbin",
+  "/sbin",
+].join(":");
+
+export type CodexProbeCommand = Readonly<{
+  executablePath: string;
+  arguments: readonly string[];
+  cwd: string;
+  environment: Readonly<Record<string, string>>;
+  timeoutMs: number;
+  maxBufferBytes: number;
+}>;
+
+export type CodexProbeRunner = (
+  command: CodexProbeCommand,
+) => Promise<Readonly<{ stdout: string; stderr: string }>>;
+
+type TaskSourceBinding = Readonly<{
+  executablePath: string;
+  executableSha256: string;
+  baseSchemaSha256: string;
+}>;
+
+type TaskSourceFailure =
+  | "CODEX_HOST_SCHEMA_UNSAFE"
+  | "CODEX_HOST_SCHEMA_INVALID"
+  | "CODEX_HOST_HANDOFF_UNAVAILABLE"
+  | "CODEX_HOST_FOLLOWUP_UNAVAILABLE"
+  | "CODEX_HOST_TASK_SOURCE_CHANGED"
+  | "CODEX_HOST_TASK_SOURCE_UNCONFIRMED";
+
+/** Generated source evidence only; neither a serving grant nor Task admission. */
+export type CodexTaskSourceWitness<T> = TaskSourceBinding &
+  (
+    | Readonly<{ status: "supported"; contract: T }>
+    | Readonly<{ status: "unavailable"; code: TaskSourceFailure }>
+  );
+
+export type CodexHostProbe = CodexHostContract &
+  Readonly<{
+    executablePath: string;
+    executableSha256: string;
+    taskSource: Readonly<{
+      handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
+      followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
+    }>;
+  }>;
+
+type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
+
+function probeError(code: string): never {
+  throw new Error(code);
+}
+
+function permittedOwner(uid: number): boolean {
+  const effectiveUser = process.geteuid?.();
+  return effectiveUser === undefined || uid === effectiveUser || uid === 0;
+}
+
+async function pinSelectedExecutable(executablePath: string): Promise<{
+  canonicalPath: string;
+  sha256: string;
+}> {
+  if (!path.isAbsolute(executablePath) || executablePath.includes("\0")) {
+    probeError("CODEX_HOST_SELECTION_INVALID");
+  }
+  let selectedInfo;
+  let canonicalPath;
+  try {
+    selectedInfo = await fs.lstat(executablePath);
+    canonicalPath = await fs.realpath(executablePath);
+  } catch {
+    probeError("CODEX_HOST_EXECUTABLE_UNSAFE");
+  }
+  if (
+    (!selectedInfo.isFile() && !selectedInfo.isSymbolicLink()) ||
+    !permittedOwner(selectedInfo.uid)
+  ) {
+    probeError("CODEX_HOST_EXECUTABLE_UNSAFE");
+  }
+
+  let handle;
+  try {
+    handle = await fs.open(
+      canonicalPath,
+      fsConstants.O_RDONLY | NO_FOLLOW | CLOSE_ON_EXEC,
+    );
+  } catch {
+    probeError("CODEX_HOST_EXECUTABLE_UNSAFE");
+  }
+  try {
+    const info = await handle.stat();
+    if (
+      !info.isFile() ||
+      info.size < 1 ||
+      info.size > MAX_EXECUTABLE_BYTES ||
+      !permittedOwner(info.uid) ||
+      (info.mode & 0o111) === 0 ||
+      (info.mode & 0o022) !== 0
+    ) {
+      probeError("CODEX_HOST_EXECUTABLE_UNSAFE");
+    }
+    const digest = createHash("sha256");
+    // 1 MiB chunks: real Codex binaries are 200+ MiB and are hashed twice.
+    const buffer = Buffer.allocUnsafe(1_024 * 1_024);
+    let position = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        buffer.length,
+        position,
+      );
+      if (bytesRead === 0) break;
+      digest.update(buffer.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+    return { canonicalPath, sha256: digest.digest("hex") };
+  } finally {
+    await handle.close();
+  }
+}
+
+async function prepareScratchRoot(root: string): Promise<void> {
+  if (!path.isAbsolute(root) || root.includes("\0")) {
+    probeError("CODEX_HOST_PROBE_FAILED");
+  }
+  try {
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    const info = await fs.lstat(root);
+    if (
+      !info.isDirectory() ||
+      info.isSymbolicLink() ||
+      !permittedOwner(info.uid)
+    ) {
+      probeError("CODEX_HOST_PROBE_FAILED");
+    }
+    if ((info.mode & 0o077) !== 0) await fs.chmod(root, 0o700);
+  } catch (error) {
+    if (error instanceof Error && error.message === "CODEX_HOST_PROBE_FAILED") {
+      throw error;
+    }
+    probeError("CODEX_HOST_PROBE_FAILED");
+  }
+}
+
+const runCodexProbe: CodexProbeRunner = async (command) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      command.executablePath,
+      [...command.arguments],
+      {
+        cwd: command.cwd,
+        env: { ...command.environment },
+        encoding: "utf8",
+        maxBuffer: command.maxBufferBytes,
+        timeout: command.timeoutMs,
+        windowsHide: true,
+      },
+      (error, stdout, stderr) => {
+        if (error) reject(error);
+        else resolve({ stdout, stderr });
+      },
+    );
+  });
+
+async function inspectTaskSource<T>(
+  binding: TaskSourceBinding,
+  inspect: () => Promise<T>,
+): Promise<CodexTaskSourceWitness<T>> {
+  try {
+    return { ...binding, status: "supported", contract: await inspect() };
+  } catch (error) {
+    // Do not expose paths or parser diagnostics, and never substitute the base
+    // digest for additional evidence. Missing files are schema-unsafe too.
+    const code = error instanceof Error ? error.message : "";
+    switch (code) {
+      case "CODEX_HOST_SCHEMA_UNSAFE":
+      case "CODEX_HOST_SCHEMA_INVALID":
+      case "CODEX_HOST_HANDOFF_UNAVAILABLE":
+      case "CODEX_HOST_FOLLOWUP_UNAVAILABLE":
+        return { ...binding, status: "unavailable", code };
+      default:
+        return {
+          ...binding,
+          status: "unavailable",
+          code: "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+        };
+    }
+  }
+}
+
+export async function probeCodexHost(
+  input: Readonly<{
+    executablePath: string;
+    scratchRoot: string;
+    expectedDiscovery?: Readonly<{
+      canonicalPath: string;
+      sha256: string;
+    }>;
+  }>,
+  dependencies: ProbeDependencies = {},
+): Promise<CodexHostProbe> {
+  const pinned = await pinSelectedExecutable(input.executablePath);
+  if (
+    input.expectedDiscovery !== undefined &&
+    (input.expectedDiscovery.canonicalPath !== pinned.canonicalPath ||
+      input.expectedDiscovery.sha256 !== pinned.sha256)
+  ) {
+    probeError("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
+  }
+  await prepareScratchRoot(input.scratchRoot);
+  const work = await fs.mkdtemp(path.join(input.scratchRoot, "probe-"));
+  await fs.chmod(work, 0o700);
+  const run = dependencies.run ?? runCodexProbe;
+  const common = {
+    executablePath: pinned.canonicalPath,
+    cwd: work,
+    environment: {
+      PATH: `${path.dirname(pinned.canonicalPath)}:${SAFE_PATH}`,
+      NO_COLOR: "1",
+      TERM: "dumb",
+    },
+    maxBufferBytes: MAX_OUTPUT_BYTES,
+  } as const;
+  try {
+    let versionOutput: string;
+    try {
+      versionOutput = (
+        await run({
+          ...common,
+          arguments: ["--version"],
+          timeoutMs: VERSION_TIMEOUT_MS,
+        })
+      ).stdout;
+    } catch {
+      probeError("CODEX_HOST_PROBE_FAILED");
+    }
+    const schemaRoot = path.join(work, "schema");
+    try {
+      await run({
+        ...common,
+        arguments: [
+          "app-server",
+          "generate-json-schema",
+          "--experimental",
+          "--out",
+          schemaRoot,
+        ],
+        timeoutMs: SCHEMA_TIMEOUT_MS,
+      });
+    } catch {
+      probeError("CODEX_HOST_PROBE_FAILED");
+    }
+    let contract: CodexHostContract;
+    try {
+      contract = await inspectCodexHostContract(schemaRoot, versionOutput);
+    } catch {
+      probeError("CODEX_HOST_INCOMPATIBLE");
+    }
+    const binding: TaskSourceBinding = {
+      executablePath: pinned.canonicalPath,
+      executableSha256: pinned.sha256,
+      baseSchemaSha256: contract.schemaSha256,
+    };
+    let handoff = await inspectTaskSource(binding, () =>
+      inspectCodexHandoffHostContract(schemaRoot, versionOutput),
+    );
+    let followup = await inspectTaskSource(binding, () =>
+      inspectCodexFollowupHostContract(schemaRoot, versionOutput),
+    );
+    // All parsers consume this one generated directory before cleanup. Retain
+    // the original base result even when additional evidence is unsupported.
+    // A second source read/hash is not another executable/schema invocation.
+    try {
+      const afterBase = await inspectCodexHostContract(
+        schemaRoot,
+        versionOutput,
+      );
+      const afterExecutable = await pinSelectedExecutable(input.executablePath);
+      if (
+        afterBase.schemaSha256 !== contract.schemaSha256 ||
+        afterExecutable.canonicalPath !== pinned.canonicalPath ||
+        afterExecutable.sha256 !== pinned.sha256
+      )
+        probeError("CODEX_HOST_TASK_SOURCE_CHANGED");
+      if (handoff.status === "supported") {
+        const afterHandoff = await inspectCodexHandoffHostContract(
+          schemaRoot,
+          versionOutput,
+        );
+        if (
+          afterHandoff.schemaSha256 !== handoff.contract.schemaSha256 ||
+          handoff.contract.version !== contract.version ||
+          handoff.contract.protocol !== contract.protocol
+        )
+          probeError("CODEX_HOST_TASK_SOURCE_CHANGED");
+      }
+      if (
+        followup.status === "supported" &&
+        (handoff.status !== "supported" ||
+          followup.contract.baseSchemaSha256 !==
+            handoff.contract.schemaSha256 ||
+          followup.contract.protocol !== contract.protocol)
+      )
+        probeError("CODEX_HOST_TASK_SOURCE_CHANGED");
+    } catch {
+      handoff = {
+        ...binding,
+        status: "unavailable",
+        code: "CODEX_HOST_TASK_SOURCE_CHANGED",
+      };
+      followup = { ...handoff };
+    }
+    return {
+      executablePath: pinned.canonicalPath,
+      executableSha256: pinned.sha256,
+      ...contract,
+      taskSource: { handoff, followup },
+    };
+  } finally {
+    await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

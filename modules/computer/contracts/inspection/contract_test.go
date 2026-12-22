@@ -343,3 +343,16 @@ func TestContractCopiesDistinctListsAndSelections(t *testing.T) {
 		t.Fatalf("identity round trip changed:\n got %s\nwant %s", got, want)
 	}
 }
+
+func TestAbsentServiceReportsUnavailable(t *testing.T) {
+	var missing *service.Service
+	var absent *Contract
+	for name, c := range map[string]*Contract{"nil contract": absent, "zero": {}, "typed nil": New(missing)} {
+		if out, err := c.InspectEmpty(context.Background(), InspectEmptyRequest{}); out != nil || !errors.Is(err, service.ErrUnavailable) {
+			t.Fatal(name, out, err)
+		}
+		if out, err := c.InspectAccess(context.Background(), InspectAccessRequest{}); out != nil || !errors.Is(err, service.ErrUnavailable) {
+			t.Fatal(name, out, err)
+		}
+	}
+}

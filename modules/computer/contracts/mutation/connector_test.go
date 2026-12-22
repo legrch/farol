@@ -359,3 +359,36 @@ func TestConnectorContractExecutionRefusalAndTerminalFailure(t *testing.T) {
 
 var _ capability.CurrentMutationObservation = (*connectorContractGuard)(nil)
 var _ repo.MutationRepository = (*connectorContractStore)(nil)
+
+func TestTypedNilOwnersAreRefusedLikeMissingOnes(t *testing.T) {
+	var service *app.Service
+	var execution *app.ConnectorService
+	var observation *app.ConnectorObserver
+	var owner *app.OwnerService
+	var observer *app.OwnerObserver
+	ctx := context.Background()
+	refused := func(name, code, source string, err error) {
+		t.Helper()
+		var f *Failure
+		if !errors.As(err, &f) || f.Code != code || f.Source != source || f.Retry != "never" {
+			t.Fatal(name, err)
+		}
+	}
+	_, err := New(service).Check(ctx, CheckRequest{})
+	refused("check", "COMPUTER_INVALID_REQUEST", "contract", err)
+	_, err = New(service).Execute(ctx, ExecuteRequest{})
+	refused("execute", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	_, err = New(service).Read(ctx, ReadRequest{})
+	refused("read", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	refused("connector check", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", NewConnectorExecution(execution).Check(ctx, ConnectorRequest{}))
+	_, err = NewConnectorExecution(execution).Execute(ctx, ConnectorRequest{})
+	refused("connector execute", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	_, err = NewConnectorObservation(observation).Observe(ctx, ConnectorObservation{})
+	refused("connector observe", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	_, err = NewOwnerExecution(owner).Execute(ctx, OwnerRequest{})
+	refused("owner execute", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	_, err = NewOwnerExecution(owner).Observe(ctx, OwnerObservation{})
+	refused("owner observe execution", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+	_, err = NewOwnerObservation(observer).Observe(ctx, OwnerObservation{})
+	refused("owner observe", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store", err)
+}

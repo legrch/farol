@@ -26,6 +26,7 @@ import (
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -61,7 +62,7 @@ import (
 // publication service, which owns the fence, the uncertainty, the retirement,
 // the publication record and the attached renewal they guard (see its lock
 // order). The read intent service takes the same instances for the previews and
-// consumed Task and Turn IDs; boot borrows them for the route it still keeps.
+// consumed Task and Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
 	effects            sync.Mutex   // serializes publication/admission IO, never current guards
 	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
@@ -70,6 +71,8 @@ type ComputerIngress struct {
 		mu sync.Mutex // the activation fence
 	}
 	root *publication.Service
+	// published is the one contract a neighbor reads root through.
+	published *publicationct.Contract
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
@@ -83,7 +86,7 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over mu
-	route               *connectordesktop.Route
+	route               *connectordesktop.Holder
 	taskCurrentSource   taskpublication.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
@@ -104,10 +107,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, workspacect.StoreUnavailable()
 	}
 	s := &ComputerIngress{store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
-	s.root, err = computerRoot(s)
+	root, err := computerRoot(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
+	s.bind(root)
 	s.intents, err = computerIntents(s)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
@@ -118,6 +122,13 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, err
 	}
 	return s, nil
+}
+
+// bind gives the root its publication service, the contract over it and the
+// holder of its admitted route.
+func (s *ComputerIngress) bind(service *publication.Service) {
+	s.root, s.published = service, publicationct.New(service)
+	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
 }
 
 // computerRoot builds the root's publication service over the root's lock
@@ -174,13 +185,6 @@ func (s *ComputerIngress) held(q publication.HeldQuery) publication.HeldResult {
 		return publication.HeldResult{}
 	}
 	return *out
-}
-
-// withCurrent runs inspect over the current root state under guard.mu, then
-// mu.
-func (s *ComputerIngress) withCurrent(inspect func(publication.Current) error) error {
-	_, err := s.root.WithCurrent(context.Background(), publication.WithCurrentQuery{Inspect: inspect})
-	return err
 }
 
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own
@@ -248,7 +252,7 @@ func (s *ComputerIngress) intentRoute(current computerpeer.CurrentTaskAdmission,
 	if err != nil {
 		return computercapability.IntentRoute{}, err
 	}
-	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route = route }}, nil
+	return computercapability.IntentRoute{Access: s.store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { s.route.Install(route) }}, nil
 }
 
 // relayRoute selects the native route of one Chat attachment.
@@ -262,12 +266,6 @@ func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, 
 
 func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
 	return intentdesktop.ForOwner(s.intents, connectordesktop.PublicationFromWire, intentCatalogue)
-}
-
-func (s *ComputerIngress) selectedRoute() (*connectordesktop.Route, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return connectordesktop.Usable(s.held(publication.HeldQuery{State: true}).Unknown, s.route)
 }
 
 // settingsMutations composes the Settings mutation owner of this root over a
@@ -342,7 +340,7 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, stop.ForOwner(s.stopOwner).Methods())
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
-	maps.Copy(methods, connectordesktop.Selected(s.peer, s.selectedRoute))
+	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
 	maps.Copy(methods, s.intentDesktop().Methods())
 	return methods
 }

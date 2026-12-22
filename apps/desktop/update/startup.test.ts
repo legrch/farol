@@ -15,7 +15,7 @@ import {
 import type { ProcessRead } from "./process";
 
 const captureMock = vi.hoisted(() => vi.fn());
-vi.mock("../../../src/apps/desktop/installed-execution-snapshot", () => ({
+vi.mock("./execution", () => ({
   captureInstalledExecutionSnapshot: captureMock,
 }));
 

@@ -1,4 +1,4 @@
-import type { TurnRepository } from "../../app/port/turn-repository";
+import type { TurnRepository } from "../../app/port/turns";
 import type { Turn } from "../../domain/turn";
 
 function identityKey(turn: Turn): string {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
+import { PrivateLiveTaskStore } from "./store";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import { createTaskPersist, type TaskPersistPorts } from "./persist";
 

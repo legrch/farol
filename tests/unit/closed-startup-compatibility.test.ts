@@ -7,7 +7,7 @@ import {
 import type {
   ConditionalSettingsWrite,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import {
   ProductSettingsSchema,
   type ProductSettings,

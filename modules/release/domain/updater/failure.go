@@ -15,7 +15,12 @@ type Failure struct {
 
 func (e *Failure) Error() string { return "release_closed_helper_refused_or_unknown" }
 
-func (e *Failure) Unwrap() error { return e.cause }
+func (e *Failure) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
 
 // Uncertain reports whether the failure may follow an effect.
 func (e *Failure) Uncertain() bool { return e.uncertain }
@@ -28,7 +33,7 @@ func (e *Failure) Uncertain() bool { return e.uncertain }
 // value is one of them, and nil means that none is.
 func Fail(interrupted func(error) bool, uncertain bool, causes ...error) error {
 	pending := append([]error(nil), causes...)
-	for remaining := 128; !uncertain && len(pending) > 0; remaining-- {
+	for remaining := budget; !uncertain && len(pending) > 0; remaining-- {
 		if remaining == 0 {
 			uncertain = true
 			break
@@ -56,16 +61,31 @@ func Fail(interrupted func(error) bool, uncertain bool, causes ...error) error {
 	return &Failure{uncertain: uncertain, cause: errors.Join(causes...)}
 }
 
-func unknown(interrupted func(error) bool, e error) bool {
+// Verdict answers for one node of a failure graph, without unwrapping it,
+// whether the node itself says the outcome is unknown. answered is false for a
+// node that classifies nothing, so its causes alone decide.
+func Verdict(e error) (unknown, answered bool) {
 	switch f := e.(type) {
 	case *Failure:
-		return f == nil || f.uncertain
+		return f == nil || f.uncertain, true
 	case *release.ProcessProbeFailure:
-		return f == nil || f.Kind != release.ProcessProbeUnknown && f.Kind != release.ProcessProbeInput
+		return f == nil || f.Kind != release.ProcessProbeUnknown && f.Kind != release.ProcessProbeInput, true
 	case *release.HelperRecoveryFailure:
-		return f == nil || f.Uncertain || f.Internal
+		return f == nil || f.Uncertain || f.Internal, true
 	case Classified:
-		return f.UpdaterUnknown()
+		return f.UpdaterUnknown(), true
+	}
+	if hollow(e) {
+		return true, true
+	}
+	return false, false
+}
+
+func unknown(interrupted func(error) bool, e error) bool {
+	if verdict, answered := Verdict(e); answered {
+		return verdict
+	}
+	switch e.(type) {
 	case interface{ Unwrap() []error }, interface{ Unwrap() error }:
 		// An opaque wrapper may conceal a native failure beside a refusal.
 		return true

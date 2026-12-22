@@ -9,6 +9,8 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
+var errAccountUnavailable = errors.New("chat_account_unavailable")
+
 // account keeps the private grant of one explicit approval. A legacy
 // unqualified route does not acquire account authority by omission.
 type account struct {
@@ -52,7 +54,7 @@ func (a *account) Guard(ctx context.Context, current peer.IntentSend) (peer.Curr
 		seen: conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}}, nil
 }
 
-func unavailable() error { return errors.New("chat_account_unavailable") }
+func unavailable() error { return errAccountUnavailable }
 
 func accountScope(b conversation.Binding) conversation.AccountScope {
 	return conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}

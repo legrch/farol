@@ -9,12 +9,12 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import {
   ClientEventSchema,
   type ClientEventDto,
-} from "../../../src/modules/chat/contract/client-event";
+} from "../../../src/modules/chat/contract/events";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import type { NativeViewVisibility } from "../bridge/visibility";
 import type { OperationsStore } from "../operations/store";
 import { chatTerminalOperationCode } from "../renderer/operations-vocabulary";

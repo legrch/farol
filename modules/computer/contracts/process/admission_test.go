@@ -134,3 +134,17 @@ func TestAdmissionRefusalsStayContractFailures(t *testing.T) {
 		t.Fatal(contract, err)
 	}
 }
+
+func TestAdmissionWithoutAnIssuerRefusesACancelledCaller(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, want := NewAdmission("operation", (*execution.Service)(nil), nil, nil, nil, nil).Admit(ctx)
+	if want == nil {
+		t.Fatal("a nil issuer admitted")
+	}
+	for name, a := range map[string]*Admission{"zero": {}, "nil": NewAdmission("operation", nil, nil, nil, nil, nil)} {
+		if lease, err := a.Admit(ctx); lease != nil || err == nil || err.Error() != want.Error() {
+			t.Fatalf("%s: %v, %v; want %v", name, lease, err, want)
+		}
+	}
+}

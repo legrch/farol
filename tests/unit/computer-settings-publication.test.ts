@@ -3,13 +3,13 @@ import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection
 import {
   ProductConfigurationService,
   ProductSettingsStore,
-} from "../../src/apps/desktop/product-configuration";
+} from "../../apps/desktop/configuration/product";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   ProductConfigurationCommandSchema,
   ProductSettingsSchema,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/owner-settings-computer-approval";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 
 // In-memory storage and bridge doubles prove ordering only. No actual Go
 // publication, native persistence or owner approval is established here.

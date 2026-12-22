@@ -78,9 +78,9 @@ place. Release can supply the moved `Run`/`Code` implementation independently.
 | Lead      | Retirement of `resources/native/go/**` and old oracle source, only after accepted transfer/parity                                                                                                     |
 | Core/Lead | `tooling/native-archive-build.mjs`: root build cwd/entry, explicit bounded source/dependency closure and new binary attestation                                                                       |
 | Core/Lead | `tooling/package.mjs`: notices source path; build resource/manifest integration                                                                                                                       |
-| Lead      | `src/modules/release/infra/native/update-package-verifier.ts`: matching measured binary pin and accepted argv                                                                                         |
+| Lead      | `src/modules/release/infra/native/verifier.ts`: matching measured binary pin and accepted argv                                                                                                        |
 | Lead/Core | `tests/support/native-archive-fixture.mjs`, `tests/integration/update-archive.test.mjs`, `tests/integration/update-package-resource-types.test.mjs`: moved oracle/entry/pin and explicit Go discovery |
-| Lead      | `src/apps/desktop/installed-update-runtime.ts`, `tests/integration/installed-update-runtime.test.ts`, `tests/e2e/update-stage-cleanup.e2e.mjs`: only the accepted consumer seam when changed          |
+| Lead      | `apps/desktop/update/runtime.ts`, `tests/integration/installed-update-runtime.test.ts`, `tests/e2e/update-stage-cleanup.e2e.mjs`: only the accepted consumer seam when changed                        |
 | Lead      | `docs/update-package-verifier.md`: active source/command references                                                                                                                                   |
 
 No shared patch is applied by this preparation. The current TS verifier stays at

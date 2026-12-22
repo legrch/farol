@@ -102,25 +102,22 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     },
   }),
 }));
-vi.mock(
-  "../../src/apps/desktop/chatgpt-attachment-staging",
-  async (original) => ({
-    ...(await original<object>()),
-    cleanupChatGptAttachmentStaging: () => {
-      host.state.log.push("staging-cleanup");
-      return host.state.cleanup;
-    },
-  }),
-);
+vi.mock("../../src/apps/desktop/chatgpt/staging", async (original) => ({
+  ...(await original<object>()),
+  cleanupChatGptAttachmentStaging: () => {
+    host.state.log.push("staging-cleanup");
+    return host.state.cleanup;
+  },
+}));
 // Admission after an unclean run reads the saved settings and moves the old
 // history aside; neither is what these cases are about.
-vi.mock("../../src/apps/desktop/product-configuration", async (original) => ({
+vi.mock("../../apps/desktop/configuration/product", async (original) => ({
   ...(await original<object>()),
   ProductSettingsStore: class {
     loadExisting = async () => ({});
   },
 }));
-vi.mock("../../apps/desktop/recovery/fresh-admission", async (original) => ({
+vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
   ...(await original<object>()),
   preserveFreshStartHistory: async () => {},
 }));
@@ -133,7 +130,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
 vi.mock("../../apps/desktop/runtime/endpoint", () => ({
   openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
 }));
-vi.mock("../../src/apps/desktop/secure-mcp-connector-runtime", () => ({
+vi.mock("../../apps/desktop/connector/runtime", () => ({
   SecureMcpConnectorRuntime: class {
     constructor() {
       host.state.log.push("connector-runtime");
@@ -143,7 +140,7 @@ vi.mock("../../src/apps/desktop/secure-mcp-connector-runtime", () => ({
     }
   },
 }));
-vi.mock("../../src/apps/desktop/menu-bar", () => ({
+vi.mock("../../apps/desktop/shell/tray", () => ({
   menuBarIconState: () => "idle",
   createMenuBar: (actions: { quit: () => void }) => {
     host.state.menuQuit = actions.quit;

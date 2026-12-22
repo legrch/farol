@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { AuthorityTransitionReservation } from "../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import {
   activateAgentCheckSession,
   type AgentCheckActivation,

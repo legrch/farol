@@ -9,15 +9,15 @@ import { CancelAgentAssignment } from "../../modules/agent/app/service/cancel-ag
 import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { PersistentChatGptHandoff } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
-import { exactProject } from "../../modules/chat/app/service/persistent-codex-handoff";
-import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/read-codex-model-catalogue";
-import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/host-compaction-codec";
-import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/physical-codex-handoff-authority";
+import { exactProject } from "../../modules/chat/app/service/codex";
+import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
+import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";
+import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-saved-chat-digester";
-import { SharedCodexProxyHost } from "../../modules/chat/infra/native/shared-codex-proxy-host";
+import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { PrivateSavedChatJournal } from "../../modules/chat/infra/repo/private-saved-chat-journal";
-import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/connector-verification-receipt";
-import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/connector-verification-receipt";
+import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
+import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
 import {
   DEV_MCP_PROOF_ALLOWED_PATH,
   DEV_MCP_PROOF_DENIED_PATH,
@@ -27,21 +27,21 @@ import {
   readDevMcpProofReceipt,
   writeDevMcpProofPreparation,
 } from "../../modules/computer/infra/mcp/dev-mcp-proof";
-import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/execution-fence";
-import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/private-mcp-lifecycle";
+import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
+import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/lifecycle";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
-} from "../../modules/computer/infra/native/native-readonly-workspace";
-import { discoverWorkspaceGitMetadata } from "../../modules/computer/infra/native/native-verification-command";
-import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/owner-computer-consent";
-import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/app/installed-updater";
+} from "../../modules/computer/infra/native/readonly";
+import { discoverWorkspaceGitMetadata } from "../../modules/computer/infra/native/verification";
+import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/consent";
+import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/app/installed";
 import {
   announceDrainedQuit,
   createDesktopHelperLifetime,
-} from "../../modules/release/infra/native/desktop-helper-lifetime";
+} from "../../modules/release/infra/native/lifetime";
 import { app } from "electron";
-import { guardDiagnosticPipes } from "./diagnostic-pipes";
+import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
 
 // The process entry: the pipes are guarded, the build identity and profile are
 // read, the host is composed with the module classes application code does not

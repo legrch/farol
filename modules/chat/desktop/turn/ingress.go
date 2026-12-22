@@ -18,6 +18,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errIngressInvalid = errors.New("chat_ingress_invalid")
+
 // Ingress binds a trusted inherited desktop pipe to the existing Chat owner.
 // Its map contains opaque facade handles only: no queue, output, retry policy,
 // admission restoration, provider state or independent task engine.
@@ -52,7 +54,7 @@ type Config struct {
 
 func New(c Config) (*Ingress, error) {
 	if c.Facade == nil || desktop.ValidateValue("Context", c.Peer) != nil || !desktop.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
-		return nil, errors.New("chat_ingress_invalid")
+		return nil, errIngressInvalid
 	}
 	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[client.AccountOwner]bool)}, nil
 }

@@ -837,7 +837,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 			t.Fatal("Store failure", out, err, store.admits)
 		}
 		c, ok := computer.reads().Lookup("refused-store")
-		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || computer.route != nil || !computer.rootState().Unknown() {
+		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || heldRoute(computer) != nil || !computer.rootState().Unknown() {
 			t.Fatal("Chat owner not captured before the Store")
 		}
 	})

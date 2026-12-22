@@ -4,13 +4,21 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/handoff"
 )
 
 // History exposes retained ancestor results under a current read authority. It
 // cannot create a Handle or grant Send, Follow, resume or acknowledgement.
-type History struct{ reader *handoff.HistoryReader }
+type History struct{ reader histories }
+
+// histories is what History asks of the retained-result reader.
+type histories interface {
+	List(context.Context, uint32) (*handoff.HistoryListing, error)
+	Read(context.Context, repo.HistoryKey) (*capability.ConversationResult, error)
+	Predecessor(context.Context, string) (capability.HistoryPredecessor, error)
+}
 type HistoryKey struct{ BackendGeneration, OperationID string }
 type HistorySummary struct {
 	Key                      HistoryKey
@@ -22,7 +30,14 @@ type HistoryPage struct {
 	Entries       []HistorySummary
 }
 
-func NewHistory(reader *handoff.HistoryReader) *History { return &History{reader: reader} }
+func NewHistory(reader histories) *History {
+	// A nil reader must stay absent so that every read refuses it.
+	if reader == (*handoff.HistoryReader)(nil) {
+		return &History{}
+	}
+	return &History{reader: reader}
+}
+
 func historyFailure(err error) error {
 	if err == nil {
 		return nil

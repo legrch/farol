@@ -1,8 +1,8 @@
 import type {
   AuthorityAdmission,
   AuthorityRepository,
-} from "../../app/port/authority-repository";
-import type { ParticipantAuthority } from "../../domain/execution-authority";
+} from "../../app/port/authorities";
+import type { ParticipantAuthority } from "../../domain/authority";
 
 export class InMemoryAuthorityRepository implements AuthorityRepository {
   private readonly authorities = new Map<string, ParticipantAuthority>();

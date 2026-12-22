@@ -1,13 +1,10 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
-import { createCodexContextController } from "../../../src/apps/desktop/codex-context-runtime";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { createCodexContextController } from "../provider/context";
 import type { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import {
-  startRouteBRuntime,
-  type RouteBTaskSurfaces,
-} from "../../../src/apps/desktop/route-b-runtime";
-import { createRouteBTaskLifecycle } from "../../../src/apps/desktop/route-b-task-lifecycle";
-import { deleteTaskContext } from "../../../src/apps/desktop/task-context-cleanup";
-import type { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import { startRouteBRuntime, type RouteBTaskSurfaces } from "../runtime/route";
+import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
+import { deleteTaskContext } from "./cleanup";
+import type { TaskMutationGate } from "./gate";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import type { agentCells, taskCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";

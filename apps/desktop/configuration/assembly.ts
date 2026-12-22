@@ -1,11 +1,11 @@
 import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
-import { captureChatStartupProfile } from "../go-chat-startup-profile";
-import { AccountObservationConfirmation } from "../account-observation-confirmation";
+import { captureChatStartupProfile } from "../chat/startup";
+import { AccountObservationConfirmation } from "../chat/confirmation";
 import { ReadAccountConfirmation } from "../read-account-confirmation";
 import type { BrowserWindow } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { DesktopGoCore } from "../go-core-host";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ProductConfigurationService } from "./product";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
@@ -13,7 +13,7 @@ import { ReadConversationClient } from "../bridge/read-conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import type { Cleanups } from "../host/cleanups";
-import { ConnectorSetupReplies } from "../connector-setup-host";
+import { ConnectorSetupReplies } from "../connector/setup";
 import { createDevProof } from "../dev/proof";
 import type { authorityCells, connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
@@ -21,18 +21,18 @@ import {
   discardChatGptAttachments,
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
-} from "../../../src/apps/desktop/chatgpt-attachment-staging";
-import { runCodexChatGptHostRoute } from "../../../src/apps/desktop/codex-chatgpt-host-route";
+} from "../../../src/apps/desktop/chatgpt/staging";
+import { runCodexChatGptHostRoute } from "../provider/route";
 import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
-import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";
+import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
-import { CodexAgentWorkspaceProbe } from "../../../src/apps/desktop/codex-agent-workspace-probe";
-import { launchCodexAppServer } from "../../../src/apps/desktop/codex-app-server-process";
-import { configurationAdmission } from "../../../src/apps/desktop/configuration-admission";
-import { createConfigurationReplyFault } from "../../../src/apps/desktop/configuration-reply-fault";
-import { currentConnectorAttachment } from "../../../src/apps/desktop/connector-app-receipt-wait";
-import { isolatedDevMcpProofAllowed } from "../../../src/apps/desktop/desktop-environment";
-import { discoverExecutables } from "../../../src/apps/desktop/executable-discovery";
+import { CodexAgentWorkspaceProbe } from "../task/probe";
+import { launchCodexAppServer } from "../provider/process";
+import { configurationAdmission } from "./admission";
+import { createConfigurationReplyFault } from "./fault";
+import { currentConnectorAttachment } from "../connector/wait";
+import { isolatedDevMcpProofAllowed } from "../host/settings";
+import { discoverExecutables } from "../host/discovery";
 import {
   applyFarolModelConfigBlock,
   applyFarolModelProviderSelection,
@@ -40,10 +40,10 @@ import {
   previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-} from "../../../src/apps/desktop/farol-model-config-block";
-import { runRouteBHostCheck } from "../../../src/apps/desktop/route-b-host-check";
-import { ROUTE_B_MODEL } from "../../../src/apps/desktop/route-b-runtime";
-import { computerConnectorAdmission } from "../../../src/apps/desktop/summary-fence-recovery";
+} from "../model/block";
+import { runRouteBHostCheck } from "../runtime/check";
+import { ROUTE_B_MODEL } from "../runtime/route";
+import { computerConnectorAdmission } from "../recovery/fence";
 import { writeSupportExport } from "../../../src/apps/desktop/support-export";
 import { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import { channels } from "../../../src/pkg/ipc/channels";
@@ -51,7 +51,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
+import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";

@@ -10,9 +10,9 @@ import {
   authorizeComputerAction,
   type ComputerApproval,
   type ParticipantAuthority,
-} from "../../domain/execution-authority";
-import { credentialStorePolicy } from "./home-secret-stores";
-import { matchesApprovedGitMetadata } from "./native-verification-command";
+} from "../../domain/authority";
+import { credentialStorePolicy } from "./secrets";
+import { matchesApprovedGitMetadata } from "./verification";
 import { exceedsOutputLimit, buildOutcome, statusOnly } from "./shelloutput";
 import type { ShellErrorCode, ShellOutcome } from "./shelloutput";
 import {
@@ -34,7 +34,7 @@ import type { ShellResponse } from "./shellresult";
 import {
   SHELL_WATCHDOG_SIGNAL_REFUSED_EXIT_CODE,
   SHELL_WATCHDOG_SOURCE,
-} from "./shell-watchdog-source";
+} from "./watchdog";
 
 export { buildWorkspaceShellProfile };
 export type { ShellOutcome, ShellRead, ShellResponse, ShellStart };

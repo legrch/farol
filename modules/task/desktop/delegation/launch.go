@@ -6,6 +6,8 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
+var errLaunchInvalid = errors.New("CODEX_READ_LAUNCH_INVALID")
+
 // LaunchFlag is one trusted launcher flag. Counting every occurrence
 // distinguishes absence from empty and refuses last-value-wins input.
 type LaunchFlag struct {
@@ -38,7 +40,7 @@ func DecodeReadLaunch(host, temp LaunchFlag, native bool) (*ReadLaunch, error) {
 	}
 	selected := ReadLaunch{HostID: host.Value, TrustedTemp: temp.Value}
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
-		return nil, errors.New("CODEX_READ_LAUNCH_INVALID")
+		return nil, errLaunchInvalid
 	}
 	return &selected, nil
 }

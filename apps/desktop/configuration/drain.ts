@@ -5,15 +5,15 @@ import type {
   ProductConfigurationResult,
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import type { WorkspaceConfigurationCommand } from "../../../src/apps/desktop/workspace-configuration-drain";
-import { WorkspaceConfigurationDrain } from "../../../src/apps/desktop/workspace-configuration-drain";
+import type { WorkspaceConfigurationCommand } from "./quiesce";
+import { WorkspaceConfigurationDrain } from "./quiesce";
 
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
-import type { DesktopGoCore } from "../go-core-host";
+import type { ProductConfigurationService } from "./product";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
-import type { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import type { AuthorityTransitionReservation } from "../host/transition";
 
 type ComputerMcpLifecycle = Readonly<{
   hasUnconfirmedStop(): Promise<boolean>;

@@ -23,7 +23,7 @@ import {
   assertExactSourceIdentity,
 } from "../../tooling/candidate-contract.mjs";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { parseQuitReceipt } from "../../src/apps/desktop/quit-receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import { waitForReactShell } from "./current-react-setup.mjs";
 import {
   assertNativePreviewAdmission,

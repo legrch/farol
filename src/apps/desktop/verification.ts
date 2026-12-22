@@ -1,11 +1,11 @@
-import { RunReadonlyComputerAction } from "../../modules/computer/app/service/run-readonly-computer-action";
+import { RunReadonlyComputerAction } from "../../modules/computer/app/service/readonly";
 import {
   createParticipantAuthority,
   deriveTaskGrant,
   type AuthorityCapability,
   type ComputerApproval,
   type TaskAdmission,
-} from "../../modules/computer/domain/execution-authority";
+} from "../../modules/computer/domain/authority";
 import { InMemoryAuthorityRepository } from "../../modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../modules/computer/infra/repo/in-memory-computer-approvals";
 import type { VerificationWorkspaceAction } from "../../../apps/desktop/configuration/computer";
@@ -13,7 +13,7 @@ import type {
   ApprovedProductWorkspace,
   ProductSettings,
 } from "../../pkg/product-settings/contract";
-import { identityBoundWorkspaces } from "./identity-bound-workspaces";
+import { identityBoundWorkspaces } from "../../../apps/desktop/host/workspaces";
 
 type VerificationWorkspace = ConstructorParameters<
   typeof RunReadonlyComputerAction

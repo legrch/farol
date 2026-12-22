@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalJson } from "../../../src/apps/desktop/codex-native-tool-registry";
+import { canonicalJson } from "./registry";
 import { validateContinuation } from "./continuation";
 import { currentCallPrefix, turnKey, turnTag } from "./identity";
 import { bindingFingerprint, responseRequestSchema } from "./request";

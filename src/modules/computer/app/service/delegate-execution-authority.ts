@@ -1,12 +1,12 @@
 import type { Clock } from "../../../../pkg/kernel/app/clock";
-import type { AuthorityRepository } from "../port/authority-repository";
+import type { AuthorityRepository } from "../port/authorities";
 import {
   delegateParticipantAuthority,
   type AuthorityErrorCode,
   type AuthorityFailureSource,
   type AuthorityNarrowing,
   type ParticipantAuthority,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 
 export type DelegateAuthorityCommand = Readonly<{
   ownerId: string;

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { promotionStateDirectory } from "./promotion-lease.ts";
+import { promotionStateDirectory } from "../../../apps/desktop/update/lease.ts";
 import { ProductTaskSchema } from "../../modules/chat/contract/product-task.ts";
 import { ProductSettingsSchema } from "../../pkg/product-settings/contract.ts";
 import {
@@ -28,7 +28,7 @@ import {
   MAX_QUIT_RECEIPT_BYTES,
   QUIT_RECEIPT_FILE_NAME,
   QuitReceiptSchema,
-} from "./quit-receipt.ts";
+} from "../../../apps/desktop/quit/receipt.ts";
 import {
   MAX_RUN_MARKER_BYTES,
   RUN_MARKER_FILE_NAME,
@@ -62,7 +62,7 @@ import {
 // `src/apps/desktop/live-task-record.ts` (built from the same shared
 // `ProductTaskSchema` the store passes in, see that module for why the task
 // schema is a parameter), `src/apps/desktop/chatgpt-task-journal-record.ts`,
-// `src/pkg/product-settings/contract.ts`, `src/apps/desktop/quit-receipt.ts`
+// `src/pkg/product-settings/contract.ts`, `apps/desktop/quit/receipt.ts`
 // and `src/apps/desktop/run-marker.ts`. All of them are class-free and
 // enum-free so Node's unflagged type stripping, the runtime this CLI ships
 // on, can load them. `tests/integration/promotion-schema-parity.test.mjs`
@@ -72,7 +72,7 @@ import {
 export const PROMOTION_OBLIGATIONS_SCHEMA = "farol.promotion-obligations/1";
 
 // `config.json`'s decode bound. `ProductSettingsStore`
-// (`src/apps/desktop/product-configuration.ts`) keeps its `MAXIMUM_BYTES`
+// (`apps/desktop/configuration/product.ts`) keeps its `MAXIMUM_BYTES`
 // private and that file is not this change's to edit, so the bound is
 // restated here — the one bound in this file that is not imported from its
 // owner. The parity test holds the store and this reader to the same

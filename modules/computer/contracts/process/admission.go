@@ -9,21 +9,33 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
+// issuer admits the one execution. The other interfaces are the process
+// service's own ports, which Admit hands to it unchanged.
+type issuer interface {
+	Admit(context.Context, execution.AdmitQuery) (*execution.AdmitResult, error)
+}
+type (
+	preparer interface{ processsvc.InvocationPreparer }
+	reserver interface{ processsvc.Reservation }
+	timer    interface{ port.Clock }
+	locker   interface{ processsvc.Gate }
+)
+
 // Admission admits the one shell execution of a selected operation and opens
 // the process contract over that SAME execution. Constructing it admits
 // nothing, and none of what it holds is a request value.
 type Admission struct {
 	operation    string
-	issuer       *execution.Service
-	preparer     processsvc.InvocationPreparer
-	reservations processsvc.Reservation
-	clock        port.Clock
-	gate         processsvc.Gate
+	issuer       issuer
+	preparer     preparer
+	reservations reserver
+	clock        timer
+	gate         locker
 }
 
 // NewAdmission holds trusted composition's choice for one operation. gate is
 // the lock of that operation's one process.
-func NewAdmission(operation string, issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock port.Clock, gate processsvc.Gate) *Admission {
+func NewAdmission(operation string, issuer issuer, preparer preparer, reservations reserver, clock timer, gate locker) *Admission {
 	return &Admission{operation: operation, issuer: issuer, preparer: preparer, reservations: reservations, clock: clock, gate: gate}
 }
 
@@ -40,7 +52,12 @@ type Lease struct {
 
 // Admit issues one shell lease from the current owners.
 func (a *Admission) Admit(ctx context.Context) (*Lease, error) {
-	admitted, err := a.issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
+	issuer := a.issuer
+	if issuer == nil {
+		// The nil issuer refuses a cancelled request before anything else.
+		issuer = (*execution.Service)(nil)
+	}
+	admitted, err := issuer.Admit(ctx, execution.AdmitQuery{Kind: authority.Shell})
 	if err != nil {
 		return nil, failure(err)
 	}

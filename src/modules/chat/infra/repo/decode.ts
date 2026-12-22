@@ -1,4 +1,4 @@
-import type { ContextAdmission } from "../../app/port/context-repository";
+import type { ContextAdmission } from "../../app/port/context";
 import {
   validateCheckpointContent,
   type CheckpointEnvelope,

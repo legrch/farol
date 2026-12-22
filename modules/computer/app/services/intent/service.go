@@ -22,6 +22,12 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
+var (
+	errInvalid     = errors.New("read_intent_invalid")
+	errUnavailable = errors.New("read_intent_unavailable")
+	errNotOwned    = errors.New("read_intent_not_owned")
+)
+
 // Gate is one non-recursive lock.
 type Gate interface {
 	Lock()
@@ -150,11 +156,11 @@ func (s *Service) lookup(receipt peer.IntentReceipt) (*preview, error) {
 	s.deps.State.Lock()
 	defer s.deps.State.Unlock()
 	if s.deps.Root.Unknown() || s.shared == nil {
-		return nil, errors.New("read_intent_unavailable")
+		return nil, errUnavailable
 	}
 	c := s.captured[receipt.OperationID]
 	if c == nil || c.owner == nil || c.admission == nil || *c.admission != receipt {
-		return nil, errors.New("read_intent_not_owned")
+		return nil, errNotOwned
 	}
 	return c, nil
 }

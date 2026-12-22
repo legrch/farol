@@ -4,7 +4,7 @@ import process from "node:process";
 import { z } from "zod";
 import { TaskExecutionSettingsSchema } from "../../../../pkg/owner-config/contract";
 
-import type { ReadonlyWorkspace } from "../../app/port/readonly-workspace";
+import type { ReadonlyWorkspace } from "../../app/port/readonly";
 import {
   createParticipantAuthority,
   delegateParticipantAuthority,
@@ -13,7 +13,7 @@ import {
   type DelegationAdmission,
   type ParticipantAuthority,
   type TaskAdmission,
-} from "../../domain/execution-authority";
+} from "../../domain/authority";
 import {
   DevMcpProofPreparationSchema,
   type DevMcpProofPreparation,

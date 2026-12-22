@@ -1,15 +1,15 @@
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import type { PromotionLeaseHandle } from "../../../src/apps/desktop/promotion-lease";
-import type { waitForInstalledUpdateRelaunch } from "../../../src/apps/desktop/installed-update-runtime";
-import { ProductSettingsStore } from "../../../src/apps/desktop/product-configuration";
+import type { PromotionLeaseHandle } from "../update/lease";
+import type { waitForInstalledUpdateRelaunch } from "../update/runtime";
+import { ProductSettingsStore } from "../configuration/product";
 import {
   currentBootTimeMs,
   readProcessStart,
   writeRunMarker,
 } from "../../../src/apps/desktop/run-marker";
-import type { StartupStage } from "../../../src/apps/desktop/primary-startup";
-import { preserveFreshStartHistory } from "../recovery/fresh-admission";
+import type { StartupStage } from "./single";
+import { preserveFreshStartHistory } from "../recovery/admission";
 import type { DesktopAdmission } from "./admission";
 
 // Startup admission: what happens inside the installed-update startup fence,

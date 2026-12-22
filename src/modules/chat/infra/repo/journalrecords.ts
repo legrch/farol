@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TaskModelBindingSchema } from "../../../../pkg/owner-config/contract";
-import type { HandoffRecord } from "../../app/service/persistent-codex-handoff";
+import type { HandoffRecord } from "../../app/service/codex";
 import { validKey } from "./journallayout";
 
 const PreferencePath = z

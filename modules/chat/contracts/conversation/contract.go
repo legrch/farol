@@ -100,15 +100,35 @@ func failure(err error) error {
 	return &Failure{Code: code, Source: "chat-conversation", Retry: "never"}
 }
 
+// conversations is what the facade asks of the lifecycle owner.
+type conversations interface {
+	CreateConversation(context.Context, lifecycle.CreateConversationCommand) (*lifecycle.CreateConversationResult, error)
+	FollowConversation(context.Context, lifecycle.FollowConversationCommand) (*lifecycle.FollowConversationResult, error)
+	PrepareNext(context.Context, lifecycle.PrepareNextCommand) (*lifecycle.PrepareNextResult, error)
+	PreparedOwner(context.Context, lifecycle.PreparedOwnerQuery) (*lifecycle.PreparedOwnerResult, error)
+	CreateConversationAuthorized(context.Context, lifecycle.CreateConversationAuthorizedCommand) (*lifecycle.CreateConversationAuthorizedResult, error)
+	StageConversation(context.Context, lifecycle.StageConversationCommand) (*lifecycle.StageConversationResult, error)
+	ContinueConversation(context.Context, lifecycle.ContinueConversationCommand) (*lifecycle.ContinueConversationResult, error)
+	Admit(context.Context, lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error)
+	PromoteConversation(context.Context, lifecycle.PromoteConversationCommand) (*lifecycle.PromoteConversationResult, error)
+	WithdrawReadIntent(context.Context, lifecycle.WithdrawReadIntentCommand) (*lifecycle.WithdrawReadIntentResult, error)
+}
+
 // Facade is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
-type Facade struct{ service *lifecycle.Service }
+type Facade struct{ service conversations }
 type Handle struct {
 	facade  *Facade
 	current *lifecycle.Conversation
 }
 
-func New(service *lifecycle.Service) *Facade { return &Facade{service: service} }
+func New(service conversations) *Facade {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*lifecycle.Service)(nil) {
+		return &Facade{}
+	}
+	return &Facade{service: service}
+}
 func (f *Facade) Create(ctx context.Context, input Input) (*Handle, error) {
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)

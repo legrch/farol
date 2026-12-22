@@ -156,3 +156,40 @@ func requireFailure(t *testing.T, err error, code string) {
 		t.Fatal("unclassified or unsafe failure", err)
 	}
 }
+
+func TestTypedNilServiceIsRefused(t *testing.T) {
+	var missing *admissionsvc.Service
+	err := admissionct.New(missing).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error {
+		t.Fatal("missing service inspected")
+		return nil
+	})
+	var failure *admissionct.Failure
+	if !errors.As(err, &failure) || failure.Code != string(admissionsvc.Invalid) || failure.Retry != "never" {
+		t.Fatal(err)
+	}
+}
+
+type brokenGuard int
+
+func (calls brokenGuard) WithCurrent(_ context.Context, cmd admissionsvc.WithCurrentCommand) (*admissionsvc.WithCurrentResult, error) {
+	for range int(calls) {
+		_ = cmd.Inspect(nil)
+	}
+	return &admissionsvc.WithCurrentResult{}, nil
+}
+
+// Success needs one completed inspection the consumer agreed to, whatever the
+// owner reports.
+func TestAnOwnerThatBreaksTheCallbackFailsClosed(t *testing.T) {
+	for _, calls := range []brokenGuard{0, 2} {
+		actual := 0
+		requireFailure(t, admissionct.New(calls).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error { actual++; return nil }), "CHAT_ADMISSION_UNAVAILABLE")
+		if actual > 1 {
+			t.Fatalf("consumer called %d times", actual)
+		}
+	}
+	refused := errors.New("consumer refused")
+	if err := admissionct.New(brokenGuard(1)).WithCurrent(context.Background(), func(*admissionct.TaskBinding) error { return refused }); err != refused {
+		t.Fatal("the owner swallowed the refusal", err)
+	}
+}

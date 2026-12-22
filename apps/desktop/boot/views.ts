@@ -1,7 +1,7 @@
 import { BrowserWindow, screen, session, WebContentsView } from "electron";
-import { preventEmbeddedWindowDrag } from "../../../src/apps/desktop/embedded-web-drag";
-import { WindowOpenCoordinator } from "../../../src/apps/desktop/lifecycle-policy";
-import { observeRendererLifecycle } from "../renderer-lifecycle-observation";
+import { preventEmbeddedWindowDrag } from "../window/drag";
+import { WindowOpenCoordinator } from "../window/policy";
+import { observeRendererLifecycle } from "../window/lifecycle";
 import { assemblePreviewRuntime } from "../runtime/assembly";
 import { desktopWindowState } from "../shell/state";
 import { mainWindow } from "../window/main";

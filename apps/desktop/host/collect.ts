@@ -1,8 +1,8 @@
-import type { OwnedCloser } from "../../../src/apps/desktop/quit-drain";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
-import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt-attachment-staging";
+import type { OwnedCloser } from "../quit/drain";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
-import type { DesktopGoCore } from "../go-core-host";
+import type { DesktopGoCore } from "../core/host";
 import type { Cell } from "./cell";
 import type { Cleanups } from "./cleanups";
 import { observeOperation } from "../operations/observe";

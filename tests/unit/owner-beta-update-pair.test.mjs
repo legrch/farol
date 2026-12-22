@@ -106,11 +106,13 @@ afterEach(async () => {
 const LIVE_HELPER = {
   boot: {
     file: "boot/releasehelperlive.go",
+    environment: "src/apps/desktop/desktop-environment.ts",
     source:
       'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; protocolapp.WaitingForExit',
   },
   updater: {
     file: "modules/release/app/services/updater/live.go",
+    environment: "apps/desktop/host/settings.ts",
     source:
       'r.Predecessor == nil; r.InstallLocation != nil; r.Action == "rollback"; updaterdomain.WaitingForExit',
   },
@@ -133,7 +135,8 @@ async function fixture(
   const appPath = path.join(root, "_output/package/Farol.app");
   const resources = path.join(appPath, "Contents/Resources/app");
   await fs.mkdir(resources, { recursive: true });
-  await fs.mkdir(path.join(root, "src/apps/desktop"), { recursive: true });
+  const environment = path.join(root, LIVE_HELPER[layout].environment);
+  await fs.mkdir(path.dirname(environment), { recursive: true });
   await fs.mkdir(path.join(root, "boot"));
   const build = createBuildIdentity({
     version:
@@ -193,7 +196,7 @@ async function fixture(
     "function assertNativeE2EAppData() {} // __farolE2EWindowLifetime farol.e2e-window-lifetime/1; inert, never executed\n",
   );
   await fs.writeFile(
-    path.join(root, "src/apps/desktop/desktop-environment.ts"),
+    environment,
     "function assertNativeE2EAppData() {} // inert source capability fixture\n",
   );
   await writeLiveHelper(root, layout);
@@ -416,7 +419,7 @@ describe("preflight has no native/allocation capability", () => {
       );
     if (kind === "seam")
       await fs.writeFile(
-        path.join(f.target.root, "src/apps/desktop/desktop-environment.ts"),
+        path.join(f.target.root, LIVE_HELPER.updater.environment),
         "old unsupported seam",
       );
     if (kind === "protocol")
@@ -518,6 +521,7 @@ describe("preflight has no native/allocation capability", () => {
   }
   const adapterSource = 'const Name = "publish-installed-slot-binding"';
   const wiredEntry = "slotcommand.New(dependencies),";
+  const deferredEntry = "cli.Defer(slotcommand.New, slot),";
   it("checks a command-adapter target against a boot-entry source", async () => {
     const f = await pairFixture();
     await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
@@ -530,6 +534,18 @@ describe("preflight has no native/allocation capability", () => {
       f.target.root,
       adapterSource,
       wiredEntry,
+      "boot/boot.go",
+    );
+    await fs.rm(path.join(f.target.root, "boot/application.go"));
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+  });
+  it("checks a target whose boot entry defers the registration", async () => {
+    const f = await pairFixture();
+    await writePublicationAdapter(
+      f.target.root,
+      adapterSource,
+      deferredEntry,
       "boot/boot.go",
     );
     await fs.rm(path.join(f.target.root, "boot/application.go"));
@@ -550,6 +566,21 @@ describe("preflight has no native/allocation capability", () => {
     ["an adapter that boot does not register", adapterSource, "inert entry"],
     ["an adapter without the command name", "inert adapter", wiredEntry],
     ["a commented-out registration", adapterSource, `\t// ${wiredEntry}`],
+    [
+      "a commented-out deferred registration",
+      adapterSource,
+      `\t// ${deferredEntry}`,
+    ],
+    [
+      "a deferred registration of another command",
+      adapterSource,
+      "cli.Defer(launcher.New, container.ReleaseLauncher),",
+    ],
+    [
+      "a deferred registration whose result is discarded",
+      adapterSource,
+      `\tcli.Defer(slotcommand.New, slot)\n\treturn cli.NewTable(\n\t\tcli.Defer(launcher.New, container.ReleaseLauncher),\n\t)`,
+    ],
     ["a commented-out command name", `// ${adapterSource}`, wiredEntry],
     ["a block-commented registration", adapterSource, `/*\n${wiredEntry}\n*/`],
     ["a block-commented command name", `/*\n${adapterSource}\n*/`, wiredEntry],

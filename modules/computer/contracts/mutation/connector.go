@@ -6,18 +6,36 @@ import (
 	app "github.com/legrch/farol/modules/computer/app/services/mutation"
 )
 
+// connectorExecutor and connectorObserver are what this contract asks of the
+// selected connector owner.
+type connectorExecutor interface {
+	Check(context.Context, app.ConnectorCommand) error
+	Execute(context.Context, app.ConnectorCommand) (*app.ConnectorResult, error)
+}
+type connectorObserver interface {
+	Observe(context.Context, app.ConnectorObservation) (*app.ConnectorResult, error)
+}
+
 // Composition selects either one execution facade or a current read-only
 // observer. Requests cannot select an owner, origin, generation or write lease.
 type ConnectorContract struct {
-	executor *app.ConnectorService
-	observer *app.ConnectorObserver
+	executor connectorExecutor
+	observer connectorObserver
 }
 
-func NewConnectorExecution(service *app.ConnectorService) *ConnectorContract {
+func NewConnectorExecution(service connectorExecutor) *ConnectorContract {
+	// A nil service must stay absent so that every operation refuses it.
+	if service == (*app.ConnectorService)(nil) {
+		return &ConnectorContract{}
+	}
 	return &ConnectorContract{executor: service}
 }
 
-func NewConnectorObservation(observer *app.ConnectorObserver) *ConnectorContract {
+func NewConnectorObservation(observer connectorObserver) *ConnectorContract {
+	// A nil observer must stay absent so that Observe refuses it.
+	if observer == (*app.ConnectorObserver)(nil) {
+		return &ConnectorContract{}
+	}
 	return &ConnectorContract{observer: observer}
 }
 

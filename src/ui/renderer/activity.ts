@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
-import type { ClientEventSchema } from "../../modules/chat/contract/client-event";
+import type { ClientEventSchema } from "../../modules/chat/contract/events";
 import type { ActivityEntry, WindowSnapshot } from "./contract";
 import { displayCode } from "./outcome";
 

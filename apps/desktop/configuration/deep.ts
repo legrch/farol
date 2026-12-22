@@ -8,11 +8,11 @@ import {
   journalUnderPromotionLease,
   type PromotionLeaseRegistry,
 } from "../../../src/apps/desktop/chatgpt-journal-lease";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt-route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   PrivateChatGptTaskJournal,
   type ChatGptTaskJournalRecord,
-} from "../../../src/apps/desktop/chatgpt-task-journal";
+} from "../../../src/apps/desktop/chatgpt/journal";
 import {
   ChatGptTaskJournalOperationIdSchema,
   MAX_CHATGPT_TASK_JOURNAL_BYTES,
@@ -23,15 +23,15 @@ import {
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/connector-uncertainty";
 import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import type { currentConnectorAttachment } from "../../../src/apps/desktop/connector-app-receipt-wait";
+import type { currentConnectorAttachment } from "../connector/wait";
 import { readFlatDeepTestRecords } from "../../../src/apps/desktop/legacy-activation-obligations";
-import type { ProductConfigurationService } from "../../../src/apps/desktop/product-configuration";
-import type { SecureMcpConnectorRuntime } from "../../../src/apps/desktop/secure-mcp-connector-runtime";
+import type { ProductConfigurationService } from "./product";
+import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,
-} from "../../../src/apps/desktop/summary-fence-recovery";
-import type { DesktopGoCore } from "../go-core-host";
+} from "../recovery/fence";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 
 type DeepRoute = Pick<

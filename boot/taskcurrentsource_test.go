@@ -88,7 +88,7 @@ func TestTaskCurrentSourceRealOwnerInOriginalFramedPublication(t *testing.T) {
 		t.Fatal("original publication correlation lost", receipt)
 	}
 	selected, read, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || read == nil || read.ThreadId != "10000000-0000-4000-8000-000000000004" || read.TurnId != "turn-exact" ||
+	if err != nil || read == nil || read.ThreadID != "10000000-0000-4000-8000-000000000004" || read.TurnID != "turn-exact" ||
 		selected.Selection.Binding.ModelAlias != "preferred" || selected.Selection.Binding.Model != "fixture-model-v4" || selected.Selection.Binding.Effort != "high" ||
 		selected.Selection.Binding.Project.Path != "/fixture/project" || selected.Selection.Binding.Writer.Path != "/fixture/writer" ||
 		selected.Selection.Binding.Writer.Device != "18446744073709551615" || selected.Selection.Binding.Writer.Inode != "9007199254740993" ||

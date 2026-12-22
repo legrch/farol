@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
+var errCorrelationForeign = errors.New("chat_computer_correlation_foreign")
+
 // turn is one registered conversation handle and its registered identity.
 type turn struct {
 	live        *conversation.Handle
@@ -45,7 +47,7 @@ func (t *turn) Open() (peer.RelayAdmission, error) {
 func (t *turn) Begin(ctx context.Context, read peer.RelayCorrelation, callID string) (peer.RelayCall, error) {
 	selected, ok := read.(correlation)
 	if !ok {
-		return nil, errors.New("chat_computer_correlation_foreign")
+		return nil, errCorrelationForeign
 	}
 	actual, err := t.live.BeginComputer(ctx, selected.value, callID)
 	if err != nil {

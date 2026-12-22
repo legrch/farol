@@ -1,10 +1,10 @@
 import {
   ChatGptRoute,
   type ChatGptRouteOptions,
-} from "../../../src/apps/desktop/chatgpt-route";
+} from "../../../src/apps/desktop/chatgpt/route";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import { PrivateLiveTaskStore } from "../../../src/apps/desktop/live-task-store";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+import { PrivateLiveTaskStore } from "./store";
+import { TaskMutationGate } from "./gate";
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,

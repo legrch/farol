@@ -10,12 +10,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var errResultCrossed = errors.New("settings_mutation_result_crossed")
+
 // MutationResult discloses the owner's answer only when it is the exact one
 // asked for: the same operation, workspace, generation and path, and a receipt
 // or failure that matches its phase.
 func MutationResult(operation, workspace, path string, generation uint64, out *mutationct.OwnerResponse) (*wire.ComputerSettingsMutationResponse, error) {
 	invalid := func() (*wire.ComputerSettingsMutationResponse, error) {
-		return nil, errors.New("settings_mutation_result_crossed")
+		return nil, errResultCrossed
 	}
 	if out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.ComputerGeneration != generation {
 		return invalid()

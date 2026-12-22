@@ -11,7 +11,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { EventEmitter } from "node:events";
 import { parse } from "@babel/parser";
 import { expect, it, vi } from "vitest";
-import { observeLocalRuntime } from "../../src/apps/desktop/local-runtime-lifetime";
+import { observeLocalRuntime } from "../../apps/desktop/runtime/lifetime";
 import {
   createPreviewRuntime,
   type PreviewRuntimePorts,
@@ -38,10 +38,7 @@ const connectorStart = fs.readFileSync(
   "apps/desktop/connector/start.ts",
   "utf8",
 );
-const connector = fs.readFileSync(
-  "src/apps/desktop/secure-mcp-connector-runtime.ts",
-  "utf8",
-);
+const connector = fs.readFileSync("apps/desktop/connector/runtime.ts", "utf8");
 function select(
   source: string,
   predicate: (node: Record<string, unknown>) => boolean,

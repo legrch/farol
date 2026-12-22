@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import { promises as rawFs } from "original-fs";
 import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-relay";
-import { createInstalledUpdateRuntime } from "../../../src/apps/desktop/installed-update-runtime";
+import { createInstalledUpdateRuntime } from "../update/runtime";
 import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
-import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt-route";
+import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";

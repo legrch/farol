@@ -12,8 +12,8 @@ import { createCell } from "../../apps/desktop/host/cell";
 import {
   createQuitDrain,
   drainOwnedChildren,
-} from "../../src/apps/desktop/quit-drain";
-import { drainComputerConnector } from "../../src/apps/desktop/computer-connector-drain";
+} from "../../apps/desktop/quit/drain";
+import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 
 // Real helper, the real Quit record step and the real Quit collection;
 // resource lifetimes and clock are controlled. No Electron, process, account,

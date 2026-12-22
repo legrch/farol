@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createQuitDrain } from "../../../src/apps/desktop/quit-drain";
+import { createQuitDrain } from "./drain";
 import { createQuitExit } from "./exit";
 import { createRecordGate } from "./gate";
 

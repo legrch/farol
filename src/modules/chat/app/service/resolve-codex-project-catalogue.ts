@@ -2,7 +2,7 @@ import type {
   CodexProjectCatalogueHost,
   ProjectCatalogueResult,
   ProjectMatch,
-} from "../port/codex-project-catalogue";
+} from "../port/projects";
 
 function object(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)

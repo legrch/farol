@@ -57,7 +57,7 @@ describe("executable host wiring in main", () => {
       "...configurationFailures(cells.desk.configuration.get),",
     );
     expect(source).toContain(
-      'import { probeCodexHost } from "../../../src/apps/desktop/codex-host-probe";',
+      'import { probeCodexHost } from "../provider/probe";',
     );
   });
 

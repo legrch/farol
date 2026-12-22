@@ -35,7 +35,7 @@ const WorkspaceExclusionSchema = z.strictObject({
 // claim where that scope's restriction came from. `.optional()` is what
 // lets a record produced before this field existed still parse — a missing
 // value is read back as unknown provenance, never defaulted to
-// "task-grant" (see `codex-agent-workspace-probe.ts`'s `participant()`).
+// "task-grant" (see `task/probe.ts`'s `participant()`).
 const WorkspaceRestrictionSourceSchema = z.enum([
   "task-grant",
   "owner-restriction",

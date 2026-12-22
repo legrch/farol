@@ -11,6 +11,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+var (
+	errHandleRefused  = errors.New("chat_handle_refused")
+	errIngressRefused = errors.New("chat_ingress_refused")
+)
+
 // Handle is one retained conversation turn: the opaque contract handle, the
 // identity it was admitted with and what a successor inherits from it. A value
 // is a copy of the registry entry.
@@ -44,7 +49,7 @@ func (s *Ingress) Get(id string) (Handle, error) {
 	defer s.mu.Unlock()
 	h, ok := s.handles[id]
 	if !ok {
-		return Handle{}, errors.New("chat_handle_refused")
+		return Handle{}, errHandleRefused
 	}
 	return h, nil
 }
@@ -66,7 +71,7 @@ func (s *Ingress) Retain(id string, binding conversation.Binding, live *conversa
 // stays claimed for the whole backend lifetime and no count ever refuses it.
 func (s *Ingress) claim(ctx context.Context, operation string) error {
 	if ctx == nil || !desktop.ValidID(operation) || ctx.Err() != nil || s.used.Claim(operation) != nil {
-		return errors.New("chat_ingress_refused")
+		return errIngressRefused
 	}
 	return nil
 }

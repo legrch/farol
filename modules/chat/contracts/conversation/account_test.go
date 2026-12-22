@@ -81,3 +81,19 @@ func TestAccountRefusalsAreKnown(t *testing.T) {
 		t.Fatal("missing owner revoked")
 	}
 }
+
+// A consumer can name these values without their constructors.
+func TestZeroAccountAndGrantRefuse(t *testing.T) {
+	ctx := context.Background()
+	grant, err := (&Account{}).Approve(ctx, "approval", 0, AccountSnapshot{})
+	var refusal *AccountRefusal
+	if grant != nil || !errors.As(err, &refusal) || refusal.Code != string(domainapproval.Invalid) {
+		t.Fatal(grant, err)
+	}
+	if revision, err := (&Account{}).Revoke(ctx, 1); revision != 0 || !errors.Is(err, domainapproval.Invalid) {
+		t.Fatal(revision, err)
+	}
+	if err := (&AccountGrant{}).WithCurrent(ctx, AccountScope{}, "approval", AccountSnapshot{}, func() error { return nil }); !errors.Is(err, domainapproval.Invalid) {
+		t.Fatal(err)
+	}
+}

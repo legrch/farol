@@ -1,15 +1,15 @@
 import type { Dialog } from "electron";
-import type { DesktopEnvironment } from "../../../src/apps/desktop/desktop-environment";
+import type { DesktopEnvironment } from "./settings";
 import {
   desktopStartupFailureCode,
   startupNoticeAllowed,
   terminateDesktopStartup,
-} from "../../../src/apps/desktop/desktop-startup-failure";
+} from "./reason";
 import {
   devReopenPrimaryRefused,
   type PrimaryStartup,
   type StartupStage,
-} from "../../../src/apps/desktop/primary-startup";
+} from "./single";
 import { secondInstanceResultPrefix, type createInstance } from "./instance";
 
 // What happens once the single-instance lock is known: record which lock this

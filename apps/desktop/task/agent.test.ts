@@ -3,15 +3,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../../../src/apps/desktop/authority-transition";
+import { AuthorityTransitionReservation } from "../host/transition";
 import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import { productAgentContext } from "../../../src/apps/desktop/product-agent-context";
+import { productAgentContext } from "./background";
 import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
   type ProductAgentInput,
-} from "../../../src/apps/desktop/product-agent-store";
-import { TaskMutationGate } from "../../../src/apps/desktop/task-mutation-gate";
+} from "./inputs";
+import { TaskMutationGate } from "./gate";
 import {
   ProductSettingsSchema,
   type ProductSettings,

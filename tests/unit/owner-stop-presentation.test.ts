@@ -1,4 +1,4 @@
-import { ConnectionStatusTracker } from "../../apps/desktop/connection-status";
+import { ConnectionStatusTracker } from "../../apps/desktop/connector/status";
 import { expect, it } from "vitest";
 import {
   ownerStopPresentationCurrent,

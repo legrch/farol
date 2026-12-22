@@ -8,6 +8,8 @@ import (
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 )
 
+var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+
 // Independent owning-app values are mapped through the consumer-owned port.
 type policy struct{ service *modelapp.Service }
 
@@ -31,7 +33,7 @@ func (a policy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIde
 	case modelapp.ConfigInvalid:
 		kind = capability.TaskSettingsPolicyInvalid
 	default:
-		return capability.TaskSettingsPolicyIdentity{}, errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+		return capability.TaskSettingsPolicyIdentity{}, errSettingsUnavailable
 	}
 	return capability.TaskSettingsPolicyIdentity{Kind: kind, SHA256: identity.ConfigSHA256}, nil
 }
