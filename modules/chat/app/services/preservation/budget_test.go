@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // lagging is a parent whose deadline can move and whose own timer never
@@ -47,7 +47,7 @@ func TestBindKeepsOneOriginalAbsoluteBudget(t *testing.T) {
 	if original.Err() != nil || again.Err() != context.DeadlineExceeded {
 		t.Fatal("a lagging timer or replacement deadline revived a phase")
 	}
-	if _, err := Bind(again, c.Now); err != archive.Refused {
+	if _, err := Bind(again, c.Now); err != recovery.Refused {
 		t.Fatal("expired phase admitted more IO", err)
 	}
 }
@@ -74,11 +74,11 @@ func TestBindRefusesAMissingOrSpentBudget(t *testing.T) {
 		"expired":   &lagging{Context: context.Background(), until: time.Now().Add(-time.Second)},
 		"zero":      &lagging{Context: context.Background()},
 	} {
-		if bounded, err := Bind(ctx, time.Now); err != archive.Refused || bounded != nil {
+		if bounded, err := Bind(ctx, time.Now); err != recovery.Refused || bounded != nil {
 			t.Errorf("%s: Bind = %v, %v", name, bounded, err)
 		}
 	}
-	if bounded, err := Bind(&lagging{Context: context.Background(), until: time.Now().Add(time.Hour)}, nil); err != archive.Refused || bounded != nil {
+	if bounded, err := Bind(&lagging{Context: context.Background(), until: time.Now().Add(time.Hour)}, nil); err != recovery.Refused || bounded != nil {
 		t.Errorf("no clock: Bind = %v, %v", bounded, err)
 	}
 }

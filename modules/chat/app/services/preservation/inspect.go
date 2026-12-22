@@ -3,8 +3,8 @@ package preservation
 import (
 	"context"
 
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // InspectQuery selects one read-only inspection of the selected digests.
@@ -21,7 +21,7 @@ type InspectResult struct{}
 // no command; it keeps the observation the native tests compare.
 func (s *Service) Inspect(ctx context.Context, q InspectQuery) (*InspectResult, error) {
 	if q.Visit == nil {
-		return nil, archive.Refused
+		return nil, recovery.Refused
 	}
 	if err := s.retain(ctx, q.Input, false, func(v store.PreservedRecoveryInspection, _ *claims) error { return q.Visit(v) }); err != nil {
 		return nil, err

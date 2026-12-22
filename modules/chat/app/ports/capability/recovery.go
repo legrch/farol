@@ -57,3 +57,20 @@ type InterruptedRecoveryPlanner interface {
 type EmptyRecoveryPlanner interface {
 	Select(store.EmptyRecoverySelection, EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error)
 }
+
+// RecordedEmptyRetirement contains independently inspected lifecycle metadata.
+// It supplies neither a CleanRetirement handle nor historical host drain.
+type RecordedEmptyRetirement struct {
+	PreviousRevision, Revision uint64
+	TurnCount                  int
+}
+
+// ArchivePolicy selects the archive metadata of one preserved Chat from
+// observations taken while its claims are held. It performs no effect.
+type ArchivePolicy interface {
+	// Select plans the preservation of nonempty history.
+	Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error)
+	// SelectRetiredEmpty plans the preservation of an already retired empty
+	// Chat, whose native chain and lifecycle must agree.
+	SelectRetiredEmpty(store.PreservedRecoverySelection, store.PreservedRecoveryObservation, *repo.HandoffHead, *RecordedEmptyRetirement, EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error)
+}

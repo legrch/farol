@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/recovery"
 )
 
 // Synthetic metadata establishes pure selection behavior only. These values
@@ -50,7 +51,7 @@ func requirePlan(t *testing.T, s store.PreservedRecoverySelection, o store.Prese
 func requireRefusal(t *testing.T, s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation) {
 	t.Helper()
 	p, err := (archive.Policy{}).Select(s, o)
-	if p != nil || err != archive.Refused {
+	if p != nil || err != recovery.Refused {
 		t.Fatalf("unsafe metadata selected: plan=%+v error=%v", p, err)
 	}
 	if err.Error() != "CHAT_PRESERVED_RECOVERY_REFUSED" {

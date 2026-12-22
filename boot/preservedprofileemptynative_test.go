@@ -16,6 +16,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	archivepolicy "github.com/legrch/farol/modules/chat/app/capabilities/archive"
+	chatcapability "github.com/legrch/farol/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -125,7 +126,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 				r := handoff.CopyRecord(*h.Record)
 				h.Record = &r
 				head := &h
-				retired := &archivepolicy.RecordedEmptyRetirement{PreviousRevision: v.Lifecycle.Retirement.PreviousRevision, Revision: v.Lifecycle.Retirement.Revision, TurnCount: v.Lifecycle.Retirement.TurnCount}
+				retired := &chatcapability.RecordedEmptyRetirement{PreviousRevision: v.Lifecycle.Retirement.PreviousRevision, Revision: v.Lifecycle.Retirement.Revision, TurnCount: v.Lifecycle.Retirement.TurnCount}
 				switch fault {
 				case "missing-head":
 					head = nil

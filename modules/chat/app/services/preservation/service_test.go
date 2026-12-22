@@ -81,7 +81,7 @@ func observed() store.PreservedRecoveryInput {
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Policy: archive.Policy{}, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
 }
 
 func bounded(t *testing.T) context.Context {
@@ -431,7 +431,7 @@ func TestEveryOperationRefusesAProfileOutsideTheDevNamespace(t *testing.T) {
 			h := &harness{}
 			in := input()
 			in.Profile.Root = root
-			if err := run(h.service(), in); !errors.Is(err, archive.Refused) || err.Error() != archive.Refused.Error() || len(h.events) != 0 {
+			if err := run(h.service(), in); !errors.Is(err, recovery.Refused) || err.Error() != recovery.Refused.Error() || len(h.events) != 0 {
 				t.Errorf("%s at %s: %v after %v", name, root, err, h.events)
 			}
 		}
@@ -448,7 +448,7 @@ func TestEveryOperationRefusesAProfileOutsideTheDevNamespace(t *testing.T) {
 }
 
 func TestHandoffCodesAreTheDomainCodes(t *testing.T) {
-	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || archive.Refused.Error() != "CHAT_PRESERVED_RECOVERY_REFUSED" {
+	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || recovery.Refused.Error() != "CHAT_PRESERVED_RECOVERY_REFUSED" {
 		t.Fatal("codes changed")
 	}
 }
