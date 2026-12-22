@@ -450,3 +450,21 @@ func TestProfileNativeFailedQualificationReleasesItsDescriptors(t *testing.T) {
 		t.Fatalf("refused qualifications leaked descriptors: %d -> %d", before, after)
 	}
 }
+
+// The named entry is compared with the opened directory, so a link must be
+// reported as itself and never as its target.
+func TestProfileNativeStatsALinkAsItself(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(dir, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	named, err := Native{}.StatEntry(int(held.Fd()), "link")
+	if err != nil || named.Mode&unix.S_IFMT != unix.S_IFLNK {
+		t.Fatalf("link stat: %+v %v", named, err)
+	}
+}
