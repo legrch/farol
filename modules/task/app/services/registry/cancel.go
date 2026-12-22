@@ -7,8 +7,8 @@ import (
 )
 
 type CancelCommand struct {
-	ID    string
-	Epoch uint64
+	ID, TurnID string
+	Epoch      uint64
 }
 
 type CancelResult struct {
@@ -24,6 +24,9 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if err := s.admitted(change{drained: true}); err != nil {
+		return nil, err
+	}
+	if err := admission(s.state, cmd.ID, cmd.TurnID); err != nil {
 		return nil, err
 	}
 	ticket, err := s.state.StartCancel(cmd.ID, cmd.Epoch)

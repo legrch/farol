@@ -15,6 +15,7 @@ func TestTheRefusalsKeepTheirCodesAndCertainty(t *testing.T) {
 		{ErrUnavailable, "TASK_STATE_UNAVAILABLE", failure.Refused},
 		{ErrUnready, "TASK_STATE_UNAVAILABLE", failure.Unavailable},
 		{ErrExcluded, "TASK_ROUTE_UNAVAILABLE", failure.Refused},
+		{ErrIdentity, "TASK_IDENTITY_INVALID", failure.Refused},
 		{ErrDraining, "TASK_OPERATION_IN_PROGRESS", failure.Refused},
 		{ErrUnconfirmed, "TASK_STATE_UNCONFIRMED", failure.Unknown},
 	} {

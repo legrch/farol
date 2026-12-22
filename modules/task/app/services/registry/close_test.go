@@ -17,11 +17,14 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 		t.Fatal(w.disk.owned, w.disk.closes)
 	}
 	for name, call := range map[string]func() error{
-		"open":   func() error { _, err := w.s.Open(background, OpenCommand{}); return err },
-		"read":   func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
-		"admit":  func() error { _, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner}); return err },
-		"remove": func() error { _, err := w.s.Remove(background, RemoveCommand{ID: "t"}); return err },
-		"drain":  func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
+		"open":  func() error { _, err := w.s.Open(background, OpenCommand{}); return err },
+		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
+		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner}); return err },
+		"remove": func() error {
+			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
+			return err
+		},
+		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
 	} {
 		if err := call(); !errors.Is(err, ErrUnavailable) {
 			t.Fatal(name, err)

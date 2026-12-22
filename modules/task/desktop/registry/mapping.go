@@ -9,8 +9,10 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// text is a stored string as the wire can carry it. The file may hold half of a
-// surrogate pair, which no frame may: it is shown as a replacement character.
+// text is a stored string that is only shown, as the wire can carry it: the file
+// may hold half of a surrogate pair, which no frame may, and it is shown as a
+// replacement character. Identities and the address are never changed; the owner
+// holds none that would need it.
 func text(value string) string { return strings.ToValidUTF8(value, "\uFFFD") }
 
 // optional leaves out what the state does not have.
@@ -18,22 +20,21 @@ func optional(value string) *string {
 	if value == "" {
 		return nil
 	}
-	value = text(value)
 	return &value
 }
 
 func task(t owner.Task) wire.TaskRegistryTask {
 	result := wire.TaskRegistryTask{
-		TaskId: text(t.ID), SessionId: text(t.SessionID), TurnId: text(t.TurnID), Label: text(t.Label),
-		RequestedModel: optional(t.RequestedModel), ObservedModel: optional(t.ObservedModel),
-		RequestedMode: optional(t.RequestedMode), ObservedMode: optional(t.ObservedMode),
+		TaskId: t.ID, SessionId: t.SessionID, TurnId: t.TurnID, Label: text(t.Label),
+		RequestedModel: optional(text(t.RequestedModel)), ObservedModel: optional(text(t.ObservedModel)),
+		RequestedMode: optional(text(t.RequestedMode)), ObservedMode: optional(text(t.ObservedMode)),
 		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: string(t.Lifecycle), TurnInFlight: t.TurnInFlight,
 		ConversationUrl: optional(t.ConversationURL),
 	}
 	if agent := t.Agent; agent.Presence == registry.Reported {
 		result.Agent = &wire.TaskRegistryAgent{
 			AssignmentBindingSha256: optional(agent.Binding), Phase: string(agent.Phase),
-			WorkspaceId: text(agent.WorkspaceID), ParentDelivery: string(agent.Delivery),
+			WorkspaceId: agent.WorkspaceID, ParentDelivery: string(agent.Delivery),
 			WorkspaceEnforcement: string(agent.Enforcement), ResultAvailable: agent.ResultAvailable,
 			Observation: optional(string(agent.Observation)),
 		}
@@ -41,7 +42,7 @@ func task(t owner.Task) wire.TaskRegistryTask {
 	if context := t.Context; context.Presence == registry.Reported {
 		result.Context = &wire.TaskRegistryContext{
 			Epoch: desktop.Decimal(context.Epoch), Phase: string(context.Phase),
-			Source: optional(string(context.Source)), Code: optional(context.Code),
+			Source: optional(string(context.Source)), Code: optional(text(context.Code)),
 		}
 	}
 	return result

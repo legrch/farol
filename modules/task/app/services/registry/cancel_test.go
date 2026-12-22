@@ -19,14 +19,14 @@ func turn(t *testing.T) *world {
 func TestCancelIssuesATicketAndWritesNothing(t *testing.T) {
 	w := turn(t)
 	saves, revision := w.disk.saves, w.read().Revision
-	result := must[*CancelResult](t)(w.s.Cancel(background, CancelCommand{ID: "t", Epoch: 1}))
+	result := must[*CancelResult](t)(w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1}))
 	if result.Ticket == "" || result.Revision != revision || w.disk.saves != saves {
 		t.Fatalf("%+v", result)
 	}
 	w.settle("t", 1, registry.TurnCompleted)
-	_, err := w.s.Cancel(background, CancelCommand{ID: "t", Epoch: 1})
+	_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
 	refused(t, err, registry.ErrIdle)
-	_, err = w.s.Cancel(background, CancelCommand{ID: "other", Epoch: 1})
+	_, err = w.s.Cancel(background, CancelCommand{ID: "other", TurnID: w.turnOf("other"), Epoch: 1})
 	refused(t, err, registry.ErrMissing)
 }
 
@@ -105,7 +105,7 @@ func TestARefusedResultKeepsItsTicket(t *testing.T) {
 func TestTheTicketOfAClosedThreadCannotReachItsNextAdmission(t *testing.T) {
 	w := turn(t)
 	ticket := w.ticket("t", 1)
-	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{ID: "t"}))
+	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")}))
 	// The new route counts its epochs from the start again.
 	w.thread("t")
 	w.begin("t", 1)

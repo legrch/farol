@@ -27,7 +27,7 @@ func kinds() []kind {
 	thread := func(w *world) { w.thread("t") }
 	idle := func(w *world) {
 		w.thread("t")
-		w.settle("t", 0, registry.TurnCompleted)
+		w.settle("t", 1, registry.TurnCompleted)
 	}
 	begun := func(w *world) {
 		w.thread("t")
@@ -40,14 +40,14 @@ func kinds() []kind {
 	}
 	observe := func(cmd ObserveCommand) func(*world) error {
 		return func(w *world) error {
-			cmd.ID = "t"
+			cmd.ID, cmd.TurnID = "t", w.turnOf("t")
 			_, err := w.s.Observe(background, cmd)
 			return err
 		}
 	}
 	edit := func(cmd EditCommand) func(*world) error {
 		return func(w *world) error {
-			cmd.ID = "t"
+			cmd.ID, cmd.TurnID = "t", w.turnOf("t")
 			_, err := w.s.Edit(background, cmd)
 			return err
 		}
@@ -57,7 +57,7 @@ func kinds() []kind {
 	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
 	reported := func(w *world) {
 		w.thread("t")
-		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: "t", Context: &summary}))
+		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Context: &summary}))
 	}
 	ticket := ""
 	return []kind{
@@ -66,19 +66,19 @@ func kinds() []kind {
 			return err
 		}},
 		{"admit thread", thread, func(w *world) error {
-			_, err := w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: "u"})
+			_, err := w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: "u", Epoch: 1})
 			return err
 		}},
 		{"begin", idle, func(w *world) error {
-			_, err := w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1})
+			_, err := w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 2})
 			return err
 		}},
 		{"launch", begun, func(w *world) error {
-			_, err := w.s.Launch(background, LaunchCommand{ID: "t", Epoch: 1})
+			_, err := w.s.Launch(background, LaunchCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
 			return err
 		}},
 		{"settle", inFlight, func(w *world) error {
-			_, err := w.s.Settle(background, SettleCommand{ID: "t", Epoch: 1, Result: registry.TurnCompleted})
+			_, err := w.s.Settle(background, SettleCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1, Result: registry.TurnCompleted})
 			return err
 		}},
 		{"cancelled", func(w *world) {
@@ -95,7 +95,7 @@ func kinds() []kind {
 		{"rename", thread, edit(EditCommand{Label: &label})},
 		{"pin", thread, edit(EditCommand{Pinned: &on})},
 		{"close", thread, func(w *world) error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: "t"})
+			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
 			return err
 		}},
 	}
@@ -186,7 +186,7 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				if say.fenced {
 					saves := w.disk.saves
 					refused(t, change.make(w), ErrUnavailable)
-					_, err := w.s.Cancel(background, CancelCommand{ID: "t", Epoch: 1})
+					_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
 					refused(t, err, ErrUnavailable)
 					_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
 					refused(t, err, ErrUnavailable)
@@ -239,7 +239,7 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	if after := w.read(); after.Revision != before.Revision || len(after.Tasks) != 1 || len(w.disk.held().Tasks) != 2 {
 		t.Fatalf("%+v %+v", after, w.disk.held())
 	}
-	_, err = w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1})
+	_, err = w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
 	refused(t, err, ErrUnavailable)
 	_, err = w.s.Admit(background, AdmitCommand{Origin: FromOwner})
 	refused(t, err, ErrUnavailable)

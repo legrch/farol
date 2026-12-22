@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -141,10 +142,38 @@ func (h host) read() wire.TaskRegistryState {
 	return result
 }
 
-// valid is one acceptable request of every method.
+// turnOf is the turnId of a task's admission, "turn" where there is none.
+func (h host) turnOf(id string) string {
+	h.t.Helper()
+	var state wire.TaskRegistryState
+	if out := h.send("task.registry.read", `{}`); out.Status == "ok" {
+		if err := json.Unmarshal(out.Data, &state); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	for _, task := range state.Tasks {
+		if task.TaskId == id {
+			return task.TurnId
+		}
+	}
+	return "turn"
+}
+
+var named = regexp.MustCompile(`"taskId":"([^"]*)"`)
+
+// of completes a request about a task with the name of its admission.
+func (h host) of(body string) string {
+	h.t.Helper()
+	return named.ReplaceAllStringFunc(body, func(field string) string {
+		return field + `,"turnId":"` + h.turnOf(named.FindStringSubmatch(field)[1]) + `"`
+	})
+}
+
+// valid is one acceptable request of every method, those about a task before of
+// has named its admission.
 var valid = map[string]string{
 	"task.registry.open": `{}`, "task.registry.read": `{}`, "task.registry.drain": `{}`,
-	"task.registry.admit":     `{"origin":"thread","threadId":"t"}`,
+	"task.registry.admit":     `{"origin":"thread","threadId":"t","epoch":"1"}`,
 	"task.registry.begin":     `{"taskId":"t","epoch":"1"}`,
 	"task.registry.launch":    `{"taskId":"t","epoch":"1"}`,
 	"task.registry.cancel":    `{"taskId":"t","epoch":"1"}`,
@@ -179,6 +208,7 @@ func TestAMalformedRequestReachesNothing(t *testing.T) {
 	directory := private(t)
 	h := serve(t, directory)
 	for method, body := range valid {
+		body = h.of(body)
 		bodies := []string{`[]`, `{"unknown":1}`, body + `{}`}
 		if body != `{}` {
 			// An unknown field, then a known one of another type.
@@ -196,6 +226,10 @@ func TestAMalformedRequestReachesNothing(t *testing.T) {
 				raw, _ := json.Marshal(wrong)
 				bodies = append(bodies, string(raw))
 			}
+		}
+		// A request about a task that does not name its admission.
+		if strings.Contains(body, `"turnId"`) {
+			bodies = append(bodies, valid[method])
 		}
 		for _, bad := range bodies {
 			h.refused(method, bad, "invalid_ingress_request")
@@ -219,7 +253,7 @@ func TestBeforeOpenEveryMethodIsRefusedAndNothingIsCreated(t *testing.T) {
 	h := serve(t, directory)
 	for method, body := range valid {
 		if method != "task.registry.open" {
-			h.refused(method, body, "TASK_STATE_UNAVAILABLE")
+			h.refused(method, h.of(body), "TASK_STATE_UNAVAILABLE")
 		}
 	}
 	if entries, err := os.ReadDir(directory); err != nil || len(entries) != 0 {
@@ -230,22 +264,22 @@ func TestBeforeOpenEveryMethodIsRefusedAndNothingIsCreated(t *testing.T) {
 func TestAfterDrainNewWorkIsRefusedAndResultsAreTaken(t *testing.T) {
 	h := opened(t)
 	h.change("task.registry.admit", valid["task.registry.admit"])
-	h.change("task.registry.begin", valid["task.registry.begin"])
-	h.change("task.registry.launch", valid["task.registry.launch"])
+	h.change("task.registry.begin", h.of(valid["task.registry.begin"]))
+	h.change("task.registry.launch", h.of(valid["task.registry.launch"]))
 	var drained wire.TaskRegistryDrained
 	h.ok("task.registry.drain", `{}`, "TaskRegistryDrained", &drained)
 	if len(drained.Running) != 1 || drained.Running[0].TaskId != "t" || !drained.Running[0].TurnInFlight {
 		t.Fatalf("%+v", drained)
 	}
 	for _, method := range []string{"admit", "begin", "launch", "edit", "close"} {
-		h.refused("task.registry."+method, valid["task.registry."+method], "TASK_OPERATION_IN_PROGRESS")
+		h.refused("task.registry."+method, h.of(valid["task.registry."+method]), "TASK_OPERATION_IN_PROGRESS")
 	}
-	h.refused("task.registry.observe", `{"taskId":"t","agentStart":{"phase":"running","workspaceId":"w","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}}`, "TASK_OPERATION_IN_PROGRESS")
+	h.refused("task.registry.observe", h.of(`{"taskId":"t","agentStart":{"phase":"running","workspaceId":"w","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}}`), "TASK_OPERATION_IN_PROGRESS")
 	var ticket wire.TaskRegistryTicket
-	h.ok("task.registry.cancel", valid["task.registry.cancel"], "TaskRegistryTicket", &ticket)
+	h.ok("task.registry.cancel", h.of(valid["task.registry.cancel"]), "TaskRegistryTicket", &ticket)
 	h.change("task.registry.cancelled", `{"ticket":"`+ticket.Ticket+`","epoch":"1","result":"cancelled"}`)
-	h.change("task.registry.settle", valid["task.registry.settle"])
-	h.change("task.registry.observe", valid["task.registry.observe"])
+	h.change("task.registry.settle", h.of(valid["task.registry.settle"]))
+	h.change("task.registry.observe", h.of(valid["task.registry.observe"]))
 	if got := h.read(); !slices.Equal([]string{got.Tasks[0].Lifecycle}, []string{"cancelled"}) {
 		t.Fatalf("%+v", got)
 	}

@@ -11,12 +11,12 @@ const agentBody = `{"phase":"running","workspaceId":"w","parentDelivery":"pendin
 
 func TestObserveRoundTripsEveryFact(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t"}`)
+	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
 	observe := func(fact string) *wire.TaskRegistryTask {
 		t.Helper()
-		return h.change("task.registry.observe", `{"taskId":"t",`+fact+`}`).Task
+		return h.change("task.registry.observe", h.of(`{"taskId":"t",`+fact+`}`)).Task
 	}
-	h.change("task.registry.settle", `{"taskId":"t","epoch":"0","result":"completed"}`)
+	h.change("task.registry.settle", h.of(`{"taskId":"t","epoch":"1","result":"completed"}`))
 	if got := observe(`"window":"failed"`).Lifecycle; got != "failed" {
 		t.Fatal(got)
 	}
@@ -55,16 +55,16 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for _, body := range []string{`{"taskId":"t"}`, `{"taskId":"t","window":"opened","activity":"idle"}`} {
-		h.refused("task.registry.observe", body, "invalid_ingress_request")
+		h.refused("task.registry.observe", h.of(body), "invalid_ingress_request")
 	}
 	// The sender's parser decides; this backend still refuses what its own rule
 	// cannot take.
-	h.refused("task.registry.observe", `{"taskId":"t","conversation":{"url":"chatgpt.com"}}`, "TASK_COMMAND_INVALID")
+	h.refused("task.registry.observe", h.of(`{"taskId":"t","conversation":{"url":"chatgpt.com"}}`), "TASK_COMMAND_INVALID")
 }
 
 func TestObserveRefusesWhatTheTaskAlreadyHolds(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t"}`)
-	h.change("task.registry.observe", `{"taskId":"t","agentStart":`+agentBody+`}`)
-	h.refused("task.registry.observe", `{"taskId":"t","agentStart":`+agentBody+`}`, "AGENT_ALREADY_RUNNING")
+	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	h.change("task.registry.observe", h.of(`{"taskId":"t","agentStart":`+agentBody+`}`))
+	h.refused("task.registry.observe", h.of(`{"taskId":"t","agentStart":`+agentBody+`}`), "AGENT_ALREADY_RUNNING")
 }

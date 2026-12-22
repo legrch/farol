@@ -206,9 +206,9 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	}
 	first, _ := composed(t, directory)
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
-	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{Origin: FromThread, Thread: "t"}))
+	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{Origin: FromThread, Thread: "t", Epoch: 1}))
 	url := "https://chatgpt.com/c/1"
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: "t", Conversation: &url}))
+	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: "t", TurnID: admitted.Task.TurnID, Conversation: &url}))
 
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 
@@ -308,7 +308,7 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 	if err := json.Unmarshal(data, &corpus); err != nil {
 		t.Fatal(err)
 	}
-	restored, reconciled := 0, 0
+	restored, reconciled, unportable := 0, 0, 0
 	for _, c := range corpus.Cases {
 		var input []byte
 		if c.Text != nil {
@@ -337,7 +337,13 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		if c.Store.Refused != nil || c.Restore == "refused" {
+		// A file the other readers take may hold an identity this service could
+		// only answer as another one.
+		carried := portable(file)
+		if !carried {
+			unportable++
+		}
+		if c.Store.Refused != nil || c.Restore == "refused" || !carried {
 			refused(t, err, ErrUnready)
 			if !slices.Equal(left, input) {
 				t.Fatal(c.Name, "changed a refused file")
@@ -369,7 +375,32 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 			t.Fatal(c.Name, result.Revision, revision)
 		}
 	}
-	if restored < 10 || reconciled == 0 {
-		t.Fatal(restored, reconciled)
+	if restored < 10 || reconciled == 0 || unportable == 0 {
+		t.Fatal(restored, reconciled, unportable)
+	}
+}
+
+// Two identities that the wire would carry as one are refused, with nothing
+// written: replaced characters would make them meet.
+func TestOpenRefusesIdentitiesItCannotCarry(t *testing.T) {
+	const first, second = "a\xed\xa0\x80", "a\xed\xb0\x80"
+	for name, spoil := range map[string]func(*registry.Task){
+		"tasks":     func(task *registry.Task) { task.ID, task.SessionID = first, first },
+		"session":   func(task *registry.Task) { task.SessionID = second },
+		"turn":      func(task *registry.Task) { task.TurnID = first },
+		"workspace": func(task *registry.Task) { task.Agent = *agent(registry.AgentRunning); task.Agent.WorkspaceID = first },
+	} {
+		w := fresh(t)
+		one, other := record("b", registry.Running), record("c", registry.Idle)
+		spoil(&one)
+		if name == "tasks" {
+			other.ID, other.SessionID = second, second
+		}
+		w.disk.put(stored(one, other))
+		_, err := w.s.Open(background, OpenCommand{})
+		refused(t, err, ErrUnready)
+		if w.disk.saves != 0 || w.disk.owned {
+			t.Fatal(name, "wrote or kept the file")
+		}
 	}
 }

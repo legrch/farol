@@ -14,7 +14,7 @@ func edit(service *owner.Service) desktop.Method {
 		if (body.Label == nil) == (body.Pinned == nil) {
 			return desktop.InvalidRequest()
 		}
-		result, err := service.Edit(ctx, owner.EditCommand{ID: body.TaskId, Label: body.Label, Pinned: body.Pinned})
+		result, err := service.Edit(ctx, owner.EditCommand{ID: body.TaskId, TurnID: body.TurnId, Label: body.Label, Pinned: body.Pinned})
 		if err != nil {
 			return refusal(err)
 		}

@@ -27,7 +27,7 @@ func observe(service *owner.Service) desktop.Method {
 // fact reads the one fact of a request; a request with none or with two has no
 // meaning.
 func fact(body wire.TaskRegistryObserve) (owner.ObserveCommand, bool) {
-	cmd := owner.ObserveCommand{ID: body.TaskId}
+	cmd := owner.ObserveCommand{ID: body.TaskId, TurnID: body.TurnId}
 	facts := 0
 	if body.Window != nil {
 		opened := *body.Window == "opened"

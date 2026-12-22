@@ -59,8 +59,12 @@ func (s *Service) apply(ctx context.Context, c change) (registry.Registry, error
 	if err != nil {
 		return none, err
 	}
+	stored := next.Stored()
+	if !portable(stored) {
+		return none, ErrIdentity
+	}
 	// A transition that leaves the file as it is has nothing to save.
-	if stored := next.Stored(); !same(stored, s.state.Stored()) {
+	if !same(stored, s.state.Stored()) {
 		if err := s.write(ctx, stored, hold); err != nil {
 			return none, err
 		}
@@ -115,6 +119,11 @@ func (s *Service) confirm(ctx context.Context, next registry.Stored) error {
 	}
 	s.fenced = true
 	return ErrUnconfirmed
+}
+
+// portable reports that every identity of the state can be answered with.
+func portable(state registry.Stored) bool {
+	return !slices.ContainsFunc(state.Tasks, func(t registry.Task) bool { return !t.Portable() })
 }
 
 func same(a, b registry.Stored) bool {

@@ -12,7 +12,7 @@ import (
 // cancel issues the ticket a Cancel needs before it touches the page.
 func cancel(service *owner.Service) desktop.Method {
 	return effect("TaskRegistryTurn", func(ctx context.Context, body wire.TaskRegistryTurn) (*desktop.Outcome, error) {
-		result, err := service.Cancel(ctx, owner.CancelCommand{ID: body.TaskId, Epoch: desktop.Uint(body.Epoch)})
+		result, err := service.Cancel(ctx, owner.CancelCommand{ID: body.TaskId, TurnID: body.TurnId, Epoch: desktop.Uint(body.Epoch)})
 		if err != nil {
 			return refusal(err)
 		}

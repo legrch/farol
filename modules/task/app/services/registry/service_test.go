@@ -295,30 +295,37 @@ func refused(t *testing.T, err, want error) {
 	}
 }
 
-// thread admits the task of a host thread, "t" unless named.
+// turnOf is the TurnID the admission of a task answered with, empty when there
+// is no such task.
+func (w *world) turnOf(id string) string {
+	task, _ := w.s.state.Task(id)
+	return task.TurnID
+}
+
+// thread admits the task of a host thread, whose first turn has epoch 1.
 func (w *world) thread(id string) {
 	w.t.Helper()
-	must[*AdmitResult](w.t)(w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: id}))
+	must[*AdmitResult](w.t)(w.s.Admit(background, AdmitCommand{Origin: FromThread, Thread: id, Epoch: 1}))
 }
 
 func (w *world) begin(id string, epoch uint64) {
 	w.t.Helper()
-	must[*BeginResult](w.t)(w.s.Begin(background, BeginCommand{ID: id, Epoch: epoch}))
+	must[*BeginResult](w.t)(w.s.Begin(background, BeginCommand{ID: id, TurnID: w.turnOf(id), Epoch: epoch}))
 }
 
 func (w *world) launch(id string, epoch uint64) {
 	w.t.Helper()
-	must[*LaunchResult](w.t)(w.s.Launch(background, LaunchCommand{ID: id, Epoch: epoch}))
+	must[*LaunchResult](w.t)(w.s.Launch(background, LaunchCommand{ID: id, TurnID: w.turnOf(id), Epoch: epoch}))
 }
 
 func (w *world) settle(id string, epoch uint64, result registry.TurnResult) {
 	w.t.Helper()
-	must[*SettleResult](w.t)(w.s.Settle(background, SettleCommand{ID: id, Epoch: epoch, Result: result}))
+	must[*SettleResult](w.t)(w.s.Settle(background, SettleCommand{ID: id, TurnID: w.turnOf(id), Epoch: epoch, Result: result}))
 }
 
 func (w *world) ticket(id string, epoch uint64) string {
 	w.t.Helper()
-	return must[*CancelResult](w.t)(w.s.Cancel(background, CancelCommand{ID: id, Epoch: epoch})).Ticket
+	return must[*CancelResult](w.t)(w.s.Cancel(background, CancelCommand{ID: id, TurnID: w.turnOf(id), Epoch: epoch})).Ticket
 }
 
 func (w *world) cancelled(ticket string, epoch uint64, result registry.CancelResult) error {
@@ -353,26 +360,41 @@ func TestNothingIsTouchedOrAnsweredBeforeOpen(t *testing.T) {
 	w := fresh(t)
 	on, label := true, "label"
 	calls := map[string]func() error{
-		"read":   func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
-		"admit":  func() error { _, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner}); return err },
-		"begin":  func() error { _, err := w.s.Begin(background, BeginCommand{ID: "t", Epoch: 1}); return err },
-		"launch": func() error { _, err := w.s.Launch(background, LaunchCommand{ID: "t", Epoch: 1}); return err },
-		"settle": func() error {
-			_, err := w.s.Settle(background, SettleCommand{ID: "t", Epoch: 1, Result: registry.TurnCompleted})
+		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
+		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{Origin: FromOwner}); return err },
+		"begin": func() error {
+			_, err := w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
 			return err
 		},
-		"cancel":    func() error { _, err := w.s.Cancel(background, CancelCommand{ID: "t"}); return err },
+		"launch": func() error {
+			_, err := w.s.Launch(background, LaunchCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1})
+			return err
+		},
+		"settle": func() error {
+			_, err := w.s.Settle(background, SettleCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 1, Result: registry.TurnCompleted})
+			return err
+		},
+		"cancel": func() error {
+			_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t")})
+			return err
+		},
 		"cancelled": func() error { return w.cancelled("ticket", 1, registry.CancelConfirmed) },
 		"window": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", Opened: &on})
+			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Opened: &on})
 			return err
 		},
 		"agent start": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", AgentStart: &registry.AgentSummary{}})
+			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), AgentStart: &registry.AgentSummary{}})
 			return err
 		},
-		"edit":  func() error { _, err := w.s.Edit(background, EditCommand{ID: "t", Label: &label}); return err },
-		"close": func() error { _, err := w.s.Remove(background, RemoveCommand{ID: "t"}); return err },
+		"edit": func() error {
+			_, err := w.s.Edit(background, EditCommand{ID: "t", TurnID: w.turnOf("t"), Label: &label})
+			return err
+		},
+		"close": func() error {
+			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
+			return err
+		},
 		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
 	}
 	for name, call := range calls {
@@ -389,7 +411,7 @@ func TestEveryAnswerCarriesTheStoredAddress(t *testing.T) {
 	w := opened(t)
 	w.thread("t")
 	url := "https://chatgpt.com/c/1"
-	seen := must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", Conversation: &url}))
+	seen := must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Conversation: &url}))
 	if seen.Task == nil || seen.Task.ConversationURL != url || w.task("t").ConversationURL != url ||
 		w.disk.held().Tasks[0].ConversationURL != url {
 		t.Fatalf("%+v", seen)

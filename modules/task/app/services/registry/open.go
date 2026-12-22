@@ -46,7 +46,9 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 func (s *Service) load(ctx context.Context) (registry.Registry, error) {
 	var state registry.Registry
 	loaded, found, err := s.held.Load(ctx)
-	if err != nil {
+	// A stored identity that could only be answered as another one is as
+	// unreadable as a broken file.
+	if err != nil || !portable(loaded) {
 		return state, ErrUnready
 	}
 	s.stored = nil

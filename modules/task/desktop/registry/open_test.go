@@ -19,7 +19,7 @@ func TestOpenAnswersTheWholeState(t *testing.T) {
 	if state.Revision != "0" || state.Tasks == nil || len(state.Tasks) != 0 {
 		t.Fatalf("%+v", state)
 	}
-	first.change("task.registry.admit", `{"origin":"thread","threadId":"t"}`)
+	first.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
 	second := serve(t, directory)
 	// One owner at a time.
 	if out := second.send("task.registry.open", `{}`); out.Status != "unavailable" || out.Code != "TASK_STATE_UNAVAILABLE" {

@@ -6646,6 +6646,11 @@
           "maxBytes": 480,
           "optional": true,
           "description": "The host thread's identity: present for a thread, absent for the owner."
+        },
+        "epoch": {
+          "type": "decimal",
+          "optional": true,
+          "description": "The page-turn epoch of the turn the admission starts: present for a thread, absent for the owner."
         }
       }
     },
@@ -6653,6 +6658,12 @@
       "type": "object",
       "fields": {
         "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 480,
+          "description": "The turnId the admission of this task answered with; it names the admission."
+        },
         "epoch": { "type": "decimal" }
       }
     },
@@ -6660,6 +6671,7 @@
       "type": "object",
       "fields": {
         "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
         "epoch": { "type": "decimal" },
         "result": {
           "type": "string",
@@ -6724,6 +6736,7 @@
       "type": "object",
       "fields": {
         "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
         "window": {
           "type": "string",
           "values": ["opened", "failed"],
@@ -6748,6 +6761,7 @@
       "type": "object",
       "fields": {
         "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
         "label": {
           "type": "string",
           "minBytes": 1,
@@ -6761,7 +6775,8 @@
     "TaskRegistryClose": {
       "type": "object",
       "fields": {
-        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 }
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 }
       }
     },
     "TaskRegistryDrained": {
