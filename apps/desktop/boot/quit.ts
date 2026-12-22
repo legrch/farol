@@ -80,7 +80,10 @@ export function armQuit(
   });
 }
 
-/** The window exists: signals, last-window Quit and the update check begin. */
+/**
+ * The window exists: Farol's signal handling, its last-window Quit and the
+ * update check begin.
+ */
 export function armSignals(
   base: DesktopBase,
   done: DesktopSteps,
