@@ -12,6 +12,23 @@ import { assembleQuit, type QuitPorts } from "./quit";
 import { createCleanups } from "./cleanups";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
+// The window itself is not under test here: what it is told, and its button.
+const panel = vi.hoisted(() => ({
+  stages: [] as string[],
+  force: null as null | (() => void),
+}));
+vi.mock("../quit/panel", () => ({
+  QUIT_PANEL_SIZE: { width: 380, height: 270 },
+  createQuitProgressWindow: (options: { onForce: () => void }) => {
+    panel.stages = [];
+    panel.force = options.onForce;
+    return {
+      observe: (stage: { stage: string }) =>
+        void panel.stages.push(stage.stage),
+      dispose: () => {},
+    };
+  },
+}));
 
 // The assembly over recording owners and a real private state root: the drain,
 // the claim, collect and record steps and the exit are the production ones.
@@ -316,6 +333,26 @@ describe("quit assembly", () => {
     expect(f.log).toEqual(
       expect.arrayContaining(["close:route-b", "close:relay"]),
     );
+  });
+
+  it("writes nothing more once Force Quit is pressed during the record step", async () => {
+    const f = await fixture();
+    let flushed!: (value: boolean) => void;
+    const shutdown = vi.fn(
+      () => new Promise<boolean>((resolve) => (flushed = resolve)),
+    );
+    assembleQuit({ ...f.ports, operationsLog: () => ({ shutdown }) });
+    f.quit();
+    await vi.waitFor(() => expect(shutdown).toHaveBeenCalled());
+    panel.force!();
+    flushed(true);
+    await ended(f.log);
+    await vi.waitFor(() => expect(panel.stages).toContain("exit-requested"));
+    await expect(f.receipt()).rejects.toThrow("ENOENT");
+    expect(await f.marked()).toBe(true);
+    expect(f.log.filter((entry) => /^(exit|kill):/.test(entry))).toEqual([
+      `kill:${PID}:SIGKILL`,
+    ]);
   });
 
   it("keeps the marker of an unclean previous run while no core has started", async () => {

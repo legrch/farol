@@ -229,6 +229,8 @@ export function assembleQuit(ports: QuitPorts): void {
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),
       recordQuitReceipt,
+      // Only Force Quit can have started the terminal before the record step.
+      forced: () => quitTerminal.started(),
       setQuitDrained: drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
       removeMarker: () => removeRunMarker(statePaths().state, process.pid),
