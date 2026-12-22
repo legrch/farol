@@ -84,10 +84,6 @@ func (s *SettingsMutationIngress) ledgerReady() bool {
 	return s.dependencies.repository != nil && s.dependencies.native != nil && s.dependencies.digester != nil
 }
 
-func (s *SettingsMutationIngress) selection(operation string, generation uint64) mutationsvc.OwnerSelection {
-	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: s.computer.ownerID, ProfileID: s.computer.peer.ProfileId, ComputerID: s.computer.computerID, ComputerGeneration: generation}
-}
-
 // mutation is the Settings edit adapter over this owner as it is now. A nil
 // owner has the zero adapter, which refuses.
 func (s *SettingsMutationIngress) mutation() (m settingsdesktop.Mutation) {
