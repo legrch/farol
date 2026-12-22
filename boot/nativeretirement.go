@@ -7,6 +7,7 @@ import (
 
 	chatport "github.com/legrch/farol/modules/chat/app/port"
 	handoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
@@ -97,7 +98,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if err := r.mutations.freezeForRetirement(); err != nil {
 		return nil, err
 	}
-	if err := r.chat.FreezeAdmissions(ctx); err != nil {
+	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
 		return nil, err
 	}
 	origin, err := r.chat.Retire(ctx)

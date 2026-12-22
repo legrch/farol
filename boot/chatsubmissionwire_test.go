@@ -124,7 +124,7 @@ func TestChatCallerCheckWireWithdrawnOrCrossedSnapshotRefused(t *testing.T) {
 			taskWireTestData[wire.Empty](t, p.call("chat.caller.claim", "claim", chatComputerWireJSON(t, token)), "Empty")
 			switch fault {
 			case "freeze":
-				if err := f.service.FreezeAdmissions(context.Background()); err != nil {
+				if err := freezeOn(f.service, context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			case "cancel":

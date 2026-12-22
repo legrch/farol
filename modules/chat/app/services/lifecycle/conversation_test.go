@@ -158,11 +158,11 @@ func input(n string) port.ConversationInput {
 }
 func createPrepared(t *testing.T, s *Service) (*Conversation, *port.BrowserBinding) {
 	t.Helper()
-	c, err := s.CreateConversation(context.Background(), input("1"))
+	c, err := createOn(s, context.Background(), input("1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding, err := s.PrepareNext(context.Background(), 100)
+	binding, err := prepareOn(s, context.Background(), 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,11 +228,11 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	first := input("1")
 	first.Selection = vector.Selection
 	first.Prompt = vector.Turns[0].Prompt
-	c, err := s.CreateConversation(ctx, first)
+	c, err := createOn(s, ctx, first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding, err := s.PrepareNext(ctx, 100)
+	binding, err := prepareOn(s, ctx, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	if len(early) != 4 || !strings.Contains(string(early[3].Data), "response.output_text.delta") || strings.Contains(string(early[3].Data), "response.completed") {
 		t.Fatalf("incremental frames=%+v", early)
 	}
-	if _, err := s.FollowConversation(ctx, c, followInput()); err != Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
 		t.Fatalf("unsettled follow=%v", err)
 	}
 	observeOK(t, c)
@@ -268,30 +268,30 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	replay, err := s.CreateConversation(ctx, first)
+	replay, err := createOn(s, ctx, first)
 	if err != nil || replay != c {
 		t.Fatalf("replay=%p %v", replay, err)
 	}
 	if len(b.sent) != 1 {
 		t.Fatal("reads redispatched")
 	}
-	if _, err := s.FollowConversation(ctx, c, followInput()); err != Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
 		t.Fatal("result read released slot")
 	}
 	if err := c.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.FollowConversation(ctx, c, followInput()); err != Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
 		t.Fatal("ACK without quiescence released")
 	}
 	observeOK(t, c)
 	second := followInput()
 	second.Prompt = vector.Turns[1].Prompt
-	next, err := s.FollowConversation(ctx, c, second)
+	next, err := followOn(s, ctx, c, second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextBinding, err := s.PrepareNext(ctx, 100)
+	nextBinding, err := prepareOn(s, ctx, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,14 +379,14 @@ func TestFollowBindingChangesRefuseBeforeSecondSend(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, b, _, _ := conversationOwner(t)
 			c, in := completedFirst(t, s, b)
-			next, err := s.FollowConversation(context.Background(), c, in)
+			next, err := followOn(s, context.Background(), c, in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if fault == "conversation" {
 				b.prepareOther = true
 			}
-			_, err = s.PrepareNext(context.Background(), 100)
+			_, err = prepareOn(s, context.Background(), 100)
 			if fault == "conversation" {
 				if err != Unsettled {
 					t.Fatal("wrong conversation prepared")
@@ -489,7 +489,7 @@ func TestFrameACKDoesNotAcknowledgeResultAndReplayIsExact(t *testing.T) {
 	if err != nil || len(replay) != len(frames)-3 || string(replay[0].Data) != string(frames[3].Data) {
 		t.Fatal("reconnect order changed")
 	}
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("socket delivery released")
 	}
 }
@@ -499,7 +499,7 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 	ctx := context.Background()
 	var first *Conversation
 	for n := 1; n <= 6; n++ {
-		c, err := s.CreateConversation(ctx, input(fmt.Sprint(n)))
+		c, err := createOn(s, ctx, input(fmt.Sprint(n)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -508,12 +508,12 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 		}
 	}
 	for n := 1; n <= 5; n++ {
-		binding, err := s.PrepareNext(ctx, 100)
+		binding, err := prepareOn(s, ctx, 100)
 		if err != nil || binding.Lease.SlotOrdinal != uint8(n) {
 			t.Fatalf("slot %d: %+v %v", n, binding, err)
 		}
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != turn.Capacity || len(b.prepares) != 5 {
+	if _, err := prepareOn(s, ctx, 100); err != turn.Capacity || len(b.prepares) != 5 {
 		t.Fatalf("sixth prepared: %v", err)
 	}
 	b.events = observations("user-1", "reply-1", "pear")
@@ -524,13 +524,13 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 	observeOK(t, first)
 	observeOK(t, first)
 	observeOK(t, first)
-	if _, err := s.PrepareNext(ctx, 100); err != turn.Capacity {
+	if _, err := prepareOn(s, ctx, 100); err != turn.Capacity {
 		t.Fatal("quiescence without ACK reused")
 	}
 	if err := first.Acknowledge(ctx, first.handle.fixed.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	binding, err := s.PrepareNext(ctx, 100)
+	binding, err := prepareOn(s, ctx, 100)
 	if err != nil || len(b.prepares) != 6 || binding.Lease.Identity.TaskID != "task-6" || binding.Lease.SlotOrdinal != 1 || binding.Lease.SlotGeneration != 2 {
 		t.Fatalf("sixth=%+v %v", binding, err)
 	}
@@ -538,14 +538,14 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 func TestConversationCannotForkOldSettledTurn(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	first, in := completedFirst(t, s, b)
-	if _, err := s.FollowConversation(context.Background(), first, in); err != nil {
+	if _, err := followOn(s, context.Background(), first, in); err != nil {
 		t.Fatal(err)
 	}
 	fork := in
 	fork.Binding.OperationID = "fork-operation"
 	fork.Binding.TurnID = "fork-turn"
 	fork.Binding.TurnGeneration++
-	if _, err := s.FollowConversation(context.Background(), first, fork); err != turn.Conflict {
+	if _, err := followOn(s, context.Background(), first, fork); err != turn.Conflict {
 		t.Fatalf("old turn forked: %v", err)
 	}
 }
@@ -560,7 +560,7 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	observeOK(t, c)
@@ -655,7 +655,7 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx := context.Background()
 	i := input("1")
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -663,14 +663,14 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 		{Required: i.Required, Binding: i.Binding, Selection: i.Selection, Prompt: "different"},
 		{Required: port.RequiredControls{Model: true, Effort: true}, Binding: i.Binding, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "other", ModelID: "fixture-cheap", Effort: "low"}, Prompt: i.Prompt},
 	} {
-		if _, err := s.CreateConversation(ctx, changed); err != turn.Conflict {
+		if _, err := createOn(s, ctx, changed); err != turn.Conflict {
 			t.Fatalf("conflict=%v", err)
 		}
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Send(ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != Mismatch {
+	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != Mismatch {
 		t.Fatalf("changed Send=%v", err)
 	}
 	if len(b.sent) != 0 || len(b.verifies) != 0 {
@@ -684,7 +684,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	i := input("1")
 	original := i.Selection
 	i.Resolution = port.ModelResolution{RequestedAlias: "configured-cheap", RequestedExecutor: "farol", RequestedEffort: "", Resolved: original, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture-default-to-low"}
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -705,7 +705,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	i.Selection.ModelID = "edited-model"
 	i.Resolution.Resolved = i.Selection
 	i.Resolution.ConfigSHA256 = strings.Repeat("b", 64)
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -723,7 +723,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateConversation(ctx, i); err != turn.Conflict {
+	if _, err := createOn(s, ctx, i); err != turn.Conflict {
 		t.Fatal("historical selection rewritten")
 	}
 }
@@ -734,13 +734,13 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	wrong := i
 	wrong.Resolution = port.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture"}
 	wrong.Resolution.Resolved.ModelID = "different"
-	if _, err := s.CreateConversation(ctx, wrong); err != Invalid {
+	if _, err := createOn(s, ctx, wrong); err != Invalid {
 		t.Fatalf("crossed resolution=%v", err)
 	}
 	if len(b.prepares) != 0 || len(b.sent) != 0 {
 		t.Fatal("invalid resolution made effects")
 	}
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +836,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 				in := input("1")
 				in.Prompt = conversationByteText(t, corpus, size)
 				writes := journal.count()
-				c, err := s.CreateConversation(ctx, in)
+				c, err := createOn(s, ctx, in)
 				if size == 8193 {
 					if c != nil || !errors.Is(err, Invalid) {
 						t.Fatalf("oversized prompt admitted: conversation=%p err=%v", c, err)
@@ -845,7 +845,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 						t.Fatal("prompt refusal occurred after journal/browser/retention effects")
 					}
 					// A valid subsequent admission proves refusal did not fence the owner.
-					if next, err := s.CreateConversation(ctx, input("1")); err != nil || next == nil {
+					if next, err := createOn(s, ctx, input("1")); err != nil || next == nil {
 						t.Fatalf("refused prompt poisoned admission: conversation=%p err=%v", next, err)
 					}
 					return
@@ -853,7 +853,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 				if err != nil || c == nil {
 					t.Fatalf("valid prompt refused: conversation=%p err=%v", c, err)
 				}
-				if _, err := s.PrepareNext(ctx, 100); err != nil {
+				if _, err := prepareOn(s, ctx, 100); err != nil {
 					t.Fatal(err)
 				}
 				if err := c.Send(ctx, 100); err != nil {
@@ -1036,7 +1036,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := s.FollowConversation(ctx, c, followInput()); next != nil || !errors.Is(err, Unsettled) {
+	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted Follow: conversation=%p err=%v", next, err)
 	}
 	if err := c.Acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, Unsettled) {
@@ -1054,11 +1054,11 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if err := c.Send(ctx, 100); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted replacement Send: %v", err)
 	}
-	if binding, err := s.PrepareNext(ctx, 100); binding != nil || !errors.Is(err, Unsettled) {
+	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted Prepare: binding=%+v err=%v", binding, err)
 	}
 	for _, in := range []port.ConversationInput{input("1"), input("2")} {
-		if next, err := s.CreateConversation(ctx, in); next != nil || !errors.Is(err, Unsettled) {
+		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, Unsettled) {
 			t.Fatalf("overflow granted replay/replacement admission: conversation=%p err=%v", next, err)
 		}
 	}
@@ -1163,27 +1163,27 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 				first, second = settle, ack
 				want = [5]bool{true, false, true, false, false}
 			}
-			if _, err := s.Apply(ctx, c.handle, first); err != nil {
+			if _, err := applyOn(s, ctx, c.handle, first); err != nil {
 				t.Fatal(err)
 			}
 			assertFollowState(t, c, want)
-			if _, err := s.FollowConversation(ctx, c, followInput()); err != Unsettled {
+			if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
 				t.Fatal("one prerequisite permitted Follow", err)
 			}
-			if _, err := s.Apply(ctx, c.handle, second); err != nil {
+			if _, err := applyOn(s, ctx, c.handle, second); err != nil {
 				t.Fatal(err)
 			}
 			// Apply commits each owning transition separately, so both witnesses
 			// can be observed before the original release is committed.
 			assertFollowState(t, c, [5]bool{true, true, true, false, false})
-			if _, err := s.FollowConversation(ctx, c, followInput()); err != Unsettled {
+			if _, err := followOn(s, ctx, c, followInput()); err != Unsettled {
 				t.Fatal("unreleased turn permitted Follow", err)
 			}
 			before, err := c.Result(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.Apply(ctx, c.handle, Change{Action: Release, Reservation: view.Reservation}); err != nil {
+			if _, err := applyOn(s, ctx, c.handle, Change{Action: Release, Reservation: view.Reservation}); err != nil {
 				t.Fatal(err)
 			}
 			state := assertFollowState(t, c, [5]bool{true, true, true, true, true})
@@ -1201,7 +1201,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 func TestFollowStateRunningReadsAreObservationOnly(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx := context.Background()
-	c, err := s.CreateConversation(ctx, input("1"))
+	c, err := createOn(s, ctx, input("1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1209,7 +1209,7 @@ func TestFollowStateRunningReadsAreObservationOnly(t *testing.T) {
 	if state.Prepared {
 		t.Fatal("queued turn advertised preparation")
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if !assertFollowState(t, c, [5]bool{}).Prepared {
@@ -1264,13 +1264,13 @@ func TestFollowStateOldHandleRetainsResultAndExactSuccessorReplay(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := s.FollowConversation(ctx, first, in)
+	next, err := followOn(s, ctx, first, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertFollowState(t, first, [5]bool{true, true, true, true, false})
 	assertFollowState(t, next, [5]bool{})
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	b.events = observations("user-2", "reply-2", "next answer")
@@ -1287,22 +1287,22 @@ func TestFollowStateOldHandleRetainsResultAndExactSuccessorReplay(t *testing.T) 
 	thirdInput := in
 	thirdInput.Binding.OperationID, thirdInput.Binding.TurnID = "operation-3", "turn-3"
 	thirdInput.Binding.TurnGeneration++
-	if _, err := s.FollowConversation(ctx, next, thirdInput); err != nil {
+	if _, err := followOn(s, ctx, next, thirdInput); err != nil {
 		t.Fatal(err)
 	}
 	assertFollowState(t, next, [5]bool{true, true, true, true, false})
 	assertFollowState(t, first, [5]bool{true, true, true, true, false})
 	writes, sends := j.count(), len(b.sent)
-	replay, err := s.FollowConversation(ctx, first, in)
+	replay, err := followOn(s, ctx, first, in)
 	if err != nil || replay != next {
 		t.Fatal("exact known successor replay changed", replay, err)
 	}
 	changed := in
 	changed.Prompt += " changed"
-	if _, err := s.FollowConversation(ctx, first, changed); err != turn.Conflict {
+	if _, err := followOn(s, ctx, first, changed); err != turn.Conflict {
 		t.Fatal("changed intent replay accepted", err)
 	}
-	if _, err := s.FollowConversation(ctx, first, thirdInput); err != turn.Conflict {
+	if _, err := followOn(s, ctx, first, thirdInput); err != turn.Conflict {
 		t.Fatal("old handle permitted a fork", err)
 	}
 	after, err := first.Result(ctx)
@@ -1357,7 +1357,7 @@ func TestFollowStateRequiresActualOutputCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("domain completion substituted for actual output", err)
 	}
 }
@@ -1366,7 +1366,7 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 	s, c, _, _, _, correlation := relayRunning(t)
 	call := relayBegin(t, c, correlation)
 	assertFollowState(t, c, [5]bool{})
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("outstanding tool call permitted Follow", err)
 	}
 	if err := call.AcknowledgeReturn(context.Background(), relayAck(correlation)); err != nil {
@@ -1385,7 +1385,7 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 	c.handle.unresolvedCallID = "unresolved-return"
 	s.deps.Gate.Unlock()
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("unresolved owning tool return permitted Follow", err)
 	}
 	unknownOwner, b, _, _ := conversationOwner(t)
@@ -1399,7 +1399,7 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, unknown, [5]bool{true, true, false, false, false})
-	if _, err := unknownOwner.FollowConversation(context.Background(), unknown, followInput()); err != Unsettled {
+	if _, err := followOn(unknownOwner, context.Background(), unknown, followInput()); err != Unsettled {
 		t.Fatal("unknown outcome permitted Follow", err)
 	}
 }
@@ -1419,7 +1419,7 @@ func TestFollowStateReleasedRefusalIsNotCompleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
 		t.Fatal("released refusal permitted Follow", err)
 	}
 }
@@ -1437,11 +1437,11 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, true})
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := s.FollowConversation(context.Background(), c, followInput()); err != Frozen {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != Frozen {
 		t.Fatal("frozen owner permitted Follow", err)
 	}
 	sentinel := errors.New("inspect failure")
@@ -1463,7 +1463,7 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	t.Run("first", func(t *testing.T) {
 		s, b, j, _ := conversationOwner(t)
 		refuseEnqueue(j)
-		c, err := s.CreateConversation(context.Background(), input("1"))
+		c, err := createOn(s, context.Background(), input("1"))
 		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
@@ -1473,7 +1473,7 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		previous, next := completedFirst(t, s, b)
 		prepares, sent := len(b.prepares), len(b.sent)
 		refuseEnqueue(j)
-		c, err := s.FollowConversation(context.Background(), previous, next)
+		c, err := followOn(s, context.Background(), previous, next)
 		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}

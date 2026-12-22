@@ -629,21 +629,21 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			}
 			for _, id := range ids {
 				fixed.OperationID, fixed.TurnID = id, id
-				h, err := actual.Admit(ctx, fixed, strings.Repeat("a", 64))
+				h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
 				if err != nil {
 					t.Fatal(err)
 				}
 				if name == "queued-cancel" {
-					if _, err := actual.Apply(ctx, h, lifecycle.Change{Action: lifecycle.Enqueue}); err != nil {
+					if _, err := applyOn(actual, ctx, h, lifecycle.Change{Action: lifecycle.Enqueue}); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := actual.Cancel(ctx, h, "result"); err != nil {
+					if _, err := cancelOn(actual, ctx, h, "result"); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := actual.Apply(ctx, h, lifecycle.Change{Action: lifecycle.Acknowledge, ResultID: "result"}); err != nil {
+					if _, err := applyOn(actual, ctx, h, lifecycle.Change{Action: lifecycle.Acknowledge, ResultID: "result"}); err != nil {
 						t.Fatal(err)
 					}
-				} else if err := actual.WithdrawReadIntent(ctx, h); err != nil {
+				} else if err := withdrawOn(actual, ctx, h); err != nil {
 					t.Fatal(err)
 				}
 				if err := h.WithCurrent(ctx, func(c *port.CurrentTurn) error {
@@ -715,11 +715,11 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			h, err := actual.Admit(ctx, cancelledReceipt(b).Write.Turns[0].Binding, strings.Repeat("a", 64))
+			h, err := admitOn(actual, ctx, cancelledReceipt(b).Write.Turns[0].Binding, strings.Repeat("a", 64))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := actual.WithdrawReadIntent(ctx, h); err == nil {
+			if err := withdrawOn(actual, ctx, h); err == nil {
 				t.Fatal("unknown withdrawal succeeded")
 			}
 			origin, err := actual.Retire(ctx)
@@ -1184,4 +1184,57 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 			}
 		})
 	}
+}
+
+func admitOn(s *lifecycle.Service, ctx context.Context, b port.TurnBinding, digest string) (*lifecycle.Handle, error) {
+	r, err := s.Admit(ctx, lifecycle.AdmitCommand{Binding: b, Digest: digest})
+	if r == nil {
+		return nil, err
+	}
+	return r.Admission, err
+}
+
+func applyOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle, change lifecycle.Change) (*turn.Snapshot, error) {
+	r, err := s.Apply(ctx, lifecycle.ApplyCommand{Admission: h, Change: change})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func cancelOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle, resultID string) (*turn.Snapshot, error) {
+	r, err := s.Cancel(ctx, lifecycle.CancelCommand{Admission: h, ResultID: resultID})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Turn, err
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) error {
+	_, err := s.WithdrawReadIntent(ctx, lifecycle.WithdrawReadIntentCommand{Admission: h})
+	return err
 }

@@ -108,12 +108,12 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	peer := &retainedNativePeer{t: t, runtime: runtime}
 	input := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: launch.Profile.ProfileID, BackendGeneration: "original-generation", OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", OperationID: "operation-1", TurnID: "turn-1", TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic preservation qualification"}
 	ctx := context.Background()
-	conversation, err := runtime.chat.CreateConversation(ctx, input)
+	conversation, err := createOn(runtime.chat, ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		peer.run(func(d uint64) error { _, err := runtime.chat.PrepareNext(ctx, d); return err }, "prepare")
+		peer.run(func(d uint64) error { _, err := prepareOn(runtime.chat, ctx, d); return err }, "prepare")
 		peer.run(func(d uint64) error { return conversation.Send(ctx, d) }, "verify-send", "send")
 		for _, kind := range []string{"accepted", "answer-delta", "completed"} {
 			peer.run(func(d uint64) error { return conversation.Observe(ctx, d) }, kind)
@@ -128,7 +128,7 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 		peer.run(func(d uint64) error { return conversation.Observe(ctx, d) }, "quiescent")
 		if n == 0 {
 			input.Binding.OperationID, input.Binding.TurnID, input.Binding.TurnGeneration = "operation-2", "turn-2", 2
-			conversation, err = runtime.chat.FollowConversation(ctx, conversation, input)
+			conversation, err = followOn(runtime.chat, ctx, conversation, input)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -48,13 +48,13 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 	if err != nil || !result.Complete {
 		t.Fatal(err)
 	}
-	if _, err := s.FollowConversation(ctx, c, followInput()); err == nil {
+	if _, err := followOn(s, ctx, c, followInput()); err == nil {
 		t.Fatal("follow without real ACK")
 	}
 	if err := c.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
-	next, err := s.FollowConversation(ctx, c, followInput())
+	next, err := followOn(s, ctx, c, followInput())
 	if err != nil || next.target.Mode != port.OwnedSaved || next.target.ConversationID != c.providerID {
 		t.Fatal("bound followup missing", err)
 	}
@@ -124,16 +124,16 @@ func TestDeclaredCapabilityKeepsUnavailableEffortUnknownAndPolicyImmutable(t *te
 	ctx := context.Background()
 	i := input("1")
 	i.Required.Effort = false
-	c, err := s.CreateConversation(ctx, i)
+	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	changed := i
 	changed.Required.Effort = true
-	if _, err := s.CreateConversation(ctx, changed); err != turn.Conflict {
+	if _, err := createOn(s, ctx, changed); err != turn.Conflict {
 		t.Fatal("queued capability policy replaced", err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	b.verifyHook = func(v *port.SendVerification) { v.Observed.Effort = port.ControlFact{} }

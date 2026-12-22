@@ -173,8 +173,21 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*port.CurrentTurn
 	return nil
 }
 
-func (s *Service) Admit(ctx context.Context, binding port.TurnBinding, digest string) (*Handle, error) {
-	return s.admit(ctx, binding, digest, nil)
+// AdmitCommand is one new turn's route correlation and intent digest.
+type AdmitCommand struct {
+	Binding port.TurnBinding
+	Digest  string
+}
+
+// AdmitResult is the live handle only this owner mints.
+type AdmitResult struct{ Admission *Handle }
+
+func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
+	h, err := s.admit(ctx, cmd.Binding, cmd.Digest, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &AdmitResult{Admission: h}, nil
 }
 
 func (s *Service) admit(ctx context.Context, binding port.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
@@ -264,7 +277,24 @@ type Change struct {
 	Disposal         turn.DisposalEvidence
 }
 
-func (s *Service) Apply(ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
+// ApplyCommand names the admitted turn and its one closed transition.
+type ApplyCommand struct {
+	Admission *Handle
+	Change    Change
+}
+
+// ApplyResult is the turn as its committed journal entry left it.
+type ApplyResult struct{ Turn turn.Snapshot }
+
+func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
+	view, err := s.transition(ctx, cmd.Admission, cmd.Change)
+	if err != nil {
+		return nil, err
+	}
+	return &ApplyResult{Turn: *view}, nil
+}
+
+func (s *Service) transition(ctx context.Context, h *Handle, change Change) (*turn.Snapshot, error) {
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
 		after, err := apply(q, h.fixed, change)
 		return port.JournalEntry{Binding: h.fixed, Kind: string(change.Action), Before: before, After: after, CallID: change.CallID, Quiescence: change.Quiescence, Disposal: change.Disposal, Closed: h.closed}, err
@@ -279,10 +309,19 @@ func (s *Service) Apply(ctx context.Context, h *Handle, change Change) (*turn.Sn
 	return &view, nil
 }
 
+// CancelCommand names the admitted turn and the result its cancellation takes.
+type CancelCommand struct {
+	Admission *Handle
+	ResultID  string
+}
+
+type CancelResult struct{ Turn turn.Snapshot }
+
 // Cancel withdraws membership under Gate before journal IO. If it overtakes a
 // pending write/effect, it fences that write and leaves the owner unresolved;
 // no second journal writer, compensating effect or optimistic absence is started.
-func (s *Service) Cancel(ctx context.Context, h *Handle, resultID string) (*turn.Snapshot, error) {
+func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
+	h, resultID := cmd.Admission, cmd.ResultID
 	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (port.JournalEntry, error) {
 		after, err := q.Cancel(identity(h.fixed), resultID)
 		return port.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
@@ -293,15 +332,28 @@ func (s *Service) Cancel(ctx context.Context, h *Handle, resultID string) (*turn
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
 	}
-	view := m.entry.After
-	return &view, nil
+	return &CancelResult{Turn: m.entry.After}, nil
 }
+
+// FinishCommand is the terminal result of one bound turn and its delivery bytes.
+type FinishCommand struct {
+	Admission *Handle
+	Binding   turn.Binding
+	Result    turn.Result
+	Payload   []byte
+}
+
+type FinishResult struct{ Turn turn.Snapshot }
 
 // Finish retains the actual delivery bytes while current membership is withdrawn,
 // then commits terminal metadata. A matching known retention reply is mandatory;
 // byte storage is not a journal field and is never persisted by this owner.
-func (s *Service) Finish(ctx context.Context, h *Handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
-	return s.finish(ctx, h, binding, result, payload, nil)
+func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult, error) {
+	view, err := s.finish(ctx, cmd.Admission, cmd.Binding, cmd.Result, cmd.Payload, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &FinishResult{Turn: *view}, nil
 }
 
 // A conversation terminal is derived only from Observe's private staged state.

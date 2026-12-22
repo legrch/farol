@@ -403,11 +403,11 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	}
 	service, memory, exchange, journal, input := serviceFixture(t, TextLimits())
 	ctx := context.Background()
-	first, err := service.CreateConversation(ctx, input)
+	first, err := createOn(service, ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstBinding, err := service.PrepareNext(ctx, deadline)
+	firstBinding, err := prepareOn(service, ctx, deadline)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	nextInput.Binding.OperationID = "next-operation"
 	nextInput.Binding.TurnID = "next-turn"
 	nextInput.Binding.TurnGeneration++
-	if _, err := service.FollowConversation(ctx, first, nextInput); err == nil {
+	if _, err := followOn(service, ctx, first, nextInput); err == nil {
 		t.Fatal("slot reused before ACK/settlement")
 	}
 	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
@@ -440,17 +440,17 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if len(memory.entries) != 1 || string(memory.entries[input.Binding.OperationID].payload) != result.Text {
 		t.Fatal("ACK evicted delivery bytes")
 	}
-	if _, err := service.FollowConversation(ctx, first, nextInput); err == nil {
+	if _, err := followOn(service, ctx, first, nextInput); err == nil {
 		t.Fatal("ACK fabricated quiescence")
 	}
 	if err := first.Observe(ctx, deadline); err != nil {
 		t.Fatal(err)
 	}
-	next, err := service.FollowConversation(ctx, first, nextInput)
+	next, err := followOn(service, ctx, first, nextInput)
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextBinding, err := service.PrepareNext(ctx, deadline)
+	nextBinding, err := prepareOn(service, ctx, deadline)
 	if err != nil || nextBinding.ConversationID != "saved-conversation" || firstBinding.ConversationID != "" || nextBinding.Lease.SlotGeneration != firstBinding.Lease.SlotGeneration+1 {
 		t.Fatal("follow-up binding/reuse differs", err)
 	}
@@ -463,7 +463,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 		t.Fatal("slot reuse changed historical bytes")
 	}
 	before := len(exchange.calls)
-	replay, err := service.CreateConversation(ctx, input)
+	replay, err := createOn(service, ctx, input)
 	if err != nil || replay != first {
 		t.Fatal("known same-ID replay not original owner", err)
 	}
@@ -501,11 +501,11 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	c, err := service.CreateConversation(ctx, input)
+	c, err := createOn(service, ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.PrepareNext(ctx, deadline); err != nil {
+	if _, err := prepareOn(service, ctx, deadline); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, deadline); err != nil {
@@ -582,4 +582,28 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	if len(m.entries) != 1 {
 		t.Fatal("refusal changed store")
 	}
+}
+
+func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*port.BrowserBinding, error) {
+	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
+	if r == nil {
+		return nil, err
+	}
+	return &r.Binding, err
+}
+
+func createOn(s *lifecycle.Service, ctx context.Context, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
+}
+
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input port.ConversationInput) (*lifecycle.Conversation, error) {
+	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
+	if r == nil {
+		return nil, err
+	}
+	return r.Conversation, err
 }

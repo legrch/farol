@@ -61,7 +61,7 @@ func retiringOwner(t *testing.T) (*Service, *retirementJournal, *browserFixture)
 func cleanCancelled(t *testing.T, s *Service, n string) *Handle {
 	t.Helper()
 	h := admit(t, s, n)
-	if _, err := s.Cancel(context.Background(), h, "cancel-"+n); err != nil {
+	if _, err := cancelOn(s, context.Background(), h, "cancel-"+n); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel-" + n})
@@ -81,10 +81,10 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	s, j, _ := retiringOwner(t)
 	h := admit(t, s, "1")
 	b := running(t, s, h)
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Finish(context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture answer")); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})
@@ -113,7 +113,7 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 		t.Fatal("synthesized or erased actual witness", got)
 	}
 	expectCurrent(t, h, false)
-	if _, err := s.Admit(context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
 		t.Fatal("retired admission", err)
 	}
 	if _, err := s.Retire(context.Background()); !errors.Is(err, Frozen) || j.retireCalls != 1 {
@@ -129,17 +129,17 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	s, j, browser := retiringOwner(t)
 	h := admit(t, s, "1")
 	b := prepared(t, s, h)
-	if err := s.FreezeAdmissions(context.Background()); err != nil {
+	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	before := j.count()
-	if _, err := s.Admit(context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
 		t.Fatal(err)
 	}
-	if _, err := s.PrepareNext(context.Background(), 1000); !errors.Is(err, Frozen) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Frozen) {
 		t.Fatal(err)
 	}
-	if _, err := s.Send(context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, Frozen) {
+	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, Frozen) {
 		t.Fatal(err)
 	}
 	if j.count() != before {
@@ -148,7 +148,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if _, sends := browser.counts(); sends != 0 {
 		t.Fatal("frozen Send executed")
 	}
-	if _, err := s.Cancel(context.Background(), h, "cancel"); err != nil {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel"})
@@ -162,16 +162,16 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	h = admit(t, s, "1")
 	b = prepared(t, s, h)
 	browser.sendHook = func(port.SendRequest) {
-		if err := s.FreezeAdmissions(context.Background()); err != nil {
+		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Send(context.Background(), h, "fixture prompt", 1000, "result"); err != nil {
+	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "result"); err != nil {
 		t.Fatal("original Send settlement blocked", err)
 	}
 	applyOK(t, s, h, Change{Action: Accept, Binding: b})
 	applyOK(t, s, h, Change{Action: Delta, Binding: b, Sequence: 1})
-	if _, err := s.Apply(context.Background(), h, Change{Action: RequestComputer, Binding: b, CallID: "new-call"}); !errors.Is(err, Frozen) {
+	if _, err := applyOn(s, context.Background(), h, Change{Action: RequestComputer, Binding: b, CallID: "new-call"}); !errors.Is(err, Frozen) {
 		t.Fatal("new Computer effect after freeze", err)
 	}
 }
@@ -183,7 +183,7 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 			h := admit(t, s, "1")
 			b := running(t, s, h)
 			if missing != "result" {
-				if _, err := s.Finish(context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
+				if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
 					t.Fatal(err)
 				}
 				if missing != "ack" {
@@ -200,7 +200,7 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 			if proof, err := s.Retire(context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 				t.Fatal("incomplete owner retired", proof, err)
 			}
-			if _, err := s.Admit(context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
+			if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, Frozen) {
 				t.Fatal("preflight thawed admission", err)
 			}
 		})
@@ -212,7 +212,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	h := admit(t, s, "1")
 	b := prepared(t, s, h)
 	browser.sendFault = "unknown"
-	if _, err := s.Send(context.Background(), h, "fixture prompt", 1000, "unknown"); err != nil {
+	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "unknown"); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "unknown"})
@@ -236,7 +236,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	h = admit(t, s, "1")
 	b = running(t, s, h)
 	applyOK(t, s, h, Change{Action: RequestComputer, Binding: b, CallID: "actual-call"})
-	if _, err := s.Finish(context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "failure"})
@@ -257,7 +257,7 @@ func TestRetirementFailureCancellationOrLateReceiptNeverMintsProof(t *testing.T)
 			j.retireFault = fault
 			j.retireHook = func() {
 				expectUnavailable(t, h)
-				if _, err := s.Apply(context.Background(), h, Change{Action: Acknowledge, ResultID: "cancel-1"}); !errors.Is(err, Busy) {
+				if _, err := applyOn(s, context.Background(), h, Change{Action: Acknowledge, ResultID: "cancel-1"}); !errors.Is(err, Busy) {
 					t.Fatal("effect during retirement", err)
 				}
 				if fault == "cancel" {
@@ -314,14 +314,14 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			ctx := context.Background()
 			freeze := func() {
 				t.Helper()
-				if err := s.FreezeAdmissions(ctx); err != nil {
+				if err := freezeOn(s, ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			var c *Conversation
 			var err error
 			if boundary == "unguarded-verification" {
-				c, err = s.CreateConversation(ctx, input("1"))
+				c, err = createOn(s, ctx, input("1"))
 			} else {
 				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current port.SendCurrent) error {
 					if boundary == "before-final-guard" {
@@ -346,7 +346,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.PrepareNext(ctx, 100); err != nil {
+			if _, err := prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			if boundary == "unguarded-verification" || boundary == "guarded-verification" {
@@ -387,7 +387,7 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 	h := admit(t, s, "1")
 	b := running(t, s, h)
 	r := turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}
-	if _, err := s.Finish(context.Background(), h, b, r, []byte("generic bytes")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, r, []byte("generic bytes")); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: r.ID})
@@ -590,10 +590,10 @@ func TestRetirerBuildsAndRetiresOneFreshOwner(t *testing.T) {
 func TestFreezeAdmissionsReportsAnUnsettledOwner(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	j.fault = "error"
-	if _, err := s.CreateConversation(context.Background(), input("1")); !errors.Is(err, Unsettled) {
+	if _, err := createOn(s, context.Background(), input("1")); !errors.Is(err, Unsettled) {
 		t.Fatal(err)
 	}
-	if err := s.FreezeAdmissions(context.Background()); !errors.Is(err, Unsettled) || !s.frozen {
+	if err := freezeOn(s, context.Background()); !errors.Is(err, Unsettled) || !s.frozen {
 		t.Fatal(err, s.frozen)
 	}
 }

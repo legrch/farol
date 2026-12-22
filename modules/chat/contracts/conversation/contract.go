@@ -112,35 +112,36 @@ func (f *Facade) Create(ctx context.Context, input Input) (*Handle, error) {
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	c, err := f.service.CreateConversation(ctx, toInput(input))
-	if c == nil {
+	created, err := f.service.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: toInput(input)})
+	if created == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: c}, failure(err)
+	return &Handle{facade: f, current: created.Conversation}, failure(err)
 }
 func (f *Facade) Follow(ctx context.Context, previous *Handle, input Input) (*Handle, error) {
 	if f == nil || f.service == nil || previous == nil || previous.facade != f || previous.current == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	c, err := f.service.FollowConversation(ctx, previous.current, toInput(input))
-	if c == nil {
+	followed, err := f.service.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous.current, Input: toInput(input)})
+	if followed == nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: c}, failure(err)
+	return &Handle{facade: f, current: followed.Conversation}, failure(err)
 }
 func (f *Facade) PrepareNext(ctx context.Context, deadline uint64) (*Prepared, error) {
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	b, err := f.service.PrepareNext(ctx, deadline)
+	prepared, err := f.service.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
 	if err != nil {
 		return nil, failure(err)
 	}
-	fixed, err := f.service.PreparedOwner(ctx, *b)
+	b := prepared.Binding
+	owner, err := f.service.PreparedOwner(ctx, lifecycle.PreparedOwnerQuery{Binding: b})
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Prepared{ProviderState: string(b.ProviderState), Binding: fromBinding(fixed), SlotOrdinal: b.Lease.SlotOrdinal, SlotGeneration: b.Lease.SlotGeneration, ViewID: b.ViewID, ViewGeneration: b.ViewGeneration, DocumentGeneration: b.DocumentGeneration, ConversationID: b.ConversationID}, nil
+	return &Prepared{ProviderState: string(b.ProviderState), Binding: fromBinding(owner.Binding), SlotOrdinal: b.Lease.SlotOrdinal, SlotGeneration: b.Lease.SlotGeneration, ViewID: b.ViewID, ViewGeneration: b.ViewGeneration, DocumentGeneration: b.DocumentGeneration, ConversationID: b.ConversationID}, nil
 }
 func (h *Handle) Send(ctx context.Context, deadline uint64) error {
 	if h == nil || h.current == nil {

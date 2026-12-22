@@ -84,7 +84,7 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 		t.Fatal(err)
 	}
 	h = c.handle
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send(ctx, 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt {
@@ -150,7 +150,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = s.PrepareNext(ctx, 100); err != nil {
+			if _, err = prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			if err = c.Send(ctx, 100); err != nil || len(b.sent) != 0 {
@@ -200,7 +200,7 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(ctx, 100); err != nil {
+	if _, err = prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = c.Send(ctx, 100); err != nil || len(b.sent) != 1 || b.sent[0].Verification.Account != account {
@@ -245,7 +245,7 @@ func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = s.PrepareNext(ctx, 100); err != nil {
+			if _, err = prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			b.events = observations("user-1", "reply-1", "pear")
@@ -263,11 +263,11 @@ func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) 
 				t.Fatal(err)
 			}
 			observeOK(t, first)
-			next, err := s.FollowConversation(ctx, first, followInput())
+			next, err := followOn(s, ctx, first, followInput())
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = s.PrepareNext(ctx, 100); err != nil {
+			if _, err = prepareOn(s, ctx, 100); err != nil {
 				t.Fatal(err)
 			}
 			if err = next.Send(ctx, 100); err != nil {
@@ -353,7 +353,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 	if err != nil || replay != c || j.count() != writes || calls != 0 || replacements != 0 {
 		t.Fatal("replay changed admission or invoked authority", err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := replay.Send(ctx, 100); err != nil || calls != 1 || replacements != 0 || len(b.sent) != 1 {
@@ -375,7 +375,7 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 				if guard {
 					return s.CreateConversationAuthorized(ctx, in, a)
 				}
-				return s.CreateConversation(ctx, in)
+				return createOn(s, ctx, in)
 			}
 			c, err := create(guarded, i)
 			if err != nil {
@@ -411,10 +411,10 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PrepareNext(ctx, 100); err != nil {
+	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	view, err := s.Send(ctx, c.handle, i.Prompt, 100, i.Binding.OperationID)
+	view, err := sendOn(s, ctx, c.handle, i.Prompt, 100, i.Binding.OperationID)
 	if err != nil || view == nil || !view.HasResult || view.Result.Outcome != turn.Failed || view.Result.Code != "SEND_NOT_SENT" || calls != 1 || len(b.sent) != 0 {
 		t.Fatal("low-level Send bypassed guard or lost classification", view, err)
 	}

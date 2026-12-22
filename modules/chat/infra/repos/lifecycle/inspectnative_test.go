@@ -482,12 +482,12 @@ func TestNativeStagedPromotionJournalReopens(t *testing.T) {
 			}
 			n.admitOther(t)
 			for _, operation := range c.prepared {
-				prepared, err := n.service.PrepareNext(ctx, 100)
+				prepared, err := prepareOn(n.service, ctx, 100)
 				if err != nil || prepared.Lease.Identity.OperationID != operation {
 					t.Fatal("preparation", operation, prepared, err)
 				}
 			}
-			if _, err := n.service.PrepareNext(ctx, 100); !errors.Is(err, turn.NotFound) {
+			if _, err := prepareOn(n.service, ctx, 100); !errors.Is(err, turn.NotFound) {
 				t.Fatal("an unqueued turn was reserved", err)
 			}
 			kinds := []string{}
@@ -599,7 +599,7 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 		t.Fatal(err)
 	}
 	n.input = port.ConversationInput{Binding: binding(), Required: port.RequiredControls{Model: true, Effort: true}, Selection: port.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
-	h, err := n.service.Admit(ctx, n.input.Binding, digest)
+	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +616,7 @@ func (n *promotionJournal) admitOther(t *testing.T) {
 	t.Helper()
 	other := n.input
 	other.Binding.OperationID, other.Binding.TurnID, other.Binding.TaskID = "operation-b", "turn-b", "task-b"
-	if _, err := n.service.CreateConversation(context.Background(), other); err != nil {
+	if _, err := createOn(n.service, context.Background(), other); err != nil {
 		t.Fatal(err)
 	}
 }

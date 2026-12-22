@@ -412,11 +412,11 @@ func TestNativePreservedProfileHostWithBuiltCore(t *testing.T) {
 			}
 			peer := &retainedNativePeer{t: t, runtime: next}
 			chatInput := chatport.ConversationInput{Binding: chatport.TurnBinding{ProfileID: profile.ProfileID, BackendGeneration: "qualified-preserved-cold", OwnerID: in.OwnerID, SessionID: "cold-session", TaskID: "cold-task", TaskEpoch: 1, ParticipantID: "cold-participant", OperationID: freshEmptyRecoveryFixtureUUID(t), TurnID: freshEmptyRecoveryFixtureUUID(t), TurnGeneration: 1}, Selection: chatport.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "controlled-account", ModelID: "controlled-model", Effort: "low"}, Required: chatport.RequiredControls{Model: true}, Prompt: "Synthetic fresh recovered Chat"}
-			conversation, err := next.chat.CreateConversation(ctx, chatInput)
+			conversation, err := createOn(next.chat, ctx, chatInput)
 			if err != nil {
 				t.Fatal("fresh Chat unavailable", err)
 			}
-			peer.run(func(d uint64) error { _, err := next.chat.PrepareNext(ctx, d); return err }, "prepare")
+			peer.run(func(d uint64) error { _, err := prepareOn(next.chat, ctx, d); return err }, "prepare")
 			peer.run(func(d uint64) error { return conversation.Send(ctx, d) }, "verify-send", "send")
 			for _, kind := range []string{"accepted", "answer-delta", "completed"} {
 				peer.run(func(d uint64) error { return conversation.Observe(ctx, d) }, kind)

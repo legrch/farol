@@ -96,11 +96,11 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if withdrawRead {
 		fixed := port.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "read-turn", OperationID: "read-operation", TurnGeneration: 1}
 		// Actual live admission and withdrawal; no Browser or provider is assembled.
-		h, err := actual.Admit(ctx, fixed, strings.Repeat("a", 64))
+		h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := actual.WithdrawReadIntent(ctx, h); err != nil {
+		if err := withdrawOn(actual, ctx, h); err != nil {
 			t.Fatal(err)
 		}
 		if err := h.WithCurrent(ctx, func(current *port.CurrentTurn) error {
@@ -1189,4 +1189,17 @@ func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
 	if after := historyNativeFiles(t, roots); !reflect.DeepEqual(before, after) {
 		t.Fatal("tail lookup changed native files")
 	}
+}
+
+func admitOn(s *lifecycleapp.Service, ctx context.Context, b port.TurnBinding, digest string) (*lifecycleapp.Handle, error) {
+	r, err := s.Admit(ctx, lifecycleapp.AdmitCommand{Binding: b, Digest: digest})
+	if r == nil {
+		return nil, err
+	}
+	return r.Admission, err
+}
+
+func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Handle) error {
+	_, err := s.WithdrawReadIntent(ctx, lifecycleapp.WithdrawReadIntentCommand{Admission: h})
+	return err
 }

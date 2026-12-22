@@ -27,7 +27,7 @@ func TestContextSourcePreservesOriginalPromptAfterSend(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.FollowConversation(context.Background(), first, next)
+	second, err := followOn(s, context.Background(), first, next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,15 +60,15 @@ func TestContextSourcePreservesOriginalPromptAfterSend(t *testing.T) {
 func TestContextSourcePreservesPromotedOriginal(t *testing.T) {
 	s, _, _, _ := conversationOwner(t)
 	i := input("1")
-	h, err := s.Admit(context.Background(), i.Binding, strings.Repeat("a", 64))
+	h, err := admitOn(s, context.Background(), i.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.PromoteConversation(context.Background(), h, i)
+	c, err := promoteOn(s, context.Background(), h, i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(context.Background(), 100); err != nil {
+	if _, err = prepareOn(s, context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
 	if err = c.Send(context.Background(), 100); err != nil {
@@ -83,7 +83,7 @@ func TestContextSourceOriginalLeaseRefusals(t *testing.T) {
 	for _, name := range []string{"unknown", "pending", "frozen", "retiring", "observing", "caller", "missing-original", "cancelled-context"} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _, _ := conversationOwner(t)
-			c, err := s.CreateConversation(context.Background(), input("1"))
+			c, err := createOn(s, context.Background(), input("1"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -134,10 +134,10 @@ func TestContextSourceResolvedToolRoundRemainsIncomplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Apply(context.Background(), c.handle, Change{Action: RequestComputer, Binding: view.Binding, CallID: "original-tool-operation"}); err != nil {
+	if _, err = applyOn(s, context.Background(), c.handle, Change{Action: RequestComputer, Binding: view.Binding, CallID: "original-tool-operation"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Apply(context.Background(), c.handle, Change{Action: ResolveComputer, Binding: view.Binding, CallID: "original-tool-operation"}); err != nil {
+	if _, err = applyOn(s, context.Background(), c.handle, Change{Action: ResolveComputer, Binding: view.Binding, CallID: "original-tool-operation"}); err != nil {
 		t.Fatal(err)
 	}
 	observeOK(t, c)
@@ -152,15 +152,15 @@ func TestContextSourceResolvedToolRoundRemainsIncomplete(t *testing.T) {
 func TestContextSourcePromotedCompletedOriginal(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	i := input("1")
-	h, err := s.Admit(context.Background(), i.Binding, strings.Repeat("a", 64))
+	h, err := admitOn(s, context.Background(), i.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.PromoteConversation(context.Background(), h, i)
+	c, err := promoteOn(s, context.Background(), h, i)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.PrepareNext(context.Background(), 100); err != nil {
+	if _, err = prepareOn(s, context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
 	b.events = observations("user-1", "reply-1", "actual promoted reply")

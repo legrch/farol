@@ -309,7 +309,8 @@ func (r *NativeRuntime) closeResources() error {
 		_, _ = r.mutations.selftest.JoinCollectors(context.Background(), selftestsvc.JoinCollectorsCommand{})
 	}
 	if r.chat != nil {
-		failures = append(failures, r.chat.FreezeAdmissions(context.Background()))
+		_, err := r.chat.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
+		failures = append(failures, err)
 	}
 	if r.results != nil {
 		failures = append(failures, r.results.Close())
