@@ -75,6 +75,12 @@ they do not qualify a native adapter.
   apply must reacquire native admission.
 - Readiness ACK is not installed success. Accepted/unknown handoff prevents
   further dispatch in that lifetime; malformed results are unknown.
+- A classified refusal lowers the caller's recovery default only when the whole
+  error is that refusal, alone or in single wrappers. Joined with anything else,
+  another clean refusal included, it keeps its code and the default holds; any
+  joined refusal can still require recovery. A cause that itself reports an
+  unknown outcome, a typed-nil cause, or a graph beyond the updater's 128-cause
+  walk requires recovery.
 - A known discovery failure preserves independently measured local rollback.
   Uncertain staging/retention or restore handoff removes that action and fences
   additional work. Raw adapter error text never becomes a presentation error.
