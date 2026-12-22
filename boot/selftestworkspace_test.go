@@ -58,15 +58,15 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	s.root.known().Approval = access.approval.Clone()
 	s.root.native = filesystem.New(root + "-home")
 	deps, _, _ := chatMutationDependencies()
-	s.mutations, err = settingsMutationIngress(s.root, deps)
+	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Open(context.Background(), "open", input); err != nil {
 		t.Fatal(err)
 	}
-	withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
-	run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
+	withStaging(s.mutations(), true, stageinfra.Fixture{}.Owner(), context.Background())
+	run, err := s.mutations().beginSelfTestRun(context.Background(), runID, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 	editRun(run, func(f *selftestsvc.RunFixture) {
 		f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
 	})
-	s.mutations.fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
+	s.mutations().fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
 	ids, _ := selfTestIDsV3(runID)
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), "work", ids, run)
 	result := plan.WorkspaceCheck(context.Background(), "directory search", ids.DirectorySearch)
@@ -183,7 +183,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				s.root.known().Approval = access.approval.Clone()
 				deps, _, _ := chatMutationDependencies()
 				var err error
-				s.mutations, err = settingsMutationIngress(s.root, deps)
+				s.root.mutations, err = settingsMutations(s.root, deps)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -192,9 +192,9 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				if _, err := s.Open(context.Background(), "open", input); err != nil {
 					t.Fatal(err)
 				}
-				withStaging(s.mutations, true, stageinfra.Fixture{}.Owner(), context.Background())
+				withStaging(s.mutations(), true, stageinfra.Fixture{}.Owner(), context.Background())
 				const runID = "00000000-0000-4000-8000-000000000001"
-				run, err := s.mutations.beginSelfTestRun(context.Background(), runID, "work")
+				run, err := s.mutations().beginSelfTestRun(context.Background(), runID, "work")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -207,7 +207,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				editRun(run, func(f *selftestsvc.RunFixture) {
 					f.FixtureFileHash, f.FixtureEditStarted, f.FixtureOperation = selfTestFileHash(selfTestFileAfter), true, "original-edit"
 				})
-				s.mutations.fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
+				s.mutations().fixture().Put(runID, &settingsMutationOperation{Workspace: "work", Settled: true, Run: run.Owner(), Stage: selftestsvc.AttemptFixture{Created: true}.Attempt()})
 				if scenario == "withdraw" {
 					wrapper.afterSearch = func() { access.approval.Generation++; access.PutApproval(access.approval) }
 				}

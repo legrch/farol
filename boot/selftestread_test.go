@@ -81,10 +81,10 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 		close(readDone)
 	}()
 	<-entered
-	s.mutations.closeSelfTestStageAdmission()
+	s.mutations().closeSelfTestStageAdmission()
 	joined := make(chan struct{})
 	waiting := make(chan struct{})
-	go func() { close(waiting); s.mutations.waitSelfTestStage(); close(joined) }()
+	go func() { close(waiting); s.mutations().waitSelfTestStage(); close(joined) }()
 	<-waiting
 	select {
 	case <-joined:

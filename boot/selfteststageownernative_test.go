@@ -62,7 +62,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 		t.Fatal(err)
 	}
 	connector, _, journal, native, _ := connectorProcessFixture(t)
-	ledger := connector.mutations
+	ledger := connector.mutations()
 	stageOperation := "00000000-0000-4000-8000-000000000001"
 	ledger.fixture().Put(stageOperation, &settingsMutationOperation{Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()})
 	withStaging(ledger, false, o, context.Background())
@@ -283,7 +283,7 @@ func TestNativeRuntimeCloseJoinsStageFinalization(t *testing.T) {
 	lifetime := runtime.lifetime.Context()
 	stageOperation := "00000000-0000-4000-8000-000000000002"
 	ledger := withStagingLedger(true, owner, lifetime, map[string]*settingsMutationOperation{stageOperation: {Pending: true, Path: mutation.ScratchPath(stageOperation), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
-	runtime.mutations = ledger
+	runtime.mutations = ledger.Owner
 	entered, nativeRelease, finalEntered, finalRelease := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	attempt := make(chan error, 1)
 	go func() {

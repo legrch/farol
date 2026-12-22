@@ -1,0 +1,204 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	delivery "github.com/legrch/farol/modules/computer/app/services/settingsdelivery"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+type ownerRoot struct{ name string }
+
+type ownerClock struct{ at time.Time }
+
+func (c ownerClock) Now() time.Time { return c.at }
+
+func ownerWrites() port.RelayMutations {
+	return port.RelayMutations{Repository: struct{ port.MutationRepository }{}, Native: struct{ port.MutableWorkspace }{}, Digester: struct{ port.MutationDigester }{}}
+}
+
+// ownerDependencies is one complete root: its identity, its claim set and the
+// write owners.
+func ownerDependencies(t *testing.T) OwnerDependencies {
+	t.Helper()
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
+		Valid: func(string) bool { return true }, Unavailable: workspacect.StoreUnavailable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return OwnerDependencies{Root: &ownerRoot{"root"},
+		Identity: func() port.PublicationIdentity {
+			return port.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Renew: func(context.Context) error { return nil },
+		Authority: func(context.Context, wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+			return nil, errors.New("authority")
+		},
+		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)},
+		Claim: func(id string) error {
+			_, err := claims.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: id})
+			return err
+		},
+		Claims: claims, Writes: ownerWrites()}
+}
+
+func composedOwner(t *testing.T) *Owner {
+	t.Helper()
+	owner, err := NewOwner(ownerDependencies(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owner
+}
+
+func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
+	for name, edit := range map[string]func(*OwnerDependencies){
+		"root":     func(d *OwnerDependencies) { d.Root = nil },
+		"identity": func(d *OwnerDependencies) { d.Identity = nil },
+		"profile": func(d *OwnerDependencies) {
+			d.Identity = func() port.PublicationIdentity {
+				return port.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+			}
+		},
+		"repository": func(d *OwnerDependencies) { d.Writes.Repository = nil },
+		"native":     func(d *OwnerDependencies) { d.Writes.Native = nil },
+		"digester":   func(d *OwnerDependencies) { d.Writes.Digester = nil },
+		"claim set":  func(d *OwnerDependencies) { d.Claims = nil },
+		"claim":      func(d *OwnerDependencies) { d.Claim = nil },
+	} {
+		d := ownerDependencies(t)
+		edit(&d)
+		if owner, err := NewOwner(d); owner != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, owner, err)
+		}
+	}
+	owner := composedOwner(t)
+	if owner.Records == nil || owner.SelfTest == nil || !owner.ready() {
+		t.Fatal("a complete root composed no ledger")
+	}
+	owner.Writes.Digester = nil
+	if owner.ready() {
+		t.Fatal("the ledger did not read the write owners it holds now")
+	}
+}
+
+// A runtime without a mutation owner is a nil owner: every surface is the zero
+// one, which refuses, and retirement has nothing to do.
+func TestAbsentOwnerHasNoSurface(t *testing.T) {
+	var absent *Owner
+	if m := absent.Mutation(); m.Ledger != nil || m.Repository != nil || m.Authority != nil {
+		t.Fatal("an absent owner has an adapter", m)
+	}
+	if !reflect.DeepEqual(absent.Scratch(), Scratch{}) {
+		t.Fatal("an absent owner has scratch effects")
+	}
+	records, joined, writes := absent.Writer(nil)
+	if records != nil || joined || writes != (port.RelayMutations{}) || absent.Joined(nil) {
+		t.Fatal("an absent owner writes", records, joined, writes)
+	}
+	if err := absent.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := absent.Edit(context.Background(), "op", wire.ComputerSettingsEditRequest{}); refusedCode(err) != invalidEdit {
+		t.Fatal("edit", err)
+	}
+	if _, err := absent.Observe(context.Background(), wire.ComputerSettingsMutationRead{}); refusedCode(err) != invalidEdit {
+		t.Fatal("observe", err)
+	}
+	if out, err := absent.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
+		t.Fatal("delivery", out, err)
+	}
+}
+
+// Only the composing root itself is joined: another root of the same identity
+// never writes through this owner.
+func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
+	owner := composedOwner(t)
+	records, joined, writes := owner.Writer(owner.Root)
+	if records == nil || !joined || writes != owner.Writes {
+		t.Fatal("own root", records, joined, writes)
+	}
+	if _, joined, _ = owner.Writer(&ownerRoot{"root"}); joined || owner.Joined(&ownerRoot{"root"}) || owner.Joined(nil) {
+		t.Fatal("another root was joined")
+	}
+}
+
+func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
+	d := ownerDependencies(t)
+	name, clock := "owner", port.Clock(nil)
+	d.Identity = func() port.PublicationIdentity {
+		return port.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+	}
+	d.Clock = func() port.Clock { return clock }
+	var requested wire.ComputerAuthorityPublication
+	d.Authority = func(_ context.Context, publication wire.ComputerAuthorityPublication) (port.CurrentOwnerApproval, error) {
+		requested = publication
+		return nil, nil
+	}
+	owner, err := NewOwner(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, clock = "later", ownerClock{time.Unix(2, 0)}
+	m, scratch := owner.Mutation(), owner.Scratch()
+	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback || m.Ledger == nil {
+		t.Fatal("adapter", m)
+	}
+	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
+		scratch.Identity.ComputerID != "computer" || scratch.Clock != clock || scratch.Fallback != d.Fallback || scratch.Renew == nil ||
+		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Native || scratch.Digester != d.Writes.Digester {
+		t.Fatal("scratch", scratch)
+	}
+	want := connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
+		t.Fatal("authority", requested, err)
+	}
+}
+
+// An owner that lost its root keeps its service and write owners but has no
+// authority, so its scratch effects and its delivery refuse.
+func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
+	owner := composedOwner(t)
+	owner.OwnerDependencies = OwnerDependencies{Writes: owner.Writes}
+	scratch := owner.Scratch()
+	if scratch.Service == nil || scratch.Repository == nil || scratch.Authority != nil || scratch.Renew != nil || scratch.Clock != nil || scratch.Identity.OwnerID != "" {
+		t.Fatal("rootless scratch", scratch)
+	}
+	if out, err := owner.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
+		t.Fatal("rootless delivery", out, err)
+	}
+}
+
+type exchangeStore struct{ delivery.Store }
+
+func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
+	owner := composedOwner(t)
+	for name, step := range map[string]func() error{"stop": owner.StopSelfTest, "join": owner.JoinSelfTest, "collectors": owner.JoinCollectors, "retire": owner.Retire} {
+		if err := step(); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if _, err := owner.Edit(context.Background(), "op", wire.ComputerSettingsEditRequest{}); err == nil {
+		t.Fatal("a retired owner edited")
+	}
+	d := ownerDependencies(t)
+	d.Identity = func() port.PublicationIdentity {
+		return port.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
+	}
+	complete, err := NewOwner(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := complete.Delivery(&exchangeStore{}); out == nil || err != nil {
+		t.Fatal("delivery", out, err)
+	}
+}

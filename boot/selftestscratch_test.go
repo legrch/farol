@@ -15,7 +15,7 @@ func TestColdScratchObservationRejectsOrdinaryMutationWithMatchingIdentity(t *te
 	if out, err := s.edit(context.Background(), id, in); err != nil || out == nil || out.Phase != "completed" {
 		t.Fatal("ordinary edit fixture failed", out, err)
 	}
-	reader, err := settingsMutationIngress(s.computer, s.dependencies)
+	reader, err := settingsMutationIngress(s.computer, *s.dependencies)
 	if err != nil {
 		t.Fatal(err)
 	}

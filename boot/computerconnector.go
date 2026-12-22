@@ -45,13 +45,12 @@ func selectionOf(known *publication.Known) taskSelection {
 }
 
 // computerConnector is the module connector beside the root parts it reads
-// late: trusted composition assigns the mutation owner, the shell producer and
-// the Codex read after the connector exists.
+// late: trusted composition assigns the shell producer and the Codex read after
+// the connector exists.
 type computerConnector struct {
 	*connectordesktop.Connector
 	root      *ComputerIngress
 	lifetime  context.Context
-	mutations *SettingsMutationIngress
 	processes port.ShellSelection
 	codexRead *connectorCodexRead
 }
@@ -106,13 +105,9 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, journal po
 }
 
 // writer is the mutation owner as it is now.
-func (s *computerConnector) writer() (w connectordesktop.Writer) {
-	m := s.mutations
-	if m == nil {
-		return w
-	}
-	return connectordesktop.Writer{Records: m, Joined: m.computer == s.root,
-		Repository: m.dependencies.Repository, Native: m.dependencies.Native, Digester: m.dependencies.Digester}
+func (s *computerConnector) writer() connectordesktop.Writer {
+	records, joined, writes := s.root.mutations.Writer(s.root)
+	return connectordesktop.Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
 }
 
 // codexMethods is the selected Codex read of one slot, sealed under the slot
@@ -182,8 +177,8 @@ func (s *computerConnector) selfTest(slot *connectordesktop.Slot) (c selftestdes
 		return c
 	}
 	c.Slot = s.SlotPort(slot)
-	c.Owner = func() selftestdesktop.Owner { return s.mutations.selfTestOwner() }
-	c.Joined = func() bool { return s.mutations != nil && s.mutations.computer == s.root }
+	c.Owner = func() selftestdesktop.Owner { return selftestdesktop.Owner(s.root.mutations.Scratch()) }
+	c.Joined = func() bool { return s.root.mutations.Joined(s.root) }
 	c.Identity = func() selftestsvc.Owner {
 		return selftestsvc.Owner{OwnerID: s.root.ownerID, ProfileID: s.root.peer.ProfileId, ComputerID: s.root.computerID}
 	}

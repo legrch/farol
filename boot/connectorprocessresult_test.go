@@ -26,10 +26,10 @@ type storedProcessDouble struct {
 }
 
 func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.Identity) (*processsvc.TerminalResult, error) {
-	if !r.s.mutations.fixture().TryLock() {
+	if !r.s.mutations().fixture().TryLock() {
 		return nil, errors.New("load under ledger gate")
 	}
-	r.s.mutations.fixture().Gate().Unlock()
+	r.s.mutations().fixture().Gate().Unlock()
 	if connectorKeptGuard(r.s) == nil || !connectorGuardFree(r.s) {
 		return nil, errors.New("load under current owner gate")
 	}
@@ -67,7 +67,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	input.RuntimeId, input.ConnectorGeneration = "successor-runtime", "9007199254740994"
 	selectConnectorProcessSlot(t, s, access, input, "successor")
 	reader := &storedProcessDouble{connectorProcessJournalDouble: journal, s: s, value: value}
-	s.mutations.dependencies.Repository = reader
+	s.mutations().dependencies.Repository = reader
 	selected, err := s.processObservation(context.Background(), connectorSlotHandle(t, s))
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestConnectorStoredProcessReadsOriginalWithoutChildOrSettlement(t *testing.
 	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" || out.ExitCode == nil || *out.ExitCode != 7 {
 		t.Fatal("retained value not disclosed", err)
 	}
-	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || len(s.mutations.fixture().Records()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
+	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || len(s.mutations().fixture().Records()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
 		t.Fatal("cold read reconstructed, renewed or settled work")
 	}
 	*out.ExitCode = 99
@@ -107,9 +107,9 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
-				s.mutations.fixture().Gate().Lock()
-				s.mutations.fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
-				s.mutations.fixture().Gate().Unlock()
+				s.mutations().fixture().Gate().Lock()
+				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
+				s.mutations().fixture().Gate().Unlock()
 			}
 			switch fault {
 			case "unknown-before":
@@ -146,7 +146,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			if (fault == "unknown-before" || fault == "withdraw-before" || fault == "original-before") && store.loads != 0 {
 				t.Fatal("preflight refusal entered repository")
 			}
-			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && s.mutations.fixture().Records()["process-operation"].Settled {
+			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && s.mutations().fixture().Records()["process-operation"].Settled {
 				t.Fatal("saved bytes settled retained UNKNOWN")
 			}
 		})
@@ -156,7 +156,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, err: errors.New("controlled lost publication ACK")}
-	s.mutations.dependencies.Repository = publisher
+	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
 	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); err == nil {
@@ -177,7 +177,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			if when == "known-during-child" {
 				publisher.err = nil
 			}
-			s.mutations.dependencies.Repository = publisher
+			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
 			slot := connectorSlotHandle(t, s)
@@ -204,7 +204,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 				}
 			} else {
 				var failure *processct.Failure
-				if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || s.mutations.fixture().Records()[start.OperationID].Settled {
+				if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || s.mutations().fixture().Records()[start.OperationID].Settled {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
 			}
@@ -226,7 +226,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			if fault == "lost-ack" {
 				publisher.err = errors.New("controlled original publication ACK loss")
 			}
-			s.mutations.dependencies.Repository = publisher
+			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
 			close(child.completed)
@@ -270,10 +270,10 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("read neither awaited original publication nor completed")
 			}
-			if !s.mutations.fixture().TryLock() {
+			if !s.mutations().fixture().TryLock() {
 				t.Fatal("wait holds ledger gate")
 			}
-			s.mutations.fixture().Gate().Unlock()
+			s.mutations().fixture().Gate().Unlock()
 			gate := connectorGuardGate(s, connectorSlotHandle(t, s).Attachment().Guard)
 			if !gate.TryLock() {
 				t.Fatal("wait holds connector gate")
@@ -311,7 +311,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 					t.Fatal("lost ACK classification changed", got.err)
 				}
 			}
-			if (fault == "cancelled-read" || fault == "lease-deadline") && !s.mutations.fixture().Records()[start.OperationID].Settled {
+			if (fault == "cancelled-read" || fault == "lease-deadline") && !s.mutations().fixture().Records()[start.OperationID].Settled {
 				t.Fatal("cancelled read tainted original publication")
 			}
 			if publisher.publishes != 1 || child.spawns != 1 || journal.reserves != 1 {

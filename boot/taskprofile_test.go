@@ -7,12 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"

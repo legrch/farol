@@ -17,7 +17,7 @@ import (
 func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.Repository = publisher
+	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	connectorClose(t, s)
 	child.terminal, child.supervisor = true, processsvc.SupervisorExited
@@ -29,7 +29,7 @@ func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *t
 		string(publisher.result.Observation.Stdout) != "saved" || child.spawns != 1 || journal.reserves != 1 || child.probes != 0 {
 		t.Fatal("original supervised result was lost, replayed or promoted")
 	}
-	if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil {
+	if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 		t.Fatal("known supervisor publication settled unverified group cleanup")
 	}
 }
@@ -39,7 +39,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-			s.mutations.dependencies.Repository = publisher
+			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal, child.supervisor = true, processsvc.SupervisorExited
 			switch fault {
@@ -60,7 +60,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
-			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations.freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
+			if s.drainProcessesForRetirement(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
 				t.Fatal("unknown completion retired or replayed")
 			}
 		})
@@ -80,7 +80,7 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 	if out, err := readStoredFixture(s, current, physical, request); out != nil || err == nil || store.loads != 1 {
 		t.Fatal("stored result restored withdrawn READ authority")
 	}
-	if physical.spawns != 0 || physical.reads != 0 || store.reserves != 0 || len(s.mutations.fixture().Records()) != 0 {
+	if physical.spawns != 0 || physical.reads != 0 || store.reserves != 0 || len(s.mutations().fixture().Records()) != 0 {
 		t.Fatal("cold read recreated execution or settlement")
 	}
 }
@@ -172,14 +172,14 @@ func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T)
 func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
-	s.mutations.dependencies.Repository = publisher
+	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal, child.supervisor, child.groupGone = true, processsvc.SupervisorExited, true
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.DescendantCleanup != processsvc.CleanupUnverified ||
-		s.drainProcessesForRetirement(context.Background()) != nil || s.mutations.freezeForRetirement() != nil {
+		s.drainProcessesForRetirement(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("confirmed group could not drain, or escaped descendants were promoted")
 	}
 }

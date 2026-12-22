@@ -19,8 +19,8 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 			t.Run(map[bool]string{false: "absent-child", true: "cold-unknown-child"}[coldChild]+"/"+map[bool]string{false: "saved", true: "lost-save"}[lostSave], func(t *testing.T) {
 				s, _, journal, native, in := connectorMutationFixture(t)
 				store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-				s.mutations.dependencies.Repository = store
-				withStaging(s.mutations, false, nil, nil)
+				s.mutations().dependencies.Repository = store
+				withStaging(s.mutations(), false, nil, nil)
 				const id = "00000000-0000-4000-8000-000000000001"
 				execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
 				if err != nil {
@@ -46,7 +46,7 @@ func TestSelfTestV4ScratchRefusalRetainsReasonAndUnknown(t *testing.T) {
 				if out.Status != "unknown" || len(out.Steps) != 1 || out.Steps[0].Status != "unknown" || out.Steps[0].Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Steps[0].Operation != id {
 					t.Fatalf("scratch uncertainty lost its original reason or became a known refusal: %+v", out)
 				}
-				if journal.admits != 0 || native.calls != 0 || s.mutations.fixture().Records()[id] != nil || s.mutations.staging().Run() != nil {
+				if journal.admits != 0 || native.calls != 0 || s.mutations().fixture().Records()[id] != nil || s.mutations().staging().Run() != nil {
 					t.Fatal("refused scratch reached a child admission or native operation")
 				}
 				phase := state.OutcomeUnknown

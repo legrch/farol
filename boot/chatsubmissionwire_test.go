@@ -4,9 +4,10 @@ package boot
 import (
 	"context"
 	"encoding/json"
+	"testing"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"testing"
 )
 
 func TestChatSubmissionWireObservationDoesNotWithdrawOrAuthorizeRetry(t *testing.T) {

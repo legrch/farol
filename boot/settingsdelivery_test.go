@@ -86,7 +86,7 @@ func (s deliveryLoadFault) Load(context.Context) (delivery.Snapshot, error) {
 // controlled store: the fixtures have no desktop Settings responder.
 func withDeliveryStore(t *testing.T, runtime *NativeRuntime, store delivery.Store) {
 	t.Helper()
-	owner, err := newSettingsDelivery(runtime.mutations, store)
+	owner, err := newSettingsDelivery(viewMutations(runtime.mutations), store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 	}
 	oldReceipt := *out.ReceiptId
 	store.value.Current.Generation = 4
-	m, err := settingsMutationIngress(s.mutations.computer, s.mutations.dependencies)
+	m, err := settingsMutationIngress(s.mutations.computer, *s.mutations.dependencies)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 		store     delivery.Store
 	}{
 		"mutations": {nil, store},
-		"computer":  {&SettingsMutationIngress{}, store},
+		"computer":  {&SettingsMutationIngress{Owner: &settingsdesktop.Owner{}}, store},
 		"store":     {s.mutations, nil},
 	} {
 		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || !errors.Is(err, delivery.ErrInvalid) {
@@ -333,7 +333,7 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 		if _, err := s.Apply(context.Background(), deliveryOperation, in); err != nil {
 			t.Fatal(err)
 		}
-		m, err := settingsMutationIngress(s.mutations.computer, s.mutations.dependencies)
+		m, err := settingsMutationIngress(s.mutations.computer, *s.mutations.dependencies)
 		if err != nil {
 			t.Fatal(err)
 		}

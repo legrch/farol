@@ -192,10 +192,10 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request proces
 }
 
 func (n *connectorProcessNativeDouble) unlocked() bool {
-	if !n.s.mutations.fixture().TryLock() {
+	if !n.s.mutations().fixture().TryLock() {
 		return false
 	}
-	n.s.mutations.fixture().Gate().Unlock()
+	n.s.mutations().fixture().Gate().Unlock()
 	return connectorGuardFree(n.s)
 }
 
@@ -265,21 +265,21 @@ func connectorProcessFixture(t *testing.T) (*computerConnector, *connectorJourna
 	j := &connectorProcessJournalDouble{chatMutationJournal: journal}
 	deps.Repository = j
 	var err error
-	s.mutations, err = settingsMutationIngress(s.root, deps)
+	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.Cancel()
-		s.mutations.fixture().Gate().Lock()
+		s.mutations().fixture().Gate().Lock()
 		var waits []<-chan struct{}
-		for _, operation := range s.mutations.fixture().Records() {
+		for _, operation := range s.mutations().fixture().Records() {
 			if operation.Process != nil && processsvc.Inspect(operation.Process).CollectionDone != nil {
 				waits = append(waits, processsvc.Inspect(operation.Process).CollectionDone)
 			}
 		}
-		s.mutations.fixture().Gate().Unlock()
+		s.mutations().fixture().Gate().Unlock()
 		for _, done := range waits {
 			select {
 			case <-done:
@@ -346,10 +346,10 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	if out, err := s.observeProcess(context.Background(), firstSlot, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("old slot disclosed")
 	}
-	if s.mutations.freezeForRetirement() == nil {
+	if s.mutations().freezeForRetirement() == nil {
 		t.Fatal("memory terminal became durable retirement proof")
 	}
-	if len(s.mutations.fixture().Records()) != 1 || journal.loads != 0 || journal.saves != 0 {
+	if len(s.mutations().fixture().Records()) != 1 || journal.loads != 0 || journal.saves != 0 {
 		t.Fatal("second registry or cold result lookup")
 	}
 }
@@ -385,7 +385,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				s.mutations.fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
+				s.mutations().fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
@@ -419,7 +419,7 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
 		t.Fatal("file observer adopted process reservation")
 	}
-	if s.mutations.freezeForRetirement() == nil || native.spawns != 1 {
+	if s.mutations().freezeForRetirement() == nil || native.spawns != 1 {
 		t.Fatal("unknown retired or re-executed")
 	}
 }
@@ -436,14 +436,14 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
 				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
-					if s.mutations.freezeForRetirement() == nil {
+					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
 					return native.selectLaunch(ctx, lease)
 				}
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", selectLaunch)
-			if out != nil || err == nil || native.spawns != 0 || s.mutations.freezeForRetirement() == nil {
+			if out != nil || err == nil || native.spawns != 0 || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("lost/refused boundary executed or retired", out, err)
 			}
 			if _, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "another-call", selectLaunch); err == nil || native.selects != 1 {
@@ -463,7 +463,7 @@ func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
 	if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "normal-process", "call", native.selectLaunch); out != nil || err == nil || native.selects != 0 || journal.reserves != 0 {
 		t.Fatal("source composition enabled unqualified Shell", out, err)
 	}
-	if s.mutations.freezeForRetirement() != nil {
+	if s.mutations().freezeForRetirement() != nil {
 		t.Fatal("pure pre-start refusal blocked retirement")
 	}
 }
@@ -517,7 +517,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 			}
 			if tc.name == "native-filesystem" {
 				awaitProcessCollection(t, s, "preparation-operation")
-				if s.drainProcessesForRetirement(context.Background()) != nil || s.mutations.freezeForRetirement() != nil {
+				if s.drainProcessesForRetirement(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 					t.Fatal("known pre-reservation refusal blocked clean retirement")
 				}
 			}
@@ -530,7 +530,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 // before reservation, selection or spawn.
 func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	s, _, journal, native, _ := connectorProcessFixture(t)
-	fillSettledLedger(t, s.mutations, 4095)
+	fillSettledLedger(t, s.mutations(), 4095)
 	startConnectorProcessFixture(t, s, native)
 	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", native.selectLaunch)
@@ -538,7 +538,7 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if out != nil || !errors.As(err, &failure) || *failure != (processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}) {
 		t.Fatal("full ledger did not return the process ceiling result", out, err)
 	}
-	if ledgerSize(s.mutations) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
+	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
 		journal.reserves != reserves || native.selects != selects || native.spawns != spawns {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}
@@ -571,7 +571,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 // claim set it was built with.
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
-	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations}
+	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
 	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)

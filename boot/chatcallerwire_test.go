@@ -8,10 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"strings"
 	"testing"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 )
 
 func chatCallerInput(h turndesktop.Handle) wire.ChatCallerBegin {

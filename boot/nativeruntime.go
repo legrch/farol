@@ -59,7 +59,7 @@ type NativeRuntime struct {
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
 	connector                *computerConnector
-	mutations                *SettingsMutationIngress
+	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	settingsStore            *settingsdesktop.Exchange
 	mutationStore            *mutationrepo.Repository
@@ -199,16 +199,16 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		if err != nil {
 			return fail(err)
 		}
-		runtime.mutations, err = settingsMutationIngress(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
+		runtime.mutations, err = settingsMutations(runtime.ingress, computerport.RelayMutations{Repository: runtime.mutationStore, Native: fileOwners, Digester: filesystem.Digester{}})
 		if err != nil {
 			return fail(err)
 		}
-		_, _ = runtime.mutations.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
+		_, _ = runtime.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: stageBaseline, Owner: runtime.stageOwner, Lifetime: lifetime})
 		runtime.settingsStore, err = settingsdesktop.NewExchange(lifetime, peer)
 		if err != nil {
 			return fail(err)
 		}
-		runtime.settingsDelivery, err = newSettingsDelivery(runtime.mutations, runtime.settingsStore)
+		runtime.settingsDelivery, err = runtime.mutations.Delivery(runtime.settingsStore)
 		if err != nil {
 			return fail(err)
 		}
@@ -217,7 +217,7 @@ func NewNativeRuntime(ctx context.Context, launch NativeLaunch, generation strin
 		}
 		// External MCP and Settings share the same mutation journal, native owner,
 		// retained attempt map and retirement fence. No second executor is opened.
-		runtime.connector.mutations = runtime.mutations
+		runtime.ingress.mutations = runtime.mutations
 		if launch.Shell != nil {
 			// Unsupported or changed native support withholds only Shell. The
 			// established file Computer keeps its own independently valid route.
@@ -271,16 +271,16 @@ func (r *NativeRuntime) Close() error {
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
 		// Close admission under the ledger lock before joining native and terminal work.
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).stopSelfTest),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktop.Owned(r.stageOwner, (*stageinfra.Owner).Close),
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinSelfTest),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
 		r.closeCodexRead,
 		desktop.Owned(r.ingress, func(s *ComputerIngress) error {
 			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
 			return err
 		}),
 		desktop.Owned(r.connector, (*computerConnector).Shutdown),
-		desktop.Owned(r.mutations, (*SettingsMutationIngress).joinCollectors),
+		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
 		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error { return s.FreezeAdmissions(context.Background()) }),
 		desktop.Owned(r.results, (*results.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
@@ -317,7 +317,7 @@ func (r *NativeRuntime) freezeForRetirement(ctx context.Context) (chatport.Clean
 	if err := r.connector.drainProcessesForRetirement(ctx); err != nil {
 		return nil, err
 	}
-	if err := r.mutations.freezeForRetirement(); err != nil {
+	if err := r.mutations.Retire(); err != nil {
 		return nil, err
 	}
 	if err := r.chat.FreezeAdmissions(ctx); err != nil {

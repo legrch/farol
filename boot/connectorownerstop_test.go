@@ -44,7 +44,7 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	// origin is still unconsumed. The session test
 	// TestHealthAnswersAnOwnerStoppedOriginBetweenTwoRecoveryChecks pins that
 	// the read keeps the origin and the attempt window as they were.
-	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations.fixture().State().Reserved {
+	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || s.mutations().fixture().State().Reserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
 	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
@@ -76,11 +76,11 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "backend-dead":
 				s.Cancel()
 			case "pending-operation":
-				s.mutations.fixture().Put("pending", &settingsMutationOperation{Pending: true})
+				s.mutations().fixture().Put("pending", &settingsMutationOperation{Pending: true})
 			case "unknown-operation":
-				s.mutations.fixture().Put("unknown", &settingsMutationOperation{})
+				s.mutations().fixture().Put("unknown", &settingsMutationOperation{})
 			case "missing-ledger":
-				s.mutations = nil
+				s.root.mutations = nil
 			case "cancelled":
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
@@ -104,7 +104,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 	}
 	s, _, in, query, _ := stopOwnerFixture(t)
 	origin := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(query.Binding), Publication: connectordesktop.PublicationFromWire(in.Publication),
-		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations}
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
 	foreign := origin
 	foreign.OwnerID = "foreign"
 	recovery := s.sessionFixture()

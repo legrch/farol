@@ -36,7 +36,7 @@ func TestSelfTestShellCheckPreservesUnknownCancellation(t *testing.T) {
 
 func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	ledger := s.mutations
+	ledger := s.mutations()
 	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
@@ -49,11 +49,11 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 		t.Fatal(err)
 	}
 	native.cancelErr = errors.New("synthetic lost acknowledgement")
-	result := check.owner.mutations.checkShellForRun(context.Background(), run, check)
+	result := check.owner.mutations().checkShellForRun(context.Background(), run, check)
 	if result.Status != "unknown" || result.Handle != native.Handle() || native.spawns != 1 || native.cancels != 1 || journal.reserves != 1 {
 		t.Fatalf("result %#v", result)
 	}
-	if repeat := check.owner.mutations.checkShellForRun(context.Background(), run, check); repeat.Status != "fail" || native.spawns != 1 || native.cancels != 1 {
+	if repeat := check.owner.mutations().checkShellForRun(context.Background(), run, check); repeat.Status != "fail" || native.spawns != 1 || native.cancels != 1 {
 		t.Fatal("unknown shell repeated", repeat)
 	}
 	if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "other-process", "other-call", native.selectLaunch); err == nil || out != nil || native.spawns != 1 {
@@ -70,7 +70,7 @@ func TestSelfTestRunShellKeepsOrdinaryAdmissionsFenced(t *testing.T) {
 
 func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	ledger := s.mutations
+	ledger := s.mutations()
 	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")
@@ -81,7 +81,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := check.owner.mutations.checkShellForRun(context.Background(), run, check)
+	result := check.owner.mutations().checkShellForRun(context.Background(), run, check)
 	if result.Status != "fail" || native.spawns != 0 || journal.reserves != 0 {
 		t.Fatal("shell admitted without scratch", result)
 	}
@@ -92,7 +92,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 
 func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 	s, journal, native, _ := processWireFixture(t)
-	ledger := s.mutations
+	ledger := s.mutations()
 	withStaging(ledger, true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := ledger.beginSelfTestRun(context.Background(), id, "work")

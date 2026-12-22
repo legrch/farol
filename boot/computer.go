@@ -78,6 +78,9 @@ type ComputerIngress struct {
 	operations          *operationsvc.Service // claim set of this lifetime over mu
 	route               *connectordesktop.Route
 	taskCurrentSource   taskpublication.Resolver
+	// The late parts: trusted composition assigns them after the connector is
+	// built, and the connector reads them when it calls.
+	mutations *settingsdesktop.Owner
 }
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -316,6 +319,20 @@ func (s *ComputerIngress) selectedRoute() (*connectordesktop.Route, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return connectordesktop.Usable(s.held(publication.HeldQuery{State: true}).Unknown, s.route)
+}
+
+// settingsMutations composes the Settings mutation owner of this root over a
+// qualified exclusive journal/native owner.
+func settingsMutations(computer *ComputerIngress, writes computerport.RelayMutations) (*settingsdesktop.Owner, error) {
+	if err := connectordesktop.Owned(computer != nil); err != nil {
+		return nil, err
+	}
+	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: computer, Identity: computer.publicationIdentity, Renew: computer.refreshCurrentApproval,
+		Authority: func(ctx context.Context, publication wire.ComputerAuthorityPublication) (computerport.CurrentOwnerApproval, error) {
+			return computer.settingsAuthority(ctx, publication)
+		},
+		Clock: func() computerport.Clock { return computer.clock }, Fallback: accessrepo.Clock{},
+		Claim: computer.claim, Claims: computer.operations, Writes: writes})
 }
 
 // ownerMethods is the closed owner-publication and Settings-read surface.

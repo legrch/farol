@@ -449,7 +449,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	}
 	deps, journal, native := chatMutationDependencies()
 	deps.Native = lostMutationReceipt{native}
-	s.mutations, err = settingsMutationIngress(s.root, deps)
+	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +483,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 		edit := wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 		// The owner execution takes its deadline from the context; the
 		// fixture clock is far past the bounded test context's wall deadline.
-		out, err := s.mutations.edit(context.WithoutCancel(ctx), "shared", edit)
+		out, err := s.mutations().edit(context.WithoutCancel(ctx), "shared", edit)
 		if out == nil {
 			return sharedMutationResult{err: err}
 		}
@@ -534,7 +534,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	// A refused ledger entry inserted its record before its claim and keeps it
 	// settled with the claim's refusal and no owner.
 	if second != "chat" {
-		record, ok := ledgerRecord(s.mutations, "shared")
+		record, ok := ledgerRecord(s.mutations(), "shared")
 		if !ok || record.Pending || !record.Settled || record.Observer != nil || record.Mutation.Service() != nil || record.Failure != duplicate.err || record.ConnectorScope != (second == "connector") {
 			t.Fatalf("refused ledger entry left the wrong record %#v", record)
 		}

@@ -33,6 +33,11 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// mutations is the root's mutation owner as the connector reads it now.
+func (s *computerConnector) mutations() *SettingsMutationIngress {
+	return viewMutations(s.root.mutations)
+}
+
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
 type connectorEndpoint = port.ConnectorTransport
 
@@ -387,7 +392,7 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	s.root.known().Approval = access.approval.Clone()
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
@@ -1193,7 +1198,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	// mutations that run concurrently once Open releases the gate.
 	deps.Repository, deps.Native = &serialMutationJournal{chatMutationJournal: journal}, &serialMutationNative{chatMutationNative: native}
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
@@ -1280,9 +1285,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("gate released while start-window requests were queued")
 		}
-		s.mutations.fixture().Gate().Lock()
-		operations := len(s.mutations.fixture().Records())
-		s.mutations.fixture().Gate().Unlock()
+		s.mutations().fixture().Gate().Lock()
+		operations := len(s.mutations().fixture().Records())
+		s.mutations().fixture().Gate().Unlock()
 		if operations != 0 || native.calls != 0 || journal.admits != 0 || journal.saves != 0 || selections.Load() != 0 || len(asynchronous) != 0 {
 			t.Errorf("an effect happened while the slot was incomplete: operations=%d native=%d admits=%d saves=%d selections=%d answered=%d",
 				operations, native.calls, journal.admits, journal.saves, selections.Load(), len(asynchronous))
@@ -1336,9 +1341,9 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			t.Fatal("a start-window handler never finished")
 		}
 	}
-	s.mutations.fixture().Gate().Lock()
-	operations := len(s.mutations.fixture().Records())
-	s.mutations.fixture().Gate().Unlock()
+	s.mutations().fixture().Gate().Lock()
+	operations := len(s.mutations().fixture().Records())
+	s.mutations().fixture().Gate().Unlock()
 	if operations != 3 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}
@@ -1506,7 +1511,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {
@@ -1945,7 +1950,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	s.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (processsvc.Prepared, processsvc.ObservationWorkspace, error) {

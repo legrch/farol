@@ -492,7 +492,7 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	s.root.known().Approval = access.approval.Clone()
 	deps, _, _ := chatMutationDependencies()
 	var err error
-	if s.mutations, err = settingsMutationIngress(s.root, deps); err != nil {
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
 	probe := &observeClock{Clock: s.Clock, s: s}
@@ -770,9 +770,9 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					if read != 2 { // the owner's own clock read, between the two recovery checks
 						return
 					}
-					s.mutations.fixture().Gate().Lock()
-					defer s.mutations.fixture().Gate().Unlock()
-					s.mutations.fixture().Put("late", &settingsMutationOperation{Pending: mode == "operation pending after the observation"})
+					s.mutations().fixture().Gate().Lock()
+					defer s.mutations().fixture().Gate().Unlock()
+					s.mutations().fixture().Put("late", &settingsMutationOperation{Pending: mode == "operation pending after the observation"})
 				}
 			case "expected instance of another runtime":
 				query.ExpectedInstanceId = "another-runtime"

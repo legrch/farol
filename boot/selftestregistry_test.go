@@ -12,7 +12,7 @@ import (
 func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
-	s.mutations.dependencies.Repository = store
+	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
 	results := make(chan *selftestsvc.Execution, 12)
 	errs := make(chan error, 12)
