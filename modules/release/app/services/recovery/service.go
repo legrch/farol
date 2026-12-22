@@ -74,7 +74,9 @@ func Bind(ctx context.Context, input []byte, parser port.HelperRequestParser, ru
 		// Direct assertion: a wrapped or joined parser failure stays internal.
 		var code string
 		if refusal, ok := err.(port.UpdaterRefusal); ok {
-			_, code, _ = refusal.UpdaterRefusal()
+			if phase, known, valid := refusal.UpdaterRefusal(); valid && phase == "refused" {
+				code = known
+			}
 		}
 		switch code {
 		case "input", "acceptance", "canceled":

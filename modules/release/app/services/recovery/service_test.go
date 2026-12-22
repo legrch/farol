@@ -1096,6 +1096,11 @@ func TestBindClassifiesTheParserFailure(t *testing.T) {
 		{"unknown", typed("private detail"), "internal", true},
 		{"wrapped", fmt.Errorf("private: %w", typed("input")), "internal", true},
 		{"joined", errors.Join(typed("input"), errors.New("private")), "internal", true},
+		{"same input text", errors.New("input"), "internal", true},
+		{"same acceptance text", errors.New("acceptance"), "internal", true},
+		{"same canceled text", errors.New("canceled"), "internal", true},
+		{"declined", declinedRefusal{"refused", false}, "internal", true},
+		{"other phase", declinedRefusal{"applied", true}, "internal", true},
 		{"nil", nil, "", false},
 	} {
 		for _, canceled := range []bool{false, true} {
@@ -1123,4 +1128,15 @@ func TestBindClassifiesTheParserFailure(t *testing.T) {
 			}
 		}
 	}
+}
+
+// declinedRefusal names a known code without being a confirmed refusal.
+type declinedRefusal struct {
+	phase string
+	valid bool
+}
+
+func (declinedRefusal) Error() string { return "input" }
+func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
+	return r.phase, "input", r.valid
 }
