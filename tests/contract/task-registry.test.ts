@@ -198,4 +198,56 @@ describe("desktop task registry client over the Go service", () => {
       await next.close();
     }
   }, 60_000);
+
+  it("reads when another writer changed a task its command does not name", async () => {
+    const client = await launch(join(directory, "shared"));
+    const methods: string[] = [];
+    const bridge = new TaskRegistryBridge({
+      get verifiedContext() {
+        return client.verifiedContext;
+      },
+      request: (method, body, options) => {
+        methods.push(method);
+        return client.request(method, body, options);
+      },
+    });
+    const writer = new TaskRegistryBridge(client);
+    const reads = () =>
+      methods.filter((name) => name === "task.registry.read").length;
+    const agrees = async () => {
+      expect(bridge.state).toEqual(done(await writer.read()));
+    };
+    try {
+      done(await bridge.open());
+      const own = done(await bridge.admit({ origin: "owner" }));
+      done(await writer.read());
+      const mine = writer.ref(own.taskId)!;
+
+      // A thread's admission is one step, so the writer's is the second.
+      done(await writer.edit(mine, { label: "Before the thread" }));
+      done(
+        await bridge.admit({
+          origin: "thread",
+          threadId: "thread-1",
+          epoch: 1,
+        }),
+      );
+      expect(reads()).toBe(1);
+      await agrees();
+
+      // A settle of a turn never launched takes one of its two steps.
+      done(await writer.edit(mine, { label: "Before the settle" }));
+      done(await bridge.settle(bridge.ref("thread-1")!, 1, "completed"));
+      expect(reads()).toBe(2);
+      await agrees();
+
+      // A change that takes no step still shows the writer's.
+      done(await writer.edit(mine, { label: "Before nothing" }));
+      done(await bridge.observe(bridge.ref("thread-1")!, { window: "opened" }));
+      expect(reads()).toBe(3);
+      await agrees();
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
 });

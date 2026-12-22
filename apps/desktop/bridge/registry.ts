@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -126,8 +127,6 @@ export class TaskRegistryBridge {
           }
         : { origin: "owner" },
       thread ? [thread.threadId] : [],
-      // A thread's admission also opens its turn: two steps.
-      thread ? 2 : 1,
       (task) => thread === null || task.taskId === thread.threadId,
     );
   }
@@ -145,14 +144,10 @@ export class TaskRegistryBridge {
     epoch: number,
     result: "completed" | "outcome_unknown",
   ): Promise<RegistryAnswer<ProductTask>> {
-    return this.about(
-      "task.registry.settle",
-      "TaskRegistrySettle",
-      task,
-      { epoch: String(epoch), result },
-      // The turn leaves flight and the task takes its result.
-      2,
-    );
+    return this.about("task.registry.settle", "TaskRegistrySettle", task, {
+      epoch: String(epoch),
+      result,
+    });
   }
 
   async cancel(
@@ -187,7 +182,6 @@ export class TaskRegistryBridge {
       "TaskRegistryCancelled",
       { ticket, epoch: String(epoch), result },
       [ticket],
-      1,
       () => true,
     );
   }
@@ -195,10 +189,7 @@ export class TaskRegistryBridge {
   observe(task: TaskRef, fact: TaskFact): Promise<RegistryAnswer<ProductTask>> {
     let body: Json;
     const identities: string[] = [];
-    let steps = 1;
     if ("conversation" in fact) {
-      // Takes no revision step: the address is not part of the published task.
-      steps = 0;
       const url = fact.conversation;
       if (url === null) body = { conversation: {} };
       else {
@@ -226,7 +217,6 @@ export class TaskRegistryBridge {
       "TaskRegistryObserve",
       task,
       body,
-      steps,
       identities,
     );
   }
@@ -235,13 +225,9 @@ export class TaskRegistryBridge {
     task: TaskRef,
     change: Readonly<{ label: string }> | Readonly<{ pinned: boolean }>,
   ): Promise<RegistryAnswer<ProductTask>> {
-    return this.about(
-      "task.registry.edit",
-      "TaskRegistryEdit",
-      task,
-      { ...change },
-      1,
-    );
+    return this.about("task.registry.edit", "TaskRegistryEdit", task, {
+      ...change,
+    });
   }
 
   async close(task: TaskRef): Promise<RegistryAnswer<null>> {
@@ -259,7 +245,7 @@ export class TaskRegistryBridge {
       ),
     );
     if (answer.status !== "done") return answer;
-    await this.apply(answer.value, 1, task.taskId);
+    await this.apply(answer.value, task.taskId);
     return { status: "done", value: null };
   }
 
@@ -292,13 +278,9 @@ export class TaskRegistryBridge {
     task: TaskRef,
     epoch: number,
   ): Promise<RegistryAnswer<ProductTask>> {
-    return this.about(
-      method,
-      "TaskRegistryTurn",
-      task,
-      { epoch: String(epoch) },
-      1,
-    );
+    return this.about(method, "TaskRegistryTurn", task, {
+      epoch: String(epoch),
+    });
   }
 
   // A command that names its task and admission, and answers that task.
@@ -307,7 +289,6 @@ export class TaskRegistryBridge {
     shape: string,
     task: TaskRef,
     body: Json,
-    steps: number,
     identities: readonly string[] = [],
   ): Promise<RegistryAnswer<ProductTask>> {
     return this.change(
@@ -319,7 +300,6 @@ export class TaskRegistryBridge {
         turnId: task.turnId,
       },
       [task.taskId, task.turnId, ...identities],
-      steps,
       (answered) =>
         answered.taskId === task.taskId && answered.turnId === task.turnId,
     );
@@ -330,7 +310,6 @@ export class TaskRegistryBridge {
     shape: string,
     body: Json,
     identities: readonly string[],
-    steps: number,
     expected: (task: ProductTask) => boolean,
   ): Promise<RegistryAnswer<ProductTask>> {
     const answer = await this.afterUnknown(
@@ -349,7 +328,7 @@ export class TaskRegistryBridge {
       ),
     );
     if (answer.status !== "done") return answer;
-    await this.apply(answer.value, steps);
+    await this.apply(answer.value);
     // The task the client now holds is not the caller's to change.
     return {
       status: "done",
@@ -357,11 +336,10 @@ export class TaskRegistryBridge {
     };
   }
 
-  // One change answer onto the held state. `steps` is the most this command
-  // moves the revision by itself; more means another change went unseen.
+  // One change answer onto the held state: only where its own task accounts for
+  // every step the revision moved. Otherwise another change went unseen.
   private async apply(
     { revision, changed }: Change,
-    steps: number,
     closed?: string,
   ): Promise<void> {
     const held = this.held;
@@ -369,7 +347,8 @@ export class TaskRegistryBridge {
     if (
       held === null ||
       this.behind ||
-      revision - held.state.revision > steps
+      revision - held.state.revision !==
+        shownSteps(held.state.tasks, changed, closed)
     ) {
       this.behind = true;
       await this.read();
@@ -567,6 +546,35 @@ function parseChange(data: unknown): Change | null {
   const changed = task === undefined ? null : parseTask(task);
   if (!at.success || (task !== undefined && changed === null)) return null;
   return { revision: at.data, changed };
+}
+
+// The published fields a command can change, one revision step each.
+const stepped = [
+  "label",
+  "pinned",
+  "lifecycle",
+  "turnInFlight",
+  "agent",
+  "context",
+] as const;
+
+// The revision steps an answer shows against the held tasks: one for a task
+// that appeared or went, else one for each field that differs. `null` where the
+// held tasks cannot account for the answer at all.
+function shownSteps(
+  held: readonly ProductTask[],
+  changed: Parsed | null,
+  closed: string | undefined,
+): number | null {
+  if (changed === null)
+    return held.some((task) => task.taskId === closed) ? 1 : null;
+  const before = held.find((task) => task.taskId === changed.task.taskId);
+  if (before === undefined) return 1;
+  // Admitted again since it was read: not the same task.
+  if (before.turnId !== changed.task.turnId) return null;
+  return stepped.filter(
+    (field) => !isDeepStrictEqual(before[field], changed.task[field]),
+  ).length;
 }
 
 // The wire omits what the product shape holds as `null` or leaves unset.

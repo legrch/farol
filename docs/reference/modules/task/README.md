@@ -70,8 +70,9 @@ still do all the work of the shipping app.
 nothing composes it yet. It sends each command once and answers done, refused,
 unavailable or unknown; after an unknown it reads once and offers what it saw,
 without calling that durable. It holds the state in the product's shape and the
-registry's order, never takes an older revision, and reads again when an answer
-is further ahead than its command could move it. The core gets
+registry's order, never takes an older revision, and reads again when the
+revision moved by anything but what the answered task shows, so another writer's
+change is not passed over. The core gets
 `--state-directory` only under the composition option `liveTasks`, which is off:
 the two owners of the file must never both run.
 `tests/contract/task-registry.test.ts` holds the client to the real service

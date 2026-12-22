@@ -163,7 +163,7 @@ const commands: readonly Readonly<{
     run: (o) =>
       o.bridge.admit({ origin: "thread", threadId: "thread-1", epoch: 4 }),
     body: { origin: "thread", threadId: "thread-1", epoch: "4" },
-    reply: change(12, wire("thread-1", { lifecycle: "running" })),
+    reply: change(11, wire("thread-1", { lifecycle: "running" })),
   },
   {
     name: "begin",
@@ -189,7 +189,7 @@ const commands: readonly Readonly<{
       epoch: "2",
       result: "outcome_unknown",
     },
-    reply: change(12, wire("a", { lifecycle: "outcome_unknown" })),
+    reply: change(11, wire("a", { lifecycle: "outcome_unknown" })),
   },
   {
     name: "cancel",
@@ -461,8 +461,9 @@ describe("task registry bridge", () => {
     const o = await opened();
     o.fake.on(
       "observe",
+      // Two fields, two steps.
       change(
-        11,
+        12,
         wire("a", { agent, context: { epoch: "2", phase: "active" } }),
       ),
     );
@@ -564,55 +565,121 @@ describe("task registry bridge", () => {
     expect(o.fake.methods()).toEqual(["edit", "begin", "read"]);
   });
 
-  it.each([
-    [
-      "settle, two steps",
-      (o: Opened) => o.bridge.settle(o.a, 2, "completed"),
-      "settle",
-      12,
-    ],
-    ["begin", (o: Opened) => o.bridge.begin(o.a, 2), "begin", 11],
-  ])(
-    "applies %s without a read and reads once past that",
-    async (_name, run, method, most) => {
-      const within = await opened();
-      within.fake.on(method, change(most, wire("a")));
-      await run(within);
-      expect(within.fake.methods()).toEqual([method]);
-      expect(within.bridge.state!.revision).toBe(most);
+  // A client holding "a" in flight and "b" idle at revision 10.
+  async function inFlight() {
+    const o = await opened();
+    o.fake.on(
+      "read",
+      state(
+        10,
+        wire("a", { lifecycle: "running", turnInFlight: true }),
+        wire("b"),
+      ),
+    );
+    await o.bridge.read();
+    o.fake.calls.length = 0;
+    return o;
+  }
 
-      const past = await opened();
-      past.fake.on(method, change(most + 1, wire("a")));
-      past.fake.on("read", state(most + 1, wire("b"), wire("a")));
-      await run(past);
-      expect(past.fake.methods()).toEqual([method, "read"]);
-      expect(past.bridge.state).toEqual({
-        revision: most + 1,
-        tasks: [shaped("b"), shaped("a")],
-      });
+  // Each command with the task it answers and the revision steps that shows.
+  const accounted: readonly Readonly<{
+    name: string;
+    method: string;
+    run: (o: Opened) => Promise<RegistryAnswer<unknown>>;
+    task: TaskRegistryTask | undefined;
+    steps: number;
+  }>[] = [
+    {
+      name: "a settle that ends the flight and moves the task",
+      method: "settle",
+      run: (o) => o.bridge.settle(o.a, 2, "completed"),
+      task: wire("a"),
+      steps: 2,
+    },
+    {
+      name: "a settle that only ends the flight",
+      method: "settle",
+      run: (o) => o.bridge.settle(o.a, 2, "completed"),
+      task: wire("a", { lifecycle: "running" }),
+      steps: 1,
+    },
+    {
+      name: "a launch of a turn already in flight",
+      method: "launch",
+      run: (o) => o.bridge.launch(o.a, 2),
+      task: wire("a", { lifecycle: "running", turnInFlight: true }),
+      steps: 0,
+    },
+    {
+      name: "a begin",
+      method: "begin",
+      run: (o) => o.bridge.begin(o.b, 2),
+      task: wire("b", { lifecycle: "running" }),
+      steps: 1,
+    },
+    {
+      name: "an owner's admission",
+      method: "admit",
+      run: (o) => o.bridge.admit({ origin: "owner" }),
+      task: wire("c"),
+      steps: 1,
+    },
+    {
+      name: "a thread's admission",
+      method: "admit",
+      run: (o) => o.bridge.admit({ origin: "thread", threadId: "c", epoch: 1 }),
+      task: wire("c", { lifecycle: "running" }),
+      steps: 1,
+    },
+    {
+      name: "a close",
+      method: "close",
+      run: (o) => o.bridge.close(o.b),
+      task: undefined,
+      steps: 1,
+    },
+  ];
+
+  it.each(accounted)(
+    "applies $name without a read, and reads at any other revision",
+    async ({ method, run, task, steps }) => {
+      const exact = await inFlight();
+      exact.fake.on(method, change(10 + steps, task));
+      expect((await run(exact)).status).toBe("done");
+      expect(exact.fake.methods()).toEqual([method]);
+      expect(exact.bridge.state!.revision).toBe(10 + steps);
+
+      // One step more was another's; one fewer cannot be what is shown.
+      for (const revision of [10 + steps + 1, 10 + steps - 1]) {
+        if (revision < 10) continue;
+        const other = await inFlight();
+        other.fake.on(method, change(revision, task));
+        other.fake.on("read", state(revision, wire("b"), wire("a")));
+        expect((await run(other)).status).toBe("done");
+        expect(other.fake.methods()).toEqual([method, "read"]);
+        expect(other.bridge.state).toEqual({
+          revision,
+          tasks: [shaped("b"), shaped("a")],
+        });
+      }
     },
   );
 
-  it("counts an owner's admission as one step and a thread's as two", async () => {
-    for (const [request, task, most] of [
-      [{ origin: "owner" } as const, wire("c"), 11],
-      [{ origin: "thread", threadId: "c", epoch: 1 } as const, wire("c"), 12],
-    ] as const) {
-      const within = await opened();
-      within.fake.on("admit", change(most, task));
-      await within.bridge.admit(request);
-      expect(within.fake.methods()).toEqual(["admit"]);
-      expect(within.bridge.state!.tasks.map((item) => item.taskId)).toEqual([
-        "a",
-        "b",
-        "c",
-      ]);
-      const past = await opened();
-      past.fake.on("admit", change(most + 1, task));
-      past.fake.on("read", state(most + 1, wire("c")));
-      await past.bridge.admit(request);
-      expect(past.fake.methods()).toEqual(["admit", "read"]);
-    }
+  it("reads when the answered task was admitted again, or is one it does not hold", async () => {
+    const again = await opened();
+    again.fake.on(
+      "admit",
+      change(11, wire("a", { turnId: "second", lifecycle: "running" })),
+    );
+    again.fake.on("read", state(11, wire("a", { turnId: "second" })));
+    await again.bridge.admit({ origin: "thread", threadId: "a", epoch: 1 });
+    expect(again.fake.methods()).toEqual(["admit", "read"]);
+
+    const unheld = await opened();
+    unheld.fake.on("close", change(11));
+    unheld.fake.on("read", state(11, wire("a"), wire("b")));
+    await unheld.bridge.close({ taskId: "gone", turnId: "gone-turn" });
+    expect(unheld.fake.methods()).toEqual(["close", "read"]);
   });
 
   it("reads when a ticket or a drain shows a state it has not seen", async () => {
