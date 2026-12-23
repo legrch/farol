@@ -140,6 +140,8 @@ export function dependencyFences(
   observingModel = false,
   observingAttachment = false,
   recovering = false,
+  // Leaves out the saved unknown file outcome, which fences everything else.
+  settlingFileMark = false,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -158,7 +160,7 @@ export function dependencyFences(
   let unknown = Boolean(
     settings &&
     (settings.computer.pendingEdit ||
-      settings.setup.computer.outcomeUnknown ||
+      (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
       (!recovering && connectorRuntimeUncertain(settings)) ||
@@ -244,6 +246,18 @@ export function browserPresentationAllowed(snapshot: WindowSnapshot): boolean {
   );
 }
 
+// The only unknown outcome is the saved file mark, which Farol settles itself,
+// so the window asks the owner nothing about it.
+export function onlyFileMark(
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+) {
+  const fences = (settling: boolean) =>
+    dependencyFences(snapshot, "computer", local, false, false, false, settling)
+      .unknown;
+  return fences(false) && !fences(true);
+}
+
 export function commandAllowed(
   snapshot: WindowSnapshot,
   kind: Kind,
@@ -294,6 +308,8 @@ export function commandAllowed(
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
       credentialRecoveryMatches(snapshot),
+    // The access check settles that mark, and the owner's Stop is never held.
+    kind === "computer.verify-workspace" || kind === "connector.stop",
   );
   return !fences.pending && !fences.unknown;
 }

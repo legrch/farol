@@ -392,6 +392,38 @@ describe("Setup Folders page", () => {
     expect(reply.mock.calls[0]![0]).toEqual({ kind: "connector.stop" });
   });
 
+  it("asks nothing while Farol checks the folder of an unknown file outcome", async () => {
+    const value = quiet();
+    value.setup.computer.outcomeUnknown = true;
+    const h = await folders(value);
+    expect(h.host.textContent).toContain("Farol is checking folder access.");
+    expect(h.host.textContent).not.toContain("✓ Works");
+    expect(h.host.textContent).not.toContain(
+      "The last action could not be confirmed.",
+    );
+  });
+
+  it("offers the ordinary check once that check has failed", async () => {
+    const value = quiet();
+    value.setup.computer.outcomeUnknown = true;
+    for (const folder of value.computer.workspaces) folder.accessCheck = null;
+    const h = await folders(value);
+    const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
+      ok: true as const,
+      snapshot: h.configuration(),
+    }));
+    h.reply(reply);
+    const row = h.row("project");
+    expect(row.textContent).toContain(
+      "Workspace access has not passed its check.",
+    );
+    await h.click("Check access");
+    await vi.waitFor(() => expect(reply).toHaveBeenCalled());
+    expect(reply.mock.calls[0]![0]).toMatchObject({
+      kind: "computer.verify-workspace",
+    });
+  });
+
   it("fences every control after a removal whose outcome is unknown", async () => {
     const h = await folders(quiet());
     h.reply(async () => {

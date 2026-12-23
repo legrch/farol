@@ -276,6 +276,37 @@ describe("current Computer setup projection", () => {
     expect(commandAllowed(next, "connector.repair")).toBe(false);
     expect(commandAllowed(next, "model.status")).toBe(false);
   });
+  it("lets the access check and Stop through a saved unknown file outcome, and nothing else", async () => {
+    const value = configured();
+    value.setup.computer.outcomeUnknown = true;
+    const current = await snapshot(value);
+    expect(
+      commandAllowed(current, "computer.verify-workspace", workspaceId),
+    ).toBe(true);
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
+    expect(commandAllowed(current, "computer.check-folder", workspaceId)).toBe(
+      false,
+    );
+    expect(commandAllowed(current, "connector.repair")).toBe(false);
+    value.setup.connect.outcomeUnknown = true;
+    const uncertain = await snapshot(value);
+    expect(
+      commandAllowed(uncertain, "computer.verify-workspace", workspaceId),
+    ).toBe(false);
+  });
+
+  it("names Farol's own check, not an unknown outcome, for a saved file mark", async () => {
+    const value = configured();
+    value.setup.computer.outcomeUnknown = true;
+    expect(computerSetup(await snapshot(value)).label).toBe(
+      "Connection check pending",
+    );
+    for (const folder of value.computer.workspaces) folder.accessCheck = null;
+    expect(computerSetup(await snapshot(value)).label).toBe("Setup needed");
+    value.setup.connect.outcomeUnknown = true;
+    expect(computerSetup(await snapshot(value)).label).toBe("Outcome unknown");
+  });
+
   it.each(["computer", "connect", "hosts", "verify"] as const)(
     "keeps actual owner uncertainty fenced: %s",
     async (step) => {

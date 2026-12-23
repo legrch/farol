@@ -42,6 +42,35 @@ const causeOf = (snapshot: WindowSnapshot) =>
   unresolvedActions(snapshot).map((row) => row.cause);
 
 describe("unresolved actions", () => {
+  it("reports Farol's check of an unknown file outcome, then the folder's failure, without asking the owner to look", () => {
+    const marked = (accessCheck: object | null) =>
+      ({
+        ...initial,
+        configuration: {
+          status: "ready",
+          settings: {
+            setup: { computer: { outcomeUnknown: true } },
+            computer: { pendingEdit: null, workspaces: [{ accessCheck }] },
+            connectors: { secureMcp: { runtime: null } },
+          },
+        },
+      }) as unknown as WindowSnapshot;
+    const rows = (accessCheck: object | null) =>
+      unresolvedActions(marked(accessCheck)).map(({ state, cause }) => ({
+        state,
+        cause,
+      }));
+    expect(rows({})).toEqual([
+      { state: "pending", cause: "Farol is checking folder access." },
+    ]);
+    expect(rows(null)).toEqual([
+      {
+        state: "unknown",
+        cause: "Workspace access has not passed its check.",
+      },
+    ]);
+  });
+
   it("does not invite a second Cancel of a turn that still runs", () => {
     const cancel = unknown("cancel:task-1", "TASK_CANCEL_FAILED");
     expect(causeOf(snapshotOf(cancel, { turnInFlight: true }))).toEqual([
