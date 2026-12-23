@@ -227,6 +227,10 @@ func TestEveryWritingRuleIsHeldToTheUnknownProcess(t *testing.T) {
 	for name := range writers {
 		held = append(held, name)
 	}
+	// Invalidate decides no write: it names the records a write left stale, an
+	// unknown one too, and the publication refuses a write that would lose it
+	// (ConnectorUnknown in domain/settings).
+	declared = slices.DeleteFunc(declared, func(name string) bool { return name == "Invalidate" })
 	slices.Sort(declared)
 	slices.Sort(held)
 	if !slices.Equal(declared, held) {
