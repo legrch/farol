@@ -66,6 +66,9 @@ func (s *Service) pending(ctx context.Context) (capability.FolderPending, bool) 
 // Prepare admits a preview before the desktop opens its file picker.
 func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*PrepareResult, error) {
 	refuse := func(code string) (*PrepareResult, error) { return &PrepareResult{Outcome: refused(code)}, nil }
+	if command.Facts.Closed {
+		return refuse(rules.CodeAuthority)
+	}
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.busy(command.Facts) {

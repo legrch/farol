@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,9 +195,15 @@ func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capabil
 			BackendGeneration: "backend", RuntimeID: "runtime"}}, w.reached("halt")
 }
 
-// Closed is the question whether a drain is still current: each one is noted.
+// Closed is the question whether a drain is still current: each one is noted
+// once a drain began. Before that it is the admission's own look.
 func (w *world) Closed() bool {
-	w.asked = append(w.asked, "current")
+	if slices.Contains(w.asked, "continuity") {
+		w.asked = append(w.asked, "current")
+	}
+	if run := w.on["desktop asked"]; run != nil {
+		run()
+	}
 	return w.closed
 }
 func (w *world) AgentActive() bool { return w.agent }

@@ -204,6 +204,46 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	}
 }
 
+// A desktop that quits, or that an installed update holds, admits no new work of
+// the authority, whichever of the two looks finds it closed. A change that was
+// admitted before runs to its end, and an update called off opens it again.
+func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
+	ctx := context.Background()
+	for look := 1; look <= 2; look++ {
+		s, w := open(t)
+		asked := 0
+		w.on["desktop asked"] = func() { asked++; w.closed = asked >= look }
+		if got := change(t, s, w, rename); got.Status != Refused || got.Code != codeTransition || got.Applied || len(w.asked) != 0 {
+			t.Fatal("a change at look", look, got.Status, got.Code, w.asked)
+		}
+		if s.taken() || w.claimed {
+			t.Fatal("a refused change kept the authority or the slot at look", look)
+		}
+	}
+	s, w := open(t)
+	w.closed, w.checking = true, true
+	if got := change(t, s, w, `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`); got.Code != codeTransition || !w.checking {
+		t.Fatal("a refused revocation ended a check", got.Code)
+	}
+	w.checking = false
+	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || s.taken() {
+		t.Fatal("a key change", refused.Code)
+	}
+	w.closed = false
+	reserved, _ := s.Reserve(ctx, ReserveCommand{})
+	if reserved.Release == nil {
+		t.Fatal("an update that was called off still refuses", reserved.Code)
+	}
+	reserved.Release()
+	got, err := s.Change(ctx, ChangeCommand{Command: command(t, rename), Apply: func(context.Context) (capability.Recorded, error) {
+		w.closed = true
+		return capability.Recorded{Status: Done}, nil
+	}})
+	if err != nil || got.Status != Done {
+		t.Fatal("a change under way did not finish", got.Status, got.Code, err)
+	}
+}
+
 // Nothing that claims the slot runs beside the Stop of an idle connector and
 // the change after it. Only the verification of a folder, which claims the slot
 // itself, finds it free.

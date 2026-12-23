@@ -45,7 +45,10 @@ type HoldResult struct {
 // ErrHolder refuses a hold for none of the three holders.
 var ErrHolder = errors.New("no such holder of the authority")
 
-// Hold takes the reservation without waiting for it.
+// Hold takes the reservation without waiting for it. It does not refuse over a
+// closed desktop: an update that a Quit applies is held after that Quit, and a
+// start's end is recorded after it. Whoever admits new work under a hold asks
+// the desktop itself.
 func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
 	switch command.Holder {
 	case AuthorityChange, ConnectorStart, AgentAdmission:

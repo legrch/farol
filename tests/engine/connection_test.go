@@ -444,6 +444,15 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 	if got := e.starts("start", "late"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("a start after Quit began:", got)
 	}
+	if late := e.changed(e.ok("computer.authority.change", takeAway(), "late-change")); late.Status != "refused" ||
+		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || late.Stopped || !e.connection().Running {
+		t.Fatalf("a change after Quit began: %s %s", late.Status, value(late.Code))
+	}
+	if late := data[wire.ComputerCustodyAnswer](t, "ComputerCustodyAnswer", e.ok("computer.custody.configure",
+		wire.ComputerCustodyConfigure{TunnelId: saved.TunnelId}, "late-key")); late.Status != "refused" ||
+		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatalf("a key change after Quit began: %s %s", late.Status, value(late.Code))
+	}
 	until := deadline()
 	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))

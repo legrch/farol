@@ -49,7 +49,7 @@ type Facts struct {
 	Agent bool
 	// Connecting: the desktop reserved a connector operation.
 	Connecting bool
-	// Closed: Quit has closed admission.
+	// Closed: a Quit or an installed update has closed admission.
 	Closed bool
 	// Editing: the desktop holds its reservation of a workspace change.
 	Editing bool

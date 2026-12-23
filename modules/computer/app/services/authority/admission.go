@@ -31,7 +31,8 @@ type ChangeResult struct {
 }
 
 // Change admits one command and makes its change. Once admitted it runs to its
-// end whatever becomes of the caller.
+// end whatever becomes of the caller. A desktop that quits, or that an installed
+// update holds until it is called off, admits none.
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
 	result.Outcome = s.change(context.WithoutCancel(ctx), command, result)
@@ -49,6 +50,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	rule, known := admission.Of(kind)
 	if !known {
 		return s.refused(ctx, codeInput)
+	}
+	if s.deps.Desktop.Closed() {
+		return s.refused(ctx, codeTransition)
 	}
 	// A check that lasts between its calls would refuse every change until it
 	// ends or its time runs out. A revocation ends it, unless something else
@@ -83,8 +87,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	}
 	defer release(Released{})
 	// The first look named the refusal without the reservation. A start or an
-	// Agent admission may have run whole since, so the facts are judged again
-	// now that none can.
+	// Agent admission may have run whole since, and a Quit begun, so the facts
+	// are judged again now that no other holder can move them.
+	if s.deps.Desktop.Closed() {
+		return s.refused(ctx, codeTransition)
+	}
 	if code := rule.Refusal(s.facts()); code != "" {
 		return s.refused(ctx, code)
 	}
@@ -167,7 +174,8 @@ type ReserveResult struct {
 }
 
 // Reserve takes the reservation and the connector's slot for a change of the
-// connector key. An unfinished original stop refuses it.
+// connector key. An unfinished original stop refuses it, and so does a desktop
+// that quits or that an installed update holds.
 func (s *Service) Reserve(ctx context.Context, _ ReserveCommand) (*ReserveResult, error) {
 	return s.reserve(context.WithoutCancel(ctx)), nil
 }
@@ -185,6 +193,9 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 			release(Released{})
 		}
 	}()
+	if s.deps.Desktop.Closed() {
+		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
+	}
 	free, claimed := s.deps.Connector.Claim()
 	if !claimed {
 		return &ReserveResult{Outcome: s.refused(ctx, codeRunning)}

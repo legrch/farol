@@ -13,14 +13,16 @@ import (
 type free struct {
 	capability.ExecutionConnector
 	capability.OriginalStops
+	capability.Admissions
 }
 
 func (free) Claim() (func(), bool)                              { return func() {}, true }
+func (free) Closed() bool                                       { return false }
 func (free) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
 
 func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	ctx := context.Background()
-	asked := Reservation{Authority: service.New(service.Dependencies{Connector: free{}, Stops: free{}})}
+	asked := Reservation{Authority: service.New(service.Dependencies{Connector: free{}, Stops: free{}, Desktop: free{}})}
 	release, answer := asked.ReserveKeyChange(ctx)
 	if release == nil || answer.Status != capability.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
