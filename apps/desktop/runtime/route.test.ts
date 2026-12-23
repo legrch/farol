@@ -189,6 +189,7 @@ describe("Route B runtime composed as the product composes it", () => {
       {
         retained: (kept) => (kept.taskId === threadId ? task : null),
         createFallback: vi.fn(),
+        forget: async () => true,
       },
       views,
     );
@@ -986,6 +987,7 @@ describe("Route B runtime composed as the product composes it", () => {
     const { controller } = await openContext(root, {
       retained: () => task,
       createFallback: vi.fn(),
+      forget: async () => true,
     });
     const restarted = await startRouteBRuntime({
       ready: () => true,

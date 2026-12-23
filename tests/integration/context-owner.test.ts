@@ -155,6 +155,7 @@ async function product(pages: Record<string, Page>) {
         createFallback: () => {
           throw new Error("NO_FALLBACK");
         },
+        forget: async () => true,
       },
       fence: new PrivateExecutionFence({ root: launch }),
       onContextView: (task, view) => void views.set(task, view),

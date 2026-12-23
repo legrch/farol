@@ -360,6 +360,29 @@ describe("context controller start", () => {
     expect(given.summaryRoutes.retained({ taskId: threadA })).toBe(h.surface);
   });
 
+  it("calls a stored address cleared only once the owner wrote it", async () => {
+    const h = build({ root: await privateTemp() });
+    await h.host.initializeCodexContextController();
+    const given = h.controllerOptions[0] as unknown as {
+      summaryRoutes: { forget(task: { taskId: string }): Promise<boolean> };
+    };
+    const forget = (taskId: string) => given.summaryRoutes.forget({ taskId });
+    // A task that is gone keeps no address.
+    await expect(forget(threadB)).resolves.toBe(true);
+    h.registry.admit(task(threadA, "Task"));
+    const observe = vi.spyOn(h.ports.owner, "observe");
+    await expect(forget(threadA)).resolves.toBe(true);
+    expect(observe).toHaveBeenCalledWith(expect.anything(), {
+      conversation: null,
+    });
+    observe.mockResolvedValueOnce({
+      status: "unknown",
+      code: "task_registry_answer_lost",
+      seen: null,
+    });
+    await expect(forget(threadA)).resolves.toBe(false);
+  });
+
   it("publishes a changed context of a live task after saving it, and ignores an unknown task", async () => {
     const h = build({ root: await privateTemp() });
     await h.host.initializeCodexContextController();

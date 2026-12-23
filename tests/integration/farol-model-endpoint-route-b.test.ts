@@ -102,6 +102,7 @@ async function compose(
     summaryRoutes: {
       retained: (kept) => (kept.taskId === threadId ? task : null),
       createFallback: vi.fn(),
+      forget: async () => true,
     },
   });
   const { controller } = owner;

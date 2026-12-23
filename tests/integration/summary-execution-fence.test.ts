@@ -215,6 +215,7 @@ describe("summary-only phase fences the Computer connector as the product compos
         summaryRoutes: {
           retained: (task) => (task.taskId === threadId ? taskA : null),
           createFallback: vi.fn(),
+          forget: async () => true,
         },
         fence: desktopFence,
       });

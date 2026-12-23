@@ -192,6 +192,13 @@ export function createContextHost(ports: ContextHostPorts) {
           retained: (task) => liveTaskRoutes.get(task.taskId) ?? null,
           createFallback: createContextSummaryFallbackRoute,
           recoverFallback: createContextSummaryFallbackRoute,
+          forget: async (task) => {
+            const ref = owner.ref(task.taskId);
+            // A task that is gone keeps no address.
+            if (!ref) return true;
+            const written = await owner.observe(ref, { conversation: null });
+            return written.status === "done";
+          },
         },
         onContextView: async (taskId, context) => {
           const ref = owner.ref(taskId);

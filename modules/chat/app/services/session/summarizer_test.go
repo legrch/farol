@@ -103,6 +103,8 @@ type pages struct {
 	// send before a submit failed.
 	checkErr, openErr, sendErr error
 	noted                      bool
+	// resetErr: the reset is made and the desktop could not say it is kept.
+	resetErr error
 }
 
 func (p *pages) Check(context.Context, session.Original) (string, error) {
@@ -155,7 +157,7 @@ func (p *pages) Observe(context.Context, client.PageRef, session.Original, clien
 
 func (p *pages) Reset(_ context.Context, ref client.PageRef) (bool, error) {
 	p.resets = append(p.resets, ref.URL)
-	return true, nil
+	return true, p.resetErr
 }
 
 func (p *pages) Dispose(context.Context, client.PageRef) error {
@@ -563,7 +565,9 @@ func TestSummaryRetirement(t *testing.T) {
 			w := completed(t, session.RetainedAgent)
 			w.traces.retirements[binding] = session.Retirement{OperationID: "operation-1", Binding: binding, Epoch: 1, SourceCursor: "c"}
 			w.pages.view = client.PageView{}
-			if r := retire(w); r.Outcome != session.ReceiptRetired || len(w.pages.resets) != 0 {
+			// The page is still asked: it answers once the stored address is
+			// cleared.
+			if r := retire(w); r.Outcome != session.ReceiptRetired || !slices.Equal(w.pages.resets, []string{""}) {
 				t.Fatal(r)
 			}
 		},
@@ -576,6 +580,22 @@ func TestSummaryRetirement(t *testing.T) {
 				arrange(w)
 				if r := retire(w); r.Outcome != session.ReceiptUnknown || r.Code != retirementUnknown || len(w.traces.summaries) != 1 {
 					t.Fatal(r)
+				}
+			}
+		},
+		"is not retired until the desktop says the address is cleared": func(t *testing.T) {
+			// The write may have happened or not: a restart shows either.
+			for _, after := range []client.PageView{{}, {Retained: conversation}} {
+				w := completed(t, session.RetainedAgent)
+				w.pages.resetErr = client.ErrAskLost
+				if r := retire(w); r.Outcome != session.ReceiptUnknown || len(w.traces.summaries) != 1 ||
+					w.traces.retirements[binding].SourceCursor != sourceCursor(conversation) {
+					t.Fatal(r, w.traces.retirements)
+				}
+				w.restart()
+				w.pages.resetErr, w.pages.view, w.pages.resets = nil, after, nil
+				if r := retire(w); r.Outcome != session.ReceiptRetired || !slices.Equal(w.pages.resets, []string{after.Retained}) {
+					t.Fatal(r, w.pages.resets)
 				}
 			}
 		},

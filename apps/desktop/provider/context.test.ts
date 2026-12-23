@@ -65,6 +65,7 @@ async function build(
       createFallback: () => {
         throw new Error("NO_FALLBACK");
       },
+      forget: async () => true,
     },
     fence,
     onContextView,

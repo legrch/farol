@@ -100,6 +100,7 @@ function pages(routes: Partial<ContextSummaryRoutes> = {}, budget?: number) {
     retained: vi.fn(routes.retained ?? (() => retained.fake)),
     createFallback: vi.fn(routes.createFallback ?? (() => made.fake)),
     recoverFallback: vi.fn(routes.recoverFallback ?? (() => made.fake)),
+    forget: vi.fn(routes.forget ?? (async () => true)),
   };
   return {
     retained,
@@ -366,6 +367,34 @@ describe("leaving a conversation", () => {
       reset: true,
     });
     expect(h.retained.fake.resetConversation).toHaveBeenCalledOnce();
+  });
+
+  it("is done only once the stored address is cleared", async () => {
+    let written = (_durable: boolean) => {};
+    const h = pages({
+      forget: () =>
+        new Promise<boolean>((resolve) => {
+          written = resolve;
+        }),
+    });
+    let answered = false;
+    const reset = h.driver.ask(ask("reset"), link().value).finally(() => {
+      answered = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect([
+      h.retained.fake.resetConversation.mock.calls.length,
+      answered,
+    ]).toEqual([1, false]);
+    written(true);
+    await expect(reset).resolves.toEqual({ reset: true });
+
+    // A write that is not known to have happened retires nothing, also when the
+    // page shows the conversation no more.
+    const kept = h.driver.ask(ask("reset"), link().value);
+    await new Promise((resolve) => setImmediate(resolve));
+    written(false);
+    await expect(kept).rejects.toThrow("CONTEXT_SUMMARY_ADDRESS_KEPT");
   });
 
   it("is not done without a page", async () => {

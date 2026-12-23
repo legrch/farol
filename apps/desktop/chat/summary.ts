@@ -48,6 +48,8 @@ export interface ContextSummaryRoutes {
     task: Task,
     conversationUrl: string,
   ): ContextSummaryRoute | null;
+  /** Clears a task's stored conversation address; false unless it is durable. */
+  forget(task: Task): Promise<boolean>;
 }
 
 // The prompt names exactly the checkpoint fields: a field added to or removed
@@ -274,6 +276,11 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
           // A conversation opened since is newer and is never touched.
           if (shown !== null && shown !== ask.url) return { reset: false };
           if (shown !== null) route.resetConversation();
+          // The source is retired only once its stored address is gone: until
+          // then a restart would open it again.
+          if (!(await options.routes.forget({ taskId: ask.task ?? "" }))) {
+            throw new Error("CONTEXT_SUMMARY_ADDRESS_KEPT");
+          }
           pages.delete(ask.operation ?? "");
           return { reset: true };
         }

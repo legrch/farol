@@ -250,6 +250,7 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
           summaryRoutes: {
             retained: () => conversation,
             createFallback: vi.fn(),
+            forget: async () => true,
           },
         });
         const { controller } = owner;

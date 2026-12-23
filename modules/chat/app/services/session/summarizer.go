@@ -621,7 +621,9 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 		if s.deps.Pages.Dispose(ctx, held.ref) != nil {
 			return uncertain()
 		}
-	case detach != "":
+	// A kept page that shows nothing is asked too: the desktop answers only
+	// once the address it stored is cleared.
+	case found:
 		ref := held.ref
 		ref.URL = detach
 		reset, err := s.deps.Pages.Reset(ctx, ref)
