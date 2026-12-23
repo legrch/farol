@@ -37,6 +37,7 @@ import {
   SettingsStorePump,
   type SettingsStoreDriver,
 } from "../bridge/settings.ts";
+import { TunnelBridge } from "../bridge/tunnel.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -147,6 +148,8 @@ export class DesktopGoCore {
   private readonly settingsPolicy: SettingsPolicyBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // Go's owner of the one tunnel client, which lives and ends with this core.
+  readonly tunnel: TunnelBridge;
   private routeTurns: RouteTurnBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
@@ -193,6 +196,7 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.tunnel = new TunnelBridge(client);
   }
   connectSettingsStore(
     driver: (profileId: string) => SettingsStoreDriver,

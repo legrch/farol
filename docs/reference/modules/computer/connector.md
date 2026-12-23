@@ -294,12 +294,13 @@ execution must be recorded separately against the final bytes. The TypeScript
 protected-file loader, process composition, normal Dev, external client, package
 and installed journeys remain distinct qualification gates.
 
-## Tunnel-client process in Go (not connected)
+## Tunnel-client process
 
 `modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
-for the tunnel-client: executable check, `init` and `doctor`, the running tunnel,
-readiness, stop and the passive health read. Nothing constructs it yet; the desktop
-still runs the tunnel from `apps/desktop/connector/runtime.ts`.
+for the tunnel-client: executable check and probe, `init` and `doctor`, the running
+tunnel, readiness, stop, the passive health and poll reads and the content-free
+lifecycle reports. It is the only code that runs the client. `boot` builds one per
+backend once the desktop names its private root, HOME and TMPDIR.
 
 One supervisor runs one tunnel at most. The client is started by an anchor, this
 binary in a hidden mode (`tunnel.Anchor`), which leads a new process group. The
@@ -321,3 +322,23 @@ run by path, so a file replaced between the check and the launch is not detected
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` are recorded from the TypeScript functions by their tests and
 replayed by the Go package.
+
+### The desktop calls
+
+`modules/computer/desktop/tunnel` serves `computer.tunnel.{configure,doctor,start,
+observe,stop,probe}`. The longer calls answer with a job; `observe` with `next`
+takes its result, or a lifecycle report, from a queue, and every answer carries the
+owner's state. A refused answer says that the call changed nothing and may be asked
+again. An unknown one says that it may have. Each Stop received is counted in the
+order of the pipe, and a start that names an older count is withdrawn, so a Stop
+wins over every start the desktop asked for before it saw that stop. The key never
+crosses: a configuration carries its `file:` reference.
+
+`apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
+for the callers that must answer at once, and what Go cannot know: that an answer
+was lost. A lost answer to configure, start or stop is unknown for the life of the
+process and is never asked again. A core that is gone leaves a tunnel it owned
+unconfirmed, although the anchor has ended its group.
+
+Whether a launch resumes, and which folders it checks first, is the
+`computer.settings.policy` command `resume`.

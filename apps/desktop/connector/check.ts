@@ -4,7 +4,7 @@ import { currentConnectorAttachment } from "./wait";
 import type { connectorAppVerificationAttemptExists } from "./attempt";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import {

@@ -9,7 +9,7 @@ import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { WorkspaceConfigurationDrain } from "./quiesce";
 
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";

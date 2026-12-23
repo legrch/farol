@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BridgeError } from "../bridge/client";
 import { SecureMcpConnectorSchema } from "../../../src/pkg/product-settings/connector";
 import {
   ProductSettingsSchema,
@@ -50,6 +51,8 @@ export type SettingsChange = Readonly<
           | "capture";
         input: object;
       }
+    // A question: its answer is no patch of the document.
+    | { kind: "resume"; input: object }
   )
 >;
 
@@ -67,6 +70,21 @@ export type SettingsRules = (
   facts: string,
   command: string,
 ) => Promise<SettingsRuling>;
+
+/** Go's rules, each answer bound to the core it was asked of. */
+export function coreSettingsRules(
+  desktopGoCore: () => Readonly<{ ruleSettings: SettingsRules }> | null,
+): SettingsRules {
+  return async (revision, facts, command) => {
+    const core = desktopGoCore();
+    if (!core)
+      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
+    const ruling = await core.ruleSettings(revision, facts, command);
+    if (desktopGoCore() !== core)
+      throw new BridgeError("unavailable", "host_settings_policy_changed");
+    return ruling;
+  };
+}
 
 // The facts of one revision, under the names the file stores. A folder's
 // continuity and the pending edit have owners of their own.

@@ -1,0 +1,486 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { inspect } from "node:util";
+import { describe, expect, it, vi } from "vitest";
+
+import { BridgeError, type Client } from "../bridge/client";
+import { TunnelBridge } from "../bridge/tunnel";
+import type {
+  ComputerTunnelDone,
+  ComputerTunnelObservation,
+  ComputerTunnelObserve,
+  ComputerTunnelReport,
+  ComputerTunnelState,
+  Json,
+} from "../bridge/wire";
+import { PrivateConnectorKeyStore } from "./key";
+import {
+  ConnectorRuntimeEffectUnknown,
+  SecureMcpConnectorRuntime,
+  type ConnectorRuntimeLifecycleObservation,
+} from "./remote";
+
+// The desktop's side of the tunnel over the real bridge and a scripted client
+// that plays Go's answers. No process, core, key or network takes part.
+
+const context = { profileId: "p", backendGeneration: "g" };
+const sha = (digit: string) => digit.repeat(64);
+
+type Script = Readonly<{
+  // What a submitted call answers: a job result, a refusal, or nothing.
+  done?: Omit<ComputerTunnelDone, "job"> | "lost" | "never";
+  refused?: string;
+  state?: Partial<ComputerTunnelState>;
+}>;
+
+function core() {
+  const scripts = new Map<string, Script[]>();
+  const calls: { method: string; body: unknown }[] = [];
+  const state: {
+    -readonly [K in keyof ComputerTunnelState]: ComputerTunnelState[K];
+  } = { running: false, unresolved: false, stops: "0" };
+  const queue: Pick<ComputerTunnelObservation, "done" | "report">[] = [];
+  const answers: Partial<ComputerTunnelObservation> = {};
+  let number = 0;
+  let alive = true;
+  const client = {
+    get verifiedContext() {
+      if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
+      return context;
+    },
+    async request(
+      method: string,
+      body: Json,
+      options: { id?: string; operationId?: string } = {},
+    ) {
+      calls.push({ method, body });
+      if (!alive) throw new BridgeError("unknown", "backend_unavailable");
+      const outcome = {
+        requestId: options.id!,
+        context,
+        ...(options.operationId ? { operationId: options.operationId } : {}),
+      };
+      if (method === "computer.tunnel.observe") {
+        const ask = body as unknown as ComputerTunnelObserve;
+        const next = ask.next ? queue.shift() : undefined;
+        return {
+          ...outcome,
+          status: "ok" as const,
+          data: {
+            state: { ...state },
+            ...next,
+            ...(ask.ready === undefined
+              ? {}
+              : { ready: answers.ready, verdict: answers.verdict }),
+            ...(ask.health ? { health: answers.health } : {}),
+            ...(ask.polling ? { polling: answers.polling } : {}),
+          } as unknown as Json,
+        };
+      }
+      const name = method.slice("computer.tunnel.".length);
+      const script = scripts.get(name)?.shift() ?? { done: { status: "ok" } };
+      if (script.refused)
+        return {
+          ...outcome,
+          status: "refused" as const,
+          code: script.refused,
+        };
+      if (script.done === "lost") {
+        alive = false;
+        throw new BridgeError("unknown", "response_timeout");
+      }
+      const job = String(++number);
+      // A stopped owner names no runtime and no exit.
+      if (name === "stop") {
+        delete state.runtimeGeneration;
+        delete state.exit;
+      }
+      Object.assign(state, script.state);
+      if (script.done !== "never")
+        queue.push({ done: { job, ...script.done! } });
+      return { ...outcome, status: "ok" as const, data: { job } };
+    },
+  } as unknown as Client;
+  const link = {
+    tunnel: new TunnelBridge(client, async () => undefined),
+    get backendAvailable() {
+      return alive;
+    },
+  };
+  return {
+    link,
+    calls,
+    state,
+    queue,
+    answers,
+    on: (name: string, ...next: Script[]) => scripts.set(name, next),
+    sent: (name: string) =>
+      calls.filter((call) => call.method === `computer.tunnel.${name}`),
+    kill: () => (alive = false),
+  };
+}
+
+function runtime(
+  host: ReturnType<typeof core>,
+  observed: ConnectorRuntimeLifecycleObservation[] = [],
+) {
+  return new SecureMcpConnectorRuntime(
+    {
+      root: "/private/connector",
+      homePath: "/private/home",
+      tempPath: "/private/tmp",
+    },
+    {
+      core: () => host.link,
+      onLifecycleObservation: (observation) => observed.push(observation),
+    },
+  );
+}
+
+const configuration = {
+  executablePath: "/app/tunnel-client",
+  executableSha256: sha("a"),
+  tunnelId: "tunnel_fixture",
+  credentialReference: "file:/private/key",
+  mcp: {
+    electronPath: "/app/electron",
+    entryPath: "/app/computer-mcp.cjs",
+    launchContractPath: "/private/launch.json",
+  },
+};
+const start = {
+  executablePath: "/app/tunnel-client",
+  executableSha256: sha("a"),
+  connectorGeneration: 3,
+  computerGeneration: 4,
+  buildId: sha("b"),
+  launchContractSha256: sha("c"),
+};
+const ready = {
+  done: {
+    status: "ok" as const,
+    outcome: "ready" as const,
+    runtimeGeneration: sha("d"),
+    healthBaseUrl: "http://127.0.0.1:1",
+  },
+  state: { running: true, runtimeGeneration: sha("d") },
+};
+const stopped = {
+  done: { status: "ok" as const },
+  state: { running: false, stops: "1" },
+};
+
+describe("the desktop's side of Go's tunnel", () => {
+  it("delivers each result, keeps the state and stops", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    await tunnel.configure(configuration);
+    await tunnel.doctor(configuration);
+    host.on("start", ready);
+    expect(await tunnel.start(start)).toEqual({
+      state: "ready",
+      runtimeGeneration: sha("d"),
+      healthBaseUrl: "http://127.0.0.1:1",
+    });
+    expect(tunnel.isRunning()).toBe(true);
+    expect(tunnel.hasUnresolvedEffect()).toBe(false);
+    expect(tunnel.getTunnelObservation()).toBeNull();
+    host.on("stop", stopped);
+    await tunnel.stop();
+    expect(tunnel.isRunning()).toBe(false);
+    expect(host.sent("start")[0]!.body).toMatchObject({
+      connectorGeneration: "3",
+      computerGeneration: "4",
+      stops: "0",
+    });
+    // A later start names the Stops the desktop has seen since.
+    await tunnel.start(start).catch(() => undefined);
+    expect(host.sent("start")[1]!.body).toMatchObject({ stops: "1" });
+    await tunnel.stop();
+  });
+
+  it("makes no call to stop what was never asked for", async () => {
+    const host = core();
+    await runtime(host).stop();
+    expect(host.calls).toEqual([]);
+  });
+
+  it("keeps a refusal and a failure apart from an unknown outcome", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on(
+      "configure",
+      { done: { status: "refused", code: "CONNECTOR_ALREADY_RUNNING" } },
+      { done: { status: "unknown" }, state: { unresolved: true } },
+    );
+    await expect(tunnel.configure(configuration)).rejects.toThrow(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    expect(tunnel.hasUnresolvedEffect()).toBe(false);
+    await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
+      ConnectorRuntimeEffectUnknown,
+    );
+    expect(tunnel.hasUnresolvedEffect()).toBe(true);
+  });
+
+  for (const method of ["configure", "start", "stop"] as const)
+    it(`never repeats a ${method} whose answer was lost`, async () => {
+      const host = core();
+      const tunnel = runtime(host);
+      host.on(method, { done: "lost" });
+      if (method === "stop") {
+        host.on("start", ready);
+        await tunnel.start(start);
+        await expect(tunnel.stop()).rejects.toThrow(
+          "CONNECTOR_STOP_UNCONFIRMED",
+        );
+      } else if (method === "configure") {
+        await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
+          ConnectorRuntimeEffectUnknown,
+        );
+        await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
+          ConnectorRuntimeEffectUnknown,
+        );
+        await expect(tunnel.start(start)).rejects.toThrow(
+          "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN",
+        );
+      } else {
+        const first = await tunnel.start(start);
+        expect(first.state).toBe("outcome_unknown");
+        expect(await tunnel.start(start)).toBe(first);
+        expect(tunnel.isRunning()).toBe(true);
+      }
+      expect(tunnel.hasUnresolvedEffect()).toBe(true);
+      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+      expect(host.sent(method)).toHaveLength(1);
+    });
+
+  it("leaves a start unknown when the core ends before its result", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("start", { done: "never" });
+    const starting = tunnel.start(start);
+    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
+    host.kill();
+    expect((await starting).state).toBe("outcome_unknown");
+    expect(tunnel.hasUnresolvedEffect()).toBe(true);
+  });
+
+  it("asks again only what did not run", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("configure", { refused: "handler_backpressure" });
+    await tunnel.configure(configuration);
+    expect(host.sent("configure")).toHaveLength(2);
+  });
+
+  it("refuses without a core and sends nothing", async () => {
+    const host = core();
+    host.kill();
+    const tunnel = runtime(host);
+    await expect(tunnel.configure(configuration)).rejects.toThrow(
+      "CONNECTOR_CONFIGURE_FAILED",
+    );
+    expect((await tunnel.start(start)).state).toBe("unreachable");
+    expect(tunnel.hasUnresolvedEffect()).toBe(false);
+    expect(await tunnel.observeTransport(sha("d"))).toEqual({
+      healthy: false,
+      verdict: "unknown",
+    });
+    expect(host.calls).toEqual([]);
+  });
+
+  it("does not confirm the stop of a tunnel whose core is gone", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("start", ready);
+    await tunnel.start(start);
+    host.kill();
+    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+    expect(tunnel.isRunning()).toBe(true);
+  });
+
+  it("ends the wait, not the ownership, when admission is withdrawn", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("start", { done: "never" });
+    let closed = false;
+    const starting = tunnel.start({
+      ...start,
+      beforeEffect: () => {
+        if (closed) throw new Error("closed");
+      },
+    });
+    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
+    closed = true;
+    await expect(starting).rejects.toThrow("closed");
+    expect(tunnel.isRunning()).toBe(true);
+    host.on("stop", stopped);
+    // The abandoned start's answer arrives withdrawn, as Go sends it.
+    host.queue.push({
+      done: {
+        job: "1",
+        status: "refused",
+        code: "CONNECTOR_ADMISSION_WITHDRAWN",
+      },
+    });
+    await tunnel.stop();
+    await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
+  });
+
+  it("observes an exit, its report and what Go judges", async () => {
+    const host = core();
+    const observed: ConnectorRuntimeLifecycleObservation[] = [];
+    const tunnel = runtime(host, observed);
+    host.on("start", ready);
+    await tunnel.start(start);
+    const report: ComputerTunnelReport = {
+      source: "connector-tunnel",
+      event: "exit",
+      code: "CONNECTOR_TUNNEL_EXIT",
+      state: "observed",
+      phase: "active",
+      runtimeGeneration: sha("d"),
+      exitCode: 0,
+      forced: false,
+    };
+    host.state.exit = { exited: true, code: 0 };
+    host.queue.push({ report });
+    await vi.waitFor(() =>
+      expect(observed).toEqual([{ ...report, signal: null }]),
+    );
+    expect(tunnel.getTunnelObservation()).toEqual({
+      state: "exited",
+      runtimeGeneration: sha("d"),
+    });
+    expect(tunnel.isRunning()).toBe(true);
+    Object.assign(host.answers, { ready: false, verdict: "exited" });
+    expect(await tunnel.observeTransport(sha("d"))).toEqual({
+      healthy: false,
+      verdict: "exited",
+    });
+    expect(await tunnel.checkHealth()).toBe(false);
+    host.on("stop", stopped);
+    await tunnel.stop();
+  });
+
+  it("reads health and polling only of a running tunnel", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    expect(await tunnel.observeHealth()).toBeNull();
+    expect(await tunnel.observePolling()).toBeNull();
+    host.on("start", ready);
+    await tunnel.start(start);
+    Object.assign(host.answers, {
+      health: { runtimeGeneration: sha("d"), expectedInstanceId: "i" },
+      polling: { runtimeGeneration: sha("d"), samples: { cycles: "1" } },
+    });
+    expect(await tunnel.observeHealth()).toEqual(host.answers.health);
+    expect(await tunnel.observePolling()).toEqual(host.answers.polling);
+    host.on("stop", stopped);
+    await tunnel.stop();
+  });
+
+  it("announces a stop before it, and takes a failed one back", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("start", ready);
+    await tunnel.start(start);
+    const announced = () =>
+      host
+        .sent("observe")
+        .map((call) => (call.body as ComputerTunnelObserve).closing)
+        .filter((closing) => closing !== undefined);
+    await expect(
+      tunnel.observeStopAttempt(async () => {
+        expect(announced()).toEqual([true]);
+        throw new Error("drain failed");
+      }),
+    ).rejects.toThrow("drain failed");
+    expect(announced()).toEqual([true, false]);
+    host.on("stop", stopped);
+    await tunnel.observeStopAttempt(() => tunnel.stop());
+    expect(announced()).toEqual([true, false, true]);
+  });
+
+  it("asks Go about a picked file", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on(
+      "probe",
+      {
+        done: {
+          status: "ok",
+          canonicalPath: "/app/tunnel-client",
+          sha256: sha("a"),
+          version: "1.2.3",
+        },
+      },
+      { done: { status: "ok" } },
+      {
+        done: {
+          status: "refused",
+          code: "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+        },
+      },
+    );
+    expect(
+      await tunnel.probe({ executablePath: "/app/tunnel-client" }),
+    ).toEqual({
+      executablePath: "/app/tunnel-client",
+      executableSha256: sha("a"),
+      version: "1.2.3",
+      protocol: "openai-tunnel-client/v1",
+    });
+    const selection = {
+      executablePath: "/app/tunnel-client",
+      executableSha256: sha("a"),
+    };
+    await tunnel.verify(selection);
+    await expect(tunnel.verify(selection)).rejects.toThrow(
+      "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+    );
+    expect(host.sent("probe")[1]!.body).toMatchObject({ verifyOnly: true });
+  });
+
+  it("never carries, logs or throws the key", async () => {
+    const root = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "farol-tunnel-key-")),
+    );
+    const key = ["fixture", "never", "disclosed"].join("-");
+    const logged: unknown[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((level) =>
+      vi
+        .spyOn(console, level)
+        .mockImplementation((...line: unknown[]) => logged.push(line)),
+    );
+    try {
+      const store = new PrivateConnectorKeyStore({ root });
+      await store.store(key);
+      const credentialReference = await store.reference();
+      const host = core();
+      const tunnel = runtime(host);
+      const thrown: unknown[] = [];
+      host.on(
+        "configure",
+        { done: { status: "failed", code: "CONNECTOR_CONFIGURE_FAILED" } },
+        { done: "lost" },
+      );
+      for (let attempt = 0; attempt < 2; attempt++)
+        await tunnel
+          .configure({ ...configuration, credentialReference })
+          .catch((error: unknown) => thrown.push(error));
+      expect(thrown).toHaveLength(2);
+      expect(host.sent("configure")[0]!.body).toMatchObject({
+        credentialReference,
+      });
+      expect(
+        inspect([host.calls, thrown, logged], { depth: null }),
+      ).not.toContain(key);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});

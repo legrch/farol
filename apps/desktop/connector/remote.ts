@@ -1,0 +1,633 @@
+import { createHash, randomUUID } from "node:crypto";
+import { BridgeError } from "../bridge/client.ts";
+import type { TunnelBridge, TunnelSubmission } from "../bridge/tunnel.ts";
+import type {
+  ComputerConnectorHealthSnapshot,
+  ComputerConnectorPollingSamples,
+  ComputerTunnelDone,
+  ComputerTunnelObservation,
+  ComputerTunnelObserve,
+  ComputerTunnelReport,
+  ComputerTunnelState,
+} from "../bridge/wire.ts";
+
+// The desktop's side of the one tunnel client. Go alone configures, checks,
+// starts, watches and stops it. This holds what Go last said, so that the
+// callers that must answer at once can, and what Go cannot know: that an answer
+// was lost on the way. A lost answer to configure, start or stop is unknown, is
+// never asked again, and stays unknown for the life of this process.
+
+export type ConnectorRuntimeLifecycleObservation = Readonly<{
+  source: ComputerTunnelReport["source"];
+  event:
+    | "exit"
+    | "close"
+    | "error"
+    | "disconnect"
+    | "invalid-receipt"
+    | "cleanup-unknown";
+  code:
+    | "CONNECTOR_TUNNEL_EXIT"
+    | "CONNECTOR_TUNNEL_ERROR"
+    | "CONNECTOR_TUNNEL_RECEIPT_INVALID"
+    | "CONNECTOR_ANCHOR_EXIT"
+    | "CONNECTOR_ANCHOR_CLOSE"
+    | "CONNECTOR_ANCHOR_ERROR"
+    | "CONNECTOR_IPC_DISCONNECTED"
+    | "CONNECTOR_STOP_UNCONFIRMED";
+  state: ComputerTunnelReport["state"];
+  phase: ComputerTunnelReport["phase"];
+  runtimeGeneration: string;
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  forced: boolean;
+}>;
+
+export type ConnectorStartResult = Readonly<
+  | {
+      state: "ready";
+      runtimeGeneration: string;
+      healthBaseUrl: string;
+    }
+  | {
+      state: "unreachable" | "outcome_unknown";
+      runtimeGeneration: string;
+      code: string;
+    }
+>;
+
+export type TunnelClientProbe = Readonly<{
+  executablePath: string;
+  executableSha256: string;
+  version: string;
+  protocol: "openai-tunnel-client/v1";
+}>;
+
+export class ConnectorRuntimeEffectUnknown extends Error {}
+
+/** The Go core, as far as the tunnel needs it. */
+export type TunnelLink = Readonly<{
+  tunnel: Pick<
+    TunnelBridge,
+    "configure" | "doctor" | "start" | "stop" | "probe" | "observe"
+  >;
+  backendAvailable: boolean;
+}>;
+
+type Options = Readonly<{
+  root: string;
+  homePath: string;
+  tempPath: string;
+  recheckExecution?: () => Promise<void>;
+}>;
+
+type Dependencies = Readonly<{
+  core: () => TunnelLink | null;
+  onLifecycleObservation?: (
+    observation: ConnectorRuntimeLifecycleObservation,
+  ) => unknown;
+}>;
+
+type ConfigureInput = Readonly<{
+  beforeEffect?: () => void;
+  executablePath: string;
+  executableSha256: string;
+  tunnelId: string;
+  credentialReference: string;
+  mcp: Readonly<{
+    electronPath: string;
+    entryPath: string;
+    launchContractPath: string;
+  }>;
+}>;
+
+type StartInput = Readonly<{
+  beforeEffect?: () => void;
+  executablePath: string;
+  executableSha256: string;
+  connectorGeneration: number;
+  computerGeneration: number;
+  buildId: string;
+  launchContractSha256: string;
+}>;
+
+type Effect = "configure" | "start" | "stop";
+
+// How a call ended. A lost one never got its answer.
+type Ended = Readonly<
+  Partial<ComputerTunnelDone> & {
+    status: ComputerTunnelDone["status"];
+    lost?: true;
+  }
+>;
+
+const withdrawalPollMillis = 50;
+const pauseMillis = 100;
+
+const idle: ComputerTunnelState = Object.freeze({
+  running: false,
+  unresolved: false,
+  stops: "0",
+});
+
+const pause = (millis: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, millis));
+
+export class SecureMcpConnectorRuntime {
+  private state: ComputerTunnelState = idle;
+  // The core that was asked for a call: its tunnel is the one owned.
+  private bound: TunnelLink | null = null;
+  private lost: Effect | null = null;
+  private uncertainStart: ConnectorStartResult | null = null;
+  private starting = 0;
+  private readonly waiting = new Map<
+    string,
+    (done: ComputerTunnelDone | null) => void
+  >();
+  // Results that arrived before the answer naming their job.
+  private readonly finished = new Map<string, ComputerTunnelDone>();
+  private watching = false;
+
+  constructor(
+    private readonly options: Options,
+    private readonly dependencies: Dependencies,
+  ) {}
+
+  async configure(input: ConfigureInput): Promise<void> {
+    if (this.lost !== null)
+      throw new ConnectorRuntimeEffectUnknown(
+        "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN",
+      );
+    admitted(input.beforeEffect);
+    await this.options.recheckExecution?.();
+    admitted(input.beforeEffect);
+    const link = this.link();
+    if (!link) throw new Error("CONNECTOR_CONFIGURE_FAILED");
+    const done = await this.call(link, "configure", () =>
+      link.tunnel.configure({
+        host: this.host(),
+        executable: {
+          path: input.executablePath,
+          sha256: input.executableSha256,
+        },
+        tunnelId: input.tunnelId,
+        credentialReference: input.credentialReference,
+        electron: input.mcp.electronPath,
+        entry: input.mcp.entryPath,
+        launchContract: input.mcp.launchContractPath,
+      }),
+    );
+    if (done.status === "ok") return;
+    if (done.status === "unknown")
+      throw new ConnectorRuntimeEffectUnknown(
+        "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN",
+      );
+    throw new Error(done.code ?? "CONNECTOR_CONFIGURE_FAILED");
+  }
+
+  hasUnresolvedEffect(): boolean {
+    return this.lost !== null || this.state.unresolved;
+  }
+
+  async doctor(
+    input: Readonly<{
+      executablePath: string;
+      executableSha256: string;
+      beforeEffect?: () => void;
+    }>,
+  ): Promise<void> {
+    admitted(input.beforeEffect);
+    const link = this.link();
+    if (!link) throw new Error("CONNECTOR_DOCTOR_FAILED");
+    const done = await this.call(link, null, () =>
+      link.tunnel.doctor({
+        host: this.host(),
+        executable: {
+          path: input.executablePath,
+          sha256: input.executableSha256,
+        },
+      }),
+    );
+    if (done.status !== "ok") throw new Error("CONNECTOR_DOCTOR_FAILED");
+  }
+
+  async start(input: StartInput): Promise<ConnectorStartResult> {
+    // A lost start is not authority to launch another child. Return the
+    // original identity even when a later caller supplies new input.
+    if (this.uncertainStart) return this.uncertainStart;
+    admitted(input.beforeEffect);
+    if (this.lost === "configure")
+      throw new Error("CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN");
+    const notStarted: ConnectorStartResult = {
+      state: "unreachable",
+      runtimeGeneration: generation(input),
+      code: "CONNECTOR_START_FAILED",
+    };
+    try {
+      await this.options.recheckExecution?.();
+    } catch {
+      return notStarted;
+    }
+    admitted(input.beforeEffect);
+    const link = this.link();
+    if (!link) return notStarted;
+    this.starting++;
+    const answered = this.call(link, "start", () =>
+      link.tunnel.start({
+        host: this.host(),
+        executable: {
+          path: input.executablePath,
+          sha256: input.executableSha256,
+        },
+        connectorGeneration: String(input.connectorGeneration),
+        computerGeneration: String(input.computerGeneration),
+        buildId: input.buildId,
+        launchContractSha256: input.launchContractSha256,
+        // Go withdraws this start once it has seen a later Stop.
+        stops: this.state.stops,
+      }),
+    ).finally(() => {
+      this.starting--;
+    });
+    // Withdrawal ends the wait, not the ownership: the start stays Go's to
+    // finish, and Stop's to end.
+    const done = await unlessWithdrawn(answered, input.beforeEffect);
+    if (
+      done.status === "ok" &&
+      done.outcome !== undefined &&
+      done.runtimeGeneration !== undefined
+    ) {
+      if (done.outcome === "ready" && done.healthBaseUrl !== undefined)
+        return {
+          state: "ready",
+          runtimeGeneration: done.runtimeGeneration,
+          healthBaseUrl: done.healthBaseUrl,
+        };
+      return {
+        state:
+          done.outcome === "unreachable" ? "unreachable" : "outcome_unknown",
+        runtimeGeneration: done.runtimeGeneration,
+        code: done.code ?? "CONNECTOR_START_FAILED",
+      };
+    }
+    if (done.status === "refused" || done.status === "failed")
+      throw new Error(done.code ?? "CONNECTOR_START_FAILED");
+    const unknown: ConnectorStartResult = {
+      state: "outcome_unknown",
+      runtimeGeneration:
+        this.state.runtimeGeneration ?? notStarted.runtimeGeneration,
+      code: "CONNECTOR_START_FAILED",
+    };
+    if (done.lost) this.uncertainStart = unknown;
+    return unknown;
+  }
+
+  /** One readiness probe of the running tunnel. */
+  async checkHealth(): Promise<boolean> {
+    if (!this.state.running) return false;
+    return (await this.observeTransport(this.state.runtimeGeneration ?? ""))
+      .healthy;
+  }
+
+  /**
+   * One transport sample of the runtime the caller supervises. Only Go judges
+   * it, and a core that cannot be asked leaves it unknown.
+   */
+  async observeTransport(runtimeGeneration: string): Promise<
+    Readonly<{
+      healthy: boolean;
+      verdict: NonNullable<ComputerTunnelObservation["verdict"]>;
+    }>
+  > {
+    const seen = await this.read({ ready: runtimeGeneration });
+    return {
+      healthy: seen?.ready === true,
+      verdict: seen?.verdict ?? "unknown",
+    };
+  }
+
+  async observePolling(): Promise<Readonly<{
+    runtimeGeneration: string;
+    samples: ComputerConnectorPollingSamples;
+  }> | null> {
+    if (!this.state.running) return null;
+    const seen = await this.read({ polling: true });
+    return seen?.polling ? Object.freeze({ ...seen.polling }) : null;
+  }
+
+  async observeHealth(): Promise<Readonly<{
+    runtimeGeneration: string;
+    expectedInstanceId: string;
+    snapshot?: ComputerConnectorHealthSnapshot;
+  }> | null> {
+    if (!this.state.running || this.hasUnresolvedEffect()) return null;
+    const seen = await this.read({ health: true });
+    return seen?.health ? Object.freeze({ ...seen.health }) : null;
+  }
+
+  // Host composition must correlate this with its current runtime generation;
+  // it is neither a group-closure receipt nor authority to start another child.
+  getTunnelObservation(): Readonly<{
+    state: "exited" | "outcome_unknown";
+    runtimeGeneration: string;
+  }> | null {
+    const { exit, runtimeGeneration } = this.state;
+    return exit && runtimeGeneration !== undefined
+      ? Object.freeze({
+          state: exit.exited ? "exited" : "outcome_unknown",
+          runtimeGeneration,
+        })
+      : null;
+  }
+
+  // Publishing the existing durable Stop can end the tunnel before Stop is
+  // asked. Go is told so first; this gives no admission and ends nothing.
+  async observeStopAttempt<T>(operation: () => Promise<T>): Promise<T> {
+    if (!this.state.running) return operation();
+    await this.read({ closing: true });
+    try {
+      return await operation();
+    } catch (error) {
+      await this.read({ closing: false });
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    if (this.lost !== null) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+    // Nothing was ever asked of a core, so no tunnel of this process exists.
+    if (!this.bound) return;
+    const link = this.link();
+    if (!link) {
+      // The core that owned the tunnel is gone, and with it every way to ask.
+      if (this.owned()) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+      return;
+    }
+    const done = await this.call(link, "stop", () => link.tunnel.stop());
+    if (done.status !== "ok") throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+  }
+
+  isRunning(): boolean {
+    return this.owned() || this.lost === "start";
+  }
+
+  /** Asks a picked file for its version and command surface. */
+  async probe(
+    input: Readonly<{
+      executablePath: string;
+      expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>;
+    }>,
+  ): Promise<TunnelClientProbe> {
+    const expected = input.expectedDiscovery;
+    const done = await this.inspect({
+      executablePath: input.executablePath,
+      ...(expected
+        ? {
+            expectedPath: expected.canonicalPath,
+            expectedSha256: expected.sha256,
+          }
+        : {}),
+    });
+    if (
+      done.canonicalPath === undefined ||
+      done.sha256 === undefined ||
+      done.version === undefined
+    )
+      throw new Error("TUNNEL_CLIENT_PROBE_FAILED");
+    return {
+      executablePath: done.canonicalPath,
+      executableSha256: done.sha256,
+      version: done.version,
+      protocol: "openai-tunnel-client/v1",
+    };
+  }
+
+  /** Confirms that a saved selection is still the same file. */
+  async verify(
+    input: Readonly<{ executablePath: string; executableSha256: string }>,
+  ): Promise<void> {
+    await this.inspect({
+      executablePath: input.executablePath,
+      expectedSha256: input.executableSha256,
+      verifyOnly: true,
+    });
+  }
+
+  private async inspect(
+    selection: Readonly<{
+      executablePath: string;
+      expectedPath?: string;
+      expectedSha256?: string;
+      verifyOnly?: boolean;
+    }>,
+  ): Promise<Ended> {
+    const link = this.link();
+    if (!link) throw new Error("TUNNEL_CLIENT_PROBE_FAILED");
+    const done = await this.call(link, null, () =>
+      link.tunnel.probe({ host: this.host(), ...selection }),
+    );
+    if (done.status !== "ok")
+      throw new Error(done.code ?? "TUNNEL_CLIENT_PROBE_FAILED");
+    return done;
+  }
+
+  private host() {
+    return {
+      root: this.options.root,
+      home: this.options.homePath,
+      temp: this.options.tempPath,
+    };
+  }
+
+  private owned(): boolean {
+    return this.state.running || this.starting > 0;
+  }
+
+  // The core to ask. A replaced core is another owner: it cannot answer for a
+  // tunnel that the first one still owned as far as this process knows.
+  private link(): TunnelLink | null {
+    const core = this.dependencies.core();
+    if (!core?.backendAvailable) return null;
+    if (this.bound && this.bound !== core) {
+      if (this.owned()) return null;
+      this.bound = null;
+      this.state = idle;
+      this.finished.clear();
+    }
+    return core;
+  }
+
+  private async call(
+    link: TunnelLink,
+    effect: Effect | null,
+    submit: () => Promise<TunnelSubmission>,
+  ): Promise<Ended> {
+    this.bound = link;
+    const sent = await submit();
+    if (sent.status === "refused") return sent;
+    if (sent.status === "done") {
+      const done = await this.completion(link, sent.job);
+      if (done) return done;
+    }
+    if (effect) this.lost ??= effect;
+    return {
+      status: "unknown",
+      lost: true,
+      ...(sent.status === "unknown" ? { code: sent.code } : {}),
+    };
+  }
+
+  private completion(
+    link: TunnelLink,
+    job: string,
+  ): Promise<ComputerTunnelDone | null> {
+    const early = this.finished.get(job);
+    if (early) {
+      this.finished.delete(job);
+      return Promise.resolve(early);
+    }
+    return new Promise((resolve) => {
+      this.waiting.set(job, resolve);
+      void this.watch(link);
+    });
+  }
+
+  // Takes results and lifecycle reports for as long as there is something to
+  // take: an unanswered call, or a tunnel that may end by itself.
+  private async watch(link: TunnelLink): Promise<void> {
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      while (this.waiting.size > 0 || this.state.running) {
+        let seen: ComputerTunnelObservation;
+        try {
+          seen = await this.look(link, { next: true });
+        } catch (error) {
+          if (
+            !(error instanceof BridgeError) ||
+            (error.code !== "handler_backpressure" &&
+              error.code !== "backpressure")
+          )
+            break;
+          await pause(pauseMillis);
+          continue;
+        }
+        // Go waits for the next item itself; an empty answer that came at once
+        // must not turn this into a busy loop.
+        if (!seen.done && !seen.report) await pause(pauseMillis);
+      }
+    } finally {
+      this.watching = false;
+      for (const [job, resolve] of this.waiting) {
+        this.waiting.delete(job);
+        resolve(null);
+      }
+    }
+  }
+
+  // One read that keeps what Go says, and takes what came with it.
+  private async look(
+    link: TunnelLink,
+    ask: ComputerTunnelObserve,
+  ): Promise<ComputerTunnelObservation> {
+    const seen = await link.tunnel.observe(ask);
+    this.state = seen.state;
+    if (seen.report) this.report(seen.report);
+    if (seen.done) {
+      const resolve = this.waiting.get(seen.done.job);
+      if (resolve) {
+        this.waiting.delete(seen.done.job);
+        resolve(seen.done);
+      } else this.finished.set(seen.done.job, seen.done);
+    }
+    return seen;
+  }
+
+  // A read that may simply fail: absent evidence, never a positive one.
+  private async read(
+    ask: ComputerTunnelObserve,
+  ): Promise<ComputerTunnelObservation | null> {
+    const link = this.link();
+    if (!link) return null;
+    try {
+      const seen = await this.look(link, ask);
+      // A watch that a failed read ended is taken up again.
+      if (this.state.running) void this.watch(link);
+      return seen;
+    } catch {
+      return null;
+    }
+  }
+
+  private report(report: ComputerTunnelReport): void {
+    const observation = Object.freeze({
+      source: report.source,
+      event: report.event as ConnectorRuntimeLifecycleObservation["event"],
+      code: report.code as ConnectorRuntimeLifecycleObservation["code"],
+      state: report.state,
+      phase: report.phase,
+      runtimeGeneration: report.runtimeGeneration,
+      exitCode: report.exitCode ?? null,
+      signal: (report.signal ?? null) as NodeJS.Signals | null,
+      forced: report.forced,
+    });
+    // A diagnostic can never change Start, Stop or ownership.
+    try {
+      void Promise.resolve(
+        this.dependencies.onLifecycleObservation?.(observation),
+      ).catch(() => undefined);
+    } catch {
+      /* The sink failed; the tunnel did not. */
+    }
+  }
+}
+
+function admitted(beforeEffect?: () => void): void {
+  try {
+    beforeEffect?.();
+  } catch {
+    throw new Error("CONNECTOR_ADMISSION_WITHDRAWN");
+  }
+}
+
+// Ends the wait once the caller's admission is withdrawn, with its own error.
+async function unlessWithdrawn<T>(
+  answer: Promise<T>,
+  beforeEffect: (() => void) | undefined,
+): Promise<T> {
+  if (!beforeEffect) return answer;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  try {
+    return await Promise.race([
+      answer,
+      new Promise<never>((_, reject) => {
+        timer = setInterval(() => {
+          try {
+            beforeEffect();
+          } catch (error) {
+            reject(error);
+          }
+        }, withdrawalPollMillis);
+      }),
+    ]);
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+// The identity of a start that Go never named: unique, and derived from what
+// was asked, as Go derives its own.
+function generation(input: StartInput): string {
+  return createHash("sha256")
+    .update(
+      [
+        randomUUID(),
+        input.executableSha256,
+        String(input.connectorGeneration),
+        String(input.computerGeneration),
+        input.buildId,
+        input.launchContractSha256,
+      ].join("\0"),
+    )
+    .digest("hex");
+}

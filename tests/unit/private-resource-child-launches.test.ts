@@ -18,6 +18,10 @@ import {
   type PreviewRuntimeReady,
   type PreviewRuntimeTask,
 } from "../../apps/desktop/runtime/host";
+import {
+  SecureMcpConnectorRuntime,
+  type TunnelLink,
+} from "../../apps/desktop/connector/remote";
 
 // The runtime launch imports `spawn` itself so the runtime launch inventory
 // sees it; this replaces only that export with the context's scripted spawn.
@@ -38,7 +42,6 @@ const connectorStart = fs.readFileSync(
   "apps/desktop/connector/start.ts",
   "utf8",
 );
-const connector = fs.readFileSync("apps/desktop/connector/runtime.ts", "utf8");
 function select(
   source: string,
   predicate: (node: Record<string, unknown>) => boolean,
@@ -333,66 +336,46 @@ it("refuses local-runtime dispatch on failed authenticated resource recheck", as
   expect(spawn).not.toHaveBeenCalled();
 });
 
-it.each([false, true])(
-  "uses private connector anchor or refuses before spawn: %s",
-  async (fail) => {
-    const code = select(
-      connector,
-      (node) =>
-        node.type === "VariableDeclarator" &&
-        (node.id as { name?: string })?.name === "startProcess",
-    );
-    const child = new EventEmitter();
-    const spawn = vi.fn((..._args: unknown[]) => {
-      queueMicrotask(() => child.emit("spawn"));
-      return child;
-    });
-    const recheck = vi.fn(async () => {
-      if (fail) throw Error("INTEGRITY_CHANGED");
-    });
-    class Refusal extends Error {}
-    const start = vm.runInNewContext(
-      `${stripTypeScriptTypes(select(connector, (node) => node.type === "FunctionDeclaration" && (node.id as { name?: string })?.name === "assertConnectorDispatch"))}; const ${stripTypeScriptTypes(code)}; startProcess`,
-      admissionFixture({
-        process: {
-          platform: "darwin",
-          execPath: "/Applications/replaced/Electron",
-        },
-        fs: { access: vi.fn(async () => undefined), constants: { X_OK: 1 } },
-        spawn,
-        CONNECTOR_GROUP_ANCHOR: "controlled-anchor",
-        ConnectorProcessNotStarted: Refusal,
-        observedConnectorChild: (value: object) => value,
-      }),
-    );
-    const result = start(
-      {
-        executablePath: "/selected/tunnel-client",
-        arguments: ["run"],
-        cwd: "/private/cwd",
-        environment: {},
-      },
-      privateExecutable,
-      recheck,
-    );
-    if (fail) {
-      await expect(result).rejects.toThrow(
-        "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
-      );
-      expect(spawn).not.toHaveBeenCalled();
-    } else {
-      expect(await result).toBe(child);
-      expect(spawn.mock.calls[0]![0]).toBe(privateExecutable);
-      expect(spawn.mock.calls[0]![1]).toEqual([
-        "-e",
-        "controlled-anchor",
-        "--",
-        "/selected/tunnel-client",
-        "run",
-      ]);
-    }
-  },
-);
+// The connector's process is Go's: what the desktop still owns is the recheck
+// of its accepted resources before it asks for a start.
+function connectorRuntime(recheckExecution: () => Promise<void>) {
+  const start = vi.fn(async () => ({ status: "refused", code: "UNUSED" }));
+  const runtime = new SecureMcpConnectorRuntime(
+    {
+      root: "/private/connector",
+      homePath: "/private/home",
+      tempPath: "/private/tmp",
+      recheckExecution,
+    },
+    {
+      core: () =>
+        ({
+          tunnel: { start },
+          backendAvailable: true,
+        }) as unknown as TunnelLink,
+    },
+  );
+  const input = {
+    executablePath: "/selected/tunnel-client",
+    executableSha256: "a".repeat(64),
+    connectorGeneration: 1,
+    computerGeneration: 1,
+    buildId: "b".repeat(64),
+    launchContractSha256: "c".repeat(64),
+  };
+  return { runtime, start, input };
+}
+
+it("asks for no connector start when its resources are unconfirmed", async () => {
+  const { runtime, start, input } = connectorRuntime(async () => {
+    throw Error("INTEGRITY_CHANGED");
+  });
+  expect(await runtime.start(input)).toMatchObject({
+    state: "unreachable",
+    code: "CONNECTOR_START_FAILED",
+  });
+  expect(start).not.toHaveBeenCalled();
+});
 
 function deferredVoid() {
   let resolve!: () => void;
@@ -446,54 +429,25 @@ it.each(["quitInProgress", "installedUpdateAdmission"])(
   },
 );
 
-it("refuses the actual connector anchor after withdrawal during its inner recheck", async () => {
-  const code = select(
-    connector,
-    (node) =>
-      node.type === "VariableDeclarator" &&
-      (node.id as { name?: string })?.name === "startProcess",
-  );
-  const guard = select(
-    connector,
-    (node) =>
-      node.type === "FunctionDeclaration" &&
-      (node.id as { name?: string })?.name === "assertConnectorDispatch",
-  );
+it("asks for no connector start after withdrawal during its own recheck", async () => {
   const reached = deferredVoid();
   const released = deferredVoid();
+  const { runtime, start, input } = connectorRuntime(async () => {
+    reached.resolve();
+    await released.promise;
+  });
   let admitted = true;
-  const spawn = vi.fn();
-  class NotStarted extends Error {}
-  const start = vm.runInNewContext(
-    `${stripTypeScriptTypes(guard)}; const ${stripTypeScriptTypes(code)}; startProcess`,
-    admissionFixture({
-      process: { platform: "darwin" },
-      fs: { access: vi.fn(async () => undefined), constants: { X_OK: 1 } },
-      spawn,
-      ConnectorProcessNotStarted: NotStarted,
-    }),
-  );
-  const original = start(
-    {
-      executablePath: "/selected/tunnel-client",
-      arguments: ["run"],
-      cwd: "/private/cwd",
-      environment: {},
-    },
-    privateExecutable,
-    async () => {
-      reached.resolve();
-      await released.promise;
-    },
-    () => {
+  const original = runtime.start({
+    ...input,
+    beforeEffect: () => {
       if (!admitted) throw Error("WITHDRAWN");
     },
-  );
+  });
   await reached.promise;
   admitted = false;
   released.resolve();
   await expect(original).rejects.toThrow("CONNECTOR_ADMISSION_WITHDRAWN");
-  expect(spawn).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
 });
 
 it.each(["quit", "update", "recovery"])(

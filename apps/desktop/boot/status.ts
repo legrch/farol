@@ -11,7 +11,7 @@ import {
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "../host/peer";
-import { probeTunnelClient } from "../connector/executable";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";
@@ -230,6 +230,12 @@ export function composeStatus(
       buildIdentity,
       operationsStore: done.operationsStore,
     });
+
+  // Go asks the picked file; without its runtime nothing is run and the host
+  // answers that the probe failed.
+  const probeTunnelClient: SecureMcpConnectorRuntime["probe"] = (input) =>
+    cells.connector.runtime.get()?.probe(input) ??
+    Promise.reject(new Error("connector_runtime_unavailable"));
 
   function executableHost() {
     return (executableHostCache ??= createExecutableHost({

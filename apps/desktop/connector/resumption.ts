@@ -3,7 +3,12 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
-import { identityBoundWorkspaces } from "../host/workspaces";
+import { z } from "zod";
+import {
+  settingsCommand,
+  settingsFacts,
+  type SettingsRules,
+} from "../configuration/policy";
 
 /** Restore a confirmed, same-session update drain only after admission releases.
  * This never retries a task, a refused start, or an unknown stop/helper effect.
@@ -77,49 +82,49 @@ export function createUpdateAbortConnectorRecovery(
   };
 }
 
-// Resume only a previously ready Computer-only route after confirmed shutdown,
-// including a generation-bound update drain that withdrew its live proof.
-// The ordinary Dev or preview identity must match its build: a development
-// build using the preview profile cannot inherit that profile's connection.
-// An explicit Stop clears the saved runtime. Unknown recovery and selected
-// Codex routes require their own deliberate admission, never a startup replay.
-export function shouldResumeComputerConnector(
-  input: Readonly<{
-    environment: "dev" | "preview" | "owner-preview";
-    buildEnvironment: "dev" | "preview" | "owner-preview";
-    previousRunClean: boolean;
-    snapshot: ProductConfigurationSnapshot;
-  }>,
-): boolean {
-  if (
-    input.environment !== input.buildEnvironment ||
-    !input.previousRunClean ||
-    input.snapshot.status !== "ready"
-  )
-    return false;
-  const settings = input.snapshot.settings;
-  const connector = settings.connectors.secureMcp;
-  const verification = settings.setup.computer.verified;
-  return (
-    settings.nativeHosts.taskRoute === null &&
-    settings.computer.pendingEdit === null &&
-    connector.credential === "stored" &&
-    connector.tunnelId !== null &&
-    connector.tunnelClient !== null &&
-    (connector.runtime?.state === "ready" ||
-      (connector.runtime?.state === "unreachable" &&
-        settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED")) &&
-    connector.runtime.connectorGeneration === connector.generation &&
-    connector.runtime.computerGeneration === settings.computer.generation &&
-    !connectorRuntimeUncertain(settings) &&
-    !settings.setup.computer.outcomeUnknown &&
-    (settings.computer.workspaces.length === 0 ||
-      (settings.setup.computer.reachable === "reachable" &&
-        verification?.configRevision === settings.computer.generation &&
-        identityBoundWorkspaces(settings.computer.workspaces).some(
-          (workspace) => workspace.workspaceId === verification.workspaceId,
-        )))
+/** What one launch knows about resuming the saved connection. */
+export type ResumeLaunch = Readonly<{
+  environment: "dev" | "preview" | "owner-preview";
+  buildEnvironment: "dev" | "preview" | "owner-preview";
+  previousRunClean: boolean;
+  buildId: string;
+  snapshot: ProductConfigurationSnapshot;
+}>;
+
+const answered = z.strictObject({
+  resume: z.boolean(),
+  order: z.array(z.string()),
+});
+
+/**
+ * Asks Go whether this launch resumes, and which folders it checks again
+ * first, in order. A refused answer resumes nothing.
+ */
+export async function planConnectorResume(
+  rules: SettingsRules,
+  launch: ResumeLaunch,
+): Promise<Readonly<{ resume: boolean; order: readonly string[] }>> {
+  const none = { resume: false, order: [] };
+  if (launch.snapshot.status !== "ready") return none;
+  const settings = launch.snapshot.settings;
+  const ruling = await rules(
+    settings.revision,
+    settingsFacts(settings),
+    settingsCommand({
+      kind: "resume",
+      input: {
+        environment: launch.environment,
+        buildEnvironment: launch.buildEnvironment,
+        previousRunClean: launch.previousRunClean,
+        taskRoute: settings.nativeHosts.taskRoute !== null,
+        pendingEdit: settings.computer.pendingEdit !== null,
+        buildId: launch.buildId,
+      },
+    }),
   );
+  return ruling.status === "answered"
+    ? answered.parse(JSON.parse(ruling.patch))
+    : none;
 }
 
 // Re-verification can legitimately change effective Shell authority: workspaces
@@ -226,51 +231,35 @@ function isOwnVerificationRefresh(
  * Otherwise a stale secondary workspace would prevent the shared Shell scope.
  */
 export async function resumeComputerConnector(
-  input: Parameters<typeof shouldResumeComputerConnector>[0] & {
-    buildId: string;
-  },
+  input: ResumeLaunch,
   ports: Readonly<{
+    rules: SettingsRules;
     current(): ProductConfigurationSnapshot;
     mayContinue(): boolean;
     verifyWorkspace(workspaceId: string): Promise<{ ok: boolean }>;
     start(): Promise<{ ok: boolean }>;
   }>,
 ): Promise<"skipped" | "verification-refused" | "started" | "start-refused"> {
-  if (!ports.mayContinue() || !shouldResumeComputerConnector(input))
+  if (!ports.mayContinue()) return "skipped";
+  const plan = await planConnectorResume(ports.rules, input);
+  if (!ports.mayContinue() || !plan.resume || input.snapshot.status !== "ready")
     return "skipped";
-  if (input.snapshot.status !== "ready") return "skipped";
-  const settings = input.snapshot.settings;
-  const verified = settings.setup.computer.verified;
-  if (
-    settings.computer.workspaces.length > 0 &&
-    verified?.buildId !== input.buildId
-  ) {
-    if (!verified || verified.workspaceId === null) return "skipped";
-    const selectedId = verified.workspaceId;
-    const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
-    const ids = [
-      ...workspaces
-        .filter((workspace) => workspace.workspaceId !== selectedId)
-        .map((workspace) => workspace.workspaceId),
-      selectedId,
-    ];
-    let before = structuredClone(settings);
-    for (const workspaceId of ids) {
-      const result = await ports.verifyWorkspace(workspaceId);
-      if (!result.ok || !ports.mayContinue()) return "verification-refused";
-      const current = ports.current();
-      if (
-        current.status !== "ready" ||
-        !isOwnVerificationRefresh(
-          before,
-          current.settings,
-          workspaceId,
-          input.buildId,
-        )
+  let before = structuredClone(input.snapshot.settings);
+  for (const workspaceId of plan.order) {
+    const result = await ports.verifyWorkspace(workspaceId);
+    if (!result.ok || !ports.mayContinue()) return "verification-refused";
+    const current = ports.current();
+    if (
+      current.status !== "ready" ||
+      !isOwnVerificationRefresh(
+        before,
+        current.settings,
+        workspaceId,
+        input.buildId,
       )
-        return "verification-refused";
-      before = structuredClone(current.settings);
-    }
+    )
+      return "verification-refused";
+    before = structuredClone(current.settings);
   }
   if (!ports.mayContinue()) return "start-refused";
   return (await ports.start()).ok ? "started" : "start-refused";

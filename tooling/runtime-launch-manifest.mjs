@@ -169,33 +169,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
-      "desktop.connector-probe",
-      "apps/desktop/connector/runtime.ts",
-      "runCommand",
-      "execFile",
-      "command.executablePath",
-      "app-owned-go-executable",
-      ["tunnel-client"],
-    ),
-    launch(
-      "desktop.connector-runtime",
-      "apps/desktop/connector/runtime.ts",
-      "startProcess",
-      "spawn",
-      "electronPath",
-      "app-bundled-electron",
-      ["computer-mcp.cjs"],
-    ),
-    launch(
-      "desktop.tunnel-probe",
-      "apps/desktop/connector/executable.ts",
-      "runProbe",
-      "execFile",
-      "command.executablePath",
-      "app-owned-go-executable",
-      ["tunnel-client"],
-    ),
-    launch(
       "task.shared-proxy",
       chat + "proxy.ts",
       "SharedCodexProxyHost.attach",
@@ -402,8 +375,8 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "selection.Executable.Path",
       "app-bundled-electron",
     ),
-    // The Go connector tunnel, not connected yet: this application's own
-    // binary as the group anchor, and the tunnel-client it runs.
+    // The Go connector tunnel: this application's own binary as the group
+    // anchor, and the tunnel-client it runs.
     launch(
       "computer.go-tunnel-anchor",
       "modules/computer/infra/tunnel/spawn.go",
@@ -448,12 +421,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       symbol: "SHELL_WATCHDOG_SOURCE",
       classification: "confined-user-command",
       expressions: ["selected.executable", "message.executable"],
-    },
-    {
-      file: "apps/desktop/connector/runtime.ts",
-      symbol: "CONNECTOR_GROUP_ANCHOR",
-      classification: "app-owned-go-executable",
-      expressions: ["process.argv[1]"],
     },
   ],
   commands: [

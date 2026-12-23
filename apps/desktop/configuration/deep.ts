@@ -24,7 +24,7 @@ import type { selectedConnectorApp } from "../../../src/pkg/product-settings/con
 import type { currentConnectorAttachment } from "../connector/wait";
 import { readFlatDeepTestRecords } from "../update/obligations";
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,

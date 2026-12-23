@@ -1,6 +1,6 @@
 import type { DesktopReservation } from "../host/admission";
 import { computerConnectorAdmission } from "../recovery/fence";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
@@ -8,7 +8,10 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import { ConnectionStatusTracker } from "./status";
-import { ConnectorTransportWatch } from "./watch";
+import {
+  ConnectorTransportWatch,
+  type ConnectorTransportObservation,
+} from "./watch";
 import { observeOperation } from "../operations/observe";
 import { passiveHealthObserver } from "../operations/health";
 import { ownerStopPresentationCurrent } from "../owner-stop-presentation";
@@ -31,7 +34,6 @@ import {
   closureAcknowledges,
   recoveryFailureCode,
 } from "./recovery";
-import { transportVerdict } from "./verdict";
 
 export type {
   ConnectionStatusCapture,
@@ -592,17 +594,21 @@ export function connectorWatch(
         // Tunnel HTTP readiness cannot stand in for the original Go owner.
         // Lost backend settlement fences recovery; never respawn it here.
         if (!original.core.backendAvailable) return "unknown";
-        const healthy = await observePassiveHealth(
+        // Go judges the sample; one that was not taken stays unknown.
+        let verdict: ConnectorTransportObservation = "unknown";
+        await observePassiveHealth(
           original.connector,
-          () => original.connector.checkHealth(),
+          async () => {
+            const seen = await original.connector.observeTransport(
+              original.runtimeGeneration,
+            );
+            verdict = seen.verdict;
+            return seen.healthy;
+          },
           () => connectorTransportCurrent(original),
         );
         if (!original.core.backendAvailable) return "unknown";
-        return transportVerdict(
-          original.connector.getTunnelObservation(),
-          original.runtimeGeneration,
-          healthy,
-        );
+        return verdict;
       },
       unknown: async (original) => {
         if (!connectorTransportCurrent(original)) return;
