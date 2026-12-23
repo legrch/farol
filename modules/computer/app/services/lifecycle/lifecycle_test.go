@@ -33,9 +33,17 @@ type faults struct {
 	sync, unmark, release error
 	// Each runs once: before a mark, and before the lock is given up.
 	marking, releasing func(name string)
-	// Each runs once: before the exclusive lock is asked for, and after a lock
-	// was given up.
-	locking, unlocked func()
+	// Each runs once: before the exclusive lock is asked for, after a lock was
+	// given up, and as the fenced work is read.
+	locking, unlocked, fenced func()
+}
+
+func (f *faults) Fenced() ([]string, error) {
+	if hook := f.fenced; hook != nil {
+		f.fenced = nil
+		hook()
+	}
+	return f.Repo.Fenced()
 }
 
 type broken struct {
@@ -121,8 +129,20 @@ func at(t *testing.T, root string) (*Service, *faults, string) {
 	return s, repo, root
 }
 
+// current is the revision an asker that is up to date carries.
+func current(s *Service) Revision {
+	revision := Revision{Lifetime: s.id}
+	s.with(func(state *domain.State) { revision.Stop = state.Stops() })
+	return revision
+}
+
 func prepare(s *Service, digest string) error {
-	_, err := s.Prepare(ctx, PrepareCommand{Digest: digest})
+	_, err := s.Prepare(ctx, PrepareCommand{Digest: digest, Seen: current(s)})
+	return err
+}
+
+func confirm(s *Service, wait time.Duration) error {
+	_, err := s.Confirm(ctx, ConfirmCommand{Seen: current(s), Patience: wait})
 	return err
 }
 

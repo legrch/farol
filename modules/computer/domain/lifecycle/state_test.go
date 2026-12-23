@@ -24,7 +24,7 @@ func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
 		t.Fatal("an older stop confirmed", err)
 	}
 	seen = state.Observed()
-	state.Prepare()
+	admit(t, &state)
 	if err := state.Confirm(seen); !errors.Is(err, ErrStop) {
 		t.Fatal("confirmed over a preparation", err)
 	}
@@ -34,7 +34,7 @@ func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
 	if proof, ok := state.Proof(); !ok || proof != (Confirmed{Stop: 2, Preparation: 1}) {
 		t.Fatal(proof, ok)
 	}
-	state.Prepare()
+	admit(t, &state)
 	if _, ok := state.Proof(); ok || !state.Unconfirmed(true) {
 		t.Fatal("a preparation keeps no acknowledgement")
 	}
@@ -63,7 +63,8 @@ func TestAFreshStartPassesAStopAndAcknowledgesNothing(t *testing.T) {
 
 func TestSuperseded(t *testing.T) {
 	var state State
-	admitted := state.Prepare()
+	admitted := state.Stops()
+	admit(t, &state)
 	if state.Superseded(admitted) {
 		t.Fatal("no stop arrived")
 	}
@@ -78,7 +79,7 @@ func TestSuperseded(t *testing.T) {
 func TestAPublishingPreparationTakesAConfirmationBack(t *testing.T) {
 	var s State
 	s.Stop()
-	s.Prepare()
+	admit(t, &s)
 	seen := s.Observed()
 	if err := s.Confirm(seen); err != nil {
 		t.Fatal(err)
@@ -92,5 +93,34 @@ func TestAPublishingPreparationTakesAConfirmationBack(t *testing.T) {
 	}
 	if err := s.Confirm(s.Observed()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// admit counts a preparation asked under the current revision.
+func admit(t *testing.T, s *State) {
+	t.Helper()
+	if err := s.Prepare(s.Stops()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What was asked before a Stop neither forgets nor confirms anything.
+func TestARevisionOlderThanTheNewestStopIsOvertaken(t *testing.T) {
+	var s State
+	s.Stop()
+	if err := s.Confirm(s.Observed()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Prepare(0); !errors.Is(err, ErrStopped) {
+		t.Fatal(err)
+	}
+	if _, ok := s.Proof(); !ok {
+		t.Fatal("a refused preparation forgot the confirmation")
+	}
+	if _, err := s.Confirming(0); !errors.Is(err, ErrStop) {
+		t.Fatal(err)
+	}
+	if seen, err := s.Confirming(1); err != nil || seen != s.Observed() {
+		t.Fatal(seen, err)
 	}
 }

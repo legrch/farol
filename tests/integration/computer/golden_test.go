@@ -265,6 +265,14 @@ func lifecycle(t *testing.T, root string) owner {
 		return current
 	}
 	current := open()
+	// The revision a desktop that is up to date carries. It reads no marker.
+	seen := func() lifetimes.Revision {
+		now, err := current.Proof(ctx, lifetimes.ProofQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.Revision
+	}
 	var member *lifetimes.Member
 	// The waits the TypeScript side bounds with a millisecond.
 	const short = time.Millisecond
@@ -272,7 +280,7 @@ func lifecycle(t *testing.T, root string) owner {
 		first := argument(args, 0)
 		switch method {
 		case "prepare":
-			_, err := current.Prepare(ctx, lifetimes.PrepareCommand{Digest: first})
+			_, err := current.Prepare(ctx, lifetimes.PrepareCommand{Digest: first, Seen: seen()})
 			return said(err, "done")
 		case "join":
 			result, err := current.Join(ctx, lifetimes.JoinCommand{Digest: first})
@@ -293,7 +301,7 @@ func lifecycle(t *testing.T, root string) owner {
 			_, err := current.Wait(ctx, lifetimes.WaitCommand{Patience: short})
 			return said(err, "done")
 		case "confirm":
-			_, err := current.Confirm(ctx, lifetimes.ConfirmCommand{Patience: short})
+			_, err := current.Confirm(ctx, lifetimes.ConfirmCommand{Seen: seen(), Patience: short})
 			return said(err, "done")
 		case "observe":
 			result, err := current.Observe(ctx, lifetimes.ObserveQuery{})

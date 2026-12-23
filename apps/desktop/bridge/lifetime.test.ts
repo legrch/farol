@@ -4,6 +4,7 @@ import { LifetimeBridge, LifetimeUnanswered } from "./lifetime.ts";
 import type { Json, Outcome } from "./wire.ts";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
+const revision = { lifecycleId: "life", stopRevision: "1" };
 type Options = { id?: string; operationId?: string; timeoutMs?: number };
 
 function answers(
@@ -30,13 +31,26 @@ function bridge(respond: Client["request"] = answers()) {
 
 describe("the launch root bridge", () => {
   it("names each change with an operation and no read", async () => {
-    const f = bridge(
-      answers({ stopping: false, unconfirmed: false, interrupted: false }),
+    const state = {
+      ...revision,
+      stopping: false,
+      unconfirmed: false,
+      interrupted: false,
+    };
+    const f = bridge((method, body, options) =>
+      answers(
+        method === "computer.launch.stop"
+          ? revision
+          : method === "computer.launch.observe"
+            ? state
+            : {},
+      )(method, body, options),
     );
-    await f.bridge.prepare("a".repeat(64));
-    await f.bridge.stop();
+    // A revision read from a state carries only its two fields.
+    await f.bridge.prepare("a".repeat(64), state);
+    await expect(f.bridge.stop()).resolves.toEqual(revision);
     await f.bridge.wait();
-    await f.bridge.confirm();
+    await f.bridge.confirm(revision);
     await f.bridge.observe();
     await f.bridge.drain();
     await f.bridge.release();
@@ -48,10 +62,14 @@ describe("the launch root bridge", () => {
         options?.operationId !== undefined,
       ]),
     ).toEqual([
-      ["computer.launch.prepare", { digest: "a".repeat(64) }, true],
+      [
+        "computer.launch.prepare",
+        { digest: "a".repeat(64), ...revision },
+        true,
+      ],
       ["computer.launch.stop", {}, true],
       ["computer.launch.wait", {}, false],
-      ["computer.launch.confirm", {}, true],
+      ["computer.launch.confirm", revision, true],
       ["computer.launch.observe", {}, false],
       ["computer.launch.drain", {}, true],
       ["computer.launch.release", {}, true],

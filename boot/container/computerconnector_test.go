@@ -2164,7 +2164,11 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	expect(call("core.handshake", "", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}), "ok")
 	expect(call("computer.workspace.list", "", struct{}{}), "refused COMPUTER_MCP_MEMBER_UNJOINED")
 	digest := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	if _, err := owned.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest}); err != nil {
+	now, err := owned.lifetime.Proof(ctx, app.ProofQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owned.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: now.Revision}); err != nil {
 		t.Fatal(err)
 	}
 	expect(call("computer.member.join", "", wire.ComputerMemberJoin{Digest: digest}), "ok")

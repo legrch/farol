@@ -58,9 +58,19 @@ func compose(t *testing.T) *product {
 	return &product{root, lifetime, raised}
 }
 
+// seen is the revision a desktop that is up to date carries.
+func (p *product) seen(t *testing.T) app.Revision {
+	t.Helper()
+	now, err := p.lifetime.Proof(ctx, app.ProofQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return now.Revision
+}
+
 func (p *product) prepare(t *testing.T, digest string) {
 	t.Helper()
-	if _, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest}); err != nil {
+	if _, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: p.seen(t)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -73,7 +83,11 @@ func (p *product) stop(t *testing.T) {
 }
 
 func (p *product) confirm() error {
-	_, err := p.lifetime.Confirm(ctx, app.ConfirmCommand{Patience: 20 * time.Millisecond})
+	now, err := p.lifetime.Proof(ctx, app.ProofQuery{})
+	if err != nil {
+		return err
+	}
+	_, err = p.lifetime.Confirm(ctx, app.ConfirmCommand{Seen: now.Revision, Patience: 20 * time.Millisecond})
 	return err
 }
 

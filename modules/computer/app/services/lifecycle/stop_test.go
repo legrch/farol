@@ -140,7 +140,7 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	if _, err := s.Wait(ctx, WaitCommand{Patience: short}); !errors.Is(err, domain.ErrMember) {
 		t.Fatal(err)
 	}
-	if _, err := s.Confirm(ctx, ConfirmCommand{Patience: short}); !errors.Is(err, domain.ErrMember) {
+	if err := confirm(s, short); !errors.Is(err, domain.ErrMember) {
 		t.Fatal("confirmed beside a living member", err)
 	}
 	if proof, err := s.Proof(ctx, ProofQuery{}); err != nil || proof.Proof != nil {
@@ -153,7 +153,7 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Confirm(ctx, ConfirmCommand{}); err != nil {
+	if err := confirm(s, 0); err != nil {
 		t.Fatal(err)
 	}
 	proof, err := s.Proof(ctx, ProofQuery{})
@@ -175,7 +175,7 @@ func TestANewerStopDuringAProofLeavesItUnconfirmed(t *testing.T) {
 	s, repo, _ := fixture(t)
 	stop(t, s)
 	repo.releasing = func(string) { stop(t, s) }
-	if _, err := s.Confirm(ctx, ConfirmCommand{}); !errors.Is(err, domain.ErrStop) {
+	if err := confirm(s, 0); !errors.Is(err, domain.ErrStop) {
 		t.Fatal(err)
 	}
 	if got := observe(t, s); !got.Unconfirmed {
@@ -187,11 +187,79 @@ func TestAProofThatCannotGiveTheLockUpConfirmsNothing(t *testing.T) {
 	s, repo, _ := fixture(t)
 	stop(t, s)
 	repo.release = errDisk
-	if _, err := s.Confirm(ctx, ConfirmCommand{}); failure.Of(err) != failure.Unknown {
+	if err := confirm(s, 0); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 	if got := observe(t, s); !got.Unconfirmed {
 		t.Fatal(got)
+	}
+}
+
+// What was asked before a Stop, or of another owner, neither reopens admission
+// nor confirms it, and writes nothing.
+func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
+	s, repo, _ := fixture(t)
+	if err := prepare(s, a); err != nil {
+		t.Fatal(err)
+	}
+	before := current(s)
+	stop(t, s)
+	if err := confirm(s, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, seen := range []Revision{before, {Lifetime: "other", Stop: current(s).Stop}, {}} {
+		_, err := s.Prepare(ctx, PrepareCommand{Digest: b, Seen: seen})
+		if !errors.Is(err, domain.ErrStopped) || failure.Of(err) != failure.Refused {
+			t.Fatal(seen, err)
+		}
+		if _, err := s.Confirm(ctx, ConfirmCommand{Seen: seen}); !errors.Is(err, domain.ErrStop) {
+			t.Fatal(seen, err)
+		}
+	}
+	if there, err := repo.Marker(domain.Prepared(b)); there || err != nil {
+		t.Fatal("something was written", err)
+	}
+	if proof, err := s.Proof(ctx, ProofQuery{}); err != nil || proof.Proof == nil || proof.Revision == before {
+		t.Fatal("an overtaken call forgot the confirmation", proof, err)
+	}
+}
+
+// A Stop that arrives during the wait for the lock, or during the checks under
+// it, is found before anything is written.
+func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
+	for name, when := range map[string]func(*faults, func()){
+		"during the wait":   func(f *faults, stop func()) { f.locking = stop },
+		"during the checks": func(f *faults, stop func()) { f.fenced = stop },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, _ := fixture(t)
+			if err := prepare(s, a); err != nil {
+				t.Fatal(err)
+			}
+			when(repo, func() { stop(t, s) })
+			err := prepare(s, b)
+			if !errors.Is(err, domain.ErrStopped) || failure.Of(err) != failure.Refused {
+				t.Fatal(err)
+			}
+			for _, marker := range []string{domain.Prepared(b), domain.Revoked(a)} {
+				if there, err := repo.Marker(marker); there || err != nil {
+					t.Fatal("something was written", marker, err)
+				}
+			}
+		})
+	}
+	s, repo, _ := fixture(t)
+	if err := prepare(s, a); err != nil {
+		t.Fatal(err)
+	}
+	stop(t, s)
+	asked := current(s)
+	repo.locking = func() { stop(t, s) }
+	if _, err := s.Confirm(ctx, ConfirmCommand{Seen: asked}); !errors.Is(err, domain.ErrStop) || failure.Of(err) != failure.Refused {
+		t.Fatal(err)
+	}
+	if there, err := repo.Marker(domain.Revoked(a)); there || err != nil {
+		t.Fatal("an overtaken confirmation revoked", err)
 	}
 }
 
@@ -262,7 +330,7 @@ func TestAPreparationThatPublishesAfterAConfirmationLeavesNoProof(t *testing.T) 
 			if between {
 				repo.unlocked = finish
 			}
-			_, err := s.Confirm(ctx, ConfirmCommand{})
+			err := confirm(s, 0)
 			if between && !errors.Is(err, domain.ErrStop) || !between && err != nil {
 				t.Fatal(err)
 			}

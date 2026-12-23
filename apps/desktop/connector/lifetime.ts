@@ -1,24 +1,35 @@
-import { LifetimeUnanswered, type LifetimeBridge } from "../bridge/lifetime";
+import {
+  LifetimeUnanswered,
+  type LaunchRevision,
+  type LifetimeBridge,
+} from "../bridge/lifetime";
 
 /**
  * The desktop's hold on the Computer launch root, which the core owns. What is
- * kept here is only which core was asked: a Stop asked of a core that is gone
- * stays unconfirmed for this run, like the tunnel's.
+ * kept here is only which core was asked, and the newest revision of its Stops
+ * that it answered: a Stop asked of a core that is gone stays unconfirmed for
+ * this run, like the tunnel's.
  */
 export class ComputerLifetime {
   private bound: LifetimeBridge | null = null;
   private lost = false;
+  private seen: LaunchRevision | null = null;
 
   constructor(private readonly core: () => LifetimeBridge | null) {}
 
-  /** Admits the members of one new launch contract. */
+  /**
+   * Admits the members of one new launch contract. The revision is read now, so
+   * that a Stop asked after this preparation wins over it.
+   */
   async prepare(digest: string): Promise<void> {
-    await this.ask((link) => link.prepare(digest), this.effect());
+    const link = this.effect();
+    const now = await this.observed(link);
+    await this.ask((owner) => owner.prepare(digest, now), link);
   }
 
   async beginStop(): Promise<void> {
     const link = this.stoppable();
-    if (link) await this.ask((owner) => owner.stop(), link);
+    if (link) this.seen = await this.ask((owner) => owner.stop(), link);
   }
 
   async waitForStop(): Promise<void> {
@@ -28,7 +39,10 @@ export class ComputerLifetime {
 
   async confirmStop(): Promise<void> {
     const link = this.stoppable();
-    if (link) await this.ask((owner) => owner.confirm(), link);
+    if (!link) return;
+    // A later Stop than the one this desktop knows of is not confirmed by it.
+    const seen = this.seen ?? (await this.observed(link));
+    await this.ask((owner) => owner.confirm(seen), link);
   }
 
   /** A Stop that nobody proved. One whose core is gone never will be. */
@@ -36,7 +50,7 @@ export class ComputerLifetime {
     if (this.gone()) return true;
     const link = this.core();
     if (!link) return false;
-    return (await this.ask((owner) => owner.observe(), link)).unconfirmed;
+    return (await this.observed(link)).unconfirmed;
   }
 
   /** The acknowledgement of this run's newest Stop, or nothing. */
@@ -47,7 +61,7 @@ export class ComputerLifetime {
   }> | null> {
     const link = this.gone() ? null : this.core();
     if (!link) return null;
-    const { proof } = await this.ask((owner) => owner.observe(), link);
+    const { proof } = await this.observed(link);
     return proof ? Object.freeze({ ...proof }) : null;
   }
 
@@ -78,6 +92,12 @@ export class ComputerLifetime {
       (link) => link.confirmReceipt(parentOperationId, effectId),
       this.effect(),
     );
+  }
+
+  private async observed(link: LifetimeBridge) {
+    const state = await this.ask((owner) => owner.observe(), link);
+    this.seen = state;
+    return state;
   }
 
   private gone(): boolean {

@@ -415,7 +415,11 @@ export async function run(input: {
       "mcp-lifecycle-prepare",
       BUDGETS.initialize,
       "WITNESS_PHASE_UNKNOWN",
-      () => host!.lifetime.prepare(opened.launchSha256!),
+      async () =>
+        host!.lifetime.prepare(
+          opened.launchSha256!,
+          await host!.lifetime.observe(),
+        ),
     );
     const connect = async () => {
       await diagnostics.checkpoint("mcp-spawn-before");

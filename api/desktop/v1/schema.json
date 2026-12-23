@@ -525,7 +525,25 @@
     },
     "ComputerLaunchPrepare": {
       "type": "object",
-      "fields": { "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }
+      "fields": {
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "lifecycleId": { "type": "id" },
+        "stopRevision": { "type": "decimal" }
+      }
+    },
+    "ComputerLaunchConfirm": {
+      "type": "object",
+      "fields": {
+        "lifecycleId": { "type": "id" },
+        "stopRevision": { "type": "decimal" }
+      }
+    },
+    "ComputerLaunchRevision": {
+      "type": "object",
+      "fields": {
+        "lifecycleId": { "type": "id" },
+        "stopRevision": { "type": "decimal" }
+      }
     },
     "ComputerLaunchProof": {
       "type": "object",
@@ -538,6 +556,8 @@
     "ComputerLaunchState": {
       "type": "object",
       "fields": {
+        "lifecycleId": { "type": "id" },
+        "stopRevision": { "type": "decimal" },
         "stopping": { "type": "boolean" },
         "unconfirmed": { "type": "boolean" },
         "interrupted": { "type": "boolean" },

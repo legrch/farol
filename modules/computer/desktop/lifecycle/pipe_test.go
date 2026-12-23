@@ -1,12 +1,19 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
 
 	"github.com/legrch/farol/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
@@ -14,6 +21,7 @@ import (
 	execution "github.com/legrch/farol/modules/computer/domain/fence"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	files "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -53,36 +61,35 @@ func TestTheDesktopPreparesStopsAndProves(t *testing.T) {
 	want := func(name string, body any, status, data string) {
 		t.Helper()
 		got, said := ask(name, body)
-		if got != status || (data != "" && said != data) {
+		if got != status || !strings.Contains(said, data) {
 			t.Fatal(name, got, said)
 		}
 	}
-	idle := `{"stopping":false,"unconfirmed":false,"interrupted":false}`
-	want("computer.launch.observe", struct{}{}, "ok", idle)
+	want("computer.launch.observe", struct{}{}, "ok", `"stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false}`)
 	want("computer.launch.wait", struct{}{}, "refused COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED", "")
-	want("computer.launch.prepare", map[string]string{"digest": a}, "ok", "{}")
+	want("computer.launch.prepare", sent(t, ask, a), "ok", "{}")
 	member := p.connect()
 	expect(t, member.join(t, a), "ok")
-	want("computer.launch.stop", struct{}{}, "ok", "{}")
-	want("computer.launch.observe", struct{}{}, "ok", `{"stopping":true,"unconfirmed":true,"interrupted":false}`)
+	want("computer.launch.stop", struct{}{}, "ok", `"stopRevision":"1"}`)
+	want("computer.launch.observe", struct{}{}, "ok", `"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false}`)
 	expect(t, member.leave(t, false), "ok")
 	want("computer.launch.wait", struct{}{}, "ok", "{}")
 	// A wait proves nothing for good: the tunnel may still be running.
-	want("computer.launch.observe", struct{}{}, "ok", `{"stopping":true,"unconfirmed":true,"interrupted":false}`)
-	want("computer.launch.confirm", struct{}{}, "ok", "{}")
+	want("computer.launch.observe", struct{}{}, "ok", `"stopping":true,"unconfirmed":true,"interrupted":false}`)
+	want("computer.launch.confirm", sent(t, ask, ""), "ok", "{}")
 	_, said := ask("computer.launch.observe", struct{}{})
 	if !strings.Contains(said, `"unconfirmed":false`) || !strings.Contains(said, `"stopRevision":"1","preparationRevision":"1"`) {
 		t.Fatal(said)
 	}
 }
 
-// A confirmation holds for every member to have left, so it is not served in
-// the way of the other calls.
-func TestAWaitAndAConfirmationAreServedBesideOtherCalls(t *testing.T) {
+// What waits for the members to leave is not served in the way of the other
+// calls.
+func TestWhatWaitsForTheMembersIsServedBesideOtherCalls(t *testing.T) {
 	p := compose(t)
 	pipe, _ := p.pipe(t)
 	for name, method := range pipe.Methods() {
-		beside := name == "computer.launch.wait" || name == "computer.launch.confirm"
+		beside := name == "computer.launch.prepare" || name == "computer.launch.wait" || name == "computer.launch.confirm"
 		if method.Concurrent != beside {
 			t.Fatal(name, method.Concurrent)
 		}
@@ -146,6 +153,201 @@ func TestADrainIsHeldUntilItIsReleasedOrTheDesktopGoes(t *testing.T) {
 		t.Fatal("the drain outlived the desktop", err)
 	}
 	drain("unavailable COMPUTER_MCP_LIFECYCLE_UNAVAILABLE")
+}
+
+// sent is what a desktop sends back of the state it last read, with the
+// digest of a preparation.
+func sent(t *testing.T, ask func(string, any) (string, string), digest string) map[string]string {
+	t.Helper()
+	_, said := ask("computer.launch.observe", struct{}{})
+	var state wire.ComputerLaunchState
+	if err := json.Unmarshal([]byte(said), &state); err != nil {
+		t.Fatal(err, said)
+	}
+	body := map[string]string{"lifecycleId": state.LifecycleId, "stopRevision": state.StopRevision}
+	if digest != "" {
+		body["digest"] = digest
+	}
+	return body
+}
+
+// late holds a preparation or a confirmation at its start, as a goroutine that
+// has not run yet does.
+type late struct {
+	*app.Service
+	held         string
+	reached, let chan struct{}
+	once         sync.Once
+}
+
+func (l *late) release() { l.once.Do(func() { close(l.let) }) }
+
+func (l *late) hold(name string) {
+	if l.held == name {
+		close(l.reached)
+		<-l.let
+	}
+}
+
+func (l *late) Prepare(c context.Context, cmd app.PrepareCommand) (*app.PrepareResult, error) {
+	l.hold("prepare")
+	return l.Service.Prepare(c, cmd)
+}
+
+func (l *late) Confirm(c context.Context, cmd app.ConfirmCommand) (*app.ConfirmResult, error) {
+	l.hold("confirm")
+	return l.Service.Confirm(c, cmd)
+}
+
+// over serves a desktop pipe behind the transport. send writes one call and
+// answers where its outcome arrives.
+func over(t *testing.T, pipe *Pipe) (send func(method string, body any) <-chan wire.Outcome) {
+	t.Helper()
+	server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: "profile", Generation: "backend", Methods: pipe.Methods()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests, write := io.Pipe()
+	read, responses := io.Pipe()
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(ctx, requests, responses) }()
+	var mu sync.Mutex
+	waiting := map[string]chan wire.Outcome{}
+	go func() {
+		for {
+			frame, err := ipc.ReadFrame(read)
+			if err != nil {
+				return
+			}
+			var response wire.Response
+			if json.Unmarshal(frame, &response) != nil || response.Result == nil || response.Id == nil {
+				continue
+			}
+			mu.Lock()
+			waiting[*response.Id] <- *response.Result
+			mu.Unlock()
+		}
+	}()
+	// Written beside the test, so that a server that reads nothing fails it
+	// instead of holding it.
+	frames := make(chan []byte, 16)
+	go func() {
+		for frame := range frames {
+			_ = ipc.WriteFrame(write, frame)
+		}
+	}()
+	t.Cleanup(func() {
+		close(frames)
+		_ = write.Close()
+		if err := <-served; err != nil {
+			t.Error(err)
+		}
+	})
+	sequence := 0
+	send = func(method string, body any) <-chan wire.Outcome {
+		t.Helper()
+		sequence++
+		id := "desktop-call:d0000000-0000-4000-8000-000000000001:" + strconv.Itoa(sequence)
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params := wire.Call{Body: raw}
+		if method != "core.handshake" {
+			params.Context = &wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+		}
+		if wire.RequiresOperationID(method) {
+			id := "operation-desktop"
+			params.OperationId = &id
+		}
+		frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: params})
+		if err != nil {
+			t.Fatal(err)
+		}
+		answered := make(chan wire.Outcome, 1)
+		mu.Lock()
+		waiting[id] = answered
+		mu.Unlock()
+		frames <- frame
+		return answered
+	}
+	hello := <-send("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, BuildId: "build", ProfileId: "profile"})
+	expect(t, hello.Status, "ok")
+	return send
+}
+
+// said is one outcome as these tests write it.
+func said(t *testing.T, answered <-chan wire.Outcome) string {
+	t.Helper()
+	select {
+	case out := <-answered:
+		if out.Code == nil {
+			return out.Status
+		}
+		return out.Status + " " + *out.Code
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer")
+		return ""
+	}
+}
+
+// The order of a preparation and a confirmation against the Stops is the
+// revision they carry, whenever they are served.
+func TestAStopSentAfterAPreparationOrAConfirmationWinsOverIt(t *testing.T) {
+	ordered := func(t *testing.T, held string) (*product, *late, func(string, any) <-chan wire.Outcome) {
+		p := compose(t)
+		p.prepare(t, a)
+		custody := &late{p.lifetime, held, make(chan struct{}), make(chan struct{}), sync.Once{}}
+		send := over(t, NewPipe(custody, p.fence, nil))
+		t.Cleanup(custody.release)
+		return p, custody, send
+	}
+	revision := func(t *testing.T, p *product, digest string) map[string]string {
+		seen := p.seen(t)
+		body := map[string]string{"lifecycleId": seen.Lifetime, "stopRevision": strconv.Itoa(seen.Stop)}
+		if digest != "" {
+			body["digest"] = digest
+		}
+		return body
+	}
+	t.Run("a preparation that starts after a later Stop", func(t *testing.T) {
+		p, custody, send := ordered(t, "prepare")
+		prepared := send("computer.launch.prepare", revision(t, p, b))
+		<-custody.reached
+		expect(t, said(t, send("computer.launch.stop", struct{}{})), "ok")
+		custody.release()
+		expect(t, said(t, prepared), "refused COMPUTER_MCP_PREPARATION_STOPPED")
+		member := p.connect()
+		expect(t, member.join(t, b), "refused COMPUTER_MCP_LIFECYCLE_UNPREPARED")
+	})
+	t.Run("a confirmation delayed behind a second Stop", func(t *testing.T) {
+		p, custody, send := ordered(t, "confirm")
+		expect(t, said(t, send("computer.launch.stop", struct{}{})), "ok")
+		confirmed := send("computer.launch.confirm", revision(t, p, ""))
+		<-custody.reached
+		expect(t, said(t, send("computer.launch.stop", struct{}{})), "ok")
+		custody.release()
+		expect(t, said(t, confirmed), "refused COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED")
+		if proof, err := p.lifetime.Proof(ctx, app.ProofQuery{}); err != nil || proof.Proof != nil {
+			t.Fatal("a newer Stop was acknowledged", proof, err)
+		}
+	})
+	t.Run("a Stop is answered while a preparation waits for a member", func(t *testing.T) {
+		p, _, send := ordered(t, "")
+		member := p.connect()
+		expect(t, member.join(t, a), "ok")
+		prepared := send("computer.launch.prepare", revision(t, p, b))
+		// The preparation is waiting for the lifetime by now.
+		time.Sleep(60 * time.Millisecond)
+		expect(t, said(t, send("computer.launch.stop", struct{}{})), "ok")
+		select {
+		case out := <-prepared:
+			t.Fatal("the preparation did not wait for the member", out)
+		default:
+		}
+		expect(t, member.leave(t, false), "ok")
+		expect(t, said(t, prepared), "refused COMPUTER_MCP_PREPARATION_STOPPED")
+	})
 }
 
 // A phase that stands refuses the drain with its own code.

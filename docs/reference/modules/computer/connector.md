@@ -262,6 +262,13 @@ launch or receipt method.
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
 | `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
 
+A Stop and a preparation or a confirmation are ordered by a revision, the
+owner's lifetime and the number of its newest Stop. A Stop answers it, the
+desktop's read of the state answers the current one, and a preparation and a
+confirmation carry the one the desktop saw last. One that is not current is
+refused and writes nothing, however late it is served, so a Stop is served while
+a preparation waits for a member to leave.
+
 - An unreadable, foreign or half-written file refuses new work and is left
   where it is. A start's fence reconciliation drops what the context store no
   longer holds as running.

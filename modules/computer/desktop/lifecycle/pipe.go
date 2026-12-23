@@ -63,17 +63,20 @@ func (p *Pipe) Begin(ctx context.Context, fresh bool) error {
 	return err
 }
 
-// Methods is the desktop's side of the launch root. A wait and a confirmation
-// hold for the members to leave, so they are served beside the other calls.
-// Every other call keeps the order in which it was sent: a Stop sent after a
-// preparation therefore wins over it.
+// Methods is the desktop's side of the launch root. A preparation, a wait and a
+// confirmation hold for the members to leave, so they are served beside the
+// other calls, and a Stop marks at once while one of them waits. Their order
+// against the Stops is the revision a preparation and a confirmation carry,
+// not the order in which they are served.
 func (p *Pipe) Methods() map[string]desktop.Method {
+	prepare := effect("ComputerLaunchPrepare", p.prepare)
+	prepare.Concurrent = true
 	wait := read("Empty", p.wait)
 	wait.Concurrent = true
-	confirm := effect("Empty", p.confirm)
+	confirm := effect("ComputerLaunchConfirm", p.confirm)
 	confirm.Concurrent = true
 	return map[string]desktop.Method{
-		"computer.launch.prepare":  effect("ComputerLaunchPrepare", p.prepare),
+		"computer.launch.prepare":  prepare,
 		"computer.launch.stop":     effect("Empty", p.stop),
 		"computer.launch.wait":     wait,
 		"computer.launch.confirm":  confirm,
@@ -115,14 +118,28 @@ func done(err error) (*desktop.Outcome, error) {
 	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
+// carried is the revision a call brings. A number that does not fit was never
+// answered, and matches none.
+func carried(lifetime, stop string) app.Revision {
+	number, err := strconv.Atoi(stop)
+	if err != nil {
+		number = -1
+	}
+	return app.Revision{Lifetime: lifetime, Stop: number}
+}
+
 func (p *Pipe) prepare(ctx context.Context, body wire.ComputerLaunchPrepare) (*desktop.Outcome, error) {
-	_, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: body.Digest})
+	_, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: body.Digest, Seen: carried(body.LifecycleId, body.StopRevision)})
 	return done(err)
 }
 
 func (p *Pipe) stop(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
-	_, err := p.lifetime.Stop(ctx, app.StopCommand{})
-	return done(err)
+	stopped, err := p.lifetime.Stop(ctx, app.StopCommand{})
+	if err != nil {
+		return answer(err)
+	}
+	return desktop.ShapedResult("ComputerLaunchRevision", wire.ComputerLaunchRevision{LifecycleId: stopped.Revision.Lifetime,
+		StopRevision: strconv.Itoa(stopped.Revision.Stop)}, nil)
 }
 
 func (p *Pipe) wait(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
@@ -130,8 +147,8 @@ func (p *Pipe) wait(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error)
 	return done(err)
 }
 
-func (p *Pipe) confirm(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
-	_, err := p.lifetime.Confirm(ctx, app.ConfirmCommand{})
+func (p *Pipe) confirm(ctx context.Context, body wire.ComputerLaunchConfirm) (*desktop.Outcome, error) {
+	_, err := p.lifetime.Confirm(ctx, app.ConfirmCommand{Seen: carried(body.LifecycleId, body.StopRevision)})
 	return done(err)
 }
 
@@ -144,7 +161,8 @@ func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*desktop.Outcome, err
 	if err != nil {
 		return answer(err)
 	}
-	shaped := wire.ComputerLaunchState{Stopping: now.Stopping, Unconfirmed: now.Unconfirmed, Interrupted: now.Interrupted}
+	shaped := wire.ComputerLaunchState{LifecycleId: proven.Revision.Lifetime, StopRevision: strconv.Itoa(proven.Revision.Stop),
+		Stopping: now.Stopping, Unconfirmed: now.Unconfirmed, Interrupted: now.Interrupted}
 	if proof := proven.Proof; proof != nil {
 		shaped.Proof = &wire.ComputerLaunchProof{LifecycleId: proof.Lifetime,
 			StopRevision: strconv.Itoa(proof.Stop), PreparationRevision: strconv.Itoa(proof.Preparation)}

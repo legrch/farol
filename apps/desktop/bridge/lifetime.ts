@@ -10,6 +10,15 @@ import {
 // The transport to Go's owner of the Computer launch root. Go decides what each
 // call does; here a call was done, was refused or was not answered.
 
+/**
+ * Which Stop of which owner: a preparation and a confirmation carry the one
+ * the desktop saw last, and the core refuses any but its current one.
+ */
+export type LaunchRevision = Readonly<{
+  lifecycleId: string;
+  stopRevision: string;
+}>;
+
 /** The core did not answer: what it did with the call is unknown. */
 export class LifetimeUnanswered extends Error {}
 
@@ -26,26 +35,35 @@ const neverSent: readonly string[] = [
   "backpressure",
 ];
 
+// Only the two fields: what carries a revision may hold more.
+const carried = ({ lifecycleId, stopRevision }: LaunchRevision) => ({
+  lifecycleId,
+  stopRevision,
+});
+
 export class LifetimeBridge {
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
   ) {}
 
   /** Admits the members of one new launch contract and revokes every other. */
-  async prepare(digest: string): Promise<void> {
-    await this.effect("computer.launch.prepare", { digest });
+  async prepare(digest: string, seen: LaunchRevision): Promise<void> {
+    await this.effect("computer.launch.prepare", { digest, ...carried(seen) });
   }
   /** Closes admission: a Stop is asked, not yet proven. */
-  async stop(): Promise<void> {
-    await this.effect("computer.launch.stop");
+  async stop(): Promise<LaunchRevision> {
+    return this.shaped<LaunchRevision>(
+      "ComputerLaunchRevision",
+      await this.effect("computer.launch.stop"),
+    );
   }
   /** Holds until no member lives. */
   async wait(): Promise<void> {
     await this.read("computer.launch.wait");
   }
   /** The final proof of a Stop. */
-  async confirm(): Promise<void> {
-    await this.effect("computer.launch.confirm");
+  async confirm(seen: LaunchRevision): Promise<void> {
+    await this.effect("computer.launch.confirm", carried(seen));
   }
   async observe(): Promise<ComputerLaunchState> {
     return this.shaped<ComputerLaunchState>(

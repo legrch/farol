@@ -16,12 +16,29 @@ type Confirmed struct {
 	published int
 }
 
-// Prepare forgets a confirmation and answers the Stop count the preparation was
-// admitted under.
-func (s *State) Prepare() int {
+// Stops is the revision of the newest Stop of this owner.
+func (s *State) Stops() int { return s.stops }
+
+// Prepare forgets a confirmation and admits a preparation that was asked under
+// the current revision of the Stops. One asked under an older one was overtaken
+// by a Stop and changes nothing.
+func (s *State) Prepare(seen int) error {
+	if seen != s.stops {
+		return ErrStopped
+	}
 	s.preparations++
 	s.confirmed = nil
-	return s.stops
+	return nil
+}
+
+// Confirming captures what a confirmation asked under a revision of the Stops
+// has to still find. One asked under an older one does not speak of the newest
+// Stop.
+func (s *State) Confirming(seen int) (Confirmed, error) {
+	if seen != s.stops {
+		return Confirmed{}, ErrStop
+	}
+	return s.Observed(), nil
 }
 
 // Publish forgets a confirmation once more, as a preparation that holds the

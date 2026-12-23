@@ -11,10 +11,15 @@ const proof = {
 function core(state = { unconfirmed: false, interrupted: false }) {
   return {
     prepare: vi.fn(async () => {}),
-    stop: vi.fn(async () => {}),
+    stop: vi.fn(async () => ({ lifecycleId: "life", stopRevision: "1" })),
     wait: vi.fn(async () => {}),
     confirm: vi.fn(async () => {}),
-    observe: vi.fn(async () => ({ stopping: false, ...state })),
+    observe: vi.fn(async () => ({
+      lifecycleId: "life",
+      stopRevision: "0",
+      stopping: false,
+      ...state,
+    })),
     drain: vi.fn(async () => {}),
     release: vi.fn(async () => {}),
     clearReceipt: vi.fn(async () => {}),
@@ -42,6 +47,8 @@ describe("the hold on the launch root", () => {
   it("asks the current core", async () => {
     const owner = core({ unconfirmed: true, interrupted: true });
     owner.observe.mockResolvedValue({
+      lifecycleId: "life",
+      stopRevision: "0",
       stopping: true,
       unconfirmed: true,
       interrupted: true,
@@ -57,12 +64,42 @@ describe("the hold on the launch root", () => {
     await expect(lifetime.hasInterruptedShellHistory()).resolves.toBe(true);
     await lifetime.clearReceipt();
     await lifetime.confirmReceipt("parent", "effect");
-    expect(owner.prepare).toHaveBeenCalledWith("a".repeat(64));
+    expect(owner.prepare).toHaveBeenCalledWith(
+      "a".repeat(64),
+      expect.objectContaining({ stopRevision: "0" }),
+    );
     expect(owner.stop).toHaveBeenCalledOnce();
     expect(owner.wait).toHaveBeenCalledOnce();
     expect(owner.confirm).toHaveBeenCalledOnce();
     expect(owner.clearReceipt).toHaveBeenCalledOnce();
     expect(owner.confirmReceipt).toHaveBeenCalledWith("parent", "effect");
+  });
+
+  it("confirms the Stop it last saw, and prepares over the current one", async () => {
+    const owner = core();
+    const stopped = { lifecycleId: "life", stopRevision: "3" };
+    owner.stop.mockResolvedValueOnce(stopped);
+    const { lifetime } = hold(owner);
+    await lifetime.beginStop();
+    await lifetime.confirmStop();
+    expect(owner.confirm).toHaveBeenLastCalledWith(stopped);
+    expect(owner.observe).not.toHaveBeenCalled();
+    // A preparation reads the revision again, so that a Stop asked after this
+    // call is newer than what it carries.
+    const now = { ...stopped, stopRevision: "4", stopping: true };
+    owner.observe.mockResolvedValueOnce(now as never);
+    await lifetime.prepare("a".repeat(64));
+    expect(owner.prepare).toHaveBeenLastCalledWith("a".repeat(64), now);
+    await lifetime.confirmStop();
+    expect(owner.confirm).toHaveBeenLastCalledWith(now);
+  });
+
+  it("reads the revision of a Stop it has not seen before it confirms", async () => {
+    const owner = core();
+    await hold(owner).lifetime.confirmStop();
+    expect(owner.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ lifecycleId: "life", stopRevision: "0" }),
+    );
   });
 
   it("has no proof where Go has none", async () => {

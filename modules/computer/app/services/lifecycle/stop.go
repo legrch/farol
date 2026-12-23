@@ -9,12 +9,16 @@ import (
 
 type StopCommand struct{}
 
-type StopResult struct{}
+type StopResult struct{ Revision Revision }
 
 // Stop closes admission: no process joins from here on. It waits for no lock,
 // so it wins over a preparation that is waiting for one.
 func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) {
-	s.with((*domain.State).Stop)
+	revision := Revision{Lifetime: s.id}
+	s.with(func(state *domain.State) {
+		state.Stop()
+		revision.Stop = state.Stops()
+	})
 	if err := s.files.Ensure(); err != nil {
 		return nil, domain.Refused(err)
 	}
@@ -25,7 +29,7 @@ func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) {
 	close(s.stopped)
 	s.stopped = make(chan struct{})
 	<-s.turn
-	return &StopResult{}, nil
+	return &StopResult{Revision: revision}, nil
 }
 
 type ObserveQuery struct{}
@@ -59,9 +63,13 @@ func (s *Service) Observe(context.Context, ObserveQuery) (*ObserveResult, error)
 
 type ProofQuery struct{}
 
-// ProofResult is the acknowledgement of this owner's newest Stop, or nothing: a
-// marker, a restart or an older Stop cannot make one.
-type ProofResult struct{ Proof *Proof }
+// ProofResult is the current revision of this owner, and the acknowledgement of
+// its newest Stop if it has one: a marker, a restart or an older Stop cannot
+// make one.
+type ProofResult struct {
+	Revision Revision
+	Proof    *Proof
+}
 
 // Proof names the owner's lifetime and the Stop and preparation it proved.
 type Proof struct {
@@ -69,10 +77,12 @@ type Proof struct {
 	Stop, Preparation int
 }
 
-// Proof only observes: it neither stops nor confirms again.
+// Proof only observes: it reads no marker, and neither stops nor confirms
+// again.
 func (s *Service) Proof(context.Context, ProofQuery) (*ProofResult, error) {
 	result := &ProofResult{}
 	s.with(func(state *domain.State) {
+		result.Revision = Revision{Lifetime: s.id, Stop: state.Stops()}
 		if confirmed, ok := state.Proof(); ok {
 			result.Proof = &Proof{Lifetime: s.id, Stop: confirmed.Stop, Preparation: confirmed.Preparation}
 		}
@@ -82,7 +92,7 @@ func (s *Service) Proof(context.Context, ProofQuery) (*ProofResult, error) {
 
 // proven runs a check of a standing Stop with every member excluded: the
 // exclusive lock is the proof that none lives.
-func (s *Service) proven(ctx context.Context, wait time.Duration, revoke bool) (err error) {
+func (s *Service) proven(ctx context.Context, wait time.Duration, current func() error) (err error) {
 	if wait <= 0 {
 		wait = patience
 	}
@@ -93,8 +103,10 @@ func (s *Service) proven(ctx context.Context, wait time.Duration, revoke bool) (
 	wrote := false
 	defer func() { err = released(err, lock) }()
 	steps := []func() error{s.settled, s.marked}
-	if revoke {
-		steps = append(steps, func() error { return s.revoke(&wrote) })
+	if current != nil {
+		// A confirmation also revokes, unless something newer arrived during
+		// the wait.
+		steps = append(steps, current, func() error { return s.revoke(&wrote) })
 	}
 	for _, step := range append(steps, s.inactive, s.clean) {
 		if err := step(); err != nil {
@@ -111,26 +123,43 @@ type WaitResult struct{}
 // Wait answers once no member lives and no shell command is unproven. It does
 // not confirm the Stop: its tunnel may still be running.
 func (s *Service) Wait(ctx context.Context, cmd WaitCommand) (*WaitResult, error) {
-	if err := s.proven(ctx, cmd.Patience, false); err != nil {
+	if err := s.proven(ctx, cmd.Patience, nil); err != nil {
 		return nil, err
 	}
 	return &WaitResult{}, nil
 }
 
-type ConfirmCommand struct{ Patience time.Duration }
+type ConfirmCommand struct {
+	Seen     Revision
+	Patience time.Duration
+}
 
 type ConfirmResult struct{}
 
 // Confirm is the final proof, after the tunnel parent has stopped: it revokes
-// the launch and records that this Stop is over. A newer Stop or preparation
-// during the proof leaves it unconfirmed.
+// the launch and records that this Stop is over. One asked under an older
+// revision, or a newer Stop or preparation during the proof, leaves it
+// unconfirmed.
 func (s *Service) Confirm(ctx context.Context, cmd ConfirmCommand) (*ConfirmResult, error) {
 	var seen domain.Confirmed
-	s.with(func(state *domain.State) { seen = state.Observed() })
-	if err := s.proven(ctx, cmd.Patience, true); err != nil {
+	err := error(domain.ErrStop)
+	if cmd.Seen.Lifetime == s.id {
+		s.with(func(state *domain.State) { seen, err = state.Confirming(cmd.Seen.Stop) })
+	}
+	if err != nil {
 		return nil, err
 	}
-	var err error
+	current := func() (changed error) {
+		s.with(func(state *domain.State) {
+			if state.Observed() != seen {
+				changed = domain.ErrStop
+			}
+		})
+		return changed
+	}
+	if err := s.proven(ctx, cmd.Patience, current); err != nil {
+		return nil, err
+	}
 	s.with(func(state *domain.State) { err = state.Confirm(seen) })
 	if err != nil {
 		return nil, err
