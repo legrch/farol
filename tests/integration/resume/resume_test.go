@@ -167,7 +167,7 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Roots: d, Desktop: d,
+	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Roots: d, Desktop: d, Log: unlogged{},
 		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build})
 }
 
@@ -196,6 +196,21 @@ func (d *desktop) set(change facts) {
 		}
 	}
 }
+
+// Quiet answers over the facts that Facts reads and, as the recorded drain, is
+// no step of its own.
+func (d *desktop) Quiet() (func(), bool) {
+	busy := d.flag("closed") || d.flag("agent") || d.flag("editing") || d.flag("task")
+	return func() {}, !busy
+}
+
+// unlogged drops the rows of the operations log, which no recorded row holds.
+type unlogged struct{}
+
+func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	return func(context.Context, capability.ConnectorEnd) {}
+}
+func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}
 
 func (d *desktop) flag(name string) bool {
 	d.mu.Lock()

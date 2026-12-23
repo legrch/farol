@@ -454,10 +454,12 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 `connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
 without an owner in Go, or with one that lacks a call:
 
-- the desktop's facts: closed, configuration requests, agent turn, fresh
-  session, fence recovery and the recheck of the installed image;
-- the operation log rows of a start, a repair, a health change and a drain's
-  stop;
+- of the [desktop's facts](authority.md#the-desktops-facts), the recheck of the
+  installed image alone;
+- the call of `ConnectorLog` for the rows of a start, a repair, the owner's Stop
+  and a health change. The port and its writer over the operations log
+  (`desktop/audit`) exist and replay what the desktop writes
+  (`tests/integration/log`);
 - the task slot in the checks and verifications, which do not claim it yet.
 
 ## The Go owner of the automatic resume (not yet called)
@@ -527,20 +529,19 @@ Where Go differs, on purpose:
 
 ### The switch
 
-| Desktop today                                                  | Becomes                                                                                                                                                               |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                                                                             |
-| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                                                                                 |
-| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                                                                                           |
-| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                                                                                           |
-| The power events                                               | `Suspend` and `Wake`                                                                                                                                                  |
-| Quit                                                           | `Close`                                                                                                                                                               |
-| The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
+| Desktop today                                                  | Becomes                                                                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                 |
+| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                     |
+| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                               |
+| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                               |
+| The power events                                               | `Suspend` and `Wake`                                                                                      |
+| Quit                                                           | `Close`                                                                                                   |
+| The admissions `quiet.busy` reads in the turn of the stop      | `Quiet` of the [desktop's facts](authority.md#the-desktops-facts), held until the stop and its record end |
 
-It needs wire methods for those calls; the operation log row of a drain's stop;
-for its folder check, the adapters the [authority's owner](authority.md) still
-lacks; and one port that answers from memory whether the desktop quits or
-installs, an Agent runs, or a workspace edit or ChatGPT task uses the connector.
+It needs wire methods for those calls and, for its folder check, the adapters the
+[authority's owner](authority.md) still lacks. The row of a drain's stop and the
+desktop's admissions are answered.
 It deletes the five files above and their tests.
 
 ## Launch root owners

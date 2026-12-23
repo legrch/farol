@@ -218,7 +218,10 @@
     "operation.log.labels": "read",
     "operation.log.snapshot": "read",
     "operation.log.lookup": "read",
-    "operation.log.flush": "read"
+    "operation.log.flush": "read",
+    "computer.desktop.facts": "effect",
+    "computer.desktop.enter": "effect",
+    "computer.desktop.leave": "effect"
   },
   "definitions": {
     "Context": {
@@ -8787,6 +8790,69 @@
           "maxBytes": 120,
           "optional": true
         }
+      }
+    },
+    "ComputerDesktopFence": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "string", "minBytes": 1, "maxBytes": 64 },
+        "code": { "type": "string", "maxBytes": 120, "optional": true },
+        "held": { "type": "boolean", "optional": true }
+      }
+    },
+    "ComputerDesktopResources": {
+      "type": "object",
+      "fields": {
+        "executable": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "directory": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "pinned": {
+          "type": "boolean",
+          "description": "A private copy of the installed image, checked again before each use."
+        }
+      }
+    },
+    "ComputerDesktopFactsRequest": {
+      "type": "object",
+      "fields": {
+        "counter": { "type": "decimal" },
+        "quit": { "type": "boolean" },
+        "update": { "type": "boolean" },
+        "agent": { "type": "boolean" },
+        "configuring": { "type": "boolean" },
+        "fresh": { "type": "boolean" },
+        "fence": { "type": "ComputerDesktopFence", "optional": true },
+        "resources": { "type": "ComputerDesktopResources", "optional": true }
+      }
+    },
+    "ComputerDesktopFactsResponse": {
+      "type": "object",
+      "fields": {
+        "applied": { "type": "boolean" }
+      }
+    },
+    "ComputerDesktopEnterRequest": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "string",
+          "values": ["chatgpt-task", "codex-host-task", "workspace-mutation"]
+        },
+        "operationId": { "type": "id" }
+      }
+    },
+    "ComputerDesktopEnterResponse": {
+      "type": "object",
+      "fields": {
+        "admission": {
+          "type": "string",
+          "values": ["entered", "busy", "closed"]
+        }
+      }
+    },
+    "ComputerDesktopLeaveRequest": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" }
       }
     }
   }
