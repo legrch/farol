@@ -474,6 +474,7 @@ func TestAuthorityDigestRows(t *testing.T) {
 			CommandDigest, RequestDigest        string
 			Text, SettingsDigest, ConsentDigest string
 			Approval                            map[string]any
+			Raw                                 []byte
 			PriorReceiptDigest                  *string
 			RemovalDigest                       string
 		}
@@ -517,8 +518,8 @@ func TestAuthorityDigestRows(t *testing.T) {
 				must(t, err)
 				must(t, os.Chmod(root, 0o700))
 				file := filepath.Join(root, "connector-verification-receipt.json")
-				if c.Text != "" {
-					must(t, os.WriteFile(file, []byte(c.Text), 0o600))
+				if len(c.Raw) != 0 {
+					must(t, os.WriteFile(file, c.Raw, 0o600))
 				}
 				target, err := receipts.Open(root)
 				must(t, err)
@@ -543,7 +544,7 @@ func TestAuthorityDigestRows(t *testing.T) {
 			}
 		})
 	}
-	if seen["command"] == 0 || seen["settings"] == 0 || seen["receipt"] != 2 {
+	if seen["command"] == 0 || seen["settings"] == 0 || seen["receipt"] != 4 {
 		t.Fatal("rows are missing", seen)
 	}
 }

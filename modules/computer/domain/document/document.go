@@ -139,7 +139,7 @@ var journalTime = matching(`^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02
 
 // relative is a path below a workspace.
 func relative(value string) bool {
-	if value == "" || units(value) > 4096 || strings.HasPrefix(value, "/") || strings.HasSuffix(value, "/") ||
+	if value == "" || Units(value) > 4096 || strings.HasPrefix(value, "/") || strings.HasSuffix(value, "/") ||
 		strings.Contains(value, `\`) {
 		return false
 	}

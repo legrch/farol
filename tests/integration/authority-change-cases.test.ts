@@ -864,19 +864,33 @@ describe("authority change golden rows", () => {
       ownerId: "owner",
     };
     const receipts = [];
-    for (const [name, value] of [
-      ["receipt:held", receipt],
+    const written = (value: object) =>
+      Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+    // Bytes that are not UTF-8, a sequence cut short among them, in a name.
+    const [before, after] = written({ ...receipt, ownerId: "ow@@ner" })
+      .toString()
+      .split("@@");
+    const malformed = Buffer.concat([
+      Buffer.from(before!),
+      Buffer.from([0xff, 0xc3, 0xe2, 0x82]),
+      Buffer.from(after!),
+    ]);
+    // As many units as a name may hold, the last an escaped lone surrogate.
+    const longest = written({ ...receipt, taskId: `${"a".repeat(119)}\ud800` });
+    for (const [name, bytes] of [
+      ["receipt:held", written(receipt)],
       ["receipt:none", null],
+      ["receipt:malformed UTF-8", malformed],
+      ["receipt:a lone surrogate", longest],
     ] as const) {
       const root = await fs.realpath(
         await fs.mkdtemp(path.join(os.tmpdir(), "farol-receipt-")),
       );
       roots.push(root);
-      const text = value === null ? "" : `${JSON.stringify(value, null, 2)}\n`;
-      if (text)
+      if (bytes)
         await fs.writeFile(
           path.join(root, "connector-verification-receipt.json"),
-          text,
+          bytes,
           { mode: 0o600 },
         );
       const proof = (await clearAndConfirmOriginalConnectorVerificationReceipt(
@@ -896,7 +910,7 @@ describe("authority change golden rows", () => {
       expect(proof.digest).toBe(json(evidence));
       receipts.push({
         name,
-        text,
+        raw: bytes?.toString("base64") ?? "",
         priorReceiptDigest: proof.priorReceiptDigest,
         // Over a folder of device 1 and inode 2, so that the row stays put.
         removalDigest: json({ ...evidence, rootDevice: "1", rootInode: "2" }),

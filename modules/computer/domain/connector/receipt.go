@@ -2,7 +2,6 @@ package connector
 
 import (
 	"math"
-	"unicode/utf16"
 
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
@@ -24,10 +23,11 @@ var receiptMembers = []struct {
 	{"recordedAt", receiptTime},
 }
 
-// ReceiptText reads the text of a verification receipt and answers it as the
-// desktop wrote it again for a digest; false where it is not one.
-func ReceiptText(text []byte) ([]byte, bool) {
-	value, err := document.Decode(text)
+// ReceiptText reads the bytes of a verification receipt as the desktop read
+// their text, and answers it as the desktop wrote it again for a digest; false
+// where it is not one.
+func ReceiptText(raw []byte) ([]byte, bool) {
+	value, err := document.Decode(document.Replaced(raw))
 	object, ok := value.(*document.Object)
 	if err != nil || !ok || len(object.Keys()) != len(receiptMembers) {
 		return nil, false
@@ -45,7 +45,7 @@ func ReceiptText(text []byte) ([]byte, bool) {
 
 func receiptName(v any) bool {
 	text, ok := v.(string)
-	length := len(utf16.Encode([]rune(text)))
+	length := document.Units(text)
 	return ok && length >= 1 && length <= 120
 }
 
