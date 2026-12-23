@@ -96,17 +96,24 @@ func (c *Compaction) handoff(ctx context.Context, current session.Session, grant
 	return &CompactResult{Session: current}, nil
 }
 
+// required is the stored checkpoint of the open operation, whatever its phase.
 func (c *Compaction) required(ctx context.Context, current session.Session) (session.Envelope, error) {
 	var id *string
 	if current.Operation != nil {
 		id = current.Operation.CheckpointID
 	}
-	return c.checkpoint(ctx, current.Binding, id)
+	checkpoint, err := c.checkpoint(ctx, current.Binding, id)
+	if err == nil && !identifies(current, checkpoint) {
+		return session.Envelope{}, StoreFailed
+	}
+	return checkpoint, err
 }
 
 func (c *Compaction) retire(ctx context.Context, current session.Session, grant session.Grant) (*CompactResult, error) {
 	save := c.persist(ctx, &current, grant)
-	if current.Operation == nil {
+	// A retirement cannot be taken back: the host must have said it holds the
+	// context, and the summary behind it must have arrived.
+	if o := current.Operation; o == nil || o.HostContextRef == nil || o.SummaryDispatch != session.ResultReceived {
 		return nil, TransitionFailed
 	}
 	checkpoint, err := c.required(ctx, current)

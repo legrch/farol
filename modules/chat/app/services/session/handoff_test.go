@@ -162,6 +162,48 @@ func TestHandoff(t *testing.T) {
 			h.store.fail = "save"
 			h.refuses(RepositoryFailed)
 		},
+		"takes no checkpoint that is not the one of the operation": func(t *testing.T, _ *harness) {
+			for name, change := range map[string]func(*session.Envelope){
+				"operation": func(e *session.Envelope) { e.OperationID = "other" },
+				"source":    func(e *session.Envelope) { e.Source = session.CanonicalHistory },
+				"boundary":  func(e *session.Envelope) { e.SourceBoundary = "other" },
+				"epoch":     func(e *session.Envelope) { e.Epoch = 7 },
+				"parent":    func(e *session.Envelope) { parent := "checkpoint-0"; e.ParentCheckpointID = &parent },
+				"binding":   func(e *session.Envelope) { e.Binding.ModelID = "other" },
+			} {
+				for _, phase := range []session.Phase{session.DurablyStored, session.HandoffOffered, session.HostContextConfirmed} {
+					h := arrange(t)
+					h.at(phase)
+					h.seed()
+					key := binding.TaskID + "/checkpoint-1"
+					changed := h.store.checkpoints[key]
+					change(&changed)
+					h.store.checkpoints[key] = changed
+					h.refuses(StoreFailed)
+					if !h.out.did() {
+						t.Error(name, phase, h.out.effects)
+					}
+				}
+			}
+		},
+		"retires only with the host's reference and a received summary": func(t *testing.T, _ *harness) {
+			for name, change := range map[string]func(*session.Operation){
+				"reference": func(o *session.Operation) { o.HostContextRef = nil },
+				"result":    func(o *session.Operation) { o.SummaryDispatch = session.Observed },
+			} {
+				h := arrange(t)
+				s := h.at(session.HostContextConfirmed)
+				h.seed()
+				operation := *s.Operation
+				change(&operation)
+				s.Operation = &operation
+				h.store.sessions[binding] = s
+				h.refuses(TransitionFailed)
+				if !h.out.did() {
+					t.Error(name, h.out.effects)
+				}
+			}
+		},
 		"rejects malformed confirmed and retired states without cleanup": func(t *testing.T, h *harness) {
 			s := h.at(session.OldEpochRetired)
 			h.seed()

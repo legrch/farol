@@ -95,8 +95,13 @@ func summaryAsk(s session.Session) (session.SummaryAsk, bool) {
 
 // matches reports whether a stored checkpoint is the one the session validated.
 func matches(s session.Session, c session.Envelope) bool {
+	return s.Phase == session.Validated && identifies(s, c)
+}
+
+// identifies reports whether a checkpoint is the one of the open operation.
+func identifies(s session.Session, c session.Envelope) bool {
 	o := s.Operation
-	return s.Phase == session.Validated && o != nil && o.CheckpointID != nil && *o.CheckpointID == c.CheckpointID &&
+	return o != nil && o.CheckpointID != nil && *o.CheckpointID == c.CheckpointID &&
 		o.OperationID == c.OperationID && o.Source == c.Source && o.SourceBoundary == c.SourceBoundary &&
 		s.Epoch == c.Epoch && equal(s.LastCheckpointID, c.ParentCheckpointID) && s.Binding == c.Binding
 }
