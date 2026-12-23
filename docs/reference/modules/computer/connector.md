@@ -325,7 +325,8 @@ ChatGPT page, its admissions and the 45 second app receipt wait
 ## The Go owner of a start (not yet called)
 
 `app/services/start` owns the start of the connector, its repair, the recovery of
-a lost transport and the supervision that decides one. Nothing composes it yet:
+a lost transport, the supervision that decides one and
+[every stop](#one-owner-of-every-stop). Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
@@ -340,7 +341,8 @@ composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
-does, taking none for a caller that stopped waiting. The receipt store of
+does, taking none for a caller that stopped waiting. `desktop/lifecycle` answers
+the lifecycle port over `app/services/lifecycle` with `Owner`. The receipt store of
 `infra/repos/receipt` answers the receipt port with `Clear`. The
 original Stop owner of `app/services/connector` is the record of stops, and
 `Slot` of `infra/admission` is the task slot.
@@ -401,6 +403,41 @@ Where Go differs, on purpose:
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.
 
+### One owner of every stop
+
+A repair, a recovery, a failed challenge, the resume's drain, an authority
+change's original stop, the owner's Stop and Quit run one ordered halt, one at a
+time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
+members, stop the tunnel, close what is served and the session, and confirm under
+the revision of that Stop. A step that fails ends the confirmation, not the halt:
+the tunnel is stopped and the session closed whatever the lifecycle said.
+
+- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused with
+  `CONNECTOR_STOP_UNCONFIRMED`, with nothing withdrawn or sent, while an original
+  stop restricts. Otherwise it withdraws the start under way, waits for its end
+  inside the halt until the caller's deadline, and admits no start until it ends.
+  A second `Stop` joins the one under way. A fresh session with no start under
+  way and no tunnel running closes only its own session. A `Stop` whose deadline
+  passed before the confirmation still stops and closes, and answers unknown.
+  It records nothing of the runtime and clears no receipt: the command that asks
+  it does.
+- `Halt` is the halt under an original stop. The journal records that stop under
+  the turn of the halt, so that no other stop runs between the record and the
+  close.
+- A halt which waits for another gives up once its start is withdrawn.
+
+`StartSession` sends the close of each, with the owner's reason or the original
+stop's parent, and answers the operation and the digest of the reply. Where no
+session is open it refuses a parent with nothing sent. A close of unknown outcome
+is never sent again.
+
+Where Go differs from the desktop, on purpose:
+
+- A second Stop joins the first. The desktop runs both, and only the close is
+  joined.
+- After Quit's deadline the tunnel is still stopped and the session closed. The
+  desktop leaves both to the retirement of the core.
+
 ### The switch
 
 | Desktop today                                                                     | Becomes                            |
@@ -417,14 +454,10 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 `connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
 without an owner in Go, or with one that lacks a call:
 
-- the lifecycle owner, with a revision of its Stops that a preparation and a
-  confirmation name;
 - the desktop's facts: closed, configuration requests, agent turn, fresh
   session, fence recovery and the recheck of the installed image;
 - the operation log rows of a start, a repair, a health change and a drain's
   stop;
-- the close under an original Stop, which closes the session beside
-  `StartSession`, so that it would keep a closed session as open;
 - the task slot in the checks and verifications, which do not claim it yet.
 
 ## The Go owner of the automatic resume (not yet called)

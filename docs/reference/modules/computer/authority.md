@@ -92,15 +92,13 @@ start beside a change.
 - `Closed`, `AgentActive` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
-Composition still needs three adapters:
-
-- `ExecutionLifecycle` over the Go lifecycle owner: unconfirmed stop, begin,
-  wait, confirm and the confirmed original stop.
-- `ExecutionConnector` over the tunnel owner and the connector session. `Close`
-  closes the saved chat and then the connector, and digests the closing reply as
-  `desktop/connector` does. It refuses, as the desktop does, a parent for a
-  connector that is not running.
-- `Admissions` over the pushed facts.
+Two adapters of the composition are there. `Owner` of `desktop/lifecycle` answers
+`ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
+of the revision the asker's own Stop answered. `Connector` of `desktop/authority`
+answers `ExecutionConnector` over the tunnel owner, the slot, `StartSession` and
+the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
+connector under the original stop. Composition still needs `Admissions` over the
+pushed facts.
 
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for

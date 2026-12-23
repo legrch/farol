@@ -337,7 +337,7 @@ func (s session) Binding() (connector.Binding, bool) {
 	return *s.d.binding, true
 }
 
-func (s session) Close(context.Context) (capability.SessionClosure, error) {
+func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	d := s.d
 	how := d.note("close-session", "")
 	if how == "fail" {

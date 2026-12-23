@@ -5,7 +5,119 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
+
+// StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
+// where Owner is false. The context of Stop carries Quit's deadline, which
+// bounds the waiting for the start under way and for the members.
+type StopCommand struct{ Owner bool }
+
+// StopResult is its answer: done only where the stop is confirmed, refused only
+// while an original stop restricts and nothing was withdrawn or sent.
+type StopResult struct{ Outcome }
+
+// stopping is the ordinary Stop under way. outcome is read once done is closed.
+type stopping struct {
+	done    chan struct{}
+	outcome Outcome
+}
+
+// Stop withdraws what is under way and halts the connector. One asked while
+// another runs joins it and answers as it did. No start is admitted until it
+// ends. It records nothing of the runtime: that is the caller's to do.
+func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+	kept := context.WithoutCancel(ctx)
+	s.mu.lock()
+	if other := s.stop; other != nil {
+		s.mu.unlock()
+		select {
+		case <-other.done:
+			return &StopResult{other.outcome}, nil
+		case <-ctx.Done():
+			return &StopResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
+		}
+	}
+	mine := &stopping{done: make(chan struct{})}
+	s.stop = mine
+	s.mu.unlock()
+	mine.outcome = s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+	defer func() {
+		s.mu.lock()
+		s.stop = nil
+		s.mu.unlock()
+		close(mine.done)
+	}()
+	mine.outcome = s.stopNow(ctx, command.Owner)
+	return &StopResult{mine.outcome}, nil
+}
+
+func (s *Service) stopNow(until context.Context, owner bool) Outcome {
+	kept := context.WithoutCancel(until)
+	// Looked at before anything: a refused Stop withdraws nothing.
+	if !s.stopClear(kept) {
+		return s.refused(kept, connector.RefusedStopUnconfirmed)
+	}
+	// Asked before the withdrawal: what it ends at once was still under way.
+	under := s.starting()
+	// The cancellation precedes the wait for the turn, so that a repair which
+	// has it opens nothing afterwards. Its error is nil by construction.
+	_, _ = s.Withdraw(kept, WithdrawCommand{})
+	if s.take(until) {
+		defer s.turn.unlock()
+		asked := order{ordinary: true, under: under, owner: owner}
+		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
+		case haltConfirmed:
+			return s.answer(kept, Done, "")
+		case haltUntouched:
+			// A start under way was withdrawn: something did happen.
+			if !under {
+				return s.refused(kept, connector.RefusedStopUnconfirmed)
+			}
+		}
+	}
+	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
+}
+
+// HaltCommand stops the running connector under an original stop. Admit records
+// that stop. It is asked with the turn of the halt taken, so that no other halt
+// runs between the record and the close; false asks nothing more. The caller
+// holds the reservation and the slot.
+type HaltCommand struct {
+	Parent string
+	Admit  func(context.Context) bool
+}
+
+// HaltResult is its answer. Revision is that of the Stop this halt began, which
+// the confirmation it asks for must carry.
+type HaltResult struct {
+	Confirmed bool
+	Revision  capability.StartRevision
+	Closure   capability.SessionClosure
+}
+
+// Halt runs the halt under the original stop. Once begun it runs to its end.
+func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
+	kept := context.WithoutCancel(ctx)
+	result := &HaltResult{}
+	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) {
+		return result, nil
+	}
+	s.turn.lock()
+	defer s.turn.unlock()
+	closure, end := s.ordered(kept, order{parent: command.Parent, admit: command.Admit}, &result.Revision)
+	result.Closure, result.Confirmed = closure, end == haltConfirmed
+	return result, nil
+}
+
+// The one ordered halt of the connector. A repair, a recovery, a drain, an
+// original stop, the owner's Stop and Quit all run it, one at a time: begin the
+// lifecycle's Stop, for the Stop itself wait for the start under way, wait for
+// the members, stop the tunnel, close what is served and the session, and
+// confirm under the revision of this Stop. A step that fails ends the
+// confirmation, not the halt: the tunnel is stopped and the session closed
+// whatever the lifecycle said. No step is repeated; an owner whose stop or
+// close ended unknown sends nothing again.
 
 // stopClear reports that no original stop restricts the authority. One that
 // cannot be read does.
@@ -25,12 +137,15 @@ func (s *Service) confirmed(ctx context.Context) bool {
 type halting uint8
 
 const (
-	// haltUntouched: an original stop restricts it, or could not be ruled out,
-	// and nothing was asked of the lifecycle, the tunnel or the session.
+	// haltUntouched: nothing was asked of the lifecycle, the tunnel or the
+	// session.
 	haltUntouched halting = iota + 1
 	// haltUnconfirmed: something was asked and the stop is not confirmed.
 	haltUnconfirmed
 	haltConfirmed
+	// haltYielded: another halt has the turn and this caller was withdrawn
+	// while it waited. Nothing was asked.
+	haltYielded
 )
 
 // ended is what a halt which asked something came to.
@@ -41,32 +156,104 @@ func ended(stopped bool) halting {
 	return haltUnconfirmed
 }
 
-// halt stops the connector and confirms that it stopped, as the owner's Stop
-// does: the lifecycle, then the tunnel, then the session with what it serves. A
-// step that fails still closes the session, and then nothing is confirmed. No
-// step is repeated. The revision of its Stop is left in seen: what follows is
-// ordered against it.
+// order is what one halt is asked for. The zero value is the halt of a caller
+// which holds the reservation and the slot.
+type order struct {
+	// ordinary marks the Stop itself, which withdraws and waits for the start
+	// under way; under says there was one when it was asked, owner that the
+	// owner asked for it.
+	ordinary, under, owner bool
+	// parent is the original stop it runs under, and admit records that stop;
+	// false asks nothing.
+	parent string
+	admit  func(context.Context) bool
+}
+
+// take gets the one turn of a halt, waiting for another's until ctx ends. A free
+// turn is taken whatever became of ctx.
+func (s *Service) take(ctx context.Context) bool {
+	select {
+	case s.turn <- struct{}{}:
+		return true
+	default:
+	}
+	select {
+	case s.turn <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// halt is the halt of a caller which holds the reservation and the slot. Ending
+// ctx ends its waiting for another halt, never a halt it began. The revision of
+// its Stop is left in seen: what follows is ordered against it.
 func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (capability.SessionClosure, halting) {
-	if !s.stopClear(ctx) {
+	if !s.take(ctx) {
+		return capability.SessionClosure{}, haltYielded
+	}
+	defer s.turn.unlock()
+	return s.ordered(context.WithoutCancel(ctx), order{}, seen)
+}
+
+// settle withdraws what is under way and waits for its end until ctx ends.
+func (s *Service) settle(ctx context.Context) error {
+	withdrawn, err := s.Withdraw(ctx, WithdrawCommand{})
+	if err != nil {
+		return err
+	}
+	select {
+	case <-withdrawn.Settled:
+		return nil
+	default:
+	}
+	select {
+	case <-withdrawn.Settled:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// ordered runs the halt; the caller has the turn. until bounds the waiting for
+// the start and the members, and a halt whose until ended before the
+// confirmation is not confirmed. Everything else gets a context nothing ends
+// and is waited for within its owner's bound.
+func (s *Service) ordered(until context.Context, asked order, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+	kept := context.WithoutCancel(until)
+	// The original stop restricts every halt but its own.
+	if asked.parent == "" && !s.stopClear(kept) || asked.admit != nil && !asked.admit(kept) {
 		return capability.SessionClosure{}, haltUntouched
 	}
+	session := capability.CloseOrder{OwnerStop: asked.owner, OriginalStopParent: asked.parent}
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this
 	// lifetime that nobody confirmed still has to be.
-	if s.deps.Desktop.Fresh() && !s.deps.Tunnel.State().Running && s.confirmed(ctx) {
-		closure, err := s.deps.Session.Close(ctx)
+	if s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
+		// An original stop is of a running connector: there is none here.
+		if asked.parent != "" {
+			return capability.SessionClosure{}, haltUntouched
+		}
+		closure, err := s.deps.Session.Close(kept, session)
 		return closure, ended(err == nil)
 	}
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
 	// owner is told first, and told again where the stop failed.
 	s.deps.Tunnel.Closing(true)
-	revision, err := s.deps.Lifecycle.BeginStop(ctx)
-	if err == nil {
+	revision, err := s.deps.Lifecycle.BeginStop(kept)
+	begun := err == nil
+	if begun {
 		*seen = revision
-		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Tunnel.Stop())
 	}
-	closure, closed := s.deps.Session.Close(ctx)
-	if errors.Join(err, closed) != nil || s.deps.Lifecycle.ConfirmStop(ctx, revision) != nil {
+	if asked.ordinary {
+		err = errors.Join(err, s.settle(until))
+	}
+	if err == nil {
+		err = s.deps.Lifecycle.WaitForStop(until)
+	}
+	err = errors.Join(err, s.deps.Tunnel.Stop())
+	closure, closed := s.deps.Session.Close(kept, session)
+	if errors.Join(err, closed, until.Err()) != nil || s.deps.Lifecycle.ConfirmStop(kept, revision) != nil {
 		s.deps.Tunnel.Closing(false)
 		return closure, haltUnconfirmed
 	}

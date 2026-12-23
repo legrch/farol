@@ -4,10 +4,377 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
+
+// wholeStop is the ordinary Stop: the journal is read before anything is
+// withdrawn and again under the turn.
+var wholeStop = []string{"original-stop", "original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop",
+	"close-session", "confirm-stop"}
+
+func stop(t *testing.T, s *Service, ctx context.Context, command StopCommand) Outcome {
+	t.Helper()
+	result, err := s.Stop(ctx, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Outcome
+}
+
+func stopAside(t *testing.T, s *Service, ctx context.Context, command StopCommand) <-chan Outcome {
+	t.Helper()
+	done := make(chan Outcome, 1)
+	go func() { done <- stop(t, s, ctx, command) }()
+	return done
+}
+
+func connected(t *testing.T) (*world, *Service) {
+	t.Helper()
+	w, s := newWorld(t, "ready")
+	w.running = true
+	return w, s
+}
+
+// count is how often one call was made.
+func (w *world) count(event string) (n int) {
+	for _, call := range w.calls() {
+		if call == event {
+			n++
+		}
+	}
+	return n
+}
+
+func unconfirmedStop(t *testing.T, name string, outcome Outcome) {
+	t.Helper()
+	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
+		t.Fatal(name, outcome.Status, outcome.Code)
+	}
+}
+
+func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
+	for _, owner := range []bool{true, false} {
+		w, s := connected(t)
+		outcome := stop(t, s, context.Background(), StopCommand{Owner: owner})
+		if outcome.Status != Done || outcome.Code != "" || w.running || w.binding != nil ||
+			!slices.Equal(w.calls(), wholeStop) {
+			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
+		}
+		if !slices.Equal(w.orders, []capability.CloseOrder{{OwnerStop: owner}}) {
+			t.Fatal(owner, w.orders)
+		}
+		// Quit asks again after an owner's Stop: nothing open is no error.
+		if again := stop(t, s, context.Background(), StopCommand{}); again.Status != Done {
+			t.Fatal(owner, again.Status, again.Code, w.calls())
+		}
+	}
+}
+
+// Under an original stop nothing is withdrawn and nothing is sent.
+func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
+	for _, answer := range []string{"restricted", "fail"} {
+		w, s := newWorld(t, "stopped")
+		var refused Outcome
+		w.hooks["open"] = func() {
+			w.answers["original-stop"] = answer
+			refused = stop(t, s, context.Background(), StopCommand{Owner: true})
+			delete(w.answers, "original-stop")
+		}
+		started := run(t, s, StartCommand{})
+		if refused.Status != Refused || refused.Code != string(connector.RefusedStopUnconfirmed) ||
+			started.Status != Done || w.called("begin-stop") || w.called("close-session") {
+			t.Fatal(answer, refused.Status, refused.Code, started.Status, started.Code, w.calls())
+		}
+	}
+}
+
+// A journal that can no longer be read after a start was withdrawn leaves an
+// unknown Stop, not a refused one: something did happen.
+func TestAJournalLostAfterTheWithdrawalIsUnknown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := newWorld(t, "stopped")
+		var stopped <-chan Outcome
+		w.hooks["open"] = func() {
+			// The answer of a look is taken before its hook: the second fails.
+			w.hooks["original-stop"] = func() { w.answers["original-stop"] = "fail" }
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+		}
+		run(t, s, StartCommand{})
+		outcome := <-stopped
+		unconfirmedStop(t, "a lost journal", outcome)
+		if w.called("begin-stop") || w.called("close-session") {
+			t.Fatal(w.calls())
+		}
+	})
+}
+
+// A fresh session closes only its own session and touches no lifecycle marker,
+// unless a start was under way.
+func TestTheStopOfAFreshSession(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.binding = true, nil
+	outcome := stop(t, s, context.Background(), StopCommand{Owner: true})
+	if outcome.Status != Done || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.binding = true, nil
+		var stopped <-chan Outcome
+		w.hooks["open"] = func() {
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+		}
+		run(t, s, StartCommand{})
+		if outcome := <-stopped; outcome.Status != Done || !w.called("begin-stop") || !w.called("confirm-stop") {
+			t.Fatal(outcome.Status, outcome.Code, w.calls())
+		}
+	})
+}
+
+// The Stop withdraws the start under way and waits for its end before it waits
+// for the members: the start sends nothing more, and no other is admitted.
+func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := newWorld(t, "stopped")
+		var stopped <-chan Outcome
+		var during Outcome
+		w.hooks["open"] = func() {
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+			if !slices.Equal(w.calls()[len(w.calls())-2:], []string{"closing", "begin-stop"}) {
+				t.Error("the stop went past the start under way", w.calls())
+			}
+			during = run(t, s, StartCommand{Repair: true})
+		}
+		started := run(t, s, StartCommand{})
+		outcome := <-stopped
+		if started.Status == Done || during.Code != string(connector.RefusedRunning) || outcome.Status != Done ||
+			w.called("prepare") || w.called("start") || w.binding != nil {
+			t.Fatal(started.Status, started.Code, during.Code, outcome.Status, outcome.Code, w.calls())
+		}
+		clear(w.hooks)
+		if later := run(t, s, StartCommand{Repair: true}); later.Status != Done {
+			t.Fatal("a start after the Stop", later.Status, later.Code)
+		}
+	})
+}
+
+// A recovery between its recorded stop and its new open opens nothing once a
+// Stop is asked.
+func TestAStopDuringARecoveryBetweenItsRecordAndItsOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s, original := lost(t)
+		var stopped <-chan Outcome
+		w.hooks["stopped"] = func() {
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+		}
+		recovered := recovery(t, s, RecoverCommand{Original: original})
+		outcome := <-stopped
+		if recovered.Status == Done || outcome.Status != Done || w.called("open") || w.count("close-session") != 2 {
+			t.Fatal(recovered.Status, recovered.Code, outcome.Status, outcome.Code, w.calls())
+		}
+	})
+}
+
+// A second Stop joins the one under way and answers as it did.
+func TestTwoStopsAtOnceSendOneClose(t *testing.T) {
+	for _, fails := range []string{"", "close-session"} {
+		synctest.Test(t, func(t *testing.T) {
+			w, s := connected(t)
+			if fails != "" {
+				w.answers[fails] = "fail"
+			}
+			release := make(chan struct{})
+			w.hooks["tunnel-stop"] = func() { <-release }
+			first := stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+			second := stopAside(t, s, context.Background(), StopCommand{})
+			synctest.Wait()
+			// A joiner whose own deadline passed is told unknown.
+			late, cancel := context.WithCancel(context.Background())
+			cancel()
+			unconfirmedStop(t, "a late joiner", stop(t, s, late, StopCommand{}))
+			close(release)
+			a, b := <-first, <-second
+			if a.Status != b.Status || a.Code != b.Code || (a.Status == Done) != (fails == "") ||
+				w.count("close-session") != 1 || w.count("tunnel-stop") != 1 || w.count("begin-stop") != 1 {
+				t.Fatal(fails, a.Status, b.Status, w.calls())
+			}
+		})
+	}
+}
+
+// A Stop whose deadline passes at any step still ends what is owned, and is
+// confirmed only where the deadline passed during the confirmation itself.
+func TestTheDeadlineOfQuitReachedInEachStep(t *testing.T) {
+	for _, step := range []string{"closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"} {
+		w, s := connected(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		w.hooks[step] = cancel
+		outcome := stop(t, s, ctx, StopCommand{})
+		if !w.called("tunnel-stop") || !w.called("close-session") || w.running {
+			t.Fatal(step, "left what it owns", w.calls())
+		}
+		if step == "confirm-stop" {
+			if outcome.Status != Done {
+				t.Fatal(step, outcome.Status, outcome.Code, w.calls())
+			}
+			continue
+		}
+		unconfirmedStop(t, step, outcome)
+		if w.called("confirm-stop") {
+			t.Fatal(step, "confirmed after its deadline", w.calls())
+		}
+	}
+
+	// And while it waits for a start which does not end.
+	synctest.Test(t, func(t *testing.T) {
+		w, s := newWorld(t, "stopped")
+		release := make(chan struct{})
+		w.hooks["open"] = func() { <-release }
+		started := make(chan Outcome, 1)
+		go func() { started <- run(t, s, StartCommand{}) }()
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(context.Background())
+		stopped := stopAside(t, s, ctx, StopCommand{})
+		synctest.Wait()
+		if w.called("tunnel-stop") {
+			t.Fatal("the start under way was not waited for", w.calls())
+		}
+		cancel()
+		unconfirmedStop(t, "a start that does not end", <-stopped)
+		if !w.called("tunnel-stop") || !w.called("close-session") || w.called("wait-stop") || w.called("confirm-stop") {
+			t.Fatal(w.calls())
+		}
+		close(release)
+		<-started
+	})
+}
+
+func TestAStopThatCannotEndWhatIsOwnedIsUnknown(t *testing.T) {
+	for _, fails := range []string{"begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"} {
+		w, s := connected(t)
+		w.answers[fails] = "fail"
+		for range 2 {
+			unconfirmedStop(t, fails, stop(t, s, context.Background(), StopCommand{Owner: true}))
+		}
+		if !w.called("tunnel-stop") || !w.called("close-session") || fails != "confirm-stop" && w.called("confirm-stop") {
+			t.Fatal(fails, w.calls())
+		}
+	}
+}
+
+// A halt which waits for another gives up once its caller is withdrawn, and a
+// free turn is taken whatever became of the caller.
+func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := connected(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		s.turn.lock()
+		yielded := make(chan halting, 1)
+		go func() {
+			_, end := s.halt(ctx, new(capability.StartRevision))
+			yielded <- end
+		}()
+		synctest.Wait()
+		cancel()
+		if end := <-yielded; end != haltYielded || len(w.calls()) != 0 {
+			t.Fatal(end, w.calls())
+		}
+		s.turn.unlock()
+		if _, end := s.halt(ctx, new(capability.StartRevision)); end != haltConfirmed {
+			t.Fatal(end, w.calls())
+		}
+	})
+}
+
+// A repair which finds the Stop's turn taken opens nothing.
+func TestARepairYieldsToTheStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := connected(t)
+		var repaired Outcome
+		done := make(chan struct{})
+		s.turn.lock()
+		go func() {
+			defer close(done)
+			repaired = run(t, s, StartCommand{Repair: true})
+		}()
+		synctest.Wait()
+		stopped := stopAside(t, s, context.Background(), StopCommand{Owner: true})
+		synctest.Wait()
+		<-done
+		s.turn.unlock()
+		outcome := <-stopped
+		if repaired.Status != Refused || repaired.Code != string(connector.RefusedStart) || outcome.Status != Done ||
+			w.called("open") || w.count("close-session") != 1 {
+			t.Fatal(repaired.Status, repaired.Code, outcome.Status, w.calls())
+		}
+	})
+}
+
+func halted(t *testing.T, s *Service, command HaltCommand) *HaltResult {
+	t.Helper()
+	result, err := s.Halt(context.Background(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func TestAHaltUnderAnOriginalStop(t *testing.T) {
+	admitted := func(context.Context) bool { return true }
+	for name, command := range map[string]struct {
+		holds   bool
+		command HaltCommand
+	}{
+		"without holds":  {false, HaltCommand{Parent: "parent", Admit: admitted}},
+		"without parent": {true, HaltCommand{Admit: admitted}},
+		"without admit":  {true, HaltCommand{Parent: "parent"}},
+		"not admitted":   {true, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return false }}},
+	} {
+		w, s := connected(t)
+		w.reserved, w.claimed = command.holds, command.holds
+		if got := halted(t, s, command.command); got.Confirmed || len(w.calls()) != 0 {
+			t.Fatal(name, got.Confirmed, w.calls())
+		}
+	}
+	w, s := connected(t)
+	w.reserved, w.claimed = true, true
+	got := halted(t, s, HaltCommand{Parent: "parent", Admit: admitted})
+	// The journal restricts by itself: it is not read for its own stop.
+	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
+		!slices.Equal(w.calls(), wholeStop[2:]) ||
+		!slices.Equal(w.orders, []capability.CloseOrder{{OriginalStopParent: "parent"}}) {
+		t.Fatal(got, w.calls(), w.orders)
+	}
+}
+
+// A Stop asked while an original stop is being recorded waits for that halt and
+// then finds the journal restricted: it sends no close of its own.
+func TestAStopDoesNotRunBetweenTheRecordOfAnOriginalStopAndItsClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := connected(t)
+		w.reserved, w.claimed = true, true
+		var stopped <-chan Outcome
+		got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool {
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+			w.answers["original-stop"] = "restricted"
+			return true
+		}})
+		outcome := <-stopped
+		if !got.Confirmed || outcome.Status != Refused || w.count("close-session") != 1 || w.count("begin-stop") != 1 {
+			t.Fatal(got.Confirmed, outcome.Status, outcome.Code, w.calls())
+		}
+	})
+}
 
 func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 	// The closing is announced before the durable Stop and taken back where the
@@ -21,7 +388,8 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		calls   []string
 	}{
 		{"", true, whole},
-		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "close-session", "closing-back"}},
+		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "tunnel-stop", "close-session",
+			"closing-back"}},
 		{"wait-stop", false, failed(whole[:6])},
 		{"tunnel-stop", false, failed(whole[:6])},
 		{"close-session", false, failed(whole[:6])},

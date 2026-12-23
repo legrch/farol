@@ -14,7 +14,7 @@ type DrainCommand struct{}
 // DrainResult is its answer: done only where the stop is confirmed.
 type DrainResult struct{ Outcome }
 
-// Drain stops the connector as the owner's Stop does and records nothing of the
+// Drain halts the connector as every stop does and records nothing of the
 // runtime. The holds are its admission: it is not registered as what is under
 // way, so that an attempt which has not taken them yet, and will be refused
 // there, does not turn the drain into one that was never tried. Once begun it

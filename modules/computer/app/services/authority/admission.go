@@ -108,7 +108,8 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if ledger.Pending() {
 		return s.refused(ctx, codeTransition)
 	}
-	if s.deps.Lifecycle.BeginStop(ctx) != nil || s.deps.Lifecycle.ConfirmStop(ctx) != nil {
+	revision, err := s.deps.Lifecycle.BeginStop(ctx)
+	if err != nil || s.deps.Lifecycle.ConfirmStop(ctx, revision) != nil {
 		return s.unknown(ctx, codeUnconfirmed)
 	}
 	return apply()

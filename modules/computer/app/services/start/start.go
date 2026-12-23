@@ -203,8 +203,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		a.effected = true
-		if _, end := s.halt(a.kept, &a.seen); end != haltConfirmed {
+		switch _, end := s.halt(a.ctx, &a.seen); end {
+		case haltConfirmed:
+			a.effected = true
+		case haltYielded:
+			return a.withdrawn()
+		default:
 			return a.unknown(connector.RefusedStopUnconfirmed)
 		}
 	}
@@ -498,7 +502,11 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		ComputerGeneration: computer, BuildID: deps.BuildID,
 	}, deps.Now()))
 	if challenged.Status != capability.RecordDone {
-		if _, end := s.halt(a.kept, &a.seen); end != haltConfirmed {
+		switch _, end := s.halt(a.ctx, &a.seen); end {
+		case haltConfirmed:
+		case haltYielded:
+			return a.withdrawn()
+		default:
 			return a.unknown(connector.RefusedStopUnconfirmed)
 		}
 		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))

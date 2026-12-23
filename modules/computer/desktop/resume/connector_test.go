@@ -75,7 +75,7 @@ func (o *outside) Binding() (connector.Binding, bool) {
 	}
 	return *o.binding, true
 }
-func (o *outside) Close(context.Context) (capability.SessionClosure, error) {
+func (o *outside) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return capability.SessionClosure{}, nil
 }
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }

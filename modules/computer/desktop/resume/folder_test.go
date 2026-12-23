@@ -76,16 +76,16 @@ func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.St
 type lifecycle struct{ a *around }
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) BeginStop(context.Context) error {
+func (l lifecycle) BeginStop(context.Context) (capability.StartRevision, error) {
 	l.a.asked = append(l.a.asked, "begin")
-	return l.a.lifecycle
+	return capability.StartRevision{Lifetime: "lifecycle", Stop: 1}, l.a.lifecycle
 }
 func (l lifecycle) WaitForStop(context.Context) error { return nil }
-func (l lifecycle) ConfirmStop(context.Context) error {
+func (l lifecycle) ConfirmStop(context.Context, capability.StartRevision) error {
 	l.a.asked = append(l.a.asked, "confirm")
 	return nil
 }
-func (l lifecycle) ConfirmedStop() (capability.ConfirmedStop, bool) {
+func (l lifecycle) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{}, false
 }
 

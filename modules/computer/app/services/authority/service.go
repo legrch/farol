@@ -7,11 +7,15 @@
 // lost: the answer says both apart. Unknown is never retried and no step is
 // repeated: the stop journal says where it stood.
 //
+// The stop of a running connector is the halt of its one owner (app/services/
+// start): the journal is handed its stop under the turn of that halt.
+//
 // One reservation admits one holder at a time and is only ever tried, never
 // waited for: a second is refused at once. The order of the locks is: the
-// reservation, then the connector's slot, then one at a time the settings
-// owner's turn (inside which the stop journal's lock is taken), the stop
-// journal's, the lifecycle's, the connector's or the receipt's own. mu guards
+// reservation, then the connector's slot, then the turn of a halt, then one at
+// a time the settings owner's turn (inside which the stop journal's lock is
+// taken), the stop journal's, the lifecycle's, the connector's or the receipt's
+// own. mu guards
 // the holder alone and is held across no call but the write to memory that
 // records what an Agent admission left. Because nothing waits for the
 // reservation, an owner that asks for it under a lock of its own cannot

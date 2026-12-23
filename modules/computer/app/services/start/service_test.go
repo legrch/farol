@@ -66,6 +66,7 @@ type world struct {
 	verdicts                                               []connector.Verdict
 	generation                                             string
 	opened                                                 []capability.OpenRequest
+	orders                                                 []capability.CloseOrder
 }
 
 func newWorld(t *testing.T, name string) (*world, *Service) {
@@ -293,7 +294,10 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	return *s.w.binding, true
 }
 
-func (s sessions) Close(context.Context) (capability.SessionClosure, error) {
+func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
+	s.w.mu.Lock()
+	s.w.orders = append(s.w.orders, order)
+	s.w.mu.Unlock()
 	answer := s.w.call("close-session")
 	if answer == "fail" {
 		return capability.SessionClosure{}, errors.New("synthetic")

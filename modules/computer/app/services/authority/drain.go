@@ -2,7 +2,6 @@ package authority
 
 import (
 	"context"
-	"errors"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -164,18 +163,24 @@ func (d *drain) stop(ctx context.Context) step {
 	if !d.current(ctx) {
 		return declined
 	}
-	d.admitted = true
-	entry, first, err := deps.Stops.Begin(ctx, d.request)
-	admitted := entry.Request
-	if err != nil || !first || entry.Phase != journal.StopEffectIntent || admitted.RuntimeID != d.binding.RuntimeID ||
-		admitted.BackendGeneration != d.binding.BackendGeneration || admitted.BuildID != d.binding.BuildID {
-		return unconfirmed
-	}
-	closure, err := d.s.halt(ctx, d.request.OperationID)
+	// The stop is recorded under the turn of the halt: an owner's Stop that runs
+	// now ends before it, and one asked after it finds it in the journal.
+	var admitted journal.StopRequest
+	halted, err := deps.Connector.Halt(ctx, capability.OriginalHalt{Parent: d.request.OperationID,
+		Admit: func(ctx context.Context) bool {
+			d.admitted = true
+			entry, first, err := deps.Stops.Begin(ctx, d.request)
+			admitted = entry.Request
+			return err == nil && first && entry.Phase == journal.StopEffectIntent &&
+				admitted.RuntimeID == d.binding.RuntimeID &&
+				admitted.BackendGeneration == d.binding.BackendGeneration && admitted.BuildID == d.binding.BuildID
+		}})
 	if err != nil {
 		return unconfirmed
 	}
-	stopped, ok := deps.Lifecycle.ConfirmedStop()
+	closure := halted.Closure
+	// A proof counts only where it is of the Stop this halt began.
+	stopped, ok := deps.Lifecycle.ConfirmedStop(ctx, halted.Revision)
 	if !ok || !closure.Closed || closure.RuntimeID != admitted.RuntimeID ||
 		closure.BackendGeneration != admitted.BackendGeneration {
 		return unconfirmed
@@ -186,20 +191,6 @@ func (d *drain) stop(ctx context.Context) step {
 		LifecycleID: stopped.LifecycleID, StopRevision: stopped.StopRevision, PreparationRevision: stopped.PreparationRevision,
 		ClosureOperationID: closure.OperationID, ClosureDigest: closure.Digest,
 	}, nil, nil, nil)
-}
-
-// halt ends the connector under the original stop. A step that fails still
-// stops and closes it, and then nothing is confirmed.
-func (s *Service) halt(ctx context.Context, parentID string) (capability.Closure, error) {
-	err := s.deps.Lifecycle.BeginStop(ctx)
-	if err == nil {
-		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Connector.Stop(ctx))
-	}
-	closure, closed := s.deps.Connector.Close(ctx, parentID)
-	if err = errors.Join(err, closed); err != nil {
-		return closure, err
-	}
-	return closure, s.deps.Lifecycle.ConfirmStop(ctx)
 }
 
 // record writes the stopped settings between their intent and acknowledgement,

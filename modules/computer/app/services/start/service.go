@@ -10,13 +10,20 @@
 // withdrawn start that did not end ready: the Stop that withdrew it decides
 // closure.
 //
+// It is also the one owner of every stop of the connector (stop.go): a repair,
+// a recovery, a drain, an original stop, the owner's Stop and Quit run the same
+// ordered halt, one at a time.
+//
 // One start runs at a time, under the reservation of the authority owner and
-// the connector's one slot; a second is refused at once. The order is the
-// reservation, then the slot, neither ever waited for, then one at a time the
-// locks of the ports: the settings owner's turn, the stop journal's, the
-// lifecycle's, the session's, the tunnel's, the key's or the receipt's. mu
+// the connector's one slot; a second is refused at once, and so is every start
+// while the ordinary Stop runs. The order is the reservation, then the slot,
+// neither ever waited for, then the turn of a halt, then one at a time the locks
+// of the ports: the settings owner's turn, the stop journal's, the lifecycle's,
+// the session's, the tunnel's, the key's or the receipt's. The turn is waited
+// for: the Stop takes it with no hold, and waits inside it for the start under
+// way, so whatever a start asks of it gives up once the start is withdrawn. mu
 // guards this service's own memory and is held across no port call. No lock is
-// held over an effect except the slot.
+// held over an effect except the slot and the turn.
 package start
 
 import (
@@ -106,8 +113,9 @@ type Service struct {
 	deps Dependencies
 	// mu guards the rest.
 	mu gate
-	// running is the start or recovery under way.
+	// running is the start or recovery under way, stop the ordinary Stop.
 	running *underway
+	stop    *stopping
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
@@ -118,6 +126,8 @@ type Service struct {
 	checkingAt  connector.Epoch
 	again       bool
 	wake        chan struct{}
+	// turn admits one halt at a time.
+	turn gate
 }
 
 type underway struct {
@@ -127,7 +137,7 @@ type underway struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), wake: make(chan struct{})}
+	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{})}
 }
 
 // WithdrawCommand ends the waiting of what is under way: a Quit, or the owner's
@@ -154,11 +164,12 @@ func (s *Service) Withdraw(context.Context, WithdrawCommand) (*WithdrawResult, e
 }
 
 // begin registers the one attempt, before it is admitted, so that Withdraw
-// finds it; false where there is one. The returned function ends it.
+// finds it; false where there is one, or the ordinary Stop runs. The returned
+// function ends it.
 func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.running != nil {
+	if s.running != nil || s.stop != nil {
 		return nil, nil, false
 	}
 	own, cancel := context.WithCancel(ctx)
