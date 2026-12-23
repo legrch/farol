@@ -140,7 +140,6 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   return {
     chatGptReadonlyTaskPreview,
     chatGptAttachmentTaskPreview,
-    withdrawGoReadonlyAdmission,
     discardPreparedReadonlyTask,
   };
 }
