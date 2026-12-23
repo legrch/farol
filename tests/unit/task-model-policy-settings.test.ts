@@ -126,11 +126,12 @@ describe("selected Task policy settings boundary", () => {
     const selection = owner.resolveTaskModel({});
     await entered;
     // A write outside this service's queue, as Go's own writes are.
-    await owner.core!.documents.change(
-      "rename",
+    const written = await owner.core!.documents.change(
+      "visitStep",
       new Date().toISOString(),
-      JSON.stringify({ name: "Renamed meanwhile" }),
+      JSON.stringify({ step: "chatgpt" }),
     );
+    expect(written.status).toBe("done");
     release();
     await expect(selection).resolves.toEqual({ status: "unavailable" });
   });
