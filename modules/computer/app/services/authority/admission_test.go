@@ -1,0 +1,135 @@
+package authority
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+)
+
+const rename = `{"kind":"computer.rename","name":"Another"}`
+
+func change(t *testing.T, s *Service, w *world, text string) *ChangeResult {
+	t.Helper()
+	result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, text),
+		Apply: func(context.Context) (capability.Recorded, error) {
+			return capability.Recorded{Status: capability.RecordDone}, w.reached("apply")
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
+	s, w := open(t)
+	var second *ChangeResult
+	var start *HoldResult
+	w.on["apply"] = func() {
+		second = change(t, s, w, rename)
+		start, _ = s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart})
+	}
+	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
+		t.Fatal(first.Status, first.Code)
+	}
+	if second.Status != Refused || second.Code != codeTransition || second.Applied ||
+		second.HeldBy != AuthorityChange || second.Running != "computer.rename" {
+		t.Fatal("a second change", second.Status, second.Code, second.Held)
+	}
+	if start.Release != nil {
+		t.Fatal("a start beside a change")
+	}
+	if !slices.Equal(w.asked, []string{"status", "begin", "confirm", "apply"}) {
+		t.Fatal(w.asked)
+	}
+	if after := change(t, s, w, rename); after.Status != Done {
+		t.Fatal("the reservation outlived its change", after.Code)
+	}
+}
+
+func TestAdmissionAnswers(t *testing.T) {
+	for name, row := range map[string]struct {
+		command string
+		given   func(*world)
+		status  Status
+		code    string
+		asked   []string
+	}{
+		"unknown command": {`{"kind":"computer.unheard-of"}`, func(*world) {}, Refused, codeInput, nil},
+		"agent":           {rename, func(w *world) { w.agent = true }, Refused, "CODEX_HOST_TASK_IN_PROGRESS", nil},
+		"running":         {rename, func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"free": {`{"kind":"general.update"}`, func(w *world) { w.agent, w.running = true, true },
+			Done, "", []string{"apply"}},
+		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeTransition, []string{"status"}},
+		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
+			Unknown, codeUnconfirmed, []string{"status"}},
+		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },
+			Unknown, codeUnconfirmed, []string{"status", "begin"}},
+		"stop not confirmed": {rename, func(w *world) { w.failures["confirm"] = true },
+			Unknown, codeUnconfirmed, []string{"status", "begin", "confirm"}},
+		"unknown change": {rename, func(w *world) { w.failures["apply"] = true },
+			Unknown, codeWrite, []string{"status", "begin", "confirm", "apply"}},
+		"unconfirmed stop of a folder change": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.agent, w.running = true, true },
+			Done, "", []string{"status", "apply"}},
+		"key change beside a task": {`{"kind":"connector.configure"}`, func(w *world) { w.busy = true },
+			Refused, codeRunning, nil},
+	} {
+		s, w := open(t)
+		row.given(w)
+		got := change(t, s, w, row.command)
+		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
+			t.Error(name, got.Status, got.Code, w.asked)
+		}
+		if free, _ := s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart}); free.Release == nil || w.claimed {
+			t.Error(name, "keeps the authority")
+		}
+	}
+}
+
+func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
+	s, w := open(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	result, err := s.Change(ctx, ChangeCommand{Command: command(t, rename),
+		Apply: func(ctx context.Context) (capability.Recorded, error) {
+			if ctx.Err() != nil {
+				t.Error("the change was abandoned")
+			}
+			return capability.Recorded{Status: capability.RecordDone}, w.reached("apply")
+		}})
+	if err != nil || result.Status != Done {
+		t.Fatal(result, err)
+	}
+}
+
+func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
+	s, w := open(t)
+	ctx := context.Background()
+	reserved, err := s.Reserve(ctx, ReserveCommand{})
+	if err != nil || reserved.Status != Done || reserved.Release == nil || !w.claimed {
+		t.Fatal(reserved, err)
+	}
+	if other := change(t, s, w, rename); other.Status != Refused {
+		t.Fatal("a change beside the key change", other.Status, other.Code)
+	}
+	if again, _ := s.Reserve(ctx, ReserveCommand{}); again.Release != nil || again.Code != codeTransition {
+		t.Fatal("two key changes", again.Code)
+	}
+	reserved.Release()
+	if w.claimed {
+		t.Fatal("the slot is kept")
+	}
+	w.pending = true
+	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeTransition || w.claimed {
+		t.Fatal("over an unfinished stop", refused.Code)
+	}
+	w.pending = false
+	if free, _ := s.Reserve(ctx, ReserveCommand{}); free.Release == nil {
+		t.Fatal("a refused key change kept the authority", free.Code)
+	}
+}

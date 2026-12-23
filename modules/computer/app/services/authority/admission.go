@@ -1,0 +1,152 @@
+package authority
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/admission"
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
+
+// ChangeCommand is one owner command that asks to change something.
+type ChangeCommand struct {
+	// Command is the command as the desktop parsed it, its members in the order
+	// it holds them: the digests of a stop are taken over its text.
+	Command *document.Object
+	// Apply makes the change once it is admitted and answers what became of it.
+	// It runs under the reservation of a command that holds it.
+	Apply func(context.Context) (capability.Recorded, error)
+}
+
+// ChangeResult is its answer. Applied says Apply ran, and the outcome is its
+// own; otherwise it did not run.
+type ChangeResult struct {
+	Outcome
+	Applied bool
+	Held
+}
+
+// Change admits one command and makes its change. Once admitted it runs to its
+// end whatever becomes of the caller.
+func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+	result := &ChangeResult{}
+	result.Outcome = s.change(context.WithoutCancel(ctx), command, result)
+	return result, nil
+}
+
+func (s *Service) change(ctx context.Context, command ChangeCommand, result *ChangeResult) Outcome {
+	if s.deps.Records == nil {
+		return s.refused(ctx, codeUnavailable)
+	}
+	kind := admission.Command(command.Command.Text("kind"))
+	rule, known := admission.Of(kind)
+	if !known || command.Apply == nil {
+		return s.refused(ctx, codeInput)
+	}
+	if code := rule.Refusal(s.facts()); code != "" {
+		return s.refused(ctx, code)
+	}
+	apply := func() Outcome {
+		result.Applied = true
+		recorded, err := command.Apply(ctx)
+		if err != nil {
+			return s.unknown(ctx, codeWrite)
+		}
+		return Outcome{Status: recorded.Status, Code: recorded.Code, Document: recorded.Document}
+	}
+	if kind == admission.Configure {
+		// The key change crosses the settings and the private file: it excludes
+		// a start and every authority change, and stops nothing.
+		reserved := s.reserve(ctx)
+		result.Held = reserved.Held
+		if reserved.Release == nil {
+			return reserved.Outcome
+		}
+		defer reserved.Release()
+		return apply()
+	}
+	if !rule.Changes() {
+		return apply()
+	}
+	release, held := s.try(AuthorityChange, kind)
+	if release == nil {
+		result.Held = held
+		return s.refused(ctx, codeTransition)
+	}
+	defer release()
+	if rule.Drained {
+		// A child that is no longer alive cannot settle a retained stop: the
+		// route is chosen before either way of stopping.
+		unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+		if err != nil {
+			return s.unknown(ctx, codeUnconfirmed)
+		}
+		switch admission.Select(unconfirmed, s.deps.Connector.Running()) {
+		case admission.Unconfirmed:
+			return s.unknown(ctx, codeUnconfirmed)
+		case admission.Drain:
+			return s.drained(ctx, command.Command, apply)
+		}
+	}
+	ledger, err := s.deps.Stops.Status(ctx)
+	if err != nil {
+		return s.unknown(ctx, codeUnconfirmed)
+	}
+	if ledger.Pending() {
+		return s.refused(ctx, codeTransition)
+	}
+	if s.deps.Lifecycle.BeginStop(ctx) != nil || s.deps.Lifecycle.ConfirmStop(ctx) != nil {
+		return s.unknown(ctx, codeUnconfirmed)
+	}
+	return apply()
+}
+
+// facts is who holds the authority now.
+func (s *Service) facts() admission.Facts {
+	agent := s.deps.Desktop.AgentActive()
+	busy := s.deps.Connector.Busy()
+	return admission.Facts{
+		AgentActive:      agent,
+		ConnectorRunning: busy || s.deps.Connector.Running(),
+		Drainable:        !busy && !s.deps.Connector.Starting(),
+	}
+}
+
+// ReserveCommand asks for the authority for the connector key change that its
+// own owner makes.
+type ReserveCommand struct{}
+
+// ReserveResult carries the release of a granted reservation; Release is nil
+// where it was refused.
+type ReserveResult struct {
+	Outcome
+	Release func()
+	Held
+}
+
+// Reserve takes the reservation and the connector's slot for a change of the
+// connector key. An unfinished original stop refuses it.
+func (s *Service) Reserve(ctx context.Context, _ ReserveCommand) (*ReserveResult, error) {
+	return s.reserve(context.WithoutCancel(ctx)), nil
+}
+
+func (s *Service) reserve(ctx context.Context) *ReserveResult {
+	release, held := s.try(AuthorityChange, admission.Configure)
+	if release == nil {
+		return &ReserveResult{Outcome: s.refused(ctx, codeTransition), Held: held}
+	}
+	free, claimed := s.deps.Connector.Claim()
+	if !claimed {
+		release()
+		return &ReserveResult{Outcome: s.refused(ctx, codeRunning)}
+	}
+	both := func() {
+		free()
+		release()
+	}
+	if ledger, err := s.deps.Stops.Status(ctx); err != nil || ledger.Pending() {
+		both()
+		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
+	}
+	return &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
+}
