@@ -1,0 +1,179 @@
+package custody
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+const first, second = "fixture-runtime-key-first-000000", "fixture-runtime-key-second-00000"
+
+func open(t *testing.T) (*File, string) {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(base, "private", "secure-mcp-connector")
+	file, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file, root
+}
+
+func holds(t *testing.T, root, want string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, "control-plane-api-key"))
+	if err != nil || string(raw) != want {
+		t.Fatal("the key file does not hold the expected key", err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 1 {
+		t.Fatal("a temporary was left", entries, err)
+	}
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
+func TestTheKeyFileIsPrivateAndNamed(t *testing.T) {
+	file, root := open(t)
+	if stored, err := file.Stored(); err != nil || stored {
+		t.Fatal("no key yet", err)
+	}
+	if _, stored, err := file.Digest(); err != nil || stored {
+		t.Fatal("no digest yet", err)
+	}
+	if _, err := file.Reference(); !errors.Is(err, errMissing) {
+		t.Fatal(err)
+	}
+	for _, key := range []string{first, second} {
+		if err := file.Store(connector.NewSecret(key)); err != nil {
+			t.Fatal(err)
+		}
+		holds(t, root, key)
+		digest, stored, err := file.Digest()
+		if err != nil || !stored || digest != connector.NewSecret(key).Digest() {
+			t.Fatal("the digest is of the saved key", err)
+		}
+	}
+	if mode(t, root) != 0o700 || mode(t, filepath.Join(root, "control-plane-api-key")) != 0o600 {
+		t.Fatal("modes")
+	}
+	if reference, err := file.Reference(); err != nil || reference != "file:"+filepath.Join(root, "control-plane-api-key") {
+		t.Fatal(reference, err)
+	}
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := file.Stored(); err != nil || !stored || mode(t, root) != 0o700 {
+		t.Fatal("an open folder is closed again", err)
+	}
+	if _, err := Open("relative"); !errors.Is(err, errRoot) {
+		t.Fatal(err)
+	}
+}
+
+func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	var temporary string
+	file.commit = func() error {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.Name() != name {
+				temporary = entry.Name()
+			}
+		}
+		return errors.New("disk full")
+	}
+	err := file.Store(connector.NewSecret(second))
+	if !errors.Is(err, repo.CredentialKept) || strings.Contains(err.Error(), "fixture-runtime") {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^\.control-plane-api-key\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$`).MatchString(temporary) {
+		t.Fatal("temporary name", temporary)
+	}
+	holds(t, root, first)
+	if err := file.Store(connector.NewSecret("short")); !errors.Is(err, repo.CredentialKept) || !errors.Is(err, errInvalid) {
+		t.Fatal(err)
+	}
+	holds(t, root, first)
+}
+
+func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	file.synced = func(string) error { return errors.New("the folder was not synced") }
+	err := file.Store(connector.NewSecret(second))
+	if err == nil || errors.Is(err, repo.CredentialKept) {
+		t.Fatal("a failed folder sync leaves the outcome unknown", err)
+	}
+	holds(t, root, second)
+}
+
+func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
+	for label, spoil := range map[string]func(target string) error{
+		"mode": func(target string) error { return os.Chmod(target, 0o640) },
+		"link": func(target string) error { return os.Link(target, target+".other") },
+		"symlink": func(target string) error {
+			if err := os.Rename(target, target+".other"); err != nil {
+				return err
+			}
+			return os.Symlink(target+".other", target)
+		},
+		"directory": func(target string) error {
+			if err := os.Remove(target); err != nil {
+				return err
+			}
+			return os.Mkdir(target, 0o700)
+		},
+	} {
+		file, root := open(t)
+		if err := file.Store(connector.NewSecret(first)); err != nil {
+			t.Fatal(err)
+		}
+		if err := spoil(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Stored(); !errors.Is(err, errUnsafe) {
+			t.Error(label, "stored", err)
+		}
+		if _, _, err := file.Digest(); !errors.Is(err, errUnsafe) {
+			t.Error(label, "digest", err)
+		}
+		if err := file.Store(connector.NewSecret(second)); !errors.Is(err, repo.CredentialKept) || !errors.Is(err, errUnsafe) {
+			t.Error(label, "store", err)
+		}
+	}
+	file, root := open(t)
+	if err := os.MkdirAll(filepath.Dir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Dir(root), root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Stored(); !errors.Is(err, errUnsafe) {
+		t.Error("a linked folder", err)
+	}
+}
