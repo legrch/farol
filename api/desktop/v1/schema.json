@@ -239,7 +239,16 @@
     "operation.log.flush": "read",
     "computer.desktop.facts": "effect",
     "computer.desktop.enter": "effect",
-    "computer.desktop.leave": "effect"
+    "computer.desktop.leave": "effect",
+    "computer.authority.change": "effect",
+    "computer.authority.hold": "effect",
+    "computer.authority.release": "effect",
+    "computer.connector.start": "effect",
+    "computer.connector.stop": "effect",
+    "computer.connector.connect": "effect",
+    "computer.connector.observe": "read",
+    "computer.connector.signal": "effect",
+    "computer.resume.signal": "effect"
   },
   "definitions": {
     "Context": {
@@ -8984,6 +8993,32 @@
         "pinned": {
           "type": "boolean",
           "description": "A private copy of the installed image, checked again before each use."
+        },
+        "home": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true,
+          "description": "HOME of the tunnel client. Without it and temp nothing is started."
+        },
+        "temp": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true,
+          "description": "TMPDIR of the tunnel client."
+        },
+        "client": {
+          "type": "ComputerTunnelExecutable",
+          "optional": true,
+          "description": "The tunnel client this app carries, absent only where a test fixture chooses one."
+        },
+        "runtime": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 80,
+          "optional": true,
+          "description": "The runtime identity a folder check records, absent for an offline one."
         }
       }
     },
@@ -9029,6 +9064,294 @@
       "type": "object",
       "fields": {
         "operationId": { "type": "id" }
+      }
+    },
+    "ComputerAuthorityAdd": {
+      "type": "object",
+      "fields": {
+        "selectionId": { "type": "id", "optional": true },
+        "picked": { "type": "FolderPicked", "optional": true },
+        "access": {
+          "type": "text",
+          "values": ["read", "write"],
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityVerify": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "checkId": { "type": "id", "optional": true },
+        "expectedRevision": { "type": "decimal", "optional": true },
+        "runtime": { "type": "string", "maxBytes": 160, "optional": true }
+      }
+    },
+    "ComputerAuthorityChange": {
+      "type": "object",
+      "fields": {
+        "command": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 262144,
+          "description": "The owner's command as the desktop parsed it, as JSON text: the digests of a stop are taken over it."
+        },
+        "change": { "type": "SettingsDocumentChange", "optional": true },
+        "add": { "type": "ComputerAuthorityAdd", "optional": true },
+        "verify": { "type": "ComputerAuthorityVerify", "optional": true }
+      }
+    },
+    "ComputerAuthorityChanged": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "stopped": {
+          "type": "boolean",
+          "description": "A drain confirmed the connector stopped, whatever became of the change."
+        },
+        "recorded": {
+          "type": "boolean",
+          "description": "A drain wrote the stopped settings, whatever became of the change."
+        },
+        "state": { "type": "SettingsDocumentState" },
+        "heldBy": {
+          "type": "text",
+          "values": ["authority-change", "connector-start", "agent-admission"],
+          "optional": true
+        },
+        "running": {
+          "type": "text",
+          "description": "The command of the change that holds the authority.",
+          "optional": true
+        },
+        "workspaceId": { "type": "id", "optional": true },
+        "writableByOthers": { "type": "boolean", "optional": true },
+        "drift": {
+          "type": "text",
+          "values": [
+            "same",
+            "device-renumbered",
+            "different-object",
+            "unmeasured"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityHold": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["agent", "update", "scan", "check"]
+        }
+      }
+    },
+    "ComputerAuthorityHeld": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "id": { "type": "id", "optional": true },
+        "heldBy": {
+          "type": "text",
+          "values": ["authority-change", "connector-start", "agent-admission"],
+          "optional": true
+        },
+        "running": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" }
+      }
+    },
+    "ComputerAuthorityRelease": {
+      "type": "object",
+      "fields": {
+        "id": { "type": "id" },
+        "agentRunning": {
+          "type": "boolean",
+          "description": "Of an agent hold: whether an Agent runs now. Left out, one does.",
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityReleased": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done"] }
+      }
+    },
+    "ComputerConnectorAttempt": {
+      "type": "object",
+      "fields": {
+        "requestId": { "type": "text" },
+        "operationId": { "type": "text" },
+        "unknown": { "type": "boolean" }
+      }
+    },
+    "ComputerConnectorEvidence": {
+      "type": "object",
+      "fields": {
+        "runtimeGeneration": { "type": "text" },
+        "computerGeneration": { "type": "decimal" },
+        "buildId": { "type": "text" }
+      }
+    },
+    "ComputerConnectorStart": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "text", "values": ["start", "repair"] }
+      }
+    },
+    "ComputerConnectorStarted": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+      }
+    },
+    "ComputerConnectorStop": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "text", "values": ["owner", "quit", "update"] },
+        "deadlineMillis": { "type": "decimal", "optional": true }
+      }
+    },
+    "ComputerConnectorStopped": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "drain": {
+          "type": "id",
+          "description": "Of an update: names this drain to calledoff.",
+          "optional": true
+        }
+      }
+    },
+    "ComputerConnectorConnect": {
+      "type": "object",
+      "fields": {
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "key": { "type": "string", "maxBytes": 512, "optional": true },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true }
+      }
+    },
+    "ComputerConnectorConnected": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "step": {
+          "type": "text",
+          "values": [
+            "credential-admission",
+            "credentials",
+            "connection-admission",
+            "connection",
+            "complete"
+          ],
+          "description": "The step the status is of. Those before it are done."
+        },
+        "state": { "type": "SettingsDocumentState" },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
+        "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+      }
+    },
+    "ComputerConnectorObserve": {
+      "type": "object",
+      "fields": {
+        "after": { "type": "decimal" },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "ComputerConnectorReport": {
+      "type": "object",
+      "fields": {
+        "sequence": { "type": "decimal" },
+        "binding": { "type": "ComputerConnectorBinding" },
+        "computerGeneration": { "type": "decimal" },
+        "connectorGeneration": { "type": "decimal" },
+        "code": { "type": "text" },
+        "disposition": { "type": "text", "optional": true }
+      }
+    },
+    "ComputerConnectorObserved": {
+      "type": "object",
+      "fields": {
+        "sequence": { "type": "decimal" },
+        "running": { "type": "boolean" },
+        "unresolved": { "type": "boolean" },
+        "starting": { "type": "boolean" },
+        "busy": { "type": "boolean" },
+        "reserved": { "type": "boolean" },
+        "runtimeGeneration": { "type": "text", "optional": true },
+        "folder": {
+          "type": "text",
+          "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
+          "optional": true
+        },
+        "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
+      }
+    },
+    "ComputerConnectorSignal": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["sleep", "wake", "network", "sample"]
+        }
+      }
+    },
+    "ComputerConnectorSignalled": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done"] }
+      }
+    },
+    "ComputerResumeLaunch": {
+      "type": "object",
+      "fields": {
+        "environment": { "type": "text" },
+        "buildEnvironment": { "type": "text" },
+        "previousRunClean": { "type": "boolean" },
+        "settled": { "type": "boolean" }
+      }
+    },
+    "ComputerResumeSignal": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["launch", "answered", "supersede", "calledoff", "close"]
+        },
+        "launch": { "type": "ComputerResumeLaunch", "optional": true },
+        "drain": { "type": "id", "optional": true }
+      }
+    },
+    "ComputerResumeSignalled": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "outcome": {
+          "type": "text",
+          "values": [
+            "started",
+            "passed",
+            "skipped",
+            "waiting",
+            "check-failed",
+            "verification-refused",
+            "start-refused",
+            "unknown"
+          ],
+          "optional": true
+        }
       }
     }
   }

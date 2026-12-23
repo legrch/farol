@@ -1,0 +1,60 @@
+package connection
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+)
+
+func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
+	ctx := context.Background()
+	w := &world{closed: true, run: "started"}
+	s := serve(t, w)
+	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Refused || got.Run != "" {
+		t.Fatal(got, err)
+	}
+	expect(t, w)
+	w.set(func() { w.closed = false })
+	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Done || got.Run != "started" {
+		t.Fatal(got, err)
+	}
+	w.set(func() { w.run = runUnknown })
+	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Unknown || got.Code == "" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {
+	ctx := context.Background()
+	w := &world{state: capability.ConnectionState{Running: true}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, run: "started"}
+	s := serve(t, w)
+	first, err := s.Stop(ctx, StopCommand{By: Update})
+	if err != nil || first.Drain == "" {
+		t.Fatal(first, err)
+	}
+	second, err := s.Stop(ctx, StopCommand{By: Update})
+	if err != nil || second.Drain == first.Drain {
+		t.Fatal(second, err)
+	}
+	for _, row := range []struct{ drain, run string }{{"", "skipped"}, {first.Drain, "skipped"}, {second.Drain, "started"}, {second.Drain, "skipped"}} {
+		if got, err := s.CalledOff(ctx, CalledOffCommand{Drain: row.drain}); err != nil || got.Status != Done || got.Run != row.run {
+			t.Fatal(row, got, err)
+		}
+	}
+}
+
+func TestACommandOfAnotherOwnerIsAnnouncedAndTheOwnerTakesOver(t *testing.T) {
+	ctx := context.Background()
+	w := &world{}
+	s := serve(t, w)
+	for _, answered := range []bool{false, true} {
+		if _, err := s.Commanded(ctx, CommandedCommand{Answered: answered}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Supersede(ctx, SupersedeCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, "changing", "answered", "supersede")
+}

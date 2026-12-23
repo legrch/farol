@@ -259,6 +259,7 @@ func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) er
 	if err != nil {
 		return err
 	}
+	// wire: the folder commands, the change of the authority and the connection.
 	return area.launch.State(func(directory string) error { return r.startFolders(area, directory) })
 }
 
@@ -290,5 +291,6 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout,
 	})
 	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
+	r.startConnection(newAuthority(r, directory, area.writer, commands))
 	return nil
 }

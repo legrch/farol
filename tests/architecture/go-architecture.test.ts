@@ -2057,8 +2057,10 @@ describe("ADR-0002 migration rules", () => {
   });
 
   const containerStems = [
+    "authority",
     "chat",
     "computer",
+    "connector",
     "recovery",
     "release",
     "serve",

@@ -105,3 +105,47 @@ func (c *cutting) Ready(context.Context) bool {
 	c.cancel()
 	return false
 }
+
+func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
+	ctx := context.Background()
+	private := t.TempDir()
+	var adapter *Adapter
+	built, known := 0, false
+	late := Client{Adapter: func() *Adapter { return adapter }, Host: func() (Host, bool) { return Host{Root: private, Home: private, Temp: private}, known }}
+	unusable := func(when string) {
+		t.Helper()
+		_, probed := late.Probe(ctx, client.TunnelSelection{})
+		_, started := late.Start(ctx, client.TunnelStart{})
+		for _, err := range []error{probed, started, late.Verify(ctx, client.TunnelExecutable{}),
+			late.Configure(ctx, client.TunnelConfiguration{}), late.Doctor(ctx, client.TunnelDoctor{})} {
+			var classified *failure.Error
+			if !errors.As(err, &classified) || classified.Kind() != failure.Refused {
+				t.Fatal(when, err)
+			}
+		}
+		// Without an owner nothing runs, so there is nothing to end.
+		late.Closing(true)
+		if err := late.Stop(); err != nil || late.State() != (client.TunnelState{}) || built != 0 {
+			t.Fatal(when, err, built)
+		}
+	}
+	unusable("no adapter")
+	if _, sampled := late.Sample(ctx, "generation"); sampled {
+		t.Fatal("a sample of no adapter")
+	}
+	adapter = New(func(host Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+		built++
+		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
+	})
+	t.Cleanup(func() { _ = adapter.Close() })
+	unusable("no host")
+	known = true
+	if err := late.Verify(ctx, client.TunnelExecutable{Path: "/none", SHA256: "digest"}); err == nil || built != 1 {
+		t.Fatal(err, built)
+	}
+	// A stop here withdraws what the desktop asked for before it.
+	before := adapter.stops
+	if err := late.Stop(); err != nil || adapter.stops == before || late.State().Running {
+		t.Fatal(err, before, adapter.stops)
+	}
+}

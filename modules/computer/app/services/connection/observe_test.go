@@ -1,0 +1,107 @@
+package connection
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+)
+
+func watch(t *testing.T, s *Service, after uint64) *WatchResult {
+	t.Helper()
+	got, err := s.Watch(context.Background(), WatchQuery{After: after})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
+	w := &world{}
+	s := serve(t, w)
+	first := watch(t, s, 0)
+	if first.Sequence != 1 || first.Running {
+		t.Fatal(first)
+	}
+	// Nothing moved: the caller's own time ends the wait with the same state.
+	waiting, end := context.WithCancel(context.Background())
+	end()
+	if same, err := s.Watch(waiting, WatchQuery{After: 1}); err != nil || same.Sequence != 1 {
+		t.Fatal(same, err)
+	}
+	// A tunnel that comes by itself tells nobody: the next look finds it.
+	next := make(chan *WatchResult, 1)
+	go func() {
+		got, _ := s.Watch(context.Background(), WatchQuery{After: 1})
+		next <- got
+	}()
+	w.times <- time.Time{}
+	w.set(func() { w.state = capability.ConnectionState{Running: true, Runtime: "r"} })
+	for {
+		select {
+		case w.times <- time.Time{}:
+			continue
+		case got := <-next:
+			if got.Sequence != 2 || !got.Running || got.Runtime != "r" {
+				t.Fatal(got)
+			}
+		}
+		break
+	}
+	w.set(func() { w.busy = true })
+	if _, err := s.Moved(context.Background(), MovedCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := watch(t, s, 2); got.Sequence != 3 || !got.Busy {
+		t.Fatal(got)
+	}
+}
+
+func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
+	w := &world{}
+	s := serve(t, w)
+	many := make([]capability.ConnectionReport, maxReports+2)
+	for i := range many {
+		many[i].Code = string(rune('a' + i))
+	}
+	if _, err := s.Signal(context.Background(), SignalCommand{Event: Network}); err != nil {
+		t.Fatal(err)
+	}
+	w.reports <- many
+	var got *WatchResult
+	for after := uint64(0); got == nil || len(got.Reports) == 0; after = got.Sequence {
+		got = watch(t, s, after)
+	}
+	if len(got.Reports) != maxReports || got.Reports[0].Sequence != 3 || got.Reports[0].Code != "c" || got.Reports[maxReports-1].Sequence != maxReports+2 {
+		t.Fatal(got.Reports)
+	}
+}
+
+func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
+	ctx := context.Background()
+	w := &world{}
+	s := serve(t, w)
+	for _, event := range []Event{Sleep, Wake, Network, Sample, Sample} {
+		if _, err := s.Signal(ctx, SignalCommand{Event: event}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, w, "suspended", "suspend", "resumed", "wake")
+	s.mu.lock()
+	checks := s.checks
+	s.mu.unlock()
+	if checks != 2 {
+		t.Fatal(checks)
+	}
+	// Both end, and the timer then asks for the next.
+	w.reports <- nil
+	w.reports <- nil
+	for {
+		select {
+		case w.times <- time.Time{}:
+		case w.reports <- []capability.ConnectionReport{{Code: "x"}}:
+			return
+		}
+	}
+}

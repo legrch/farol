@@ -14,11 +14,15 @@ type StateResult struct {
 	// Starting: a start, a recovery or the record of an unknown transport is
 	// under way.
 	Starting bool
+	// RuntimeGeneration names the tunnel this process owns, empty where none.
+	RuntimeGeneration string
 }
 
 // State waits for nothing that is under way.
 func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
+	tunnel := s.deps.Tunnel.State()
 	return &StateResult{
-		Running: s.deps.Tunnel.State().Running, Unresolved: s.unresolved(), Starting: s.starting(),
+		Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
+		RuntimeGeneration: tunnel.RuntimeGeneration,
 	}, nil
 }

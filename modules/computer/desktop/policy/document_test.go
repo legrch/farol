@@ -12,6 +12,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -287,5 +288,30 @@ func TestIntendedAndRetire(t *testing.T) {
 	o := &owner{t: t}
 	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
 		t.Fatal(err)
+	}
+}
+
+// The owner of the authority makes a change of this route itself, once.
+func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
+	revision := "7"
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", SourceChanged: true}}
+	d := Document{Owner: o}
+	apply, err := d.Applied(wire.SettingsDocumentChange{Kind: "rename", Now: "now", Revision: &revision, Input: `{"name":"Desk"}`})
+	if err != nil || o.change != nil {
+		t.Fatal("asked before it was admitted", err)
+	}
+	recorded, err := apply(context.Background())
+	if err != nil || recorded.Status != capability.RecordUnknown || recorded.Code != "SETTINGS_WRITE_FAILED" || !recorded.SourceChanged ||
+		o.change == nil || *o.change.Revision != 7 {
+		t.Fatal(recorded, err)
+	}
+	odd := "x"
+	for _, body := range []wire.SettingsDocumentChange{
+		{Kind: "rename", Input: `{"name":""}`}, {Kind: "none", Input: `{}`}, {Kind: "rename", Revision: &odd, Input: `{"name":"a"}`},
+		{Kind: "recordCredential", Input: `{"credential":"stored"}`},
+	} {
+		if apply, err := d.Applied(body); err == nil || apply != nil {
+			t.Fatal(body.Kind, "is read as a change")
+		}
 	}
 }

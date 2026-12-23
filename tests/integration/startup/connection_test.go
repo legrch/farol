@@ -1,0 +1,384 @@
+//go:build unix
+
+package startup_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/boot/container"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// session is one composed core as the desktop talks to it: the real owners over
+// a private state directory, with a tunnel adapter that never starts a client.
+type session struct {
+	t       *testing.T
+	launch  nativeLaunch
+	methods map[string]desktop.Method
+	calls   int
+}
+
+func begin(t *testing.T) *session {
+	t.Helper()
+	launch := stateful(t, launchFixture(t, false))
+	// The owner the desktop names, whose approval the settings writer publishes.
+	launch.OwnerID = "owner-desktop"
+	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnel := container.Tunnel()
+	runtime.Connect(tunnel)
+	t.Cleanup(func() {
+		if err := runtime.Close(); err != nil {
+			t.Error(err)
+		}
+		if err := tunnel.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	methods, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &session{t: t, launch: launch, methods: methods}
+}
+
+// send asks one method under an operation ID, over the connection ctx.
+func (s *session) send(ctx context.Context, operation, method string, body any) *desktop.Outcome {
+	s.t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	outcome, err := s.methods[method].Handle(ctx, desktop.Request{OperationID: operation, Body: raw})
+	if err != nil || outcome == nil {
+		s.t.Fatal(method, outcome, err)
+	}
+	return outcome
+}
+
+// ask reads the answer of a method into the shape it promises.
+func ask[Out any](s *session, method string, body any) Out {
+	s.t.Helper()
+	return over[Out](context.Background(), s, method, body)
+}
+
+func over[Out any](ctx context.Context, s *session, method string, body any) (out Out) {
+	s.t.Helper()
+	s.calls++
+	operation := "operation-" + strconv.Itoa(s.calls)
+	if method == "computer.connector.observe" {
+		// A read consumes none.
+		operation = ""
+	}
+	outcome := s.send(ctx, operation, method, body)
+	if outcome.Status != "ok" {
+		s.t.Fatal(method, outcome.Status, outcome.Code)
+	}
+	if err := json.Unmarshal(outcome.Data, &out); err != nil {
+		s.t.Fatal(method, err)
+	}
+	return out
+}
+
+// shows reports a settings document that holds the text.
+func shows(t *testing.T, state wire.SettingsDocumentState, text string) bool {
+	t.Helper()
+	document, err := base64.StdEncoding.DecodeString(code(state.Document))
+	if err != nil || len(document) == 0 {
+		t.Fatal(code(state.Error), err)
+	}
+	return bytes.Contains(document, []byte(text))
+}
+
+func code(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
+}
+
+// push says what the desktop knows, which opens admission.
+func (s *session) push(counter string, quit, agent bool) {
+	s.t.Helper()
+	home, temp := s.launch.Home, s.launch.Home
+	applied := ask[wire.ComputerDesktopFactsResponse](s, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: counter, Quit: quit, Agent: agent,
+		Resources: &wire.ComputerDesktopResources{Executable: "/synthetic/farol", Directory: "/synthetic", Home: &home, Temp: &temp}})
+	if !applied.Applied {
+		s.t.Fatal("the push was not taken")
+	}
+}
+
+func rename(name string) wire.ComputerAuthorityChange {
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.rename","name":"` + name + `"}`,
+		Change: &wire.SettingsDocumentChange{Kind: "rename", Now: "2026-12-23T00:00:00.000Z", Input: `{"name":"` + name + `"}`}}
+}
+
+func TestAnAuthorityChangeIsMadeOnceAndRefusedUntilTheFactsAreKnown(t *testing.T) {
+	s := begin(t)
+	refused := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Early"))
+	if refused.Status != "refused" || code(refused.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || shows(t, refused.State, "Early") {
+		t.Fatal(refused.Status, code(refused.Code))
+	}
+	s.push("1", false, false)
+	for name, body := range map[string]wire.ComputerAuthorityChange{
+		"another change": {Command: `{"kind":"computer.rename","name":"X"}`, Change: &wire.SettingsDocumentChange{Kind: "commands", Now: "n", Input: `{"commands":"workspace"}`}},
+		"another folder": {Command: `{"kind":"computer.update-access","workspaceId":"a","access":"read"}`,
+			Change: &wire.SettingsDocumentChange{Kind: "access", Now: "n", Input: `{"workspaceId":"b","access":"read"}`}},
+		"another right": {Command: `{"kind":"computer.update-commands","commands":"none"}`,
+			Change: &wire.SettingsDocumentChange{Kind: "commands", Now: "n", Input: `{"commands":"workspace"}`}},
+		"none":       {Command: `{"kind":"computer.rename","name":"X"}`},
+		"no command": {Command: `[]`, Change: rename("X").Change},
+		"no owner's": {Command: `{"kind":"connector.start"}`, Change: &wire.SettingsDocumentChange{Kind: "selectTunnel", Now: "n", Input: `{}`}},
+	} {
+		if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", body); got.Status != "refused" || code(got.Code) != "SETTINGS_INPUT_INVALID" {
+			t.Fatal(name, got.Status, code(got.Code))
+		}
+	}
+	made := s.send(context.Background(), "rename", "computer.authority.change", rename("Desk"))
+	var answer wire.ComputerAuthorityChanged
+	if err := json.Unmarshal(made.Data, &answer); err != nil || answer.Status != "done" || answer.Stopped || answer.Recorded ||
+		!shows(t, answer.State, `"Desk"`) {
+		t.Fatal(string(made.Data), err)
+	}
+	if again := s.send(context.Background(), "rename", "computer.authority.change", rename("Twice")); again.Status != "unknown" || again.Code != "computer_authority_repeated" {
+		t.Fatal(again.Status, again.Code)
+	}
+	folder := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "cancelled"}}})
+	if folder.Status != "refused" || code(folder.Code) != "WORKSPACE_PICKER_CANCELLED" {
+		t.Fatal(folder.Status, code(folder.Code))
+	}
+	unknown := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.verify-workspace","workspaceId":"none"}`, Verify: &wire.ComputerAuthorityVerify{WorkspaceId: "none"}})
+	if unknown.Status != "refused" {
+		t.Fatal(unknown.Status, code(unknown.Code))
+	}
+}
+
+func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T) {
+	s := begin(t)
+	kind := func(kind string) wire.ComputerAuthorityHold { return wire.ComputerAuthorityHold{Kind: kind} }
+	if early := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("agent")); early.Status != "refused" || early.Id != nil {
+		t.Fatal(early.Status, code(early.Id))
+	}
+	s.push("1", false, false)
+
+	connection, end := context.WithCancel(context.Background())
+	defer end()
+	held := over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("update"))
+	if held.Status != "done" || held.Id == nil {
+		t.Fatal(held.Status, code(held.Code))
+	}
+	denied := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Held"))
+	if denied.Status != "refused" || denied.Stopped || code(denied.HeldBy) != "authority-change" {
+		t.Fatal(denied.Status, denied.Stopped, code(denied.HeldBy))
+	}
+	// Another connection gives nothing of it back.
+	other, leave := context.WithCancel(context.Background())
+	defer leave()
+	release := wire.ComputerAuthorityRelease{Id: *held.Id}
+	over[wire.ComputerAuthorityReleased](other, s, "computer.authority.release", release)
+	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("scan")); second.Status != "refused" {
+		t.Fatal(second.Status)
+	}
+	for range 2 {
+		if released := over[wire.ComputerAuthorityReleased](connection, s, "computer.authority.release", release); released.Status != "done" {
+			t.Fatal(released.Status)
+		}
+	}
+	if made := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Free")); made.Status != "done" {
+		t.Fatal(made.Status, code(made.Code))
+	}
+
+	// The end of the holder's connection frees it.
+	if held = over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("scan")); held.Status != "done" {
+		t.Fatal(held.Status)
+	}
+	end()
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if made := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Later")); made.Status == "done" {
+			break
+		} else if time.Now().After(until) {
+			t.Fatal(made.Status, code(made.Code))
+		}
+	}
+
+	// A check takes the connector's one task and leaves the authority free.
+	check := over[wire.ComputerAuthorityHeld](other, s, "computer.authority.hold", kind("check"))
+	if twice := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("check")); check.Status != "done" ||
+		twice.Status != "refused" || code(twice.Code) != "CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal(check.Status, twice.Status, code(twice.Code))
+	}
+}
+
+func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
+	s := begin(t)
+	start := wire.ComputerConnectorStart{Kind: "start"}
+	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", start); got.Status != "refused" || code(got.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	s.push("1", false, false)
+	for _, kind := range []string{"start", "repair"} {
+		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: kind})
+		if got.Status != "refused" || got.Code == nil || *got.Code == "AUTHORITY_CHANGE_IN_PROGRESS" || got.Evidence != nil {
+			t.Fatal(kind, got.Status, code(got.Code))
+		}
+	}
+	s.push("2", true, false)
+	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", start); got.Status != "refused" || code(got.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+}
+
+func TestAStopAnswersItsKind(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	later := soon()
+	for _, body := range []wire.ComputerConnectorStop{{Kind: "owner"}, {Kind: "update"}, {Kind: "quit", DeadlineMillis: &later}} {
+		got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", body)
+		if got.Status != "done" || (got.Drain != nil) != (body.Kind == "update") {
+			t.Fatal(body.Kind, got.Status, code(got.Code), code(got.Drain))
+		}
+	}
+	// A deadline that is over refuses no Stop: it only leaves nothing confirmed.
+	past := "1"
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &past}); got.Status != "unknown" ||
+		code(got.Code) != "CONNECTOR_STOP_UNCONFIRMED" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+}
+
+// The key is asked for once and kept in its own file alone: no answer, no log
+// and no other file of the core repeats it.
+func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.T) {
+	s := begin(t)
+	const key = "marker-runtime-key-0123456789abcdef"
+	tunnel := "tunnel_" + strings.Repeat("a", 32)
+	marked := key
+	body := wire.ComputerConnectorConnect{TunnelId: tunnel, Key: &marked}
+	early := s.send(context.Background(), "early", "computer.connector.connect", body)
+	if !bytes.Contains(early.Data, []byte(`"credential-admission"`)) || !bytes.Contains(early.Data, []byte(`"refused"`)) {
+		t.Fatal(string(early.Data))
+	}
+	s.push("1", false, false)
+	made := s.send(context.Background(), "connect", "computer.connector.connect", body)
+	var got wire.ComputerConnectorConnected
+	if err := json.Unmarshal(made.Data, &got); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing was chosen to connect with, so the start behind the key refuses.
+	if got.Step != "connection" || got.Status != "refused" || !shows(t, got.State, tunnel) {
+		t.Fatal(got.Step, got.Status, code(got.Code))
+	}
+	repeated := s.send(context.Background(), "connect", "computer.connector.connect", body)
+	if repeated.Status != "unknown" || repeated.Code != "computer_connection_repeated" {
+		t.Fatal(repeated.Status, repeated.Code)
+	}
+	seen := s.send(context.Background(), "", "computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: soon()})
+	for _, answer := range []*desktop.Outcome{early, made, repeated, seen} {
+		if carries(answer.Data, key) || strings.Contains(answer.Code, key) {
+			t.Fatal("an answer carries the key")
+		}
+	}
+	kept := 0
+	err := filepath.WalkDir(s.launch.Profile.Root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err == nil && bytes.Contains(raw, []byte(key)) {
+			kept++
+			if filepath.Base(path) != "control-plane-api-key" {
+				t.Error("the key is also in", path)
+			}
+		}
+		return err
+	})
+	if err != nil || kept != 1 {
+		t.Fatal(kept, err)
+	}
+}
+
+// carries reports the key in an answer, also inside the document it encodes.
+func carries(answer []byte, key string) bool {
+	var held struct{ State wire.SettingsDocumentState }
+	_ = json.Unmarshal(answer, &held)
+	document, _ := base64.StdEncoding.DecodeString(code(held.State.Document))
+	return bytes.Contains(answer, []byte(key)) || bytes.Contains(document, []byte(key))
+}
+
+func soon() string { return strconv.FormatInt(time.Now().Add(5*time.Second).UnixMilli(), 10) }
+
+func TestAnObservationWaitsForNews(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	first := ask[wire.ComputerConnectorObserved](s, "computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: soon()})
+	if first.Sequence == "0" || first.Running || first.Unresolved || first.Busy || first.Reserved || len(first.Reports) != 0 {
+		t.Fatalf("%+v", first)
+	}
+	next := make(chan wire.ComputerConnectorObserved, 1)
+	go func() {
+		raw, _ := json.Marshal(wire.ComputerConnectorObserve{After: first.Sequence, DeadlineMillis: soon()})
+		var seen wire.ComputerConnectorObserved
+		if outcome, err := s.methods["computer.connector.observe"].Handle(context.Background(), desktop.Request{Body: raw}); err == nil {
+			_ = json.Unmarshal(outcome.Data, &seen)
+		}
+		next <- seen
+	}()
+	held := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	if seen := <-next; held.Status != "done" || !seen.Busy || seen.Sequence == first.Sequence {
+		t.Fatalf("%s %+v", held.Status, seen)
+	}
+}
+
+func TestEveryEventOfTheHostIsTaken(t *testing.T) {
+	s := begin(t)
+	for _, kind := range []string{"sleep", "wake", "network", "sample"} {
+		if got := ask[wire.ComputerConnectorSignalled](s, "computer.connector.signal", wire.ComputerConnectorSignal{Kind: kind}); got.Status != "done" {
+			t.Fatal(kind, got.Status)
+		}
+	}
+	if odd := s.send(context.Background(), "odd", "computer.connector.signal", wire.ComputerConnectorSignal{Kind: "reboot"}); odd.Status == "ok" {
+		t.Fatal(odd.Status)
+	}
+}
+
+func TestTheLaunchIsRefusedUntilTheFactsAreKnownAndIsNotSpentByThat(t *testing.T) {
+	s := begin(t)
+	launch := wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "production", BuildEnvironment: "production", PreviousRunClean: true, Settled: true}}
+	if early := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); early.Status != "refused" || early.Outcome != nil {
+		t.Fatal(early.Status, code(early.Outcome))
+	}
+	s.push("1", false, false)
+	// A first run has nothing to resume.
+	if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); got.Status != "done" || code(got.Outcome) != "skipped" {
+		t.Fatal(got.Status, code(got.Code), code(got.Outcome))
+	}
+	unknown := "drain"
+	for _, body := range []wire.ComputerResumeSignal{{Kind: "answered"}, {Kind: "supersede"}, {Kind: "calledoff", Drain: &unknown}, {Kind: "close"}} {
+		got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", body)
+		if got.Status != "done" || (body.Kind == "calledoff") != (code(got.Outcome) == "skipped") {
+			t.Fatal(body.Kind, got.Status, code(got.Code), code(got.Outcome))
+		}
+	}
+	// A kind without its own members, and one with another's, is refused.
+	for _, body := range []wire.ComputerResumeSignal{{Kind: "launch"}, {Kind: "calledoff"}, {Kind: "close", Drain: &unknown}} {
+		if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", body); got.Status != "refused" || code(got.Code) != "SETTINGS_INPUT_INVALID" {
+			t.Fatal(body.Kind, got.Status, code(got.Code))
+		}
+	}
+}

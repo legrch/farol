@@ -63,3 +63,33 @@ func TestRouteReplaysDesktopOrder(t *testing.T) {
 		}
 	}
 }
+
+// A change that is applied for a command is one the command stands for, and a
+// command that changes nothing or is made by another owner stands for none.
+func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
+	seen := map[string]Command{}
+	for command, kinds := range applied {
+		if rule, known := Of(command); !known || !rule.Changes() {
+			t.Fatal(command, "changes nothing")
+		}
+		for _, kind := range kinds {
+			if !Applies(command, kind) {
+				t.Fatal(command, kind)
+			}
+			seen[kind] = command
+		}
+	}
+	for command, kind := range map[Command]string{
+		"computer.rename": "remove", "computer.remove-workspace": "rename", "computer.update-access": "policy",
+		AddFolder: "add", VerifyFolder: "verify", "connector.start": "selectTunnel", "": "",
+	} {
+		if Applies(command, kind) {
+			t.Fatal(command, "stands for", kind)
+		}
+	}
+	for _, kind := range []string{"selectTunnel", "attach", "general", "observeRuntime"} {
+		if by, applies := seen[kind]; applies {
+			t.Fatal(kind, "is applied for", by)
+		}
+	}
+}

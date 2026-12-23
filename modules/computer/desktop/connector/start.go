@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -77,6 +78,18 @@ type StartSession struct {
 
 var _ capability.StartSession = (*StartSession)(nil)
 
+// Acknowledged answers the publication in force at one Computer generation, for
+// an open: a look, which the session's own lease checks again.
+func Acknowledged(root *publication.Service) func(context.Context, uint64) (domain.Publication, error) {
+	return func(ctx context.Context, generation uint64) (domain.Publication, error) {
+		found, err := root.Published(ctx, publication.PublishedQuery{Generation: generation})
+		if err != nil {
+			return domain.Publication{}, err
+		}
+		return found.Publication, nil
+	}
+}
+
 // unsent is an open that never reached the session: nothing was published, and
 // there is no attempt to name.
 func unsent(code string) error { return &domain.OpenError{Code: code} }
@@ -138,7 +151,7 @@ func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (
 	none := wire.ComputerConnectorOpen{}
 	publishing, cancel := context.WithTimeout(ctx, publishBound)
 	defer cancel()
-	publication, err := s.Publication(publishing, in.ComputerGeneration)
+	current, err := s.Publication(publishing, in.ComputerGeneration)
 	if err != nil {
 		var classified interface{ Code() string }
 		if errors.As(err, &classified) {
@@ -147,7 +160,7 @@ func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (
 		return none, unsent(err.Error())
 	}
 	root, challenge := s.LifecycleRoot, in.ChallengeSHA256
-	out := wire.ComputerConnectorOpen{Publication: PublicationToWire(publication), RuntimeId: in.RuntimeID,
+	out := wire.ComputerConnectorOpen{Publication: PublicationToWire(current), RuntimeId: in.RuntimeID,
 		ConnectorGeneration: strconv.FormatUint(in.ConnectorGeneration, 10), LaunchDigest: in.IntentDigest,
 		ChallengeSha256: &challenge, LifecycleRoot: &root}
 	if in.RecoveryFrom != nil {

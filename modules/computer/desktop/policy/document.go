@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -70,6 +71,10 @@ const (
 var custodied = map[string]bool{
 	"selectTunnel": true, "recordCredential": true, "beginCredential": true, "completeCredential": true,
 	"releaseCredential": true, "recordPending": true, "clearPending": true, "attach": true,
+}
+
+var recorded = map[service.Status]capability.RecordStatus{
+	service.Done: capability.RecordDone, service.Refused: capability.RecordRefused, service.Unknown: capability.RecordUnknown,
 }
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
@@ -135,6 +140,32 @@ func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
 // effected admits one effect's body under its operation identity.
 func effected(request desktop.Request, shape string, into any) bool {
 	return request.OperationID != "" && desktop.DecodeBody(request, shape, into) == nil
+}
+
+// Applied reads one change of the settings for the owner of the authority, which
+// makes it once it is admitted. Its error is an input that is no change: nothing
+// was asked of the owner.
+func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
+	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	if body.Revision != nil {
+		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
+		if err != nil {
+			return nil, errInput
+		}
+		asked.Revision = &revision
+	}
+	run, err := Command(asked)
+	if err != nil || custodied[asked.Kind] {
+		return nil, errInput
+	}
+	return func(ctx context.Context) (capability.Recorded, error) {
+		outcome, err := run(ctx, d.Owner)
+		if err != nil {
+			return capability.Recorded{}, err
+		}
+		return capability.Recorded{Status: recorded[outcome.Status], Code: outcome.Code, Document: outcome.Document,
+			SourceChanged: outcome.SourceChanged}, nil
+	}, nil
 }
 
 func (d Document) change(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {

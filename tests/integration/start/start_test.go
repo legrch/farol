@@ -496,7 +496,9 @@ func compose(t *testing.T, root string, script row) *desktop {
 		Records:     records{adapter.Records{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
 		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
-		Shipped: &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA},
+		Shipped: func() *client.TunnelExecutable {
+			return &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA}
+		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 	})
 	return d

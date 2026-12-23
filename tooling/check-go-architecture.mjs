@@ -270,7 +270,9 @@ const enforcementFile = "tooling/go-architecture-enforcement.json";
 const bootFiles = new Set(["boot"]);
 // ADR-0005: the composition areas and the serve root. The boot limits apply.
 const containerFiles = new Set(
-  "chat computer recovery release serve settings storage task".split(" "),
+  "authority chat computer connector recovery release serve settings storage task".split(
+    " ",
+  ),
 );
 // ADR-0005: the three wiring structs of serve keep exported names, because
 // tests and a fixture build them. Each is admitted as a struct in this one file;

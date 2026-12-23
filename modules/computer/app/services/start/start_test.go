@@ -156,7 +156,9 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 				w, s := newWorld(t, c.document)
 				w.running = c.command.Repair
 				maps.Copy(w.answers, c.answers)
-				s.deps.Shipped = &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				s.deps.Shipped = func() *client.TunnelExecutable {
+					return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				}
 				return w, s
 			}
 			w, s := world()
@@ -362,7 +364,9 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 		for _, step := range c.steps {
 			w, s := newWorld(t, c.document)
 			w.running = c.command.Repair
-			s.deps.Shipped = &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+			s.deps.Shipped = func() *client.TunnelExecutable {
+				return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+			}
 			asked := false
 			w.hooks[step] = func() { asked = true; w.foreign() }
 			outcome := run(t, s, c.command)

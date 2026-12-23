@@ -104,9 +104,10 @@ type Dependencies struct {
 	Desktop     capability.StartDesktop
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
-	// Shipped is the tunnel client this app carries, to which a saved choice
-	// that differs is rebound; nil where a test fixture chooses the client.
-	Shipped *client.TunnelExecutable
+	// Shipped answers the tunnel client this app carries, to which a saved choice
+	// that differs is rebound. It answers nil where a test fixture chooses the
+	// client, and may be nil itself then.
+	Shipped func() *client.TunnelExecutable
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time

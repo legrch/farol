@@ -10,6 +10,8 @@
 // reason.
 package admission
 
+import "slices"
+
 // Command is the kind of an owner command, as the desktop names it.
 type Command string
 
@@ -126,6 +128,35 @@ func Of(command Command) (Rule, bool) {
 	rule, known := rules[command]
 	return rule, known
 }
+
+// applied is, for each command that changes the authority through one change of
+// the settings, the kinds of change that may be it. The desktop measures a Codex
+// host itself, so what it measured is either its record or its failure.
+var applied = map[Command][]string{
+	"host.select-codex":            {"codexHost", "codexHostFailure"},
+	"host.select-discovered-codex": {"codexHost", "codexHostFailure"},
+	"host.verify-codex":            {"codexHost", "codexHostFailure"},
+	"host.configure-codex-tasks":   {"codexRoute"},
+	"host.clear-codex-tasks":       {"clearCodexRoute"},
+	"host.remove-codex":            {"clearCodexHost"},
+	"computer.rename":              {"rename"},
+	"computer.remove-workspace":    {"remove"},
+	"computer.update-exclusions":   {"exclude"},
+	"computer.update-access":       {"access"},
+	"computer.update-git-history":  {"history"},
+	"computer.update-commands":     {"commands"},
+	"computer.update-file-policy":  {"policy"},
+}
+
+// The commands whose change is made by the owner of the folders.
+const (
+	AddFolder    Command = "computer.add-workspace"
+	VerifyFolder Command = "computer.verify-workspace"
+)
+
+// Applies reports a change of the settings of that kind as the change of the
+// command. No other command is one change of the settings.
+func Applies(command Command, change string) bool { return slices.Contains(applied[command], change) }
 
 // Changes reports a command that changes what the Computer authorizes: it holds
 // the authority from its admission through its end.
