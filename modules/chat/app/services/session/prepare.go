@@ -22,7 +22,8 @@ type PrepareResult struct {
 
 // Prepare admits an ordinary turn, or refuses it: a turn after a compaction
 // goes out with the exact checkpoint of its epoch, or not at all. A marker the
-// host sends back for an offered handoff confirms it.
+// host sends back for an offered handoff confirms it, and finishes one that
+// stopped after that.
 func (c *Continuity) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	if !bounded(cmd.ThreadID, cmd.TurnID, cmd.ModelID) {
 		return nil, RequestInvalid
@@ -117,14 +118,17 @@ func (c *Continuity) transported(ctx context.Context, cmd PrepareCommand, bindin
 		return c.deliverable(checkpoint), nil
 	}
 	offered := current.Operation
-	if !exact || current.Phase != session.HandoffOffered || offered == nil ||
+	if !exact || !finishable(current) || offered == nil ||
 		!is(offered.CheckpointID, sent.CheckpointID) || offered.OperationID != sent.OperationID ||
 		!kept || source.Binding != binding || source.OperationID != checkpoint.OperationID ||
 		source.Source != checkpoint.Source || source.SourceBoundary != checkpoint.SourceBoundary ||
 		source.Variant != cmd.Replay.Origin {
 		return nil, CheckpointInvalid
 	}
-	c.confirmed(checkpoint.CheckpointID, "host-"+digest(cmd.ThreadID, cmd.TurnID, checkpoint.CheckpointID))
+	// Past the offer the host's confirmation is already recorded.
+	if current.Phase == session.HandoffOffered {
+		c.confirmed(checkpoint.CheckpointID, "host-"+digest(cmd.ThreadID, cmd.TurnID, checkpoint.CheckpointID))
+	}
 	compacted, err := c.compaction.Compact(ctx, CompactCommand{
 		Binding: checkpoint.Binding,
 		Request: session.Request{OperationID: checkpoint.OperationID, Source: checkpoint.Source, SourceBoundary: checkpoint.SourceBoundary},
@@ -142,6 +146,17 @@ func (c *Continuity) transported(ctx context.Context, cmd PrepareCommand, bindin
 		return nil, err
 	}
 	return c.deliverable(checkpoint), nil
+}
+
+// finishable reports whether an offered compaction can be finished without
+// offering or summarizing again.
+func finishable(s session.Session) bool {
+	switch s.Phase {
+	case session.HandoffOffered, session.HostContextConfirmed, session.OldEpochRetired:
+		return true
+	}
+	_, err := s.ResumeSourceRetirementCleanup()
+	return err == nil
 }
 
 func is(value *string, want string) bool { return value != nil && *value == want }

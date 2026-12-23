@@ -177,19 +177,9 @@ func finish(t *testing.T, p *product, c *chat.Continuity, way string) {
 	if err != nil {
 		t.Fatalf("replace: %v after %v", err, p.effects())
 	}
-	if way == "marker" {
-		checkpoint, found, err := p.Store.Checkpoint(ctx, binding, "checkpoint-1")
-		if err != nil || !found {
-			t.Fatal(found, err)
-		}
-		_, err = c.Prepare(ctx, chat.PrepareCommand{
-			ThreadID: "thread-1", TurnID: "turn-2", ModelID: binding.ModelID,
-			Replay: session.Replay{Origin: session.CompactionItem, Checkpoint: checkpoint},
-		})
-		if err != nil {
-			t.Fatalf("marker: %v", err)
-		}
-	} else {
+	// The host has the replacement.
+	p.passed()
+	if way == "confirm" {
 		item := "item-1"
 		_, err = c.Confirm(ctx, chat.ConfirmCommand{
 			ThreadID: "thread-1", TurnID: "turn-1", ModelID: binding.ModelID, ItemID: &item, Signal: chat.TurnCompleted,
@@ -197,7 +187,47 @@ func finish(t *testing.T, p *product, c *chat.Continuity, way string) {
 		if err != nil {
 			t.Fatalf("confirm: %v", err)
 		}
+		next(t, c)
+		return
 	}
+	marked(t, p, c)
+}
+
+// marked sends the turn carrying the marker, then one without it.
+func marked(t *testing.T, p *product, c *chat.Continuity) {
+	t.Helper()
+	checkpoint, found, err := p.Store.Checkpoint(ctx, binding, "checkpoint-1")
+	if err != nil || !found {
+		t.Fatal(found, err)
+	}
+	_, err = c.Prepare(ctx, chat.PrepareCommand{
+		ThreadID: "thread-1", TurnID: "turn-2", ModelID: binding.ModelID,
+		Replay: session.Replay{Origin: session.CompactionItem, Checkpoint: checkpoint},
+	})
+	if err != nil {
+		t.Fatalf("marker: %v", err)
+	}
+	next(t, c)
+}
+
+// offered reports whether the host may hold the replacement: only then can a
+// restarted product be sent its marker.
+func offered(t *testing.T, p *product) bool {
+	t.Helper()
+	current, found, err := p.Store.Load(ctx, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch current.Phase {
+	case session.HandoffOffered, session.HostContextConfirmed, session.OldEpochRetired:
+		return true
+	}
+	return found && current.Epoch == 2
+}
+
+// next requires a turn without a marker to carry the new context.
+func next(t *testing.T, c *chat.Continuity) {
+	t.Helper()
 	prepared, err := c.Prepare(ctx, chat.PrepareCommand{
 		ThreadID: "thread-1", TurnID: "turn-3", ModelID: binding.ModelID,
 		Replay: session.Replay{Code: string(chat.CheckpointNotFound)},
@@ -266,9 +296,12 @@ func TestCrashing(t *testing.T) {
 }
 
 func TestARestartAfterAnyStepFinishesWithOneSummary(t *testing.T) {
-	for _, way := range []string{"confirm", "marker"} {
+	// The direct way is the marker way, except that the restarted product is
+	// sent the marker at once, never asked for the replacement again, from the
+	// first step after which the host can hold it.
+	for _, way := range []string{"confirm", "marker", "direct"} {
 		t.Run(way, func(t *testing.T) {
-			steps := 0
+			steps, direct := 0, 0
 			for n := 1; ; n++ {
 				root := t.TempDir()
 				if err := os.Chmod(root, 0o700); err != nil {
@@ -287,7 +320,12 @@ func TestARestartAfterAnyStepFinishesWithOneSummary(t *testing.T) {
 					t.Fatalf("step %d: %v\n%s", n, err, out)
 				}
 				p, c := open(t, root, 0)
-				finish(t, p, c, way)
+				if way == "direct" && offered(t, p) {
+					direct++
+					marked(t, p, c)
+				} else {
+					finish(t, p, c, way)
+				}
 				finished(t, p, c)
 				if t.Failed() {
 					t.Fatalf("after step %d", n)
@@ -298,6 +336,9 @@ func TestARestartAfterAnyStepFinishesWithOneSummary(t *testing.T) {
 			t.Logf("%d steps", steps)
 			if steps < 15 {
 				t.Errorf("only %d steps", steps)
+			}
+			if way == "direct" && direct < 6 {
+				t.Errorf("only %d restarts straight into the turn", direct)
 			}
 		})
 	}

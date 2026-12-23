@@ -179,6 +179,57 @@ func TestPrepare(t *testing.T) {
 				refused(t, err, ReconciliationFailed)
 			}
 		},
+		"resumes an exact marker in a new process after any step past the offer": func(t *testing.T, _ *world) {
+			confirmed := func(s session.Session) session.Session { return step(t)(s.ConfirmHostContext("host-kept")) }
+			for name, c := range map[string]struct {
+				left    func(session.Session) session.Session
+				retires int
+			}{
+				"confirmed": {confirmed, 2},
+				"retired": {func(s session.Session) session.Session {
+					return step(t)(confirmed(s).MarkOldEpochRetired())
+				}, 0},
+				"retirement unknown": {func(s session.Session) session.Session {
+					return step(t)(confirmed(s).MarkOutcomeUnknown("SOURCE_RETIREMENT_UNKNOWN"))
+				}, 1},
+				"retirement blocked": {func(s session.Session) session.Session {
+					return step(t)(confirmed(s).BlockContext("CONTEXT_RETIREMENT_STORE_FAILED"))
+				}, 1},
+			} {
+				w := build(t)
+				w.replaces(w.start(), "turn-1")
+				stored := w.checkpoint()
+				w.store.sessions[thread] = c.left(w.current())
+				restarted := w.start()
+
+				// The source is checked as before, and a failure records no
+				// confirmation of its own.
+				other := carrying("turn-2", stored)
+				other.Replay.Origin = session.CompactionItem
+				_, err := restarted.Prepare(bg, other)
+				refused(t, err, CheckpointInvalid)
+				w.store.fail = "save"
+				_, err = restarted.Prepare(bg, carrying("turn-2", stored))
+				refused(t, err, ReconciliationFailed)
+				w.store.fail = ""
+				if len(restarted.confirmations) != 0 {
+					t.Error(name, restarted.confirmations)
+				}
+
+				w.prepares(restarted, carrying("turn-3", stored), true)
+				w.phase(session.Active, 2)
+				if w.engine.count("request") != 1 || w.engine.count("retire") != c.retires {
+					t.Error(name, w.engine.effects)
+				}
+			}
+			// A stop that retiring again cannot clear stays refused.
+			w := build(t)
+			w.replaces(w.start(), "turn-1")
+			stored := w.checkpoint()
+			w.store.sessions[thread] = step(t)(confirmed(w.current()).BlockContext("SOURCE_RETIREMENT_BLOCKED"))
+			_, err := w.start().Prepare(bg, carrying("turn-2", stored))
+			refused(t, err, CheckpointInvalid)
+		},
 		"answers a classified session by its code": func(t *testing.T, w *world) {
 			c := w.start()
 			w.engine.summary = []session.SummaryReceipt{{Outcome: session.ReceiptBlocked, Code: "GONE"}}
