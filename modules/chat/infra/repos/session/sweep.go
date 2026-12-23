@@ -7,20 +7,11 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
-// Inventory is the live tasks of the task registry. Its zero value says the
-// registry was not loaded, and then nothing is known to be an orphan.
-type Inventory struct {
-	Loaded bool
-	Tasks  []string
-}
-
-// Swept is what one sweep did: the tasks whose context it deleted, the
-// directories whose owner it could not tell, and the tasks it could not delete.
-type Swept struct {
-	Deleted    []string
-	Unreadable int
-	Failed     []string
-}
+// The inventory and the answer of a sweep are the domain's.
+type (
+	Inventory = session.Inventory
+	Swept     = session.Swept
+)
 
 // Sweep deletes the context a closed task left behind: only one whose session
 // names exactly the binding this product gives a task that is not live, and

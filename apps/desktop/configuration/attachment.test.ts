@@ -44,7 +44,9 @@ function scene() {
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
     discardPreparedChatGptTask: async (id) => {
       base.events.push(`journal.discard:${id}`);
-      return state.journalDiscards;
+      return state.journalDiscards
+        ? { status: "done" }
+        : { status: "refused", code: "CHATGPT_TASK_JOURNAL_FAILED" };
     },
     discardChatGptAttachments: discard as never,
   });

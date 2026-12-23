@@ -1,7 +1,7 @@
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptConversationRecord } from "../../../src/apps/desktop/chatgpt/conversations";
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import {
   createChatGptSession,
   type ChatGptSessionFailureCode,
@@ -86,7 +86,7 @@ function build(
     route?: { currentConversationUrl: () => string | null } | null;
     readonly?: boolean;
     direct?: boolean;
-    journal?: { discardPrepared: (id: string) => Promise<void> } | null;
+    discard?: ChatGptSessionPorts<Failure>["operationLedger"]["discard"];
     window?: BrowserWindow | null;
     env?: Record<string, string | undefined>;
     dialog?: (
@@ -105,7 +105,6 @@ function build(
         : options.route,
     readonly: options.readonly ?? false,
     direct: options.direct ?? false,
-    journal: options.journal ?? null,
     window: options.window ?? null,
     env: options.env ?? {},
   };
@@ -127,7 +126,11 @@ function build(
     chatGptRoute: () => state.route,
     goReadonlyConversation: () => (state.readonly ? {} : null),
     directChatStart: () => (state.direct ? {} : null),
-    chatGptTaskJournal: () => state.journal,
+    operationLedger: {
+      discard:
+        options.discard ??
+        (async () => ({ status: "done", value: {} as never })),
+    },
     window: () => state.window,
     activeDesktopIdentity: { chatGptPartition: "persist:farol-test" },
     buildIdentity: { buildId: "build-7" },
@@ -492,34 +495,33 @@ describe("conversation retention", () => {
 });
 
 describe("discarding a prepared task", () => {
-  it("is false without a journal", async () => {
-    const { subject } = build();
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
+  it("asks the ledger once and says that it was discarded", async () => {
+    const discard = vi.fn(async () => ({
+      status: "done" as const,
+      value: {} as never,
+    }));
+    const { subject } = build({ discard });
+    await expect(subject.discardPrepared(operationId)).resolves.toMatchObject({
+      status: "done",
+    });
+    expect(discard).toHaveBeenCalledExactlyOnceWith(null, operationId);
   });
 
-  it("discards the operation and says so", async () => {
-    const discardPrepared = vi.fn(() => Promise.resolve());
-    const { subject } = build({ journal: { discardPrepared } });
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(true);
-    expect(discardPrepared).toHaveBeenCalledExactlyOnceWith(operationId);
-  });
-
-  it("is false, and not repeated, when the journal refuses", async () => {
-    const discardPrepared = vi.fn(() =>
-      Promise.reject(new Error("CHATGPT_TASK_JOURNAL_TRANSITION")),
-    );
-    const { subject } = build({ journal: { discardPrepared } });
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
-    expect(discardPrepared).toHaveBeenCalledOnce();
-  });
-
-  it("reads the journal afresh", async () => {
-    const discardPrepared = vi.fn(() => Promise.resolve());
-    const { subject, state } = build();
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
-    state.journal = { discardPrepared };
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(true);
-  });
+  it.each(["refused", "unknown"] as const)(
+    "keeps the answer, and asks once, when the ledger answers %s",
+    async (status) => {
+      const discard = vi.fn(async () => ({
+        status,
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      }));
+      const { subject } = build({ discard });
+      await expect(subject.discardPrepared(operationId)).resolves.toEqual({
+        status,
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      });
+      expect(discard).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("attachment selection", () => {

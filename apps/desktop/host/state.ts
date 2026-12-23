@@ -7,9 +7,8 @@ import type {
   ChatGptConversationRecord,
   PrivateChatGptConversationStore,
 } from "../../../src/apps/desktop/chatgpt/conversations";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
@@ -172,7 +171,6 @@ export function chatTaskCells() {
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
     stagingReady: createCell(true),
     stagingCleanups: createCleanups(),
-    journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }
 

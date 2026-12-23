@@ -13,7 +13,6 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createContextHost,
-  type ContextBinding,
   type ContextHostPorts,
   type ExecutionFence,
 } from "./context";
@@ -48,8 +47,6 @@ async function privateTemp(): Promise<string> {
 const threadA = "0199c0de-0000-7000-8000-00000000d001";
 const threadB = "0199c0de-0000-7000-8000-00000000d002";
 
-type Attempt = Readonly<{ operationId: string; phase: string }>;
-
 function build(
   options: Readonly<{
     root: string;
@@ -58,13 +55,9 @@ function build(
     open?: (taskId: string) => Promise<boolean>;
     relay?: boolean;
     start?: () => Promise<unknown>;
-    store?: Partial<{
-      load: (binding: ContextBinding) => Promise<unknown>;
-      listTaskBindings: () => Promise<unknown>;
-      listSummaryAttempts: (binding: ContextBinding) => Promise<Attempt[]>;
-      deleteTask: (binding: ContextBinding) => Promise<void>;
-    }>;
-    fenceReconcile?: () => Promise<void>;
+    // What Go answers the restart reconciliation; none reconciles nothing.
+    restore?: () => Promise<unknown>;
+    unreachable?: boolean;
     registryRestored?: boolean;
     storeLoaded?: boolean;
     recoveryFile?: string;
@@ -91,8 +84,8 @@ function build(
   });
   const fallbackRoutes: unknown[] = [];
   const createContextSummaryFallbackRoute = vi.fn(
-    (binding: ContextBinding, url?: string) => {
-      fallbackRoutes.push({ binding, url });
+    (task: Readonly<{ taskId: string }>, url?: string) => {
+      fallbackRoutes.push({ task, url });
       return fake<ChatGptRoute>({ id: "fallback" });
     },
   );
@@ -117,9 +110,7 @@ function build(
   const fence = {
     raise: vi.fn(async () => {}),
     lower: vi.fn(async () => {}),
-    reconcile: vi.fn(async (_unresolved: unknown) => {
-      await options.fenceReconcile?.();
-    }),
+    reconcile: vi.fn(async (_unresolved: unknown) => {}),
     release: vi.fn(async () => {}),
     acquireAdmission: vi.fn(async () => ({ admitted: false as const })),
   };
@@ -128,28 +119,17 @@ function build(
     return fake<ExecutionFence>(fence);
   });
 
-  const store = {
-    load: vi.fn(
-      options.store?.load ??
-        (async (): Promise<unknown> => {
-          return null;
-        }),
-    ),
-    listTaskBindings: vi.fn(
-      options.store?.listTaskBindings ?? (async (): Promise<unknown> => []),
-    ),
-    listSummaryAttempts: vi.fn(
-      options.store?.listSummaryAttempts ?? (async () => []),
-    ),
-    deleteTask: vi.fn(options.store?.deleteTask ?? (async () => {})),
-  };
   const continuity = { id: "continuity" };
-  const controller = { store, continuity };
+  const restore = vi.fn(
+    async (_tasks: readonly string[], _loaded: boolean, _model: string) =>
+      options.restore ? options.restore() : restored(),
+  );
+  const controller = { continuity, restore };
   const controllerOptions: Record<string, unknown>[] = [];
   const createCodexContextController = vi.fn((given: unknown) => {
     controllerOptions.push(given as Record<string, unknown>);
     return fake<ReturnType<ContextHostPorts["createCodexContextController"]>>(
-      controller,
+      Promise.resolve(options.unreachable ? null : controller),
     );
   });
   const runtime = {
@@ -165,6 +145,7 @@ function build(
     return fake<never>(runtime);
   });
   const relayHandle = { openTurn: vi.fn() };
+  const connectContextSession = vi.fn(() => null);
   const routeBTaskSurfaces = { admit: vi.fn() };
   const turnOwner = { id: "turn-owner" };
 
@@ -176,7 +157,6 @@ function build(
         options.recoveryFile ??
         path.join(options.root, "state", "context", "fence-recovery.json"),
       secureMcpLaunch: path.join(options.root, "launch"),
-      contextContinuity: path.join(options.root, "continuity"),
     }),
     contextOwnerId: "owner-desktop",
     contextProviderProfileId: "profile-isolated-farol",
@@ -193,6 +173,7 @@ function build(
     openLiveTaskSurface,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
+    connectContextSession,
     createExecutionFence,
     createCodexContextController,
     startRouteBRuntime:
@@ -210,7 +191,8 @@ function build(
     surface,
     fence,
     createExecutionFence,
-    store,
+    restore,
+    connectContextSession,
     controller,
     controllerOptions,
     createCodexContextController,
@@ -230,6 +212,22 @@ function build(
   };
 }
 
+// Go's answer to a reconciliation that found nothing to say, with `value`
+// over it.
+function restored(value: Record<string, unknown> = {}) {
+  return {
+    status: "done" as const,
+    value: {
+      status: "reconciled",
+      unresolved: 0,
+      held: false,
+      views: [],
+      swept: [],
+      ...value,
+    },
+  };
+}
+
 function task(taskId: string, label: string) {
   return {
     taskId,
@@ -246,21 +244,6 @@ function task(taskId: string, label: string) {
     lifecycle: "idle" as const,
   };
 }
-
-describe("context binding", () => {
-  it("binds the thread to the owner, the profile and the model", async () => {
-    const h = build({ root: await privateTemp() });
-    expect(h.host.binding("thread-1")).toEqual({
-      ownerId: "owner-desktop",
-      taskId: "thread-1",
-      hostThreadId: "thread-1",
-      sessionId: "thread-1",
-      providerProfileId: "profile-isolated-farol",
-      modelId: "chatgpt",
-      mode: "chatgpt",
-    });
-  });
-});
 
 // Go's claim admits the task; what is left here is the task's page.
 describe("Route B task surface", () => {
@@ -327,7 +310,7 @@ describe("Route B task surface", () => {
 });
 
 describe("context controller start", () => {
-  it("raises the fence on the launch root and builds the controller over the continuity root", async () => {
+  it("raises the fence on the launch root and builds the controller over Go's context owner", async () => {
     const root = await privateTemp();
     const h = build({ root });
     expect(h.host.controller.get()).toBeNull();
@@ -343,47 +326,31 @@ describe("context controller start", () => {
     expect(h.controllerOptions[0]).toMatchObject({
       ownerId: "owner-desktop",
       providerProfileId: "profile-isolated-farol",
-      stateRoot: path.join(root, "continuity"),
+      connect: h.connectContextSession,
+      fence: h.fence,
     });
     expect(h.controllerOptions[0]?.summaryRoutes).toMatchObject({
       createFallback: h.createContextSummaryFallbackRoute,
+      recoverFallback: h.createContextSummaryFallbackRoute,
     });
   });
 
-  it("maps the summary fence onto the connector fence by task id and operation id", async () => {
-    const h = build({ root: await privateTemp() });
+  it("keeps no controller where Go's context owner cannot be reached", async () => {
+    const h = build({ root: await privateTemp(), unreachable: true });
     await h.host.initializeCodexContextController();
-    const given = h.controllerOptions[0] as unknown as {
-      summaryFence: {
-        raise(input: unknown): Promise<void>;
-        lower(input: unknown): Promise<void>;
-      };
-    };
-    await given.summaryFence.raise({
-      operationId: "op-1",
-      binding: { taskId: "task-1", other: true },
-    });
-    await given.summaryFence.lower({
-      operationId: "op-1",
-      binding: { taskId: "task-1" },
-    });
-    expect(h.fence.raise).toHaveBeenCalledWith({
-      operationId: "op-1",
-      taskId: "task-1",
-    });
-    expect(h.fence.lower).toHaveBeenCalledWith("op-1");
+    await h.host.initializeRouteBRuntime();
+    await h.host.reconcileContextAfterRestart();
+    expect(h.host.controller.get()).toBeNull();
+    expect(h.startRouteBRuntime).not.toHaveBeenCalled();
+    expect(h.host.recovery.get()).toBeNull();
   });
 
-  it("reads retained routes and live tasks afresh, and forwards the fallbacks", async () => {
+  it("reads retained routes and live tasks afresh", async () => {
     const h = build({ root: await privateTemp() });
     await h.host.initializeCodexContextController();
     const given = h.controllerOptions[0] as unknown as {
       liveTask(taskId: string): boolean;
-      summaryRoutes: {
-        retained(binding: { taskId: string }): unknown;
-        createFallback: unknown;
-        recoverFallback(binding: unknown, url: string): unknown;
-      };
+      summaryRoutes: { retained(task: { taskId: string }): unknown };
     };
     expect(given.liveTask(threadA)).toBe(false);
     h.registry.admit(task(threadA, "Task"));
@@ -391,35 +358,48 @@ describe("context controller start", () => {
     expect(given.summaryRoutes.retained({ taskId: threadA })).toBeNull();
     h.liveTaskRoutes.set(threadA, h.surface as unknown as ChatGptRoute);
     expect(given.summaryRoutes.retained({ taskId: threadA })).toBe(h.surface);
-    const binding = h.host.binding(threadA);
-    given.summaryRoutes.recoverFallback(binding, "https://chatgpt.test/c/1");
-    expect(h.fallbackRoutes).toEqual([
-      { binding, url: "https://chatgpt.test/c/1" },
-    ]);
+  });
+
+  it("calls a stored address cleared only once the owner wrote it", async () => {
+    const h = build({ root: await privateTemp() });
+    await h.host.initializeCodexContextController();
+    const given = h.controllerOptions[0] as unknown as {
+      summaryRoutes: { forget(task: { taskId: string }): Promise<boolean> };
+    };
+    const forget = (taskId: string) => given.summaryRoutes.forget({ taskId });
+    // A task that is gone keeps no address.
+    await expect(forget(threadB)).resolves.toBe(true);
+    h.registry.admit(task(threadA, "Task"));
+    const observe = vi.spyOn(h.ports.owner, "observe");
+    await expect(forget(threadA)).resolves.toBe(true);
+    expect(observe).toHaveBeenCalledWith(expect.anything(), {
+      conversation: null,
+    });
+    observe.mockResolvedValueOnce({
+      status: "unknown",
+      code: "task_registry_answer_lost",
+      seen: null,
+    });
+    await expect(forget(threadA)).resolves.toBe(false);
   });
 
   it("publishes a changed context of a live task after saving it, and ignores an unknown task", async () => {
     const h = build({ root: await privateTemp() });
     await h.host.initializeCodexContextController();
     const given = h.controllerOptions[0] as unknown as {
-      onContextStateChanged(session: unknown): Promise<void>;
+      onContextView(taskId: string, context: unknown): Promise<void>;
     };
     h.registry.admit(task(threadA, "Task"));
-    const session = (taskId: string) => ({
-      binding: { taskId },
-      epoch: 2,
-      phase: "blocked",
-      blockedCode: "CONTEXT_BLOCKED",
-    });
-    await given.onContextStateChanged(session(threadB));
-    expect(h.events).toEqual([`fence:${h.ports.statePaths().secureMcpLaunch}`]);
-    await given.onContextStateChanged(session(threadA));
-    expect(h.registry.get(threadA)?.context).toEqual({
+    const context = {
       epoch: 2,
       phase: "blocked",
       source: null,
       code: "CONTEXT_BLOCKED",
-    });
+    };
+    await given.onContextView(threadB, context);
+    expect(h.events).toEqual([`fence:${h.ports.statePaths().secureMcpLaunch}`]);
+    await given.onContextView(threadA, context);
+    expect(h.registry.get(threadA)?.context).toEqual(context);
     expect(h.events.slice(1)).toEqual(["persist", "publish", "publish"]);
   });
 });
@@ -474,45 +454,46 @@ describe("Route B runtime start", () => {
 });
 
 describe("restart reconciliation", () => {
+  const view = (taskId: string, more: Record<string, unknown> = {}) => ({
+    task: taskId,
+    epoch: "3",
+    phase: "outcome_unknown",
+    source: "retained_agent",
+    code: "CONTEXT_OUTCOME_UNKNOWN",
+    ...more,
+  });
+  const record = (root: string) =>
+    path.join(root, "state", "context", "fence-recovery.json");
+
   it("does nothing without a controller", async () => {
     const root = await privateTemp();
     const h = build({ root });
     await h.host.reconcileContextAfterRestart();
     expect(h.persistLiveTaskState).not.toHaveBeenCalled();
-    expect(h.store.load).not.toHaveBeenCalled();
+    expect(h.restore).not.toHaveBeenCalled();
     expect(h.host.recovery.get()).toBeNull();
-    await expect(
-      stat(path.join(root, "state", "context", "fence-recovery.json")),
-    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(stat(record(root))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("recovers the fence from the store and records the result once", async () => {
+  it("tells Go the live tasks and whether the registry was read, and records its answer once", async () => {
     const root = await privateTemp();
     const h = build({
       root,
-      store: {
-        listTaskBindings: async () => [
-          { readable: true, binding: { taskId: threadA } },
-        ],
-        listSummaryAttempts: async () => [
-          { operationId: "op-sent", phase: "submitted" },
-          { operationId: "op-prepared", phase: "prepared" },
-        ],
-      },
+      restore: async () => restored({ unresolved: 1 }),
     });
     h.registry.admit(task(threadA, "Task"));
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
-    expect(h.fence.reconcile).toHaveBeenCalledOnce();
-    expect(h.fence.reconcile).toHaveBeenCalledWith([
-      { operationId: "op-sent", taskId: threadA },
-    ]);
+    expect(h.restore).toHaveBeenCalledExactlyOnceWith(
+      [threadA],
+      true,
+      "chatgpt",
+    );
     expect(h.host.recovery.get()).toEqual({
       status: "reconciled",
       unresolved: 1,
     });
-    const file = path.join(root, "state", "context", "fence-recovery.json");
-    const written = JSON.parse(await readFile(file, "utf8")) as Record<
+    const written = JSON.parse(await readFile(record(root), "utf8")) as Record<
       string,
       unknown
     >;
@@ -522,49 +503,76 @@ describe("restart reconciliation", () => {
       unresolved: 1,
     });
     expect(typeof written.at).toBe("string");
-    expect(((await stat(file)).mode & 0o777).toString(8)).toBe("600");
+    expect(((await stat(record(root))).mode & 0o777).toString(8)).toBe("600");
   });
 
-  it("keeps every record and records the unreadable store", async () => {
+  it.each([{ storeLoaded: false }, { registryRestored: false }])(
+    "says the registry was not read with %o",
+    async (unread) => {
+      const h = build({ root: await privateTemp(), ...unread });
+      await h.host.initializeCodexContextController();
+      await h.host.reconcileContextAfterRestart();
+      expect(h.restore.mock.calls[0]?.[1]).toBe(false);
+    },
+  );
+
+  it.each([
+    [
+      { status: "kept", code: "CONTEXT_STORE_UNREADABLE" },
+      { status: "kept", code: "CONTEXT_STORE_UNREADABLE" },
+    ],
+    [
+      { status: "kept", code: "CONTEXT_TASK_UNREADABLE" },
+      { status: "kept", code: "CONTEXT_TASK_UNREADABLE" },
+    ],
+    [
+      { status: "kept", code: "EXECUTION_FENCE_UNRECONCILED", held: true },
+      { status: "kept", code: "EXECUTION_FENCE_UNRECONCILED", held: true },
+    ],
+    [
+      { status: "kept", held: false },
+      { status: "kept", code: "EXECUTION_FENCE_UNRECONCILED", held: false },
+    ],
+  ])("keeps the recovery of %o", async (answer, recovery) => {
     const root = await privateTemp();
-    const h = build({
-      root,
-      store: {
-        listTaskBindings: async () => {
-          throw new Error("unreadable");
-        },
-      },
-    });
+    const h = build({ root, restore: async () => restored(answer) });
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
-    expect(h.fence.reconcile).not.toHaveBeenCalled();
-    expect(h.host.recovery.get()).toEqual({
-      status: "kept",
-      code: "CONTEXT_STORE_UNREADABLE",
-    });
-    const file = path.join(root, "state", "context", "fence-recovery.json");
-    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
-      status: "kept",
-      code: "CONTEXT_STORE_UNREADABLE",
-    });
+    expect(h.host.recovery.get()).toEqual(recovery);
+    expect(JSON.parse(await readFile(record(root), "utf8"))).toMatchObject(
+      recovery,
+    );
   });
 
-  it("holds the connector closed by the sentinel when the fence cannot reconcile", async () => {
-    const h = build({
-      root: await privateTemp(),
-      fenceReconcile: async () => {
-        throw new Error("EACCES");
-      },
-    });
-    await h.host.initializeCodexContextController();
-    await h.host.reconcileContextAfterRestart();
-    expect(h.fence.raise).toHaveBeenCalledOnce();
-    expect(h.host.recovery.get()).toEqual({
-      status: "kept",
-      code: "EXECUTION_FENCE_UNRECONCILED",
-      held: true,
-    });
-  });
+  it.each(["lost", "refused"])(
+    "shows stored context as blocked and recovers nothing when the answer is %s",
+    async (status) => {
+      const root = await privateTemp();
+      const h = build({ root, restore: async () => ({ status, code: "X" }) });
+      h.registry.admit(task(threadA, "A"));
+      h.registry.admit(task(threadB, "Quiet"));
+      h.registry.setContext(threadA, {
+        epoch: 2,
+        phase: "active",
+        source: null,
+        code: null,
+      });
+      await h.host.initializeCodexContextController();
+      await h.host.reconcileContextAfterRestart();
+      expect(h.registry.get(threadA)?.context).toEqual({
+        epoch: 2,
+        phase: "blocked",
+        source: null,
+        code: "CONTEXT_STATE_UNREADABLE",
+      });
+      expect(h.registry.get(threadB)?.context ?? null).toBeNull();
+      // The connector stays closed: nothing was proved.
+      expect(h.host.recovery.get()).toBeNull();
+      await expect(stat(record(root))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    },
+  );
 
   it("keeps the recovery result when it cannot be recorded", async () => {
     const root = await privateTemp();
@@ -584,22 +592,10 @@ describe("restart reconciliation", () => {
     });
   });
 
-  it("replaces a restored task's context by what the store holds, and saves only a change", async () => {
+  it("replaces a restored task's context by what Go holds, and saves only a change", async () => {
     const h = build({
       root: await privateTemp(),
-      store: {
-        load: async (binding) => {
-          if (binding.taskId === threadA) {
-            return {
-              epoch: 3,
-              phase: "outcome_unknown",
-              blockedCode: "CONTEXT_OUTCOME_UNKNOWN",
-              operation: { source: "retained_agent" },
-            };
-          }
-          return null;
-        },
-      },
+      restore: async () => restored({ views: [view(threadA)] }),
     });
     h.registry.admit(task(threadA, "Unknown"));
     h.registry.admit(task(threadB, "Quiet"));
@@ -624,31 +620,6 @@ describe("restart reconciliation", () => {
     expect(h.publishTasksState).toHaveBeenCalledTimes(3);
   });
 
-  it("shows unreadable context as blocked, never as the stale copy", async () => {
-    const h = build({
-      root: await privateTemp(),
-      store: {
-        load: async (binding) => {
-          throw new Error(
-            binding.taskId === threadA ? "CONTEXT_SESSION_CORRUPT" : "boom",
-          );
-        },
-      },
-    });
-    h.registry.admit(task(threadA, "A"));
-    h.registry.admit(task(threadB, "B"));
-    await h.host.initializeCodexContextController();
-    await h.host.reconcileContextAfterRestart();
-    expect(h.registry.get(threadA)?.context).toMatchObject({
-      phase: "blocked",
-      code: "CONTEXT_SESSION_CORRUPT",
-    });
-    expect(h.registry.get(threadB)?.context).toMatchObject({
-      phase: "blocked",
-      code: "CONTEXT_STATE_UNREADABLE",
-    });
-  });
-
   it("neither saves nor publishes when no context changed", async () => {
     const h = build({ root: await privateTemp() });
     h.registry.admit(task(threadA, "Task"));
@@ -664,13 +635,7 @@ describe("restart reconciliation", () => {
       persist: async () => {
         throw new Error("disk");
       },
-      store: {
-        load: async () => ({
-          epoch: 2,
-          phase: "blocked",
-          blockedCode: "CONTEXT_BLOCKED",
-        }),
-      },
+      restore: async () => restored({ views: [view(threadA)] }),
     });
     h.registry.admit(task(threadA, "Task"));
     await h.host.initializeCodexContextController();
@@ -680,65 +645,6 @@ describe("restart reconciliation", () => {
     expect(h.persistLiveTaskState).toHaveBeenCalledOnce();
     expect(h.publishTasksState).not.toHaveBeenCalled();
     expect(h.registry.get(threadA)?.context).toBeUndefined();
-  });
-
-  it("sweeps context a closed task left behind and releases its fence, only for a registry that was read", async () => {
-    const bindings = (host: ReturnType<typeof build>["host"]) => [
-      { readable: true, binding: host.binding("gone") },
-      { readable: true, binding: host.binding(threadA) },
-    ];
-    const read = build({
-      root: await privateTemp(),
-      store: { listTaskBindings: async () => bindings(read.host) },
-    });
-    read.registry.admit(task(threadA, "Live"));
-    await read.host.initializeCodexContextController();
-    await read.host.reconcileContextAfterRestart();
-    expect(read.store.deleteTask).toHaveBeenCalledOnce();
-    expect(read.store.deleteTask).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId: "gone" }),
-    );
-    expect(read.fence.release).toHaveBeenCalledWith("gone");
-
-    // An unreadable registry is not an empty one: nothing is swept.
-    for (const unread of [
-      { storeLoaded: false },
-      { registryRestored: false },
-    ]) {
-      const h = build({
-        root: await privateTemp(),
-        ...unread,
-        store: { listTaskBindings: async () => bindings(h.host) },
-      });
-      await h.host.initializeCodexContextController();
-      await h.host.reconcileContextAfterRestart();
-      expect(h.store.deleteTask).not.toHaveBeenCalled();
-      expect(h.fence.release).not.toHaveBeenCalled();
-    }
-  });
-
-  it("recovers the fence after reconciling the contexts and sweeping", async () => {
-    const order: string[] = [];
-    const h = build({
-      root: await privateTemp(),
-      store: {
-        load: async () => {
-          order.push("load");
-          return null;
-        },
-        listTaskBindings: async () => {
-          order.push("list");
-          return [];
-        },
-      },
-      fenceReconcile: async () => {
-        order.push("reconcile");
-      },
-    });
-    h.registry.admit(task(threadA, "Task"));
-    await h.host.initializeCodexContextController();
-    await h.host.reconcileContextAfterRestart();
-    expect(order).toEqual(["load", "list", "list", "reconcile"]);
   });
 });
 

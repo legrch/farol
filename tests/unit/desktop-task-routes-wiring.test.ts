@@ -119,8 +119,8 @@ describe("task routes wiring in main", () => {
       "return taskRoutes().live(taskId, label, initialUrl)",
     );
     wrapper(
-      "function createContextSummaryFallbackRoute(\n  binding: ContextBinding,\n  recoveredConversationUrl?: string,\n): ChatGptRoute {",
-      "return taskRoutes().contextSummaryFallback(\n    binding,\n    recoveredConversationUrl,\n  )",
+      "function createContextSummaryFallbackRoute(\n  task: Readonly<{ taskId: string }>,\n  recoveredConversationUrl?: string,\n): ChatGptRoute {",
+      "return taskRoutes().contextSummaryFallback(task, recoveredConversationUrl)",
     );
     // None of the moved bodies is left behind.
     for (const fragment of [

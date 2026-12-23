@@ -3,7 +3,6 @@ import { createCodexContextController } from "../provider/context";
 import type { TaskOwner } from "./owner";
 import { startRouteBRuntime } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
-import { deleteTaskContext } from "./cleanup";
 import type { TaskMutationGate } from "./gate";
 import type { agentCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";
@@ -26,6 +25,7 @@ export type ThreadAssemblyPorts = Pick<
   | "openLiveTaskSurface"
   | "createLiveChatGptRoute"
   | "createContextSummaryFallbackRoute"
+  | "connectContextSession"
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
@@ -56,6 +56,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     openLiveTaskSurface,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
+    connectContextSession,
   } = ports;
 
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
@@ -79,14 +80,11 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
         : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
     },
     deleteContext: (taskId) => {
+      // Without Go's context owner nothing shows the context is gone.
       const controller = contextHost.controller.get();
       return controller
-        ? deleteTaskContext(
-            controller.store,
-            contextHost.binding(taskId),
-            contextHost.fence.get() ?? undefined,
-          )
-        : Promise.resolve("none");
+        ? controller.delete(taskId, contextModel)
+        : Promise.resolve("failed");
     },
     disposeRoute: (taskId) => {
       const route = liveTaskRoutes.get(taskId);
@@ -127,6 +125,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     openLiveTaskSurface,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
+    connectContextSession,
     createExecutionFence: ports.createExecutionFence,
     createCodexContextController,
     startRouteBRuntime,

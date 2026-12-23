@@ -1,22 +1,18 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import {
-  PrivateChatGptTaskJournal,
-  type ChatGptTaskJournalRecord,
-} from "../../src/apps/desktop/chatgpt/journal";
+import type { OperationRecord } from "../../apps/desktop/bridge/operation";
+import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { memoryLedger } from "./ledger";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { scriptedDeepPorts } from "./deep-configuration-ports";
 
-// Test-only. The real journal runs against a disposable directory; the route,
-// connector, owner and every main-owned helper are scripted. This exercises the
+// Test-only. The desktop's own ledger rules run over a ledger in memory; the
+// route, connector, owner and every main-owned helper are scripted. This exercises the
 // deep-test orchestration, not an Electron view, a provider, a native connector
 // or an installation.
 export type DeepRouteResult = {
@@ -32,15 +28,6 @@ export type DeepObserver = {
   onDispatchIntent: () => Promise<void>;
 };
 
-const roots: string[] = [];
-export async function cleanupDeepFixtures(): Promise<void> {
-  await Promise.all(
-    roots
-      .splice(0)
-      .map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
-}
-
 export const sendRequested: DeepRouteResult = {
   state: "send_requested",
   code: null,
@@ -53,11 +40,6 @@ export function readySettings() {
 }
 
 export async function deepFixture() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-deep-host-"));
-  roots.push(root);
-  const stateRoot = path.join(root, "farol-state");
-  await fs.mkdir(stateRoot, { mode: 0o700 });
-
   const settings = readySettings();
   const state = {
     snapshot: { status: "ready", settings } as unknown,
@@ -71,7 +53,7 @@ export async function deepFixture() {
     shellOverlay: "none",
     browserHome: true,
     recoveryReady: true,
-    recoverable: [] as readonly ChatGptTaskJournalRecord[],
+    recoverable: [] as readonly OperationRecord[],
     pendingReadonly: null as object | null,
     pendingAttachment: null as object | null,
     recoverableTask: null as object | null,
@@ -86,7 +68,6 @@ export async function deepFixture() {
       challengeSha256: "c".repeat(64),
       workspaceId: null,
     } as { challengeSha256: string; workspaceId: string | null } | null,
-    leaseRefused: false,
     workspaceSelection: null as string | null | undefined,
     targetValid: true,
     binding: { buildId: fixtureBuildId, connectorGeneration: "1" },
@@ -152,16 +133,8 @@ export async function deepFixture() {
     hostCheck: () => false,
     connectorStart: () => false,
   });
-  const fence = {
-    withPromotionLease: async (
-      work: (fence: () => Promise<void>) => Promise<unknown>,
-    ) => {
-      events.push("lease");
-      if (state.leaseRefused) return { ok: false };
-      return { ok: true, value: await work(async () => {}) };
-    },
-  };
-
+  const ledger = memoryLedger();
+  const operationLedger = createOperationLedger(() => ledger.bridge);
   const bindingCurrent = vi.fn(
     (_settings: unknown, _expected: unknown) => state.bindingCurrent,
   );
@@ -192,9 +165,8 @@ export async function deepFixture() {
     connectorStartInFlight: () => state.connectorStart,
     summaryFenceRecovery: () => null,
     desktopAdmission: admission,
-    promotionFence: fence as never,
+    operationLedger,
     buildIdentity: { buildId: fixtureBuildId },
-    statePaths: () => ({ state: stateRoot }),
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,
     chatGptConversationAdmissionFailure: () =>
       state.conversationFailure as never,
@@ -210,11 +182,6 @@ export async function deepFixture() {
   });
   const deep = createConfigurationDeep(ports);
 
-  const journal = (operationId: string): PrivateChatGptTaskJournal =>
-    new PrivateChatGptTaskJournal({
-      root: stateRoot,
-      deepTestOperationId: operationId,
-    });
   const run = (
     id: string = randomUUID(),
     taskId = "",
@@ -226,17 +193,16 @@ export async function deepFixture() {
       evidence?: { kind: string; state?: string; code?: string | null };
     }>;
   return {
-    root,
-    stateRoot,
     state,
     settings,
     events,
+    ledger,
+    operationLedger,
     owner,
     route,
     send,
     admission,
     deep,
-    journal,
     run,
     recordSecureMcpChallenge,
     bindingCurrent,

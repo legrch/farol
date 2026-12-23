@@ -151,3 +151,49 @@ func Tunnel() *tunneldesktop.Adapter {
 		return owner, nil
 	})
 }
+
+// startSettings is the Settings step of the start: the mutation journal, the
+// stage owner, the mutation owner, pending edit delivery and the Shell
+// selection. External MCP and Settings share that journal, native owner,
+// retained attempt map and retirement fence; no second executor opens.
+func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+	// open: the mutation journal.
+	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
+	if err != nil {
+		return err
+	}
+	// verify: what the journal retains, for a fresh session and for staging.
+	r.historicalProcessUnknown, err = settings.readHistory(ctx)
+	if err != nil {
+		return err
+	}
+	baseline := settings.readBaseline(ctx)
+	// wire: the stage owner and the mutation owner.
+	r.stageOwner, err = settings.stores.stage()
+	if err != nil {
+		return err
+	}
+	r.mutations, err = settings.mutations()
+	if err != nil {
+		return err
+	}
+	// start: the custody of the self-test.
+	settings.configureSelfTest(baseline)
+	// wire: the Settings exchange and pending edit delivery.
+	r.settingsStore, err = settings.exchange()
+	if err != nil {
+		return err
+	}
+	r.settingsDelivery, err = settings.delivery()
+	if err != nil {
+		return err
+	}
+	// verify: the profile roots, again.
+	if _, _, err := r.profile.Roots(); err != nil {
+		return err
+	}
+	// connect: the connector reads both when it is called, never during start.
+	r.ingress.mutations = r.mutations
+	r.ingress.processes = settings.readShell()
+	return nil
+}

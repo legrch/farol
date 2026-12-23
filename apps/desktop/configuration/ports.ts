@@ -5,7 +5,6 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type { PromotionFence } from "../host/fence";
 import type {
   PrivateChatGptConversationStore,
   ChatGptConversationRecord,
@@ -22,10 +21,10 @@ import type {
   ChatGptSignInOutcomeDiagnostic,
 } from "../../../src/apps/desktop/chatgpt/route";
 import type {
-  PrivateChatGptTaskJournal,
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt/journal";
+} from "../../../src/apps/desktop/chatgpt/record";
+import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -128,6 +127,9 @@ type NativeWorkspaceReadResult =
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
+/** kept: Go did not take its admission back, so the preview stays. */
+export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
+
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   chatGptRoute: () => ChatGptRoute | null;
@@ -152,7 +154,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
   chatGptConversationStore: () => PrivateChatGptConversationStore | null;
   setChatGptConversation: (value: ChatGptConversationRecord | null) => void;
-  chatGptTaskJournal: () => PrivateChatGptTaskJournal | null;
+  operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;
   setChatGptSignInGeneration: (value: number) => void;
   chatGptSignInOpenGeneration: () => number | null;
@@ -177,7 +179,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   >;
   chatGptSignInBlocked: Pick<ChatGptSignInBlockLedger, "beginAttempt">;
   liveTaskRoutes: ReadonlyMap<string, ChatGptRoute>;
-  promotionFence: PromotionFence;
   readonlyAccountConfirmations: WeakMap<
     PendingChatGptReadonlyTask,
     ReadAccountConfirmation
@@ -218,10 +219,10 @@ export type ConfigurationChatgptPorts = Readonly<{
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
   attachmentStagingFailure: (error: unknown) => ProductConfigurationResult;
-  discardPreparedChatGptTask: (operationId: string) => Promise<boolean>;
+  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
   discardPreparedReadonlyTask: (
     pending: PendingChatGptReadonlyTask,
-  ) => Promise<boolean>;
+  ) => Promise<ReadonlyDiscard>;
   withdrawGoReadonlyAdmission: (
     admission: ChatComputerAdmissionResponse | undefined,
   ) => Promise<boolean>;

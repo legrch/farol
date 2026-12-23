@@ -1876,4 +1876,7 @@ export const refusedCodes = [
   "world-or-group-writable",
   "written",
   "wrong-owner",
+  // Context owner refusals: nothing was stored or sent.
+  "CONTEXT_SESSION_ALREADY_CONNECTED",
+  "context_upload_refused",
 ] as const;

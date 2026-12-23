@@ -1,4 +1,4 @@
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
@@ -6,7 +6,12 @@ import type {
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
 import type { chatTaskCells, recoveryCells } from "../host/state";
-import { createReadonlyHost, type ReadonlyHostPorts } from "./readonly";
+import type { LedgerOutcome } from "./ledger";
+import {
+  createReadonlyHost,
+  type ReadonlyDiscard,
+  type ReadonlyHostPorts,
+} from "./readonly";
 import { createChatGptSession, type ChatGptSessionPorts } from "./session";
 
 // The retained ChatGPT conversation and the pending read-only task: the two
@@ -34,6 +39,7 @@ export type ChatAssemblyPorts = Pick<
     | "readonlyAccountConfirmations"
     | "readonlyDiscardAttempts"
   > &
+  Pick<SessionPorts, "operationLedger"> &
   Readonly<{
     recovery: ReturnType<typeof recoveryCells>;
     chatTask: ReturnType<typeof chatTaskCells>;
@@ -52,7 +58,7 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,
-        chatGptTaskJournal: chatTask.journal.get,
+        operationLedger: ports.operationLedger,
         window: ports.window,
         activeDesktopIdentity: ports.activeDesktopIdentity,
         buildIdentity: ports.buildIdentity,
@@ -78,7 +84,9 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
   }
   let readonlyHostCache: ReturnType<typeof createReadonlyHost> | null = null;
 
-  function discardPreparedChatGptTask(operationId: string): Promise<boolean> {
+  function discardPreparedChatGptTask(
+    operationId: string,
+  ): Promise<LedgerOutcome> {
     return chatGptSession().discardPrepared(operationId);
   }
 
@@ -120,7 +128,7 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
     },
     discardPreparedReadonlyTask(
       pending: PendingChatGptReadonlyTask,
-    ): Promise<boolean> {
+    ): Promise<ReadonlyDiscard> {
       return readonlyHost().discardPreparedReadonlyTask(pending);
     },
     chatGptReadonlyTaskPreview(

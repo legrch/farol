@@ -12,8 +12,9 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/operation"
 )
 
-// The table src/apps/desktop/chatgpt/journal.test.ts holds the TypeScript reader
-// to: the same files, the same verdicts and the same spelling.
+// The table states what every build reads and writes: the files, their verdicts
+// and their spelling. The desktop's update reader is held to its reading cases by
+// tests/integration/promotion-schema-parity.test.mjs.
 func TestDecodeAsTheSharedTableStates(t *testing.T) {
 	data, err := os.ReadFile("../../../../../tests/fixtures/chatgpt-task-journal.json")
 	must(t, err)

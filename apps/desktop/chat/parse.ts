@@ -14,17 +14,3 @@ export function parseSummaryOutput(
     return { ok: false };
   }
 }
-
-export function withoutUnverifiedAttachmentAvailability<
-  Content extends {
-    attachmentRefs: readonly (object & { availability: string })[];
-  },
->(content: Content): Content {
-  return {
-    ...content,
-    attachmentRefs: content.attachmentRefs.map((attachment) => ({
-      ...attachment,
-      availability: "unavailable",
-    })),
-  };
-}

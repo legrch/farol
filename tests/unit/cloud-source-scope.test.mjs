@@ -40,8 +40,8 @@ describe("Cloud source scope", () => {
     const native = planTests("native", files).suites.flatMap(
       (suite) => suite.files,
     );
-    // 19 suites and the call pin: none of them may slide back to deferred.
-    expect(nativeLockFiles).toHaveLength(20);
+    // 18 suites and the call pin: none of them may slide back to deferred.
+    expect(nativeLockFiles).toHaveLength(19);
     for (const file of nativeLockFiles) {
       expect(cloud).toContain(file);
       expect(native).toContain(file);

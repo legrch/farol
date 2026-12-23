@@ -57,7 +57,7 @@ export function composeStatus(
     ViewStep,
   later: StatusStepPorts,
 ) {
-  const { cells, parts, directory } = base;
+  const { cells, directory } = base;
   const {
     buildIdentity,
     buildEnvironment,
@@ -261,9 +261,7 @@ export function composeStatus(
       demoMode,
       taskOwner: done.taskOwner,
       contextHost: done.contextHost,
-      contextBinding: done.contextBinding,
       contextModel: base.contextModel,
-      buildHostCompactionHandoff: parts.buildHostCompactionHandoff,
     }));
   }
   let contextFixtureCache: ReturnType<typeof createContextFixture> | null =

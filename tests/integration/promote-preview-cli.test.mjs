@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
+import { operationFile } from "../support/operation.mjs";
 import { writeLiveTasks } from "../support/tasks.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
@@ -231,19 +231,17 @@ async function seedProfile(
 ) {
   const state = path.join(userData, "farol-state");
   await writeLiveTasks(path.join(state, "live-tasks"), { revision: 1, tasks });
-  const journal = new PrivateChatGptTaskJournal({
-    root: path.join(state, "chatgpt-task-journal"),
-  });
-  const operationId = "00000000-0000-4000-8000-000000000abc";
-  await journal.prepare({ operationId, kind: "readonly" });
-  await journal.markDispatchIntent(operationId);
-  await journal.retainResult(operationId, {
+  const operation = operationFile(
+    path.join(state, "chatgpt-task-journal"),
+    "00000000-0000-4000-8000-000000000abc",
+  );
+  await operation.retain({
     state: "completed",
     code: null,
     deltaCount: 1,
     observedCharacters: 12,
   });
-  await journal.acknowledgeDelivery(operationId);
+  await operation.acknowledge();
   await new ProductSettingsStore({ root: state }).save(settings);
   await fs.writeFile(
     path.join(state, "last-quit.json"),

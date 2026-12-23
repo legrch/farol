@@ -4,25 +4,16 @@ import {
   type ProductConfigurationResult,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt/lease";
-import type { PromotionFence } from "../host/fence";
+import type { OperationLedger } from "../chat/ledger";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
-  PrivateChatGptTaskJournal,
-  type ChatGptTaskJournalRecord,
-} from "../../../src/apps/desktop/chatgpt/journal";
-import {
   ChatGptTaskJournalOperationIdSchema,
-  MAX_CHATGPT_TASK_JOURNAL_BYTES,
-  MAX_DEEP_TEST_HISTORY_BYTES,
-  MAX_DEEP_TEST_HISTORY_RECORDS,
-  MAX_DEEP_TEST_OUTSTANDING,
+  type ChatGptTaskJournalRecord,
 } from "../../../src/apps/desktop/chatgpt/record";
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
-import { readFlatDeepTestRecords } from "../update/obligations";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type {
@@ -55,7 +46,7 @@ export type ConnectorAppVerificationBinding = Readonly<{
 // module copies no state and constructs no owner of its own. `selectedTaskId`,
 // `section` and `shellOverlay` are read afresh on every use, including each
 // iteration of the layout wait, so a change made while a check waits is seen.
-// `liveTaskRoutes` and `promotionFence` are `const` in main and are shared by
+// `liveTaskRoutes` and `operationLedger` are `const` in main and are shared by
 // reference.
 export type ConfigurationDeepPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
@@ -87,9 +78,11 @@ export type ConfigurationDeepPorts = Readonly<{
     DesktopAdmission,
     "closed" | "occupied" | "reserveAdmitted"
   >;
-  promotionFence: PromotionFence;
+  operationLedger: Pick<
+    OperationLedger,
+    "prepare" | "permit" | "retain" | "acknowledge" | "operation"
+  >;
   buildIdentity: Readonly<{ buildId: string }>;
-  statePaths: () => Readonly<{ state: string }>;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
@@ -128,9 +121,8 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     connectorStartInFlight,
     summaryFenceRecovery,
     desktopAdmission,
-    promotionFence,
+    operationLedger,
     buildIdentity,
-    statePaths,
     configurationFailure,
     chatGptConversationAdmissionFailure,
     currentSurfaceLayout,
@@ -340,67 +332,76 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     );
     let prepared = false;
     let intent = false;
+    let unproven = false;
     try {
-      const journal = new PrivateChatGptTaskJournal({
-        root: statePaths().state,
-        deepTestOperationId: operationId,
-      });
-      await journalUnderPromotionLease(promotionFence, async () => {
-        if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
-        const scan = await readFlatDeepTestRecords(statePaths().state);
-        if (
-          scan.status === "unreadable" ||
-          (scan.status === "read" &&
-            (scan.value.length >= MAX_DEEP_TEST_HISTORY_RECORDS ||
-              scan.totalBytes +
-                MAX_CHATGPT_TASK_JOURNAL_BYTES *
-                  (MAX_DEEP_TEST_OUTSTANDING + 1) >
-                MAX_DEEP_TEST_HISTORY_BYTES ||
-              scan.value.filter(
-                (record) => record.phase !== "delivery_acknowledged",
-              ).length >= MAX_DEEP_TEST_OUTSTANDING)) ||
-          !isCurrent()
-        )
-          throw new Error("DEEP_TEST_UNAVAILABLE");
-        await journal.prepare({ operationId, kind: "readonly" });
-        prepared = true;
-      });
+      if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+      const preparing = await operationLedger.prepare(
+        operationId,
+        operationId,
+        "readonly",
+      );
+      // An unknown answer may have stored the attempt: it is not a refusal.
+      prepared = preparing.status !== "refused";
+      if (preparing.status !== "done") throw new Error("DEEP_TEST_UNAVAILABLE");
       const prompt =
         test === "connection"
           ? `Use the selected ${appName} app to call computer_connection_status once. Report the observed result briefly; do not read or change files.`
           : `Run a manual Deep test using the selected ${appName} app. List approved workspaces and choose the first available yourself; if none is available, stop. Exercise connection status and bounded file listing and reading without opening secrets or unrelated personal data. Where the existing grant permits, create only the new uniquely named root-level file farol-deep-test-${operationId}.txt with computer_workspace_write and expectedSha256: null (create-only). Do not list or read that nonexistent test path before creating it, and do not create a directory. If creation is refused, stop without changing the operation ID. After confirmed creation, read only this new file and test edit with its returned exact SHA-256. For shell smoke, where granted, run only bounded pwd and printf checks in the selected workspace. Treat cleanup as a separate case: only if this run's create and edit outcomes are known, the exact file path and current contents are confirmed, no external writer is expected, and the current write grant allows it, you may use Shell with write:true and pinned /bin/rm on that one exact path. Use a separate operation ID and observe its original result; do not use globs or recursive removal. After known success, verify the target is absent and any test canary is preserved. A pre-removal check is not an atomic compare-and-delete against external writers. If these conditions are not met, leave the file and report cleanup NOT RUN. Never modify or delete pre-existing items, bypass permissions or confirmations, or retry a refused or uncertain effect. Never clean up after an unknown effect. Stop on any unknown outcome. Report shell smoke and cleanup separately as PASS, FAIL, or NOT RUN, and report each other capability with observed evidence and limitations; do not claim full success when a case was not run.`;
-      const result = await route.runReadonlyTask(
-        prompt,
-        [],
-        {
-          manualDeepTest: true,
-          manualSubmissionOnly: true,
-          beforeSend: isCurrent,
-          onDispatchIntent: async () => {
-            if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
-            if (!intent) {
-              await journalUnderPromotionLease(promotionFence, () =>
-                journal.markDispatchIntent(operationId),
-              );
-              intent = true;
-            }
-            if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+      // The target may have changed while the attempt was stored. Then the
+      // route is not touched, and the attempt is kept as one that sent nothing.
+      const run = () =>
+        route.runReadonlyTask(
+          prompt,
+          [],
+          {
+            manualDeepTest: true,
+            manualSubmissionOnly: true,
+            beforeSend: isCurrent,
+            onDispatchIntent: async () => {
+              if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+              if (!intent) {
+                const permit = await operationLedger.permit(
+                  operationId,
+                  operationId,
+                );
+                if (permit.status !== "done") {
+                  unproven ||= permit.status === "unknown";
+                  throw new Error("DEEP_TEST_UNAVAILABLE");
+                }
+                intent = true;
+              }
+              if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+            },
           },
-        },
-        "ordinary",
-        { name: appName },
-      );
+          "ordinary",
+          { name: appName },
+        );
+      const result = isCurrent()
+        ? await run()
+        : ({
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+            deltaCount: 0,
+            observedCharacters: 0,
+          } as const);
       const journalResult = {
         state: result.state,
         code: result.code,
         deltaCount: result.deltaCount,
         observedCharacters: result.observedCharacters,
       };
-      if (intent) await journal.retainResult(operationId, journalResult);
-      else await journal.retainPreDispatchResult(operationId, journalResult);
-      const retained = await journal.load();
-      if (!retained) throw new Error("DEEP_TEST_RESULT_MISSING");
-      setRecoverableDeepTests([...recoverableDeepTests(), retained]);
+      // Nothing is recorded over an intent that may be stored: the next start
+      // reads it back.
+      if (unproven) throw new Error("DEEP_TEST_UNAVAILABLE");
+      const retained = await operationLedger.retain(
+        operationId,
+        operationId,
+        journalResult,
+        !intent,
+      );
+      if (retained.status !== "done")
+        throw new Error("DEEP_TEST_RESULT_MISSING");
+      setRecoverableDeepTests([...recoverableDeepTests(), retained.value]);
       return ProductConfigurationResultSchema.parse({
         ok: true,
         snapshot: owner.snapshot(),
@@ -463,27 +464,31 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         item.result !== null,
     );
     if (!record) return configurationFailure("CHATGPT_TASK_RESULT_NOT_FOUND");
-    const journal = new PrivateChatGptTaskJournal({
-      root: statePaths().state,
-      deepTestOperationId: record.operationId,
-    });
-    try {
-      await journalUnderPromotionLease(promotionFence, () =>
-        journal.acknowledgeDelivery(record.operationId),
-      );
-      setRecoverableDeepTests(
-        recoverableDeepTests().filter((item) => item !== record),
-      );
-      return deepTestStatus();
-    } catch {
+    const acknowledged = await operationLedger.acknowledge(
+      record.operationId,
+      record.operationId,
+    );
+    if (acknowledged.status !== "done") {
       setDeepTestRecoveryReady(false);
       return configurationFailure("CHATGPT_CONVERSATION_UNCONFIRMED");
     }
+    setRecoverableDeepTests(
+      recoverableDeepTests().filter((item) => item !== record),
+    );
+    return deepTestStatus();
   }
 
+  // Quit waits for an admitted attempt to its last write.
+  const admitted = (run: () => Promise<ProductConfigurationResult>) =>
+    operationLedger.operation(run, () =>
+      configurationFailure("CHATGPT_TASK_JOURNAL_FAILED"),
+    );
+
   return Object.freeze({
-    runManualDeepTest,
+    runManualDeepTest: (...args: Parameters<typeof runManualDeepTest>) =>
+      admitted(() => runManualDeepTest(...args)),
     deepTestStatus,
-    acknowledgeDeepTest,
+    acknowledgeDeepTest: (operationId: string) =>
+      admitted(() => acknowledgeDeepTest(operationId)),
   });
 }
