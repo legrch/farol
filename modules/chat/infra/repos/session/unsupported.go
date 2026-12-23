@@ -30,6 +30,7 @@ func (Disk) Hold(context.Context, string, time.Duration) (func(), error) {
 func (Disk) Directory(string) error                            { return errUnsupported }
 func (Disk) Replace(string, Class, []byte, func() error) error { return errUnsupported }
 func (Disk) Create(string, Class, []byte, func() error) error  { return errUnsupported }
+func (Disk) Resync(string) error                               { return errUnsupported }
 func (Disk) Durable(string) error                              { return errUnsupported }
 func (Disk) sync(string) error                                 { return errUnsupported }
 func (Disk) Private(string, Code) (bool, error)                { return false, errUnsupported }

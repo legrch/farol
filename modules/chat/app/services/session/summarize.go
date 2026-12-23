@@ -61,6 +61,11 @@ func (c *Compaction) advance(ctx context.Context, cmd CompactCommand, current se
 		case found && !matches(current, stored):
 			return nil, StoreFailed
 		case found:
+			// The write that named it may not have been proven: nothing is
+			// handed off until writing it again is.
+			if c.deps.Store.PutCheckpoint(context.WithoutCancel(ctx), stored) != nil {
+				return nil, StoreFailed
+			}
 			if err := save(current.MarkCheckpointStored()); err != nil {
 				return nil, err
 			}

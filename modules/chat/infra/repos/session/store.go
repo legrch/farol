@@ -154,6 +154,10 @@ func (s *Store) settled(path string) error {
 	return unproven(s.disk.Durable(filepath.Dir(path)))
 }
 
+// resynced proves a record that an earlier write left; settled is for the one
+// this call wrote.
+func (s *Store) resynced(path string) error { return unproven(s.disk.Resync(path)) }
+
 // remove deletes a record and makes that durable. There being none is done.
 func (s *Store) remove(path string) error {
 	err := os.Remove(path)

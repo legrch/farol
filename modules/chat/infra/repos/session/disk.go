@@ -202,6 +202,22 @@ func (d Disk) syncStep(step, directory string) error {
 	})
 }
 
+// Resync makes a record that is already there durable: its bytes, then its
+// name. A writer that stopped after naming it may have proven neither.
+func (d Disk) Resync(path string) error {
+	err := d.step("sync", func() error {
+		file, err := openRecord(path)
+		if err != nil {
+			return err
+		}
+		return errors.Join(file.Sync(), file.Close())
+	})
+	if err != nil {
+		return err
+	}
+	return d.sync(filepath.Dir(path))
+}
+
 // Hold takes the exclusive kernel lock of directory, waiting at most patience.
 // Calling release gives it back. There is no lock file, and no release when
 // another kept the lock that long.

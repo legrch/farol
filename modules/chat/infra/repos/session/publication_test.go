@@ -229,3 +229,41 @@ func TestACorruptIntentIsInconclusiveAndRetains(t *testing.T) {
 	_, err = s.Observe(ctx, binding, asked.OperationID)
 	refusal(t, err, "CONTEXT_PUBLICATION_PUBLICATION_INCOMPLETE")
 }
+
+// A publication that answered unproven and is found later is made durable
+// before it counts as published.
+func TestAPublicationFoundAfterAnUnprovenOneIsMadeDurable(t *testing.T) {
+	s := opened(t, root(t))
+	f, request := pending(t, s)
+	broken, seen := "directory", 0
+	s.disk.around = func(step string, do func() error) error {
+		// The first directory sync names the intent, the second the checkpoint.
+		if step == broken {
+			if seen++; step != "directory" || seen > 1 {
+				return errors.New("no sync")
+			}
+		}
+		return do()
+	}
+	_, err := s.Publish(ctx, request, f.grant)
+	doubt(t, err, "CONTEXT_PUBLICATION_OUTCOME_UNKNOWN")
+	for _, broken = range []string{"sync", "directory"} {
+		seen = 1
+		again, err := s.Publish(ctx, request, f.grant)
+		doubt(t, err, "")
+		if again.Standing == Published {
+			t.Error(broken, "published")
+		}
+		observed, err := s.Observe(ctx, binding, asked.OperationID)
+		doubt(t, err, "")
+		if observed.Standing == Published {
+			t.Error(broken, "observed as published")
+		}
+	}
+	broken = ""
+	again, err := s.Publish(ctx, request, f.grant)
+	check(t, err)
+	if again.Standing != Published {
+		t.Error(again.Standing)
+	}
+}

@@ -75,7 +75,7 @@ func (s *Store) checkpoints(binding session.Binding) ([]storedCheckpoint, error)
 }
 
 // PutCheckpoint stores a checkpoint once under its id, then removes the ones
-// past retention.
+// past retention. A repeat makes the same one durable.
 func (s *Store) PutCheckpoint(ctx context.Context, envelope session.Envelope) error {
 	if err := begin(ctx); err != nil {
 		return err
@@ -96,7 +96,7 @@ func (s *Store) PutCheckpoint(ctx context.Context, envelope session.Envelope) er
 		if !same(existing, valid) {
 			return refused(checkpointConflict)
 		}
-		return s.settled(path)
+		return s.resynced(path)
 	}
 	if err := s.createCheckpoint(path, valid, nil); err != nil {
 		return err
@@ -124,5 +124,5 @@ func (s *Store) createCheckpoint(path string, envelope session.Envelope, check f
 	if !found || !same(original, envelope) {
 		return refused(checkpointConflict)
 	}
-	return s.settled(path)
+	return s.resynced(path)
 }

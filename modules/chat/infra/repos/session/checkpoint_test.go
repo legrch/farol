@@ -4,6 +4,7 @@ package session
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,4 +81,31 @@ func TestAFailedPruningLeavesTheWriteUnproven(t *testing.T) {
 		t.Error(found, err)
 	}
 	refusal(t, s.PutCheckpoint(ctx, session.Envelope{}), "CHECKPOINT_ENVELOPE_INVALID")
+}
+
+// A checkpoint named by a write that was not proven is proven by the repeat,
+// its bytes and its name, or the repeat is as unproven.
+func TestARepeatedCheckpointIsMadeDurable(t *testing.T) {
+	s := opened(t, root(t))
+	stored := loose(t, binding, "checkpoint-1", 1000)
+	broken, steps := "directory", []string(nil)
+	s.disk.around = func(step string, do func() error) error {
+		if step == broken {
+			return errors.New("no sync")
+		}
+		steps = append(steps, step)
+		return do()
+	}
+	doubt(t, s.PutCheckpoint(ctx, stored), "")
+	if _, found, err := s.Checkpoint(ctx, binding, "checkpoint-1"); err != nil || !found {
+		t.Fatal("not named", found, err)
+	}
+	for _, broken = range []string{"sync", "directory"} {
+		doubt(t, s.PutCheckpoint(ctx, stored), "")
+	}
+	broken, steps = "", nil
+	check(t, s.PutCheckpoint(ctx, stored))
+	if !slices.Equal(steps, []string{"sync", "directory"}) {
+		t.Errorf("%v", steps)
+	}
 }

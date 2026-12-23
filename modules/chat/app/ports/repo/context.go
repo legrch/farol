@@ -22,6 +22,8 @@ type ContextStore interface {
 	Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error)
 	Release(ctx context.Context, grant session.Grant) error
 	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
+	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
+	// one already there proves that again.
 	PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error
 	Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error)
 	// PutSource keeps the original history before a summary of it is asked

@@ -229,7 +229,8 @@ func (s *Store) Observe(ctx context.Context, binding session.Binding, operationI
 
 func (s *Store) observe(binding session.Binding, operationID string) (Observation, error) {
 	var none Observation
-	original, found, err := s.intent(s.layout.Publication(binding, operationID), binding)
+	path := s.layout.Publication(binding, operationID)
+	original, found, err := s.intent(path, binding)
 	if err != nil {
 		return none, err
 	}
@@ -254,6 +255,13 @@ func (s *Store) observe(binding session.Binding, operationID string) (Observatio
 	if found {
 		if !same(checkpoint, original.request.Checkpoint) {
 			return none, refused(publicationConflict)
+		}
+		// Either may have been named by a write that was not proven.
+		file := Keyed(s.layout.Checkpoints(binding), checkpoint.CheckpointID)
+		for _, record := range []string{path, file} {
+			if err := s.resynced(record); err != nil {
+				return none, err
+			}
 		}
 		observed.Standing = Published
 	}

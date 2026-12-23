@@ -81,6 +81,20 @@ func TestSummaries(t *testing.T) {
 				t.Error(h.out.effects)
 			}
 		},
+		"hands off a checkpoint found after a restart only once it is proven durable": func(t *testing.T, h *harness) {
+			h.at(session.Validated)
+			h.seed()
+			h.store.fail = "putCheckpoint"
+			h.refuses(StoreFailed)
+			if !h.out.did() || h.store.sessions[binding].Phase != session.Validated {
+				t.Error(h.out.effects, h.store.sessions[binding].Phase)
+			}
+			h.store.fail = ""
+			h.answers(session.Active, "")
+			if !h.out.did("preflight", "offer", "retire") {
+				t.Error(h.out.effects)
+			}
+		},
 		"resumes after the checkpoint write outlives its session transition": func(t *testing.T, h *harness) {
 			h.at(session.Validated)
 			h.seed()
