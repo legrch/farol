@@ -9,7 +9,8 @@ import (
 // Staging keeps the private copies that an attachment task is sent from. Its
 // failures are those of domain/task.
 type Staging interface {
-	// Stage copies the selected files; on a failure it leaves nothing of them.
+	// Stage copies the selected files; on a failure it leaves nothing of them,
+	// and answers task.ErrLeftover where it could not.
 	Stage(ctx context.Context, id string, paths []string) ([]task.File, error)
 	// Verify reads the copies again and refuses one that changed.
 	Verify(ctx context.Context, files []task.File) error

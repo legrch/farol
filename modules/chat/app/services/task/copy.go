@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/task"
@@ -66,6 +67,7 @@ func (s *Service) copied(ctx context.Context, id string, paths []string) ([]task
 	}
 	stop()
 	s.pending = nil
+	s.failed(got.err)
 	switch {
 	case got.err != nil:
 		return nil, got.err
@@ -84,8 +86,17 @@ func (s *Service) discarded(ctx context.Context, id string, read <-chan landed) 
 	got := <-read
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
+	s.failed(got.err)
 	if got.err == nil {
 		s.removed(ctx, id)
 	}
 	s.pending = nil
+}
+
+// failed latches the copy that a failed staging could not take back. The gate is
+// held.
+func (s *Service) failed(err error) {
+	if errors.Is(err, task.ErrLeftover) {
+		s.stayed()
+	}
 }

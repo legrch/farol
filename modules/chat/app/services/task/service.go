@@ -72,10 +72,16 @@ func (s *Service) lock(ctx context.Context) (unlock func(), err error) {
 func (s *Service) removed(ctx context.Context, id string) bool {
 	// What was started to be deleted is deleted also for a caller that left.
 	if err := s.parts.Files.Remove(context.WithoutCancel(ctx), id); err != nil {
-		s.broken = true
-		// The log names no file and no operation.
-		s.parts.Log.Println("ChatGPT attachment copies were not removed")
+		s.stayed()
 		return false
 	}
 	return true
+}
+
+// stayed ends the taking in of files: a copy could not be removed. The gate is
+// held.
+func (s *Service) stayed() {
+	s.broken = true
+	// The log names no file and no operation.
+	s.parts.Log.Println("ChatGPT attachment copies were not removed")
 }

@@ -39,7 +39,7 @@ func New(state string) (*Repository, error) {
 }
 
 // Stage copies the selected files into the operation's own new directory. On a
-// failure nothing of the operation stays.
+// failure nothing of the operation stays, or the failure is task.ErrLeftover.
 func (r *Repository) Stage(ctx context.Context, id string, paths []string) (files []task.File, err error) {
 	if !operation.Identifier(id) {
 		return nil, task.ErrStaging
@@ -58,7 +58,7 @@ func (r *Repository) Stage(ctx context.Context, id string, paths []string) (file
 		if err != nil {
 			files = nil
 			if os.RemoveAll(own) != nil {
-				err = task.ErrStaging
+				err = task.ErrLeftover
 			}
 		}
 	}()

@@ -209,6 +209,42 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 	}
 }
 
+// midway is a context that ends before the second file, after running then.
+type midway struct {
+	context.Context
+	asked int
+	then  func()
+}
+
+func (m *midway) Err() error {
+	if m.asked++; m.asked < 2 {
+		return nil
+	}
+	m.then()
+	return context.Canceled
+}
+
+func TestAFailedCopyThatCannotBeTakenBackSaysSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	r, root, pick := scene(t)
+	own := filepath.Join(root, operationID)
+	stops := &midway{Context: ctx, then: func() {
+		if err := os.Chmod(own, 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
+	files, err := r.Stage(stops, operationID, []string{pick("a.txt", "x"), pick("b.txt", "y")})
+	if files != nil || err != task.ErrLeftover {
+		t.Fatal(files, err)
+	}
+	if _, err := os.Lstat(filepath.Join(own, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {
 	r, root, pick := scene(t)
 	// Nothing was ever staged: there is nothing to remove, and nothing is made.

@@ -26,4 +26,7 @@ var (
 	ErrMissing   = failure.New(failure.Refused, "CHATGPT_ATTACHMENT_REFERENCE_MISSING")
 	ErrSelection = failure.New(failure.Refused, "CHATGPT_ATTACHMENT_SELECTION_INVALID")
 	ErrStaging   = failure.New(failure.Refused, "CHATGPT_ATTACHMENT_STAGING_FAILED")
+	// ErrLeftover is told in the same words; it says that a copy could not be
+	// taken back and may still be on disk.
+	ErrLeftover = failure.New(failure.Refused, ErrStaging.Code())
 )
