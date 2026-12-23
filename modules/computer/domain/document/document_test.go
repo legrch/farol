@@ -138,3 +138,17 @@ func TestEvidenceAgreesWithItself(t *testing.T) {
 		}
 	}
 }
+
+// A JavaScript Date holds 8.64e15 milliseconds either side of 1970, and the
+// desktop calls a document with a time outside them corrupt.
+func TestTimesStayWithinAJavaScriptDate(t *testing.T) {
+	for value, want := range map[string]bool{
+		"+275760-09-13T00:00:00.000Z": true, "+275760-09-13T00:00:00.001Z": false,
+		"-271821-04-20T00:00:00.000Z": true, "-271821-04-19T23:59:59.999Z": false,
+		"+999999-01-01T00:00:00.000Z": false, "-999999-01-01T00:00:00.000Z": false,
+	} {
+		if canonicalTime(value) != want {
+			t.Error(value, !want)
+		}
+	}
+}
