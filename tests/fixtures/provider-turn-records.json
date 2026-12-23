@@ -1,5 +1,5 @@
 {
-  "note": "The durable provider-turns records as the TypeScript provider writes and reads them today. A later owner must write the same bytes and classify the same files. key and intent are canonical JSON; file is sha256(key).json; content is the whole file, with no newline. Failure steps describe what an interrupted write leaves and what a repeat of the same key then hears; the interrupted call itself fails and nothing is submitted.",
+  "note": "The durable provider-turns records as the TypeScript provider of earlier versions wrote them. The Go admission store writes the same bytes and classifies the same files. key and intent are canonical JSON; file is sha256(key).json; content is the whole file, with no newline. Failure steps describe what an interrupted write leaves and what a repeat of the same key then hears; the interrupted call itself fails and nothing is submitted.",
   "record": {
     "schema": 1,
     "fileMode": "0600",

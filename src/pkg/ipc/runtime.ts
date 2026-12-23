@@ -8,8 +8,6 @@ export const BrowserRouteStatusSchema = z.strictObject({
   state: z.enum(["loading", "loaded", "failed"]),
 });
 
-export type BrowserRouteStatus = z.infer<typeof BrowserRouteStatusSchema>;
-
 export const BrowserHistoryStateSchema = z.strictObject({
   taskId: z.string().max(200),
   back: z.boolean(),

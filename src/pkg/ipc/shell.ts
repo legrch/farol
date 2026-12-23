@@ -125,6 +125,5 @@ export const WindowStateSchema = z.strictObject({
 export type SurfaceSection = z.infer<typeof SurfaceSectionSchema>;
 export type SidebarMode = z.infer<typeof SidebarModeSchema>;
 export type ShellOverlay = z.infer<typeof ShellOverlaySchema>;
-export type ShellLayout = z.infer<typeof ShellLayoutSchema>;
 export type ShellAction = z.infer<typeof ShellActionSchema>;
 export type WindowState = z.infer<typeof WindowStateSchema>;

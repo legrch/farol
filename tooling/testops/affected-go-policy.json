@@ -113,27 +113,10 @@
         "TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault",
         "TestOriginalObservationCannotRefreshCapturedModelLifetime"
       ]
-    },
-    {
-      "dir": "modules/chat/infra/ledger",
-      "path": "github.com/legrch/farol/modules/chat/infra/ledger",
-      "module": "go.mod",
-      "files": ["modules/chat/infra/ledger/ledger_test.go"],
-      "topLevelTests": [
-        "TestBoundedCaptureRejectsMalformedBindingBeforeCaptureOrJournal",
-        "TestConcurrentAdapterCallsNeverRecaptureOriginalOperation",
-        "TestDuplicateNotFreshReplyDoesNotEraseOriginalActiveSettlementReceipt",
-        "TestKnownRemoteCompletionUsesOriginalWitnessAfterSourceWithdrawal",
-        "TestOriginalCapturedWitnessAndNoRawPrivateIdentityInMetadata",
-        "TestOriginalUncertainCaptureCannotBeReplacedOrAuthorizeFreshIO",
-        "TestSettlementRejectsTextSuppressionOrDifferentOriginalBinding",
-        "TestSettlementRequiresThisAdaptersOriginalKnownFreshReceipt",
-        "TestUnboundSettlementAndCrossScopeCaptureRefuseBeforeJournalIO"
-      ]
     }
   ],
   "limits": [
-    "Four audited controlled-port packages only; no generic native or deployed Go execution admission",
+    "Three audited controlled-port packages only; no generic native or deployed Go execution admission",
     "All default-race active test files and top-level test names must match; every observed subtest still requires an original terminal",
     "Not a substitute for complete core, CI, native or release qualification"
   ]

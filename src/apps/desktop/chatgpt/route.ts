@@ -207,7 +207,6 @@ export type {
 const hardenedRouteSessions = new WeakSet<Session>();
 const routePermissionOwners = new WeakMap<WebContents, () => number | null>();
 const routePermissions = createRoutePermissions(routePermissionOwners);
-export const routeDownloadAllowed = routePermissions.downloadAllowed;
 
 // Every elapsed-time deadline of a task or an open step is
 // an absolute reading of this monotonic clock, so a wall-clock step or

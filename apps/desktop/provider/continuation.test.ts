@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./registry";
 import { callDigest, outputOf, replayOf } from "./continuation";
 import { currentCallPrefix, digest, turnKey, turnTag } from "./identity";
-import { localOwner } from "./local";
+import { localOwner } from "../../../tests/support/turns";
 import { bindingFingerprint, responseRequestSchema } from "./request";
 
 const identity = {
@@ -40,7 +40,7 @@ const replay = [
   { type: "function_call_output", call_id: callId, output: "done" },
 ];
 
-// A turn of today's owner with one pending call, after `before` when given: an
+// A turn of the stand-in owner with one pending call, after `before` when given: an
 // earlier call that was answered with it.
 async function turn(before?: Readonly<{ id: string; output: string }>) {
   const owner = localOwner({

@@ -161,9 +161,6 @@ export const ExecutionAuthorityDelegationResponseSchema = z.discriminatedUnion(
   ],
 );
 
-export type ExecutionAuthorityDelegationRequest = z.infer<
-  typeof ExecutionAuthorityDelegationRequestSchema
->;
 export type ExecutionAuthorityDelegationResponse = z.infer<
   typeof ExecutionAuthorityDelegationResponseSchema
 >;

@@ -194,9 +194,6 @@ export const SavedChatPhysicalBindingSchema = z.strictObject({
     "persist:farol-owner-preview-chatgpt",
   ]),
 });
-export type SavedChatPhysicalBinding = Readonly<
-  z.infer<typeof SavedChatPhysicalBindingSchema>
->;
 export const SavedChatFollowUpRequestSchema = z.strictObject({
   binding: SavedChatPhysicalBindingSchema,
   selection: z.strictObject({
@@ -244,7 +241,6 @@ export const SavedChatFollowUpCodeSchema = z.enum([
   "SAVED_CHAT_CORRELATION_AMBIGUOUS",
   "SAVED_CHAT_SOURCE_UNSUPPORTED",
 ]);
-export type SavedChatFollowUpCode = z.infer<typeof SavedChatFollowUpCodeSchema>;
 const savedSelectionSchema = SavedChatFollowUpRequestSchema.shape.selection;
 export const SavedChatFollowUpResultSchema = z.discriminatedUnion("state", [
   z.strictObject({
