@@ -582,7 +582,8 @@ before send` where it was never armed, `unknown` after that. No later step of it
 taken, the record of its Send and its confirmation answer unknown, and it is never
 sent again. A command of a check under way ends by itself. Every other change, the
 key's included, a start and a repair are refused while a check holds the slot. A
-resume that the slot refused sent nothing and is asked again every 30 seconds,
+resume refused for the slot, or for a change of the authority or an Agent that
+holds it, sent nothing and is asked again after each command and every 30 seconds,
 until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the

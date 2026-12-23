@@ -45,18 +45,20 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 		return Started
 	case answer.Status == capability.RecordUnknown:
 		return Unknown
-	case s.slotted(answer):
+	case s.held(answer):
 		s.owe(stops, atLaunch)
 		return Waiting
 	}
 	return StartRefused
 }
 
-// slotted says that the start was refused for the slot alone, which a check or a
-// change of the key had: nothing was sent, and no connector runs or starts.
-func (s *Service) slotted(answer capability.ResumeAnswer) bool {
+// held says that the start was refused only for what holds the connector or the
+// authority at this moment, a check, a change or an Agent: nothing was sent, and
+// no connector runs or starts.
+func (s *Service) held(answer capability.ResumeAnswer) bool {
 	state := s.deps.Connector.State()
-	return answer.Status == capability.RecordRefused && answer.Code == string(connector.RefusedRunning) &&
+	return answer.Status == capability.RecordRefused &&
+		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority)) &&
 		!state.Running && !state.Starting && !state.Unresolved
 }
 
