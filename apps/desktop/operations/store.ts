@@ -46,8 +46,9 @@ type Lookup =
 const batchEntries = 64;
 // How many name changes wait to be told.
 const waitingNames = 64;
-// No workspace has this identifier: the log shows its row as unknown.
-const unresolved = "[unresolved]";
+// No workspace has this identifier, so the log shows its row as unknown. None
+// is shorter, so giving a name up never grows the queue.
+const unresolved = "";
 // A batch and its frame stay under 32 KiB, so that writing one never makes
 // another request see backpressure.
 const batchBytes = 28 * 1024;

@@ -375,3 +375,18 @@ func TestTheStopsOwnEntriesKeepTheLogWithinItsLimits(t *testing.T) {
 		})
 	}
 }
+
+// The identifier a writer sends for a row whose workspace it can no longer name.
+func TestAnEmptyWorkspaceIdentifierNamesNoWorkspace(t *testing.T) {
+	store := &memory{}
+	log := New(composed(store), nil)
+	host := log.Host()
+	call(t, host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
+	status, _, got := call(t, host, "operation.log.append", `{"writer":"`+writer+`","entries":[{"workspaceId":"","entry":`+entry+`}]}`)
+	if status != "ok" || text(got) != `{"entries":["kept"],"saved":true}` {
+		t.Fatal(status, text(got))
+	}
+	if target := store.entries[0].Target; target.Workspace == nil || *target.Workspace == "Docs" || target.WorkspaceIdentity != nil {
+		t.Fatalf("%+v", target)
+	}
+}

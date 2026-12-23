@@ -805,7 +805,7 @@ it("gives back the rows of a batch that was not sent once", async () => {
   });
 });
 /** A store with no core until one is given, and a way to rename and record. */
-function coreless() {
+function coreless(workspaceId = "reused") {
   const log = fakeOperationsLog();
   let core = false;
   const store = new OperationsStore(() => (core ? log.link : undefined));
@@ -814,10 +814,10 @@ function coreless() {
     log,
     store,
     rename: (label: string) =>
-      store.setWorkspaceLabels([{ workspaceId: "reused", label }]),
+      store.setWorkspaceLabels([{ workspaceId, label }]),
     record: (durationMs: number) =>
       store.record(
-        { ...metadata, target: { workspace: "reused" } },
+        { ...metadata, target: { workspace: workspaceId } },
         "done",
         null,
         durationMs,
@@ -851,6 +851,20 @@ it("never names an entry after a change it did not follow", async () => {
   expect(
     log.calls.filter(({ method }) => method === "operation.log.labels"),
   ).toHaveLength(64);
+});
+it("never grows a row whose name it gives up", async () => {
+  // As short as an identifier gets: what replaces it may not be longer.
+  const { rename, record, told, log } = coreless("w");
+  for (let n = 0; n < 70; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  const snapshot = await told();
+  const sent = log.sent().map(({ workspaceId }) => workspaceId as string);
+  expect(sent.filter((id) => id !== "w")).toEqual(Array<string>(6).fill(""));
+  expect(
+    snapshot.stored.filter((name) => name === "[unknown workspace]"),
+  ).toHaveLength(6);
 });
 it("drops a name change no kept entry depends on before any other", async () => {
   const { rename, record, told } = coreless();
