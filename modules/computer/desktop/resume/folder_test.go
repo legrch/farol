@@ -47,6 +47,8 @@ type around struct {
 	measured                authority.RootIdentity
 	asked                   []string
 	revision                uint64
+	// reading runs while the folder is inspected.
+	reading func()
 }
 
 func (a *around) Facts() capability.ResumeFacts { return a.facts }
@@ -113,6 +115,9 @@ type browser struct {
 
 func (b browser) Inspect(context.Context, capability.FolderScope) (*capability.FolderInspection, error) {
 	b.a.asked = append(b.a.asked, "inspect")
+	if b.a.reading != nil {
+		b.a.reading()
+	}
 	return &capability.FolderInspection{Root: capability.FolderRoot{
 		Path: b.a.root, Device: b.a.measured.Device, Inode: b.a.measured.Inode}}, nil
 }
@@ -147,13 +152,21 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 	}
 	a := &around{owner: owner, root: root, measured: measured, revision: added.Document.Count("revision"),
 		slot: &admission.Slot{}}
+	folders, admit := foldersOver(a)
+	return folders, a, admit
+}
+
+// foldersOver is the real folder owner behind the real authority owner, over
+// the settings and the slot of a.
+func foldersOver(a *around) (Folders, *authorityapp.Service) {
+	records := folder.Records{Settings: a.owner}
 	folders := folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
-		Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
+		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		WithTimeout: context.WithTimeout})
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
 		Connector: connectorOwner{a: a}, Desktop: admissions{a}})
-	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, a, admit
+	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, admit
 }
 
 func (a *around) asks() capability.ResumeVerification {

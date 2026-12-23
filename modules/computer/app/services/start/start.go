@@ -464,7 +464,9 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	mcp, err := deps.Desktop.Resources(a.kept)
+	// Reading what the client runs has no effect and may read a whole app
+	// image: a withdrawal ends it.
+	mcp, err := deps.Desktop.Resources(a.ctx)
 	if err != nil {
 		return unreachable("configure", connector.RefusedConfigure)
 	}
