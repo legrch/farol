@@ -89,8 +89,10 @@ export function createRetainedConversation(
     return answer;
   }
 
-  async function settled(): Promise<void> {
+  // `close` takes no more calls from the tick that saw none under way.
+  async function settled(close = false): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
+    if (close) sealed = true;
   }
 
   return {
@@ -120,7 +122,7 @@ export function createRetainedConversation(
       // The tasks end first, so what a finished one keeps still leaves.
       const [others] = await Promise.allSettled([beside]);
       try {
-        await withinQuitDeadline(settled(), deadlineAt, FAILED);
+        await withinQuitDeadline(settled(true), deadlineAt, FAILED);
       } finally {
         sealed = true;
       }

@@ -120,6 +120,31 @@ describe("a change that was not done", () => {
     expect(await owner.saved()).toBe(true);
   });
 
+  it("waits for every call it sends, whenever it is made", async () => {
+    for (let tick = 0; tick < 16; tick += 1) {
+      let answer!: (value: RetainedAnswer) => void;
+      let sent = false;
+      const { owner } = saved({
+        retain: () => new Promise((resolve) => (answer = resolve)),
+        remove: () => {
+          sent = true;
+          return new Promise(() => undefined);
+        },
+      });
+      void owner.retain(task);
+      const closed = vi.fn();
+      void owner
+        .seal(Date.now() + 40, Promise.resolve())
+        .then(closed, () => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      answer(done("retained"));
+      for (let passed = 0; passed < tick; passed += 1) await null;
+      void owner.remove();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
+    }
+  });
+
   it("leaves nothing known after a reset that is not proven", async () => {
     const { owner } = saved({
       recover: async () => done("retained"),
