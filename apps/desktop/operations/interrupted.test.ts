@@ -1,122 +1,104 @@
 import { expect, it, vi } from "vitest";
-import { fakeOperationsLog } from "../../../tests/support/operations-log";
 import {
-  noticeInterruptedCommand,
-  recordInterruptedCommand,
-} from "./interrupted";
+  answered,
+  fakeOperationsLog,
+} from "../../../tests/support/operations-log";
+import { RequestNotSentError } from "../bridge/errors";
+import { noticeInterruptedCommand } from "./interrupted";
 import { OperationsStore } from "./store";
 
 // An in-memory log and a status-port double; no process, provider or recovery.
-it("records one durable UNKNOWN notice across fresh starts without resolving history", async () => {
-  const log = fakeOperationsLog();
-  const core = { interruptedCommand: vi.fn(async () => true) };
-  const first = new OperationsStore(() => log.link);
-  const second = new OperationsStore(() => log.link);
-  await recordInterruptedCommand(core, first);
-  expect(await first.shutdown(1000)).toBe(true);
-  const before = await second.snapshot(1000);
-  expect(before.entries).toHaveLength(1);
-  expect(before.entries[0]).toMatchObject({
-    kind: "computer_shell_start",
-    code: "FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN",
-    outcome: "unknown",
-    target: {},
-  });
-  await recordInterruptedCommand(core, second);
-  expect(await second.shutdown(1000)).toBe(true);
-  expect(log.entries).toHaveLength(1);
-});
+// That the notice is written once, and only over a whole read, is the log
+// owner's rule (modules/computer, `audit` packages).
 
-const retained = (extra: object, codes: string[] = []) => ({
-  entries: codes.map((code) => ({ code })),
-  ...extra,
-});
-const pending = () => retained({ readPending: true });
+function ports(
+  interrupted: () => Promise<boolean>,
+  archived: () => Promise<boolean> = async () => false,
+) {
+  const noticeInterrupted = vi.fn(async () => undefined);
+  const warn = vi.fn();
+  return {
+    noticeInterrupted,
+    warn,
+    run: () =>
+      noticeInterruptedCommand({
+        core: () => ({ interruptedCommand: interrupted }),
+        operationsStore: () => ({ noticeInterrupted }),
+        archivedShell: archived,
+        warn,
+      }),
+  };
+}
 
-it("waits for the read under way before it decides", async () => {
-  for (const [answers, noticed] of [
-    [[pending(), retained({})], 1],
-    [
-      [pending(), retained({}, ["FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN"])],
-      0,
-    ],
-  ] as const) {
-    const operations = {
-      snapshot: vi.fn(async () => answers[0] as never),
-      record: vi.fn(),
-    };
-    operations.snapshot
-      .mockResolvedValueOnce(answers[0] as never)
-      .mockResolvedValueOnce(answers[1] as never);
-    await recordInterruptedCommand(
-      { interruptedCommand: async () => true },
-      operations,
+it.each([
+  [false, false, 0],
+  [true, false, 1],
+  [false, true, 1],
+])(
+  "asks for the notice only of a command left under way: %s %s",
+  async (current, archived, asked) => {
+    const f = ports(
+      async () => current,
+      async () => archived,
     );
-    expect(operations.snapshot).toHaveBeenCalledTimes(2);
-    expect(operations.record).toHaveBeenCalledTimes(noticed);
-  }
-});
-
-it.each([{ readIncomplete: true }, { readPending: true }])(
-  "writes no notice without a complete read: %o",
-  async (flags) => {
-    const operations = {
-      snapshot: vi.fn(async () => retained(flags) as never),
-      record: vi.fn(),
-    };
-    await recordInterruptedCommand(
-      { interruptedCommand: async () => true },
-      operations,
-    );
-    expect(operations.record).not.toHaveBeenCalled();
+    await f.run();
+    expect(f.noticeInterrupted).toHaveBeenCalledTimes(asked);
+    expect(f.warn).not.toHaveBeenCalled();
   },
 );
 
-it("does not invent a notice without the current Go observation", async () => {
-  const operations = { snapshot: vi.fn(), record: vi.fn() };
-  await recordInterruptedCommand(
-    { interruptedCommand: async () => false },
-    operations,
-  );
-  expect(operations.snapshot).not.toHaveBeenCalled();
-  expect(operations.record).not.toHaveBeenCalled();
-  await expect(
-    recordInterruptedCommand(
-      {
-        interruptedCommand: async () => {
-          throw Error("STATUS_UNAVAILABLE");
-        },
-      },
-      operations,
-    ),
-  ).rejects.toThrow("STATUS_UNAVAILABLE");
-  expect(operations.record).not.toHaveBeenCalled();
-});
+const gone = async (): Promise<boolean> => {
+  throw Error("gone");
+};
 
-it.each(["core", "lifecycle", "missing core"])(
-  "only warns when the notice cannot be observed: %s",
-  async (broken) => {
-    const operations = { snapshot: vi.fn(), record: vi.fn() };
-    const warn = vi.fn();
-    const fail = () => {
-      throw Error("gone");
-    };
-    await noticeInterruptedCommand({
-      core: () =>
-        broken === "missing core"
-          ? null
-          : {
-              interruptedCommand: async () =>
-                broken === "core" ? fail() : true,
-            },
-      operationsStore: () => operations,
-      archivedShell:
-        broken === "lifecycle" ? async () => fail() : async () => false,
-      warn,
-    });
-    expect(warn).toHaveBeenCalledWith(
+it.each([
+  ["core", gone, undefined],
+  ["lifecycle", async () => true, gone],
+])(
+  "only warns when the command cannot be observed: %s",
+  async (_, current, archived) => {
+    const f = ports(current, archived);
+    await f.run();
+    expect(f.warn).toHaveBeenCalledWith(
       "The interrupted command notice is unavailable.",
     );
-    expect(operations.record).not.toHaveBeenCalled();
+    expect(f.noticeInterrupted).not.toHaveBeenCalled();
   },
 );
+
+it("only warns where there is no core", async () => {
+  const warn = vi.fn();
+  const noticeInterrupted = vi.fn(async () => undefined);
+  await noticeInterruptedCommand({
+    core: () => null,
+    operationsStore: () => ({ noticeInterrupted }),
+    archivedShell: async () => false,
+    warn,
+  });
+  expect(warn).toHaveBeenCalledOnce();
+  expect(noticeInterrupted).not.toHaveBeenCalled();
+});
+
+it("asks the log owner once, again only while the request was not taken", async () => {
+  const log = fakeOperationsLog();
+  let refusals = 1;
+  log.intercept = (method) => {
+    if (method !== "operation.log.interrupted") return undefined;
+    if (refusals-- > 0) return Promise.reject(new RequestNotSentError());
+    return Promise.resolve(answered({ recorded: true }));
+  };
+  await new OperationsStore(() => log.link).noticeInterrupted();
+  expect(log.calls).toEqual([
+    { method: "operation.log.interrupted", body: {} },
+    { method: "operation.log.interrupted", body: {} },
+  ]);
+});
+
+it("never asks again after an answer that was lost, nor without a core", async () => {
+  const log = fakeOperationsLog();
+  log.intercept = () => Promise.reject(Error("lost"));
+  await new OperationsStore(() => log.link).noticeInterrupted();
+  expect(log.calls).toHaveLength(1);
+  await new OperationsStore(() => null).noticeInterrupted();
+  expect(log.calls).toHaveLength(1);
+});

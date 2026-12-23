@@ -61,16 +61,21 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
-	pending                                                bool
-	reserved, claimed                                      bool
-	binding                                                *connector.Binding
-	stops                                                  int
-	prepared                                               capability.StartRevision
-	ids                                                    int
-	verdicts                                               []connector.Verdict
-	generation                                             string
-	opened                                                 []capability.OpenRequest
-	orders                                                 []capability.CloseOrder
+	// resourcesEnded is the context of the resources read as it ended.
+	resourcesEnded    error
+	pending           bool
+	reserved, claimed bool
+	// shared: a check holds the slot, which is then taken but not held alone.
+	shared     bool
+	binding    *connector.Binding
+	ended      connector.Session
+	stops      int
+	prepared   capability.StartRevision
+	ids        int
+	verdicts   []connector.Verdict
+	generation string
+	opened     []capability.OpenRequest
+	orders     []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
 }
@@ -235,13 +240,17 @@ func (w *world) Claim() (func(), bool) {
 	w.asked("claim")
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.claimed {
+	if w.claimed || w.shared {
 		return nil, false
 	}
 	w.claimed = true
 	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
 }
-func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
+func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
+
+// EndChecks frees what a check holds, as the slot does.
+func (w *world) EndChecks()    { w.mu.Lock(); defer w.mu.Unlock(); w.shared = false }
+func (w *world) Claimed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	switch w.call("original-stop") {
@@ -333,6 +342,15 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	return *s.w.binding, true
 }
 
+func (s sessions) Last() connector.Session {
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	if s.w.binding != nil {
+		return connector.Session{Binding: *s.w.binding, Open: true}
+	}
+	return s.w.ended
+}
+
 func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.w.mu.Lock()
 	s.w.orders = append(s.w.orders, order)
@@ -351,6 +369,9 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capabil
 		} else if answer != "" {
 			closure.Recovery = answer
 		}
+	}
+	if s.w.binding != nil {
+		s.w.ended = connector.Session{Binding: *s.w.binding, Ended: order.Ended}
 	}
 	s.w.binding = nil
 	return closure, nil
@@ -428,8 +449,12 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
-	defer c.w.mu.Unlock()
-	return client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}
+	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	c.w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return seen
 }
 
 func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {
@@ -461,8 +486,10 @@ func (w *world) Fresh() bool                 { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (w *world) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, w.port("resources")
+func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
+	err := w.port("resources")
+	w.resourcesEnded = ctx.Err()
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, err
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

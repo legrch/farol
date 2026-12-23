@@ -13,8 +13,8 @@ import {
 // browser or provider and do not establish journal retirement/reopen permission.
 const roots: string[] = [];
 function fixture() {
-  if (process.platform !== "darwin")
-    throw new Error("DARWIN_PROFILE_TEST_REQUIRED");
+  if (process.platform !== "darwin" && process.platform !== "linux")
+    throw new Error("PROFILE_TEST_PLATFORM_REQUIRED");
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "farol-profile-storage-")),
   );

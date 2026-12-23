@@ -1,0 +1,14 @@
+{
+  "interrupted": [
+    {
+      "id": "d80a76fc-9000-44d6-b17a-ee6d105fe13a",
+      "at": 1792670400000,
+      "source": "Setup",
+      "kind": "computer_shell_start",
+      "target": {},
+      "outcome": "unknown",
+      "code": "FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN",
+      "durationMs": 0
+    }
+  ]
+}

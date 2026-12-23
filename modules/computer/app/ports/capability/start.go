@@ -39,11 +39,19 @@ type StartReservation interface {
 }
 
 // StartSlot is the connector's one slot: whoever claims it excludes every other
-// start, check and verification.
+// start, check and verification. Checks and verifications claim it through
+// CheckSlot.
 type StartSlot interface {
 	// Claim takes it without waiting; false where another task holds it.
 	Claim() (release func(), ok bool)
+	// Busy reports that somebody holds it now, a check included.
 	Busy() bool
+	// Claimed reports that it is claimed alone: a caller that holds it so finds
+	// nobody beside it, which a check that holds it does not say.
+	Claimed() bool
+	// EndChecks ends the hold of every check that lasts between its calls. What
+	// the owner must never be locked out of asks it: a Stop and a removal.
+	EndChecks()
 }
 
 // StartStops is the durable record of original stops, which restricts every
@@ -101,10 +109,10 @@ type SessionClosure struct {
 	OperationID, Digest string
 }
 
-// CloseOrder says under what a session is closed: the owner's own Stop, or the
-// original stop of that parent operation id. The zero value is any other.
+// CloseOrder says why a session is closed, and the parent operation id where it
+// is closed under an original stop.
 type CloseOrder struct {
-	OwnerStop          bool
+	Ended              connector.SessionEnd
 	OriginalStopParent string
 }
 
@@ -115,9 +123,11 @@ type StartSession interface {
 	Open(context.Context, OpenRequest) (Opened, error)
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
-	// Close closes what the session serves and then the session. Nothing open is
-	// no error, but refuses an order under an original stop, with nothing sent.
-	// A close of unknown outcome is never sent again.
+	// Last is the open session or the last one closed, from memory.
+	Last() connector.Session
+	// Close closes the session. Nothing open is no error, but refuses an order
+	// under an original stop, with nothing sent. A close of unknown outcome is
+	// never sent again.
 	Close(context.Context, CloseOrder) (SessionClosure, error)
 }
 

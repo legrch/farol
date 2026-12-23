@@ -93,7 +93,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, end := s.turned(a.ctx, order{source: capability.LogFarol}, &a.seen)
+	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: capability.LogFarol}, &a.seen)
 	if end == haltYielded {
 		return a.end(connector.RefusedAuthority)
 	}
@@ -191,7 +191,7 @@ func (s *Service) free(ctx context.Context) bool {
 // free and nothing under way.
 func (s *Service) current(ctx context.Context, original Transport, revision uint64, stopped, admitted bool) bool {
 	if admitted {
-		if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(ctx) {
+		if !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(ctx) {
 			return false
 		}
 	} else if s.starting() || !s.free(ctx) {

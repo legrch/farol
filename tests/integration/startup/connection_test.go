@@ -216,13 +216,110 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 			t.Fatal(made.Status, code(made.Code))
 		}
 	}
+}
 
-	// A check takes the connector's one task and leaves the authority free.
-	check := over[wire.ComputerAuthorityHeld](other, s, "computer.authority.hold", kind("check"))
-	if twice := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("check")); check.Status != "done" ||
-		twice.Status != "refused" || code(twice.Code) != "CONNECTOR_ALREADY_RUNNING" {
-		t.Fatal(check.Status, twice.Status, code(twice.Code))
+// The key, the folders, a change and a start ask one owner, whatever a request
+// says of the desktop's own reservation.
+func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
+	s := begin(t)
+	folder, secret := t.TempDir(), "marker-reserved-key-0123456789abcdef"
+	var seen struct{ Status, Code string }
+	key := func() string {
+		answer := ask[wire.ComputerCustodyAnswer](s, "computer.custody.configure",
+			wire.ComputerCustodyConfigure{TunnelId: "tunnel_" + strings.Repeat("b", 32), Key: &secret, Reserved: true})
+		return answer.Status + " " + code(answer.Code)
 	}
+	verify := func() string {
+		outcome := s.send(context.Background(), "folder-"+strconv.Itoa(s.calls), "computer.folder.verify", wire.FolderVerifyRequest{WorkspaceId: "none"})
+		seen.Code = ""
+		if err := json.Unmarshal(outcome.Data, &seen); err != nil {
+			t.Fatal(outcome.Status, outcome.Code, err)
+		}
+		s.calls++
+		return seen.Status + " " + seen.Code
+	}
+	add := func() string {
+		outcome := s.send(context.Background(), "add-"+strconv.Itoa(s.calls), "computer.folder.add",
+			wire.FolderAddRequest{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder}})
+		seen.Code = ""
+		if err := json.Unmarshal(outcome.Data, &seen); err != nil {
+			t.Fatal(outcome.Status, outcome.Code, err)
+		}
+		s.calls++
+		return seen.Status + " " + seen.Code
+	}
+	// Nobody said yet that no Agent runs; the request's own facts say nothing.
+	if got := add(); got != "refused CODEX_HOST_TASK_IN_PROGRESS" {
+		t.Fatal(got)
+	}
+	s.push("1", false, false)
+	held := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"})
+	if held.Status != "done" {
+		t.Fatal(held.Status, code(held.Code))
+	}
+	const taken = "refused AUTHORITY_CHANGE_IN_PROGRESS"
+	for name, ask := range map[string]func() string{"the key": key, "a verification": verify, "an approval": add} {
+		if got := ask(); got != taken {
+			t.Error(name, got)
+		}
+	}
+	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}); got.Status+" "+code(got.Code) != taken {
+		t.Error("a start", got.Status, code(got.Code))
+	}
+	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id})
+	if got := key(); got != "done " {
+		t.Error("the key after the release", got)
+	}
+	if got := verify(); got == taken {
+		t.Error("a verification after the release", got)
+	}
+}
+
+// A check holds the connector's one task: the connection check under it goes on,
+// a start and a change wait. Nobody gives it back, and the owner's Stop ends it.
+func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	check := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	if check.Status != "done" || check.Id == nil {
+		t.Fatal(check.Status, code(check.Code))
+	}
+	const attempt = "11111111-1111-4111-8111-111111111111"
+	claimed := s.send(context.Background(), attempt, "computer.check.claim",
+		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
+	if claimed.Status != "ok" {
+		t.Fatal(claimed.Status, claimed.Code)
+	}
+	blocked := func(want string) {
+		t.Helper()
+		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"})
+		if got.Status != "refused" || (code(got.Code) == "CONNECTOR_ALREADY_RUNNING") != (want == "held") {
+			t.Fatal(want, got.Status, code(got.Code))
+		}
+	}
+	blocked("held")
+	if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Held")); got.Status != "refused" || code(got.Code) != "CONNECTOR_STOP_REQUIRED" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	blocked("free")
+	var settled wire.ComputerCheckClaimResponse
+	seen := s.send(context.Background(), attempt, "computer.check.claim",
+		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
+	if err := json.Unmarshal(seen.Data, &settled); err != nil || settled.Phase != "refused_before_send" || settled.First {
+		t.Fatal(settled, err)
+	}
+	if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Free")); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	// The late release of what was ended frees nothing of another.
+	next := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *check.Id})
+	blocked("held")
+	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *next.Id})
+	blocked("free")
 }
 
 func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
@@ -241,6 +338,39 @@ func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
 	s.push("2", true, false)
 	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", start); got.Status != "refused" || code(got.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got.Status, code(got.Code))
+	}
+}
+
+// A Stop whose end nobody confirmed restricts a start however long it stands.
+// The owner's own Stop settles it, and a repair gets past it.
+func TestAnUnconfirmedStopIsSettledByTheOwnersStopAlone(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	start := func(kind string) string {
+		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: kind})
+		return got.Status + " " + code(got.Code)
+	}
+	free := start("start")
+	const unconfirmed = "refused CONNECTOR_STOP_UNCONFIRMED"
+	if free == unconfirmed {
+		t.Fatal("restricted before any Stop")
+	}
+	if out := s.send(context.Background(), "raise", "computer.launch.stop", struct{}{}); out.Status != "ok" {
+		t.Fatal(out.Status, out.Code)
+	}
+	for range 2 {
+		if got := start("start"); got != unconfirmed {
+			t.Fatal("a start over it", got)
+		}
+	}
+	if got := start("repair"); got == unconfirmed {
+		t.Fatal("a repair is held back", got)
+	}
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	if got := start("start"); got != free {
+		t.Fatal("still restricted after the owner's Stop", got)
 	}
 }
 

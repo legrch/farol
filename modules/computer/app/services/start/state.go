@@ -1,6 +1,10 @@
 package start
 
-import "context"
+import (
+	"context"
+
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
 
 // StateQuery asks what this process holds of the connector.
 type StateQuery struct{}
@@ -16,13 +20,24 @@ type StateResult struct {
 	Starting bool
 	// RuntimeGeneration names the tunnel this process owns, empty where none.
 	RuntimeGeneration string
+	// Session is the session that belongs to exactly what the rest says.
+	Session connector.Session
 }
 
-// State waits for nothing that is under way.
+// State waits for nothing that is under way. A session is opened before its
+// tunnel runs and closed after it, and none comes back: one that stayed the same
+// around the look at the tunnel is that tunnel's.
 func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
-	tunnel := s.deps.Tunnel.State()
-	return &StateResult{
-		Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
-		RuntimeGeneration: tunnel.RuntimeGeneration,
-	}, nil
+	for session := s.deps.Session.Last(); ; {
+		tunnel := s.deps.Tunnel.State()
+		seen := &StateResult{
+			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
+			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session,
+		}
+		after := s.deps.Session.Last()
+		if after == session {
+			return seen, nil
+		}
+		session = after
+	}
 }

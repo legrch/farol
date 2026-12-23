@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 // part is the drain or start of the run under way: the only thing an owner's
@@ -44,8 +45,32 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 		return Started
 	case answer.Status == capability.RecordUnknown:
 		return Unknown
+	case s.slotted(answer):
+		s.owe(stops, atLaunch)
+		return Waiting
 	}
 	return StartRefused
+}
+
+// slotted says that the start was refused for the slot alone, which a check or a
+// change of the key had: nothing was sent, and no connector runs or starts.
+func (s *Service) slotted(answer capability.ResumeAnswer) bool {
+	state := s.deps.Connector.State()
+	return answer.Status == capability.RecordRefused && answer.Code == string(connector.RefusedRunning) &&
+		!state.Running && !state.Starting && !state.Unresolved
+}
+
+// owe keeps the refused start for the next look, after the delay or a command.
+// It stands while the document it was decided over does, no owner's Stop was
+// taken and nothing closed. On the service's goroutine.
+func (s *Service) owe(stops uint64, atLaunch bool) {
+	decided := s.current()
+	s.owed = func() Outcome {
+		if decided == nil || s.present(decided) == nil || s.deps.Desktop.Facts().Closed {
+			return StartRefused
+		}
+		return s.start(stops, atLaunch)
+	}
 }
 
 // StopCommand is the owner's Stop of the connector.

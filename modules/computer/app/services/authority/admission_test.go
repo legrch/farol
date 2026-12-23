@@ -180,7 +180,7 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	if err != nil || reserved.Status != Done || reserved.Release == nil || !w.claimed {
 		t.Fatal(reserved, err)
 	}
-	if other := change(t, s, w, rename); other.Status != Refused {
+	if other := change(t, s, w, rename); other.Status != Refused || other.Code != codeTransition || other.HeldBy != AuthorityChange {
 		t.Fatal("a change beside the key change", other.Status, other.Code)
 	}
 	if again, _ := s.Reserve(ctx, ReserveCommand{}); again.Release != nil || again.Code != codeTransition {
@@ -201,6 +201,36 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	w.busy = false
 	if free, _ := s.Reserve(ctx, ReserveCommand{}); free.Release == nil {
 		t.Fatal("a refused key change kept the authority", free.Code)
+	}
+}
+
+// Nothing that claims the slot runs beside the Stop of an idle connector and
+// the change after it. Only the verification of a folder, which claims the slot
+// itself, finds it free.
+func TestAChangeOverAnIdleConnectorHoldsTheSlot(t *testing.T) {
+	for text, alone := range map[string]bool{
+		rename:                              true,
+		`{"kind":"computer.add-workspace"}`: true,
+		`{"kind":"computer.verify-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`: false,
+	} {
+		s, w := open(t)
+		for _, point := range []string{"begin", "apply"} {
+			w.on[point] = func() {
+				if w.claimed != alone {
+					t.Error(text, point, "claimed", w.claimed)
+				}
+			}
+		}
+		if got := change(t, s, w, text); got.Status != Done || !got.Applied || w.claimed {
+			t.Error(text, got.Status, got.Code, w.claimed)
+		}
+	}
+	// Taken between the last look and the claim: nothing was asked to stop.
+	s, w := open(t)
+	w.on["status"] = func() { w.busy = true }
+	if got := change(t, s, w, rename); got.Status != Refused || got.Code != "CONNECTOR_STOP_REQUIRED" || got.Applied ||
+		!slices.Equal(w.asked, []string{"status"}) {
+		t.Error("a taken slot", got.Status, got.Code, w.asked)
 	}
 }
 
@@ -227,6 +257,43 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 		}
 		if point == "status" && w.claimed {
 			t.Error(point, "the slot is kept")
+		}
+	}
+}
+
+// An abandoned check does not lock the owner out of taking a folder or the
+// writing in one away. Everything else waits for it.
+func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
+	const folder = `"workspaceId":"00000000-0000-4000-8000-000000000001"`
+	remove, narrow := `{"kind":"computer.remove-workspace",`+folder+`}`, `{"kind":"computer.update-access",`+folder+`,"access":"read"}`
+	for _, text := range []string{remove, narrow} {
+		for _, running := range []bool{false, true} {
+			s, w := open(t)
+			w.checking, w.running = true, running
+			if got := change(t, s, w, text); got.Status != Done || !got.Applied || w.checking || got.ConnectorStopped != running {
+				t.Error(text, running, got.Status, got.Code, w.checking)
+			}
+		}
+	}
+	for name, row := range map[string]struct {
+		text  string
+		given func(*world, *Service)
+		code  string
+	}{
+		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
+		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
+		"an agent":    {remove, func(w *world, _ *Service) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
+		"a holder": {remove, func(_ *world, s *Service) {
+			_, _ = s.Hold(context.Background(), HoldCommand{Holder: AuthorityChange})
+		}, codeTransition},
+	} {
+		s, w := open(t)
+		w.checking = true
+		if row.given != nil {
+			row.given(w, s)
+		}
+		if got := change(t, s, w, row.text); got.Status != Refused || got.Code != row.code || !w.checking || w.asked != nil {
+			t.Error(name, got.Status, got.Code, w.checking, w.asked)
 		}
 	}
 }

@@ -59,7 +59,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, command.By == Owner)
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
 	result := &StopResult{Outcome: answered(halted)}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
@@ -71,7 +71,13 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// The Stop is confirmed: a record that fails is no refusal any more.
 	recorded := s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
 	if recorded.Status != Done {
-		result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedStopUnconfirmed)}
+		code := connector.RefusedStopUnconfirmed
+		// A saved runtime of unknown outcome outlives every Stop. This one ended
+		// what runs and settled the Stops before it, and says what stays unknown.
+		if recorded.Code == string(connector.RefusedUnknown) {
+			code = connector.RefusedUnknown
+		}
+		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
 		return result, nil
 	}
 	if command.By == Update {

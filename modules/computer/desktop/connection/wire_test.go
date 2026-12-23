@@ -10,6 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/modules/computer/app/services/connection"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -54,6 +55,21 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 	for _, body := range []string{`{"after":"0","deadlineMillis":"1"}`, `{"after":"0"}`} {
 		if got, err := methods["computer.connector.observe"].Handle(ctx, desktop.Request{Body: json.RawMessage(body)}); err != nil || got.Status == "ok" {
 			t.Fatal(body, got, err)
+		}
+	}
+}
+
+func TestASessionIsShownWithItsBindingAndNothingMore(t *testing.T) {
+	bound := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "3"}
+	const named = `"binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"3"}`
+	for want, held := range map[string]connector.Session{
+		`null`:                        {},
+		`{` + named + `,"open":true}`: {Binding: bound, Open: true},
+		`{` + named + `,"open":false,"ended":"lost"}`: {Binding: bound, Ended: connector.EndedByLoss},
+	} {
+		raw, err := json.Marshal(session(held))
+		if err != nil || string(raw) != want {
+			t.Fatal(string(raw), err)
 		}
 	}
 }

@@ -24,10 +24,25 @@ type recorder struct {
 	outcome  service.Outcome
 	mutation *service.Mutation
 	preview  *service.Preview
+	// taken: another holds the authority; full: no edit is admitted. held counts
+	// what the command runs under.
+	taken, full bool
+	held, under int
+	facts       service.Facts
+}
+
+func (a *recorder) reserve(context.Context) (func(), bool) { return a.hold(a.taken) }
+func (a *recorder) enter(string) (func(), bool)            { return a.hold(a.full) }
+func (a *recorder) hold(refused bool) (func(), bool) {
+	if refused {
+		return nil, false
+	}
+	a.held++
+	return func() { a.held-- }, true
 }
 
 func (a *recorder) note(ctx context.Context, command any) {
-	a.calls = append(a.calls, command)
+	a.calls, a.under = append(a.calls, command), a.held
 	_, a.bounded = ctx.Deadline()
 }
 
@@ -90,9 +105,10 @@ func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand
 
 func served(owner *recorder) map[string]desktop.Method {
 	claimed := fence.New()
-	return Wire{Folders: owner, Claim: claimed.Claim, Shown: func(context.Context) (wire.SettingsDocumentState, error) {
-		return wire.SettingsDocumentState{Sequence: "4", Served: "none"}, nil
-	}}.Methods()
+	return Wire{Folders: owner, Claim: claimed.Claim, Reserve: owner.reserve, Enter: owner.enter,
+		Facts: func() service.Facts { return owner.facts }, Shown: func(context.Context) (wire.SettingsDocumentState, error) {
+			return wire.SettingsDocumentState{Sequence: "4", Served: "none"}, nil
+		}}.Methods()
 }
 
 func call(t *testing.T, methods map[string]desktop.Method, method, operation, body string) *desktop.Outcome {
@@ -125,16 +141,17 @@ const (
 	busy  = `{"agent":true,"connecting":true,"closed":true,"editing":true}`
 )
 
-var busyFacts = service.Facts{Agent: true, Connecting: true, Closed: true, Editing: true}
+// told is what this process holds, whatever a request says.
+var told = service.Facts{Agent: true, Connecting: true}
 
 // An effect consumes its operation ID before the command and a repeated one runs
 // nothing; a query takes none.
 func TestWireEffectsAreConsumedOnce(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Done}}
+	owner := &recorder{outcome: service.Outcome{Status: service.Done}, facts: told}
 	methods := served(owner)
 	answer := decoded[wire.FolderAnswer](t, "FolderAnswer", call(t, methods, "computer.folder.discard", "one", `{"facts":`+busy+`}`))
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "4" ||
-		!reflect.DeepEqual(owner.calls, []any{service.DiscardCommand{Facts: busyFacts}}) {
+		!reflect.DeepEqual(owner.calls, []any{service.DiscardCommand{Facts: told}}) {
 		t.Fatalf("%+v %+v", answer, owner.calls)
 	}
 	// The same ID on any effect is unknown to its caller, and nothing runs.
@@ -166,7 +183,7 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 	preview := &service.Preview{OperationID: "operation", WorkspaceID: "workspace", RelativePath: "a.txt", Bytes: 7,
 		BeforeSHA256: digestOf('b'), ExpiresAt: "2026-12-23T10:00:00.000Z"}
 	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		mutation: mutation, preview: preview}
+		mutation: mutation, preview: preview, facts: told}
 	methods := served(owner)
 	measured := authority.RootIdentity{Device: "1", Inode: "2"}
 	chosen := service.Picked{Answer: service.PickChosen, Root: "/root", Label: "root", Identity: measured}
@@ -224,20 +241,20 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 	decoded[wire.FolderAnswer](t, "FolderAnswer", send("computer.folder.acknowledge", result))
 
 	want := []any{
-		service.PickCommand{Picked: chosen},
-		service.AddCommand{Picked: &chosen, Access: authority.WriteAccess},
-		service.AddCommand{SelectionID: "selection"},
+		service.PickCommand{Facts: told, Picked: chosen},
+		service.AddCommand{Facts: told, Picked: &chosen, Access: authority.WriteAccess},
+		service.AddCommand{Facts: told, SelectionID: "selection"},
 		service.CheckCommand{WorkspaceID: "w", CheckID: "c"},
-		service.VerifyCommand{Facts: busyFacts, WorkspaceID: "w", ExpectedRevision: &revision, Confirms: &measured, Runtime: "runtime"},
-		service.WithdrawCommand{},
+		service.VerifyCommand{Facts: told, WorkspaceID: "w", ExpectedRevision: &revision, Confirms: &measured, Runtime: "runtime"},
+		service.WithdrawCommand{Facts: told},
 		service.ListQuery{WorkspaceID: "w", RelativePath: "."},
 		service.SearchQuery{WorkspaceID: "w", RelativePath: ".", Pattern: "x"},
-		service.PrepareCommand{WorkspaceID: "w"},
+		service.PrepareCommand{Facts: told, WorkspaceID: "w"},
 		service.PreviewCommand{WorkspaceID: "w", Answer: service.PickChosen, Path: "/root/a.txt"},
 		service.CancelCommand{OperationID: "operation"},
-		service.ApplyCommand{OperationID: "operation", OldText: "a"},
-		service.ObserveQuery{OperationID: "operation"},
-		service.AcknowledgeCommand{OperationID: "operation"},
+		service.ApplyCommand{Facts: told, OperationID: "operation", OldText: "a"},
+		service.ObserveQuery{Facts: told, OperationID: "operation"},
+		service.AcknowledgeCommand{Facts: told, OperationID: "operation"},
 	}
 	if !reflect.DeepEqual(owner.calls, want) {
 		t.Fatalf("%#v", owner.calls)
@@ -274,4 +291,31 @@ func digestOf(hex byte) string {
 		text[i] = hex
 	}
 	return string(text)
+}
+
+// A command that changes what is approved runs under the one reservation, and an
+// edit as one entry; where either is refused the owner is not asked.
+func TestACommandRunsUnderWhatItHolds(t *testing.T) {
+	facts := `{"facts":` + quiet
+	deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
+	rows := map[string]struct{ body, shape, code string }{
+		"computer.folder.add":      {facts + `,"selectionId":"selection"}`, "FolderAddAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.verify":   {facts + `,"workspaceId":"w"}`, "FolderVerifyAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.withdraw": {facts + `}`, "FolderWithdrawAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.apply": {facts + `,"operationId":"operation","oldText":"a","newText":"b","deadlineMillis":"` + deadline + `"}`,
+			"FolderMutationAnswer", "WORKSPACE_MUTATION_IN_PROGRESS"},
+	}
+	for method, row := range rows {
+		owner := &recorder{outcome: service.Outcome{Status: service.Done}}
+		methods := served(owner)
+		call(t, methods, method, "one", row.body)
+		if len(owner.calls) != 1 || owner.under != 1 || owner.held != 0 {
+			t.Fatal(method, owner.calls, owner.under, owner.held)
+		}
+		owner.taken, owner.full = true, true
+		answer := decoded[struct{ Status, Code string }](t, row.shape, call(t, methods, method, "two", row.body))
+		if answer.Status != "refused" || answer.Code != row.code || len(owner.calls) != 1 {
+			t.Fatal(method, answer, owner.calls)
+		}
+	}
 }

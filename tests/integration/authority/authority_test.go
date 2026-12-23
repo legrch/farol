@@ -237,7 +237,9 @@ func (d *bench) ConfirmedStop(_ context.Context, seen capability.StartRevision) 
 		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
 }
 
-func (d *bench) Busy() bool { return d.plan.Busy || d.claimed }
+func (d *bench) Busy() bool    { return d.plan.Busy || d.claimed }
+func (d *bench) Claimed() bool { return d.claimed }
+func (d *bench) EndChecks()    {}
 func (d *bench) Claim() (func(), bool) {
 	if d.Busy() {
 		return nil, false
@@ -294,6 +296,10 @@ type session struct {
 }
 
 func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Last() connector.Session {
+	binding, open := s.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return s.d.close()
 }

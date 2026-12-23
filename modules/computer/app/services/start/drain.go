@@ -22,10 +22,10 @@ type DrainResult struct{ Outcome }
 func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
 	kept := context.WithoutCancel(ctx)
 	// An original stop that is pending is not crossed.
-	if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) || !s.stopClear(kept) {
+	if !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) || !s.stopClear(kept) {
 		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
 	}
-	switch _, end := s.turned(kept, order{source: capability.LogOwner}, new(capability.StartRevision)); end {
+	switch _, end := s.turned(kept, order{ended: connector.EndedByChange, source: capability.LogOwner}, new(capability.StartRevision)); end {
 	case haltConfirmed:
 		return &DrainResult{s.answer(kept, Done, "")}, nil
 	// The look which counts is the halt's own: what it did not begin is refused.

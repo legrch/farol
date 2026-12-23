@@ -1,0 +1,1627 @@
+{
+  "home": "/home/owner",
+  "scenarios": [
+    {
+      "name": "nothing arm64",
+      "expect": {
+        "candidates": [],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "nothing x64",
+      "arch": "x64",
+      "expect": {
+        "candidates": [],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "nothing other arch",
+      "arch": "riscv64",
+      "expect": {
+        "candidates": [],
+        "searched": [
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "directory, loop and unresolvable names",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "directory"
+        },
+        "/Applications/Codex.app/Contents/Resources/codex": {
+          "kind": "link",
+          "fails": "loop"
+        },
+        "/opt/homebrew/bin/codex": { "kind": "link", "fails": "error" }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "path": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "source": "chatgpt-app",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "not-a-regular-file"
+          },
+          {
+            "requestedPath": "/Applications/Codex.app/Contents/Resources/codex",
+            "path": "/Applications/Codex.app/Contents/Resources/codex",
+            "source": "codex-app",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "symlink-loop"
+          },
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/opt/homebrew/bin/codex",
+            "source": "homebrew",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "unreadable"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature unavailable",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": { "/c/one": "error" },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unsigned",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "changed digest",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "changed-during-discovery"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "changed size",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 43,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 43,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "changed-during-discovery"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "lost after signature",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          { "ok": false, "reason": "unreadable" }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "unreadable"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "writable after signature",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          { "ok": false, "reason": "world-or-group-writable", "bytes": 42 }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "world-or-group-writable"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "refused not-a-regular-file",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": { "/c/one": [{ "ok": false, "reason": "not-a-regular-file" }] },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "not-a-regular-file"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "refused world-or-group-writable",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          { "ok": false, "reason": "world-or-group-writable", "bytes": 42 }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "world-or-group-writable"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "refused wrong-owner",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": { "/c/one": [{ "ok": false, "reason": "wrong-owner" }] },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "wrong-owner"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "refused oversize",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [{ "ok": false, "reason": "oversize", "bytes": 999999999999 }]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 999999999999,
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "oversize"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "refused unreadable",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": { "/c/one": [{ "ok": false, "reason": "unreadable" }] },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "unreadable"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=true team=none",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": { "/c/one": { "verified": true, "trustedOpenAI": true } },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=true team=2DC432GLL2",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=true team=OTHERTEAM1",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "OTHERTEAM1"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=false team=none",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": { "/c/one": { "verified": true, "trustedOpenAI": false } },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unknown",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=false team=2DC432GLL2",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": false,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signature-other-team",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=true trusted=false team=OTHERTEAM1",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": true,
+          "trustedOpenAI": false,
+          "teamIdentifier": "OTHERTEAM1"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signature-other-team",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=true team=none",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": { "/c/one": { "verified": false, "trustedOpenAI": true } },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=true team=2DC432GLL2",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": false,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=true team=OTHERTEAM1",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": false,
+          "trustedOpenAI": true,
+          "teamIdentifier": "OTHERTEAM1"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=false team=none",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": { "/c/one": { "verified": false, "trustedOpenAI": false } },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unsigned",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=false team=2DC432GLL2",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": false,
+          "trustedOpenAI": false,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unknown",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "signature verified=false trusted=false team=OTHERTEAM1",
+      "nodes": {
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/one" }
+      },
+      "files": {
+        "/c/one": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/one": {
+          "verified": false,
+          "trustedOpenAI": false,
+          "teamIdentifier": "OTHERTEAM1"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/one",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "unknown",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "one file behind two names",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        },
+        "/Applications/Codex.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        }
+      },
+      "files": {
+        "/c/a": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/a": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "path": "/c/a",
+            "source": "chatgpt-app",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "identical copies keep the first",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        },
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/b" }
+      },
+      "files": {
+        "/c/a": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "/c/b": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/a": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        },
+        "/c/b": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "path": "/c/a",
+            "source": "chatgpt-app",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "identical copies keep the strongest",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        },
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/b" }
+      },
+      "files": {
+        "/c/a": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "/c/b": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/a": { "verified": false, "trustedOpenAI": false },
+        "/c/b": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/b",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "one refused file behind two names",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        },
+        "/Applications/Codex.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        }
+      },
+      "files": {
+        "/c/a": [
+          { "ok": false, "reason": "wrong-owner" },
+          { "ok": false, "reason": "wrong-owner" }
+        ]
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "path": "/c/a",
+            "source": "chatgpt-app",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "wrong-owner"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "a changed file and a good copy of its new bytes",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/a"
+        },
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/b" }
+      },
+      "files": {
+        "/c/a": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "/c/b": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/a": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        },
+        "/c/b": {
+          "verified": true,
+          "trustedOpenAI": false,
+          "teamIdentifier": "OTHERTEAM1"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/b",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "origin": "signature-other-team",
+            "verdict": "needs-owner-choice"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "order by verdict",
+      "nodes": {
+        "/Applications/ChatGPT.app/Contents/Resources/codex": {
+          "kind": "directory"
+        },
+        "/Applications/Codex.app/Contents/Resources/codex": {
+          "kind": "link",
+          "to": "/c/other"
+        },
+        "/opt/homebrew/bin/codex": { "kind": "link", "to": "/c/openai" },
+        "/usr/local/bin/codex": { "kind": "link", "to": "/c/unsigned" }
+      },
+      "files": {
+        "/c/other": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "/c/openai": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "/c/unsigned": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/other": {
+          "verified": true,
+          "trustedOpenAI": false,
+          "teamIdentifier": "OTHERTEAM1"
+        },
+        "/c/openai": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        },
+        "/c/unsigned": { "verified": false, "trustedOpenAI": false }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/opt/homebrew/bin/codex",
+            "path": "/c/openai",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          },
+          {
+            "requestedPath": "/Applications/Codex.app/Contents/Resources/codex",
+            "path": "/c/other",
+            "source": "codex-app",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signature-other-team",
+            "verdict": "needs-owner-choice"
+          },
+          {
+            "requestedPath": "/usr/local/bin/codex",
+            "path": "/c/unsigned",
+            "source": "homebrew",
+            "bytes": 42,
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "origin": "unsigned",
+            "verdict": "needs-owner-choice"
+          },
+          {
+            "requestedPath": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "path": "/Applications/ChatGPT.app/Contents/Resources/codex",
+            "source": "chatgpt-app",
+            "origin": "unknown",
+            "verdict": "refused",
+            "refusalReason": "not-a-regular-file"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "npm versions arm64",
+      "arch": "arm64",
+      "listings": {
+        "/home/owner/.nvm/versions/node": [
+          ".DS_Store",
+          "v22.19.0",
+          "v18.0.0",
+          "system",
+          "v9.0.0"
+        ]
+      },
+      "nodes": {
+        "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": {
+          "kind": "file",
+          "to": "/c/new"
+        },
+        "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": {
+          "kind": "file",
+          "to": "/c/old"
+        }
+      },
+      "files": {
+        "/c/new": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "/c/old": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/new": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        },
+        "/c/old": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+            "path": "/c/old",
+            "source": "npm-global",
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          },
+          {
+            "requestedPath": "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+            "path": "/c/new",
+            "source": "npm-global",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex",
+          "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+          "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+          "/home/owner/.nvm/versions/node/v9.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
+        ]
+      }
+    },
+    {
+      "name": "npm versions x64",
+      "arch": "x64",
+      "listings": {
+        "/home/owner/.nvm/versions/node": [
+          ".DS_Store",
+          "v22.19.0",
+          "v18.0.0",
+          "system",
+          "v9.0.0"
+        ]
+      },
+      "nodes": {
+        "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex": {
+          "kind": "file",
+          "to": "/c/new"
+        },
+        "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex": {
+          "kind": "file",
+          "to": "/c/old"
+        }
+      },
+      "files": {
+        "/c/new": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "/c/old": [
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "ok": true,
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      },
+      "signatures": {
+        "/c/new": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        },
+        "/c/old": {
+          "verified": true,
+          "trustedOpenAI": true,
+          "teamIdentifier": "2DC432GLL2"
+        }
+      },
+      "expect": {
+        "candidates": [
+          {
+            "requestedPath": "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex",
+            "path": "/c/old",
+            "source": "npm-global",
+            "bytes": 42,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          },
+          {
+            "requestedPath": "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex",
+            "path": "/c/new",
+            "source": "npm-global",
+            "bytes": 42,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "origin": "signed-by-openai",
+            "verdict": "offer"
+          }
+        ],
+        "searched": [
+          "/home/owner/.nvm/versions/node",
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex",
+          "/home/owner/.nvm/versions/node/v18.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex",
+          "/home/owner/.nvm/versions/node/v22.19.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex",
+          "/home/owner/.nvm/versions/node/v9.0.0/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex"
+        ]
+      }
+    }
+  ]
+}

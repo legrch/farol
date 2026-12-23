@@ -66,8 +66,10 @@ type world struct {
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
 	claimed, open                                      bool
-	generation                                         string
-	stopped                                            journal.StopRequest
+	// checking: a check that lasts between its calls has the slot.
+	checking   bool
+	generation string
+	stopped    journal.StopRequest
 }
 
 func (w *world) reached(point string) error {
@@ -138,7 +140,8 @@ func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capabi
 }
 
 func (w *world) Running() bool { return w.running }
-func (w *world) Busy() bool    { return w.busy || w.claimed }
+func (w *world) Busy() bool    { return w.busy || w.claimed || w.checking }
+func (w *world) EndChecks()    { w.checking = false }
 
 // Starting is the last fact a look reads: what runs on "looked" comes between
 // that look and the reservation.

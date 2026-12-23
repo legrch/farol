@@ -104,6 +104,7 @@ func TestADrainWithoutItsHoldsStopsNothing(t *testing.T) {
 		"no holds":          func(*world) {},
 		"only the slot":     func(w *world) { w.claimed = true },
 		"only reservation":  func(w *world) { w.reserved = true },
+		"a check's slot":    func(w *world) { w.reserved, w.shared = true, true },
 		"an original stop":  func(w *world) { w.reserved, w.claimed, w.answers["original-stop"] = true, true, "restricted" },
 		"an unreadable one": func(w *world) { w.reserved, w.claimed, w.answers["original-stop"] = true, true, "fail" },
 	} {

@@ -66,8 +66,16 @@ func (s *Service) observe() {
 	}) != nil
 }
 
-// again is a run after the launch: only a file mark gives it something to do.
+// again is a run after the launch: only an owed start or a file mark gives it
+// something to do. A start that is made or may have been is all of it.
 func (s *Service) again(stops uint64) Outcome {
+	if owed := s.owed; owed != nil {
+		s.owed = nil
+		s.disarm()
+		if outcome := owed(); outcome != StartRefused {
+			return outcome
+		}
+	}
 	if s.current() == nil {
 		return Skipped
 	}

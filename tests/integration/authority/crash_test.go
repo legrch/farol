@@ -29,6 +29,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/repos/access"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
@@ -438,7 +439,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		_, stops, held := process(t, root, create, &fuse{}, "1")
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
 		lifetime := marked{launchRoot(t, root), f}
-		return start.New(start.Dependencies{Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
+		return start.New(start.Dependencies{Slot: new(admission.Slot), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
 			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
 			Desktop: onDesktop{}, Log: unlogged{}}), lifetime, held
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"sync"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/services/fence"
@@ -22,6 +23,7 @@ type Custody interface {
 	Confirm(context.Context, app.ConfirmCommand) (*app.ConfirmResult, error)
 	Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error)
 	Proof(context.Context, app.ProofQuery) (*app.ProofResult, error)
+	Inherit(context.Context, app.InheritCommand) (*app.InheritResult, error)
 	Fresh(context.Context, app.FreshCommand) (*app.FreshResult, error)
 }
 
@@ -52,12 +54,27 @@ func NewPipe(lifetime Custody, raised Drains, receipts Receipts) *Pipe {
 	return &Pipe{lifetime: lifetime, fence: raised, receipts: receipts}
 }
 
+// Earlier is what the start knows of the run before it. Drained: the host saw
+// it end, and start refuses where no recorded retirement proves that.
+type Earlier struct{ Fresh, Drained bool }
+
+// leaving is how long the start of a core waits for a member of a run that
+// ended.
+const leaving = time.Second
+
 // Begin runs the core's own start over the launch root. A fresh one first goes
 // past an inherited Stop, and keeps every member out from before start creates
-// anything until it has returned. Any other one just runs.
-func (p *Pipe) Begin(ctx context.Context, fresh bool, start func(context.Context) error) error {
-	if p == nil || !fresh {
-		return start(ctx)
+// anything until it has returned. The successor of a drained run goes past its
+// Stop once start has proven the drain; where the root says otherwise the Stop
+// stays unconfirmed, which holds back no start of a core. Any other one just
+// runs.
+func (p *Pipe) Begin(ctx context.Context, earlier Earlier, start func(context.Context) error) error {
+	if p == nil || !earlier.Fresh {
+		err := start(ctx)
+		if err == nil && p != nil && earlier.Drained {
+			_, _ = p.lifetime.Inherit(ctx, app.InheritCommand{Patience: leaving})
+		}
+		return err
 	}
 	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start})
 	return err

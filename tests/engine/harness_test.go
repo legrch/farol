@@ -98,9 +98,11 @@ func newFixture(t *testing.T) *fixture {
 	root, err := os.MkdirTemp(parent, "engine-")
 	must(t, err)
 	t.Cleanup(func() { must(t, os.RemoveAll(root)) })
-	root, err = filepath.EvalSymlinks(root)
-	must(t, err)
+	// Absolute first: a relative path takes its prefix from the working directory
+	// as it was entered, links included, and the engine refuses such a root.
 	root, err = filepath.Abs(root)
+	must(t, err)
+	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
 	fx := &fixture{root: root}
 	for _, name := range []string{"profile", "profile/computer", "profile/computer/mutations", "profile/chat", "profile/task", "home", "state", "workspace"} {
@@ -206,6 +208,17 @@ func (p *peer) await(id string) wire.Response {
 	}
 }
 
+// outcome is that of a request that was started; a protocol error is a
+// failure.
+func (p *peer) outcome(id string) wire.Outcome {
+	p.t.Helper()
+	response := p.await(id)
+	if response.Error != nil || response.Result == nil {
+		p.t.Fatalf("protocol error %+v", response.Error)
+	}
+	return *response.Result
+}
+
 // call answers the outcome of one request; a protocol error is a failure.
 func (p *peer) call(method string, body any, operation string) wire.Outcome {
 	p.t.Helper()
@@ -266,6 +279,8 @@ type engine struct {
 	exited   chan struct{}
 	exit     error
 	ended    bool
+	// fresh: the desktop could only ask for a fresh session.
+	fresh bool
 	// sockets are the connectors' private roots, which a killed engine leaves.
 	sockets []string
 }
@@ -302,7 +317,7 @@ func (fx *fixture) start(t *testing.T) *engine {
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
 	e.command = fx.serve(lifetime)
-	fx.before = dirty
+	e.fresh, fx.before = fx.before == dirty, dirty
 	e.command.Stderr = e.stderr
 	input, err := e.command.StdinPipe()
 	must(t, err)

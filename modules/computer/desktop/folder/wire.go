@@ -11,6 +11,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	service "github.com/legrch/farol/modules/computer/app/services/folder"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -45,12 +46,40 @@ type Wire struct {
 	Shown func(context.Context) (wire.SettingsDocumentState, error)
 	// Claim consumes an effect's operation ID; see policy.Lifetime.
 	Claim func(string) error
+	// Facts is what the desktop pushed of itself and what holds the connector's
+	// slot. No request says any of it: its facts are not read, and go once no
+	// desktop sends them. An edit under way is not in it, for every edit is made
+	// by the owner of the folders, who sees it.
+	Facts func() service.Facts
+	// Reserve holds the authority while a folder is approved, verified or
+	// withdrawn; false where another holds it.
+	Reserve func(context.Context) (release func(), held bool)
+	// Enter enters one edit beside the desktop's tasks; false where nothing is
+	// admitted or a drain holds edits off.
+	Enter func(operation string) (leave func(), entered bool)
 }
 
 // codeRepeated answers an operation ID already consumed, as the document's own
 // effects do. It is no answer about what that operation did: the desktop reads
 // it as unknown.
 const codeRepeated = "settings_document_repeated"
+
+// elsewhere refuses a command beside another change of the authority: nothing was
+// asked of the owner of the folders.
+func elsewhere() service.Outcome {
+	return service.Outcome{Status: service.Refused, Code: rules.CodeAuthority}
+}
+
+// reserved runs one command under the reservation of the authority, and nothing
+// where another holds it.
+func (a Wire) reserved(ctx context.Context, run func() error) error {
+	release, taken := a.Reserve(ctx)
+	if !taken {
+		return nil
+	}
+	defer release()
+	return run()
+}
 
 var names = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
@@ -77,10 +106,6 @@ func optional(text string) *string {
 		return nil
 	}
 	return &text
-}
-
-func facts(in wire.FolderFacts) service.Facts {
-	return service.Facts{Agent: in.Agent, Connecting: in.Connecting, Closed: in.Closed, Editing: in.Editing}
 }
 
 func identity(in *wire.FolderRootIdentity) *authority.RootIdentity {
@@ -114,7 +139,7 @@ func (a Wire) answer(ctx context.Context, outcome service.Outcome) (*desktop.Out
 }
 
 func (a Wire) discard(ctx context.Context, body wire.FolderRequest) (*desktop.Outcome, error) {
-	result, err := a.Folders.Discard(ctx, service.DiscardCommand{Facts: facts(body.Facts)})
+	result, err := a.Folders.Discard(ctx, service.DiscardCommand{Facts: a.Facts()})
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +147,7 @@ func (a Wire) discard(ctx context.Context, body wire.FolderRequest) (*desktop.Ou
 }
 
 func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*desktop.Outcome, error) {
-	result, err := a.Folders.Pick(ctx, service.PickCommand{Facts: facts(body.Facts), Picked: asPicked(body.Picked)})
+	result, err := a.Folders.Pick(ctx, service.PickCommand{Facts: a.Facts(), Picked: asPicked(body.Picked)})
 	if err != nil {
 		return nil, err
 	}
@@ -135,13 +160,17 @@ func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*desktop.O
 }
 
 func (a Wire) add(ctx context.Context, body wire.FolderAddRequest) (*desktop.Outcome, error) {
-	command := service.AddCommand{Facts: facts(body.Facts), SelectionID: value(body.SelectionId), Access: authority.Access(value(body.Access))}
+	command := service.AddCommand{SelectionID: value(body.SelectionId), Access: authority.Access(value(body.Access))}
 	if body.Picked != nil {
 		chosen := asPicked(*body.Picked)
 		command.Picked = &chosen
 	}
-	result, err := a.Folders.Add(ctx, command)
-	if err != nil {
+	result := &service.AddResult{Outcome: elsewhere()}
+	if err := a.reserved(ctx, func() (err error) {
+		command.Facts = a.Facts()
+		result, err = a.Folders.Add(ctx, command)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	state, err := a.shown(ctx)
@@ -161,7 +190,7 @@ func (a Wire) check(ctx context.Context, body wire.FolderCheckRequest) (*desktop
 }
 
 func (a Wire) verify(ctx context.Context, body wire.FolderVerifyRequest) (*desktop.Outcome, error) {
-	command := service.VerifyCommand{Facts: facts(body.Facts), WorkspaceID: body.WorkspaceId, CheckID: value(body.CheckId),
+	command := service.VerifyCommand{WorkspaceID: body.WorkspaceId, CheckID: value(body.CheckId),
 		Confirms: identity(body.Confirms), Runtime: value(body.Runtime)}
 	if body.ExpectedRevision != nil {
 		revision, err := strconv.ParseUint(*body.ExpectedRevision, 10, 64)
@@ -170,8 +199,12 @@ func (a Wire) verify(ctx context.Context, body wire.FolderVerifyRequest) (*deskt
 		}
 		command.ExpectedRevision = &revision
 	}
-	result, err := a.Folders.Verify(ctx, command)
-	if err != nil {
+	result := &service.VerifyResult{Outcome: elsewhere()}
+	if err := a.reserved(ctx, func() (err error) {
+		command.Facts = a.Facts()
+		result, err = a.Folders.Verify(ctx, command)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	state, err := a.shown(ctx)
@@ -183,8 +216,11 @@ func (a Wire) verify(ctx context.Context, body wire.FolderVerifyRequest) (*deskt
 }
 
 func (a Wire) withdraw(ctx context.Context, body wire.FolderRequest) (*desktop.Outcome, error) {
-	result, err := a.Folders.Withdraw(ctx, service.WithdrawCommand{Facts: facts(body.Facts)})
-	if err != nil {
+	result := &service.WithdrawResult{Outcome: elsewhere()}
+	if err := a.reserved(ctx, func() (err error) {
+		result, err = a.Folders.Withdraw(ctx, service.WithdrawCommand{Facts: a.Facts()})
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	state, err := a.shown(ctx)
@@ -243,7 +279,7 @@ func (a Wire) previewed(ctx context.Context, outcome service.Outcome, found *ser
 // has to choose. The folder is the one of the document the answer carries, so
 // no path travels beside it.
 func (a Wire) prepare(ctx context.Context, body wire.FolderPrepareRequest) (*desktop.Outcome, error) {
-	result, err := a.Folders.Prepare(ctx, service.PrepareCommand{Facts: facts(body.Facts), WorkspaceID: body.WorkspaceId})
+	result, err := a.Folders.Prepare(ctx, service.PrepareCommand{Facts: a.Facts(), WorkspaceID: body.WorkspaceId})
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +335,12 @@ func (a Wire) apply(ctx context.Context, body wire.FolderApplyRequest) (*desktop
 		return desktop.InvalidRequest()
 	}
 	defer done()
-	result, err := a.Folders.Apply(call, service.ApplyCommand{Facts: facts(body.Facts), OperationID: body.OperationId,
+	leave, entered := a.Enter(body.OperationId)
+	if !entered {
+		return a.mutated(ctx, service.Outcome{Status: service.Refused, Code: rules.CodeInProgress}, nil)
+	}
+	defer leave()
+	result, err := a.Folders.Apply(call, service.ApplyCommand{Facts: a.Facts(), OperationID: body.OperationId,
 		OldText: body.OldText, NewText: body.NewText})
 	if err != nil {
 		return nil, err
@@ -313,7 +354,7 @@ func (a Wire) observe(ctx context.Context, body wire.FolderResultRequest) (*desk
 		return desktop.InvalidRequest()
 	}
 	defer done()
-	result, err := a.Folders.Observe(call, service.ObserveQuery{Facts: facts(body.Facts), OperationID: body.OperationId})
+	result, err := a.Folders.Observe(call, service.ObserveQuery{Facts: a.Facts(), OperationID: body.OperationId})
 	if err != nil {
 		return nil, err
 	}
@@ -326,7 +367,7 @@ func (a Wire) acknowledge(ctx context.Context, body wire.FolderResultRequest) (*
 		return desktop.InvalidRequest()
 	}
 	defer done()
-	result, err := a.Folders.Acknowledge(call, service.AcknowledgeCommand{Facts: facts(body.Facts), OperationID: body.OperationId})
+	result, err := a.Folders.Acknowledge(call, service.AcknowledgeCommand{Facts: a.Facts(), OperationID: body.OperationId})
 	if err != nil {
 		return nil, err
 	}

@@ -111,14 +111,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "optional-user-executable",
     ),
     launch(
-      "desktop.codesign",
-      "apps/desktop/host/discovery.ts",
-      "runCodesign",
-      "execFile",
-      "CODESIGN_PATH",
-      "legacy-system-tool",
-    ),
-    launch(
       "desktop.model-process-observation",
       "apps/desktop/model/presence.ts",
       "psProcessLister",
@@ -206,6 +198,14 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "darwinOperations.metadata",
       "go.CommandContext",
       '"/usr/sbin/diskutil"',
+      "legacy-system-tool",
+    ),
+    launch(
+      "task.codex-signature",
+      "modules/task/infra/clients/signature/signature_darwin.go",
+      "codesign",
+      "go.CommandContext",
+      '"/usr/bin/codesign"',
       "legacy-system-tool",
     ),
     launch(

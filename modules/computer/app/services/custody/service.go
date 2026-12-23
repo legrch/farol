@@ -41,6 +41,8 @@ const (
 	codeRuntime     = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
 	codeStale       = "CONNECTOR_RECOVERY_STALE"
 	codeRunning     = "CONNECTOR_STOP_REQUIRED"
+	codeBusy        = "CONNECTOR_ALREADY_RUNNING"
+	codeTask        = "CHATGPT_TASK_IN_PROGRESS"
 	codeRequired    = "CONNECTOR_CREDENTIAL_REQUIRED"
 	codeStore       = "CONNECTOR_CREDENTIAL_STORE_FAILED"
 	codeCredential  = "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
@@ -75,6 +77,10 @@ type Dependencies struct {
 	Claims    repo.VerificationClaims
 	Process   capability.ConnectorProcess
 	Proofs    capability.VerificationProofs
+	// Slot is the connector's one operation, which a claim of a Send and a
+	// record of its proof take for as long as they last; without one nothing is
+	// claimed.
+	Slot capability.CheckSlot
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
@@ -99,6 +105,14 @@ func New(deps Dependencies) *Service {
 
 func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
 	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
+}
+
+// checking claims the slot for one command of a check.
+func (s *Service) checking() (func(), bool) {
+	if s.deps.Slot == nil {
+		return func() {}, true
+	}
+	return s.deps.Slot.Check()
 }
 
 func (s *Service) done(ctx context.Context) Outcome { return s.answer(ctx, Done, "") }

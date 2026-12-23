@@ -47,6 +47,7 @@
     "task.operation.status": "read",
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
+    "task.codex.discover": "read",
     "task.resume": "effect",
     "task.message": "effect",
     "chat.computer.read": "effect",
@@ -237,6 +238,7 @@
     "operation.log.snapshot": "read",
     "operation.log.lookup": "read",
     "operation.log.flush": "read",
+    "operation.log.interrupted": "read",
     "computer.desktop.facts": "effect",
     "computer.desktop.enter": "effect",
     "computer.desktop.leave": "effect",
@@ -1851,6 +1853,77 @@
       "type": "object",
       "fields": {
         "includeResult": {
+          "type": "boolean",
+          "optional": true
+        }
+      }
+    },
+    "TaskCodexCandidate": {
+      "type": "object",
+      "fields": {
+        "requestedPath": {
+          "type": "text",
+          "minBytes": 1,
+          "maxBytes": 4096
+        },
+        "path": {
+          "type": "text",
+          "minBytes": 1,
+          "maxBytes": 4096
+        },
+        "source": {
+          "type": "text",
+          "values": ["chatgpt-app", "codex-app", "homebrew", "npm-global"]
+        },
+        "bytes": {
+          "type": "decimal",
+          "optional": true
+        },
+        "sha256": {
+          "type": "text",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
+        "origin": {
+          "type": "text",
+          "values": [
+            "signed-by-openai",
+            "signature-other-team",
+            "unsigned",
+            "unknown"
+          ]
+        },
+        "verdict": {
+          "type": "text",
+          "values": ["offer", "needs-owner-choice", "refused"]
+        },
+        "refusalReason": {
+          "type": "text",
+          "values": [
+            "not-a-regular-file",
+            "world-or-group-writable",
+            "wrong-owner",
+            "oversize",
+            "changed-during-discovery",
+            "symlink-loop",
+            "unreadable"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "TaskCodexDiscoverResponse": {
+      "type": "object",
+      "fields": {
+        "candidates": {
+          "type": "TaskCodexCandidate[]",
+          "maxItems": 32
+        },
+        "searched": {
+          "type": "text[]",
+          "maxItems": 32
+        },
+        "incomplete": {
           "type": "boolean",
           "optional": true
         }
@@ -8470,7 +8543,7 @@
       "type": "object",
       "fields": {
         "workspaceId": { "type": "string", "optional": true },
-        "entry": { "type": "json" }
+        "event": { "type": "json" }
       }
     },
     "OperationLogAppendRequest": {
@@ -8566,6 +8639,11 @@
         "saved": { "type": "boolean" },
         "drained": { "type": "boolean" }
       }
+    },
+    "OperationLogInterruptedRequest": { "type": "object", "fields": {} },
+    "OperationLogInterruptedResponse": {
+      "type": "object",
+      "fields": { "recorded": { "type": "boolean" } }
     },
     "ChatSavedRecover": {
       "type": "object",
@@ -8994,6 +9072,12 @@
           "type": "boolean",
           "description": "A private copy of the installed image, checked again before each use."
         },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true,
+          "description": "The farol.tree-digest/v2 authenticated for that copy. A pinned app without it starts nothing."
+        },
         "home": {
           "type": "string",
           "minBytes": 1,
@@ -9302,12 +9386,12 @@
         "busy": { "type": "boolean" },
         "reserved": { "type": "boolean" },
         "runtimeGeneration": { "type": "text", "optional": true },
+        "session": { "type": "ComputerConnectorSession", "optional": true },
         "folder": {
           "type": "text",
           "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
           "optional": true
         },
-        "session": { "type": "ComputerConnectorSession", "optional": true },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }
     },
