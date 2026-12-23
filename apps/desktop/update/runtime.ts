@@ -1,4 +1,6 @@
 import { recordedUpdaterPorts } from "../operations/updater";
+import type { Client } from "../bridge/client";
+import { UpdateDriver } from "../bridge/update";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
@@ -764,6 +766,12 @@ async function confirmedNoEffect(
 }
 
 export type InstalledUpdateAdmission = Admission;
+/** What the desktop asks of an updater, whoever decides for it. */
+export type UpdateOwner = Pick<InstalledUpdater, keyof InstalledUpdater>;
+
+/** A started Go core's updater methods. */
+export type UpdateCore = Pick<Client, "request">;
+
 export type InstalledUpdateRuntimeOptions = Readonly<{
   /** Explicit test presentation from trusted process argv only. */
   relaunchPresentation?: "sidecar-only";
@@ -804,6 +812,8 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   canStartNormalQuitEffect?(): boolean;
   quit(): void;
   publish(view: InstalledUpdateView): void;
+  // Present where the Go core of this run started.
+  updateCore?: UpdateCore;
 }>;
 
 /**
@@ -864,13 +874,14 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
  */
 export async function createInstalledUpdateRuntime(
   options: InstalledUpdateRuntimeOptions,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   return createRuntime(options);
 }
 
+// The supervised route runs with the app closed, so it has no core to decide.
 export type SupervisedInstalledUpdateOptions = Omit<
   InstalledUpdateRuntimeOptions,
-  "build" | "acquireAdmission" | "quit"
+  "build" | "acquireAdmission" | "quit" | "updateCore"
 > &
   Readonly<{
     // Trusted controller selection of the captured installed slot; no discovery.
@@ -936,7 +947,7 @@ export async function observeSupervisedReadyUpdate(
 /** Explicit external control after a captured predecessor's confirmed Quit. */
 export async function createSupervisedInstalledUpdateRuntime(
   options: SupervisedInstalledUpdateOptions,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   const slot =
     options.installedResourcesDirectory === undefined
       ? installedFarolSlot()
@@ -1108,7 +1119,7 @@ const STAGE_OUTCOME_CODES: ReadonlySet<string> = new Set([
 async function createRuntime(
   options: InstalledUpdateRuntimeOptions,
   supervised?: SupervisedExecution,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   const selectedLocal = options.localArchive;
   const parsedLocal = selectedLocal
     ? parseGithubReleaseManifest(selectedLocal.manifest)
@@ -3197,9 +3208,15 @@ async function createRuntime(
     canInstallOnNormalQuit: () => origin?.kind !== "private-launch",
     applyOnQuit: (update, context) => apply(update, context),
   };
-  const controller = new InstalledUpdater(
-    recordedUpdaterPorts(options.operations, updaterPorts),
-  );
+  const ports = recordedUpdaterPorts(options.operations, updaterPorts);
+  // Who decides for this run, settled once: Go's service where a core started,
+  // else the TypeScript class, so that a build without a core can still update
+  // itself. Neither is ever the fallback of the other: a core lost later leaves
+  // updates unavailable until a restart.
+  const controller: UpdateOwner =
+    !supervised && options.updateCore
+      ? new UpdateDriver(options.updateCore, ports)
+      : new InstalledUpdater(ports);
   const apply = async (
     update: ReadyUpdate,
     quitContext?: NormalQuitApplyContext,

@@ -54,6 +54,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     stopTaskAdmission: () => {},
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
+    updaterQuitBudgetMs: 8_000,
     now: () => 1_000,
     ...overrides,
   };
@@ -601,5 +602,55 @@ describe("quitCollect and the live task saves", () => {
       code: "TASK_ROUTE_UNAVAILABLE",
     });
     expect(h.admissions).not.toHaveBeenCalled();
+  });
+});
+
+describe("quitCollect and the installed updater", () => {
+  function harness(overrides: Partial<CollectPorts> = {}) {
+    const log: string[] = [];
+    let written!: () => void;
+    const close = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          written = () => {
+            log.push("updater-closed");
+            resolve();
+          };
+        }),
+    );
+    const closers = quitCollect(
+      ports(log, {
+        installedUpdates: { close },
+        desktopGoCore: () =>
+          ({ close: async () => void log.push("core-closed") }) as never,
+        operationsStore: () => ({ record: async () => undefined }) as never,
+        now: () => Date.now(),
+        ...overrides,
+      }),
+    )({ deadlineAt: Date.now() + 60_000 });
+    const run = Promise.allSettled(closers.map((closer) => closer.close()));
+    return { log, close, run, written: () => written() };
+  }
+
+  it("closes the core only once the updater closed, so Go's choices are written", async () => {
+    const quit = harness();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(quit.log).not.toContain("core-closed");
+    quit.written();
+    await quit.run;
+    expect(quit.log.filter((entry) => entry.endsWith("closed"))).toStrictEqual([
+      "updater-closed",
+      "core-closed",
+    ]);
+    expect(quit.close).toHaveBeenCalledOnce();
+  });
+
+  it("closes the core anyway once the updater's close overran its budget", async () => {
+    const quit = harness({ updaterQuitBudgetMs: 5 });
+    await vi.waitFor(() => expect(quit.log).toContain("core-closed"));
+    expect(quit.log).not.toContain("updater-closed");
+    quit.written();
+    await quit.run;
+    expect(quit.close).toHaveBeenCalledOnce();
   });
 });

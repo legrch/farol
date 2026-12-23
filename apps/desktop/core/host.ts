@@ -30,6 +30,7 @@ import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
+import { UpdateChannel } from "../bridge/channel.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
   SettingsStorePump,
@@ -144,6 +145,8 @@ export class DesktopGoCore {
   private readonly taskCurrentSettings: TaskCurrentSettingsBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // The installed updater's methods; ended before the pipe is closed.
+  readonly updates: UpdateChannel;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
   private settingsStorePump: SettingsStorePump | undefined;
@@ -188,6 +191,7 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.updates = new UpdateChannel(client);
   }
   connectSettingsStore(
     driver: (profileId: string) => SettingsStoreDriver,
@@ -706,6 +710,8 @@ export class DesktopGoCore {
     } catch (error) {
       retirementError = error;
     }
+    // No poll of the updater may be out when Go quiesces and loses the pipe.
+    await this.updates.end();
     if (
       retirementError === undefined &&
       retire &&

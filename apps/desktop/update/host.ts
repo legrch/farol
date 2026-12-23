@@ -13,6 +13,7 @@ import { drainInstalledComputer } from "../../../src/apps/desktop/installed-comp
 import type {
   InstalledUpdateRuntimeOptions,
   InstalledUpdateResourcesOrigin,
+  UpdateCore,
 } from "./runtime";
 import {
   InstalledUpdateCommandSchema,
@@ -71,6 +72,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   directory: string;
   build: BuildIdentity;
   goCoreArtifact: unknown;
+  // The Go core of this run; null where none started.
+  desktopGoCore(): Readonly<{ updates: UpdateCore }> | null;
   physicalFiles: NonNullable<InstalledUpdateRuntimeOptions["physicalFiles"]>;
   createRuntime(
     options: InstalledUpdateRuntimeOptions,
@@ -156,9 +159,12 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
       await installedUpdater.download();
     else if (command.data.kind === "skip") await installedUpdater.skip();
     else if (command.data.kind === "later") await installedUpdater.later();
-    else if (command.data.kind === "notice-seen")
+    else if (command.data.kind === "notice-seen") {
       await installedUpdater.acknowledgeNotice(command.data.noticeKey);
-    else if (command.data.kind === "set-automatic-update-preference") {
+      // Go publishes the mark beside its reply to the command, so the last
+      // published view may not carry it yet.
+      return installedUpdater.snapshot();
+    } else if (command.data.kind === "set-automatic-update-preference") {
       await installedUpdater.setAutomaticUpdatePreference(
         command.data.enabled,
         command.data.scope,
@@ -177,7 +183,10 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     // Refuse before constructing a runtime or inspecting installed resources.
     if (host.buildEnvironment !== "preview") return;
     try {
+      // Who decides is settled here, once for this run.
+      const core = host.desktopGoCore();
       installedUpdater = await host.createRuntime({
+        ...(core ? { updateCore: core.updates } : {}),
         ...(host.sidecarOnly
           ? { relaunchPresentation: "sidecar-only" as const }
           : {}),

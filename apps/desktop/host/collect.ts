@@ -1,4 +1,4 @@
-import type { OwnedCloser } from "../quit/drain";
+import { withinQuitDeadline, type OwnedCloser } from "../quit/drain";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
@@ -25,6 +25,8 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
+  /** How long the core's close waits for the updater's. */
+  updaterQuitBudgetMs: number;
   statePaths: () => Readonly<{ attachmentStaging: string }>;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
@@ -79,11 +81,11 @@ export function quitCollect(
   ports: CollectPorts,
 ): (context: Readonly<{ deadlineAt: number }>) => readonly OwnedCloser[] {
   return (context) => {
+    let updaterClose: Promise<void> | undefined;
+    const closeUpdater = () =>
+      (updaterClose ??= ports.installedUpdates.close());
     const closers: OwnedCloser[] = [
-      {
-        name: "installed-updater",
-        close: () => ports.installedUpdates.close(),
-      },
+      { name: "installed-updater", close: closeUpdater },
     ];
     // What such a step opened, or may still open, is not proven collected.
     if (!ports.startupConfirmed()) {
@@ -227,6 +229,17 @@ export function quitCollect(
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
         taskSaves,
+        core
+          ? () =>
+              withinQuitDeadline(
+                Promise.resolve().then(closeUpdater),
+                Math.min(
+                  context.deadlineAt,
+                  ports.now() + ports.updaterQuitBudgetMs,
+                ),
+                "UPDATE_QUIT_DEADLINE_EXPIRED",
+              )
+          : null,
       ),
     );
     const model = ports.takeModelLifecycle();

@@ -72,6 +72,7 @@ function fixture(
     directory: "/scripted/resources",
     build: { buildId: "scripted-build" } as InstalledUpdateHostPorts["build"],
     goCoreArtifact: null,
+    desktopGoCore: () => null,
     physicalFiles: fs,
     idleCheckMs: 1000,
     createRuntime: vi.fn(async (options) => {
@@ -190,6 +191,46 @@ describe("installed update host", () => {
     f.admission.beginQuit();
     await f.host.command({ kind: "check" });
     expect(f.updater.manualCheck).toHaveBeenCalledOnce();
+  });
+
+  it("gives the runtime the core that started, once", async () => {
+    const f = fixture();
+    const updates = { request: vi.fn() };
+    const desktopGoCore = vi.fn(() => ({ updates }));
+    (f.ports as { desktopGoCore: unknown }).desktopGoCore = desktopGoCore;
+    await f.host.initialize();
+    await f.host.command({ kind: "check" });
+    expect(f.runtime().updateCore).toBe(updates);
+    expect(desktopGoCore).toHaveBeenCalledOnce();
+  });
+
+  it("names no core to the runtime where none started", async () => {
+    const f = fixture();
+    await f.host.initialize();
+    expect(f.runtime()).not.toHaveProperty("updateCore");
+  });
+
+  // Go publishes the mark beside its reply, and the renderer reads the reply.
+  it("answers a seen notice with the owner's view, not the last published", async () => {
+    const offered = { phase: "available", version: "2", deferred: false };
+    const marked = (seen: boolean) =>
+      ({
+        ...offered,
+        notice: { key: "version:2", seen, blockedBy: null },
+      }) as unknown as InstalledUpdateView;
+    let view = marked(false);
+    const f = fixture();
+    Object.assign(f.updater, {
+      snapshot: () => view,
+      acknowledgeNotice: vi.fn(async () => {
+        view = marked(true);
+      }),
+    });
+    await f.host.initialize();
+    f.runtime().publish(marked(false));
+    await expect(
+      f.host.command({ kind: "notice-seen", noticeKey: "version:2" }),
+    ).resolves.toStrictEqual(marked(true));
   });
 
   it("offers each published view to the attention port", async () => {

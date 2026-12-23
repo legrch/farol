@@ -19,6 +19,10 @@ import {
 } from "../../src/pkg/build-info/identity";
 import type { ReleaseManifest } from "../../src/modules/release/domain/github";
 import { RestoreIntent } from "../../apps/desktop/update/record";
+import { BridgeError } from "../../apps/desktop/bridge/errors";
+import { UpdateDriver } from "../../apps/desktop/bridge/update";
+import type { Outcome } from "../../apps/desktop/bridge/wire";
+import { InstalledUpdater } from "../../src/modules/release/app/installed";
 
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -587,8 +591,14 @@ describe("supervised installed updater (native files/lease, mocked package/proce
   it("binds the exact compatible beta3 Settings bytes preserved by the closed-pair owner", async () => {
     const f = await beta3Selected();
     const before = await fs.readFile(f.file);
-    const controller = await createSupervisedInstalledUpdateRuntime(f.input);
-    expect(controller).not.toBeNull();
+    const request = vi.fn();
+    const controller = await createSupervisedInstalledUpdateRuntime({
+      ...f.input,
+      // Not part of this route's options: the app is closed, so is its core.
+      ...{ updateCore: { request } },
+    });
+    expect(controller).toBeInstanceOf(InstalledUpdater);
+    expect(request).not.toHaveBeenCalled();
     expect(await fs.readFile(f.file)).toEqual(before);
     expect(mocks.helper).not.toHaveBeenCalled();
     await controller!.close();
@@ -1288,6 +1298,138 @@ describe("installed updater composition (disposable filesystem and mocked native
       journal: await fs.readFile(journalFile),
     };
   }
+
+  // Go plays only its part of the exchange here: it asks for one effect.
+  function scriptedCore() {
+    const methods: string[] = [];
+    const answers: unknown[] = [];
+    let held: ((reply: Outcome) => void) | undefined;
+    const reply = (value: object) =>
+      ({
+        requestId: "request",
+        context: { profileId: "profile", backendGeneration: "1" },
+        ...value,
+      }) as unknown as Outcome;
+    const ok = (data: object = {}) => reply({ status: "ok", data });
+    const state = ok({
+      initializing: false,
+      view: { phase: "idle" },
+      quit: { status: "idle" },
+      handoffSafe: true,
+      pending: 0,
+      lost: false,
+    });
+    const request = async (name: string, body: unknown): Promise<Outcome> => {
+      const method = name.slice("release.update.".length);
+      methods.push(method);
+      if (method === "open" || method === "status") return state;
+      if (method === "answer") answers.push(body);
+      if (method === "close")
+        held?.(reply({ status: "unavailable", code: "update_closed" }));
+      if (method !== "next") return ok();
+      if (methods.filter((sent) => sent === "next").length === 1)
+        return ok({ effect: { effect: "1", kind: "recover" } });
+      return new Promise<Outcome>((resolve) => {
+        held = resolve;
+      });
+    };
+    return { core: { request }, methods, answers };
+  }
+
+  it("decides itself where no core started, and never asks Go", async () => {
+    const controller = (await createInstalledUpdateRuntime(options()))!;
+    expect(controller).toBeInstanceOf(InstalledUpdater);
+    await controller.initialize();
+    await controller.check(true);
+    expect(mocks.discover).toHaveBeenCalledOnce();
+    await controller.close();
+  });
+
+  it("asks Go where a core started, and runs nothing before Go asks", async () => {
+    const request = vi.fn(
+      (_method: string) => new Promise<Outcome>(() => undefined),
+    );
+    const published = vi.fn();
+    const controller = (await createInstalledUpdateRuntime({
+      ...options(),
+      publish: published,
+      updateCore: { request },
+    }))!;
+    expect(controller).toBeInstanceOf(UpdateDriver);
+    expect(request).not.toHaveBeenCalled();
+    void controller.initialize();
+    void controller.check(true);
+    void controller.scheduledCheck();
+    void controller.download();
+    void controller.restart();
+    for (let turn = 0; turn < 10; turn++) await nextTurn();
+    expect(request.mock.calls.map(([method]) => method)).toStrictEqual([
+      "release.update.open",
+      "release.update.next",
+    ]);
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  it("never falls back to itself once the core is lost", async () => {
+    const controller = (await createInstalledUpdateRuntime({
+      ...options(),
+      updateCore: {
+        request: async () => {
+          throw new BridgeError("unavailable", "backend_unavailable");
+        },
+      },
+    }))!;
+    await controller.initialize();
+    await controller.check(true);
+    await controller.scheduledCheck();
+    await controller.download();
+    await controller.restart();
+    await controller.restore("recover");
+    for (let turn = 0; turn < 10; turn++) await nextTurn();
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "failed",
+      code: "UPDATE_RECOVERY_UNAVAILABLE",
+      recoveryRequired: true,
+    });
+  });
+
+  it("reads one profile's records in a start each owner decides", async () => {
+    const first = await prepared();
+    await first.close();
+    const record = await fs.readFile(ready, "utf8");
+    const downloads = mocks.download.mock.calls.length;
+
+    const go = scriptedCore();
+    const second = (await createInstalledUpdateRuntime({
+      ...options(),
+      updateCore: go.core,
+    }))!;
+    expect(second).toBeInstanceOf(UpdateDriver);
+    expect(go.methods).toStrictEqual([]);
+    await second.initialize();
+    await vi.waitFor(() => expect(go.answers).toHaveLength(1));
+    expect(go.answers[0]).toMatchObject({ effect: "1" });
+    expect(JSON.stringify(go.answers[0])).toContain(manifest.buildId);
+    await second.close();
+    expect(await fs.readFile(ready, "utf8")).toBe(record);
+    expect(mocks.download).toHaveBeenCalledTimes(downloads);
+
+    // An older build, or one whose core did not start, decides for itself.
+    const third = (await createInstalledUpdateRuntime(options()))!;
+    expect(third).toBeInstanceOf(InstalledUpdater);
+    await third.initialize();
+    expect(third.snapshot()).toMatchObject({
+      phase: "ready",
+      version: manifest.version,
+    });
+    await third.close();
+  });
 
   it.each(["initialize", "manual next discovery"] as const)(
     "preserves completed OTA evidence during %s",
