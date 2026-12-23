@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError } from "../bridge/errors";
+import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
 import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
@@ -44,6 +44,9 @@ const identifierBound = 16384;
 // A request that times out ends the whole pipe, so a log call gets as long as
 // the pipe allows anything.
 const callMs = 30000;
+// How soon a request that was not taken is asked again while a caller waits.
+const retakeMs = 25;
+const lookupMs = 5000;
 const maxRecentRejections = 5;
 
 function emptyCounters() {
@@ -82,7 +85,13 @@ function identifier(value: unknown): string | undefined {
     : "[unrepresentable]";
 }
 
-/** Nothing was sent, or the pipe refused it before any handler ran. */
+/** Nothing was sent: this process had no room for the request, or no core
+ * takes it. Asking again cannot repeat anything. */
+const neverSent = (error: unknown) =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError && error.state === "unavailable");
+
+/** The pipe refused the request before any handler ran. */
 const untaken = (outcome: Outcome) =>
   outcome.status === "unavailable" &&
   (outcome.code === "handler_backpressure" ||
@@ -389,8 +398,7 @@ export class OperationsStore implements OperationsRecorder {
         })),
       });
     } catch (error) {
-      if (error instanceof BridgeError && error.state === "unavailable")
-        return keep();
+      if (neverSent(error)) return keep();
     }
     if (outcome && untaken(outcome)) return keep();
     // Telling the names again changes nothing, so there is nothing to keep.
@@ -440,9 +448,7 @@ export class OperationsStore implements OperationsRecorder {
         })),
       });
     } catch (error) {
-      // Only this state says that nothing left the process.
-      if (error instanceof BridgeError && error.state === "unavailable")
-        return keep();
+      if (neverSent(error)) return keep();
     }
     if (outcome && untaken(outcome)) return keep();
     for (const item of batch) this.pendingBytes -= item.encoded.length;
@@ -483,41 +489,67 @@ export class OperationsStore implements OperationsRecorder {
   private failures(): number {
     return this.diagnostics().writeFailures;
   }
+  /** Waits before another attempt; false once the deadline leaves no time. */
+  private async again(until: number): Promise<boolean> {
+    if (performance.now() + retakeMs >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, retakeMs));
+    return true;
+  }
+  /** One request a caller waits for: while it is provably not taken it is asked
+   * again until the deadline. Undefined confirms nothing. */
+  private async ask(
+    method: string,
+    body: () => Json,
+    until: number,
+  ): Promise<Outcome | undefined> {
+    for (;;) {
+      try {
+        const outcome = await this.call(method, body());
+        if (!untaken(outcome)) return outcome;
+      } catch (error) {
+        if (!neverSent(error)) return undefined;
+      }
+      if (!this.link() || !(await this.again(until))) return undefined;
+    }
+  }
   /** Sends what waits and has the log owner store this writer's counts. */
-  private async settleAll(closing: boolean): Promise<boolean> {
+  private async settleAll(closing: boolean, until: number): Promise<boolean> {
     const before = this.failures();
-    while (this.unsent) if (!(await this.send())) return false;
+    for (;;) {
+      // The batch under way is joined, also with nothing queued behind it.
+      await this.sending;
+      if (!this.unsent) break;
+      if (!(await this.send()) && !(this.link() && (await this.again(until))))
+        return false;
+    }
     if (!this.link()) return !closing || this.failures() === before;
-    let outcome: Outcome;
-    try {
-      outcome = await this.call("operation.log.flush", {
+    const outcome = await this.ask(
+      "operation.log.flush",
+      () => ({
         writer: this.writer,
         diagnostics: this.diagnostics(),
         ...(closing ? { closing: true } : {}),
-      });
-    } catch {
-      return false;
-    }
+      }),
+      until,
+    );
+    if (outcome?.status !== "ok") return false;
     const answer = outcome.data as unknown as {
       saved: boolean;
       drained: boolean;
     };
-    return (
-      outcome.status === "ok" &&
-      answer.saved &&
-      answer.drained &&
-      this.failures() === before
-    );
+    return answer.saved && answer.drained && this.failures() === before;
   }
   /** A referenced deadline bounds Quit even if an answer never arrives. */
   async flush(deadlineMs = 250): Promise<boolean> {
-    return this.within(this.settleAll(false), deadlineMs, false);
+    const until = performance.now() + deadlineMs;
+    return this.within(this.settleAll(false, until), deadlineMs, false);
   }
   /** The last flush of this process, taken once: a later call gets the same
    * answer. What is recorded after it is lost. */
   shutdown(deadlineMs = 250): Promise<boolean> {
     if (!this.final) {
-      this.final = this.within(this.settleAll(true), deadlineMs, false);
+      const until = performance.now() + deadlineMs;
+      this.final = this.within(this.settleAll(true, until), deadlineMs, false);
       this.closed = true;
       this.idle();
     }
@@ -623,16 +655,21 @@ export class OperationsStore implements OperationsRecorder {
     read: ComputerReadRequest,
   ): Promise<Lookup> {
     if (this.closed) return { status: "unavailable" };
+    const until = performance.now() + lookupMs;
     // No view that misses this process's own records may prove anything.
-    if (!(await this.flush(5000))) return { status: "incomplete" };
-    try {
-      const outcome = await this.call("operation.log.lookup", {
+    if (!(await this.flush(lookupMs))) return { status: "incomplete" };
+    const outcome = await this.ask(
+      "operation.log.lookup",
+      () => ({
         writer: this.writer,
         diagnostics: this.diagnostics(),
         requestId,
         read: read as unknown as Json,
-      });
-      if (outcome.status !== "ok") return { status: "unavailable" };
+      }),
+      until,
+    );
+    if (outcome?.status !== "ok") return { status: "unavailable" };
+    try {
       const answer = outcome.data as unknown as {
         status: Lookup["status"];
         stage?: string;

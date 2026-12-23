@@ -40,8 +40,15 @@ import {
 } from "../../src/apps/desktop/support-export";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { queuedEntry } from "../../apps/desktop/operations/queue";
-import { BridgeError } from "../../apps/desktop/bridge/errors";
-import { answered, fakeOperationsLog } from "../support/operations-log";
+import {
+  BridgeError,
+  RequestNotSentError,
+} from "../../apps/desktop/bridge/errors";
+import {
+  answered,
+  fakeOperationsLog,
+  type FakeLog,
+} from "../support/operations-log";
 import {
   operationResult,
   observeOperation,
@@ -2492,4 +2499,113 @@ it("finishes the batch in flight before the closing flush of Quit", async () => 
   store.record(metadata, "done", null, 3);
   expect(await store.flush(20)).toBe(true);
   expect(log.sent()).toHaveLength(2);
+});
+
+const read = {
+  workspaceId: "workspace",
+  relativePath: "note.md",
+} as ComputerReadRequest;
+const methods = (log: FakeLog) => log.calls.map(({ method }) => method);
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+it("joins the one batch in flight before it flushes or looks up, with nothing behind it", async () => {
+  const { store, log, entered, release } = held("operation.log.append");
+  store.record(metadata, "done", null, 1);
+  await entered.promise;
+  const flushed = store.flush(5000);
+  const looked = store.lookupReadDiagnostic("request", read);
+  await pause(50);
+  expect(methods(log)).toEqual(["operation.log.append"]);
+  release.resolve();
+  expect(await flushed).toBe(true);
+  await looked;
+  expect(methods(log).indexOf("operation.log.lookup")).toBeGreaterThan(0);
+  expect(methods(log).at(-1)).not.toBe("operation.log.append");
+});
+
+it("does not confirm a flush that joined a batch whose answer was lost", async () => {
+  const release = deferred();
+  const { store, log } = setup();
+  log.intercept = (method) => {
+    if (method !== "operation.log.append") return undefined;
+    log.intercept = undefined;
+    return release.promise.then(() => {
+      throw new BridgeError("unknown", "response_timeout");
+    });
+  };
+  store.record(metadata, "done", null, 1);
+  await pause(10);
+  const flushed = store.flush(5000);
+  release.resolve();
+  expect(await flushed).toBe(false);
+  // What follows the lost batch carries the counts only.
+  expect(log.calls.filter(({ body }) => body.entries?.length)).toHaveLength(1);
+});
+
+const untakenAnswers = {
+  "no room in this process": () => Promise.reject(new RequestNotSentError()),
+  "no room for the call in time": () =>
+    Promise.reject(new RequestNotSentError("request_deadline_expired")),
+  "no handler free": () =>
+    Promise.resolve({
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as unknown as Outcome),
+};
+
+it.each(Object.entries(untakenAnswers))(
+  "tries an append and a flush that were not taken again inside shutdown: %s",
+  async (_, answer) => {
+    const { store, log } = setup();
+    const refused = new Set<string>();
+    log.intercept = (method) => {
+      if (refused.has(method)) return undefined;
+      refused.add(method);
+      return answer();
+    };
+    store.record(metadata, "unknown", null, 1);
+    expect(await store.shutdown(1000)).toBe(true);
+    expect(methods(log)).toEqual([
+      "operation.log.append",
+      "operation.log.append",
+      "operation.log.flush",
+      "operation.log.flush",
+    ]);
+    expect(log.entries).toHaveLength(1);
+  },
+);
+
+it("tries a lookup that was not taken again", async () => {
+  const { store, log } = setup();
+  let refusals = 0;
+  log.intercept = (method) => {
+    if (method !== "operation.log.lookup") return undefined;
+    return refusals++
+      ? Promise.resolve(answered({ status: "not_retained" }))
+      : untakenAnswers["no room in this process"]();
+  };
+  expect(await store.lookupReadDiagnostic("request", read)).toEqual({
+    status: "not_retained",
+  });
+  expect(refusals).toBe(2);
+});
+
+it("gives up a flush that is never taken at its deadline, and at once without a link", async () => {
+  const { store, log } = setup();
+  log.intercept = () => untakenAnswers["no handler free"]();
+  store.record(metadata, "done", null, 1);
+  const started = performance.now();
+  expect(await store.flush(100)).toBe(false);
+  expect(performance.now() - started).toBeGreaterThanOrEqual(70);
+  expect(log.calls.length).toBeGreaterThan(1);
+  const attempts = log.calls.length;
+  await pause(60);
+  // Nothing keeps asking after the deadline beyond the queue's own retry.
+  expect(log.calls.length - attempts).toBeLessThan(20);
+  const absent = new OperationsStore(() => null);
+  absent.record(metadata, "done", null, 1);
+  const asked = performance.now();
+  expect(await absent.flush(5000)).toBe(false);
+  expect(performance.now() - asked).toBeLessThan(1000);
+  await absent.shutdown(10);
 });
