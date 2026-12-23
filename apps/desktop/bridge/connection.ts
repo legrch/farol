@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { ReadExpiredError, RequestNotSentError } from "./client.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "./client.ts";
 import type { Client } from "./client.ts";
 import type { CallLoss, SettingsDocuments, SettingsReply } from "./settings.ts";
 import {
@@ -31,7 +35,14 @@ export type ConnectionReply<A> = SettingsReply &
   CallLoss &
   Readonly<{ answer?: A }>;
 
-type Documents = Pick<SettingsDocuments, "ask" | "refresh">;
+type Documents = Pick<SettingsDocuments, "refresh">;
+
+type Answer =
+  | ComputerConnectorStarted
+  | ComputerConnectorStopped
+  | ComputerConnectorConnected
+  | ComputerResumeSignalled
+  | Readonly<{ status: "done" }>;
 
 // The client's longest wait for one answer.
 const answerMillis = 30_000;
@@ -44,6 +55,17 @@ const observeMillis = 15_000;
 // A state that did not move is asked about again after this long: a Go owner
 // that closed answers at once.
 const pauseMillis = 1_000;
+const lookMillis = 500;
+
+// Only a request that provably never left is a refusal. One that outlived the
+// client's wait did leave.
+const notSent = (error: unknown): boolean =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError &&
+    !(error instanceof ReadExpiredError) &&
+    (error.state === "refused" ||
+      error.code === "handshake_required" ||
+      (error.state === "unavailable" && error.code === "backend_unavailable")));
 
 export class ConnectionBridge {
   private shown: ConnectionSeen | undefined;
@@ -164,39 +186,124 @@ export class ConnectionBridge {
     );
   }
 
-  private async command<
-    A extends
-      | ComputerConnectorStarted
-      | ComputerConnectorStopped
-      | ComputerConnectorConnected
-      | ComputerResumeSignalled
-      | Readonly<{ status: "done" }>,
-  >(
+  // One command, asked once. It is waited for past the client's longest wait,
+  // as long as its core lives, because its owner works to its own end.
+  private async command<A extends Answer>(
     method: string,
     body: Json,
     shape: string,
     answer: string,
     deadlineAt?: number,
   ): Promise<ConnectionReply<A>> {
+    if (!validate(shape, body))
+      return { status: "refused", code: "SETTINGS_INPUT_INVALID" };
     const left =
       deadlineAt === undefined
         ? answerMillis + ownerMillis
         : Math.max(0, deadlineAt - Date.now()) + graceMillis;
     const timeoutMs = Math.min(answerMillis, Math.round(left));
-    const reply = await this.documents.ask<A>(
-      method,
-      body,
-      { body: shape, answer },
-      {
-        effect: true,
-        timeoutMs,
-        waitMs: Math.max(0, Math.round(left) - timeoutMs),
-      },
-    );
-    // What a lost answer left behind is read; nothing is asked again.
-    if (reply.status === "unknown" && !this.gone())
+    const id = randomUUID();
+    const operationId = randomUUID();
+    let reply: ConnectionReply<A>;
+    try {
+      const outcome = await this.patient(
+        method,
+        body,
+        { id, operationId, timeoutMs },
+        Math.max(0, Math.round(left) - timeoutMs),
+      );
+      reply = this.judge<A>(outcome, id, operationId, answer);
+    } catch (error) {
+      reply = {
+        ...(notSent(error)
+          ? {
+              status: "refused" as const,
+              code: "SETTINGS_UNAVAILABLE",
+              unrun: true as const,
+            }
+          : { status: "unknown" as const }),
+        ...(this.gone() ? { gone: true as const } : {}),
+      };
+    }
+    // What the command left, and what a lost answer left behind, is read;
+    // nothing is asked again. A signal changes nothing that a caller reads.
+    if (method !== "computer.connector.signal" && !reply.unrun && !this.gone())
       await Promise.all([this.read(), this.documents.refresh()]);
     return reply;
+  }
+
+  private judge<A extends Answer>(
+    outcome: Outcome,
+    id: string,
+    operationId: string,
+    shape: string,
+  ): ConnectionReply<A> {
+    if (!this.answers(outcome, id, operationId)) return { status: "unknown" };
+    if (outcome.status === "refused")
+      return { status: "refused", code: "SETTINGS_INPUT_INVALID" };
+    if (outcome.status === "unavailable")
+      return {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        // Every handler of the core was taken: the call did not run.
+        ...(outcome.code === "handler_backpressure"
+          ? { unrun: true as const }
+          : {}),
+      };
+    // A repeated operation, among others, says nothing about what was done.
+    if (outcome.status !== "ok" || !validate(shape, outcome.data))
+      return { status: "unknown" };
+    const answer = outcome.data as unknown as A;
+    return {
+      status: answer.status,
+      ...("code" in answer && answer.code !== undefined
+        ? { code: answer.code }
+        : {}),
+      answer,
+    };
+  }
+
+  private answers(
+    outcome: Outcome,
+    id: string,
+    operationId: string | undefined,
+  ): boolean {
+    const context = this.client.verifiedContext;
+    return (
+      validate("Outcome", outcome) &&
+      outcome.requestId === id &&
+      outcome.operationId === operationId &&
+      outcome.context.profileId === context.profileId &&
+      outcome.context.backendGeneration === context.backendGeneration
+    );
+  }
+
+  // The call that outlasted the client's wait is still the same one: its answer
+  // is taken when it comes.
+  private patient(
+    method: string,
+    body: Json,
+    options: Readonly<{ id: string; operationId: string; timeoutMs: number }>,
+    waitMs: number,
+  ): Promise<Outcome> {
+    return new Promise((resolve, reject) => {
+      let looking: NodeJS.Timeout | undefined;
+      const late = (outcome: Outcome) => {
+        clearInterval(looking);
+        resolve(outcome);
+      };
+      this.client
+        .request(method, body, { ...options, late })
+        .then(resolve, (error: unknown) => {
+          if (!(error instanceof ReadExpiredError)) return reject(error);
+          const until = Date.now() + waitMs;
+          looking = setInterval(() => {
+            if (!this.gone() && Date.now() < until) return;
+            clearInterval(looking);
+            reject(error);
+          }, lookMillis);
+        });
+    });
   }
 
   private gone(): boolean {
@@ -218,13 +325,8 @@ export class ConnectionBridge {
       // A slow answer ends this read only, never the pipe.
       { id, timeoutMs: observeMillis, late: () => {} },
     );
-    const context = this.client.verifiedContext;
     if (
-      !validate("Outcome", outcome) ||
-      outcome.requestId !== id ||
-      outcome.operationId !== undefined ||
-      outcome.context.profileId !== context.profileId ||
-      outcome.context.backendGeneration !== context.backendGeneration ||
+      !this.answers(outcome, id, undefined) ||
       outcome.status !== "ok" ||
       !validate("ComputerConnectorObserved", outcome.data)
     )

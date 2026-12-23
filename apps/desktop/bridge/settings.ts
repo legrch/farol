@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  BridgeError,
-  ReadExpiredError,
-  RequestNotSentError,
-  type Client,
-} from "./client.ts";
+import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import {
   validate,
   type ComputerCustodyAnswer,
@@ -103,13 +98,10 @@ const refusedReply = (code: string): SettingsReply => ({
 });
 const unknownReply: SettingsReply = { status: "unknown" };
 
-const lookMillis = 500;
-
 // Only a request that provably never left is a refusal.
 const notSent = (error: unknown): boolean =>
   error instanceof RequestNotSentError ||
   (error instanceof BridgeError &&
-    !(error instanceof ReadExpiredError) &&
     (error.state === "refused" ||
       error.code === "handshake_required" ||
       (error.state === "unavailable" && error.code === "backend_unavailable")));
@@ -247,30 +239,25 @@ export class SettingsDocuments {
    * One call of a Go owner that writes or reads over the settings document. It
    * is made once: refused means nothing was done, unknown that it may have
    * been. An answer that carries the document shows it before the caller reads
-   * the settings again. A query changes nothing and takes no operation ID. An
-   * owner that works to its own end is waited for past the client's longest
-   * wait, for waitMs more, as long as its core lives.
+   * the settings again. A query changes nothing and takes no operation ID.
    */
   async ask<A extends OwnerAnswer>(
     method: string,
     body: Json,
     shapes: Readonly<{ body: string; answer: string }>,
-    call: Readonly<{ effect: boolean; timeoutMs: number; waitMs?: number }>,
+    call: Readonly<{ effect: boolean; timeoutMs: number }>,
   ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
     const operationId = call.effect ? randomUUID() : undefined;
     let outcome: Outcome;
-    const options = {
-      id,
-      ...(operationId === undefined ? {} : { operationId }),
-      timeoutMs: call.timeoutMs,
-    };
     try {
-      outcome = await (call.waitMs === undefined
-        ? this.client.request(method, body, options)
-        : this.patient(method, body, options, call.waitMs));
+      outcome = await this.client.request(method, body, {
+        id,
+        ...(operationId === undefined ? {} : { operationId }),
+        timeoutMs: call.timeoutMs,
+      });
     } catch (error) {
       return {
         ...(notSent(error)
@@ -303,34 +290,6 @@ export class SettingsDocuments {
       code: answer.code,
       answer,
     };
-  }
-
-  // The call that outlasted the client's wait is still the same one: its answer
-  // is taken when it comes, and nothing is asked again.
-  private patient(
-    method: string,
-    body: Json,
-    options: Readonly<{ id: string; timeoutMs: number }>,
-    waitMs: number,
-  ): Promise<Outcome> {
-    return new Promise((resolve, reject) => {
-      let looking: NodeJS.Timeout | undefined;
-      const late = (outcome: Outcome) => {
-        clearInterval(looking);
-        resolve(outcome);
-      };
-      this.client
-        .request(method, body, { ...options, late })
-        .then(resolve, (error: unknown) => {
-          if (!(error instanceof ReadExpiredError)) return reject(error);
-          const until = Date.now() + waitMs;
-          looking = setInterval(() => {
-            if (!this.gone() && Date.now() < until) return;
-            clearInterval(looking);
-            reject(error);
-          }, lookMillis);
-        });
-    });
   }
 
   private gone(): boolean {

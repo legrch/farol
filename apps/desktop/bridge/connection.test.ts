@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionBridge } from "./connection.ts";
-import { SettingsDocuments } from "./settings.ts";
 import { BridgeError, ReadExpiredError, type Client } from "./client.ts";
 import { RequestNotSentError } from "./client.ts";
 import type {
@@ -30,7 +29,6 @@ type Call = Readonly<{
 
 function harness() {
   const calls: Call[] = [];
-  const shown: string[] = [];
   let alive = true;
   const client = {
     get verifiedContext() {
@@ -70,17 +68,19 @@ function harness() {
         });
       })) as Client["request"],
   };
-  const documents = new SettingsDocuments(client, (state) =>
-    shown.push(state.sequence),
-  );
-  const connection = new ConnectionBridge(client, documents);
+  let refreshed = 0;
+  const connection = new ConnectionBridge(client, {
+    refresh: async () => {
+      refreshed += 1;
+    },
+  });
   const of = (method: string) =>
     calls.filter((item) => item.method === `computer.${method}`);
   return {
     connection,
     calls,
     of,
-    shown,
+    refreshed: () => refreshed,
     end: () => {
       alive = false;
     },
@@ -126,9 +126,17 @@ const started = (status = "done", code?: string) => ({
 const settle = async () => {
   for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
 };
+// A command ends with one read of what it left.
+const readBack = async (
+  h: ReturnType<typeof harness>,
+  over: Partial<ComputerConnectorObserved> = {},
+) => {
+  await settle();
+  h.of("connector.observe").at(-1)!.answer(seen("1", over));
+};
 
 describe("the connection client", () => {
-  it("asks one start once and shows the settings of its answer", async () => {
+  it("asks one start once and reads what it left", async () => {
     const h = harness();
     const reply = h.connection.start("repair");
     expect(h.calls).toHaveLength(1);
@@ -139,12 +147,13 @@ describe("the connection client", () => {
     });
     expect(h.calls[0]!.operationId).toBeDefined();
     h.calls[0]!.answer(started("refused", "CONNECTOR_ALREADY_RUNNING"));
+    await readBack(h);
     await expect(reply).resolves.toMatchObject({
       status: "refused",
       code: "CONNECTOR_ALREADY_RUNNING",
     });
-    expect(h.shown).toEqual(["3"]);
-    expect(h.calls).toHaveLength(1);
+    expect(h.refreshed()).toBe(1);
+    expect(h.of("connector.start")).toHaveLength(1);
   });
 
   it("reads the state after a lost answer and never asks again", async () => {
@@ -174,7 +183,7 @@ describe("the connection client", () => {
       ...(code ? { code } : {}),
     });
     await settle();
-    h.of("connector.observe")[0]!.answer(seen("1"));
+    await readBack(h);
     await expect(reply).resolves.toEqual({ status: "unknown" });
     expect(h.of("connector.stop")).toHaveLength(1);
   });
@@ -197,11 +206,12 @@ describe("the connection client", () => {
     h.calls[0]!.fail(new ReadExpiredError());
     await settle();
     h.calls[0]!.late({ status: "done", step: "complete", state: state("3") });
+    await readBack(h);
     await expect(reply).resolves.toMatchObject({
       status: "done",
       answer: { step: "complete" },
     });
-    expect(h.calls).toHaveLength(1);
+    expect(h.of("connector.connect")).toHaveLength(1);
   });
 
   it("is unknown when the core ends under a long command", async () => {
@@ -225,6 +235,7 @@ describe("the connection client", () => {
       timeoutMs: 7000,
     });
     h.calls[0]!.answer({ status: "done", state: state("2") });
+    await readBack(h);
     await expect(reply).resolves.toMatchObject({ status: "done" });
   });
 

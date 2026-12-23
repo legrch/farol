@@ -110,7 +110,7 @@ export class Client {
     string,
     Readonly<{
       callerId: string;
-      operationId?: string;
+      operationId?: string | undefined;
       late: (outcome: Outcome) => void;
     }>
   >();
@@ -297,9 +297,8 @@ export class Client {
       timeoutMs?: number;
       // Trusted host budget only; never sent as transport or provider authority.
       deadlineAtMillis?: number;
-      // For a call that may take long, a read or a command whose owner works
-      // to its own end: its expiry ends this call only, and a later answer
-      // goes here.
+      // For a call that may take long: its expiry ends this call only, and a
+      // later answer goes here.
       late?: (outcome: Outcome) => void;
     } = {},
   ): Promise<Outcome> {
@@ -466,10 +465,8 @@ export class Client {
         if (pending.late) {
           this.expiredReads.set(wireId, {
             callerId: pending.callerId,
+            operationId: pending.operationId,
             late: pending.late,
-            ...(pending.operationId === undefined
-              ? {}
-              : { operationId: pending.operationId }),
           });
           pending.reject(new ReadExpiredError());
           return;
