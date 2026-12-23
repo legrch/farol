@@ -135,6 +135,10 @@ export class OperationsStore implements OperationsRecorder {
   private final: Promise<boolean> | undefined;
   private readonly activeLifecycles = new Set<string>();
   private diagnosticsDirty = false;
+  // The counts the log last confirmed it saved.
+  private savedCounts = JSON.stringify(
+    counted(emptyCounters(), emptyCounters()),
+  );
   private cached: LogRead = {
     entries: [],
     corruptLines: 0,
@@ -478,8 +482,11 @@ export class OperationsStore implements OperationsRecorder {
   }
   private async sendBatch(): Promise<boolean> {
     const batch = this.nextBatch();
-    const diagnostics = this.diagnosticsDirty ? this.diagnostics() : undefined;
-    if (!batch.length && !diagnostics) return true;
+    const diagnostics = this.unsaved();
+    if (!batch.length && !diagnostics) {
+      this.diagnosticsDirty = false;
+      return true;
+    }
     this.diagnosticsDirty = false;
     this.inFlight = batch.length;
     const keep = () => {
@@ -503,26 +510,27 @@ export class OperationsStore implements OperationsRecorder {
     if (outcome && untaken(outcome)) return keep();
     this.inFlight = 0;
     for (const item of batch) this.pendingBytes -= item.encoded.length;
-    this.settle(batch, diagnostics !== undefined, outcome);
+    this.settle(batch, diagnostics, outcome);
     return true;
   }
   /** Counts what a sent batch did not keep. None of it is sent again. */
   private settle(
     batch: readonly QueuedEntry[],
-    withCounts: boolean,
+    sent: Counters | undefined,
     outcome: Outcome | undefined,
   ): void {
     const answer =
       outcome?.status === "ok"
         ? (outcome.data as unknown as { entries: string[]; saved: boolean })
         : undefined;
+    if (sent && answer?.saved) this.savedCounts = JSON.stringify(sent);
     const lost = batch.filter((_, n) => answer?.entries[n] !== "kept");
     const refused = batch.filter((_, n) => answer?.entries[n] === "refused");
     for (const { entry } of refused) this.rejected(entry.kind);
     if (lost.length) {
       if (lost.length > refused.length) this.counters.writeFailures++;
       this.lost(lost);
-    } else if (withCounts && !answer?.saved) {
+    } else if (sent && !answer?.saved) {
       this.counters.writeFailures++;
       // No busy retry on a failed disk: the next record or flush publishes it.
     }
@@ -536,6 +544,11 @@ export class OperationsStore implements OperationsRecorder {
   }
   private diagnostics(): Counters {
     return counted(this.recorder.diagnostics(), this.counters);
+  }
+  /** The counts to send: none while the log holds them as they are. */
+  private unsaved(): Counters | undefined {
+    const counts = this.diagnostics();
+    return JSON.stringify(counts) === this.savedCounts ? undefined : counts;
   }
   private failures(): number {
     return this.diagnostics().writeFailures;
@@ -574,13 +587,17 @@ export class OperationsStore implements OperationsRecorder {
         return false;
     }
     if (!this.link()) return !closing || this.failures() === before;
+    let sent: Counters | undefined;
     const outcome = await this.ask(
       "operation.log.flush",
-      () => ({
-        writer: this.writer,
-        diagnostics: this.diagnostics(),
-        ...(closing ? { closing: true } : {}),
-      }),
+      () => {
+        sent = this.unsaved();
+        return {
+          writer: this.writer,
+          ...(sent ? { diagnostics: sent } : {}),
+          ...(closing ? { closing: true } : {}),
+        };
+      },
       until,
     );
     if (outcome?.status !== "ok") return false;
@@ -588,6 +605,7 @@ export class OperationsStore implements OperationsRecorder {
       saved: boolean;
       drained: boolean;
     };
+    if (sent && answer.saved) this.savedCounts = JSON.stringify(sent);
     return answer.saved && answer.drained && this.failures() === before;
   }
   /** A referenced deadline bounds Quit even if an answer never arrives. */
@@ -718,12 +736,15 @@ export class OperationsStore implements OperationsRecorder {
     if (!(await this.flush(lookupMs))) return { status: "incomplete" };
     const outcome = await this.ask(
       "operation.log.lookup",
-      () => ({
-        writer: this.writer,
-        diagnostics: this.diagnostics(),
-        requestId,
-        read: read as unknown as Json,
-      }),
+      () => {
+        const diagnostics = this.unsaved();
+        return {
+          writer: this.writer,
+          ...(diagnostics ? { diagnostics } : {}),
+          requestId,
+          read: read as unknown as Json,
+        };
+      },
       until,
     );
     if (outcome?.status !== "ok") return { status: "unavailable" };

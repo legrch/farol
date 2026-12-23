@@ -36,10 +36,15 @@ func status(value string) (*LookupResult, error) { return &LookupResult{Status: 
 func (s *Service) incomplete(writer string, counters []byte) (entries []audit.Entry, incomplete bool) {
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
-	read := s.read(writer)
-	if value, ok := audit.ParseCounters(counters); ok {
-		read.Counters.Add(value)
+	// A writer sends its counts only while the log does not hold them as they
+	// are: sent ones replace the stored ones, and otherwise those count.
+	value, sent := audit.ParseCounters(counters)
+	var exclude []string
+	if sent {
+		exclude = []string{writer}
 	}
+	read := s.read(exclude...)
+	read.Counters.Add(value)
 	return read.Entries, read.Incomplete || read.Corrupt > 0 || read.Counters.WriteFailures > 0 ||
 		read.Counters.DroppedEntries > 0 || len(read.Entries) >= s.Limits.Entries
 }

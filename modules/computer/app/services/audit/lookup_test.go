@@ -90,3 +90,22 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 		t.Fatal("a cut view proved something", got)
 	}
 }
+
+func TestTheCountsAWriterHasSavedStandWhereItSendsNone(t *testing.T) {
+	s, _, _ := composed(t)
+	ctx := context.Background()
+	if _, err := s.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
+		t.Fatal(err)
+	}
+	diagnosed(t, s, 1)
+	if _, err := s.Flush(ctx, FlushCommand{Writer: writer, Counters: []byte(`{"writeFailures":0,"droppedEntries":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := looked(t, s, nil); got.Status != Incomplete {
+		t.Fatal("a stored loss was left out", got)
+	}
+	// What it sends replaces what is stored.
+	if got := looked(t, s, func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != Found {
+		t.Fatal(got)
+	}
+}

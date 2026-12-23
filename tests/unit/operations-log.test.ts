@@ -154,11 +154,9 @@ it("asks the log to look up a diagnostic only once its own records are stored", 
     "operation.log.flush",
     "operation.log.lookup",
   ]);
-  expect(log.calls.at(-1)!.body).toMatchObject({
-    requestId,
-    read,
-    diagnostics: { writeFailures: 0 },
-  });
+  expect(log.calls.at(-1)!.body).toMatchObject({ requestId, read });
+  // Nothing was counted, so there is nothing the log does not hold.
+  expect(log.calls.at(-1)!.body).not.toHaveProperty("diagnostics");
   for (const status of ["unavailable", "incomplete", "not_retained"]) {
     answer = { status };
     expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
@@ -2576,6 +2574,50 @@ it.each([
     expect(reply).toMatchObject({ status: "refused", retry: "never" });
   },
 );
+
+it("sends its counts only when one changed since it was saved", async () => {
+  const { store, log } = setup(1);
+  const counts = () =>
+    log.calls
+      .filter(({ method }) => /operation\.log\.(append|flush)/u.test(method))
+      .map(({ method, body }) => [
+        method.slice("operation.log.".length),
+        body.diagnostics?.droppedEntries,
+      ]);
+  store.record(metadata, "done", null, 1);
+  expect(await store.flush(5000)).toBe(true);
+  expect(counts()).toEqual([
+    ["append", undefined],
+    ["flush", undefined],
+  ]);
+  log.calls.length = 0;
+  store.record(metadata, "unknown", null, 2);
+  store.record(metadata, "unknown", null, 3);
+  expect(await store.flush(5000)).toBe(true);
+  store.record(metadata, "done", null, 4);
+  expect(await store.shutdown(5000)).toBe(true);
+  expect(counts()).toEqual([
+    ["append", 1],
+    ["flush", undefined],
+    ["append", undefined],
+    ["flush", undefined],
+  ]);
+});
+
+it("sends counts the log did not save again", async () => {
+  const { store, log } = setup(1);
+  log.intercept = (method) =>
+    method === "operation.log.append"
+      ? Promise.resolve(answered({ entries: ["kept"], saved: false }))
+      : undefined;
+  store.record(metadata, "unknown", null, 1);
+  store.record(metadata, "unknown", null, 2);
+  await store.flush(5000);
+  expect(
+    log.calls.find(({ method }) => method === "operation.log.flush")!.body
+      .diagnostics,
+  ).toMatchObject({ droppedEntries: 1, writeFailures: 1 });
+});
 
 it("answers a failed read with the last good rows and no running operation", async () => {
   const { store, log } = setup();
