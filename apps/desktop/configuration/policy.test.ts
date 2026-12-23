@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { goSettingsRules } from "../../../tests/support/rules";
 import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
-import { BridgeError } from "../bridge/client";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
+import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
+import { BridgeError, RequestNotSentError } from "../bridge/client";
 import { settingsFacts, withPatch, type SettingsRules } from "./policy";
 import { ProductConfigurationService, ProductSettingsStore } from "./product";
 
@@ -166,7 +168,10 @@ describe("a settings change Go decides", () => {
     ).toMatchObject({ ok: false, error: "SETTINGS_UNAVAILABLE" });
     const saved = (await h.store.load())!;
     expect(saved.setup.connect.outcomeUnknown).toBe(true);
-    expect(saved.connectors.secureMcp).toEqual(before.connectors.secureMcp);
+    expect(saved.connectors.secureMcp.runtime).toMatchObject({
+      state: "outcome_unknown",
+      connectorGeneration: before.connectors.secureMcp.generation,
+    });
     // Said again it writes nothing more.
     h.save.mockClear();
     await h.service.recordSecureMcpRuntime({
@@ -174,6 +179,46 @@ describe("a settings change Go decides", () => {
       state: "outcome_unknown",
     });
     expect(h.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unknown start over a pending app check after a restart", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-policy-"));
+    roots.push(root);
+    const seeded = guidedSettingsFixture();
+    seeded.connectors.secureMcp.appVerificationPending = true;
+    seeded.setup.connect.outcomeUnknown = true;
+    await new ProductSettingsStore({ root }).save(seeded);
+    const service = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+      {
+        settingsRules: () =>
+          Promise.reject(new RequestNotSentError("backpressure")),
+      },
+    );
+    await service.initialize();
+
+    await service.recordSecureMcpRuntime({
+      state: "outcome_unknown",
+      runtimeGeneration: sha("9"),
+      computerGeneration: seeded.computer.generation,
+      buildId: sha("2"),
+    });
+
+    const restarted = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+    );
+    await restarted.initialize();
+    const after = restarted.snapshot();
+    if (after.status !== "ready") throw new Error("not ready");
+    expect(connectorRuntimeUncertain(after.settings)).toBe(true);
+    expect(after.settings.connectors.secureMcp).toMatchObject({
+      appVerificationPending: true,
+      runtime: {
+        state: "outcome_unknown",
+        runtimeGeneration: sha("9"),
+        connectorGeneration: seeded.connectors.secureMcp.generation,
+      },
+    });
   });
 
   it("keeps an unknown file effect when the core is gone", async () => {

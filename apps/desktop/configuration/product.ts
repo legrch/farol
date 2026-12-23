@@ -27,6 +27,7 @@ import {
   type WorkspaceGitMetadata,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
 import type { TaskSettingsComparator } from "../bridge/current";
 import type { SettingsStoreScope } from "./document";
@@ -471,7 +472,34 @@ export class ProductConfigurationService {
       input: parsed.data,
     }));
     if (parsed.data.state === "outcome_unknown")
-      await this.keepUnknown("connect", result);
+      // The record itself, so that a pending app check does not hide it.
+      await this.keepUnknown(result, connectorRuntimeUncertain, (settings) => ({
+        ...settings,
+        connectors: {
+          ...settings.connectors,
+          secureMcp: {
+            ...settings.connectors.secureMcp,
+            runtime: {
+              ...parsed.data,
+              connectorGeneration: settings.connectors.secureMcp.generation,
+              computerGeneration: settings.computer.generation,
+              observedAt: this.now(),
+            },
+            // They prove a ready runtime, which this is not.
+            challenge: null,
+            attachment: null,
+          },
+        },
+        setup: {
+          ...settings.setup,
+          connect: {
+            ...settings.setup.connect,
+            reachable: "unknown" as const,
+            verified: null,
+            outcomeUnknown: true,
+          },
+        },
+      }));
     return result;
   }
 
@@ -941,27 +969,36 @@ export class ProductConfigurationService {
       kind: "uncertain",
       input: { workspaceId },
     }));
-    await this.keepUnknown("computer", result);
+    await this.keepUnknown(
+      result,
+      (settings) => settings.setup.computer.outcomeUnknown,
+      (settings) => ({
+        ...settings,
+        setup: {
+          ...settings.setup,
+          computer: { ...settings.setup.computer, outcomeUnknown: true },
+        },
+      }),
+    );
     return result;
   }
 
   // An unknown effect must not read as clean after a restart just because the
-  // core that rules on it is gone. Only the flag is written; it grants nothing.
+  // rules could not be asked. Only the unknown record is written; it grants
+  // nothing.
   private async keepUnknown(
-    section: "computer" | "connect",
     recorded: MutationResult,
+    marked: (settings: ProductSettings) => boolean,
+    mark: (settings: ProductSettings) => ProductSettings,
   ): Promise<void> {
     if (recorded.ok || recorded.error !== "SETTINGS_UNAVAILABLE") return;
     await this.exclusive(async () => {
-      if (this.current?.setup[section].outcomeUnknown !== false)
+      const current = this.current;
+      if (!current || marked(current))
         return this.failure("SETTINGS_UNAVAILABLE");
       return this.commit((settings) => ({
-        ...settings,
+        ...mark(settings),
         revision: settings.revision + 1,
-        setup: {
-          ...settings.setup,
-          [section]: { ...settings.setup[section], outcomeUnknown: true },
-        },
       }));
     });
   }
