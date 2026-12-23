@@ -54,6 +54,7 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 // makes of it, and answers whether it takes changes. The gate is held.
 func (s *Service) reopened(ctx context.Context) (settled bool, err error) {
 	_, _, err = s.step(ctx, change{
+		preview: true,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			next, write, free := operation.Reopen(held, found, at)
 			settled = free
@@ -127,7 +128,7 @@ func (s *Service) RecoverDeep(ctx context.Context, _ RecoverDeepCommand) (*Recov
 // the journal needs one; wrote says that it changed the record. The gate is held.
 func (s *Service) restarted(ctx context.Context, journal operation.Journal, hold client.Hold) (record operation.Record, outstanding, wrote bool, err error) {
 	record, wrote, err = s.step(ctx, change{
-		journal: journal, hold: hold,
+		journal: journal, hold: hold, preview: true,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			next, write, waiting := operation.Recover(held, found, at)
 			outstanding = waiting

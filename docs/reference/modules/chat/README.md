@@ -599,9 +599,13 @@ Deep-test attempts have journals of their own and do not touch this one.
 `Prepare` and `Intent` take the admission lease, as do a deep test's
 `Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
 were prepared or intended; the retained ones are only read, so the work of a start
-does not grow with them. `Retain`, `Discard`, the shared `Acknowledge` and the
-shared recovery take none. A new attempt is prepared only while the history stays
-within the bounds its readers refuse past.
+does not grow with them. `Retain`, `Discard` and the shared `Acknowledge` take
+none. The shared recovery, fresh or not, takes it only for a stored preview: it
+reads the record again under the lease and applies its rule to that one, so no
+intent is stored between the read and the discard. A lease that is held or cannot
+be used fails that recovery, which writes nothing and leaves the journal closed.
+A new attempt is prepared only while the history stays within the bounds its
+readers refuse past.
 
 Where it differs from the TypeScript journal it replaced: a pipe in a file's
 place is refused instead of waited for, the lease is verified again directly

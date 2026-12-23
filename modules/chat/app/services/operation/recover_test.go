@@ -271,6 +271,66 @@ func TestAFreshStartDiscardsAPreviewBeforeItCanBeSent(t *testing.T) {
 	}
 }
 
+// The owner of a preview stores its intent after the start has read the preview.
+func TestAStartNeverDiscardsAnIntentStoredMeanwhile(t *testing.T) {
+	for name, c := range map[string]struct {
+		fresh bool
+		phase string
+		next  error
+	}{
+		"fresh": {true, `"phase": "dispatch_intent"`, service.ErrUnavailable},
+		// Any other start keeps the intent it now finds as an unknown result.
+		"not fresh": {false, `"state": "outcome_unknown"`, operation.ErrActive},
+	} {
+		d := profile(t)
+		first, _ := freshly(t, d)
+		must(t, prepare(first, shared, one))
+		second, kept := d.process()
+		kept.read = func() { must(t, intent(first, shared, one)) }
+		_, err := second.Recover(background, service.RecoverCommand{Fresh: c.fresh})
+		must(t, err)
+		if !strings.Contains(d.file(shared), c.phase) || !strings.Contains(d.file(shared), one) {
+			t.Fatal(name, "the intent is gone", d.file(shared))
+		}
+		if err := prepare(second, shared, other); !errors.Is(err, c.next) {
+			t.Error(name, err)
+		}
+	}
+}
+
+// Only the discard of a preview asks for the lease, and without it the start
+// writes nothing.
+func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
+	for _, fresh := range []bool{true, false} {
+		for name, held := range map[string]*lending{
+			"busy":            {busy: true},
+			"cannot be used":  {err: client.ErrLeaseUnavailable},
+			"lost on arrival": {verify: client.ErrLeaseLost},
+		} {
+			d := profile(t)
+			first, _ := freshly(t, d)
+			must(t, prepare(first, shared, one))
+			before := d.file(shared)
+			records, err := operationrepo.New(d.state)
+			must(t, err)
+			s, err := service.New(service.Dependencies{Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
+			must(t, err)
+			result, err := s.Recover(background, service.RecoverCommand{Fresh: fresh})
+			if result != nil || !errors.Is(err, service.ErrExcluded) || failure.Of(err) != failure.Refused {
+				t.Error(fresh, name, result, err)
+			}
+			if err := discard(s, shared, one); !errors.Is(err, service.ErrUnavailable) || d.file(shared) != before {
+				t.Error(fresh, name, "open", err)
+			}
+		}
+	}
+	d := profile(t)
+	first, _ := freshly(t, d)
+	operated(t, first, one)
+	promotion(t, d)
+	freshly(t, d)
+}
+
 func TestAPreviewThatAFreshStartCannotDiscardLeavesTheJournalClosed(t *testing.T) {
 	for name, c := range map[string]struct {
 		save func(func() error, repo.OperationHold) error
