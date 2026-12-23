@@ -183,7 +183,9 @@ describe("owner-selected Codex task route", () => {
       selectedCodexTaskRouteLaunch(witnessed, now)?.grant.writerIdentity,
     ).toEqual(live);
     expect(automatic?.grant).not.toHaveProperty("discoverProjectTasks");
-    expect(automatic?.grant).not.toHaveProperty("discoverCanonicalProjectTasks");
+    expect(automatic?.grant).not.toHaveProperty(
+      "discoverCanonicalProjectTasks",
+    );
     expect(automatic?.grant).toMatchObject({
       harness: "codex",
       observeThreadId: "0e4b2463-5506-47d5-a1a0-b4b84e941301",
