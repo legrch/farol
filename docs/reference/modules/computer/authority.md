@@ -63,6 +63,17 @@ No step of a drain may call back into the desktop, so the facts are pushed. All
 holders move to the Go reservation in one change: two reservations would admit a
 start beside a change.
 
+- `computer.authority.change`, `hold`, `release` and `facts` are `Concurrent`
+  methods of the transport. A change lasts as long as a stop, and none of the
+  other three may wait behind it.
+- The release of an Agent admission carries whether an Agent now runs. The owner
+  records it and frees the reservation in one step, so no change sees the one
+  without the other. The end of an Agent is pushed after that release was
+  answered.
+- Quit and an installed update are pushed, and answered, before they go on.
+- `Closed`, `AgentActive` and the connector's `Unresolved` answer from memory,
+  without a lock: a drain asks them inside the settings turn.
+
 Composition still needs three adapters:
 
 - `ExecutionLifecycle` over the Go lifecycle owner: unconfirmed stop, begin,

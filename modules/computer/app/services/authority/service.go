@@ -10,7 +10,8 @@
 // reservation, then the connector's slot, then one at a time the settings
 // owner's turn (inside which the stop journal's lock is taken), the stop
 // journal's, the lifecycle's, the connector's or the receipt's own. mu guards
-// the holder alone and is held across no call. Because nothing waits for the
+// the holder alone and is held across no call but the write to memory that
+// records what an Agent admission left. Because nothing waits for the
 // reservation, an owner that asks for it under a lock of its own cannot
 // deadlock; the connector key owner is still to ask before its gate. Inside the
 // settings turn this service is called back only to record the intent and to

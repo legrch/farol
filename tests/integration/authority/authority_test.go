@@ -182,7 +182,8 @@ func (d *bench) Closed() bool {
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
 }
-func (d *bench) AgentActive() bool { return d.plan.Agent }
+func (d *bench) AgentActive() bool           { return d.plan.Agent }
+func (d *bench) SetAgentActive(running bool) { d.plan.Agent = running }
 
 func (d *bench) Pending(context.Context) (bool, error) {
 	if err := d.note("continuity"); err != nil {
@@ -379,7 +380,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if c.Plan.Held {
 		held, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.ConnectorStart})
 		must(t, err)
-		defer held.Release()
+		defer held.Release(service.Released{})
 	}
 	value, err := document.Decode(c.Command)
 	must(t, err)

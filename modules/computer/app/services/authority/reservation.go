@@ -28,10 +28,17 @@ type Held struct {
 // HoldCommand asks for the reservation for a start or an admission.
 type HoldCommand struct{ Holder Holder }
 
+// Released is what the end of a hold leaves behind.
+type Released struct {
+	// AgentRunning says whether an Agent runs now that its admission ends. The
+	// release of another holder carries nothing.
+	AgentRunning bool
+}
+
 // HoldResult carries the release of a reservation that was free; Release is nil
 // where it was held, and Held says by whom.
 type HoldResult struct {
-	Release func()
+	Release func(Released)
 	Held
 }
 
@@ -50,7 +57,7 @@ func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, err
 }
 
 // try takes the reservation where it is free.
-func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
+func (s *Service) try(holder Holder, command admission.Command) (func(Released), Held) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.current != 0 {
@@ -60,11 +67,16 @@ func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 	token := s.holds
 	s.current, s.holder, s.running = token, holder, command
 	// The release of this hold alone: it clears no other.
-	return func() {
+	return func(released Released) {
 		s.mu.lock()
 		defer s.mu.unlock()
-		if s.current == token {
-			s.current, s.holder, s.running = 0, "", ""
+		if s.current != token {
+			return
 		}
+		// The Agent is recorded and the reservation freed in one step.
+		if holder == AgentAdmission {
+			s.deps.Desktop.SetAgentActive(released.AgentRunning)
+		}
+		s.current, s.holder, s.running = 0, "", ""
 	}, Held{}
 }

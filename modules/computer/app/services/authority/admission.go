@@ -76,7 +76,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		result.Held = held
 		return s.refused(ctx, codeTransition)
 	}
-	defer release()
+	defer release(Released{})
 	// The first look named the refusal without the reservation. A start or an
 	// Agent admission may have run whole since, so the facts are judged again
 	// now that none can.
@@ -148,12 +148,12 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 	}
 	free, claimed := s.deps.Connector.Claim()
 	if !claimed {
-		release()
+		release(Released{})
 		return &ReserveResult{Outcome: s.refused(ctx, codeRunning)}
 	}
 	both := func() {
 		free()
-		release()
+		release(Released{})
 	}
 	if ledger, err := s.deps.Stops.Status(ctx); err != nil || ledger.Pending() {
 		both()

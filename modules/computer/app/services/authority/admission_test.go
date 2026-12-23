@@ -57,7 +57,7 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 		activate func(*world)
 		code     string
 	}{
-		"agent": {AgentAdmission, func(w *world) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
+		"agent": {AgentAdmission, func(*world) {}, "CODEX_HOST_TASK_IN_PROGRESS"},
 		// A start in progress holds the slot of the connector.
 		"connector start": {ConnectorStart, func(w *world) { w.busy, w.running = true, true },
 			"CONNECTOR_STOP_REQUIRED"},
@@ -67,7 +67,7 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 			w.on["looked"] = func() {
 				held, _ := s.Hold(context.Background(), HoldCommand{Holder: row.holder})
 				row.activate(w)
-				held.Release()
+				held.Release(Released{AgentRunning: row.holder == AgentAdmission})
 			}
 			got := change(t, s, w, text)
 			if got.Status != Refused || got.Code != row.code || got.Applied || w.asked != nil {

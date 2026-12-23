@@ -78,7 +78,8 @@ type ExecutionConnector interface {
 	// Starting reports a start in progress. A start holds the slot, so Starting
 	// implies Busy.
 	Starting() bool
-	// Unresolved reports an earlier process effect of unknown outcome.
+	// Unresolved reports an earlier process effect of unknown outcome. It answers
+	// from memory, without a lock: a drain asks it inside the settings turn.
 	Unresolved() bool
 	// Claim takes the slot, so that no start, check or verification runs; false
 	// where another task holds it.
@@ -93,9 +94,18 @@ type ExecutionConnector interface {
 	Close(ctx context.Context, parentID string) (Closure, error)
 }
 
-// Admissions is what the desktop's own admissions say, as this process holds it.
+// Admissions is what the desktop's own admissions say, as this process holds
+// it. Closed and AgentActive answer from memory, without a lock: a drain asks
+// them inside the settings turn. A change runs as long as a stop takes, so the
+// transport serves change, hold, release and facts as Concurrent methods: none
+// waits behind another.
 type Admissions interface {
-	// Closed reports a Quit or an installed update.
+	// Closed reports a Quit or an installed update. It is set before Quit goes
+	// on.
 	Closed() bool
 	AgentActive() bool
+	// SetAgentActive records whether an Agent runs as its admission ends. The
+	// owner of the authority calls it before it frees the reservation, so that
+	// no change sees the reservation free and the fact old.
+	SetAgentActive(running bool)
 }

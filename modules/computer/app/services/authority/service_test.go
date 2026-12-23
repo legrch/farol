@@ -172,6 +172,13 @@ func (w *world) Closed() bool {
 	return w.closed
 }
 func (w *world) AgentActive() bool { return w.agent }
+func (w *world) SetAgentActive(running bool) {
+	if run := w.on["agent recorded"]; run != nil {
+		delete(w.on, "agent recorded")
+		run()
+	}
+	w.agent = running
+}
 
 func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	return journal.Removal{ParentOperationID: parentID, EffectID: effectID}, w.reached("remove")
