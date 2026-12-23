@@ -59,3 +59,45 @@ func readable(h *mutationHarness) {
 	h.f.lease.p.Grant.Capabilities = []authority.Capability{authority.Read, authority.Write}
 	h.f.lease.a.Capabilities = []authority.Capability{authority.Read, authority.Write}
 }
+
+// A later session sends the operation again: the journal already holds it under
+// the earlier session's binding, so the send admits and runs nothing. It hides
+// nothing of that record from the session and leaves nothing to settle.
+func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
+	for name, other := range map[string]string{"the same file": "note.md", "another file": "other.md"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h := newMutationHarness(t)
+			first, err := h.c.Mutate(ctx, h.command("op"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			readable(h)
+			// The later session has its own ledger over the same journal.
+			h.l.records = map[string]*mutationRecord{}
+			repeat := h.command("op")
+			repeat.CallID, repeat.Request.Operation = "later", Write{RelativePath: other, Content: "new"}
+			var unsettled *Unsettled
+			if _, err := h.c.Mutate(ctx, repeat); !errors.As(err, &unsettled) {
+				t.Fatal("the repeat was not answered as an unsettled outcome", err)
+			} else {
+				boundaryCode(t, unsettled.Cause, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+			}
+			if !h.l.records["op"].settled {
+				t.Fatal("a send that ran nothing is left to settle")
+			}
+			query := ObserveQuery{Slot: h.slot, OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}}
+			out, err := h.c.Observe(ctx, query)
+			if err != nil || out.Response.Origin != first.Response.Origin || out.Response.Phase != first.Response.Phase || out.Response.RelativePath != "note.md" {
+				t.Fatalf("the earlier record was not read: %+v %v", out, err)
+			}
+			// The read of a file the record does not name is still a conflict.
+			query.Request.RelativePath = "third.md"
+			_, err = h.c.Observe(ctx, query)
+			boundaryCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+			// And the session still sends one operation once.
+			_, err = h.c.Mutate(ctx, repeat)
+			boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+		})
+	}
+}

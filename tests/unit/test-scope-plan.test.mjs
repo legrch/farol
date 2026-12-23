@@ -241,6 +241,15 @@ describe("source test scopes", () => {
     expect(integration.packages).toContain("./tests/integration/startup");
   });
 
+  it("classifies the whole-engine journey under tests/engine as a Go integration package", () => {
+    const next = classifyTests([...files, "tests/engine/x_test.go"]);
+    expect(next.goIntegration).toContain("./tests/engine");
+    expect(next.goUnit).not.toContain("./tests/engine");
+    expect(() => classifyTests([...files, "tests/other/x_test.go"])).toThrow(
+      "GO_TEST_SCOPE_UNCLASSIFIED:tests/other/x_test.go",
+    );
+  });
+
   it("bounds each serial integration group without dropping or repeating a file", () => {
     const suites = planTests("integration", files).suites.filter(
       (suite) => suite.runner === "vitest",

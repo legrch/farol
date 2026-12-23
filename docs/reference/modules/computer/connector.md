@@ -602,6 +602,9 @@ a preparation waits for a member to leave.
 - An unreadable, foreign or half-written file refuses new work and is left
   where it is. A start's fence reconciliation drops what the context store no
   longer holds as running.
+- A lifetime marker is written under a name of its own and takes the marker's
+  name by an exclusive rename, so a reader beside the writer finds no marker or
+  a whole one. No rule reads a file that a crash left under the other name.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive
