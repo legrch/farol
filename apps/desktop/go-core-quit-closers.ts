@@ -10,9 +10,9 @@ export function goCoreQuitClosers(
   // The live tasks' saves. They wait for the dependent, whose drain may still
   // report a turn's end, and the core closes only after them.
   saves: OwnedCloser | null = null,
-  // The installed updater's close, bounded by its caller. The core is killed a
-  // second after its input closes, so Go has answered and the desktop has
-  // written the choices Go asked for before that.
+  // The installed updater's close, cut off by its caller. The core is killed a
+  // second after its input closes, so Go has answered and the desktop has done
+  // what Go asked before that.
   updater: (() => Promise<void>) | null = null,
 ): readonly OwnedCloser[] {
   let dependentClose: Promise<void> | undefined;

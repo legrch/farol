@@ -21,7 +21,7 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
-      updaterQuitBudgetMs: 8_000,
+      coreCloseReserveMs: 0,
       statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),

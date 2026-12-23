@@ -251,11 +251,15 @@ are shared, so a rollback is an older build. The supervised route runs with the
 app closed and keeps the class.
 
 **Quit.** Preparation asks the owner while the core lives. In Quit's collection
-the core closes only after the updater's close, awaited for at most eight
-seconds more, and the core's own close first waits for every updater request
-that is out (`apps/desktop/bridge/channel.ts`). The core is killed one second
-after its input closes: by then Go has answered and the desktop has written what
-Go asked it to.
+the core closes only after the updater's close, and its own close first waits
+for every updater request that is out (`apps/desktop/bridge/channel.ts`). The
+core is killed one second after its input closes: by then Go has answered and
+the desktop has done what Go asked. The updater's close has until the drain
+deadline less the core's own close at its longest (`CORE_CLOSE_LIMIT_MS`, 19
+seconds: the drain or retirement reply, the ACK and the child's end), so about
+39 seconds after Quit began; the drain already keeps the Quit record's time
+apart. Past that the updater is cut off: the channel takes no more requests, the
+core's close does not wait for a held poll, and Quit is recorded as not drained.
 
 ### Driver
 
@@ -324,7 +328,8 @@ from the real adapter (`release-update-wire.json`, written again with `-record`)
   additional work. Raw adapter error text must never become a presentation
   error.
 - Close cancels only network requests and waits for the issued durable operation.
-  A completed verified download still reaches Retain after Close. Caller wait
+  A completed verified download still reaches Retain after Close, at Quit only
+  if it completes before the updater's [cutoff](#who-decides). Caller wait
   expiry returns uncertainty; it cannot claim cleanup or helper termination.
   Retain owns its original bounded native budget, never a refreshed hop deadline.
 - Helper absence requires exact recorded PID/process-start observation. A null

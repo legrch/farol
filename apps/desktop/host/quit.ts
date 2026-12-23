@@ -14,6 +14,7 @@ import type { QuitTrace } from "../quit/trace";
 import type { Cell } from "./cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
+import { CORE_CLOSE_LIMIT_MS } from "../core/host";
 import { recordQuit, type RecordPorts } from "./record";
 import type { Sequence } from "./sequence";
 
@@ -32,8 +33,6 @@ const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
 // For the admitted task turns to end and their saves to be written; past this
 // Quit goes on without them.
 const TASK_SAVE_QUIT_BUDGET_MS = 8_000;
-// For the updater to end what Go issued; past this the core is closed anyway.
-const UPDATER_QUIT_BUDGET_MS = 8_000;
 
 type DrainOptions = Parameters<typeof createQuitDrain>[0];
 
@@ -57,7 +56,7 @@ export type QuitPorts = Readonly<
       | "takeRelay"
       | "takeRouteB"
       | "taskSaveQuitBudgetMs"
-      | "updaterQuitBudgetMs"
+      | "coreCloseReserveMs"
     > &
     Pick<RecordPorts, "operationsLog" | "processAuditCollector"> & {
       app: Readonly<{
@@ -267,7 +266,7 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      updaterQuitBudgetMs: UPDATER_QUIT_BUDGET_MS,
+      coreCloseReserveMs: CORE_CLOSE_LIMIT_MS,
       statePaths,
       takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,

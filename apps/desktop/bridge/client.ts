@@ -89,6 +89,9 @@ export type {
   ChildTerminalObservation,
 } from "./lifecycle.ts";
 
+/** How long an owned child has to end before its cleanup is unknown. */
+export const CHILD_END_MS = 2_000;
+
 // Trusted Electron host only. No renderer IPC, endpoint discovery or automatic restart.
 export class Client {
   private decoder = new Decoder();
@@ -727,7 +730,7 @@ export class Client {
           "outcome_unknown",
         );
         reject(new BridgeError("unknown", "backend_cleanup_unconfirmed"));
-      }, 2000);
+      }, CHILD_END_MS);
       this.child.once("close", () => {
         clearTimeout(kill);
         clearTimeout(deadline);

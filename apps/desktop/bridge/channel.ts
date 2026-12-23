@@ -8,6 +8,10 @@ import { BridgeError, type Client } from "./client.ts";
 export class UpdateChannel implements Pick<Client, "request"> {
   private readonly out = new Set<Promise<unknown>>();
   private ended = false;
+  private giveUp!: () => void;
+  private readonly gaveUp = new Promise<void>((resolve) => {
+    this.giveUp = resolve;
+  });
 
   constructor(private readonly client: Pick<Client, "request">) {}
 
@@ -25,9 +29,21 @@ export class UpdateChannel implements Pick<Client, "request"> {
     return sent;
   }
 
-  /** Takes no more requests and waits for every one that is out. */
+  /**
+   * Takes no more requests and waits for every one that is out, unless the
+   * updater was cut off.
+   */
   async end(): Promise<void> {
     this.ended = true;
-    await Promise.allSettled([...this.out]);
+    await Promise.race([Promise.allSettled([...this.out]), this.gaveUp]);
+  }
+
+  /**
+   * The updater overran its time: nothing more is sent, and the core's close
+   * does not wait for a poll Go may hold past it.
+   */
+  cut(): void {
+    this.ended = true;
+    this.giveUp();
   }
 }

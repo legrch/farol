@@ -7,6 +7,7 @@ import {
 } from "../bridge/artifact.ts";
 import {
   BridgeError,
+  CHILD_END_MS,
   copyNativeCodexReadLaunch,
   type BackendLifecycleObservation,
   type Client,
@@ -125,6 +126,13 @@ export type DesktopCoreSelection = Readonly<{
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   onQualificationObservation?: QualificationObserver;
 }>;
+
+// The waits of close() at their longest: the drain or retirement reply, the
+// retirement ACK, then the child's end. Quit keeps this much of its drain.
+const CORE_DRAIN_REPLY_MS = 16_000;
+const CORE_ACK_REPLY_MS = 1_000;
+export const CORE_CLOSE_LIMIT_MS =
+  CORE_DRAIN_REPLY_MS + CORE_ACK_REPLY_MS + CHILD_END_MS;
 
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
@@ -724,7 +732,7 @@ export class DesktopGoCore {
         const prepared = await this.client.request(
           "core.retirement.prepare",
           { handoffId },
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          { operationId: randomUUID(), timeoutMs: CORE_DRAIN_REPLY_MS },
         );
         const publication = acceptRetirementPrepared(handoffId, prepared);
         // Go has stopped idle polls after actual owner retirement. Preserve the
@@ -750,7 +758,7 @@ export class DesktopGoCore {
             handoffId: publication.handoffId,
             receiptDigest: publication.receiptDigest,
           },
-          { operationId: randomUUID(), timeoutMs: 1000 },
+          { operationId: randomUUID(), timeoutMs: CORE_ACK_REPLY_MS },
         );
         const ack = acceptRetirementAck(publication, acknowledged);
         await this.completeRetirement(ack);
@@ -763,7 +771,7 @@ export class DesktopGoCore {
         const result = await this.client.request(
           "core.fresh.close",
           {},
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          { operationId: randomUUID(), timeoutMs: CORE_DRAIN_REPLY_MS },
         );
         confirmFreshDrained(result);
         // Native quiescence wakes reciprocal reads without losing their replies.

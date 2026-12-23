@@ -44,6 +44,20 @@ describe("update channel", () => {
     await expect(lost).rejects.toThrow("gone");
   });
 
+  it("waits for nothing once cut off, and sends nothing", async () => {
+    const request = vi.fn(() => new Promise<Outcome>(() => undefined));
+    const channel = new UpdateChannel({ request });
+    void channel.request("release.update.next", {});
+    const ending = channel.end();
+    channel.cut();
+    await ending;
+    await channel.end();
+    await expect(
+      channel.request("release.update.answer", {}),
+    ).rejects.toMatchObject({ code: "backend_unavailable" });
+    expect(request).toHaveBeenCalledOnce();
+  });
+
   it("sends nothing after its end", async () => {
     const request = vi.fn(async () => answer);
     const channel = new UpdateChannel({ request });

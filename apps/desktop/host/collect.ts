@@ -25,8 +25,8 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  /** How long the core's close waits for the updater's. */
-  updaterQuitBudgetMs: number;
+  /** What the core's own close may take at the end of the drain. */
+  coreCloseReserveMs: number;
   statePaths: () => Readonly<{ attachmentStaging: string }>;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
@@ -81,9 +81,22 @@ export function quitCollect(
   ports: CollectPorts,
 ): (context: Readonly<{ deadlineAt: number }>) => readonly OwnedCloser[] {
   return (context) => {
+    const core = ports.desktopGoCore();
     let updaterClose: Promise<void> | undefined;
+    // With a core the updater ends through it, so its close has until the
+    // reserve for the core's own close: a download being verified is still
+    // retained. Past that it is cut off and Quit is not drained.
     const closeUpdater = () =>
-      (updaterClose ??= ports.installedUpdates.close());
+      (updaterClose ??= core
+        ? withinQuitDeadline(
+            Promise.resolve().then(() => ports.installedUpdates.close()),
+            context.deadlineAt - ports.coreCloseReserveMs,
+            "UPDATE_QUIT_DEADLINE_EXPIRED",
+          ).catch((error: unknown) => {
+            core.updates.cut();
+            throw error;
+          })
+        : ports.installedUpdates.close());
     const closers: OwnedCloser[] = [
       { name: "installed-updater", close: closeUpdater },
     ];
@@ -154,7 +167,6 @@ export function quitCollect(
       closers.push({ name: "host-check", close: () => client.close() });
     }
     const connector = ports.secureMcpConnectorRuntime();
-    const core = ports.desktopGoCore();
     const savedChat = ports.savedBridge.get();
     const quitStartDeadlineAt =
       connector &&
@@ -229,17 +241,7 @@ export function quitCollect(
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
         taskSaves,
-        core
-          ? () =>
-              withinQuitDeadline(
-                Promise.resolve().then(closeUpdater),
-                Math.min(
-                  context.deadlineAt,
-                  ports.now() + ports.updaterQuitBudgetMs,
-                ),
-                "UPDATE_QUIT_DEADLINE_EXPIRED",
-              )
-          : null,
+        core ? closeUpdater : null,
       ),
     );
     const model = ports.takeModelLifecycle();
