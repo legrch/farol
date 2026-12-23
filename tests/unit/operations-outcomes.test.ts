@@ -73,6 +73,7 @@ it.each([
   ["COMPUTER_STOP_PREREQUISITE_PENDING", "refused"],
   ["COMPUTER_STOP_PREREQUISITE_CAPACITY", "refused"],
   ["COMPUTER_STOP_PREREQUISITE_UNKNOWN", "unknown"],
+  // Nothing answers these three any more; rows an earlier version saved do.
   ["computer_stop_refused", "refused"],
   ["computer_stop_pending", "refused"],
   ["computer_stop_capacity", "refused"],
@@ -363,9 +364,6 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   );
   expect(declared.get("computer_connection_check_unknown")).toContain(
     "modules/computer/desktop/check/outcome.go",
-  );
-  expect(declared.get("computer_stop_pending")).toContain(
-    "modules/computer/desktop/stop/outcome.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "src/pkg/product-settings/result.ts",
