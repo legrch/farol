@@ -538,9 +538,9 @@ Regenerating types alone cannot change framing or admission.
 Every request on a connection (the inherited desktop pipe or one connector
 socket stream) is sequenced under one random per-connection nonce. Ordinary
 requests use `desktop-call:<nonce>:<uint64 sequence>`, starting at 1 with the
-handshake. The four registered read-only reciprocal polls (`chat.browser.next`,
-`computer.settings.document.next`, `computer.connector.health`,
-`computer.process.audit`) use their own lanes,
+handshake. The three registered read-only reciprocal polls (`chat.browser.next`,
+`computer.settings.document.next` and `computer.connector.health`) use their own
+lanes,
 `desktop-poll-<lane>:<nonce>:<uint64 sequence>`. The Go reader keeps only the
 nonce, the last ordinary sequence and one counter per poll lane, so state is
 constant and memory is bounded by in-flight work. Any other ID is refused as

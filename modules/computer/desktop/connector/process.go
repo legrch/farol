@@ -256,11 +256,6 @@ func (c *Connector) DrainProcesses(ctx context.Context) error {
 	return err
 }
 
-// ProcessAuditMethod is the host-pipe process audit of this connector.
-func (c *Connector) ProcessAuditMethod() desktop.Method {
-	return AuditMethod(c.Lifetime, c.ProcessConnector)
-}
-
 // SelectShell answers a producer's contract refusals in process terms.
 func SelectShell(selectLaunch capability.ShellSelection) capability.ShellSelection {
 	if selectLaunch == nil {

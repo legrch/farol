@@ -763,9 +763,6 @@ func idleServer(t *testing.T) *Server {
 			data, err := json.Marshal(state)
 			return &Outcome{Status: "ok", Data: data}, err
 		}},
-		"computer.process.audit": {Handle: func(context.Context, Request) (*Outcome, error) {
-			return &Outcome{Status: "ok", Data: json.RawMessage(`{"state":"not_observed"}`)}, nil
-		}},
 		"core.retirement.prepare": {Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 		}},
@@ -779,7 +776,7 @@ func idleServer(t *testing.T) *Server {
 	return s
 }
 
-func TestAuditPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
+func TestHealthPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
 	s := idleServer(t)
 	ctx := s.context()
 	var frames bytes.Buffer
@@ -790,29 +787,29 @@ func TestAuditPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {
 		}
 	}
 	appendFrame(request(seq(1), "core.handshake", helloBody, nil))
-	body := `{"operationId":"operation","buildId":"build","runtimeId":"runtime"}`
+	body := idleHealthBody
 	for i := 1; i <= 5000; i++ {
-		appendFrame(request(fmt.Sprintf("desktop-poll-audit:%s:%d", idleNonce, i), "computer.process.audit", body, &ctx))
+		appendFrame(request(fmt.Sprintf("desktop-poll-health:%s:%d", idleNonce, i), "computer.connector.health", body, &ctx))
 	}
 	appendFrame(request(seq(2), "core.status", `{}`, &ctx))
 	out := &bufferWriter{}
 	if err := s.Serve(context.Background(), io.NopCloser(&frames), out); err != nil {
 		t.Fatal(err)
 	}
-	if s.next != 2 || len(s.polls) != 1 || s.polls["audit"] != 5000 {
-		t.Fatalf("audit poll state not constant: next=%d polls=%v", s.next, s.polls)
+	if s.next != 2 || len(s.polls) != 1 || s.polls["health"] != 5000 {
+		t.Fatalf("health poll state not constant: next=%d polls=%v", s.next, s.polls)
 	}
 	for _, item := range []struct{ id, method, body string }{
-		{fmt.Sprintf("desktop-poll-audit:%s:5000", idleNonce), "computer.process.audit", body},
-		{fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "core.retirement.prepare", body},
-		{fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "computer.process.audit", `{}`},
+		{fmt.Sprintf("desktop-poll-health:%s:5000", idleNonce), "computer.connector.health", body},
+		{fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "core.retirement.prepare", body},
+		{fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "computer.connector.health", `{}`},
 	} {
 		if response := s.dispatch(context.Background(), request(item.id, item.method, item.body, &ctx)); response.Error == nil {
-			t.Fatalf("forged audit poll admitted: %+v", item)
+			t.Fatalf("forged health poll admitted: %+v", item)
 		}
 	}
-	if response := s.dispatch(context.Background(), request(fmt.Sprintf("desktop-poll-audit:%s:5001", idleNonce), "computer.process.audit", body, &ctx)); response.Result == nil {
-		t.Fatal("invalid requests consumed the next audit sequence")
+	if response := s.dispatch(context.Background(), request(fmt.Sprintf("desktop-poll-health:%s:5001", idleNonce), "computer.connector.health", body, &ctx)); response.Result == nil {
+		t.Fatal("invalid requests consumed the next health sequence")
 	}
 }
 

@@ -91,7 +91,6 @@
     "computer.workspace.mutation.read": "read",
     "computer.process.start": "effect",
     "computer.process.read": "read",
-    "computer.process.audit": "read",
     "computer.process.cancel": "effect",
     "computer.connector.catalogueverify": "read",
     "computer.member.join": "read",
@@ -5196,14 +5195,6 @@
         }
       }
     },
-    "ComputerProcessAuditRequest": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "buildId": { "type": "id" },
-        "runtimeId": { "type": "id" }
-      }
-    },
     "ComputerProcessAuditExcerpt": {
       "type": "object",
       "fields": {
@@ -5265,13 +5256,6 @@
           "type": "ComputerProcessAuditDetails",
           "optional": true
         }
-      }
-    },
-    "ComputerProcessAuditResult": {
-      "type": "object",
-      "fields": {
-        "state": { "type": "string", "values": ["observed", "not_observed"] },
-        "fact": { "type": "ComputerProcessTerminalAudit", "optional": true }
       }
     },
     "ComputerConnectorProcessResult": {

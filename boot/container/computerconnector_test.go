@@ -1592,7 +1592,6 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
-		"computer.process.audit concurrent=true",
 		"computer.selftest.history concurrent=true",
 		"computer.selftest.marker.begin concurrent=true",
 		"computer.selftest.marker.history concurrent=true",
@@ -2039,7 +2038,6 @@ const connectorRouteRefusals = `
 host computer.connector.health false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.process.audit true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.history true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.marker.begin true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.marker.history true | refused invalid_ingress_request | refused invalid_ingress_request

@@ -294,7 +294,7 @@ func (s *Server) admitSequence(id string) bool {
 	return true
 }
 
-var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health|audit):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
+var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
 
 // This private namespace admits only registered ordered reads under the
 // connection nonce adopted by the ordinary lane. It cannot admit an effect,
@@ -311,8 +311,6 @@ func (s *Server) admitPoll(req wire.Request) bool {
 		method, shape = "computer.settings.document.next", "SettingsDocumentNext"
 	case "health":
 		method, shape = "computer.connector.health", "ComputerConnectorHealthRequest"
-	case "audit":
-		method, shape = "computer.process.audit", "ComputerProcessAuditRequest"
 	}
 	if req.Method != method || s.config.Methods[method].Handle == nil || wire.Validate(shape, req.Params.Body) != nil || s.nonce != parts[2] {
 		return false

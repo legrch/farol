@@ -8,11 +8,10 @@ import {
 } from "./lane.ts";
 
 describe("laneOf", () => {
-  it("names the four read lanes and nothing else", () => {
+  it("names the three read lanes and nothing else", () => {
     expect(laneOf("chat.browser.next")).toBe("browser");
     expect(laneOf("computer.settings.document.next")).toBe("settings");
     expect(laneOf("computer.connector.health")).toBe("health");
-    expect(laneOf("computer.process.audit")).toBe("audit");
     expect(laneOf("computer.connector.polling")).toBeUndefined();
     expect(laneOf("core.status")).toBeUndefined();
   });
@@ -30,8 +29,8 @@ describe("wire request identifiers", () => {
     expect(wireRequestId("browser", "nonce", 7n)).toBe(
       "desktop-poll-browser:nonce:7",
     );
-    expect(wireRequestId("audit", "nonce", 18446744073709551615n)).toBe(
-      "desktop-poll-audit:nonce:18446744073709551615",
+    expect(wireRequestId("health", "nonce", 18446744073709551615n)).toBe(
+      "desktop-poll-health:nonce:18446744073709551615",
     );
   });
 
@@ -41,7 +40,6 @@ describe("wire request identifiers", () => {
       "browser",
       "settings",
       "health",
-      "audit",
     ] as const)
       expect(reservedRequestId(wireRequestId(lane, "n", 1n))).toBe(true);
   });
@@ -106,17 +104,19 @@ describe("validCallBody", () => {
     expect(
       validCallBody({
         ...ordinary,
-        lane: "audit",
-        body: { operationId: "op", buildId: "build", runtimeId: "runtime" },
+        lane: "health",
+        body: {
+          binding: {
+            buildId: "build",
+            profileId: "profile",
+            backendGeneration: "backend",
+            runtimeId: "runtime",
+            connectorGeneration: "1",
+          },
+          expectedInstanceId: "instance",
+        },
       }),
     ).toBe(true);
-    expect(
-      validCallBody({
-        ...ordinary,
-        lane: "audit",
-        body: { deadlineMillis: "1" },
-      }),
-    ).toBe(false);
     expect(
       validCallBody({
         ...ordinary,

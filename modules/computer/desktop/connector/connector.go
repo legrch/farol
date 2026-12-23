@@ -194,10 +194,9 @@ func (c *Connector) sessionMethods() Session {
 		Verify: c.Service.Verify, ObserveVerification: c.Service.ObserveVerification}
 }
 
-// Methods merges the host-pipe methods of the session and the process audit.
+// Methods merges the host-pipe methods of the session and the operations log.
 func (c *Connector) Methods() map[string]desktop.Method {
 	methods := c.sessionMethods().Methods()
-	methods["computer.process.audit"] = c.ProcessAuditMethod()
 	if c.Log != nil {
 		maps.Copy(methods, c.Log.Host())
 	}
