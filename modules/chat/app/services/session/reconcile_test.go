@@ -1,8 +1,10 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -282,80 +284,195 @@ func (r *records) PutRecovery(_ context.Context, recovery repo.Recovery) error {
 	return nil
 }
 
-// A process that ends at any step of a start leaves a state from which the next
-// start concludes the same, and says so.
+// disk is the durable state of the context store and the fence over one or more
+// processes: each write changes what the next reads. after runs once a write is
+// made; a panic in it ends the process there.
+type disk struct {
+	*traces
+	stored
+	directories []string
+	raised      map[string]string // fenced operation to its task
+	records     []repo.Recovery
+	deafness    bool
+	unfenced    bool
+	unrecorded  bool
+	after       func(step string)
+}
+
+func (d *disk) Attempts(_ context.Context, b session.Binding) ([]session.Attempt, error) {
+	var kept []session.Attempt
+	for _, attempt := range d.traces.attempts {
+		if attempt.Binding == b {
+			kept = append(kept, attempt)
+		}
+	}
+	slices.SortFunc(kept, func(x, y session.Attempt) int { return cmp.Compare(x.OperationID, y.OperationID) })
+	return kept, d.attemptsErr
+}
+
+func (d *disk) DeleteAttempt(ctx context.Context, b session.Binding, op string) error {
+	if err := d.traces.DeleteAttempt(ctx, b, op); err != nil {
+		return err
+	}
+	d.after("the attempt deleted")
+	return nil
+}
+
+func (d *disk) Sweep(_ context.Context, _ session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
+	if d.sweepErr != nil {
+		return session.Swept{}, d.sweepErr
+	}
+	var swept session.Swept
+	d.directories = slices.DeleteFunc(d.directories, func(task string) bool {
+		if task != "gone" {
+			return false
+		}
+		swept.Deleted = append(swept.Deleted, bindingFor(task).TaskID)
+		return true
+	})
+	d.after("the sweep")
+	return swept, nil
+}
+
+func (d *disk) Raise(_ context.Context, op, task string) error {
+	d.raised[op] = task
+	return nil
+}
+
+func (d *disk) Lower(_ context.Context, op string) error {
+	delete(d.raised, op)
+	d.after("the fence lowered")
+	return nil
+}
+
+func (d *disk) Release(_ context.Context, task string) error {
+	if d.deafness {
+		return failed
+	}
+	maps.DeleteFunc(d.raised, func(_, of string) bool { return of == task })
+	d.after("the release")
+	return nil
+}
+
+func (d *disk) Reconcile(_ context.Context, open []client.FencedSummary) error {
+	if d.unfenced {
+		return failed
+	}
+	clear(d.raised)
+	for _, one := range open {
+		d.raised[one.OperationID] = one.TaskID
+	}
+	d.after("the fence reconciled")
+	return nil
+}
+
+func (d *disk) PutRecovery(_ context.Context, recovery repo.Recovery) error {
+	if d.unrecorded {
+		return failed
+	}
+	d.records = append(d.records, recovery)
+	d.after("the record")
+	return nil
+}
+
+// A process that fails or ends at any step of a start leaves a state from which
+// the next start concludes the same, and says so.
 func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 	type world struct {
-		tasks   stored
-		store   *memory
-		engine  *engine
-		fences  *fences
-		records *records
+		disk  *disk
+		store *memory
 	}
 	concluded := "CHECKPOINT_CONTENT_INVALID"
-	open := []client.FencedSummary{{OperationID: "unknown", TaskID: binding.TaskID}}
 	unreadable := RecoverResult{Status: FenceKept, Code: storeUnreadable}
 	done := RecoverResult{Status: FenceReconciled, Unresolved: 1}
-	for step, c := range map[string]struct {
+	cases := map[string]struct {
 		cut   func(*world)
 		first RecoverResult
 	}{
-		"the sweep":    {func(w *world) { w.tasks.sweepErr = failed }, done},
-		"the release":  {func(w *world) { w.fences.deaf = true }, done},
-		"the tasks":    {func(w *world) { w.tasks.tasksErr = failed }, unreadable},
-		"the attempts": {func(w *world) { w.tasks.attemptsErr = failed }, unreadable},
-		"the session":  {func(w *world) { w.store.fail = "load" }, unreadable},
-		"the conclusion": {func(w *world) { w.engine.fail["conclude"] = failed },
-			RecoverResult{Status: FenceReconciled, Unresolved: 2}},
-		"the fence": {func(w *world) { w.fences.fail = true },
+		"the sweep fails":    {func(w *world) { w.disk.sweepErr = failed }, done},
+		"the release fails":  {func(w *world) { w.disk.deafness = true }, done},
+		"the tasks fail":     {func(w *world) { w.disk.tasksErr = failed }, unreadable},
+		"the attempts fail":  {func(w *world) { w.disk.attemptsErr = failed }, unreadable},
+		"the session fails":  {func(w *world) { w.store.fail = "load" }, unreadable},
+		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, RecoverResult{Status: FenceReconciled, Unresolved: 2}},
+		"the fence fails": {func(w *world) { w.disk.unfenced = true },
 			RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}},
-		"the record": {func(w *world) { w.records.fail = true }, done},
-	} {
-		t.Run(step, func(t *testing.T) {
-			w := &world{
-				tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}}, attempts: []session.Attempt{
-					{OperationID: "sent", Binding: binding, Phase: session.PossibleSend},
-					{OperationID: "unknown", Binding: binding, Phase: session.SentUnknown},
-				}},
-				store: newMemory(), fences: &fences{}, records: &records{},
+		"the record fails": {func(w *world) { w.disk.unrecorded = true }, done},
+	}
+	// The durable steps of a start, after each of which the process ends.
+	for _, step := range []string{"the sweep", "the release", "the attempt deleted", "the fence lowered",
+		"the fence reconciled", "the record"} {
+		cases["ends after "+step] = struct {
+			cut   func(*world)
+			first RecoverResult
+		}{cut: func(w *world) {
+			w.disk.after = func(made string) {
+				if made == step {
+					panic(step)
+				}
 			}
-			w.engine = newEngine(w.store)
+		}}
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			attempt := func(op string, phase session.Progress) session.Attempt {
+				return session.Attempt{OperationID: op, Binding: binding, Phase: phase}
+			}
+			w := &world{store: newMemory(), disk: &disk{
+				traces: &traces{attempts: map[string]session.Attempt{
+					"sent": attempt("sent", session.PossibleSend), "unknown": attempt("unknown", session.SentUnknown),
+				}},
+				stored:      stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}}},
+				directories: []string{binding.TaskID, "gone"},
+				raised:      map[string]string{"sent": binding.TaskID, "unknown": binding.TaskID, "closed": "gone"},
+				after:       func(string) {},
+			}}
 			current := session.New(binding)
 			current.Phase, current.BlockedCode = session.Blocked, &concluded
 			current.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
 			w.store.sessions[binding] = current
-			restore := func() RecoverResult {
+			// restore is one process; ended says it did not return.
+			restore := func() (fence RecoverResult, ended bool) {
 				t.Helper()
+				engine := NewSummaryTurns(SummaryDependencies{Traces: w.disk, Fence: w.disk, Gate: &sync.Mutex{}})
 				continuity, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: w.store,
-					Tasks: w.tasks, Fences: w.fences, Engine: w.engine, Records: w.records, Clock: &outside{}, Gate: &sync.Mutex{}})
+					Tasks: w.disk, Fences: w.disk, Engine: engine, Records: w.disk, Clock: &outside{}, Gate: &sync.Mutex{}})
 				if err != nil {
 					t.Fatal(err)
 				}
+				defer func() {
+					if recover() != nil {
+						ended = true
+					}
+				}()
 				result, err := continuity.Restore(context.Background(), RestoreCommand{Loaded: true, ModelID: "farol/chatgpt"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				return result.Fence
+				return result.Fence, false
 			}
 			c.cut(w)
-			if got := restore(); got != c.first {
-				t.Fatal(got)
+			dies := c.first == RecoverResult{}
+			if got, ended := restore(); ended != dies || got != c.first {
+				t.Fatal(got, ended)
 			}
-			if c.first == unreadable && len(w.fences.reconciled) != 0 {
-				t.Fatal("a store that cannot be read lowers nothing", w.fences.reconciled)
+			if c.first == unreadable && len(w.disk.raised) < 2 {
+				t.Fatal("a store that cannot be read lowers nothing", w.disk.raised)
 			}
 
 			// The next process finds what was left and nothing fails.
-			w.tasks.sweepErr, w.tasks.tasksErr, w.tasks.attemptsErr, w.store.fail = nil, nil, nil, ""
-			w.engine.fail = map[string]error{}
-			w.fences.deaf, w.fences.fail, w.records.fail = false, false, false
-			if got := restore(); got != done {
+			w.disk.sweepErr, w.disk.tasksErr, w.disk.attemptsErr, w.store.fail, w.disk.fail = nil, nil, nil, "", ""
+			w.disk.deafness, w.disk.unfenced, w.disk.unrecorded = false, false, false
+			w.disk.after = func(string) {}
+			if got, _ := restore(); got != done {
 				t.Fatal(got)
 			}
-			last := w.records.written[len(w.records.written)-1]
-			if got := w.fences.reconciled[len(w.fences.reconciled)-1]; !slices.Equal(got, open) ||
+			last := w.disk.records[len(w.disk.records)-1]
+			if !maps.Equal(w.disk.raised, map[string]string{"unknown": binding.TaskID}) ||
+				!slices.Equal(slices.Collect(maps.Keys(w.disk.traces.attempts)), []string{"unknown"}) ||
+				!slices.Equal(w.disk.directories, []string{binding.TaskID}) ||
 				last.Status != "reconciled" || *last.Unresolved != 1 || last.Held != nil || last.Code != "" {
-				t.Fatal(got, last)
+				t.Fatal(w.disk.raised, w.disk.traces.attempts, w.disk.directories, last)
 			}
 		})
 	}
