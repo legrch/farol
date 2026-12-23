@@ -152,3 +152,17 @@ func TestRenewalOrderAfterTheMarkedFoldersCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanIsTheAdmittedResumeAndItsFolders(t *testing.T) {
+	launch, saved := owed()
+	if order, resumes := Plan(launch, saved, "new"); !resumes || len(order) != 0 {
+		t.Fatalf("same build: %v %v", order, resumes)
+	}
+	if order, resumes := Plan(launch, saved, "newer"); !resumes || !slices.Equal(order, []string{"written"}) {
+		t.Fatalf("new build: %v %v", order, resumes)
+	}
+	launch.PreviousRunClean = false
+	if order, resumes := Plan(launch, saved, "new"); resumes || order != nil {
+		t.Fatalf("unclean: %v %v", order, resumes)
+	}
+}

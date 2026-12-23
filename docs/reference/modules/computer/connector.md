@@ -408,6 +408,76 @@ without an owner in Go, or with one that lacks a call:
   session, fence recovery and the recheck of the installed image;
 - the operation log rows of a start, a repair and a health change.
 
+## The Go owner of the automatic resume (not yet called)
+
+`app/services/resume` owns what Farol does by itself with the saved connection:
+at launch, after a command, after a delay over an unknown file mark and after an
+update that was called off. Nothing composes it yet: the desktop still does all
+of it (`connector/{resumption,resume,automatic,quiet}.ts`,
+`configuration/recheck.ts`).
+
+- One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
+  holds runs and the delay until `Wake`.
+- `Launch` resumes once. It starts nothing without the settled folder check,
+  after Quit, after an unclean end or once the owner took the connector over.
+  `Answered` looks again after a command.
+- `Stop` takes the owner's Stop at once: it cancels the start under way and waits
+  only for a drain or a start. No run that had begun starts anything afterwards.
+  The caller runs the ordinary Stop and then says `Stopped`.
+- After each folder check before a plain resume the settings must be exactly
+  that check's one write (`settings.OwnRefresh`); any other write wins over the
+  resume.
+- After the check of an unknown file mark the saved drained runtime decides
+  instead: the connection comes back only while the document still says that
+  Farol drained it, under the present connector and Computer generations. A
+  changed preference leaves that standing; a changed folder, connector or key, or
+  an owner's Stop, does not.
+- A quiet drain needs both holds, nothing running or pending as read under them,
+  the document its checks were made over and a confirmed stop. Only then is the
+  drained record written.
+- A failed measurement or check decides only over the document it was made over:
+  once another write has moved it, nothing is spent, stopped or withdrawn, and a
+  write among the withdrawals ends them. Farol looks again.
+- `CalledOff` gives the connection back for exactly the record the update's drain
+  published, once.
+- The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
+  record port over `app/services/settings`.
+
+`tests/integration/connector-resume-cases.test.ts` records each path of the
+desktop with the order of its calls; `tests/integration/resume` replays them. The
+rows are recorded again while the desktop still does this, and are frozen at the
+switch.
+
+Where Go differs, on purpose:
+
+- A check, a drained record or a withdrawal of unknown outcome is not sent again
+  while the file mark stands: the window shows the failed check with its ordinary
+  action. The desktop counts it as a failed attempt and sends it again.
+- A connector that is gone with an effect still open is not recorded as drained.
+  The desktop records it when the effect turns open during the run.
+- A Stop that had nothing to write still keeps the run under way from starting.
+- An owner's Stop also refuses a called-off update's start, and each such record
+  is answered once.
+- Looks after several commands coalesce into one.
+
+### The switch
+
+| Desktop today                                                  | Becomes                                                                                                                                                               |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                                                                             |
+| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                                                                                 |
+| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                                                                                           |
+| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                                                                                           |
+| The power events                                               | `Suspend` and `Wake`                                                                                                                                                  |
+| Quit                                                           | `Close`                                                                                                                                                               |
+| The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
+
+It needs wire methods for those calls; adapters for the connector (`State`,
+`Start`, `Stop`), the folder check and its withdrawal, the two holds, the
+measured root and the timers; and one port that answers from memory whether the
+desktop quits or installs, an Agent runs, or a workspace edit or ChatGPT task uses
+the connector. It deletes the five files above and their tests.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native

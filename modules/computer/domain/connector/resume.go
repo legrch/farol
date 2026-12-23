@@ -82,6 +82,15 @@ func drained(settings Settings) bool {
 	return reason != nil && *reason == drainedForUpdate
 }
 
+// Plan answers whether this run resumes the saved connection, and which folders
+// are checked again before the start, in order.
+func Plan(launch Launch, saved Restorable, buildID string) ([]string, bool) {
+	if !ShouldResume(launch, saved) {
+		return nil, false
+	}
+	return RenewalOrder(saved.Settings, buildID, launch.Checked != nil)
+}
+
 // RenewalOrder lists the folders to check again before a resume under a new
 // build: every bound folder, the selected one last, because a stale secondary
 // folder would prevent the shared Shell scope. The list is empty when nothing

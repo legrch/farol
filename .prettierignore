@@ -28,3 +28,5 @@ tests/fixtures/connector-credential-cases.json
 tests/fixtures/connector-start-cases.json
 # One row per line: what the desktop does to change the authority, replayed by Go.
 tests/fixtures/authority-change-*.json
+# Recorded from the desktop automatic resume, one row per line; Go replays them.
+tests/fixtures/connector-resume-cases.json

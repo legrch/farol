@@ -2129,6 +2129,7 @@ chat_response_crossed
 chat_response_invalid
 chat_state_handle_crossed
 chat_submission_handle_crossed
+check-failed
 checking
 checkpoint_requested
 checksum_mismatch
@@ -2527,6 +2528,7 @@ package_mismatch
 parse_failed
 partial
 pass
+passed
 path_replaced
 path_type
 pending
@@ -2710,6 +2712,8 @@ stale
 stale_event_context
 stale_poll_success
 stale_snapshot
+start-refused
+started
 starting
 startup
 startup_recovery_core_not_started
@@ -2797,6 +2801,7 @@ url_changed
 url_unrecognized
 validated
 verification
+verification-refused
 verified
 verifying
 waiting
