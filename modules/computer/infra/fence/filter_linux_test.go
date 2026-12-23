@@ -19,10 +19,13 @@ func TestFilterUsesTheRunningMachinesNumbers(t *testing.T) {
 		t.Skip("NOT RUN: no filter for", runtime.GOARCH)
 	}
 	for name, want := range map[string]uint32{"socket": unix.SYS_SOCKET, "connect": unix.SYS_CONNECT, "clone": unix.SYS_CLONE, "ioctl": unix.SYS_IOCTL,
-		"fchmodat": unix.SYS_FCHMODAT, "fchmodat2": unix.SYS_FCHMODAT2, "utimensat": unix.SYS_UTIMENSAT, "ptrace": unix.SYS_PTRACE, "kill": unix.SYS_KILL} {
+		"fchmodat": unix.SYS_FCHMODAT, "fchmodat2": unix.SYS_FCHMODAT2, "utimensat": unix.SYS_UTIMENSAT, "ptrace": unix.SYS_PTRACE, "seccomp": unix.SYS_SECCOMP, "kill": unix.SYS_KILL} {
 		if m.calls[name] != want {
 			t.Error(name, m.calls[name], want)
 		}
+	}
+	if newListener != unix.SECCOMP_FILTER_FLAG_NEW_LISTENER {
+		t.Error("listener flag")
 	}
 	if _, err := install(nil); err == nil {
 		t.Error("an empty filter was installed")

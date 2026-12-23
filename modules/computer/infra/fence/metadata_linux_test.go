@@ -2,7 +2,9 @@ package fence
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +58,43 @@ if chmod 600 missing 2>/dev/null; then exit 9; fi; touch file; test "$(stat -c %
 	complete(t, result)
 	if want := "640\n604\n1000000000.123456789\n5\n1000000000\n700\nallowed\n777\n"; code(result) != 0 || stdout != want {
 		t.Fatalf("%d %q %q", code(result), stdout, stderr)
+	}
+}
+
+// A command with a notifying filter of its own could answer its mode changes
+// before the supervisor sees them.
+func TestACommandGetsNoListenerOfItsOwn(t *testing.T) {
+	mode := func(f *fixture) os.FileMode {
+		info, err := os.Stat(filepath.Join(f.other, "secret"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+	f := fenced(t).withProbe(t)
+	secret := filepath.Join(f.other, "secret")
+	result, stdout, stderr := f.run(t, "./probe listener "+secret)
+	complete(t, result)
+	if code(result) != 1 || stdout != "listener: operation not permitted\noperation not permitted\n" || mode(f) != 0o644 {
+		t.Fatalf("%d %q %q %v", code(result), stdout, stderr, mode(f))
+	}
+	// A filter that only takes away stays the command's to set.
+	if result, stdout, stderr = f.run(t, "./probe filter x"); code(result) != 0 || stdout != "allowed\n" {
+		t.Fatalf("%d %q %q", code(result), stdout, stderr)
+	}
+	// Without the rule the kernel decides. It either refuses a second listener,
+	// with another error, or the change happens.
+	result, stdout, stderr = f.run(t, "./probe listener "+secret, listeners)
+	busy := strings.HasPrefix(stdout, "listener: device or resource busy\n") && code(result) == 1 && mode(f) == 0o644
+	around := strings.HasPrefix(stdout, "listener: <nil>\n") && code(result) == 0 && mode(f) == 0o777
+	if !busy && !around {
+		t.Fatalf("the test would not notice: %d %q %q %v", code(result), stdout, stderr, mode(f))
+	}
+	t.Log("without the rule:", strings.SplitN(stdout, "\n", 2)[0])
+	// Outside a fence the probe's way around does work.
+	f = fenced(t).withProbe(t)
+	raw, err := exec.Command(f.probe, "listener", filepath.Join(f.other, "secret")).CombinedOutput()
+	if err != nil || string(raw) != "listener: <nil>\nallowed\n" || mode(f) != 0o777 {
+		t.Fatalf("the probe proves nothing: %v %q %v", err, raw, mode(f))
 	}
 }

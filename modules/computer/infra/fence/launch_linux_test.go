@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -44,6 +46,7 @@ const (
 	noFiles   = "no-files"
 	noFilter  = "no-filter"
 	noSweep   = "no-sweep"
+	listeners = "listeners"
 )
 
 // broken takes the named rules out.
@@ -59,6 +62,17 @@ func broken(names []string) steps {
 			s.restrict = func(int) error { return nil }
 		case noFilter:
 			s.program = func(string, bool) ([]instruction, error) { return []instruction{answer(actionAllow)}, nil }
+		case listeners:
+			s.program = func(architecture string, signals bool) ([]instruction, error) {
+				filter, err := program(architecture, signals)
+				m, _ := machineFor(architecture)
+				for index := range filter {
+					if filter[index].Code == bpfEqual && filter[index].K == m.calls["seccomp"] && filter[index].Jf == 5 {
+						filter[index].K = lastCall // No rule for the call any more.
+					}
+				}
+				return filter, err
+			}
 		case noSweep:
 			s.sweep = func(unix.Signal) {}
 		}
@@ -97,6 +111,13 @@ func probe(arguments []string) int {
 		}
 	case "attribute":
 		err = unix.Setxattr(arguments[0], "user.farol", []byte("x"), 0)
+	case "filter":
+		// A filter of its own that may only take away.
+		if err = unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err == nil {
+			err = ownFilter(0, []instruction{answer(actionAllow)})
+		}
+	case "listener":
+		err = aroundTheSupervisor(arguments[0])
 	case "descriptors":
 		// What this program opened itself is marked to close; the rest it got.
 		for fd := 3; fd < 1024 && err == nil; fd++ {
@@ -119,6 +140,40 @@ func probe(arguments []string) int {
 	}
 	fmt.Println("allowed")
 	return 0
+}
+
+func ownFilter(flags uintptr, filter []instruction) error {
+	table := unix.SockFprog{Len: uint16(len(filter)), Filter: (*unix.SockFilter)(unsafe.Pointer(&filter[0]))}
+	_, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, flags, uintptr(unsafe.Pointer(&table)))
+	runtime.KeepAlive(filter)
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// aroundTheSupervisor asks for a listener below the fence, lets every mode
+// change of its own continue in the kernel, and changes a mode.
+func aroundTheSupervisor(path string) error {
+	runtime.LockOSThread() // The filter is this thread's.
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return err
+	}
+	listener, err := install([]instruction{{bpfLoad, 0, 0, dataCall}, {bpfEqual, 0, 1, unix.SYS_FCHMODAT}, answer(actionNotify), answer(actionAllow)})
+	fmt.Println("listener:", err)
+	if err == nil {
+		b := &broker{listener: listener}
+		go func() {
+			for {
+				var n notice
+				if b.control(unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)) == 0 {
+					reply := answered{ID: n.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
+					_ = b.control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply))
+				}
+			}
+		}()
+	}
+	return unix.Fchmodat(unix.AT_FDCWD, path, 0o777, 0)
 }
 
 // engine starts the plan in a file and waits to be killed.

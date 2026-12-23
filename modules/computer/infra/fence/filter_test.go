@@ -100,6 +100,14 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 			check(denies, "socketpair", 1, 2)
 			check(denies, "socketpair", 1, 3)
 			check(denies, "socketpair", 2, 1)
+			// Strict mode, a plain filter, its thread, log and speculation flags
+			// and the questions stay; a listener is refused with any other flag.
+			for _, flags := range []uint64{0, 1, 2, 4, 16, 1 | 2 | 4 | 16} {
+				check(actionAllow, "seccomp", 1, flags)
+				check(denies, "seccomp", 1, flags|newListener)
+			}
+			check(actionAllow, "seccomp", 0, 0)
+			check(actionAllow, "seccomp", 2, 0)
 			check(unknown, "clone3")
 			check(actionAllow, "clone", 0x1200011)
 			for _, namespace := range []uint64{0x00020000, 0x02000000, 0x04000000, 0x08000000, 0x10000000, 0x20000000, 0x40000000} {
@@ -167,7 +175,7 @@ func TestFilterNeedsAKnownMachine(t *testing.T) {
 
 // A call without a number would be a rule that silently does nothing.
 func TestFilterNamesHaveNumbers(t *testing.T) {
-	names := slices.Concat(denied, unsupported, notified, signalling, []string{"clone", "clone3", "socketpair", "ioctl", "fcntl"})
+	names := slices.Concat(denied, unsupported, notified, signalling, []string{"clone", "clone3", "socketpair", "ioctl", "fcntl", "seccomp"})
 	for _, rule := range ownOnly {
 		names = append(names, rule.name)
 	}

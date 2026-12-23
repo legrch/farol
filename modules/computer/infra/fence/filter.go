@@ -114,6 +114,9 @@ var ownerControls = []uint32{8, 10, 15}
 // namespaces are the clone flags that open a new one.
 const namespaces = 0x7e020000
 
+// newListener is the flag with which a filter asks for its own listener.
+const newListener = 0x8
+
 // program is the whole filter. signals reports that the kernel confines
 // signals itself.
 func program(architecture string, signals bool) ([]instruction, error) {
@@ -136,6 +139,10 @@ func program(architecture string, signals bool) ([]instruction, error) {
 	// clone3 hides its flags behind a pointer; a C library falls back to clone.
 	b.always([]string{"clone3"}, actionError|errorNoCall)
 	b.call("clone", argument(0), instruction{bpfAnd, 0, 0, namespaces}, instruction{bpfEqual, 0, 1, 0}, answer(actionAllow), answer(actionError|errorPermission))
+	// Between two filters that notify, the newer one is asked. A command with a
+	// listener of its own could let a metadata change run without the
+	// supervisor, so it gets none. Any other filter of its own only takes away.
+	b.call("seccomp", argument(1), instruction{bpfAnd, 0, 0, newListener}, instruction{bpfEqual, 0, 1, 0}, answer(actionAllow), answer(actionError|errorPermission))
 	// A connected pair is not a network, but only its stream forms are closed:
 	// a datagram end can still name another socket.
 	b.call("socketpair", argument(0), instruction{bpfEqual, 0, 4, 1}, argument(1), instruction{bpfAnd, 0, 0, 0xf},
@@ -219,7 +226,7 @@ var callsAMD64 = map[string]uint32{
 	"setxattr": 188, "lsetxattr": 189, "fsetxattr": 190, "removexattr": 197, "lremovexattr": 198, "fremovexattr": 199, "setxattrat": 463, "removexattrat": 466,
 	"chmod": 90, "fchmod": 91, "fchmodat": 268, "fchmodat2": 452, "chown": 92, "lchown": 94, "fchown": 93, "fchownat": 260,
 	"utime": 132, "utimes": 235, "futimesat": 261, "utimensat": 280,
-	"clone": 56, "clone3": 435, "ioctl": 16, "fcntl": 72,
+	"clone": 56, "clone3": 435, "ioctl": 16, "fcntl": 72, "seccomp": 317,
 	"prlimit64": 302, "sched_setaffinity": 203, "sched_setparam": 142, "sched_setscheduler": 144, "sched_setattr": 314, "ioprio_set": 251, "setpriority": 141,
 	"kill": 62, "tkill": 200, "tgkill": 234, "rt_sigqueueinfo": 129, "rt_tgsigqueueinfo": 297, "pidfd_send_signal": 424, "process_mrelease": 448,
 }
@@ -235,7 +242,7 @@ var callsARM64 = map[string]uint32{
 	"semtimedop": 192, "msgget": 186, "msgsnd": 189, "msgrcv": 188, "msgctl": 187, "mq_open": 180, "mq_unlink": 181, "syslog": 116,
 	"setxattr": 5, "lsetxattr": 6, "fsetxattr": 7, "removexattr": 14, "lremovexattr": 15, "fremovexattr": 16, "setxattrat": 463, "removexattrat": 466,
 	"fchmod": 52, "fchmodat": 53, "fchmodat2": 452, "fchown": 55, "fchownat": 54, "utimensat": 88,
-	"clone": 220, "clone3": 435, "ioctl": 29, "fcntl": 25,
+	"clone": 220, "clone3": 435, "ioctl": 29, "fcntl": 25, "seccomp": 277,
 	"prlimit64": 261, "sched_setaffinity": 122, "sched_setparam": 118, "sched_setscheduler": 119, "sched_setattr": 274, "ioprio_set": 30, "setpriority": 140,
 	"kill": 129, "tkill": 130, "tgkill": 131, "rt_sigqueueinfo": 138, "rt_tgsigqueueinfo": 240, "pidfd_send_signal": 424, "process_mrelease": 448,
 }
