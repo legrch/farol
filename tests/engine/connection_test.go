@@ -24,14 +24,15 @@ var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("
 
 // push says what the desktop knows, which opens admission: no Quit, no Agent, a
 // kept fence, and where the app has what the client runs.
-func (e *engine) push(client tunnel, counter int, quit bool) {
+func (e *engine) push(client tunnel, quit bool) {
 	e.t.Helper()
+	e.pushes++
 	held := true
 	applied := data[wire.ComputerDesktopFactsResponse](e.t, "ComputerDesktopFactsResponse",
-		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(counter), Quit: quit,
+		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit,
 			Fresh: e.fresh, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
 			Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
-				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(counter)))
+				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(e.pushes)))
 	if !applied.Applied {
 		e.t.Fatal("the facts were not taken")
 	}
@@ -108,11 +109,10 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 	fx := newFixture(t)
 	client := fx.standIn(t)
 	e := fx.start(t)
-	e.approve(fx.workspace, "read")
 	if got := e.starts("start", "early"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("a start before the desktop said anything:", got)
 	}
-	e.push(client, 1, false)
+	e.approve(fx.workspace, "read")
 	if seen := e.connection(); seen.Session != nil {
 		t.Fatalf("a session before any start: %+v", seen.Session)
 	}
@@ -192,7 +192,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	if held.Status != "done" {
 		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
 	}
-	denied := e.changed(e.ok("computer.authority.change", takeAway(), "held"))
+	denied := e.changed(e.ok("computer.authority.change", fx.takeAway(), "held"))
 	if denied.Status != "refused" || denied.Stopped || value(denied.HeldBy) != "authority-change" || !e.connection().Running {
 		t.Fatalf("a change under the hold: %s %s by %s", denied.Status, value(denied.Code), value(denied.HeldBy))
 	}
@@ -204,7 +204,7 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 			t.Fatal(kind, told.Status)
 		}
 	}
-	changing := e.start("computer.authority.change", takeAway(), "take-away")
+	changing := e.start("computer.authority.change", fx.takeAway(), "take-away")
 	signal("sleep")
 	made := e.changed(e.outcome(changing))
 	signal("wake")
@@ -264,16 +264,16 @@ func serving(t *testing.T) (*fixture, *engine, tunnel) {
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
 	return fx, e, client
 }
 
 // takeAway removes the approved folder as the owner's command does.
-func takeAway() wire.ComputerAuthorityChange {
-	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.remove-workspace","workspaceId":"` + workspaceID + `"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + workspaceID + `"}`}}
+func (fx *fixture) takeAway() wire.ComputerAuthorityChange {
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.remove-workspace","workspaceId":"` + fx.folder + `"}`,
+		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + fx.folder + `"}`}}
 }
 
 func (e *engine) changed(outcome wire.Outcome) wire.ComputerAuthorityChanged {
@@ -299,10 +299,10 @@ func (fx *fixture) begun(t *testing.T, number int) string {
 func TestALostAnswerOfAChangeIsReadAndNeverRepeated(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := serving(t)
-	lost := e.start("computer.authority.change", takeAway(), "take-away")
+	lost := e.start("computer.authority.change", fx.takeAway(), "take-away")
 	// Both are served beside each other: one of them is the change, whichever
 	// came first, and the other one is told as unknown.
-	first, again := e.call("computer.authority.change", takeAway(), "take-away"), e.outcome(lost)
+	first, again := e.call("computer.authority.change", fx.takeAway(), "take-away"), e.outcome(lost)
 	if again.Status == "ok" {
 		first, again = again, first
 	}
@@ -335,12 +335,12 @@ func TestAFolderTakenAwayDuringAStartIsServedByNoLaterStart(t *testing.T) {
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	hold := fx.write(t, filepath.Join("home", holdName), "")
 	connecting := e.start("computer.connector.connect", saved, "connect")
 	first := fx.begun(t, 1)
-	during := e.changed(e.ok("computer.authority.change", takeAway(), "during"))
+	during := e.changed(e.ok("computer.authority.change", fx.takeAway(), "during"))
 	if during.Status != "refused" || during.Stopped {
 		t.Fatalf("a change during a start: %s %s", during.Status, value(during.Code))
 	}
@@ -348,7 +348,7 @@ func TestAFolderTakenAwayDuringAStartIsServedByNoLaterStart(t *testing.T) {
 	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status != "done" {
 		t.Fatalf("the start: %s %s", made.Status, value(made.Code))
 	}
-	after := e.changed(e.ok("computer.authority.change", takeAway(), "after"))
+	after := e.changed(e.ok("computer.authority.change", fx.takeAway(), "after"))
 	if after.Status != "done" || !after.Stopped {
 		t.Fatalf("the change after the start: %s %s", after.Status, value(after.Code))
 	}
@@ -363,7 +363,7 @@ func TestTheOwnersStopEndsAStartUnderWay(t *testing.T) {
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	hold := fx.write(t, filepath.Join("home", holdName), "")
 	connecting := e.start("computer.connector.connect", saved, "connect")
@@ -406,10 +406,10 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 	if got := next.starts("start", "early"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("a start before the facts:", got)
 	}
-	if early := next.changed(next.ok("computer.authority.change", takeAway(), "early-change")); early.Status != "refused" {
+	if early := next.changed(next.ok("computer.authority.change", fx.takeAway(), "early-change")); early.Status != "refused" {
 		t.Fatalf("a change before the facts: %s %s", early.Status, value(early.Code))
 	}
-	next.push(client, 1, false)
+	next.push(client, false)
 	resumed := next.resumes("launch", false)
 	if resumed.Status != "done" || value(resumed.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
 		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
@@ -438,15 +438,15 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 	fx := newFixture(t)
 	client := fx.standIn(t)
 	e := fx.start(t)
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	e.publish("publish")
 	e.connects("connect")
-	e.push(client, 2, true)
+	e.push(client, true)
 	if got := e.starts("start", "late"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("a start after Quit began:", got)
 	}
-	if late := e.changed(e.ok("computer.authority.change", takeAway(), "late-change")); late.Status != "refused" ||
+	if late := e.changed(e.ok("computer.authority.change", fx.takeAway(), "late-change")); late.Status != "refused" ||
 		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || late.Stopped || !e.connection().Running {
 		t.Fatalf("a change after Quit began: %s %s", late.Status, value(late.Code))
 	}
@@ -467,7 +467,7 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 
 	next := fx.start(t)
 	next.publish("publish-next")
-	next.push(client, 1, false)
+	next.push(client, false)
 	if first := next.resumes("launch", true); first.Status != "done" || value(first.Outcome) != "started" {
 		t.Fatalf("the launch: %s %s %s", first.Status, value(first.Code), value(first.Outcome))
 	}
@@ -486,7 +486,7 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	fx := newFixture(t)
 	client := fx.standIn(t)
 	e := fx.start(t)
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	e.publish("publish")
 	e.connects("connect")

@@ -7,8 +7,28 @@ import path from "node:path";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import {
+  changeAuthority,
+  type AuthorityReply,
+} from "../../apps/desktop/bridge/authority";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
-import type { SettingsDocumentState } from "../../apps/desktop/bridge/wire";
+import type {
+  ComputerAuthorityChange,
+  SettingsDocumentState,
+} from "../../apps/desktop/bridge/wire";
+import type {
+  MutationResult,
+  ProductConfigurationDependencies,
+} from "../../apps/desktop/configuration/input";
+import {
+  ProductConfigurationService,
+  type ProductSettingsStore,
+  type SettingsLink,
+} from "../../apps/desktop/configuration/product";
+import type {
+  WorkspaceGitMetadata,
+  WorkspaceRootIdentity,
+} from "../../src/pkg/product-settings/contract";
 
 export type SettingsCore = Readonly<{
   client: Client;
@@ -105,7 +125,7 @@ export async function openSettingsCore(
  * folders. A push counts only over an older counter.
  */
 export async function tellCore(
-  client: Client,
+  client: Pick<Client, "request">,
   counter: number,
   quit = false,
 ): Promise<void> {
@@ -131,4 +151,267 @@ export function writeSettings(stateDirectory: string, document: unknown): void {
   const temporary = path.join(stateDirectory, `.config.${randomUUID()}.tmp`);
   fs.writeFileSync(temporary, JSON.stringify(document), { mode: 0o600 });
   fs.renameSync(temporary, path.join(stateDirectory, "config.json"));
+}
+
+/**
+ * The changes Go reads from the desktop's settings route. It refuses every
+ * other kind there: they belong to the owners of the authority, the key, the
+ * connector and the edits.
+ */
+export const recordedChanges: ReadonlySet<string> = new Set([
+  "general",
+  "visitStep",
+  "journey",
+  "observeChatGpt",
+  "capture",
+  "selectClient",
+  "selectApp",
+  "prepareChallenge",
+  "codexHost",
+  "codexHostFailure",
+  "codexAgent",
+  "codexAgentFailure",
+]);
+
+const members = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : { value };
+
+/**
+ * The settings of a test that stands a state up: beside what the desktop records
+ * itself it has the changes that other owners of Go make. What they are asked
+ * of is the link's to say: `approving` here, the owner itself in `rules.ts`.
+ */
+export class OwnerConfigurationService extends ProductConfigurationService {
+  private readonly clock: () => string;
+  private readonly newId: () => string;
+  private readonly home: string;
+
+  constructor(
+    store: ProductSettingsStore,
+    dependencies: ProductConfigurationDependencies &
+      // The owner's home, whose credential stores can never be approved.
+      Readonly<{ homeDirectory?: string }> = {},
+  ) {
+    super(store, dependencies);
+    this.clock = dependencies.now ?? (() => new Date().toISOString());
+    this.newId = dependencies.id ?? randomUUID;
+    this.home = dependencies.homeDirectory ?? os.homedir();
+  }
+
+  private shownRevision(): number | undefined {
+    const shown = this.snapshot();
+    return shown.status === "ready" ? shown.settings.revision : undefined;
+  }
+
+  async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {
+    return this.addWorkspace(input, "read");
+  }
+
+  async addWorkspace(
+    input: unknown,
+    access: "read" | "write",
+  ): Promise<MutationResult> {
+    return this.ask("add", {
+      ...members(input),
+      id: this.newId(),
+      home: this.home,
+      access,
+    });
+  }
+
+  async renameComputer(input: unknown): Promise<MutationResult> {
+    return this.ask("rename", { name: input });
+  }
+
+  async removeWorkspace(workspaceId: string): Promise<MutationResult> {
+    return this.ask("remove", { workspaceId });
+  }
+
+  async updateWorkspaceExclusions(
+    workspaceId: string,
+    input: unknown,
+  ): Promise<MutationResult> {
+    return this.ask("exclude", { workspaceId, excludedPaths: input });
+  }
+
+  async updateWorkspaceAccess(
+    workspaceId: string,
+    access: "read" | "write",
+  ): Promise<MutationResult> {
+    return this.ask("access", { workspaceId, access });
+  }
+
+  async updateWorkspaceGitHistory(
+    workspaceId: string,
+    approved: boolean,
+  ): Promise<MutationResult> {
+    return this.ask("history", { workspaceId, approved });
+  }
+
+  async updateComputerCommands(input: unknown): Promise<MutationResult> {
+    return this.ask("commands", { commands: input });
+  }
+
+  async updateComputerFilePolicy(input: unknown): Promise<MutationResult> {
+    return this.ask("policy", { filePolicy: input });
+  }
+
+  async recordFolderAccessCheck(
+    workspaceId: string,
+    expectedGeneration: number,
+    buildId: string,
+    rootIdentity: WorkspaceRootIdentity,
+    success: boolean,
+    issuedCheckId?: string,
+    writableByOthers?: true,
+  ): Promise<MutationResult> {
+    return this.ask("check", {
+      workspaceId,
+      expectedGeneration,
+      buildId,
+      checkId: issuedCheckId,
+      rootIdentity,
+      success,
+      writableByOthers,
+      at: this.clock(),
+    });
+  }
+
+  // Owner verification is when a workspace's folder is bound.
+  async recordComputerVerification(
+    workspaceId: string,
+    input: unknown,
+    observed: Readonly<{
+      rootIdentity: WorkspaceRootIdentity;
+      checkId?: string;
+      gitMetadata?: WorkspaceGitMetadata | null;
+      writableByOthers?: true;
+      expectedGeneration?: number;
+      expectedRoot?: string;
+      expectedRevision?: number | undefined;
+    }>,
+  ): Promise<MutationResult> {
+    const at = this.clock();
+    return this.ask(
+      "verify",
+      {
+        ...members(input),
+        workspaceId,
+        checkId: observed.checkId,
+        checkedAt: at,
+        verifiedAt: at,
+        rootIdentity: observed.rootIdentity,
+        writableByOthers: observed.writableByOthers,
+        expectedGeneration: observed.expectedGeneration,
+        expectedRoot: observed.expectedRoot,
+        gitMetadata: observed.gitMetadata,
+      },
+      { revision: observed.expectedRevision },
+    );
+  }
+
+  async recordCodexTaskRoute(
+    input: unknown,
+    expectedRevision?: number,
+  ): Promise<MutationResult> {
+    return this.ask("codexRoute", input, {
+      revision: expectedRevision ?? this.shownRevision(),
+    });
+  }
+
+  async clearCodexTaskRoute(): Promise<MutationResult> {
+    return this.ask("clearCodexRoute", {});
+  }
+
+  async recordCodexHostLiveVerification(
+    input: unknown,
+  ): Promise<MutationResult> {
+    return this.ask("codexLive", input);
+  }
+
+  async recordCodexHostLiveFailure(input: unknown): Promise<MutationResult> {
+    return this.ask("codexLiveFailure", { failure: input });
+  }
+
+  async clearCodexHost(): Promise<MutationResult> {
+    return this.ask("clearCodexHost", {});
+  }
+}
+
+const commands: Readonly<Record<string, string>> = {
+  rename: "computer.rename",
+  remove: "computer.remove-workspace",
+  exclude: "computer.update-exclusions",
+  access: "computer.update-access",
+  history: "computer.update-git-history",
+  commands: "computer.update-commands",
+  policy: "computer.update-file-policy",
+  codexRoute: "host.configure-codex-tasks",
+  clearCodexRoute: "host.clear-codex-tasks",
+  clearCodexHost: "host.remove-codex",
+};
+
+// One change as a command of the owner. Go measures what a folder is.
+function commanded(
+  kind: string,
+  now: string,
+  input: string,
+  revision: number | undefined,
+): ComputerAuthorityChange {
+  const value = JSON.parse(input) as Record<string, any>;
+  if (kind === "add")
+    return {
+      command: JSON.stringify({ kind: "computer.add-workspace" }),
+      add: {
+        picked: {
+          answer: "chosen",
+          root: value.root,
+          label: value.label,
+          identity: value.rootIdentity,
+        },
+        access: value.access,
+      },
+    };
+  if (kind === "verify")
+    return {
+      command: JSON.stringify({
+        kind: "computer.verify-workspace",
+        workspaceId: value.workspaceId,
+      }),
+      verify: { workspaceId: value.workspaceId },
+    };
+  const command = commands[kind];
+  if (!command) throw new Error(`no command of the owner makes ${kind}`);
+  return {
+    command: JSON.stringify({ kind: command, ...value }),
+    change: {
+      kind,
+      now,
+      input,
+      ...(revision === undefined ? {} : { revision: String(revision) }),
+    },
+  };
+}
+
+/**
+ * A core's documents as the settings of a test ask them: a change of the
+ * authority is asked of its owner, as the desktop asks it. The core has to be
+ * told first what the desktop knows, and the folder has to exist.
+ */
+export function approving(documents: SettingsDocuments): SettingsLink {
+  return {
+    change: async (kind, now, input, revision) => {
+      if (recordedChanges.has(kind))
+        return documents.change(kind, now, input, revision);
+      const { answer: _, ...reply }: AuthorityReply = await changeAuthority(
+        documents,
+        commanded(kind, now, input, revision),
+      );
+      return reply;
+    },
+    custody: (call, body) => documents.custody(call, body),
+    follow: (...follower) => documents.follow(...follower),
+  };
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/domain/admission"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/transport/desktop"
@@ -90,7 +91,7 @@ func TestDocumentMethods(t *testing.T) {
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
 	d := Document{Owner: o, Claim: Lifetime()}
 
-	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`)
+	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
 		answer.State.Error != nil || answer.State.Served != "none" || o.change == nil {
 		t.Fatalf("a change: %+v", answer)
@@ -102,7 +103,7 @@ func TestDocumentMethods(t *testing.T) {
 	}
 	// An input no change can be read from is refused without asking the owner.
 	o.change = nil
-	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"rename","now":"","input":"{}"}`)
+	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"visitStep","now":"","input":"{}"}`)
 	if answer.Status != "refused" || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a bad input: %+v", answer)
 	}
@@ -147,33 +148,86 @@ func TestDocumentMethods(t *testing.T) {
 	}
 }
 
-// The connector record of the key's owner is no change of this route, however
-// well its input reads.
-func TestTheKeyOwnersChangesAreNotReadFromTheDesktop(t *testing.T) {
+// The desktop records what it measured and what the owner prefers. Every other
+// change is refused here however well its input reads, one nobody listed too:
+// the authority's owner makes what a command of the authority applies, and the
+// owners of the key, the connector and the edits make theirs.
+func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Done}}
-	d := Document{Owner: o, Claim: Lifetime()}
-	for kind, input := range map[string]string{
-		"selectTunnel":       `{"tunnelId":"tunnel_fixture"}`,
-		"recordCredential":   `{"credential":"stored"}`,
-		"beginCredential":    `{}`,
-		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`,
-		"releaseCredential":  `{"generation":1,"revision":2}`,
-		"recordPending":      `{"runtimeGeneration":"` + digest + `"}`,
-		"clearPending":       `{}`,
+	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
+	recorded := map[string]string{
+		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"complete":false}`,
+		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
+		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
+		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
+		"prepareChallenge": `{"challenge":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","runtimeGeneration":"` + digest +
+			`","computerGeneration":1,"buildId":"` + digest + `"}`,
+		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`, "codexAgent": "", "codexAgentFailure": `{"failure":"failed"}`,
+	}
+	applied := map[string]string{
+		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
+		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
+		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`,
+		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
+			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,
+		// The Agent check records these two under its own hold as well.
+		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
+	}
+	others := map[string]string{
+		"add":    `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,
+		"verify": `{` + folder + `,"profile":"p","runtimeGeneration":"g","buildId":"` + digest + `","protocol":"p","checkedAt":"","verifiedAt":"",` + identity + `}`,
+		"bind":   `{` + folder + `,"expectedRevision":1,"expectedRoot":"/r",` + identity + `}`,
+		"check":  `{` + folder + `,"expectedGeneration":1,"buildId":"` + digest + `",` + identity + `,"success":true,"at":""}`,
+		"drift":  `{"drifted":[]}`, "uncertain": `{` + folder + `}`,
+		"observeRuntime":   `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
+		"publishStop":      `{"purpose":"stop"}`,
+		"codexLive":        `{"model":"gpt-6-astra","executableSha256":"` + digest + `","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
+		"codexLiveFailure": `{"failure":"failed"}`,
+		"selectTunnel":     `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
+		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
+		"recordPending": `{"runtimeGeneration":"` + digest + `"}`, "clearPending": `{}`,
 		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
 			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
-	} {
-		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
-			t.Fatal(kind, "is not the input the rule reads:", err)
+	}
+	kinds := map[string]bool{routeKind: true}
+	for kind := range ruled {
+		kinds[kind] = true
+	}
+	for kind := range edits {
+		kinds[kind] = true
+	}
+	for kind := range kinds {
+		input, records := recorded[kind]
+		theirs, applies := applied[kind]
+		if !records && applies {
+			input = theirs
+		} else if other, listed := others[kind]; listed {
+			input = other
+		} else if !records {
+			t.Error("a change no test names", kind)
 		}
-		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: kind, Input: input})
+		if applies != admission.Applied(kind) {
+			t.Error("applied by a command of the authority:", kind, !applies)
+		}
+		if input == "" {
+			continue
+		}
+		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
+			t.Fatal(kind, "is not the input the change reads:", err)
+		}
+		o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}}
+		change := wire.SettingsDocumentChange{Kind: kind, Input: input}
+		body, err := json.Marshal(change)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, answer := call(t, d, "computer.settings.document.change", "op-"+kind, string(body))
-		if answer.Status != "refused" || answer.Code == nil || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil {
-			t.Errorf("%s reached the owner: %+v", kind, answer)
+		_, answer := call(t, Document{Owner: o, Claim: Lifetime()}, "computer.settings.document.change", "op", string(body))
+		if asked := o.change != nil || o.route != nil; asked != records || records != (answer.Status == "done") {
+			t.Errorf("%s asked the owner: %v, %+v", kind, asked, answer)
+		}
+		if _, err := (Document{Owner: o}).Applied(change); (err == nil) != applies {
+			t.Errorf("%s for the owner of the authority: %v", kind, err)
 		}
 	}
 }

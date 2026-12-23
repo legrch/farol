@@ -9,9 +9,6 @@ export type ProductConfigurationDependencies = Readonly<{
   taskModelPolicy?: TaskModelPolicyResolver;
   now?: () => string;
   id?: () => string;
-  // The owner's home, whose credential stores can never be approved as a
-  // workspace root. Defaults to this process's home directory.
-  homeDirectory?: string;
   // The Computer identity a first run already gave the native profile, when
   // the settings themselves are not yet saved.
   computerId?: () => string | null;

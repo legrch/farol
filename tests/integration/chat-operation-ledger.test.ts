@@ -138,7 +138,6 @@ async function run<T>(
   const configuration: ProductConfigurationService =
     new ProductConfigurationService(
       new ProductSettingsStore({ root: at.state }),
-      { homeDirectory: at.home },
     );
   await configuration.initialize();
   const settings = () => {

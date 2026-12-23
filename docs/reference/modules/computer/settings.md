@@ -49,8 +49,15 @@ The desktop writes nothing and judges nothing about the file.
 
 The desktop no longer asks `clear` or `release`: the
 [folder commands](folder.md) acknowledge and give up a guarded edit in Go. Nor
-does it ask `stop`: the [drain](authority.md) publishes that document in Go. A
-change of the authority reaches the rule through `computer.authority.change`.
+does it ask `stop`: the [drain](authority.md) publishes that document in Go.
+
+`change` reads only what the desktop records itself: the general settings, the
+setup's progress, the ChatGPT observation, the choice of the client and the app,
+the challenge and what a Codex check found. Every other kind is refused with
+`SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
+of the authority through `computer.authority.change`, the key and the check
+record through [custody](connector.md), a runtime through the connection. A new
+kind is refused until this list admits it.
 
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered

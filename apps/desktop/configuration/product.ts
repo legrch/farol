@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import os from "node:os";
 import {
   defaultSettings,
   settingsError,
@@ -12,8 +11,6 @@ import {
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
   type ProductSettings,
-  type WorkspaceGitMetadata,
-  type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 import type {
   CustodyCalls,
@@ -40,7 +37,8 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 
 // The desktop's view of the settings document. Go is its only writer and the
 // only judge of it: each method here asks for one change and shows the answer.
-// Nothing is written, repaired or decided by this process.
+// Nothing is written, repaired or decided by this process. A change of the
+// Computer's authority is none of these: it is asked in configuration/authority.
 
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
@@ -125,7 +123,6 @@ function parsedDocument(encoded: string): unknown {
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
-  private readonly homeDirectory: string;
   private readonly computerId: () => string | null;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
   private link: SettingsLink | undefined;
@@ -143,7 +140,6 @@ export class ProductConfigurationService {
   ) {
     this.now = dependencies.now ?? (() => new Date().toISOString());
     this.id = dependencies.id ?? randomUUID;
-    this.homeDirectory = dependencies.homeDirectory ?? os.homedir();
     this.computerId = dependencies.computerId ?? (() => null);
     this.taskModelPolicy = dependencies.taskModelPolicy;
   }
@@ -200,113 +196,6 @@ export class ProductConfigurationService {
 
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
     return this.ask("prepareChallenge", input);
-  }
-
-  async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {
-    return this.addWorkspace(input, "read");
-  }
-
-  async addWorkspace(
-    input: unknown,
-    access: "read" | "write",
-  ): Promise<MutationResult> {
-    return this.ask("add", {
-      ...members(input),
-      id: this.id(),
-      home: this.homeDirectory,
-      access,
-    });
-  }
-
-  async renameComputer(input: unknown): Promise<MutationResult> {
-    return this.ask("rename", { name: input });
-  }
-
-  async removeWorkspace(workspaceId: string): Promise<MutationResult> {
-    return this.ask("remove", { workspaceId });
-  }
-
-  async updateWorkspaceExclusions(
-    workspaceId: string,
-    input: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("exclude", { workspaceId, excludedPaths: input });
-  }
-
-  async updateWorkspaceAccess(
-    workspaceId: string,
-    access: "read" | "write",
-  ): Promise<MutationResult> {
-    return this.ask("access", { workspaceId, access });
-  }
-
-  async updateWorkspaceGitHistory(
-    workspaceId: string,
-    approved: boolean,
-  ): Promise<MutationResult> {
-    return this.ask("history", { workspaceId, approved });
-  }
-
-  async updateComputerCommands(input: unknown): Promise<MutationResult> {
-    return this.ask("commands", { commands: input });
-  }
-
-  async updateComputerFilePolicy(input: unknown): Promise<MutationResult> {
-    return this.ask("policy", { filePolicy: input });
-  }
-
-  async recordFolderAccessCheck(
-    workspaceId: string,
-    expectedGeneration: number,
-    buildId: string,
-    rootIdentity: WorkspaceRootIdentity,
-    success: boolean,
-    issuedCheckId?: string,
-    writableByOthers?: true,
-  ): Promise<MutationResult> {
-    return this.ask("check", {
-      workspaceId,
-      expectedGeneration,
-      buildId,
-      checkId: issuedCheckId,
-      rootIdentity,
-      success,
-      writableByOthers,
-      at: this.now(),
-    });
-  }
-
-  // Owner verification is when a workspace's folder is bound.
-  async recordComputerVerification(
-    workspaceId: string,
-    input: unknown,
-    observed: Readonly<{
-      rootIdentity: WorkspaceRootIdentity;
-      checkId?: string;
-      gitMetadata?: WorkspaceGitMetadata | null;
-      writableByOthers?: true;
-      expectedGeneration?: number;
-      expectedRoot?: string;
-      expectedRevision?: number | undefined;
-    }>,
-  ): Promise<MutationResult> {
-    const at = this.now();
-    return this.ask(
-      "verify",
-      {
-        ...members(input),
-        workspaceId,
-        checkId: observed.checkId,
-        checkedAt: at,
-        verifiedAt: at,
-        rootIdentity: observed.rootIdentity,
-        writableByOthers: observed.writableByOthers,
-        expectedGeneration: observed.expectedGeneration,
-        expectedRoot: observed.expectedRoot,
-        gitMetadata: observed.gitMetadata,
-      },
-      { revision: observed.expectedRevision },
-    );
   }
 
   async recordChatGptObservation(
@@ -372,25 +261,6 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordCodexTaskRoute(
-    input: unknown,
-    expectedRevision?: number,
-  ): Promise<MutationResult> {
-    return this.ask("codexRoute", input, {
-      revision: expectedRevision ?? this.held?.revision,
-    });
-  }
-
-  async clearCodexTaskRoute(): Promise<MutationResult> {
-    return this.ask("clearCodexRoute", {});
-  }
-
-  async recordCodexHostLiveVerification(
-    input: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("codexLive", input);
-  }
-
   async recordCodexAgentVerification(input: unknown): Promise<MutationResult> {
     return this.ask("codexAgent", input);
   }
@@ -399,16 +269,8 @@ export class ProductConfigurationService {
     return this.ask("codexAgentFailure", { failure: input });
   }
 
-  async recordCodexHostLiveFailure(input: unknown): Promise<MutationResult> {
-    return this.ask("codexLiveFailure", { failure: input });
-  }
-
   async recordCodexHostFailure(input: unknown): Promise<MutationResult> {
     return this.ask("codexHostFailure", { failure: input });
-  }
-
-  async clearCodexHost(): Promise<MutationResult> {
-    return this.ask("clearCodexHost", {});
   }
 
   async markSetupVisited(step: unknown): Promise<MutationResult> {

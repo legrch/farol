@@ -70,7 +70,8 @@ export async function connectStandIn(
 ): Promise<Readonly<{ challenge: string }>> {
   const { root, home, executable } = input;
   await call("computer.desktop.facts", {
-    counter: "1",
+    // Newer than what a test told the core before.
+    counter: "2",
     quit: false,
     update: false,
     agent: false,

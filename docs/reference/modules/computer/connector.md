@@ -273,7 +273,8 @@ either.
   before a start. A key file that cannot be read records nothing.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
-  `computer.settings.document.change`, which refuses each of them.
+  `computer.settings.document.change`, which reads only what the
+  [desktop records itself](settings.md#how-the-desktop-asks).
 - `infra/repos/custody` holds the key and claim files, under the private and
   state directories the core was started over. A key is saved where its private
   file opens: one that does not open is an error and not a missing key, and no

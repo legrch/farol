@@ -159,6 +159,17 @@ const (
 // command. No other command is one change of the settings.
 func Applies(command Command, change string) bool { return slices.Contains(applied[command], change) }
 
+// Applied reports a change of the settings that some command of the authority
+// makes: its owner admits it.
+func Applied(change string) bool {
+	for command := range applied {
+		if Applies(command, change) {
+			return true
+		}
+	}
+	return false
+}
+
 // Revokes reports a command that takes a folder, or the writing in one, away.
 // The access is the one it asks for. What only checks the connection may not
 // lock the owner out of it.

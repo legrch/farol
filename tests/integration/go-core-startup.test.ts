@@ -13,12 +13,16 @@ import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import {
-  ProductConfigurationService,
+  type ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
-import { tellCore } from "../support/settings";
+import {
+  approving,
+  OwnerConfigurationService,
+  tellCore,
+} from "../support/settings";
 import { readForIntent } from "../support/read-intent";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
@@ -26,16 +30,15 @@ import { readForIntent } from "../support/read-intent";
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
 const settingsOwner = (stateRoot: string, home: string) =>
-  new ProductConfigurationService(
-    new ProductSettingsStore({ root: stateRoot }),
-    { homeDirectory: home },
-  );
+  new OwnerConfigurationService(new ProductSettingsStore({ root: stateRoot }), {
+    homeDirectory: home,
+  });
 // The host's core is the only writer of the settings the desktop shows.
 const connectSettings = async (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
 ) => {
-  configuration.attachDocuments(host.documents);
+  configuration.attachDocuments(approving(host.documents));
   // No desktop runs here to push what it knows.
   await tellCore((host as unknown as { client: Client }).client, 1);
 };
@@ -635,38 +638,6 @@ async function shellFolder(name: string) {
 
 // The unknown mark takes Shell away, so it changes what is approved. The store
 // accepts a changed approval only under a new generation.
-it("publishes the unknown file mark of a Shell folder to the real access store and checks it again", async () => {
-  cleanupConfirmed = false;
-  const f = await shellFolder("mark");
-  try {
-    expect(f.shell()).toBe(true);
-    const generation = f.settings().computer.generation;
-    await expect(
-      f
-        .host()
-        .documents.change(
-          "uncertain",
-          new Date().toISOString(),
-          JSON.stringify({ workspaceId: f.workspaceId }),
-        ),
-    ).resolves.toMatchObject({ status: "done" });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
-    expect(f.shell()).toBe(false);
-    expect(f.settings().computer.generation).toBe(generation + 1);
-    expect(await f.verify()).toMatchObject({ ok: true });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
-    expect(f.shell()).toBe(true);
-  } finally {
-    // A core that published an approval may refuse retirement; the assertions
-    // above are what this case is about.
-    await f
-      .host()
-      .close()
-      .catch(() => undefined);
-  }
-  cleanupConfirmed = true;
-}, 40000);
-
 it("offers, acknowledges and checks an unknown edit of a Shell folder through the real access store", async () => {
   cleanupConfirmed = false;
   const f = await shellFolder("edit");
@@ -703,6 +674,7 @@ it("offers, acknowledges and checks an unknown edit of a Shell folder through th
     ).resolves.toMatchObject({ ok: true });
     expect(f.settings().computer.pendingEdit).toBeNull();
     expect(await f.verify()).toMatchObject({ ok: true });
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
     expect(f.shell()).toBe(true);
   } finally {
     // A core that published an approval may refuse retirement; the assertions

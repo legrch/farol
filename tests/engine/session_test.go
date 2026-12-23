@@ -70,13 +70,13 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	e.ok("operation.log.labels", wire.OperationLogLabelsRequest{
-		Workspaces: &[]wire.OperationLogWorkspace{{Id: workspaceID, Label: "Project"}}}, "")
+		Workspaces: &[]wire.OperationLogWorkspace{{Id: fx.folder, Label: "Project"}}}, "")
 	c := e.connect()
 
 	// One call of each kind, each recorded as the adapter records it.
 	var rows []wire.OperationLogItem
 	record := func(kind, relative string) {
-		workspace := workspaceID
+		workspace := fx.folder
 		rows = append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: event(t, kind, relative)})
 	}
 	c.discover()
@@ -85,7 +85,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("read: %q", got.Text)
 	}
 	record("computer_workspace_read", "status.txt")
-	found := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": ".", "pattern": "draft"}), "")
+	found := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": ".", "pattern": "draft"}), "")
 	if !strings.Contains(string(found.Data), "status.txt") {
 		t.Fatalf("search: %s", found.Data)
 	}
@@ -95,7 +95,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	record("computer_workspace_edit", "status.txt")
 	// A row that carries contents is not kept.
 	leaking := json.RawMessage(strings.Replace(string(event(t, "computer_workspace_read", "status.txt")), `"target":{`, `"target":{"content":"status = published",`, 1))
-	workspace := workspaceID
+	workspace := fx.folder
 	kept := data[wire.OperationLogAppendResponse](t, "OperationLogAppendResponse", c.ok("operation.log.append",
 		wire.OperationLogAppendRequest{Writer: recorder, Entries: append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: leaking})}, ""))
 	if strings.Join(kept.Entries, " ") != "kept kept kept kept refused" {
@@ -111,7 +111,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("a member that left has a marker: %v", stayed)
 	}
 	must(t, os.WriteFile(file, []byte(before), 0600))
-	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": "status.txt"}), "")
+	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
 	c.cutOff("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit-after-stop")
 	content(t, file, before)
 	if again, err := net.Dial("unix", c.opened.Endpoint.SocketPath); err == nil {
