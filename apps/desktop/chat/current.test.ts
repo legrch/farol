@@ -64,6 +64,26 @@ describe("readonlyAccountCurrent", () => {
     await expect(check({}, go)).resolves.toBe(false);
   });
 
+  // Go judged the facts it was given: a yes about other settings is no yes.
+  it("fails when the settings changed while Go was asked", async () => {
+    let held: unknown = snapshot;
+    const go = preparedBridge({
+      current: async () => {
+        held = {
+          status: "ready",
+          settings: {
+            setup: { chatgpt: { outcomeUnknown: true }, computer: {} },
+            computer: { generation: 2, workspaces: [] },
+          },
+        };
+        return done(stands);
+      },
+    });
+    await expect(
+      check({ configuration: () => ({ snapshot: () => held as never }) }, go),
+    ).resolves.toBe(false);
+  });
+
   it("fails when the preview was replaced while Go was asked", async () => {
     let held: unknown = pending;
     const go = preparedBridge({

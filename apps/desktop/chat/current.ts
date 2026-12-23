@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { PendingChatGptReadonlyTask } from "../configuration/ports";
@@ -6,9 +7,10 @@ import { taskFacts } from "./facts";
 import type { PreparedTasks } from "./prepared";
 
 // Whether the account may be asked about for a pending read-only task. Only the
-// desktop knows that it is the same preview, on the same route and core; Go
-// compares the settings of now with what it held, and its ten minutes. Every
-// owner is read when the check runs, never when it is built.
+// desktop knows that it is the same preview, on the same route and core, and
+// that the settings did not change under the question; Go compares the settings
+// with what it held, and its ten minutes. Every owner is read when the check
+// runs, never when it is built.
 
 export type ReadonlyAccountPorts = Readonly<{
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
@@ -32,11 +34,19 @@ export function readonlyAccountCurrent(
       ports.chatGptRoute() === route &&
       ports.desktopGoCore() === core;
     if (!here()) return false;
+    const facts = () =>
+      taskFacts(ports.configuration()?.snapshot(), ports.buildId);
+    const held = facts();
     const answer = await ports.preparedTasks.current({
       kind: "readonly",
       operationId: pending.operationId,
-      facts: taskFacts(ports.configuration()?.snapshot(), ports.buildId),
+      facts: held,
     });
-    return here() && answer.status === "done" && answer.value.confirmable;
+    return (
+      here() &&
+      isDeepStrictEqual(held, facts()) &&
+      answer.status === "done" &&
+      answer.value.confirmable
+    );
   };
 }
