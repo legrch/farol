@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Client } from "./client.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
@@ -446,6 +446,54 @@ describe("route turn bridge polling", () => {
     expect(answered(sent)).toEqual([
       { request: "3", evidence: "page_changed" },
     ]);
+  });
+
+  const busy = { status: "unavailable", code: "handler_backpressure" };
+
+  it("asks again for a poll that was not run, and keeps the channel", async () => {
+    const replies: Reply[] = [
+      busy,
+      { data: { ended: { turn: "1", round: "2", code: "X" } } },
+    ];
+    const { client, sent } = channel(
+      () => replies.shift() ?? new Promise<Reply>(() => {}),
+    );
+    const { set, seen } = callbacks();
+    void new RouteTurnBridge(client, set).poll();
+
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(seen).toContain("ended 1 2 X");
+    expect(seen).not.toContain("lost");
+  });
+
+  it("gives the channel up after a few polls that were not run", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sent } = channel(() => busy);
+      const { set, seen } = callbacks();
+      const polling = new RouteTurnBridge(client, set).poll();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await polling;
+      expect([sent.length, seen]).toEqual([5, ["lost"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends a pause between polls at close, without calling the channel lost", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sent } = channel(() => busy);
+      const { set, seen } = callbacks();
+      const bridge = new RouteTurnBridge(client, set);
+      void bridge.poll();
+      await vi.advanceTimersByTimeAsync(0);
+      // No timer is advanced: close itself ends the wait.
+      await bridge.close();
+      expect([sent.length, seen]).toEqual([1, []]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops after the poll that is out, without calling the channel lost", async () => {
