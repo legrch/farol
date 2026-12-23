@@ -142,7 +142,7 @@ export async function startDesktop(
       proceed,
     );
     proceed();
-    await presentDesktop(base, done, configuration, proceed, startup.handled);
+    await presentDesktop(base, done, configuration, proceed);
     proceed();
     followWindow(base, done);
     armSignals(base, done, quitSignals);

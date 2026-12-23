@@ -168,29 +168,3 @@ export async function runtimeProcessSnapshots(application) {
     throw new Error("E2E_RUNTIME_PRIMARY_CHANGED");
   return readRuntimeProcessSnapshots(context.mainPid, context.utilityPids);
 }
-
-export async function runtimeProcessId(application) {
-  const selected = await runtimeProcessSnapshots(application);
-  if (selected.length !== 1)
-    throw new Error(`E2E_RUNTIME_PROCESS_IDENTITY_INVALID:${selected.length}`);
-  return selected[0].pid;
-}
-
-// Recheck the original parent, start stamp and command before fault injection.
-// This is a bounded process witness, not arbitrary descendant cleanup proof.
-export function killRuntimeProcess(snapshot) {
-  const current = selectRuntimeProcesses(
-    table(snapshot.mainPid),
-    snapshot.mainPid,
-    snapshot.kind === "historical-utility" ? [snapshot.pid] : [],
-  );
-  const selected = current.find((row) => row.pid === snapshot.pid);
-  if (
-    !selected ||
-    selected.processStart !== snapshot.processStart ||
-    selected.mainStart !== snapshot.mainStart ||
-    selected.command !== snapshot.command
-  )
-    throw new Error("E2E_RUNTIME_PROCESS_CHANGED");
-  process.kill(snapshot.pid, "SIGKILL");
-}

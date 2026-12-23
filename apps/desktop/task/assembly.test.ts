@@ -27,7 +27,7 @@ vi.mock("./turns", async (original) => {
   };
 });
 
-import { agentCells, taskCells } from "../host/state";
+import { agentCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
 
@@ -47,7 +47,6 @@ function fixture(registry = fakeRegistry({ closed: true })) {
     throw new Error("UNEXPECTED_PORT");
   };
   const ports = {
-    taskState: taskCells(),
     agent: agentCells(),
     desktopGoCore: () => ({ liveTasks: registry }),
     env: {},

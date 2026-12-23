@@ -80,11 +80,18 @@ function configured() {
   };
   return ProductSettingsSchema.parse(value);
 }
-async function snapshot(value = configured()) {
+async function snapshot(
+  value = configured(),
+  folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed",
+) {
   const f = fixture();
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
-    configuration: { status: "ready", settings: value },
+    configuration: {
+      status: "ready",
+      settings: value,
+      ...(folderCheck ? { folderCheck } : {}),
+    },
   });
   const c = new WindowController(f.api);
   try {
@@ -276,6 +283,39 @@ describe("current Computer setup projection", () => {
     expect(commandAllowed(next, "connector.repair")).toBe(false);
     expect(commandAllowed(next, "model.status")).toBe(false);
   });
+  it("lets the access check and Stop through a saved unknown file outcome, and nothing else", async () => {
+    const value = configured();
+    value.setup.computer.outcomeUnknown = true;
+    const current = await snapshot(value);
+    expect(
+      commandAllowed(current, "computer.verify-workspace", workspaceId),
+    ).toBe(true);
+    expect(commandAllowed(current, "connector.stop")).toBe(true);
+    expect(commandAllowed(current, "computer.check-folder", workspaceId)).toBe(
+      false,
+    );
+    expect(commandAllowed(current, "connector.repair")).toBe(false);
+    value.setup.connect.outcomeUnknown = true;
+    const uncertain = await snapshot(value);
+    expect(
+      commandAllowed(uncertain, "computer.verify-workspace", workspaceId),
+    ).toBe(false);
+  });
+
+  it("names Farol's own check, not an unknown outcome, for a saved file mark", async () => {
+    const value = configured();
+    value.setup.computer.outcomeUnknown = true;
+    const label = async (check?: Parameters<typeof snapshot>[1]) =>
+      computerSetup(await snapshot(value, check)).label;
+    expect(await label("checking")).toBe("Connection check pending");
+    expect(await label("waiting")).toBe("Connection check pending");
+    expect(await label("stop-unconfirmed")).toBe("Outcome unknown");
+    expect(await label("failed")).toBe("Setup needed");
+    expect(await label()).toBe("Setup needed");
+    value.setup.connect.outcomeUnknown = true;
+    expect(computerSetup(await snapshot(value)).label).toBe("Outcome unknown");
+  });
+
   it.each(["computer", "connect", "hosts", "verify"] as const)(
     "keeps actual owner uncertainty fenced: %s",
     async (step) => {

@@ -1,20 +1,41 @@
 import type { OperationEntry } from "../renderer/operations-contract";
 
-// Pure admission rules for the bounded write queue. The store owns the queue
-// itself; these decide what is queued, what may be evicted and whether it fits.
+// Pure admission rules for the bounded queue of entries not yet taken by the log
+// owner. The store owns the queue itself; these decide what is queued, what may be evicted and whether it fits.
 
 export type QueuedEntry = {
+  entry: OperationEntry;
+  /** Its place in the order of recording, given on admission. */
+  sequence: number;
+  /** The caller's identifier; the log owner resolves it. */
+  workspaceId: string | undefined;
+  /** The item as a batch carries it, its separator included. */
   encoded: Buffer;
   at: number;
   lifecycle: OperationEntry["lifecycle"];
   droppable: boolean;
 };
 
+/** One entry as a batch carries it. */
+export const batchItem = (
+  entry: OperationEntry,
+  workspaceId: string | undefined,
+) => ({
+  ...(workspaceId === undefined ? {} : { workspaceId }),
+  entry,
+});
+
 /** Pending and unknown entries are never droppable: they are the only record
  * of an effect whose outcome is not known. */
-export function queuedEntry(entry: OperationEntry): QueuedEntry {
+export function queuedEntry(
+  entry: OperationEntry,
+  workspaceId?: string,
+): QueuedEntry {
   return {
-    encoded: Buffer.from(JSON.stringify(entry) + "\n"),
+    entry,
+    sequence: 0,
+    workspaceId,
+    encoded: Buffer.from(JSON.stringify(batchItem(entry, workspaceId)) + "\n"),
     at: entry.at,
     lifecycle: entry.lifecycle,
     droppable: entry.outcome !== "pending" && entry.outcome !== "unknown",
@@ -30,10 +51,12 @@ export function planEviction(
   pendingBytes: number,
   queueLimit: number,
   queueByteLimit: number,
+  // Rows sent and not yet answered: they hold their places and cannot go.
+  inFlight = 0,
 ): { victims: number[]; fits: boolean } {
   const lifecycle = item.lifecycle;
   const victims: number[] = [];
-  let count = queue.length;
+  let count = queue.length + inFlight;
   let bytes = pendingBytes;
   for (
     let index = 0;

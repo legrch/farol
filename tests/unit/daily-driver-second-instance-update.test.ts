@@ -60,7 +60,7 @@ function host({
   } = {
     windowOpenCoordinator: new WindowOpenCoordinator(),
     window: hasWindow ? window : null,
-    runtimeState: failedRuntime ? "failed" : "ready",
+    runtimeState: failedRuntime ? "starting" : "ready",
     runtimeStopping: stopping,
     quitInProgress: quitting,
     installedUpdateAdmission: applying,
@@ -107,8 +107,7 @@ function host({
     instanceRequest: candidate,
     primaryStartup: startup,
     runtimeStopping: () => context.runtimeStopping as boolean,
-    runtimeState: () =>
-      context.runtimeState as "starting" | "ready" | "offline" | "failed",
+    runtimeState: () => context.runtimeState as "starting" | "ready",
     window: () => context.window,
     taskViewKinds: new Map(),
     expectedTasks: [],

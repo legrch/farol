@@ -3,6 +3,7 @@ import { resumeComputerConnector } from "./resumption";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import { startConnectorResume, type ConnectorResumePorts } from "./resume";
+import { goSettingsRules } from "../../../tests/support/rules";
 
 // The connector resume over recording owners. Quit's flags and the window are
 // getters the test changes while the resume waits, so each check is proven to
@@ -46,6 +47,7 @@ function build(
         log.push("resume");
         return "started" as Status;
       }),
+    rules: goSettingsRules,
     launch: {
       environment: "preview",
       buildEnvironment: "preview",

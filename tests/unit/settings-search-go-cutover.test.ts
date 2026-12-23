@@ -152,7 +152,6 @@ function fixture(mode: string) {
     desktopGoCore: () =>
       mode === "missing" ? null : { searchSettingsWorkspace: search },
     compiledGoCore: () => (mode === "missing" ? null : {}),
-    discoverWorkspaceGitMetadata: vi.fn(async () => null),
     verificationWorkspaceAction: vi.fn(() => null),
     getPendingWorkspaceEdit: () => null,
     setPendingWorkspaceEdit: vi.fn(),

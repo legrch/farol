@@ -366,8 +366,7 @@ function desktopFixture() {
     quitInProgress: false,
     installedUpdateAdmission: false,
     runtimeState: "ready",
-    runtime: { tasks: [{ taskId: "runtime", readToken: "fixture-only" }] },
-    runtimeBase: () => "http://fixture.invalid",
+    expectedTasks: [{ taskId: "runtime", label: "fixture-only" }],
     installNetworkFence: () => true,
     partitionName: () => "fixture-only",
     taskSurfaceFailures: new Set<string>(),
@@ -384,7 +383,6 @@ function desktopFixture() {
     demoMode: false,
     legacySetupTestMode: false,
     windowPresentationReady: true,
-    stopStreams: () => f.events.push("stop-streams"),
     SIGN_IN_SURFACE_ID: "sign-in",
     channels,
     embeddedBrowserEnabled: () => true,
@@ -635,7 +633,7 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
     expect(f.context.windowPresentationReady).toBe(true);
     expect(f.events).toEqual([]);
   });
-  it("current close preserves the page, clears the host, and stops streams once", () => {
+  it("current close preserves the page and clears the host", () => {
     const f = desktopFixture();
     f.api.applyLayout();
     f.view.webContents.focused = true;
@@ -646,11 +644,7 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
     expect(f.host.children).toEqual([]);
     expect(f.context.window).toBe(null);
     expect(f.context.windowPresentationReady).toBe(false);
-    expect(f.events).toEqual([
-      "page:visible:false",
-      "host:remove:page",
-      "stop-streams",
-    ]);
+    expect(f.events).toEqual(["page:visible:false", "host:remove:page"]);
     expect(f.view.webContents.destroyed).toBe(false);
   });
   it.each([
@@ -771,10 +765,10 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
     f.api.focusForLayout();
     expect(f.events).toEqual(["host:shell:focus"]);
   });
-  it("keeps runtime pages detached when the runtime is unavailable", () => {
+  it("keeps runtime pages detached until the runtime is ready", () => {
     const f = desktopFixture();
     f.taskViewKinds.set("page", "runtime");
-    f.context.runtimeState = "offline";
+    f.context.runtimeState = "starting";
     f.api.applyLayout();
     expect(f.host.children).toEqual([]);
   });

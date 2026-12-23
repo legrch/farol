@@ -85,7 +85,6 @@ function pending() {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -121,7 +120,6 @@ function makePorts(
     })),
     desktopGoCore: () => null,
     compiledGoCore: () => null,
-    discoverWorkspaceGitMetadata: vi.fn(async () => null),
     verificationWorkspaceAction: vi.fn(() => null),
     getPendingWorkspaceEdit: () => null,
     setPendingWorkspaceEdit: vi.fn(),
@@ -446,7 +444,51 @@ describe("configuration computer", () => {
     expect(call[6]).toBeUndefined();
   });
 
-  it("refuses evidence when the folder is replaced during Git discovery", async () => {
+  it.each([
+    [
+      "the layout the inspection named",
+      { gitDirectory: "/main/.git/worktrees/x", commonDirectory: "/main/.git" },
+    ],
+    ["that there is none when the inspection named none", undefined],
+  ])("records %s", async (_name, gitMetadata) => {
+    const workspace = {
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      root: "/tmp/project",
+      label: "project",
+      access: "read" as const,
+      excludedPaths: [],
+      rootIdentity: { device: "1", inode: "2" },
+    };
+    const settings = settingsWithWorkspace(workspace);
+    const recordComputerVerification = vi.fn(
+      async (_id: string, _input: unknown, _observed: unknown) => ({
+        ok: true,
+        snapshot: { status: "ready" as const, settings },
+      }),
+    );
+    await createConfigurationComputer(
+      makePorts({
+        configuration: () => ({
+          snapshot: () => ({ status: "ready" as const, settings }),
+          recordComputerVerification,
+        }),
+        measuredRootIdentity: vi.fn(async () => ({ device: "1", inode: "2" })),
+        inspectOwnerWorkspace: vi.fn(async () => ({
+          ok: true as const,
+          ...(gitMetadata ? { gitMetadata } : {}),
+        })),
+        secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+      }),
+    ).configureAdmittedComputer({
+      kind: "computer.verify-workspace",
+      workspaceId: workspace.workspaceId,
+    } as ComputerConfigurationCommand);
+    expect(recordComputerVerification.mock.calls[0]?.[2]).toMatchObject({
+      gitMetadata: gitMetadata ?? null,
+    });
+  });
+
+  it("refuses evidence when the folder is replaced during the inspection", async () => {
     const workspace = {
       workspaceId: "00000000-0000-4000-8000-000000000001",
       root: "/tmp/project",
@@ -878,5 +920,125 @@ describe("apply-workspace-edit lease cleanup", () => {
     expect(originalService.leaseRelease).toHaveBeenCalledTimes(1);
     expect(replacementService.released).toEqual([]);
     expect(replacementService.leaseRelease).not.toHaveBeenCalled();
+  });
+});
+
+describe("Farol's own workspace check", () => {
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
+  const identity = { device: "1", inode: "2" };
+  const linked = {
+    gitDirectory: "/tmp/main/.git/worktrees/project",
+    commonDirectory: "/tmp/main/.git",
+  };
+  const other = {
+    gitDirectory: "/tmp/elsewhere/.git/worktrees/project",
+    commonDirectory: "/tmp/elsewhere/.git",
+  };
+
+  async function verify(options: {
+    owner?: boolean;
+    measured?: { device: string; inode: string } | null;
+    saved?: typeof linked;
+    found?: typeof linked;
+    history?: boolean;
+  }) {
+    const workspace = {
+      workspaceId,
+      root: "/tmp/project",
+      label: "project",
+      access: "read" as const,
+      excludedPaths: [],
+      rootIdentity: identity,
+      ...(options.saved ? { gitMetadata: options.saved } : {}),
+      ...(options.history ? { gitHistoryApproved: true } : {}),
+    };
+    const settings = settingsWithWorkspace(workspace);
+    const configuration = {
+      snapshot: () => ({ status: "ready" as const, settings }),
+      bindWorkspaceRootIdentity: vi.fn(),
+      recordComputerVerification: vi.fn(async () => ({
+        ok: true,
+        snapshot: { status: "ready" as const, settings },
+      })),
+      withdrawDriftedWorkspaceChecks: vi.fn(async () => ({ ok: true })),
+    };
+    const ports = makePorts({
+      configuration: () => configuration,
+      measuredRootIdentity: vi.fn(async () =>
+        options.measured === undefined ? identity : options.measured,
+      ),
+      inspectOwnerWorkspace: vi.fn(async () => ({
+        ok: true as const,
+        ...(options.found ? { gitMetadata: options.found } : {}),
+      })),
+      secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+    });
+    const result = await createConfigurationComputer(
+      ports,
+    ).configureAdmittedComputer({
+      kind: "computer.verify-workspace",
+      workspaceId,
+      ...(options.owner ? {} : { confirms: { rootIdentity: identity } }),
+    } as ComputerConfigurationCommand);
+    return { result, ports, configuration };
+  }
+
+  it.each([{ device: "1", inode: "3" }, { device: "9", inode: "2" }, null])(
+    "records nothing once the path holds %o, not what it measured",
+    async (measured) => {
+      const { result, ports, configuration } = await verify({ measured });
+      expect(result).toMatchObject({ error: "WORKSPACE_ROOT_CHANGED" });
+      expect(ports.inspectOwnerWorkspace).not.toHaveBeenCalled();
+      expect(configuration.recordComputerVerification).not.toHaveBeenCalled();
+      expect(
+        configuration.withdrawDriftedWorkspaceChecks,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves the owner's check its own rule over another folder", async () => {
+    const { configuration } = await verify({
+      owner: true,
+      measured: { device: "1", inode: "3" },
+    });
+    expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
+  });
+
+  describe.each([true, false])("with history approval %s", (history) => {
+    it.each([
+      ["another grant", linked, other],
+      ["a grant that is gone", linked, undefined],
+      ["a grant that appeared", undefined, linked],
+    ])(
+      "fails on %s and records nothing, unlike the owner's",
+      async (_name, saved, found) => {
+        const change = {
+          history,
+          ...(saved ? { saved } : {}),
+          ...(found ? { found } : {}),
+        };
+        const own = await verify(change);
+        expect(own.result).toMatchObject({
+          error: "WORKSPACE_VERIFICATION_FAILED",
+        });
+        expect(
+          own.configuration.recordComputerVerification,
+        ).not.toHaveBeenCalled();
+        const owners = await verify({ ...change, owner: true });
+        expect(
+          owners.configuration.recordComputerVerification,
+        ).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("records over the grant it found again", async () => {
+      for (const grant of [linked, undefined]) {
+        const { configuration } = await verify({
+          history,
+          ...(grant ? { saved: grant, found: grant } : {}),
+        });
+        expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
+      }
+    });
   });
 });

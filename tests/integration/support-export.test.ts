@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import { OperationsStore } from "../../apps/desktop/operations/store";
+import { fakeOperationsLog } from "../support/operations-log";
 import { supportOperationMetadata } from "../../apps/desktop/operations/support";
 import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
 import path from "node:path";
@@ -342,8 +343,8 @@ describe("content-free support export", () => {
           error: "SETTINGS_READ_FAILED" as const,
         },
         runtime: {
-          state: "failed" as const,
-          errorCode: "process_exited" as const,
+          state: "starting" as const,
+          errorCode: null,
           identity: null,
         },
         capabilities: {
@@ -357,7 +358,7 @@ describe("content-free support export", () => {
           running: 1,
           waiting: 0,
           failed: 1,
-          countsFrom: "before_runtime_exit" as const,
+          countsFrom: "current" as const,
         },
         ...overrides,
       };
@@ -458,7 +459,8 @@ describe("content-free support export", () => {
       if (added.snapshot.status !== "ready")
         throw Error("fixture settings missing");
       const configured = added.snapshot.settings.computer.workspaces[0]!;
-      const store = new OperationsStore(path.join(root, "operations"));
+      const log = fakeOperationsLog();
+      const store = new OperationsStore(() => log.link);
       try {
         store.setWorkspaceLabels([configured]);
         store.record(
@@ -568,7 +570,7 @@ describe("content-free support export", () => {
       expect(createSupportExport(input())).toMatchObject({
         capabilities: { liveProvider: true },
         embedded: { node: "24.20.0", electron: "44.4.1", chrome: "150.0.0.0" },
-        tasks: { running: 1, failed: 1, countsFrom: "before_runtime_exit" },
+        tasks: { running: 1, failed: 1, countsFrom: "current" },
       });
     });
 

@@ -1,12 +1,10 @@
 import type { PreparedTasks } from "../chat/prepared";
 import type { OwnedCloser } from "../quit/drain";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cell } from "./cell";
 import type { Cleanups } from "./cleanups";
-import { observeOperation } from "../operations/observe";
-import type { OperationsStore } from "../operations/store";
 import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 
 // Quit's collection step: every owned child the drain must wait for, gathered
@@ -64,13 +62,12 @@ export type CollectPorts = Readonly<{
     originalStopParent: undefined,
     quitStartDeadlineAt: number | undefined,
   ) => Promise<void>;
-  operationsStore: () => OperationsStore;
+  flushOperationsLog: () => Promise<void>;
   takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
   takeRouteB: () => Closeable | null;
   takeRelay: () => Closeable | null;
   disposeChatGptRoutes: () => void;
   disposeRuntimeTaskViews: () => void;
-  ownedLocalRuntimes: Iterable<readonly [Closeable, string]>;
   stopRuntime: () => void;
   now: () => number;
 }>;
@@ -209,11 +206,8 @@ export function quitCollect(
           ? async () => {
               // Go removes the attachment copies: it answers that first.
               await ports.stagingCleanups.settled().catch(() => undefined);
-              return observeOperation(
-                ports.operationsStore(),
-                { source: "You", kind: "hub.stop", target: {} },
-                () => core.close(),
-              );
+              await ports.flushOperationsLog().catch(() => undefined);
+              await core.close();
             }
           : null,
         () => ports.now() < context.deadlineAt,
@@ -232,9 +226,6 @@ export function quitCollect(
       closers.push({ name: "caller-relay", close: () => relay.close() });
     step("chat-routes", ports.disposeChatGptRoutes);
     step("task-views", ports.disposeRuntimeTaskViews);
-    for (const [lifetime, name] of ports.ownedLocalRuntimes) {
-      closers.push({ name, close: () => lifetime.close() });
-    }
     step("runtime-stop", ports.stopRuntime);
     return closers;
   };

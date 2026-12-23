@@ -10,19 +10,20 @@ export function passiveHealthObserver<T extends object>(
   let previous: "healthy" | "failed" | "unknown" = "healthy";
   return async (
     current: T,
-    check: () => Promise<boolean>,
+    check: () => Promise<boolean | null>,
     stillCurrent: () => boolean,
-  ): Promise<boolean> => {
+  ): Promise<boolean | null> => {
     let start = 0;
     try {
       start = now();
     } catch {
       /* Retain the original check. */
     }
-    let state: "healthy" | "failed" | "unknown" = "unknown";
+    let state: "healthy" | "failed" | "unknown" | "unsampled" = "unknown";
     try {
       const value = await check();
-      state = value ? "healthy" : "failed";
+      // A check that never ran changes nothing about the passive health.
+      state = value === null ? "unsampled" : value ? "healthy" : "failed";
       return value;
     } finally {
       let valid = false;
@@ -35,7 +36,7 @@ export function passiveHealthObserver<T extends object>(
         owner = current;
         previous = "healthy";
       }
-      if (valid && state !== previous) {
+      if (valid && state !== "unsampled" && state !== previous) {
         previous = state;
         try {
           record.record(

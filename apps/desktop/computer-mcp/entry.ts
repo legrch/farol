@@ -1,4 +1,3 @@
-import { operationsDirectoryFromLifecycleRoot } from "../operations/paths";
 import { OperationsStore } from "../operations/store";
 import { randomUUID } from "node:crypto";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -33,7 +32,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   let processes: ConnectorProcessBridge | undefined;
   let codexRead: SelectedCodexReadBridge | undefined;
   let connectionStatusAvailable = false;
-  let readDiagnosticAuthorizationAvailable = false;
+  let diagnosticLookupAvailable = false;
   let removalAvailable = false;
   try {
     const identity = await client.connect();
@@ -43,8 +42,8 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     connectionStatusAvailable = identity.capabilities.includes(
       "computer.connector.verification",
     );
-    readDiagnosticAuthorizationAvailable = identity.capabilities.includes(
-      "computer.workspace.readdiagnosticauthorize",
+    diagnosticLookupAvailable = identity.capabilities.includes(
+      "operation.log.lookup",
     );
     removalAvailable = identity.capabilities.includes(
       "computer.workspace.remove",
@@ -76,9 +75,8 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     launch.opened,
     launch.challengeSha256,
   );
-  const operations = new OperationsStore(
-    operationsDirectoryFromLifecycleRoot(launch.lifecycleRoot),
-  );
+  // The same core owns the log; this process reads and writes none of it.
+  const operations = new OperationsStore(() => client);
   await operations.loadWorkspaceLabels();
   let effectOutcomeUnknown = false;
   const handle = serveStdio(
@@ -101,36 +99,19 @@ export async function runGoComputerMcp(file: string): Promise<void> {
           lifecycle,
           fence,
           verification,
-          ...(readDiagnosticAuthorizationAvailable
+          ...(diagnosticLookupAvailable
             ? {
                 diagnosticLookup: (
                   requestId: string,
                   workspaceId: string,
                   relativePath: string,
                 ) =>
-                  operations.lookupReadDiagnostic(
-                    requestId,
+                  operations.lookupReadDiagnostic(requestId, {
+                    ...launch.opened.execution,
+                    callId: randomUUID(),
                     workspaceId,
                     relativePath,
-                    async (workspace, target) => {
-                      const call = {
-                        requestId: randomUUID(),
-                        context: client.verifiedContext,
-                      };
-                      const result = await bridge.authorizeReadDiagnostic(
-                        {
-                          ...launch.opened.execution,
-                          callId: call.requestId,
-                          workspaceId: workspace,
-                          relativePath: target,
-                        },
-                        call,
-                      );
-                      return result.status === "ok"
-                        ? result.data.diagnosticBinding
-                        : null;
-                    },
-                  ),
+                  }),
               }
             : {}),
           onEffectUnknown: () => {

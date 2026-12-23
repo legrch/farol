@@ -829,6 +829,49 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 	}
 }
 
+// An invalidation that takes Shell away moves the approval generation by one.
+// Any other move, and any move on a save that invalidates nothing, is not the
+// writer's answer to this change.
+func TestOnlyAnInvalidationMayMoveTheGenerationByOne(t *testing.T) {
+	for name, move := range map[string]struct {
+		invalidation, ack uint64
+		offered, cleared  bool
+	}{
+		"moved with the invalidation": {invalidation: 1, offered: true, cleared: true},
+		"moved two on":                {invalidation: 2},
+		"moved on the clear":          {invalidation: 1, ack: 1, offered: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, o := setup(t)
+			p := begin(t, s, "op")
+			o.out = unknownResult(p.Binding())
+			if _, err := s.execute(context.Background(), p); err != nil {
+				t.Fatal(err)
+			}
+			store.saveHook = func(_ context.Context, c Change) (SaveResult, error) {
+				if c.InvalidateVerification {
+					store.snapshot.Current.Generation += move.invalidation
+					c.Expected.Current.Generation += move.invalidation
+				} else {
+					store.snapshot.Current.Generation += move.ack
+					c.Expected.Current.Generation += move.ack
+				}
+				return store.commit(c), nil
+			}
+			r, err := s.offer(context.Background(), p.Binding())
+			if (err == nil && r != nil) != move.offered || s.publicationFence == move.offered {
+				t.Fatal("offer", r, err, s.publicationFence)
+			}
+			if !move.offered {
+				return
+			}
+			if err = s.ack(context.Background(), r); (err == nil) != move.cleared {
+				t.Fatal("ack", err)
+			}
+		})
+	}
+}
+
 func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T) {
 	for _, mode := range []string{"not-written", "unknown-before", "lost-after", "wrong-readback", "cancel-before", "cancel-after", "foreign-pending"} {
 		t.Run(mode, func(t *testing.T) {

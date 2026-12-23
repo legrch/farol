@@ -1,8 +1,9 @@
 // Scheduling of observations of one host-owned transport. The recovery port
 // must retain existing admission, drain, consent and Go settlement checks.
 // This watcher has no authority, credentials, operation retry or process API.
+// "unsampled" is a read that was never taken: it says nothing about the runtime.
 export type ConnectorTransportObservation =
-  "healthy" | "unreachable" | "exited" | "unknown";
+  "healthy" | "unreachable" | "exited" | "unknown" | "unsampled";
 
 export class ConnectorTransportWatch<T extends { readonly key: string }> {
   private revision = 0;
@@ -113,7 +114,8 @@ export class ConnectorTransportWatch<T extends { readonly key: string }> {
         if (!current()) return;
         const observation = await this.ports.observe(original);
         if (!current()) return;
-        if (observation === "healthy") return;
+        // No evidence either way: no record and no attempt is used.
+        if (observation === "healthy" || observation === "unsampled") return;
         if (observation === "unknown") {
           this.attempted.add(original.key);
           await this.ports.unknown(original);

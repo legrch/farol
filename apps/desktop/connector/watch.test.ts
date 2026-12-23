@@ -36,6 +36,18 @@ it("keeps a healthy connection and bounds offline/online checks without a restar
   expect(f.ports.unknown).not.toHaveBeenCalled();
 });
 
+it.each([["unsampled"], ["unreachable", "unreachable", "unsampled"]] as const)(
+  "passes over a sample that was not taken after %s and keeps its attempt",
+  async (...seen) => {
+    const f = fixture([...seen].flat() as ConnectorTransportObservation[]);
+    await f.watch.check();
+    expect(f.ports.recover).not.toHaveBeenCalled();
+    expect(f.ports.unknown).not.toHaveBeenCalled();
+    await f.watch.check();
+    expect(f.ports.recover).toHaveBeenCalledTimes(1);
+  },
+);
+
 it.each(["exited", "unreachable"] as const)(
   "permits only one admitted recovery port after %s",
   async (state) => {

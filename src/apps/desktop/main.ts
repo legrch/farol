@@ -32,7 +32,6 @@ import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
 } from "../../modules/computer/infra/native/readonly";
-import { discoverWorkspaceGitMetadata } from "../../modules/computer/infra/native/verification";
 import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/consent";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
@@ -89,7 +88,6 @@ const host = composeDesktopHost({
     ownerComputerConsentDigest,
     clearConnectorVerificationReceipt,
     clearAndConfirmOriginalConnectorVerificationReceipt,
-    discoverWorkspaceGitMetadata,
     DEV_MCP_PROOF_ALLOWED_PATH,
     DEV_MCP_PROOF_DENIED_PATH,
     claimDevMcpProofAttempt,

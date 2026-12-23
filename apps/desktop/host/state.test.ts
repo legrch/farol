@@ -9,7 +9,6 @@ import {
   quitCells,
   recoveryCells,
   signInCells,
-  taskCells,
 } from "./state";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
@@ -77,12 +76,6 @@ describe("recovery cells", () => {
     expect(recovery.observationPersisted.get()).toBe(false);
     expect(recovery.deepTests.get()).toEqual([]);
     expect(recovery.deepTestsReady.get()).toBe(false);
-  });
-});
-
-describe("task cells", () => {
-  it("starts with no task counted before the runtime exits", () => {
-    expect(taskCells().countsBeforeRuntimeExit.get()).toBeNull();
   });
 });
 

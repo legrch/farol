@@ -8,6 +8,8 @@ import {
   invalidateStaleAgentVerification,
   invalidateStaleCodexTaskSource,
   invalidateStaleConnectorRuntime,
+  advanceMarkedGeneration,
+  carriedConnectorRuntime,
   invalidateUnboundComputerVerification,
   settingsError,
 } from "../../../src/apps/desktop/settings/rules";
@@ -164,6 +166,10 @@ class SettingsDurableSourceChanged extends Error {
 export type CredentialSettlementResult = MutationResult &
   Readonly<{ durableSourceChanged?: true }>;
 
+// What the owner approves in these settings, apart from when it is read.
+const standingApproval = (settings: ProductSettings) =>
+  ownerSettingsComputerApproval(settings, 0);
+
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
@@ -223,6 +229,7 @@ export class ProductConfigurationService {
       },
       exclusive: (work) => this.exclusive(work),
       authority: {
+        approval: standingApproval,
         withdrawal: () => this.withdrawComputerAuthority?.bind(this),
         changed: (before, candidate, original) =>
           this.computerAuthorityChanged(before, candidate, original),
@@ -642,7 +649,9 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordSecureMcpDrainedForUpdate(): Promise<MutationResult> {
+  // A confirmed stop Farol made itself: the runtime stays saved, unreachable
+  // and owed back.
+  async recordSecureMcpDrained(): Promise<MutationResult> {
     return this.recordSecureMcpStopped(undefined, "update");
   }
 
@@ -913,6 +922,7 @@ export class ProductConfigurationService {
       writableByOthers?: true;
       expectedGeneration?: number;
       expectedRoot?: string;
+      expectedRevision?: number | undefined;
     }>,
   ): Promise<MutationResult> {
     const parsed = verificationInputSchema.safeParse(input);
@@ -933,21 +943,30 @@ export class ProductConfigurationService {
     ) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    return this.ruled(() => ({
-      kind: "verify",
-      input: {
-        workspaceId,
-        ...parsed.data,
-        checkId: checkId.data,
-        checkedAt: this.now(),
-        verifiedAt: this.now(),
-        rootIdentity: identity.data,
-        writableByOthers: observed.writableByOthers,
-        expectedGeneration: observed.expectedGeneration,
-        expectedRoot: observed.expectedRoot,
-        gitMetadata: gitMetadata.data,
-      },
-    }));
+    // In one turn of the writer: no other write lands between the comparison
+    // and the ruled record.
+    return this.exclusive(async () => {
+      if (
+        observed.expectedRevision !== undefined &&
+        this.current?.revision !== observed.expectedRevision
+      )
+        return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
+      return this.ruled(() => ({
+        kind: "verify",
+        input: {
+          workspaceId,
+          ...parsed.data,
+          checkId: checkId.data,
+          checkedAt: this.now(),
+          verifiedAt: this.now(),
+          rootIdentity: identity.data,
+          writableByOthers: observed.writableByOthers,
+          expectedGeneration: observed.expectedGeneration,
+          expectedRoot: observed.expectedRoot,
+          gitMetadata: gitMetadata.data,
+        },
+      }));
+    });
   }
 
   // Compatibility ACK for historical TS pending records. Go-owned pending
@@ -998,13 +1017,18 @@ export class ProductConfigurationService {
     await this.keepUnknown(
       result,
       (settings) => settings.setup.computer.outcomeUnknown,
-      (settings) => ({
-        ...settings,
-        setup: {
-          ...settings.setup,
-          computer: { ...settings.setup.computer, outcomeUnknown: true },
-        },
-      }),
+      (settings) =>
+        advanceMarkedGeneration(
+          settings,
+          {
+            ...settings,
+            setup: {
+              ...settings.setup,
+              computer: { ...settings.setup.computer, outcomeUnknown: true },
+            },
+          },
+          standingApproval,
+        ),
     );
     return result;
   }
@@ -1415,7 +1439,10 @@ export class ProductConfigurationService {
     try {
       const transformed = ProductSettingsSchema.parse(transform(before));
       const connectorInvalidated = invalidateStaleConnectorRuntime(
-        invalidateUnboundComputerVerification(transformed),
+        carriedConnectorRuntime(
+          before,
+          invalidateUnboundComputerVerification(transformed),
+        ),
       );
       const sourceInvalidated = invalidateStaleCodexTaskSource(
         invalidateStaleAgentVerification(connectorInvalidated),
@@ -1438,9 +1465,18 @@ export class ProductConfigurationService {
     // authority generation change must not erase an uncertain connector write
     // as a side effect of normal stale-runtime invalidation after restart.
     const originalRuntime = before.connectors.secureMcp.runtime;
+    // A new file mark moves only the runtime's computer generation: the same
+    // uncertain write is still recorded, so it must not refuse the mark.
+    const marked =
+      !before.setup.computer.outcomeUnknown &&
+      candidate.setup.computer.outcomeUnknown;
+    const identity = (runtime: typeof originalRuntime) =>
+      JSON.stringify(
+        marked && runtime ? { ...runtime, computerGeneration: 0 } : runtime,
+      );
     const runtimeChanged =
-      JSON.stringify(candidate.connectors.secureMcp.runtime) !==
-      JSON.stringify(originalRuntime);
+      identity(candidate.connectors.secureMcp.runtime) !==
+      identity(originalRuntime);
     const pendingCleared =
       before.setup.connect.outcomeUnknown &&
       !candidate.setup.connect.outcomeUnknown;

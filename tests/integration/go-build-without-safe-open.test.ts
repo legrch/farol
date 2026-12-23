@@ -243,7 +243,6 @@ describe("Git status and Git HEAD in a Go-aware build", () => {
       })),
       desktopGoCore: () => null,
       compiledGoCore: () => overrides.compiledGoCore,
-      discoverWorkspaceGitMetadata: vi.fn(async () => null),
       verificationWorkspaceAction: vi.fn(
         () => overrides.verificationAction ?? null,
       ),

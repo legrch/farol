@@ -256,7 +256,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 func (r *nativeRuntime) Close() error { return desktop.Owned(r, (*nativeRuntime).release)() }
 
 func (r *nativeRuntime) release() error {
-	return r.lifetime.Close(
+	closed := r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
 		// The updater ends its channel to the desktop and drains, so no effect
@@ -289,6 +289,8 @@ func (r *nativeRuntime) release() error {
 		desktop.Owned(r.fresh, (*fresh.Session).Close),
 		desktop.Owned(r.profile, (*profile.Qualified).Close),
 	)
+	r.connector.Stopped(closed) // Last: how the stop the closing flush began ended.
+	return closed
 }
 
 // freezeForRetirement joins and freezes every owner of this runtime, in the one

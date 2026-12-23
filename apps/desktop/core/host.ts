@@ -1,3 +1,4 @@
+import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AttestedCore } from "../bridge/attested.ts";
@@ -13,7 +14,6 @@ import {
   type NativeCodexReadSelection,
 } from "../bridge/client.ts";
 import { ComputerBridge } from "../bridge/computer.ts";
-import { ProcessAuditBridge } from "../bridge/audit.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
 import { SelfTestObserver } from "../bridge/observer.ts";
 import type { SelfTestSelection } from "../bridge/diagnostic.ts";
@@ -43,6 +43,7 @@ import {
   SettingsStorePump,
   type SettingsStoreDriver,
 } from "../bridge/settings.ts";
+import { TunnelBridge } from "../bridge/tunnel.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -136,7 +137,6 @@ export type DesktopCoreSelection = Readonly<{
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
 export class DesktopGoCore {
-  readonly processAudit: ProcessAuditBridge;
   private readonly authority: GoComputerAuthority;
   private readonly continuity: ContinuityStatusBridge;
   private readonly originalStop: OriginalStopBridge;
@@ -153,6 +153,8 @@ export class DesktopGoCore {
   private readonly settingsPolicy: SettingsPolicyBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // Go's owner of the one tunnel client, which lives and ends with this core.
+  readonly tunnel: TunnelBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The prepared ChatGPT task, which Go alone holds and judges.
@@ -182,7 +184,6 @@ export class DesktopGoCore {
     private readonly qualifiedShell = false,
     private readonly freshSession = false,
   ) {
-    this.processAudit = new ProcessAuditBridge(client);
     this.authority = new GoComputerAuthority(client, client.verifiedContext);
     this.continuity = new ContinuityStatusBridge(client);
     this.originalStop = new OriginalStopBridge(client);
@@ -205,6 +206,7 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.tunnel = new TunnelBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
@@ -267,6 +269,10 @@ export class DesktopGoCore {
     if (!this.chatBridge || this.closeResult || this.pump?.state !== "running")
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatBridge;
+  }
+  /** The pipe the operations log is written and read through. */
+  get operationsLink(): OperationsLink {
+    return this.client;
   }
   get historyContext(): Readonly<Context> | null {
     if (this.closeResult) return null;

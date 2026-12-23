@@ -10,12 +10,6 @@ const reasons = {
   "chatgpt-recovery": "The notice assertion requires the removed Setup dialog.",
   "demo-main":
     "The composite requires the removed Setup dialog and Settings Diagnostics.",
-  "provider-failure":
-    "The failure fixture requires the removed native Setup dialog.",
-  "stream-failure":
-    "The stream fixture requires the removed native Setup dialog.",
-  "process-death":
-    "The process-death fixture requires the removed native Setup dialog.",
   "ux34-settings-widths":
     "The capture requires the removed Setup review dialog.",
   "ux34-sidebar-toggle":

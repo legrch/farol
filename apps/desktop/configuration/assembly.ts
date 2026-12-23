@@ -22,6 +22,8 @@ import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
+import { coreSettingsRules } from "./policy";
+import { createMarkRecheck } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { isolatedDevMcpProofAllowed } from "../host/settings";
@@ -124,7 +126,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "verifiedProductWorkspace"
       | "listOwnerWorkspace"
       | "compiledGoCore"
-      | "discoverWorkspaceGitMetadata"
       | "verificationWorkspaceAction"
       | "getPendingWorkspaceEdit"
       | "setPendingWorkspaceEdit"
@@ -178,11 +179,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "selectedSupportExportTarget"
       | "productTasksState"
       | "runtimeState"
-      | "runtimeError"
       | "productAgentCapabilityAvailable"
-      | "taskCountsBeforeRuntimeExit"
-      | "streamControllers"
-      | "pendingComputer"
       | "taskSurfaceFailures"
       | "openExternal"
     > &
@@ -279,11 +276,47 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
+  // Every command passes the file mark owner, which settles an unknown file
+  // outcome once the command that recorded or delivered it has answered.
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return configurationDispatch().configureProduct(value);
+    return markRecheck().around(value, () =>
+      configurationDispatch().configureProduct(value),
+    );
   }
+
+  function markRecheck() {
+    return (markRecheckCache ??= createMarkRecheck({
+      configuration,
+      buildId: () => ports.buildIdentity.buildId,
+      desktopAdmission,
+      authorityTransitions,
+      codexAgentOperationActive: ports.codexAgentOperationActive,
+      connectorStartInFlight,
+      connector: secureMcpConnectorRuntime,
+      coreAvailable: () => desktopGoCore() !== null,
+      rules: coreSettingsRules(desktopGoCore),
+      measuredRootIdentity: ports.measuredRootIdentity,
+      command: (command) => configurationDispatch().configureProduct(command),
+      stopConnector: () =>
+        stopAndConfirmComputerMcp(
+          secureMcpConnectorRuntime(),
+          null,
+          desktopGoCore(),
+        ),
+      startConnector: () =>
+        connector.start().startSecureMcpConnector(false, true),
+      cancelConnectorStart: () =>
+        connectorState.startCancellation.get()?.abort(),
+      changed: () => {
+        const window = ports.window();
+        if (window && !window.isDestroyed())
+          window.webContents.send(channels.configurationChanged);
+      },
+    }));
+  }
+  let markRecheckCache: ReturnType<typeof createMarkRecheck> | null = null;
 
   function configurationPipeline() {
     return (configurationPipelineCache ??= createConfigurationPipeline({
@@ -355,7 +388,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       listOwnerWorkspace: ports.listOwnerWorkspace,
       desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
-      discoverWorkspaceGitMetadata: ports.discoverWorkspaceGitMetadata,
       verificationWorkspaceAction: ports.verificationWorkspaceAction,
       getPendingWorkspaceEdit: ports.getPendingWorkspaceEdit,
       setPendingWorkspaceEdit: ports.setPendingWorkspaceEdit,
@@ -501,13 +533,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       writeSupportExport,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
-      runtimeError: ports.runtimeError,
       runtime: ports.runtime,
       productAgentCapabilityAvailable: ports.productAgentCapabilityAvailable,
       routeBRuntime: ports.routeBRuntime,
-      taskCountsBeforeRuntimeExit: ports.taskCountsBeforeRuntimeExit,
-      streamControllers: ports.streamControllers,
-      pendingComputer: ports.pendingComputer,
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
@@ -737,6 +765,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
+    /** The launch resume, which settles a saved file mark first. */
+    resumeSavedConnector: (
+      ...args: Parameters<ReturnType<typeof createMarkRecheck>["resume"]>
+    ) => markRecheck().resume(...args),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

@@ -469,6 +469,11 @@ func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, in
 		return ErrNotWritten
 	}
 	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate}
+	// An invalidation that takes Shell away changes what is approved, so the
+	// writer moves the approval generation with it, by one.
+	if invalidate && out.Readback != nil && out.Readback.Current.Generation == expected.Current.Generation+1 {
+		wanted.Current.Generation++
+	}
 	if err != nil || ctx.Err() != nil || out.Publication != Committed || out.Readback == nil || !sameSnapshot(*out.Readback, wanted) {
 		s.publicationFence = true
 		return ErrFenced

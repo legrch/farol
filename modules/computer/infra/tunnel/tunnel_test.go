@@ -97,6 +97,8 @@ type harness struct {
 	probed atomic.Int32
 	// report is what the endpoint answers on /health?details=true; empty is 503.
 	report atomic.Value
+	// metrics is what the endpoint answers on /metrics; empty is 503.
+	metrics atomic.Value
 
 	mutex  sync.Mutex
 	groups []int
@@ -119,11 +121,14 @@ func newHarness(t *testing.T, mode string) *harness {
 	h := &harness{t: t, root: root}
 	h.status.Store(http.StatusOK)
 	h.report.Store("")
+	h.metrics.Store("")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch body := h.report.Load().(string); {
 		case r.URL.Path == "/readyz":
 			h.probed.Add(1)
 			w.WriteHeader(int(h.status.Load()))
+		case r.URL.Path == "/metrics" && h.metrics.Load().(string) != "":
+			_, _ = io.WriteString(w, h.metrics.Load().(string))
 		case r.URL.String() != "/health?details=true":
 			w.WriteHeader(http.StatusNotFound)
 		case body == "":
@@ -161,7 +166,7 @@ func newHarness(t *testing.T, mode string) *harness {
 // clean stops what the supervisor still owns and signals nothing itself: a
 // remembered number may be another process's by now. A leftover fails the test.
 func (h *harness) clean() {
-	_ = h.supervisor.Stop()
+	_ = h.supervisor.Shutdown()
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	for _, group := range h.groups {
@@ -355,6 +360,7 @@ func TestHealthKeepsTheFirstInstanceOfOneTunnel(t *testing.T) {
 		t.Fatal("health without a tunnel")
 	}
 	h.report.Store("")
+	h.metrics.Store("")
 	h.ready()
 	if h.supervisor.Health(ctx) != nil {
 		t.Fatal("health before any instance is known")
@@ -372,6 +378,7 @@ func TestHealthKeepsTheFirstInstanceOfOneTunnel(t *testing.T) {
 		t.Fatalf("health: %+v", health)
 	}
 	h.report.Store("")
+	h.metrics.Store("")
 	if health = h.supervisor.Health(ctx); health == nil || health.ExpectedInstanceID != "first" || health.Snapshot != nil {
 		t.Fatalf("health: %+v", health)
 	}
