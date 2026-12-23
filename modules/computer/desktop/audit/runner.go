@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	service "github.com/legrch/farol/modules/computer/app/services/audit"
@@ -13,6 +14,8 @@ const tick = 1500 * time.Millisecond
 // Runner drives the background work of one backend lifetime.
 type Runner struct {
 	cancel context.CancelFunc
+	once   sync.Once
+	asked  chan struct{}
 	done   chan struct{}
 }
 
@@ -23,35 +26,46 @@ func Run(lifetime context.Context, log *service.Service) *Runner {
 	if log.Repository == nil {
 		return nil
 	}
+	return start(lifetime, tick, func(ctx context.Context) {
+		_, _ = log.Observe(ctx, service.ObserveCommand{})
+	})
+}
+
+func start(lifetime context.Context, every time.Duration, turn func(context.Context)) *Runner {
 	ctx, cancel := context.WithCancel(lifetime)
-	runner := &Runner{cancel: cancel, done: make(chan struct{})}
+	runner := &Runner{cancel: cancel, asked: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(runner.done)
-		ticker := time.NewTicker(tick)
+		defer cancel()
+		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-runner.asked:
+				return
 			case <-ticker.C:
-				_, _ = log.Observe(ctx, service.ObserveCommand{})
+				turn(ctx)
 			}
 		}
 	}()
 	return runner
 }
 
-// Stop ends the work and waits for the turn in progress. It reports false where
-// ctx ended first.
+// Stop starts no further turn and waits for the one in progress, so that an end
+// it has already read is still recorded. Where ctx ends first that turn is
+// cancelled and Stop reports false.
 func (r *Runner) Stop(ctx context.Context) bool {
 	if r == nil {
 		return true
 	}
-	r.cancel()
+	r.once.Do(func() { close(r.asked) })
 	select {
 	case <-r.done:
 		return true
 	case <-ctx.Done():
+		r.cancel()
 		return false
 	}
 }
